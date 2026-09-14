@@ -1,11 +1,13 @@
 import type { CompanyUnit } from '@prisma/client';
 import { getSubscriptionPlanPriceSummary } from '../../../../common/utils/SubscriptionPlanPricing.util';
+import { resolveEffectiveSubscriptionStatus } from '../../../../common/utils/subscription-access.util';
 import type { CompanyUnitResponse, WorkspaceCompanyResponse } from '../interfaces/workspace-company-response.interface';
 import type { WorkspaceCompanyRecord } from '../types/workspace-company-query.type';
 
 export function mapWorkspaceCompany(company: WorkspaceCompanyRecord): WorkspaceCompanyResponse {
   const units = 'units' in company ? company.units : undefined;
   const subscription = company.subscriptions[0];
+  const effectiveSubscriptionStatus = resolveEffectiveSubscriptionStatus(subscription);
   const subscriptionPrices = subscription?.plan.prices ?? [];
   const priceSummary = getSubscriptionPlanPriceSummary(subscriptionPrices);
 
@@ -44,7 +46,7 @@ export function mapWorkspaceCompany(company: WorkspaceCompanyRecord): WorkspaceC
       : null,
     isActive: company.isActive,
     status: company.status,
-    subscriptionStatus: subscription ? subscription.status : null,
+    subscriptionStatus: effectiveSubscriptionStatus,
     subscriptionPlan: subscription
       ? {
           code: subscription.plan.code,
@@ -53,7 +55,7 @@ export function mapWorkspaceCompany(company: WorkspaceCompanyRecord): WorkspaceC
           billingCycle: subscription.billingCycle,
           monthlyPriceInCents: priceSummary.monthlyPriceInCents,
           yearlyPriceInCents: priceSummary.yearlyPriceInCents,
-          status: subscription.status,
+          status: effectiveSubscriptionStatus ?? subscription.status,
         }
       : null,
 

@@ -28,7 +28,7 @@ import { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { sanitizeUser } from '../../common/mappers/user.mapper';
 import { normalizeEmail } from '../../common/utils/email.util';
-import { getSubscriptionAccessDenialReason } from '../../common/utils/subscription-access.util';
+import { getSubscriptionAccessDenialReason, resolveEffectiveSubscriptionStatus } from '../../common/utils/subscription-access.util';
 import { PrismaService } from '../../prisma/prisma.service';
 import type { UserWithMemberships } from '../users/types/user-with-memberships.type';
 import { UsersService } from '../users/users.service';
@@ -1436,7 +1436,7 @@ export class AuthService {
       companyName: membership.company.name,
       companyStatus: membership.company.status,
       isCompanyActive: isCompanyUsable && membership.company.status === CompanyStatus.ACTIVE,
-      subscriptionStatus: latestSubscription?.status ?? null,
+      subscriptionStatus: resolveEffectiveSubscriptionStatus(latestSubscription),
       isSubscriptionActive: isCompanyUsable,
       countryCode: membership.company.countryCode,
       baseCurrencyCode: membership.company.baseCurrencyCode,

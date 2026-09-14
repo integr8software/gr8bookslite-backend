@@ -323,7 +323,27 @@ describe('AuthService company context resolution', () => {
       ),
     ).toThrow('This company subscription is no longer active.');
   });
+
+  it('maps subscriptionStatus as EXPIRED when an active subscription has endsAt in the past', () => {
+    const membership = createMembership({
+      companyId: 1,
+      isCompanyActive: true,
+      subscriptionStatus: SubscriptionStatus.ACTIVE,
+      endsAt: new Date('2020-01-01T00:00:00.000Z'),
+    });
+
+    const mapped = (service as unknown as AuthServicePrivateTestAccess).mapProfileCompany(membership);
+    expect(mapped.subscriptionStatus).toBe(SubscriptionStatus.EXPIRED);
+    expect(mapped.isCompanyActive).toBe(false);
+  });
 });
+
+interface AuthServicePrivateTestAccess {
+  mapProfileCompany(membership: ReturnType<typeof createMembership>): {
+    subscriptionStatus: SubscriptionStatus | null;
+    isCompanyActive: boolean;
+  };
+}
 
 function createMembership({
   companyId,
@@ -343,10 +363,17 @@ function createMembership({
   return {
     companyId,
     companyRoleId: null,
+    companyRole: null,
+    accessScope: 'ALL',
+    unitAccess: [],
     lastAccessedAt,
     role: MembershipRole.ADMIN,
     status: MembershipStatus.ACTIVE,
     company: {
+      name: `Company ${companyId}`,
+      countryCode: 'PH',
+      baseCurrencyCode: 'PHP',
+      logoPublicUrl: null,
       isActive: isCompanyActive,
       status: isCompanyActive ? CompanyStatus.ACTIVE : CompanyStatus.SUSPENDED,
       subscriptions: subscriptionStatus

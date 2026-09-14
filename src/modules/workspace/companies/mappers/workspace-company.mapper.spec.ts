@@ -133,4 +133,57 @@ describe('mapWorkspaceCompany', () => {
     expect(result.totalUnits).toBeUndefined();
     expect(result.units).toBeUndefined();
   });
+
+  it('maps subscriptionStatus to EXPIRED when subscription endsAt is in the past', () => {
+    const result = mapWorkspaceCompany({
+      id: 9,
+      name: 'Expired Co',
+      slug: 'expired-co',
+      legalName: null,
+      companyCode: null,
+      countryCode: 'PH',
+      baseCurrencyCode: 'PHP',
+      taxpayerType: null,
+      ownerLastName: null,
+      ownerFirstName: null,
+      ownerMiddleName: null,
+      organizationType: null,
+      organizationTypeOther: null,
+      logoFileName: null,
+      logoMimeType: null,
+      logoStoragePath: null,
+      logoPublicUrl: null,
+      address: null,
+      tin: null,
+      email: null,
+      website: null,
+      contactNumber: null,
+      reportStartDate: null,
+      reportEndDate: null,
+      createdByUserId: null,
+      createdByUser: null,
+      isActive: true,
+      status: CompanyStatus.ACTIVE,
+      subscriptions: [
+        {
+          status: 'ACTIVE',
+          billingCycle: BillingCycle.MONTHLY,
+          endsAt: new Date('2020-01-01T00:00:00.000Z'),
+          trialEndsAt: null,
+          plan: {
+            code: 'PRO',
+            name: 'Pro',
+            currency: 'PHP',
+            prices: [],
+          },
+        },
+      ],
+      _count: undefined,
+      createdAt: new Date('2020-01-01T00:00:00.000Z'),
+      updatedAt: new Date('2020-01-01T00:00:00.000Z'),
+    } as never);
+
+    expect(result.subscriptionStatus).toBe('EXPIRED');
+    expect(result.subscriptionPlan?.status).toBe('EXPIRED');
+  });
 });
