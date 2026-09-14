@@ -108,8 +108,7 @@ export const AccountingSidebarTemplate = [
     label: 'Approval Management',
     iconName: 'shieldCheck',
     children: [
-      link('system-administration-approval-setup', 'AM', 'shieldCheck', 'Approver Setup'),
-      link('system-administration-approval-transactions', 'AM', 'clipboardCheck', 'Approval Transactions'),
+      link('system-administration-approval-management', 'AM', 'shieldCheck', 'Approval Management'),
     ],
   },
   {

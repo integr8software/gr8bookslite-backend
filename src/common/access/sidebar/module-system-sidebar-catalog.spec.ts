@@ -23,8 +23,7 @@ describe('module system sidebar catalog', () => {
       const approvalSection = getApprovalSection(template);
 
       expect(approvalSection?.children.map((item) => item.key)).toEqual([
-        'system-administration-approval-setup',
-        'system-administration-approval-transactions',
+        'system-administration-approval-management',
       ]);
       expect(collectModuleCodes(template)).toContain('AM');
     }
