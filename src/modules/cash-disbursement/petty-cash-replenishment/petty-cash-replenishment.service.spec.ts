@@ -62,4 +62,50 @@ describe('PettyCashReplenishmentService', () => {
       'Petty Cash Voucher Numbers must be unique.',
     );
   });
+
+  it('allows copying Petty Cash Vouchers from different parties than the replenishment party', async () => {
+    const mockTx = {
+      pettyCashVoucher: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            branchUnitId: 1,
+            currencyCode: 'PHP',
+            details: [{ amount: 100, disburseAmount: 100, grossAmount: 100 }],
+            id: 101n,
+            partyCodeSnapshot: 'SUP-001',
+            partyId: 10n,
+            status: 'POSTED',
+            transactionNo: 'PCV-000001',
+          },
+          {
+            branchUnitId: 1,
+            currencyCode: 'PHP',
+            details: [{ amount: 200, disburseAmount: 200, grossAmount: 200 }],
+            id: 102n,
+            partyCodeSnapshot: 'SUP-002',
+            partyId: 20n,
+            status: 'POSTED',
+            transactionNo: 'PCV-000002',
+          },
+        ]),
+      },
+      pettyCashReplenishmentDetail: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      $executeRaw: jest.fn().mockResolvedValue(1),
+    };
+
+    const fullService = new PettyCashReplenishmentService({} as PrismaService, {} as CompanyCurrencyService) as any;
+    await expect(
+      fullService.validatePettyCashSourceDetails(mockTx, {
+        branchUnitId: 1,
+        companyId: 1,
+        currencyCode: 'PHP',
+        details: [
+          { amount: 100, disburseAmount: 100, pettyCashNo: 'PCV:PCV-000001' },
+          { amount: 200, disburseAmount: 200, pettyCashNo: 'PCV:PCV-000002' },
+        ],
+      }),
+    ).resolves.toBeUndefined();
+  });
 });
