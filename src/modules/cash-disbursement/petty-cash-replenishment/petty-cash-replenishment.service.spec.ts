@@ -2,6 +2,7 @@ import { BadRequestException } from '@nestjs/common';
 import { PettyCashReplenishmentStatus, Prisma } from '@prisma/client';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { PettyCashReplenishmentDetailDto } from './dto/petty-cash-replenishment-detail.dto';
 import { PettyCashReplenishmentService } from './petty-cash-replenishment.service';
 
 type PettyCashReplenishmentServiceInternals = {
@@ -18,6 +19,16 @@ type PettyCashReplenishmentServiceInternals = {
       amount: Prisma.Decimal;
     }>;
   }) => void;
+  validatePettyCashSourceDetails: (
+    tx: Prisma.TransactionClient,
+    input: {
+      branchUnitId: number | null;
+      companyId: number;
+      currencyCode: string;
+      currentTargetId?: bigint;
+      details?: PettyCashReplenishmentDetailDto[];
+    },
+  ) => Promise<void>;
 };
 
 describe('PettyCashReplenishmentService', () => {
@@ -93,11 +104,10 @@ describe('PettyCashReplenishmentService', () => {
         findMany: jest.fn().mockResolvedValue([]),
       },
       $executeRaw: jest.fn().mockResolvedValue(1),
-    };
+    } as unknown as Prisma.TransactionClient;
 
-    const fullService = new PettyCashReplenishmentService({} as PrismaService, {} as CompanyCurrencyService) as any;
     await expect(
-      fullService.validatePettyCashSourceDetails(mockTx, {
+      service.validatePettyCashSourceDetails(mockTx, {
         branchUnitId: 1,
         companyId: 1,
         currencyCode: 'PHP',
