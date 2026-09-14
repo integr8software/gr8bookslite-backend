@@ -7,6 +7,7 @@ import { CashAdvanceService, getBatchTransNo } from './cash-advance.service';
 type CashAdvanceServiceInternals = {
   isSubmittedStatus: (status: CashAdvanceStatus) => boolean;
   assertCashAdvanceDtoReady: (dto: CreateCashAdvanceDto) => void;
+  resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: CashAdvanceStatus) => Promise<CashAdvanceStatus>;
 };
 
 describe('CashAdvanceService', () => {
@@ -42,5 +43,28 @@ describe('CashAdvanceService', () => {
     expect(getBatchTransNo('CA-000001-L002')).toBe('CA-000001');
     expect(getBatchTransNo('CA-2026-000001-L002')).toBe('CA-2026-000001');
     expect(getBatchTransNo('CAME-2026-000001-L002')).toBe('CAME-2026-000001');
+  });
+
+  it('resolves approval-aware submission status based on active workflow presence', async () => {
+    const serviceWithWorkflow = new CashAdvanceService({
+      approvalRule: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'rule-ca-1' }),
+      },
+    } as unknown as PrismaService) as unknown as CashAdvanceServiceInternals;
+    const serviceWithoutWorkflow = new CashAdvanceService({
+      approvalRule: {
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+    } as unknown as PrismaService) as unknown as CashAdvanceServiceInternals;
+
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, CashAdvanceStatus.FOR_APPROVAL)).resolves.toBe(
+      CashAdvanceStatus.FOR_APPROVAL,
+    );
+    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, CashAdvanceStatus.FOR_APPROVAL)).resolves.toBe(
+      CashAdvanceStatus.POSTED,
+    );
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, CashAdvanceStatus.DRAFT)).resolves.toBe(
+      CashAdvanceStatus.DRAFT,
+    );
   });
 });

@@ -132,12 +132,12 @@ export class CashAdvanceService {
       throw new BadRequestException('Cash Advance transaction number already exists.');
     }
 
-    const status = dto.status ?? CashAdvanceStatus.DRAFT;
-    if (this.isSubmittedStatus(status)) {
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? CashAdvanceStatus.DRAFT);
+    if (this.isSubmittedStatus(targetStatus)) {
       this.assertCashAdvanceDtoReady(dto);
     }
 
-    await this.createRows(user, companyId, branchUnitId, transNo, dto);
+    await this.createRows(user, companyId, branchUnitId, transNo, { ...dto, status: targetStatus });
     return this.findOne(user, transNo);
   }
 
@@ -149,13 +149,15 @@ export class CashAdvanceService {
       throw new NotFoundException('Cash Advance record not found.');
     }
 
-    if (rows.some((row) => row.status !== CashAdvanceStatus.DRAFT)) {
-      throw new BadRequestException('Only Draft Cash Advance records can be updated.');
+    if (rows.some((row) => row.status !== CashAdvanceStatus.DRAFT && row.status !== CashAdvanceStatus.DISAPPROVED)) {
+      throw new BadRequestException('Only Draft and Disapproved Cash Advance records can be updated.');
     }
 
     const batchNo = getBatchTransNo(rows[0].transNo);
-    const status = dto.status ?? CashAdvanceStatus.DRAFT;
-    if (this.isSubmittedStatus(status)) {
+    const targetStatus = dto.status !== undefined
+      ? await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status)
+      : rows[0].status;
+    if (this.isSubmittedStatus(targetStatus)) {
       this.assertCashAdvanceDtoReady(dto);
     }
 
@@ -165,7 +167,7 @@ export class CashAdvanceService {
         data: { deletedAt: new Date(), updatedByUserId: user.id },
       });
       const branchUnitId = rows[0].branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId));
-      await this.createRows(user, companyId, branchUnitId, batchNo, dto, tx);
+      await this.createRows(user, companyId, branchUnitId, batchNo, { ...dto, status: targetStatus }, tx);
     });
 
     return this.findOne(user, batchNo);
@@ -179,7 +181,12 @@ export class CashAdvanceService {
       throw new NotFoundException('Cash Advance record not found.');
     }
 
-    if (this.isSubmittedStatus(dto.status)) {
+    if (rows.some((row) => row.status !== CashAdvanceStatus.DRAFT && row.status !== CashAdvanceStatus.DISAPPROVED && row.status !== CashAdvanceStatus.FOR_APPROVAL)) {
+      throw new BadRequestException('Only Draft, For Approval, and Disapproved Cash Advance records can change status.');
+    }
+
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status);
+    if (this.isSubmittedStatus(targetStatus)) {
       this.assertCashAdvanceRowsReady(rows);
     }
 
@@ -188,11 +195,13 @@ export class CashAdvanceService {
     await this.prisma.cashAdvance.updateMany({
       where: { companyId, transNo: { startsWith: batchNo }, deletedAt: null },
       data: {
-        status: dto.status,
+        status: targetStatus,
         updatedByUserId: user.id,
-        ...(dto.status === CashAdvanceStatus.POSTED ? { postedByUserId: user.id, postedAt: actionDate } : {}),
-        ...(dto.status === CashAdvanceStatus.DISAPPROVED ? { disapprovedByUserId: user.id, disapprovedAt: actionDate } : {}),
-        ...(dto.status === CashAdvanceStatus.CANCELLED ? { cancelledByUserId: user.id, cancelledAt: actionDate } : {}),
+        ...(targetStatus === CashAdvanceStatus.POSTED
+          ? { postedByUserId: user.id, postedAt: actionDate, approvedByUserId: user.id, approvedAt: actionDate }
+          : {}),
+        ...(targetStatus === CashAdvanceStatus.DISAPPROVED ? { disapprovedByUserId: user.id, disapprovedAt: actionDate } : {}),
+        ...(targetStatus === CashAdvanceStatus.CANCELLED ? { cancelledByUserId: user.id, cancelledAt: actionDate } : {}),
       },
     });
 
@@ -284,18 +293,38 @@ export class CashAdvanceService {
           remarks: cleanOptional(item.particulars) || cleanOptional(item.remarks) || cleanOptional(dto.remarks),
           status,
           createdByUserId: user.id,
+          ...this.getPostedAuditData(status, user.id),
         },
       });
     }
   }
 
   private async findBatchRows(companyId: number, id: string) {
-    const batchNo = getBatchTransNo(id);
-    return this.prisma.cashAdvance.findMany({
+    const trimmedId = id.trim();
+    let batchNo = getBatchTransNo(trimmedId);
+
+    let rows = await this.prisma.cashAdvance.findMany({
       where: { companyId, deletedAt: null, transNo: { startsWith: batchNo } },
       include: CashAdvanceInclude,
       orderBy: { transNo: 'asc' },
     });
+
+    if (rows.length === 0 && /^\d+$/.test(trimmedId)) {
+      const single = await this.prisma.cashAdvance.findFirst({
+        where: { companyId, id: BigInt(trimmedId), deletedAt: null },
+        select: { transNo: true },
+      });
+      if (single) {
+        batchNo = getBatchTransNo(single.transNo);
+        rows = await this.prisma.cashAdvance.findMany({
+          where: { companyId, deletedAt: null, transNo: { startsWith: batchNo } },
+          include: CashAdvanceInclude,
+          orderBy: { transNo: 'asc' },
+        });
+      }
+    }
+
+    return rows;
   }
 
   private async isBatchNoIssued(companyId: number, transactionNo: string) {
@@ -462,9 +491,54 @@ export class CashAdvanceService {
 
     return branch.id;
   }
+
+  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: CashAdvanceStatus) {
+    if (requestedStatus !== CashAdvanceStatus.FOR_APPROVAL) {
+      return requestedStatus;
+    }
+
+    const workflow = await this.prisma.approvalRule.findFirst({
+      where: {
+        companyId,
+        moduleScope: CashAdvanceModuleCode,
+        status: 'Active',
+        approverSetup: {
+          status: 'Active',
+          approvers: {
+            some: {},
+          },
+        },
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    return workflow ? CashAdvanceStatus.FOR_APPROVAL : CashAdvanceStatus.POSTED;
+  }
+
+  private getPostedAuditData(status: CashAdvanceStatus, userId: number) {
+    if (status !== CashAdvanceStatus.POSTED) {
+      return {};
+    }
+
+    const now = new Date();
+
+    return {
+      approvedAt: now,
+      approvedByUserId: userId,
+      postedAt: now,
+      postedByUserId: userId,
+    };
+  }
 }
 
 export function getBatchTransNo(value: string) {
+  const lineMatch = value.trim().match(/^(.*?)-L\d+$/i);
+  if (lineMatch?.[1]) {
+    return lineMatch[1];
+  }
+
   const match = value.trim().match(BatchTransNoPattern);
   return match ? match[1] : value.trim();
 }

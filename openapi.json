@@ -50622,6 +50622,18 @@
             "nullable": true,
             "description": "Responsibility center name",
             "example": "Admin Dept"
+          },
+          "disbursementType": {
+            "type": "string",
+            "nullable": true,
+            "description": "Disbursement type name",
+            "example": "Office Supplies"
+          },
+          "expenseType": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expense type name alias",
+            "example": "Office Supplies"
           }
         },
         "required": [

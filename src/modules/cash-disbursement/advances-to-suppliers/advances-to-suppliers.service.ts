@@ -116,7 +116,7 @@ export class AdvancesToSuppliersService {
       requestedTransactionNumber: cleanOptional(dto.transactionNo),
       isIssued: (value) => this.isTransactionNoIssued(companyId, value),
     });
-    const targetStatus = dto.status ?? AdvanceToSupplierStatus.DRAFT;
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? AdvanceToSupplierStatus.DRAFT);
 
     const existing = await this.prisma.advanceToSupplier.findFirst({
       where: { companyId, transNo: transactionNo, deletedAt: null },
@@ -173,6 +173,7 @@ export class AdvancesToSuppliersService {
           remarks: cleanOptional(dto.remarks),
           status: targetStatus,
           createdByUserId: user.id,
+          ...this.getPostedAuditData(targetStatus, user.id),
         },
         include: AdvanceToSupplierInclude,
       });
@@ -197,7 +198,8 @@ export class AdvancesToSuppliersService {
     }
 
     const references = await this.resolveReferences(companyId, dto);
-    if (dto.status && this.isSubmittedStatus(dto.status)) {
+    const targetStatus = dto.status !== undefined ? await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status) : existing.status;
+    if (this.isSubmittedStatus(targetStatus)) {
       this.assertAdvanceToSupplierReady({
         partyCodeSnapshot: references.party?.partyCodeNo ?? dto.partyCode ?? existing.partyCodeSnapshot,
         partyNameSnapshot: references.party?.partyName ?? dto.partyName ?? existing.partyNameSnapshot,
@@ -242,7 +244,9 @@ export class AdvancesToSuppliersService {
           ...(dto.advancePaymentPercentage ? { advancePaymentPercentage: this.toDecimal(dto.advancePaymentPercentage, '0.00') } : {}),
           ...(dto.advancePaymentAmount ? { amount: this.toDecimal(dto.advancePaymentAmount, '0.00') } : {}),
           ...(dto.remarks !== undefined ? { remarks: cleanOptional(dto.remarks) } : {}),
+          status: targetStatus,
           updatedByUserId: user.id,
+          ...this.getPostedAuditData(targetStatus, user.id),
         },
         include: AdvanceToSupplierInclude,
       });
@@ -254,6 +258,7 @@ export class AdvancesToSuppliersService {
 
   async updateStatus(user: AuthUser, id: string, dto: UpdateAdvanceToSupplierStatusDto) {
     const companyId = this.getActiveCompanyId(user);
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status);
     const recordId = parsePositiveBigIntId(id, 'Advances to Suppliers ID');
     const existing = await this.prisma.advanceToSupplier.findFirst({
       where: { id: recordId, companyId, deletedAt: null },
@@ -263,12 +268,12 @@ export class AdvancesToSuppliersService {
       throw new NotFoundException('Advances to Suppliers record not found.');
     }
 
-    if (this.isSubmittedStatus(dto.status)) {
+    if (this.isSubmittedStatus(targetStatus)) {
       this.assertAdvanceToSupplierReady(existing);
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      if (this.isSubmittedStatus(dto.status)) {
+      if (this.isSubmittedStatus(targetStatus)) {
         await this.validatePurchaseOrderCopyReference(tx, {
           branchUnitId: existing.branchUnitId,
           companyId,
@@ -286,12 +291,12 @@ export class AdvancesToSuppliersService {
       return tx.advanceToSupplier.update({
         where: { id: recordId },
         data: {
-          status: dto.status,
+          status: targetStatus,
           updatedByUserId: user.id,
-          ...(dto.status === AdvanceToSupplierStatus.POSTED ? { approvedByUserId: user.id, approvedAt: actionDate } : {}),
-          ...(dto.status === AdvanceToSupplierStatus.POSTED ? { postedByUserId: user.id, postedAt: actionDate } : {}),
-          ...(dto.status === AdvanceToSupplierStatus.DISAPPROVED ? { disapprovedByUserId: user.id, disapprovedAt: actionDate } : {}),
-          ...(dto.status === AdvanceToSupplierStatus.CANCELLED ? { cancelledByUserId: user.id, cancelledAt: actionDate } : {}),
+          ...(targetStatus === AdvanceToSupplierStatus.POSTED ? { approvedByUserId: user.id, approvedAt: actionDate } : {}),
+          ...(targetStatus === AdvanceToSupplierStatus.POSTED ? { postedByUserId: user.id, postedAt: actionDate } : {}),
+          ...(targetStatus === AdvanceToSupplierStatus.DISAPPROVED ? { disapprovedByUserId: user.id, disapprovedAt: actionDate } : {}),
+          ...(targetStatus === AdvanceToSupplierStatus.CANCELLED ? { cancelledByUserId: user.id, cancelledAt: actionDate } : {}),
         },
         include: AdvanceToSupplierInclude,
       });
@@ -400,6 +405,46 @@ export class AdvancesToSuppliersService {
 
   private isSubmittedStatus(status: AdvanceToSupplierStatus) {
     return status === AdvanceToSupplierStatus.FOR_APPROVAL || status === AdvanceToSupplierStatus.POSTED;
+  }
+
+  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: AdvanceToSupplierStatus) {
+    if (requestedStatus !== AdvanceToSupplierStatus.FOR_APPROVAL) {
+      return requestedStatus;
+    }
+
+    const workflow = await this.prisma.approvalRule.findFirst({
+      where: {
+        companyId,
+        moduleScope: AdvancesToSuppliersModuleCode,
+        status: 'Active',
+        approverSetup: {
+          status: 'Active',
+          approvers: {
+            some: {},
+          },
+        },
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    return workflow ? AdvanceToSupplierStatus.FOR_APPROVAL : AdvanceToSupplierStatus.POSTED;
+  }
+
+  private getPostedAuditData(status: AdvanceToSupplierStatus, userId: number) {
+    if (status !== AdvanceToSupplierStatus.POSTED) {
+      return {};
+    }
+
+    const now = new Date();
+
+    return {
+      approvedAt: now,
+      approvedByUserId: userId,
+      postedAt: now,
+      postedByUserId: userId,
+    };
   }
 
   private assertAdvanceToSupplierReady(record: {

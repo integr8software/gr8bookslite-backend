@@ -64,13 +64,18 @@ Approval Management uses the following Prisma models:
 | `ApprovalTransactionApprover` | `approval_transaction_approvers` | Stores each approver's sequence, status, timestamp, and optional remarks for an approval progress row.                                                          |
 | `JournalEntryHeader`          | `journal_entry_header`           | Primary source of pending Approval Transactions. The list reads pending headers with `status = "For Approval"` and supported `referenceType` values.            |
 | `PettyCashVoucher`            | `petty_cash_vouchers`            | Direct approval source for PCV, which intentionally has no journal-entry header.                                                                                |
+| `PettyCashReplenishment`      | `petty_cash_replenishments`      | Direct approval source for PCR, which intentionally has no journal-entry header.                                                                                |
+| `RevolvingFund`               | `revolving_funds`                | Direct approval source for RF, which intentionally has no journal-entry header.                                                                                 |
+| `RevolvingFundReplenishment`  | `revolving_fund_replenishments`  | Direct approval source for RFR, which intentionally has no journal-entry header.                                                                                |
+| `AdvanceToSupplier`           | `advances_to_suppliers`          | Direct approval source for ATS, which intentionally has no journal-entry header.                                                                                |
+| `CashAdvance`                 | `cash_advances`                  | Direct approval source for CA (grouped by batch transaction number), which intentionally has no journal-entry header.                                           |
 
 Important source-reference behavior:
 
-- The Approval Transactions page is backed by real pending source transactions, not by seeded or placeholder approval progress alone. Most modules use `JournalEntryHeader`; PCV is read directly from `PettyCashVoucher` because it has no journal entries.
+- The Approval Transactions page is backed by real pending source transactions, not by seeded or placeholder approval progress alone. Most modules use `JournalEntryHeader`; PCV, PCR, RF, RFR, ATS, and CA are read directly from their respective tables (`PettyCashVoucher`, `PettyCashReplenishment`, `RevolvingFund`, `RevolvingFundReplenishment`, `AdvanceToSupplier`, `CashAdvance`) because they have no journal entries. CA records are grouped across line items by batch transaction number.
 - `ApprovalTransaction.referenceNo` is an internal state key in the format `<referenceType>-<referenceId>`.
 - The user-facing transaction reference falls back through source transaction numbers, `JournalEntryHeader.referenceNo`, and then `JE-<jeno>`.
-- `JournalEntryHeader.referenceType` is treated as the approval module scope.
+- `JournalEntryHeader.referenceType` (or the direct module code) is treated as the approval module scope.
 
 ---
 
@@ -158,11 +163,11 @@ The current backend treats `ruleType === "amount"` as sequential approval. Defau
 1. Load current-company journal headers where:
    - `referenceType` is one of the supported approval source scopes.
    - `status` is `For Approval`.
-2. Load current-company PCV records with `status = FOR_APPROVAL` directly from `PettyCashVoucher`.
+2. Load current-company PCV, PCR, RF, RFR, ATS, and CA records with `status = FOR_APPROVAL` directly from their respective source tables (`PettyCashVoucher`, `PettyCashReplenishment`, `RevolvingFund`, `RevolvingFundReplenishment`, `AdvanceToSupplier`, `CashAdvance`). For Cash Advance, rows are grouped by batch transaction number, summing amounts across batch lines.
 3. Load active approval rules for all discovered source module scopes.
 4. If a module has no active `ApprovalRule`, create a default active rule from the earliest active `ApproverSetup` for the scope when one exists.
-5. Resolve APV source amounts separately from `AccountsPayableVoucher.amount`; journal-backed non-APV modules use `JournalEntryHeader.totalDebit`, and PCV uses its persisted calculated `amount`.
-6. Resolve source transaction numbers for APV and JV display references when available; PCV uses its own `transactionNo`.
+5. Resolve APV source amounts separately from `AccountsPayableVoucher.amount`; journal-backed non-APV modules use `JournalEntryHeader.totalDebit`, PCV, PCR, RF, RFR, and ATS use their persisted calculated `amount`, and CA uses the batch sum of line item amounts.
+6. Resolve source transaction numbers for APV and JV display references when available; PCV, PCR, RF, and RFR use their own `transactionNo`, ATS uses `transNo`, and CA uses the batch transaction number.
 7. Build an approval context by matching the active rule and approval path.
 8. Create or refresh durable `ApprovalTransaction` and `ApprovalTransactionApprover` progress rows.
 9. Return mapped approval transaction records for rows with valid contexts.
@@ -203,7 +208,7 @@ The frontend expects each transaction to match `ApprovalTransactionResponseDto`:
 }
 ```
 
-Current implementation detail: journal-backed response IDs are the `JournalEntryHeader.id` string. Direct PCV response IDs use `PCV:<pettyCashVoucherId>` so the action endpoints can resolve the correct source without creating a journal entry.
+Current implementation detail: journal-backed response IDs are the `JournalEntryHeader.id` string. Direct PCV, PCR, RF, RFR, ATS, and CA response IDs use `PCV:<id>`, `PCR:<id>`, `RF:<id>`, `RFR:<id>`, `ATS:<id>`, and `CA:<id>` so the action endpoints can resolve the correct source without creating a journal entry.
 
 ### Approve and Disapprove Flow
 
@@ -224,8 +229,8 @@ Payload:
 
 For both actions, the service:
 
-1. Parses `transactionId` as either a journal header id or the direct-source form `PCV:<id>`.
-2. Loads the current-company `JournalEntryHeader`, or loads `PettyCashVoucher` directly for PCV.
+1. Parses `transactionId` as either a journal header id or the direct-source form `PCV:<id>` / `PCR:<id>` / `RF:<id>` / `RFR:<id>` / `ATS:<id>` / `CA:<id>`.
+2. Loads the current-company `JournalEntryHeader`, or loads `PettyCashVoucher` / `PettyCashReplenishment` / `RevolvingFund` / `RevolvingFundReplenishment` / `AdvanceToSupplier` / `CashAdvance` directly for direct sources. For Cash Advance, the batch transaction number is resolved from the line row and all batch lines are included.
 3. Rejects records that are no longer `For Approval`.
 4. Rejects unsupported `referenceType` values.
 5. Rebuilds the approval context from the active workflow.
@@ -237,14 +242,14 @@ Approve-specific behavior:
 
 - Marks the current approver `Approved`.
 - Keeps the approval transaction `For Approval` until all approvers are approved.
-- When the final approver acts, marks progress `Approved`, syncs the source transaction to its posted/approved terminal status, and sets the journal header status to `Posted`.
+- When the final approver acts, marks progress `Approved`, syncs the source transaction to its posted/approved terminal status (updating all batch lines for `CA`), and sets the journal header status to `Posted` (for journal-backed transactions). Direct modules (`PCV`, `PCR`, `RF`, `RFR`, `ATS`, `CA`) do not update or create journal headers.
 
 Disapprove-specific behavior:
 
 - Marks the current approver `Disapproved`.
 - Marks progress `Disapproved`.
-- Syncs the source transaction to its disapproved status.
-- Sets the journal header status to `Disapproved`.
+- Syncs the source transaction to its disapproved status (updating all batch lines for `CA`).
+- Sets the journal header status to `Disapproved` (for journal-backed transactions). Direct modules (`PCV`, `PCR`, `RF`, `RFR`, `ATS`, `CA`) do not update or create journal headers.
 
 ---
 
@@ -252,25 +257,30 @@ Disapprove-specific behavior:
 
 The current service supports these journal-backed and direct source modules:
 
-| Reference type | Source module            | Approved transition                                                    | Disapproved transition                                                                                    |
-| :------------- | :----------------------- | :--------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
-| `APV`          | Accounts Payable Voucher | `AccountsPayableVoucherStatus.POSTED` with `closedAt`/`closedByUserId` | `AccountsPayableVoucherStatus.DISAPPROVED` with approval/closed fields cleared and disapproval fields set |
-| `CV`           | Cash Voucher             | `CashVoucherStatus.POSTED`                                             | `CashVoucherStatus.DISAPPROVED`                                                                           |
-| `DV`           | Disbursement Voucher     | `DisbursementVoucherStatus.POSTED`                                     | `DisbursementVoucherStatus.DISAPPROVED`                                                                   |
-| `PCV`          | Petty Cash Voucher       | `PettyCashVoucherStatus.POSTED` without creating a journal entry       | `PettyCashVoucherStatus.DISAPPROVED` without creating a journal entry                                     |
-| `JV`           | Journal Voucher          | `JournalVoucherStatus.POSTED`                                          | `JournalVoucherStatus.DISAPPROVED`                                                                        |
-| `SI`           | Service Invoice          | `ServiceInvoiceStatus.POSTED`                                          | `ServiceInvoiceStatus.DISAPPROVED`                                                                        |
-| `OR`           | Official Receipt         | `OfficialReceiptStatus.POSTED`                                         | `OfficialReceiptStatus.DISAPPROVED`                                                                       |
-| `CR`           | Collection Receipt       | `CollectionReceiptStatus.POSTED`                                       | `CollectionReceiptStatus.DISAPPROVED`                                                                     |
-| `AR`           | Acknowledgement Receipt  | `AcknowledgementReceiptStatus.POSTED`                                  | `AcknowledgementReceiptStatus.DISAPPROVED`                                                                |
-| `PVR`          | Provisional Receipt      | `ProvisionalReceiptStatus.POSTED`                                      | `ProvisionalReceiptStatus.DISAPPROVED`                                                                    |
-| `BI`           | Billing Invoice          | `BillingInvoiceStatus.POSTED`                                          | `BillingInvoiceStatus.DISAPPROVED`                                                                        |
-| `BILL`         | Billing                  | `BillingStatus.POSTED`                                                 | `BillingStatus.DISAPPROVED`                                                                               |
-| `BS`           | Billing Statement        | `BillingStatementStatus.POSTED`                                        | `BillingStatementStatus.DISAPPROVED`                                                                      |
+| Reference type | Source module                  | Approved transition                                                    | Disapproved transition                                                                                    |
+| :------------- | :----------------------------- | :--------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
+| `APV`          | Accounts Payable Voucher       | `AccountsPayableVoucherStatus.POSTED` with `closedAt`/`closedByUserId` | `AccountsPayableVoucherStatus.DISAPPROVED` with approval/closed fields cleared and disapproval fields set |
+| `CV`           | Cash Voucher                   | `CashVoucherStatus.POSTED`                                             | `CashVoucherStatus.DISAPPROVED`                                                                           |
+| `DV`           | Disbursement Voucher           | `DisbursementVoucherStatus.POSTED`                                     | `DisbursementVoucherStatus.DISAPPROVED`                                                                   |
+| `PCV`          | Petty Cash Voucher             | `PettyCashVoucherStatus.POSTED` without creating a journal entry       | `PettyCashVoucherStatus.DISAPPROVED` without creating a journal entry                                     |
+| `PCR`          | Petty Cash Replenishment       | `PettyCashReplenishmentStatus.POSTED` without creating a journal entry | `PettyCashReplenishmentStatus.DISAPPROVED` without creating a journal entry                              |
+| `RF`           | Revolving Fund                 | `RevolvingFundStatus.POSTED` without creating a journal entry          | `RevolvingFundStatus.DISAPPROVED` without creating a journal entry                                        |
+| `RFR`          | Revolving Fund Replenishment   | `RevolvingFundReplenishmentStatus.POSTED` without creating a journal entry | `RevolvingFundReplenishmentStatus.DISAPPROVED` without creating a journal entry                           |
+| `ATS`          | Advances to Suppliers          | `AdvanceToSupplierStatus.POSTED` without creating a journal entry      | `AdvanceToSupplierStatus.DISAPPROVED` without creating a journal entry                                    |
+| `CA`           | Cash Advance                   | `CashAdvanceStatus.POSTED` across batch lines without creating a journal entry | `CashAdvanceStatus.DISAPPROVED` across batch lines without creating a journal entry             |
+| `JV`           | Journal Voucher                | `JournalVoucherStatus.POSTED`                                          | `JournalVoucherStatus.DISAPPROVED`                                                                        |
+| `SI`           | Service Invoice                | `ServiceInvoiceStatus.POSTED`                                          | `ServiceInvoiceStatus.DISAPPROVED`                                                                        |
+| `OR`           | Official Receipt               | `OfficialReceiptStatus.POSTED`                                         | `OfficialReceiptStatus.DISAPPROVED`                                                                       |
+| `CR`           | Collection Receipt             | `CollectionReceiptStatus.POSTED`                                       | `CollectionReceiptStatus.DISAPPROVED`                                                                     |
+| `AR`           | Acknowledgement Receipt        | `AcknowledgementReceiptStatus.POSTED`                                  | `AcknowledgementReceiptStatus.DISAPPROVED`                                                                |
+| `PVR`          | Provisional Receipt            | `ProvisionalReceiptStatus.POSTED`                                      | `ProvisionalReceiptStatus.DISAPPROVED`                                                                    |
+| `BI`           | Billing Invoice                | `BillingInvoiceStatus.POSTED`                                          | `BillingInvoiceStatus.DISAPPROVED`                                                                        |
+| `BILL`         | Billing                        | `BillingStatus.POSTED`                                                 | `BillingStatus.DISAPPROVED`                                                                               |
+| `BS`           | Billing Statement              | `BillingStatementStatus.POSTED`                                        | `BillingStatementStatus.DISAPPROVED`                                                                      |
 
 Every source update is scoped by `companyId` and `referenceId`. If no source row is updated, the service throws `Source transaction not found.`
 
-Cash Voucher, Disbursement Voucher, and Petty Cash Voucher have an approval-aware save rule: when the frontend submits `FOR_APPROVAL`, the backend keeps the record `FOR_APPROVAL` only if the module has an active approval workflow with an active approver setup and at least one approver. If no such workflow exists, the backend saves the record as `POSTED`. CV and DV synchronize their journal entry header; PCV does not create one.
+Cash Voucher, Disbursement Voucher, Petty Cash Voucher, Petty Cash Replenishment, Revolving Fund, Revolving Fund Replenishment, Advances to Suppliers, and Cash Advance have an approval-aware save rule: when the frontend submits `FOR_APPROVAL`, the backend keeps the record `FOR_APPROVAL` only if the module has an active approval workflow with an active approver setup and at least one approver. If no such workflow exists, the backend saves the record as `POSTED`. CV and DV synchronize their journal entry header; PCV, PCR, RF, RFR, ATS, and CA do not create one.
 
 ---
 
@@ -323,7 +333,7 @@ Backend changes must preserve this response contract unless the generated API, f
 
 - Keep source-of-truth validation in the backend. Frontend workflow validation is only a UX aid.
 - Do not show or action approvals outside the active company context.
-- Do not build Approval Transactions from placeholder approval progress rows. The list source is real pending journal headers plus explicitly supported direct sources such as PCV.
+- Do not build Approval Transactions from placeholder approval progress rows. The list source is real pending journal headers plus explicitly supported direct sources such as PCV, PCR, RF, RFR, ATS, and CA.
 - When adding a new supported source module, update:
   - `SupportedApprovalSourceScopes`
   - source amount/reference resolver when generic `totalDebit` is insufficient
@@ -345,12 +355,12 @@ For backend changes, cover the relevant items:
 - Workflow saves reject stale or cross-module `sourceApproverSetupId` values.
 - `GET /workflows` groups multiple `ApprovalRule` rows into one workflow per module scope.
 - `GET /transactions` returns only current-company `JournalEntryHeader.status = "For Approval"` rows with supported source scopes.
-- `GET /transactions` also returns current-company PCV rows with `status = FOR_APPROVAL` without requiring a journal entry.
+- `GET /transactions` also returns current-company PCV, PCR, RF, RFR, ATS, and CA rows with `status = FOR_APPROVAL` without requiring a journal entry.
 - APV approval amounts use `AccountsPayableVoucher.amount`.
-- Journal-backed non-APV approval amounts use `JournalEntryHeader.totalDebit`; PCV uses its persisted calculated `amount`.
+- Journal-backed non-APV approval amounts use `JournalEntryHeader.totalDebit`; PCV, PCR, RF, RFR, and ATS use their persisted calculated `amount`, and CA uses the batch sum of line item amounts.
 - Amount-condition rule matching uses the expected route order.
 - Sequential approval blocks later approvers.
 - Non-pending and non-approver users cannot approve or disapprove.
-- Final approval updates approval progress, source transaction status, and journal header status together.
-- Disapproval updates approval progress, source transaction status, and journal header status together.
+- Final approval updates approval progress, source transaction status, and journal header status together (where journal headers exist). Direct modules (`PCV`, `PCR`, `RF`, `RFR`, `ATS`, `CA`) update source rows without touching journal headers.
+- Disapproval updates approval progress, source transaction status, and journal header status together (where journal headers exist).
 - Completed transactions no longer appear in the pending list.

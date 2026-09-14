@@ -6,6 +6,7 @@ import { RevolvingFundService } from './revolving-fund.service';
 
 type RevolvingFundServiceInternals = {
   isSubmittedStatus: (status: RevolvingFundStatus) => boolean;
+  resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: RevolvingFundStatus) => Promise<RevolvingFundStatus>;
   assertRevolvingFundReady: (record: {
     partyCodeSnapshot: string | null;
     partyNameSnapshot: string | null;
@@ -25,7 +26,6 @@ describe('RevolvingFundService', () => {
 
   it('treats only submitted statuses as requiring complete data', () => {
     expect(service.isSubmittedStatus(RevolvingFundStatus.FOR_APPROVAL)).toBe(true);
-    expect(service.isSubmittedStatus(RevolvingFundStatus.POSTED)).toBe(true);
     expect(service.isSubmittedStatus(RevolvingFundStatus.POSTED)).toBe(true);
     expect(service.isSubmittedStatus(RevolvingFundStatus.DRAFT)).toBe(false);
     expect(service.isSubmittedStatus(RevolvingFundStatus.CANCELLED)).toBe(false);
@@ -53,5 +53,37 @@ describe('RevolvingFundService', () => {
         details: [{ supplierNameSnapshot: 'Supplier', grossAmount: new Prisma.Decimal('50'), amount: new Prisma.Decimal('50') }],
       }),
     ).toThrow(BadRequestException);
+  });
+
+  it('keeps FOR_APPROVAL status only when an active approval workflow exists', async () => {
+    const prismaWithWorkflow = {
+      approvalRule: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'rule-rf-1' }),
+      },
+    } as unknown as PrismaService;
+    const serviceWithWorkflow = new RevolvingFundService(
+      prismaWithWorkflow,
+      {} as CompanyCurrencyService,
+    ) as unknown as RevolvingFundServiceInternals;
+
+    const prismaWithoutWorkflow = {
+      approvalRule: {
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+    } as unknown as PrismaService;
+    const serviceWithoutWorkflow = new RevolvingFundService(
+      prismaWithoutWorkflow,
+      {} as CompanyCurrencyService,
+    ) as unknown as RevolvingFundServiceInternals;
+
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.FOR_APPROVAL)).resolves.toBe(
+      RevolvingFundStatus.FOR_APPROVAL,
+    );
+    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.FOR_APPROVAL)).resolves.toBe(
+      RevolvingFundStatus.POSTED,
+    );
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.DRAFT)).resolves.toBe(
+      RevolvingFundStatus.DRAFT,
+    );
   });
 });

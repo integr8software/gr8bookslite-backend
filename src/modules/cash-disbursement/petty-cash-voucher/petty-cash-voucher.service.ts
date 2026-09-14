@@ -220,6 +220,8 @@ export class PettyCashVoucherService {
             vatAmount: Number(detail.vatAmount),
             vatPercent: Number(detail.vatPercent),
             vatType: detail.vatType,
+            disbursementType: detail.expenseType ?? null,
+            expenseType: detail.expenseType ?? null,
           };
         });
         const details = allDetails.filter((detail) => detail.availableGrossAmount > 0 && detail.availableAmount > 0);
