@@ -7,6 +7,7 @@ import { PettyCashVoucherModule } from './petty-cash-voucher/petty-cash-voucher.
 import { PettyCashReplenishmentModule } from './petty-cash-replenishment/petty-cash-replenishment.module';
 import { RevolvingFundModule } from './revolving-fund/revolving-fund.module';
 import { RevolvingFundReplenishmentModule } from './revolving-fund-replenishment/revolving-fund-replenishment.module';
+import { RequestForPaymentModule } from './request-for-payment/request-for-payment.module';
 
 @Module({
   imports: [
@@ -18,6 +19,7 @@ import { RevolvingFundReplenishmentModule } from './revolving-fund-replenishment
     PettyCashReplenishmentModule,
     RevolvingFundModule,
     RevolvingFundReplenishmentModule,
+    RequestForPaymentModule,
   ],
   exports: [
     AdvancesToSuppliersModule,
@@ -28,6 +30,7 @@ import { RevolvingFundReplenishmentModule } from './revolving-fund-replenishment
     PettyCashReplenishmentModule,
     RevolvingFundModule,
     RevolvingFundReplenishmentModule,
+    RequestForPaymentModule,
   ],
 })
 export class CashDisbursementModule {}
