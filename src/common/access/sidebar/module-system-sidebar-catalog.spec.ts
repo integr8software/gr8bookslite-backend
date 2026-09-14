@@ -22,10 +22,7 @@ describe('module system sidebar catalog', () => {
     for (const template of [AccountingSidebarTemplate, AccountingAndInventorySidebarTemplate]) {
       const approvalSection = getApprovalSection(template);
 
-      expect(approvalSection?.children.map((item) => item.key)).toEqual([
-        'system-administration-approval-setup',
-        'system-administration-approval-transactions',
-      ]);
+      expect(approvalSection?.children.map((item) => item.key)).toEqual(['system-administration-approval-management']);
       expect(collectModuleCodes(template)).toContain('AM');
     }
   });
