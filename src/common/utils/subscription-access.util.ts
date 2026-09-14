@@ -1,10 +1,29 @@
 import { SubscriptionStatus } from '@prisma/client';
 
-type CompanySubscriptionAccessRecord = {
+export type CompanySubscriptionAccessRecord = {
   status: SubscriptionStatus;
-  trialEndsAt: Date | null;
-  endsAt: Date | null;
+  trialEndsAt?: Date | null;
+  endsAt?: Date | null;
 };
+
+export function resolveEffectiveSubscriptionStatus(
+  subscription: CompanySubscriptionAccessRecord | null | undefined,
+  now = new Date(),
+): SubscriptionStatus | null {
+  if (!subscription) {
+    return null;
+  }
+
+  if (subscription.status === SubscriptionStatus.ACTIVE && subscription.endsAt && subscription.endsAt.getTime() < now.getTime()) {
+    return SubscriptionStatus.EXPIRED;
+  }
+
+  if (subscription.status === SubscriptionStatus.TRIALING && subscription.trialEndsAt && subscription.trialEndsAt.getTime() < now.getTime()) {
+    return SubscriptionStatus.EXPIRED;
+  }
+
+  return subscription.status;
+}
 
 export function getSubscriptionAccessDenialReason(subscription: CompanySubscriptionAccessRecord, now = new Date()): string | null {
   switch (subscription.status) {
@@ -40,3 +59,4 @@ export function getSubscriptionAccessDenialReason(subscription: CompanySubscript
       return 'This company subscription is unavailable.';
   }
 }
+
