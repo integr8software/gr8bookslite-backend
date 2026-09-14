@@ -30,13 +30,11 @@ import {
   toUpdateServiceMaintenanceData,
   validateServiceMaintenanceInput,
 } from './utils/service-maintenance-data.util';
-import { accountGroupHasTag } from '../chart-of-accounts/utils/system-account-groups.util';
 import {
   buildServiceRevenueAccountGroupTags,
   findSelectableServiceAccountOrThrow,
   findServiceRevenueParentOrThrow,
   generateNextServiceRevenueAccountCode,
-  ServiceRevenueAccountGroupTag,
 } from './utils/service-maintenance-account.util';
 
 import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';

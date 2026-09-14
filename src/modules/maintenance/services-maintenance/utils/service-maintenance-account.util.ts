@@ -1,9 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
-import { ChartAccountLevel, ChartAccountStatus, ChartAccountType, ServiceMaintenanceType } from '@prisma/client';
+import { ChartAccountLevel, ChartAccountStatus, ServiceMaintenanceType } from '@prisma/client';
 import { parsePositiveBigIntId } from '../../../../common/utils/id.util';
 import { generateNextAccountCodeFromSiblings } from '../../chart-of-accounts/utils/chart-account-code.util';
 import {
-  accountGroupHasTag,
   findSystemAccountGroupOrThrow,
   mergeAccountGroupTags,
   SystemAccountGroups,
