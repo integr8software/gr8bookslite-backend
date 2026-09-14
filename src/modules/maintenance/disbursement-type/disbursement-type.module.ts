@@ -2,12 +2,14 @@ import { Module } from '@nestjs/common';
 import { AccessControlModule } from '../../../common/access/access-control.module';
 import { PrismaModule } from '../../../prisma/prisma.module';
 import { AuthModule } from '../../auth/auth.module';
-import { DisbursementTypeService } from './disbursement-type.service';
+import { DisbursementTypeLookupService } from './lookups/disbursement-type-lookup.service';
 import { DisbursementTypeController } from './disbursement-type.controller';
+import { DisbursementTypeService } from './disbursement-type.service';
 
 @Module({
   imports: [PrismaModule, AccessControlModule, AuthModule],
   controllers: [DisbursementTypeController],
-  providers: [DisbursementTypeService],
+  providers: [DisbursementTypeService, DisbursementTypeLookupService],
+  exports: [DisbursementTypeService, DisbursementTypeLookupService],
 })
 export class DisbursementTypeModule {}

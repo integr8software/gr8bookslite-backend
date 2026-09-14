@@ -9,8 +9,7 @@ type PettyCashVoucherServiceInternals = {
   assertPettyCashVoucherReady: (record: {
     partyCodeSnapshot: string | null;
     partyNameSnapshot: string | null;
-    accountCodeSnapshot: string | null;
-    accountTitleSnapshot: string | null;
+    accountCodeSnapshot?: string | null;
     amount: Prisma.Decimal;
     details?: Array<{
       supplierNameSnapshot: string | null;
@@ -31,13 +30,11 @@ describe('PettyCashVoucherService', () => {
     expect(service.isSubmittedStatus(PettyCashVoucherStatus.CANCELLED)).toBe(false);
   });
 
-  it('requires party, account, positive amount, and one valid detail before submission', () => {
+  it('requires party, positive amount, and one valid detail before submission', () => {
     expect(() =>
       service.assertPettyCashVoucherReady({
         partyCodeSnapshot: 'EMP-001',
         partyNameSnapshot: 'Employee',
-        accountCodeSnapshot: '1010',
-        accountTitleSnapshot: 'Petty Cash',
         amount: new Prisma.Decimal('100'),
         details: [{ supplierNameSnapshot: 'Supplier', grossAmount: new Prisma.Decimal('50'), amount: new Prisma.Decimal('50') }],
       }),
@@ -47,8 +44,6 @@ describe('PettyCashVoucherService', () => {
       service.assertPettyCashVoucherReady({
         partyCodeSnapshot: 'EMP-001',
         partyNameSnapshot: 'Employee',
-        accountCodeSnapshot: '1010',
-        accountTitleSnapshot: 'Petty Cash',
         amount: new Prisma.Decimal('100'),
         details: [],
       }),

@@ -66,6 +66,12 @@ export class PettyCashReplenishmentDetailDto {
   @MaxLength(255)
   supplierName?: string;
 
+  @ApiPropertyOptional({ description: 'Disbursement Type', example: 'Office Supplies' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  disbursementType?: string;
+
   @ApiPropertyOptional({ description: 'Particulars', example: 'Stationery and supplies' })
   @IsOptional()
   @IsString()

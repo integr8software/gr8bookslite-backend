@@ -1,8 +1,8 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
-import { ChartAccountStatus, DefaultAccountTemplateType } from '@prisma/client';
+import { IsEnum, IsOptional, IsString, MaxLength, ValidateIf } from 'class-validator';
+import { ChartAccountStatus, DefaultAccountTemplateType, ServiceAccountSetupMode } from '@prisma/client';
 
-export class CreateDisbursementTypeTemplateDto {
+export class CreateCollectionTypeDto {
   @ApiProperty({ enum: DefaultAccountTemplateType })
   @IsEnum(DefaultAccountTemplateType)
   type!: DefaultAccountTemplateType;
@@ -23,13 +23,17 @@ export class CreateDisbursementTypeTemplateDto {
   @IsEnum(ChartAccountStatus)
   status?: ChartAccountStatus;
 
-  @ApiPropertyOptional()
-  @IsOptional()
+  @ApiProperty({ enum: ServiceAccountSetupMode })
+  @IsEnum(ServiceAccountSetupMode)
+  accountSetupMode!: ServiceAccountSetupMode;
+
+  @ApiPropertyOptional({ nullable: true })
+  @ValidateIf((dto: CreateCollectionTypeDto) => dto.accountSetupMode === ServiceAccountSetupMode.EXISTING)
   @IsString()
-  expenseParentCoaId?: string;
+  revenueCoaId?: string | null;
 
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()
-  expenseCoaId?: string;
+  expenseParentCoaId?: string;
 }
