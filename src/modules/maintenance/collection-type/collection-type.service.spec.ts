@@ -1,5 +1,5 @@
 /* eslint-disable @typescript-eslint/no-unsafe-assignment -- Jest asymmetric matchers are typed as any. */
-import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType, ServiceAccountSetupMode } from '@prisma/client';
+import { AccountNature, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType, ServiceAccountSetupMode } from '@prisma/client';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { CollectionTypeService } from './collection-type.service';
 
@@ -9,60 +9,6 @@ const context = {
   type: DefaultAccountTemplateType.COLLECTION,
   label: 'collection types',
 };
-
-describe('CollectionTypeService options', () => {
-  it('returns collection options with backend-owned revenue account details', async () => {
-    const prisma = {
-      defaultAccount: {
-        findMany: jest.fn().mockResolvedValue([
-          {
-            id: 9n,
-            type: DefaultAccountTemplateType.COLLECTION,
-            name: 'Tuition',
-            description: 'School fees',
-            status: ChartAccountStatus.ACTIVE,
-            revenueCoa: {
-              id: 101n,
-              accountCode: '4100-001',
-              accountTitle: 'Tuition Revenue',
-              accountType: ChartAccountType.REVENUE,
-              accountNature: AccountNature.CREDIT,
-            },
-          },
-        ]),
-      },
-    };
-    const service = new CollectionTypeService(prisma as never);
-
-    const result = await service.findCollectionOptions(user, { search: ' tuition ' });
-
-    expect(prisma.defaultAccount.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          companyId: 11,
-          deletedAt: null,
-          type: DefaultAccountTemplateType.COLLECTION,
-          status: ChartAccountStatus.ACTIVE,
-          OR: expect.arrayContaining([{ name: { contains: 'tuition', mode: 'insensitive' } }]),
-        }),
-      }),
-    );
-    expect(result.options).toEqual([
-      {
-        id: '9',
-        type: DefaultAccountTemplateType.COLLECTION,
-        defaultAccountName: 'Tuition',
-        description: 'School fees',
-        status: ChartAccountStatus.ACTIVE,
-        chartAccountId: '101',
-        accountCode: '4100-001',
-        accountTitle: 'Tuition Revenue',
-        accountType: ChartAccountType.REVENUE,
-        accountNature: AccountNature.CREDIT,
-      },
-    ]);
-  });
-});
 
 describe('CollectionTypeService account setup', () => {
   it('rejects existing account setup without an account', async () => {
@@ -135,9 +81,8 @@ describe('CollectionTypeService account setup', () => {
         where: expect.objectContaining({
           id: 101n,
           companyId: 11,
-          accountType: ChartAccountType.REVENUE,
-          accountNature: AccountNature.CREDIT,
-          accountLevel: ChartAccountLevel.SPECIFIC,
+          status: ChartAccountStatus.ACTIVE,
+          deletedAt: null,
           isPostingAccount: true,
         }),
       }),

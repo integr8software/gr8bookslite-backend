@@ -1,13 +1,13 @@
 import { Transform } from 'class-transformer';
 import { IsEnum, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { ChartAccountStatus, DefaultAccountTemplateType } from '@prisma/client';
+import { ChartAccountStatus, DefaultAccountTemplateType, ServiceAccountSetupMode } from '@prisma/client';
 import { toOptionalInt } from '../../../../common/utils/dto-transform.util';
 
-const CollectionTypeTemplateSortFields = ['name', 'description', 'type', 'status', 'createdAt', 'updatedAt'] as const;
+const CollectionTypeSortFields = ['name', 'description', 'type', 'status', 'createdAt', 'updatedAt'] as const;
 const SortDirections = ['asc', 'desc'] as const;
 
-export class GetCollectionTypeTemplateListQueryDto {
+export class GetCollectionTypeDto {
   @ApiPropertyOptional({ description: 'Search across collection type name, description, or generated account', maxLength: 120, example: 'tuition' })
   @IsOptional()
   @IsString()
@@ -15,7 +15,7 @@ export class GetCollectionTypeTemplateListQueryDto {
   search?: string;
 
   // prettier-ignore
-  @ApiPropertyOptional({ description: 'Default account template type filter', enum: DefaultAccountTemplateType, example: DefaultAccountTemplateType.COLLECTION })
+  @ApiPropertyOptional({ description: 'Default account type filter', enum: DefaultAccountTemplateType, example: DefaultAccountTemplateType.COLLECTION })
   @IsOptional()
   @IsEnum(DefaultAccountTemplateType)
   type?: DefaultAccountTemplateType;
@@ -24,6 +24,11 @@ export class GetCollectionTypeTemplateListQueryDto {
   @IsOptional()
   @IsEnum(ChartAccountStatus)
   status?: ChartAccountStatus;
+
+  @ApiPropertyOptional({ description: 'Account setup mode filter', enum: ServiceAccountSetupMode, example: ServiceAccountSetupMode.AUTO })
+  @IsOptional()
+  @IsEnum(ServiceAccountSetupMode)
+  accountSetupMode?: ServiceAccountSetupMode;
 
   @ApiPropertyOptional({ description: 'Page number', minimum: 1, default: 1, example: 1 })
   @IsOptional()
@@ -40,9 +45,9 @@ export class GetCollectionTypeTemplateListQueryDto {
   @Max(500)
   limit?: number;
 
-  @ApiPropertyOptional({ description: 'Field to sort by', enum: CollectionTypeTemplateSortFields, default: 'name', example: 'name' })
+  @ApiPropertyOptional({ description: 'Field to sort by', enum: CollectionTypeSortFields, default: 'name', example: 'name' })
   @IsOptional()
-  @IsIn(CollectionTypeTemplateSortFields)
+  @IsIn(CollectionTypeSortFields)
   sortBy?: 'name' | 'description' | 'type' | 'status' | 'createdAt' | 'updatedAt';
 
   @ApiPropertyOptional({ description: 'Sort direction', enum: SortDirections, default: 'asc', example: 'asc' })

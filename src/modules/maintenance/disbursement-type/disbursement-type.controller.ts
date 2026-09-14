@@ -6,20 +6,21 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { CreateChartAccountDto } from '../chart-of-accounts/dto/create-chart-account.dto';
 import {
-  DisbursementTypeContainerResponseDto,
   DisbursementTypeAccountOptionsResponseDto,
+  DisbursementTypeContainerResponseDto,
   DisbursementTypeExpenseParentOptionsResponseDto,
   DisbursementTypeListResponseDto,
   DisbursementTypeOptionsResponseDto,
   SaveDisbursementTypeExpenseSubAccountResponseDto,
   SaveDisbursementTypeResponseDto,
-} from '../disbursement-type/dto/disbursement-type-response.dto';
-import { CreateDisbursementTypeTemplateDto } from '../disbursement-type/dto/create-disbursement-type-template.dto';
-import { DisbursementTypeOptionQueryDto } from '../disbursement-type/dto/disbursement-type-option-query.dto';
-import { GetDisbursementTypeTemplateListQueryDto } from '../disbursement-type/dto/get-disbursement-type-template-list-query.dto';
-import { UpdateDisbursementTypeTemplateDto } from '../disbursement-type/dto/update-disbursement-type-template.dto';
-import { UpdateDisbursementTypeTemplateStatusDto } from '../disbursement-type/dto/update-disbursement-type-template-status.dto';
-import { DisbursementTypeService, DisbursementTypeModuleCode } from './disbursement-type.service';
+} from './dto/disbursement-type-response.dto';
+import { CreateDisbursementTypeDto } from './dto/create-disbursement-type.dto';
+import { DisbursementTypeOptionQueryDto } from './dto/disbursement-type-option-query.dto';
+import { GetDisbursementTypeDto } from './dto/get-disbursement-type.dto';
+import { UpdateStatusDisbursementTypeDto } from './dto/update-status-disbursement-type.dto';
+import { UpdateDisbursementTypeDto } from './dto/update-disbursement-type.dto';
+import { DisbursementTypeLookupService } from './lookups/disbursement-type-lookup.service';
+import { DisbursementTypeModuleCode, DisbursementTypeService } from './disbursement-type.service';
 
 const DisbursementTypeContext = {
   moduleCode: DisbursementTypeModuleCode,
@@ -35,12 +36,15 @@ const DisbursementTypeContext = {
   version: '1',
 })
 export class DisbursementTypeController {
-  constructor(private readonly disbursementTypeService: DisbursementTypeService) {}
+  constructor(
+    private readonly disbursementTypeService: DisbursementTypeService,
+    private readonly disbursementTypeLookupService: DisbursementTypeLookupService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'Get paginated list of disbursement type records' })
   @ApiOkResponse({ type: DisbursementTypeListResponseDto })
-  findAll(@CurrentUser() user: AuthUser, @Query() query: GetDisbursementTypeTemplateListQueryDto) {
+  findAll(@CurrentUser() user: AuthUser, @Query() query: GetDisbursementTypeDto) {
     return this.disbursementTypeService.findAll(user, query, DisbursementTypeContext);
   }
 
@@ -48,21 +52,21 @@ export class DisbursementTypeController {
   @ApiOperation({ summary: 'Get disbursement type options' })
   @ApiOkResponse({ type: DisbursementTypeOptionsResponseDto })
   findOptions(@CurrentUser() user: AuthUser, @Query() query: DisbursementTypeOptionQueryDto) {
-    return this.disbursementTypeService.findExpenseOptions(user, query);
+    return this.disbursementTypeLookupService.findExpenseOptionsForCompanyUser(user, query);
   }
 
   @Get('expense-parent-options')
   @ApiOperation({ summary: 'Get disbursement type expense parent account options' })
   @ApiOkResponse({ type: DisbursementTypeExpenseParentOptionsResponseDto })
   findExpenseParentOptions(@CurrentUser() user: AuthUser) {
-    return this.disbursementTypeService.findExpenseParentOptions(user, DisbursementTypeContext);
+    return this.disbursementTypeLookupService.findExpenseParentOptionsForCompanyUser(user, DisbursementTypeContext);
   }
 
   @Get('account-options')
   @ApiOperation({ summary: 'Get disbursement type expense account options' })
   @ApiOkResponse({ type: DisbursementTypeAccountOptionsResponseDto })
   findAccountOptions(@CurrentUser() user: AuthUser) {
-    return this.disbursementTypeService.findAccountOptions(user, DisbursementTypeContext);
+    return this.disbursementTypeLookupService.findAccountOptionsForCompanyUser(user, DisbursementTypeContext);
   }
 
   @Post('expense-sub-accounts')
@@ -82,21 +86,21 @@ export class DisbursementTypeController {
   @Post()
   @ApiOperation({ summary: 'Create a disbursement type record' })
   @ApiCreatedResponse({ type: SaveDisbursementTypeResponseDto })
-  create(@CurrentUser() user: AuthUser, @Body() dto: CreateDisbursementTypeTemplateDto) {
+  create(@CurrentUser() user: AuthUser, @Body() dto: CreateDisbursementTypeDto) {
     return this.disbursementTypeService.create(user, dto, DisbursementTypeContext);
   }
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update a disbursement type record' })
   @ApiOkResponse({ type: SaveDisbursementTypeResponseDto })
-  update(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateDisbursementTypeTemplateDto) {
+  update(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateDisbursementTypeDto) {
     return this.disbursementTypeService.update(user, id, dto, DisbursementTypeContext);
   }
 
   @Patch(':id/status')
   @ApiOperation({ summary: 'Update disbursement type status' })
   @ApiOkResponse({ type: SaveDisbursementTypeResponseDto })
-  updateStatus(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateDisbursementTypeTemplateStatusDto) {
+  updateStatus(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateStatusDisbursementTypeDto) {
     return this.disbursementTypeService.updateStatus(user, id, dto, DisbursementTypeContext);
   }
 }

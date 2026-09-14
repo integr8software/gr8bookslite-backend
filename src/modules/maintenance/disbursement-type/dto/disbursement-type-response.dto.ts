@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ChartAccountLevel, ChartAccountStatus, ChartAccountType, AccountNature, DefaultAccountTemplateType } from '@prisma/client';
+import { ChartAccountLevel, ChartAccountStatus, ChartAccountType, AccountNature, DefaultAccountTemplateType, ServiceAccountSetupMode } from '@prisma/client';
 
 export class GeneratedDisbursementTypeResponseDto {
   @ApiProperty({ enum: ['EXPENSE', 'REVENUE'] })
@@ -45,6 +45,9 @@ export class DisbursementTypeResponseDto {
 
   @ApiProperty({ enum: ChartAccountStatus })
   status!: ChartAccountStatus;
+
+  @ApiProperty({ enum: ServiceAccountSetupMode })
+  accountSetupMode!: ServiceAccountSetupMode;
 
   @ApiProperty({ nullable: true })
   expenseParentCoaId!: string | null;

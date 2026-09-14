@@ -1,6 +1,6 @@
 import { AccountNature, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType } from '@prisma/client';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
-import { mapCollectionType } from './collection-type-template.mapper';
+import { mapCollectionType } from './collection-type.mapper';
 
 describe('mapCollectionType', () => {
   it('maps collection templates with generated revenue account metadata', () => {

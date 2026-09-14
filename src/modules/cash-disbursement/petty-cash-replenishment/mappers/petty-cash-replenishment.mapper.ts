@@ -53,6 +53,7 @@ export class PettyCashReplenishmentMapper {
       supplierNameSnapshot: detail.supplierNameSnapshot ?? undefined,
       supplierCode: detail.party?.partyCodeNo ?? detail.supplierCodeSnapshot ?? undefined,
       supplierName: detail.party?.partyName ?? detail.supplierNameSnapshot ?? undefined,
+      disbursementType: detail.disbursementType ?? undefined,
       particulars: detail.particulars ?? undefined,
       remarks: detail.remarks ?? undefined,
       amount: Number(detail.amount),
