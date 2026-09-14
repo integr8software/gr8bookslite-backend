@@ -332,11 +332,18 @@ describe('AuthService company context resolution', () => {
       endsAt: new Date('2020-01-01T00:00:00.000Z'),
     });
 
-    const mapped = (service as any).mapProfileCompany(membership);
+    const mapped = (service as unknown as AuthServicePrivateTestAccess).mapProfileCompany(membership);
     expect(mapped.subscriptionStatus).toBe(SubscriptionStatus.EXPIRED);
     expect(mapped.isCompanyActive).toBe(false);
   });
 });
+
+interface AuthServicePrivateTestAccess {
+  mapProfileCompany(membership: ReturnType<typeof createMembership>): {
+    subscriptionStatus: SubscriptionStatus | null;
+    isCompanyActive: boolean;
+  };
+}
 
 function createMembership({
   companyId,

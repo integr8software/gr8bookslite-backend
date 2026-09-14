@@ -1,8 +1,5 @@
 import { SubscriptionStatus } from '@prisma/client';
-import {
-  getSubscriptionAccessDenialReason,
-  resolveEffectiveSubscriptionStatus,
-} from './subscription-access.util';
+import { getSubscriptionAccessDenialReason, resolveEffectiveSubscriptionStatus } from './subscription-access.util';
 
 describe('subscription-access.util', () => {
   const referenceDate = new Date('2026-06-01T12:00:00.000Z');

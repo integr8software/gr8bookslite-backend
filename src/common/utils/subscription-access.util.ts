@@ -59,4 +59,3 @@ export function getSubscriptionAccessDenialReason(subscription: CompanySubscript
       return 'This company subscription is unavailable.';
   }
 }
-
