@@ -185,19 +185,22 @@ export class AccountsPayableVoucherLookupService {
           return [];
         }
 
-        return this.mapChartAccountDropdownOption({
-          id: disbursementType.expenseCoa.id,
-          accountCode: disbursementType.expenseCoa.accountCode,
-          accountTitle: disbursementType.expenseCoa.accountTitle,
-          accountType: disbursementType.expenseCoa.accountType,
-          accountNature: disbursementType.expenseCoa.accountNature,
-          statementSection: null,
-          description: disbursementType.description,
-          status: ChartAccountStatus.ACTIVE,
-        }, {
-          accountName: disbursementType.name,
-          description: disbursementType.description || disbursementType.name,
-        });
+        return this.mapChartAccountDropdownOption(
+          {
+            id: disbursementType.expenseCoa.id,
+            accountCode: disbursementType.expenseCoa.accountCode,
+            accountTitle: disbursementType.expenseCoa.accountTitle,
+            accountType: disbursementType.expenseCoa.accountType,
+            accountNature: disbursementType.expenseCoa.accountNature,
+            statementSection: null,
+            description: disbursementType.description,
+            status: ChartAccountStatus.ACTIVE,
+          },
+          {
+            accountName: disbursementType.name,
+            description: disbursementType.description || disbursementType.name,
+          },
+        );
       }),
     };
   }
