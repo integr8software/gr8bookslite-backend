@@ -70,26 +70,16 @@ export class CreateAccountsPayableVoucherDto {
   @MaxLength(255)
   projectName?: string | null;
 
+  @ApiPropertyOptional({ example: '1', maxLength: 40, nullable: true })
   @IsOptional()
   @IsString()
   @MaxLength(40)
-  @ApiPropertyOptional({
-    description: 'Responsibility center ID',
-    example: '1',
-    maxLength: 40,
-    nullable: true,
-  })
   responsibilityCenterId?: string | null;
 
+  @ApiPropertyOptional({ example: 'Admin Department', maxLength: 150, nullable: true })
   @IsOptional()
   @IsString()
   @MaxLength(150)
-  @ApiPropertyOptional({
-    description: 'Responsibility center name snapshot',
-    example: 'Admin Department',
-    maxLength: 150,
-    nullable: true,
-  })
   responsibilityCenter?: string | null;
 
   @IsOptional()
