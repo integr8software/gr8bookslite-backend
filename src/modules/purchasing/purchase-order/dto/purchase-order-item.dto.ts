@@ -24,6 +24,8 @@ export class PurchaseOrderItemDto {
   @ApiPropertyOptional({ minimum: 0 }) @IsOptional() @Type(() => Number) @IsNumber() @Min(0) vatAmount?: number;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() vatable?: boolean;
   @ApiPropertyOptional() @IsOptional() @IsBoolean() vatInclusive?: boolean;
+  @ApiPropertyOptional({ maxLength: 50 }) @IsOptional() @IsString() @MaxLength(50) atcCode?: string | null;
+  @ApiPropertyOptional({ maxLength: 50 }) @IsOptional() @IsString() @MaxLength(50) ewt?: string | null;
   @ApiPropertyOptional({ maxLength: 80 }) @IsOptional() @IsString() @MaxLength(80) prNo?: string | null;
   @ApiPropertyOptional({ maxLength: 80 }) @IsOptional() @IsString() @MaxLength(80) canvassNo?: string | null;
   @ApiPropertyOptional({ maxLength: 150 }) @IsOptional() @IsString() @MaxLength(150) responsibilityCenter?: string | null;
