@@ -182,8 +182,6 @@ export class PettyCashReplenishmentService {
         companyId,
         currencyCode,
         details: dto.details,
-        partyCode: resolvedReferences.party?.partyCodeNo ?? dto.partyCode ?? '',
-        partyId: resolvedReferences.party?.id ?? null,
       });
 
       const created = await tx.pettyCashReplenishment.create({
@@ -278,8 +276,6 @@ export class PettyCashReplenishmentService {
         currencyCode,
         currentTargetId: recordId,
         details: dto.details,
-        partyCode: resolvedReferences.party?.partyCodeNo ?? dto.partyCode ?? existing.partyCodeSnapshot,
-        partyId: resolvedReferences.party?.id ?? existing.partyId,
       });
 
       await tx.pettyCashReplenishment.update({
@@ -449,7 +445,7 @@ export class PettyCashReplenishmentService {
     const details = record.details ?? [];
     const validDetails = details.filter((detail) => detail.supplierNameSnapshot?.trim() && Number(detail.amount) > 0);
     if (validDetails.length === 0) {
-      throw new BadRequestException('Add at least one detail row with a supplier and non-zero gross amount before submitting this Petty Cash Replenishment.');
+      throw new BadRequestException('Add at least one detail row with an employee and non-zero gross amount before submitting this Petty Cash Replenishment.');
     }
   }
 
@@ -499,6 +495,7 @@ export class PettyCashReplenishmentService {
           partyId: detailPartyId,
           supplierCodeSnapshot: line.supplierCodeSnapshot ?? line.supplierCode ?? null,
           supplierNameSnapshot: line.supplierNameSnapshot ?? line.supplierName ?? null,
+          disbursementType: cleanOptional(line.disbursementType) ?? undefined,
           particulars: cleanOptional(line.particulars) ?? undefined,
           remarks: cleanOptional(line.remarks) ?? undefined,
           amount,
@@ -526,8 +523,6 @@ export class PettyCashReplenishmentService {
       currencyCode: string;
       currentTargetId?: bigint;
       details?: PettyCashReplenishmentDetailDto[];
-      partyCode: string;
-      partyId?: bigint | null;
     },
   ) {
     const allocations = this.getPettyCashSourceDetailAmounts(input.details);
@@ -566,10 +561,6 @@ export class PettyCashReplenishmentService {
     );
 
     for (const allocation of allocations) {
-      if (!input.partyId && !input.partyCode) {
-        throw new BadRequestException(`Party is required when copying from ${allocation.source}.`);
-      }
-
       const record = pcvByNo.get(allocation.transactionNo);
       const sourceSummary = record
         ? {
@@ -589,12 +580,6 @@ export class PettyCashReplenishmentService {
       }
       if (input.branchUnitId && sourceSummary.branchUnitId !== input.branchUnitId) {
         throw new BadRequestException(`${allocation.source} ${allocation.transactionNo} belongs to a different branch.`);
-      }
-      if (input.partyId && sourceSummary.partyId !== input.partyId) {
-        throw new BadRequestException(`${allocation.source} ${allocation.transactionNo} belongs to a different party.`);
-      }
-      if (!input.partyId && input.partyCode && sourceSummary.partyCodeSnapshot.trim().toLowerCase() !== input.partyCode.trim().toLowerCase()) {
-        throw new BadRequestException(`${allocation.source} ${allocation.transactionNo} belongs to a different party.`);
       }
       if (sourceSummary.currencyCode.trim().toUpperCase() !== input.currencyCode.trim().toUpperCase()) {
         throw new BadRequestException(`${allocation.source} ${allocation.transactionNo} uses ${sourceSummary.currencyCode}, not ${input.currencyCode}.`);
