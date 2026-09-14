@@ -1,20 +1,20 @@
 import { Transform } from 'class-transformer';
 import { IsEnum, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { ChartAccountStatus, DefaultAccountTemplateType } from '@prisma/client';
+import { ChartAccountStatus, DefaultAccountTemplateType, ServiceAccountSetupMode } from '@prisma/client';
 import { toOptionalInt } from '../../../../common/utils/dto-transform.util';
 
-const DisbursementTypeTemplateSortFields = ['name', 'description', 'type', 'status', 'createdAt', 'updatedAt'] as const;
+const DisbursementTypeSortFields = ['name', 'description', 'type', 'status', 'createdAt', 'updatedAt'] as const;
 const SortDirections = ['asc', 'desc'] as const;
 
-export class GetDisbursementTypeTemplateListQueryDto {
+export class GetDisbursementTypeDto {
   @ApiPropertyOptional({ description: 'Search across disbursement type name, description, or generated account', maxLength: 120, example: 'supplies' })
   @IsOptional()
   @IsString()
   @MaxLength(120)
   search?: string;
 
-  @ApiPropertyOptional({ description: 'Default account template type filter', enum: DefaultAccountTemplateType, example: DefaultAccountTemplateType.EXPENSE })
+  @ApiPropertyOptional({ description: 'Default account type filter', enum: DefaultAccountTemplateType, example: DefaultAccountTemplateType.EXPENSE })
   @IsOptional()
   @IsEnum(DefaultAccountTemplateType)
   type?: DefaultAccountTemplateType;
@@ -23,6 +23,11 @@ export class GetDisbursementTypeTemplateListQueryDto {
   @IsOptional()
   @IsEnum(ChartAccountStatus)
   status?: ChartAccountStatus;
+
+  @ApiPropertyOptional({ description: 'Account setup mode filter', enum: ServiceAccountSetupMode, example: ServiceAccountSetupMode.AUTO })
+  @IsOptional()
+  @IsEnum(ServiceAccountSetupMode)
+  accountSetupMode?: ServiceAccountSetupMode;
 
   @ApiPropertyOptional({ description: 'Page number', minimum: 1, default: 1, example: 1 })
   @IsOptional()
@@ -39,9 +44,9 @@ export class GetDisbursementTypeTemplateListQueryDto {
   @Max(500)
   limit?: number;
 
-  @ApiPropertyOptional({ description: 'Field to sort by', enum: DisbursementTypeTemplateSortFields, default: 'name', example: 'name' })
+  @ApiPropertyOptional({ description: 'Field to sort by', enum: DisbursementTypeSortFields, default: 'name', example: 'name' })
   @IsOptional()
-  @IsIn(DisbursementTypeTemplateSortFields)
+  @IsIn(DisbursementTypeSortFields)
   sortBy?: 'name' | 'description' | 'type' | 'status' | 'createdAt' | 'updatedAt';
 
   @ApiPropertyOptional({ description: 'Sort direction', enum: SortDirections, default: 'asc', example: 'asc' })

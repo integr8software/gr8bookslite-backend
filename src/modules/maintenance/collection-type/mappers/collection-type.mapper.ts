@@ -1,4 +1,5 @@
-import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
+import { resolveAuditUserNames, SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
+import type { AuditUserLookupClient } from '../../../../common/interfaces/audit-user-lookup-client.interface';
 import type { CollectionTypePayload, GeneratedDefaultAccount } from '../types/collection-type.type';
 
 export function mapCollectionType(template: CollectionTypePayload, userNames: Map<number, string> = new Map()) {
@@ -20,6 +21,15 @@ export function mapCollectionType(template: CollectionTypePayload, userNames: Ma
     createdByUserId: template.createdByUserId,
     updatedByUserId: template.updatedByUserId,
   };
+}
+
+export async function mapCollectionTypesWithAuditUsers(prisma: AuditUserLookupClient, defaultAccounts: CollectionTypePayload[]) {
+  const userNames = await resolveAuditUserNames(
+    prisma,
+    defaultAccounts.flatMap((defaultAccount) => [defaultAccount.createdByUserId, defaultAccount.updatedByUserId]),
+  );
+
+  return defaultAccounts.map((defaultAccount) => mapCollectionType(defaultAccount, userNames));
 }
 
 function mapGeneratedAccount(role: string, account: GeneratedDefaultAccount | null) {

@@ -1,6 +1,6 @@
 import { AccountNature, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType } from '@prisma/client';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
-import { mapDisbursementType } from './disbursement-type-template.mapper';
+import { mapDisbursementType } from './disbursement-type.mapper';
 
 describe('mapDisbursementType', () => {
   it('maps expense templates with parent account and generated account metadata', () => {

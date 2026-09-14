@@ -1,9 +1,12 @@
 import type { AccountNature, ChartAccountLevel, ChartAccountType, Prisma } from '@prisma/client';
 import { CollectionTypeInclude } from '../prisma/collection-type-template.include';
+import type { PrismaService as AppPrismaService } from '../../../../prisma/prisma.service';
 
 export type CollectionTypePayload = Prisma.DefaultAccountGetPayload<{
   include: typeof CollectionTypeInclude;
 }>;
+
+export type CollectionTypePrismaClient = Prisma.TransactionClient | AppPrismaService;
 
 export type GeneratedDefaultAccount = NonNullable<CollectionTypePayload['revenueCoa']>;
 

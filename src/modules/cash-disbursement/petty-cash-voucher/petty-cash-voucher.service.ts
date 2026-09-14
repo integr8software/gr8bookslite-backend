@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   ChartAccount,
+  ChartAccountStatus,
   CompanyUnitType,
   Party,
   PartyAddress,
@@ -684,7 +685,7 @@ export class PettyCashVoucherService {
   private assertPettyCashVoucherReady(record: {
     partyCodeSnapshot: string | null;
     partyNameSnapshot: string | null;
-    accountCodeSnapshot: string | null;
+    accountCodeSnapshot?: string | null;
     amount: Prisma.Decimal;
     details?: Array<{
       supplierNameSnapshot: string | null;
@@ -694,9 +695,6 @@ export class PettyCashVoucherService {
   }) {
     if (!record.partyCodeSnapshot?.trim() || !record.partyNameSnapshot?.trim()) {
       throw new BadRequestException('Select a party before submitting this Petty Cash Voucher.');
-    }
-    if (!record.accountCodeSnapshot?.trim()) {
-      throw new BadRequestException('Select an account before submitting this Petty Cash Voucher.');
     }
     if (Number(record.amount) <= 0) {
       throw new BadRequestException('Enter a gross amount greater than zero before submitting this Petty Cash Voucher.');
@@ -810,6 +808,25 @@ export class PettyCashVoucherService {
     } else if (dto.accountCode) {
       creditAccount = await this.prisma.chartAccount.findFirst({
         where: { accountCode: dto.accountCode, companyId, deletedAt: null },
+      });
+    } else {
+      creditAccount = await this.prisma.chartAccount.findFirst({
+        where: {
+          companyId,
+          deletedAt: null,
+          status: ChartAccountStatus.ACTIVE,
+          isPostingAccount: true,
+          OR: [
+            { accountTitle: { equals: 'Petty Cash Fund', mode: 'insensitive' } },
+            { accountTitle: { equals: 'Petty Cash', mode: 'insensitive' } },
+            { accountTitle: { equals: 'Cash on Hand', mode: 'insensitive' } },
+            { accountTitle: { equals: 'Cash in Hand', mode: 'insensitive' } },
+            { accountTitle: { contains: 'Petty Cash', mode: 'insensitive' } },
+            { accountTitle: { contains: 'Cash', mode: 'insensitive' } },
+            { accountCode: { startsWith: '10101' } },
+          ],
+        },
+        orderBy: [{ accountCode: 'asc' }, { id: 'asc' }],
       });
     }
 
