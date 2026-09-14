@@ -62,11 +62,12 @@ Approval Management uses the following Prisma models:
 | `ApprovalRule`                | `approval_rules`                 | Stores one route/condition for a module workflow. Multiple rows with the same `companyId` and `moduleScope` represent one workflow with multiple routing rules. |
 | `ApprovalTransaction`         | `approval_transactions`          | Stores durable approval progress for a real pending source transaction. It is unique by `companyId`, `moduleScope`, and synthetic `referenceNo`.                |
 | `ApprovalTransactionApprover` | `approval_transaction_approvers` | Stores each approver's sequence, status, timestamp, and optional remarks for an approval progress row.                                                          |
-| `JournalEntryHeader`          | `journal_entry_header`           | Source of pending Approval Transactions. The list reads pending headers with `status = "For Approval"` and supported `referenceType` values.                    |
+| `JournalEntryHeader`          | `journal_entry_header`           | Primary source of pending Approval Transactions. The list reads pending headers with `status = "For Approval"` and supported `referenceType` values.            |
+| `PettyCashVoucher`            | `petty_cash_vouchers`            | Direct approval source for PCV, which intentionally has no journal-entry header.                                                                                |
 
 Important source-reference behavior:
 
-- The Approval Transactions page is backed by `JournalEntryHeader`, not by seeded or placeholder approval progress alone.
+- The Approval Transactions page is backed by real pending source transactions, not by seeded or placeholder approval progress alone. Most modules use `JournalEntryHeader`; PCV is read directly from `PettyCashVoucher` because it has no journal entries.
 - `ApprovalTransaction.referenceNo` is an internal state key in the format `<referenceType>-<referenceId>`.
 - The user-facing transaction reference falls back through source transaction numbers, `JournalEntryHeader.referenceNo`, and then `JE-<jeno>`.
 - `JournalEntryHeader.referenceType` is treated as the approval module scope.
@@ -157,13 +158,14 @@ The current backend treats `ruleType === "amount"` as sequential approval. Defau
 1. Load current-company journal headers where:
    - `referenceType` is one of the supported approval source scopes.
    - `status` is `For Approval`.
-2. Load active approval rules for the header module scopes.
-3. If a module has no active `ApprovalRule`, create a default active rule from the earliest active `ApproverSetup` for the scope when one exists.
-4. Resolve APV source amounts separately from `AccountsPayableVoucher.amount`; other modules use `JournalEntryHeader.totalDebit`.
-5. Resolve source transaction numbers for APV and JV display references when available.
-6. Build an approval context by matching the active rule and approval path.
-7. Create or refresh durable `ApprovalTransaction` and `ApprovalTransactionApprover` progress rows.
-8. Return mapped approval transaction records for rows with valid contexts.
+2. Load current-company PCV records with `status = FOR_APPROVAL` directly from `PettyCashVoucher`.
+3. Load active approval rules for all discovered source module scopes.
+4. If a module has no active `ApprovalRule`, create a default active rule from the earliest active `ApproverSetup` for the scope when one exists.
+5. Resolve APV source amounts separately from `AccountsPayableVoucher.amount`; journal-backed non-APV modules use `JournalEntryHeader.totalDebit`, and PCV uses its persisted calculated `amount`.
+6. Resolve source transaction numbers for APV and JV display references when available; PCV uses its own `transactionNo`.
+7. Build an approval context by matching the active rule and approval path.
+8. Create or refresh durable `ApprovalTransaction` and `ApprovalTransactionApprover` progress rows.
+9. Return mapped approval transaction records for rows with valid contexts.
 
 `ApprovalTransaction` progress is reset when the selected rule changes, when the saved progress is terminal, or when the approver path no longer matches the active rule path.
 
@@ -201,7 +203,7 @@ The frontend expects each transaction to match `ApprovalTransactionResponseDto`:
 }
 ```
 
-Current implementation detail: the response `id` is the `JournalEntryHeader.id` string. The action endpoints parse it as a BigInt journal header id.
+Current implementation detail: journal-backed response IDs are the `JournalEntryHeader.id` string. Direct PCV response IDs use `PCV:<pettyCashVoucherId>` so the action endpoints can resolve the correct source without creating a journal entry.
 
 ### Approve and Disapprove Flow
 
@@ -222,8 +224,8 @@ Payload:
 
 For both actions, the service:
 
-1. Parses `transactionId` as a journal header id.
-2. Loads the current-company `JournalEntryHeader`.
+1. Parses `transactionId` as either a journal header id or the direct-source form `PCV:<id>`.
+2. Loads the current-company `JournalEntryHeader`, or loads `PettyCashVoucher` directly for PCV.
 3. Rejects records that are no longer `For Approval`.
 4. Rejects unsupported `referenceType` values.
 5. Rebuilds the approval context from the active workflow.
@@ -248,13 +250,14 @@ Disapprove-specific behavior:
 
 ## 7. Supported Source Transactions
 
-The current service supports these `JournalEntryHeader.referenceType` values:
+The current service supports these journal-backed and direct source modules:
 
 | Reference type | Source module            | Approved transition                                                    | Disapproved transition                                                                                    |
 | :------------- | :----------------------- | :--------------------------------------------------------------------- | :-------------------------------------------------------------------------------------------------------- |
 | `APV`          | Accounts Payable Voucher | `AccountsPayableVoucherStatus.POSTED` with `closedAt`/`closedByUserId` | `AccountsPayableVoucherStatus.DISAPPROVED` with approval/closed fields cleared and disapproval fields set |
 | `CV`           | Cash Voucher             | `CashVoucherStatus.POSTED`                                             | `CashVoucherStatus.DISAPPROVED`                                                                           |
 | `DV`           | Disbursement Voucher     | `DisbursementVoucherStatus.POSTED`                                     | `DisbursementVoucherStatus.DISAPPROVED`                                                                   |
+| `PCV`          | Petty Cash Voucher       | `PettyCashVoucherStatus.POSTED` without creating a journal entry       | `PettyCashVoucherStatus.DISAPPROVED` without creating a journal entry                                     |
 | `JV`           | Journal Voucher          | `JournalVoucherStatus.POSTED`                                          | `JournalVoucherStatus.DISAPPROVED`                                                                        |
 | `SI`           | Service Invoice          | `ServiceInvoiceStatus.POSTED`                                          | `ServiceInvoiceStatus.DISAPPROVED`                                                                        |
 | `OR`           | Official Receipt         | `OfficialReceiptStatus.POSTED`                                         | `OfficialReceiptStatus.DISAPPROVED`                                                                       |
@@ -267,7 +270,7 @@ The current service supports these `JournalEntryHeader.referenceType` values:
 
 Every source update is scoped by `companyId` and `referenceId`. If no source row is updated, the service throws `Source transaction not found.`
 
-Cash Voucher and Disbursement Voucher have an approval-aware save rule: when the frontend submits `FOR_APPROVAL`, the backend keeps the record `FOR_APPROVAL` only if the module has an active approval workflow with an active approver setup and at least one approver. If no such workflow exists, the backend saves the record as `POSTED` and writes the journal entry header status as `Posted`.
+Cash Voucher, Disbursement Voucher, and Petty Cash Voucher have an approval-aware save rule: when the frontend submits `FOR_APPROVAL`, the backend keeps the record `FOR_APPROVAL` only if the module has an active approval workflow with an active approver setup and at least one approver. If no such workflow exists, the backend saves the record as `POSTED`. CV and DV synchronize their journal entry header; PCV does not create one.
 
 ---
 
@@ -320,7 +323,7 @@ Backend changes must preserve this response contract unless the generated API, f
 
 - Keep source-of-truth validation in the backend. Frontend workflow validation is only a UX aid.
 - Do not show or action approvals outside the active company context.
-- Do not build Approval Transactions from placeholder approval progress rows. The list source is real pending `JournalEntryHeader` rows.
+- Do not build Approval Transactions from placeholder approval progress rows. The list source is real pending journal headers plus explicitly supported direct sources such as PCV.
 - When adding a new supported source module, update:
   - `SupportedApprovalSourceScopes`
   - source amount/reference resolver when generic `totalDebit` is insufficient
@@ -342,8 +345,9 @@ For backend changes, cover the relevant items:
 - Workflow saves reject stale or cross-module `sourceApproverSetupId` values.
 - `GET /workflows` groups multiple `ApprovalRule` rows into one workflow per module scope.
 - `GET /transactions` returns only current-company `JournalEntryHeader.status = "For Approval"` rows with supported source scopes.
+- `GET /transactions` also returns current-company PCV rows with `status = FOR_APPROVAL` without requiring a journal entry.
 - APV approval amounts use `AccountsPayableVoucher.amount`.
-- Non-APV approval amounts use `JournalEntryHeader.totalDebit`.
+- Journal-backed non-APV approval amounts use `JournalEntryHeader.totalDebit`; PCV uses its persisted calculated `amount`.
 - Amount-condition rule matching uses the expected route order.
 - Sequential approval blocks later approvers.
 - Non-pending and non-approver users cannot approve or disapprove.

@@ -10,6 +10,7 @@ import {
   DisbursementVoucherStatus,
   JournalVoucherStatus,
   OfficialReceiptStatus,
+  PettyCashVoucherStatus,
   Prisma,
   ProvisionalReceiptStatus,
   ServiceInvoiceStatus,
@@ -273,7 +274,7 @@ export class ApprovalManagementService {
 
   async findTransactions(user: AuthUser) {
     const companyId = this.getCompanyContext(user);
-    const headers = await this.findPendingJournalHeaders(companyId);
+    const headers = [...(await this.findPendingJournalHeaders(companyId)), ...(await this.findPendingPettyCashVouchers(companyId))];
     const rulesByScope = await this.findActiveRulesByScope(companyId, [...new Set(headers.map((header) => header.referenceType))]);
     const apvAmounts = await this.findAccountsPayableVoucherAmounts(companyId, headers);
     const sourceReferenceNos = await this.findSourceTransactionReferenceNos(companyId, headers);
@@ -451,7 +452,7 @@ export class ApprovalManagementService {
       where: {
         companyId,
         referenceType: {
-          in: SupportedApprovalSourceScopes,
+          in: JournalBackedApprovalSourceScopes,
         },
         status: ApprovalStatusForApproval,
       },
@@ -465,6 +466,44 @@ export class ApprovalManagementService {
         },
       ],
     })) as JournalEntryHeaderPayload[];
+  }
+
+  private async findPendingPettyCashVouchers(companyId: number) {
+    const db = this.approvalDb(this.prisma);
+    const vouchers = (await db.pettyCashVoucher.findMany({
+      where: {
+        companyId,
+        deletedAt: null,
+        status: PettyCashVoucherStatus.FOR_APPROVAL,
+      },
+      select: {
+        amount: true,
+        companyId: true,
+        createdAt: true,
+        documentDate: true,
+        id: true,
+        remarks: true,
+        status: true,
+        transactionNo: true,
+      },
+      orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
+    })) as PettyCashVoucherApprovalSource[];
+
+    return vouchers.map((voucher): JournalEntryHeaderPayload => ({
+      branchUnitId: null,
+      companyId: voucher.companyId,
+      createdAt: voucher.createdAt,
+      id: voucher.id,
+      isJournalEntryBacked: false,
+      jeno: 0n,
+      remarks: voucher.remarks,
+      referenceId: voucher.id,
+      referenceNo: voucher.transactionNo,
+      referenceType: PettyCashVoucherReferenceType,
+      status: ApprovalStatusForApproval,
+      totalDebit: voucher.amount,
+      transactionDate: voucher.documentDate,
+    }));
   }
 
   private async findActiveRulesByScope(companyId: number, scopes: string[]) {
@@ -791,15 +830,57 @@ export class ApprovalManagementService {
   }
 
   private async getApprovalContextForAction(companyId: number, transactionId: string) {
-    const headerId = parseJournalEntryHeaderId(transactionId);
     const db = this.approvalDb(this.prisma);
-    const header = (await db.journalEntryHeader.findFirst({
-      where: {
-        companyId,
-        id: headerId,
-      },
-      select: JournalEntryHeaderSelect,
-    })) as JournalEntryHeaderPayload | null;
+    const directSource = parseDirectApprovalSourceId(transactionId);
+    let header: JournalEntryHeaderPayload | null;
+
+    if (directSource?.referenceType === PettyCashVoucherReferenceType) {
+      const voucher = (await db.pettyCashVoucher.findMany({
+        where: {
+          companyId,
+          deletedAt: null,
+          id: directSource.referenceId,
+        },
+        select: {
+          amount: true,
+          companyId: true,
+          createdAt: true,
+          documentDate: true,
+          id: true,
+          remarks: true,
+          status: true,
+          transactionNo: true,
+        },
+      })) as PettyCashVoucherApprovalSource[];
+      const [source] = voucher;
+
+      header = source
+        ? {
+            branchUnitId: null,
+            companyId: source.companyId,
+            createdAt: source.createdAt,
+            id: source.id,
+            isJournalEntryBacked: false,
+            jeno: 0n,
+            remarks: source.remarks,
+            referenceId: source.id,
+            referenceNo: source.transactionNo,
+            referenceType: PettyCashVoucherReferenceType,
+            status: ApprovalStatusForApproval,
+            totalDebit: source.amount,
+            transactionDate: source.documentDate,
+          }
+        : null;
+    } else {
+      const headerId = parseJournalEntryHeaderId(transactionId);
+      header = (await db.journalEntryHeader.findFirst({
+        where: {
+          companyId,
+          id: headerId,
+        },
+        select: JournalEntryHeaderSelect,
+      })) as JournalEntryHeaderPayload | null;
+    }
 
     if (!header) {
       throw new NotFoundException('Approval transaction not found.');
@@ -857,14 +938,16 @@ export class ApprovalManagementService {
       throw new NotFoundException('Source transaction not found.');
     }
 
-    await db.journalEntryHeader.update({
-      where: {
-        id: header.id,
-      },
-      data: {
-        status: JournalEntryStatusPosted,
-      },
-    });
+    if (header.isJournalEntryBacked !== false) {
+      await db.journalEntryHeader.update({
+        where: {
+          id: header.id,
+        },
+        data: {
+          status: JournalEntryStatusPosted,
+        },
+      });
+    }
   }
 
   private async syncDisapprovedSourceTransaction(client: unknown, header: JournalEntryHeaderPayload, userId: number, now: Date) {
@@ -876,14 +959,16 @@ export class ApprovalManagementService {
       throw new NotFoundException('Source transaction not found.');
     }
 
-    await db.journalEntryHeader.update({
-      where: {
-        id: header.id,
-      },
-      data: {
-        status: ApprovalStatusDisapproved,
-      },
-    });
+    if (header.isJournalEntryBacked !== false) {
+      await db.journalEntryHeader.update({
+        where: {
+          id: header.id,
+        },
+        data: {
+          status: ApprovalStatusDisapproved,
+        },
+      });
+    }
   }
 
   private async mapUpdatedApprovalTransaction(context: ApprovalContext, currentUserId: number) {
@@ -921,6 +1006,7 @@ const AccountsPayableVoucherReferenceType = 'APV';
 const CashVoucherReferenceType = 'CV';
 const DisbursementVoucherReferenceType = 'DV';
 const JournalVoucherReferenceType = 'JV';
+const PettyCashVoucherReferenceType = 'PCV';
 const JournalEntryStatusPosted = 'Posted';
 const ApprovalStatusApproved = 'Approved';
 const ApprovalStatusDisapproved = 'Disapproved';
@@ -928,7 +1014,8 @@ const ApprovalStatusForApproval = 'For Approval';
 const ApprovalStatusPending = 'Pending';
 const ApprovalActionRemarksMaxLength = 500;
 
-const SupportedApprovalSourceScopes = ['APV', 'CV', 'DV', 'JV', 'SI', 'OR', 'CR', 'AR', 'PVR', 'BI', 'BILL', 'BS'] as const;
+const SupportedApprovalSourceScopes = ['APV', 'CV', 'DV', 'JV', 'PCV', 'SI', 'OR', 'CR', 'AR', 'PVR', 'BI', 'BILL', 'BS'] as const;
+const JournalBackedApprovalSourceScopes = SupportedApprovalSourceScopes.filter((scope) => scope !== PettyCashVoucherReferenceType);
 type SupportedApprovalSourceScope = (typeof SupportedApprovalSourceScopes)[number];
 
 function isSupportedApprovalSourceScope(referenceType: string): referenceType is SupportedApprovalSourceScope {
@@ -1016,6 +1103,7 @@ type ApprovalManagementPrismaClient = {
     findMany: (args: Record<string, unknown>) => Promise<unknown[]>;
   };
   officialReceipt: SourceDelegate;
+  pettyCashVoucher: QueryableSourceDelegate;
   provisionalReceipt: SourceDelegate;
   serviceInvoice: SourceDelegate;
 };
@@ -1036,10 +1124,11 @@ type ApproverSetupWithUsers = {
 };
 
 type JournalEntryHeaderPayload = {
-  branchUnitId: number;
+  branchUnitId: number | null;
   companyId: number;
   createdAt: Date;
   id: bigint;
+  isJournalEntryBacked?: boolean;
   jeno: bigint;
   remarks: string | null;
   referenceId: bigint;
@@ -1048,6 +1137,17 @@ type JournalEntryHeaderPayload = {
   status: string;
   totalDebit: Prisma.Decimal | number | string;
   transactionDate: Date;
+};
+
+type PettyCashVoucherApprovalSource = {
+  amount: Prisma.Decimal;
+  companyId: number;
+  createdAt: Date;
+  documentDate: Date;
+  id: bigint;
+  remarks: string | null;
+  status: PettyCashVoucherStatus;
+  transactionNo: string;
 };
 
 type ApprovalTransactionPayload = {
@@ -1197,6 +1297,19 @@ function parseJournalEntryHeaderId(transactionId: string) {
   return BigInt(trimmed);
 }
 
+function parseDirectApprovalSourceId(transactionId: string) {
+  const match = /^([A-Z]+):(\d+)$/.exec(transactionId.trim().toUpperCase());
+
+  if (!match?.[1] || !match[2]) {
+    return null;
+  }
+
+  return {
+    referenceId: BigInt(match[2]),
+    referenceType: match[1],
+  };
+}
+
 function normalizeApprovalActionRemarks(remarks: string | null | undefined) {
   const normalized = remarks?.trim() ?? '';
 
@@ -1255,6 +1368,8 @@ function getPostedSourceStatus(referenceType: string) {
       return CashVoucherStatus.POSTED;
     case 'DV':
       return DisbursementVoucherStatus.POSTED;
+    case 'PCV':
+      return PettyCashVoucherStatus.POSTED;
     case 'SI':
       return ServiceInvoiceStatus.POSTED;
     case 'OR':
@@ -1284,6 +1399,8 @@ function getDisapprovedSourceStatus(referenceType: string) {
       return CashVoucherStatus.DISAPPROVED;
     case 'DV':
       return DisbursementVoucherStatus.DISAPPROVED;
+    case 'PCV':
+      return PettyCashVoucherStatus.DISAPPROVED;
     case 'SI':
       return ServiceInvoiceStatus.DISAPPROVED;
     case 'OR':
@@ -1333,6 +1450,14 @@ async function updateSourceTransaction(db: ApprovalManagementPrismaClient, heade
       });
     case 'DV':
       return db.disbursementVoucher.updateMany({
+        where: {
+          companyId: header.companyId,
+          id: header.referenceId,
+        },
+        data,
+      });
+    case 'PCV':
+      return db.pettyCashVoucher.updateMany({
         where: {
           companyId: header.companyId,
           id: header.referenceId,
@@ -1420,7 +1545,8 @@ function mapApprovalContext(context: ApprovalContext, currentUserId: number) {
   const currentApprover = isSequential ? firstPendingApprover : canCurrentUserAct ? selectedApprover : firstPendingApprover;
 
   return {
-    id: context.header.id.toString(),
+    id:
+      context.header.isJournalEntryBacked === false ? `${context.header.referenceType}:${context.header.referenceId.toString()}` : context.header.id.toString(),
     amount: context.amount.toString(),
     moduleScope: context.header.referenceType,
     moduleName: context.rule.moduleName || context.header.referenceType,

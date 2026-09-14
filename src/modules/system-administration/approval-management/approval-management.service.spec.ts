@@ -84,6 +84,7 @@ describe('ApprovalManagementService', () => {
       },
       journalEntryHeader: { findMany: jest.fn().mockResolvedValue([header]) },
       journalVoucher: { findMany: jest.fn().mockResolvedValue([{ id: 5n, transactionNo: 'JV-0005' }]) },
+      pettyCashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
     } as unknown as PrismaService;
     const service = new ApprovalManagementService(prisma);
 
@@ -192,6 +193,7 @@ describe('ApprovalManagementService', () => {
       disbursementVoucher: { findMany: jest.fn().mockResolvedValue([{ id: 8n, voucherNo: 'DV-000004' }]) },
       journalEntryHeader: { findMany: jest.fn().mockResolvedValue([cvHeader, dvHeader]) },
       journalVoucher: { findMany: jest.fn().mockResolvedValue([]) },
+      pettyCashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
     } as unknown as PrismaService;
     const service = new ApprovalManagementService(prisma);
 
@@ -214,6 +216,156 @@ describe('ApprovalManagementService', () => {
 
     expect(cvCreateArg?.data.referenceNo).toBe('CV-6');
     expect(dvCreateArg?.data.referenceNo).toBe('DV-8');
+  });
+
+  it('lists petty cash vouchers for approval without a journal entry header', async () => {
+    const rule = createApprovalRule({
+      id: 'rule-pcv',
+      moduleName: 'Petty Cash Voucher',
+      moduleScope: 'PCV',
+      routeName: 'Petty Cash Review',
+      ruleType: 'default',
+    });
+    const approvalTransactionCreate = jest.fn((args: ApprovalTransactionCreateArgs) =>
+      Promise.resolve({
+        amount: args.data.amount,
+        approvers: args.data.approvers.create.map((approver) => ({
+          ...approver,
+          approvedAt: null,
+          remarks: null,
+          user: { id: approver.userId, name: approver.userId === 22 ? 'Mara Santos' : 'Nico Reyes' },
+        })),
+        createdAt: new Date('2026-09-14T08:01:00.000Z'),
+        id: 'approval-progress-pcv',
+        moduleScope: args.data.moduleScope,
+        referenceNo: args.data.referenceNo,
+        rule,
+        status: args.data.status,
+      }),
+    );
+    const prisma = {
+      accountsPayableVoucher: { findMany: jest.fn().mockResolvedValue([]) },
+      approvalRule: { findMany: jest.fn().mockResolvedValue([rule]) },
+      approvalTransaction: {
+        create: approvalTransactionCreate,
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+      journalEntryHeader: { findMany: jest.fn().mockResolvedValue([]) },
+      pettyCashVoucher: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            amount: new Prisma.Decimal('825.50'),
+            companyId: 7,
+            createdAt: new Date('2026-09-14T08:00:00.000Z'),
+            documentDate: new Date('2026-09-14T00:00:00.000Z'),
+            id: 45n,
+            remarks: 'Office supplies',
+            status: 'FOR_APPROVAL',
+            transactionNo: 'PCV-000045',
+          },
+        ]),
+      },
+    } as unknown as PrismaService;
+    const service = new ApprovalManagementService(prisma);
+
+    const result = await service.findTransactions({ companyId: 7, id: 22 } as AuthUser);
+
+    expect(approvalTransactionCreate.mock.calls[0]?.[0].data).toMatchObject({
+      amount: new Prisma.Decimal('825.5'),
+      moduleScope: 'PCV',
+      referenceNo: 'PCV-45',
+      ruleId: 'rule-pcv',
+    });
+    expect(result.transactions).toEqual([
+      expect.objectContaining({
+        amount: '825.5',
+        id: 'PCV:45',
+        moduleName: 'Petty Cash Voucher',
+        moduleScope: 'PCV',
+        referenceId: '45',
+        referenceNo: 'PCV-000045',
+      }),
+    ]);
+  });
+
+  it('approves a direct petty cash voucher without updating a journal entry header', async () => {
+    const rule = createApprovalRule({
+      id: 'rule-pcv',
+      moduleName: 'Petty Cash Voucher',
+      moduleScope: 'PCV',
+      ruleType: 'default',
+      approverSetup: {
+        approverCondition: 'All approvers',
+        approvers: [{ sequence: 1, user: { id: 22, name: 'Mara Santos' }, userId: 22 }],
+        id: 'setup-1',
+        level: 1,
+        levelName: 'Management Review',
+      },
+    });
+    const source = {
+      amount: new Prisma.Decimal('825.50'),
+      companyId: 7,
+      createdAt: new Date('2026-09-14T08:00:00.000Z'),
+      documentDate: new Date('2026-09-14T00:00:00.000Z'),
+      id: 45n,
+      remarks: 'Office supplies',
+      status: 'FOR_APPROVAL',
+      transactionNo: 'PCV-000045',
+    };
+    const pendingProgress = {
+      amount: source.amount,
+      approvers: [
+        {
+          approvedAt: null,
+          remarks: null,
+          sequence: 1,
+          status: 'Pending',
+          user: { id: 22, name: 'Mara Santos' },
+          userId: 22,
+        },
+      ],
+      createdAt: source.createdAt,
+      id: 'approval-progress-pcv',
+      moduleScope: 'PCV',
+      referenceNo: 'PCV-45',
+      rule,
+      status: 'For Approval',
+    };
+    const approvedProgress = {
+      ...pendingProgress,
+      approvers: [{ ...pendingProgress.approvers[0], approvedAt: new Date('2026-09-14T09:00:00.000Z'), status: 'Approved' }],
+      status: 'Approved',
+    };
+    const journalEntryUpdate = jest.fn();
+    const pettyCashVoucherUpdate = jest.fn((args: { data: Record<string, unknown>; where: { companyId: number; id: bigint } }) => {
+      void args;
+      return Promise.resolve({ count: 1 });
+    });
+    const prisma = {
+      $transaction: jest.fn((callback: (tx: unknown) => Promise<unknown>) => callback(prisma)),
+      accountsPayableVoucher: { findMany: jest.fn().mockResolvedValue([]) },
+      approvalRule: { findMany: jest.fn().mockResolvedValue([rule]) },
+      approvalTransaction: {
+        findFirst: jest.fn().mockResolvedValueOnce(pendingProgress).mockResolvedValueOnce(pendingProgress).mockResolvedValueOnce(approvedProgress),
+        update: jest.fn().mockResolvedValue(undefined),
+      },
+      approvalTransactionApprover: { update: jest.fn().mockResolvedValue(undefined) },
+      journalEntryHeader: { update: journalEntryUpdate },
+      pettyCashVoucher: {
+        findMany: jest.fn().mockResolvedValue([source]),
+        updateMany: pettyCashVoucherUpdate,
+      },
+    } as unknown as PrismaService;
+    const service = new ApprovalManagementService(prisma);
+
+    const result = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'PCV:45');
+
+    const [updateArgs] = pettyCashVoucherUpdate.mock.calls[0] ?? [];
+    expect(updateArgs?.where).toEqual({ companyId: 7, id: 45n });
+    expect(updateArgs?.data.status).toBe('POSTED');
+    expect(updateArgs?.data.postedByUserId).toBe(22);
+    expect(journalEntryUpdate).not.toHaveBeenCalled();
+    expect(result).toEqual(expect.objectContaining({ id: 'PCV:45', status: 'Approved' }));
   });
 });
 
