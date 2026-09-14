@@ -2315,6 +2315,7 @@ model PettyCashReplenishmentDetail {
   pettyCashNo                      String?   @map("petty_cash_no") @db.VarChar(80)
   supplierCodeSnapshot             String?   @map("supplier_code_snapshot") @db.VarChar(80)
   supplierNameSnapshot             String?   @map("supplier_name_snapshot") @db.VarChar(255)
+  disbursementType                  String?   @map("disbursement_type") @db.VarChar(100)
   particulars                      String?   @db.VarChar(500)
   remarks                          String?   @db.VarChar(500)
   amount                           Decimal   @default(0) @db.Decimal(18, 2)

@@ -51178,6 +51178,12 @@
             "description": "Supplier Name alias",
             "example": "Office Supplies Inc"
           },
+          "disbursementType": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "Disbursement Type",
+            "example": "Office Supplies"
+          },
           "particulars": {
             "type": "string",
             "maxLength": 500,

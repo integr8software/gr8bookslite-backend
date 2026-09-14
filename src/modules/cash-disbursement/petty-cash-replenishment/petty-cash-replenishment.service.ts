@@ -449,7 +449,7 @@ export class PettyCashReplenishmentService {
     const details = record.details ?? [];
     const validDetails = details.filter((detail) => detail.supplierNameSnapshot?.trim() && Number(detail.amount) > 0);
     if (validDetails.length === 0) {
-      throw new BadRequestException('Add at least one detail row with a supplier and non-zero gross amount before submitting this Petty Cash Replenishment.');
+      throw new BadRequestException('Add at least one detail row with an employee and non-zero gross amount before submitting this Petty Cash Replenishment.');
     }
   }
 
@@ -499,6 +499,7 @@ export class PettyCashReplenishmentService {
           partyId: detailPartyId,
           supplierCodeSnapshot: line.supplierCodeSnapshot ?? line.supplierCode ?? null,
           supplierNameSnapshot: line.supplierNameSnapshot ?? line.supplierName ?? null,
+          disbursementType: cleanOptional(line.disbursementType) ?? undefined,
           particulars: cleanOptional(line.particulars) ?? undefined,
           remarks: cleanOptional(line.remarks) ?? undefined,
           amount,
