@@ -1,3 +1,4 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 import { AccountsPayableVoucherDetailsDto } from './accounts-payable-voucher-details.dto';
@@ -68,6 +69,18 @@ export class CreateAccountsPayableVoucherDto {
   @IsString()
   @MaxLength(255)
   projectName?: string | null;
+
+  @ApiPropertyOptional({ example: '1', maxLength: 40, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  responsibilityCenterId?: string | null;
+
+  @ApiPropertyOptional({ example: 'Admin Department', maxLength: 150, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  responsibilityCenter?: string | null;
 
   @IsOptional()
   @IsString()
