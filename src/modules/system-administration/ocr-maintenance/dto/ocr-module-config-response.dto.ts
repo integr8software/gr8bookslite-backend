@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { OcrFieldRuleDto } from './save-ocr-module-config.dto';
+import { OcrFieldRuleDto, type OcrSupportedReviewPolicy } from './save-ocr-module-config.dto';
 
 export class OcrModuleConfigResponseDto {
   @ApiProperty({ format: 'uuid' })
@@ -24,7 +24,7 @@ export class OcrModuleConfigResponseDto {
   ocrEnabled!: boolean;
 
   @ApiProperty()
-  reviewPolicy!: string;
+  reviewPolicy!: OcrSupportedReviewPolicy;
 
   @ApiProperty()
   defaultConfidenceThreshold!: number;

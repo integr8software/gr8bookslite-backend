@@ -19,6 +19,10 @@ export class CompanyAccessResolver {
   constructor(private readonly prisma: PrismaService) {}
 
   async resolve(payload: JwtPayload): Promise<CompanyAccessContext> {
+    if (!payload || typeof payload.sub !== 'number') {
+      throw new UnauthorizedException('Invalid or malformed access token payload.');
+    }
+
     const user = await this.getActiveUser(payload.sub);
 
     if (user.systemRole === SystemRole.SUPER_ADMIN || payload.companyId == null) {

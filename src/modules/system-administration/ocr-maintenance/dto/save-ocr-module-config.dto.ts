@@ -4,6 +4,7 @@ import { IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Max,
 export const OcrSupportedCategories = ['Accounts Payable', 'Inventory', 'Cash Management', 'Purchasing', 'Sales'] as const;
 
 export const OcrSupportedReviewPolicies = ['Always Require Review', 'Review Low-Confidence Fields', 'Standard Review'] as const;
+export type OcrSupportedReviewPolicy = (typeof OcrSupportedReviewPolicies)[number];
 
 export const OcrSupportedFieldDataTypes = ['text', 'currency', 'date', 'tin', 'number', 'table'] as const;
 

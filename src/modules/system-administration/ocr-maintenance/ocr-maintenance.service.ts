@@ -6,7 +6,7 @@ import { ensureActiveCompanyAccess, ensureActiveCompanyAdminAccess, getActiveCom
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { SystemDefaultOcrModuleConfigs } from './defaults/ocr-maintenance.defaults';
-import type { OcrModuleConfigContainerResponseDto, OcrModuleConfigListResponseDto } from './dto/ocr-module-config-response.dto';
+import type { OcrModuleConfigContainerResponseDto, OcrModuleConfigListResponseDto, OcrModuleConfigResponseDto } from './dto/ocr-module-config-response.dto';
 import type { SaveOcrModuleConfigDto } from './dto/save-ocr-module-config.dto';
 import type { UpdateOcrStatusDto } from './dto/update-ocr-status.dto';
 import { mapOcrModuleConfig } from './mappers/ocr-maintenance.mapper';
@@ -62,6 +62,37 @@ export class OcrMaintenanceService {
     return {
       record: mapOcrModuleConfig(record),
     };
+  }
+
+  async findConfigByModuleCode(companyId: number, moduleCode: string): Promise<OcrModuleConfigResponseDto> {
+    const normalizedCode = moduleCode.trim().toUpperCase();
+    let record = await this.prisma.ocrModuleConfig.findFirst({
+      where: {
+        companyId,
+        moduleCode: normalizedCode,
+      },
+    });
+
+    if (!record) {
+      const existingCount = await this.prisma.ocrModuleConfig.count({
+        where: { companyId },
+      });
+      if (existingCount === 0) {
+        await this.seedDefaultConfigsForCompany(companyId);
+        record = await this.prisma.ocrModuleConfig.findFirst({
+          where: {
+            companyId,
+            moduleCode: normalizedCode,
+          },
+        });
+      }
+    }
+
+    if (!record) {
+      throw new NotFoundException(`OCR configuration for module '${moduleCode}' not found for company ${companyId}.`);
+    }
+
+    return mapOcrModuleConfig(record);
   }
 
   async create(user: AuthUser, dto: SaveOcrModuleConfigDto): Promise<OcrModuleConfigContainerResponseDto> {

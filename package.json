@@ -111,6 +111,7 @@
     "db:seed:default-credit-debit:shared": "node scripts/run-with-env.cjs .env.shared-dev ts-node prisma/scripts/seed-default-credit-debit-maintenance.ts"
   },
   "dependencies": {
+    "@aws-sdk/client-textract": "^3.1132.0",
     "@nestjs/cache-manager": "^3.1.2",
     "@nestjs/common": "^11.0.1",
     "@nestjs/config": "^4.0.2",

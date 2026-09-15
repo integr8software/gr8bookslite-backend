@@ -1,6 +1,6 @@
 import type { OcrModuleConfig } from '@prisma/client';
 import type { OcrModuleConfigResponseDto } from '../dto/ocr-module-config-response.dto';
-import type { OcrFieldRuleDto } from '../dto/save-ocr-module-config.dto';
+import type { OcrFieldRuleDto, OcrSupportedReviewPolicy } from '../dto/save-ocr-module-config.dto';
 
 export function mapOcrModuleConfig(record: OcrModuleConfig, actorName?: string | null): OcrModuleConfigResponseDto {
   const fieldRules = Array.isArray(record.fieldRules)
@@ -17,7 +17,7 @@ export function mapOcrModuleConfig(record: OcrModuleConfig, actorName?: string |
     documentType: record.documentType,
     category: record.category,
     ocrEnabled: record.ocrEnabled,
-    reviewPolicy: record.reviewPolicy,
+    reviewPolicy: record.reviewPolicy as OcrSupportedReviewPolicy,
     defaultConfidenceThreshold: record.defaultConfidenceThreshold,
     extractLineItems: record.extractLineItems,
     status: record.status,
