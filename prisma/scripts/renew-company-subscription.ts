@@ -1,10 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import {
-  BillingCycle,
-  Prisma,
-  SubscriptionStatus,
-} from '@prisma/client';
+import { BillingCycle, CompanyStatus, Prisma, SubscriptionStatus } from '@prisma/client';
 import { assertLocalDatabase } from './assertLocalDatabase';
 import { prisma } from '../seeds/prismaClient';
 
@@ -38,6 +34,14 @@ function parseOptions(): OptionMap {
       continue;
     }
 
+    if (value.includes('=')) {
+      const equalsIndex = value.indexOf('=');
+      const flag = value.slice(0, equalsIndex);
+      const flagValue = value.slice(equalsIndex + 1);
+      options.set(flag, flagValue || true);
+      continue;
+    }
+
     const next = process.argv[index + 1];
     if (!next || next.startsWith('--')) {
       options.set(value, true);
@@ -61,11 +65,7 @@ function getStringOption(options: OptionMap, flag: string) {
   return value.trim();
 }
 
-function getPositiveIntegerOption(
-  options: OptionMap,
-  flag: string,
-  fallback: number,
-) {
+function getPositiveIntegerOption(options: OptionMap, flag: string, fallback: number) {
   const rawValue = getStringOption(options, flag);
 
   if (!rawValue) {
@@ -84,18 +84,28 @@ function hasFlag(options: OptionMap, flag: string) {
   return options.get(flag) === true;
 }
 
-function buildCompanyWhere(
-  options: OptionMap,
-  now: Date,
-): Prisma.CompanyWhereInput {
+function buildCompanyWhere(options: OptionMap, now: Date): Prisma.CompanyWhereInput {
   if (hasFlag(options, '--expired')) {
     return {
       subscriptions: {
         some: {
-          status: SubscriptionStatus.ACTIVE,
-          endsAt: {
-            lt: now,
-          },
+          OR: [
+            {
+              status: SubscriptionStatus.EXPIRED,
+            },
+            {
+              status: SubscriptionStatus.ACTIVE,
+              endsAt: {
+                lt: now,
+              },
+            },
+            {
+              status: SubscriptionStatus.TRIALING,
+              trialEndsAt: {
+                lt: now,
+              },
+            },
+          ],
         },
       },
     };
@@ -105,14 +115,10 @@ function buildCompanyWhere(
   const companySlug = getStringOption(options, '--company-slug');
   const companyName = getStringOption(options, '--company-name');
   const userEmail = getStringOption(options, '--user-email');
-  const selectors = [companyId, companySlug, companyName, userEmail].filter(
-    Boolean,
-  );
+  const selectors = [companyId, companySlug, companyName, userEmail].filter(Boolean);
 
   if (selectors.length === 0) {
-    throw new Error(
-      'Provide one selector: --company-id, --company-slug, --company-name, --user-email, or --expired.',
-    );
+    throw new Error('Provide one selector: --company-id, --company-slug, --company-name, --user-email, or --expired.');
   }
 
   if (selectors.length > 1) {
@@ -133,7 +139,12 @@ function buildCompanyWhere(
   }
 
   if (companyName) {
-    return { name: companyName };
+    return {
+      name: {
+        equals: companyName,
+        mode: 'insensitive',
+      },
+    };
   }
 
   if (userEmail) {
@@ -199,18 +210,14 @@ async function main() {
         companySlug: company.slug,
       })),
     );
-    throw new Error(
-      `Matched ${companies.length} companies. Re-run with a more specific selector or add --all.`,
-    );
+    throw new Error(`Matched ${companies.length} companies. Re-run with a more specific selector or add --all.`);
   }
 
   const targets: RenewalTarget[] = companies.map((company) => {
     const subscription = company.subscriptions[0];
 
     if (!subscription) {
-      throw new Error(
-        `Company ${company.id} (${company.name}) does not have a subscription to renew.`,
-      );
+      throw new Error(`Company ${company.id} (${company.name}) does not have a subscription to renew.`);
     }
 
     return {
@@ -259,21 +266,30 @@ async function main() {
   });
 
   for (const target of targets) {
-    await prisma.companySubscription.update({
-      where: { id: target.subscriptionId },
-      data: {
-        status: SubscriptionStatus.ACTIVE,
-        autoRenew: true,
-        cancelAtPeriodEnd: false,
-        currentPeriodStartAt: now,
-        nextBillingAt: periodEnd,
-        endsAt: periodEnd,
-        trialEndsAt: null,
-        canceledAt: null,
-        failureCode: null,
-        failureMessage: null,
-      },
-    });
+    await prisma.$transaction([
+      prisma.companySubscription.update({
+        where: { id: target.subscriptionId },
+        data: {
+          status: SubscriptionStatus.ACTIVE,
+          autoRenew: true,
+          cancelAtPeriodEnd: false,
+          currentPeriodStartAt: now,
+          nextBillingAt: periodEnd,
+          endsAt: periodEnd,
+          trialEndsAt: null,
+          canceledAt: null,
+          failureCode: null,
+          failureMessage: null,
+        },
+      }),
+      prisma.company.update({
+        where: { id: target.companyId },
+        data: {
+          isActive: true,
+          status: CompanyStatus.ACTIVE,
+        },
+      }),
+    ]);
   }
 
   console.log(
@@ -289,17 +305,11 @@ async function main() {
   );
 }
 
-async function writeBackup(
-  targets: RenewalTarget[],
-  renewal: { renewedAt: Date; periodEnd: Date },
-) {
+async function writeBackup(targets: RenewalTarget[], renewal: { renewedAt: Date; periodEnd: Date }) {
   const timestamp = renewal.renewedAt.toISOString();
   const safeTimestamp = timestamp.replace(/[:.]/g, '-');
   const backupDirectory = path.resolve(process.cwd(), 'tmp', 'backups');
-  const backupPath = path.join(
-    backupDirectory,
-    `company-subscription-renewal-${safeTimestamp}.json`,
-  );
+  const backupPath = path.join(backupDirectory, `company-subscription-renewal-${safeTimestamp}.json`);
 
   await mkdir(backupDirectory, { recursive: true });
   await writeFile(
@@ -316,8 +326,7 @@ async function writeBackup(
           oldStatus: target.oldStatus,
           oldAutoRenew: target.oldAutoRenew,
           oldCancelAtPeriodEnd: target.oldCancelAtPeriodEnd,
-          oldCurrentPeriodStartAt:
-            target.oldCurrentPeriodStartAt?.toISOString() ?? null,
+          oldCurrentPeriodStartAt: target.oldCurrentPeriodStartAt?.toISOString() ?? null,
           oldNextBillingAt: target.oldNextBillingAt?.toISOString() ?? null,
           oldEndsAt: target.oldEndsAt?.toISOString() ?? null,
           oldCanceledAt: target.oldCanceledAt?.toISOString() ?? null,
