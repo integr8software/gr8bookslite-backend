@@ -40,7 +40,9 @@ export class CreditDebitMaintenanceService {
   async create(user: AuthUser, dto: SaveCreditDebitMaintenanceDto) {
     const companyId = await this.authorize(user, PermissionAction.CREATE);
     try {
-      const record = await this.prisma.creditDebitMaintenance.create({ data: { ...dto, companyId, normalizedName: dto.memoType.trim().toLowerCase(), createdByUserId: user.id } });
+      const record = await this.prisma.creditDebitMaintenance.create({
+        data: { ...dto, companyId, normalizedName: dto.memoType.trim().toLowerCase(), createdByUserId: user.id },
+      });
       return { record: mapRecord(record) };
     } catch (error) {
       throwConflictOnPrismaUniqueError(error, 'This memo type already exists for the selected Credit / Debit category.');
@@ -52,7 +54,10 @@ export class CreditDebitMaintenanceService {
     const companyId = await this.authorize(user, PermissionAction.UPDATE);
     const existing = await this.findRecord(companyId, id);
     try {
-      const record = await this.prisma.creditDebitMaintenance.update({ where: { id: existing.id, companyId }, data: { ...dto, normalizedName: dto.memoType.trim().toLowerCase(), updatedByUserId: user.id } });
+      const record = await this.prisma.creditDebitMaintenance.update({
+        where: { id: existing.id, companyId },
+        data: { ...dto, normalizedName: dto.memoType.trim().toLowerCase(), updatedByUserId: user.id },
+      });
       return { record: mapRecord(record) };
     } catch (error) {
       throwConflictOnPrismaUniqueError(error, 'This memo type already exists for the selected Credit / Debit category.');
@@ -63,11 +68,21 @@ export class CreditDebitMaintenanceService {
   async updateStatus(user: AuthUser, id: string, dto: CreditDebitMaintenanceStatusDto) {
     const companyId = await this.authorize(user, PermissionAction.UPDATE);
     const existing = await this.findRecord(companyId, id);
-    const record = await this.prisma.creditDebitMaintenance.update({ where: { id: existing.id, companyId }, data: { status: dto.status, updatedByUserId: user.id } });
+    const record = await this.prisma.creditDebitMaintenance.update({
+      where: { id: existing.id, companyId },
+      data: { status: dto.status, updatedByUserId: user.id },
+    });
     return { record: mapRecord(record) };
   }
 }
 
 function mapRecord(record: CreditDebitMaintenance) {
-  return { id: record.id.toString(), memoKind: record.memoKind, memoType: record.memoType, purpose: record.purpose, defaultAccount: record.defaultAccount, status: record.status };
+  return {
+    id: record.id.toString(),
+    memoKind: record.memoKind,
+    memoType: record.memoType,
+    purpose: record.purpose,
+    defaultAccount: record.defaultAccount,
+    status: record.status,
+  };
 }

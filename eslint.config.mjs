@@ -19,7 +19,9 @@ export default tseslint.config(
       },
       sourceType: 'commonjs',
       parserOptions: {
-        projectService: true,
+        projectService: {
+          allowDefaultProject: ['*.cjs', 'scripts/*.cjs', 'scripts/*/*.cjs'],
+        },
         tsconfigRootDir: import.meta.dirname,
       },
     },

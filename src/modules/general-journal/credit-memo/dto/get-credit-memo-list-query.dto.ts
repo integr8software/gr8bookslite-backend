@@ -13,6 +13,10 @@ function toOptionalNumber(value: unknown) {
   return Number(value);
 }
 
+export const CreditMemoSortFields = ['transactionNo', 'documentDate', 'partyNameSnapshot', 'totalAmount', 'status', 'createdAt', 'updatedAt'] as const;
+
+export type CreditMemoSortField = (typeof CreditMemoSortFields)[number];
+
 export class GetCreditMemoListQueryDto {
   @ApiPropertyOptional({ example: 'CM-2026', description: 'Search keyword' })
   @IsOptional()
@@ -69,14 +73,10 @@ export class GetCreditMemoListQueryDto {
   @Max(500)
   limit?: number;
 
-  @ApiPropertyOptional({
-    enum: ['transactionNo', 'documentDate', 'partyNameSnapshot', 'totalAmount', 'status', 'createdAt', 'updatedAt'],
-    example: 'createdAt',
-    description: 'Sort field',
-  })
+  @ApiPropertyOptional({ enum: CreditMemoSortFields, example: 'createdAt', description: 'Sort field' })
   @IsOptional()
-  @IsIn(['transactionNo', 'documentDate', 'partyNameSnapshot', 'totalAmount', 'status', 'createdAt', 'updatedAt'])
-  sortBy?: 'transactionNo' | 'documentDate' | 'partyNameSnapshot' | 'totalAmount' | 'status' | 'createdAt' | 'updatedAt';
+  @IsIn(CreditMemoSortFields)
+  sortBy?: CreditMemoSortField;
 
   @ApiPropertyOptional({ enum: ['asc', 'desc'], example: 'desc', description: 'Sort direction' })
   @IsOptional()

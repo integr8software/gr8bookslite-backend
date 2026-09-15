@@ -13,6 +13,10 @@ function toOptionalNumber(value: unknown) {
   return Number(value);
 }
 
+export const DebitMemoSortFields = ['transactionNo', 'documentDate', 'partyNameSnapshot', 'totalAmount', 'status', 'createdAt', 'updatedAt'] as const;
+
+export type DebitMemoSortField = (typeof DebitMemoSortFields)[number];
+
 export class GetDebitMemoListQueryDto {
   @ApiPropertyOptional({ example: 'DM-2026', description: 'Search keyword' })
   @IsOptional()
@@ -32,23 +36,23 @@ export class GetDebitMemoListQueryDto {
   @IsIn(DebitMemoStatusInputValues)
   status?: (typeof DebitMemoStatusInputValues)[number];
 
-  @ApiPropertyOptional({ example: '2026-01-01', description: 'Document date from' })
+  @ApiPropertyOptional({ example: '2026-09-01', description: 'Document date from' })
   @IsOptional()
   @IsDateString()
   documentDateFrom?: string;
 
-  @ApiPropertyOptional({ example: '2026-12-31', description: 'Document date to' })
+  @ApiPropertyOptional({ example: '2026-09-30', description: 'Document date to' })
   @IsOptional()
   @IsDateString()
   documentDateTo?: string;
 
-  @ApiPropertyOptional({ example: 0, description: 'Minimum amount' })
+  @ApiPropertyOptional({ example: 0, description: 'Minimum total amount' })
   @IsOptional()
   @Transform(({ value }) => toOptionalNumber(value))
   @IsNumber({ maxDecimalPlaces: 2 })
   amountFrom?: number;
 
-  @ApiPropertyOptional({ example: 100000, description: 'Maximum amount' })
+  @ApiPropertyOptional({ example: 100000, description: 'Maximum total amount' })
   @IsOptional()
   @Transform(({ value }) => toOptionalNumber(value))
   @IsNumber({ maxDecimalPlaces: 2 })
@@ -69,14 +73,10 @@ export class GetDebitMemoListQueryDto {
   @Max(500)
   limit?: number;
 
-  @ApiPropertyOptional({
-    enum: ['transactionNo', 'documentDate', 'partyNameSnapshot', 'totalAmount', 'status', 'createdAt', 'updatedAt'],
-    example: 'createdAt',
-    description: 'Sort field',
-  })
+  @ApiPropertyOptional({ enum: DebitMemoSortFields, example: 'createdAt', description: 'Sort field' })
   @IsOptional()
-  @IsIn(['transactionNo', 'documentDate', 'partyNameSnapshot', 'totalAmount', 'status', 'createdAt', 'updatedAt'])
-  sortBy?: 'transactionNo' | 'documentDate' | 'partyNameSnapshot' | 'totalAmount' | 'status' | 'createdAt' | 'updatedAt';
+  @IsIn(DebitMemoSortFields)
+  sortBy?: DebitMemoSortField;
 
   @ApiPropertyOptional({ enum: ['asc', 'desc'], example: 'desc', description: 'Sort direction' })
   @IsOptional()

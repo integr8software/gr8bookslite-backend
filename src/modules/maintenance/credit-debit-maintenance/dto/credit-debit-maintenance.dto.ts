@@ -2,8 +2,14 @@ import { ApiProperty } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsEnum, IsNotEmpty, IsString, MaxLength } from 'class-validator';
 
-export enum MemoKind { Credit = 'Credit', Debit = 'Debit' }
-export enum MemoTypeStatus { Active = 'Active', Inactive = 'Inactive' }
+export enum MemoKind {
+  Credit = 'Credit',
+  Debit = 'Debit',
+}
+export enum MemoTypeStatus {
+  Active = 'Active',
+  Inactive = 'Inactive',
+}
 
 export class CreditDebitMaintenanceStatusDto {
   @ApiProperty({ enum: MemoTypeStatus })
@@ -17,21 +23,21 @@ export class SaveCreditDebitMaintenanceDto extends CreditDebitMaintenanceStatusD
   memoKind!: MemoKind;
 
   @ApiProperty({ maxLength: 150 })
-  @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value)
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @IsNotEmpty()
   @MaxLength(150)
   memoType!: string;
 
   @ApiProperty({ maxLength: 500 })
-  @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value)
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @IsNotEmpty()
   @MaxLength(500)
   purpose!: string;
 
   @ApiProperty({ maxLength: 250, description: 'Default account title or suggested account alternatives.' })
-  @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.trim() : value)
+  @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @IsNotEmpty()
   @MaxLength(250)
@@ -87,4 +93,3 @@ export class CreditDebitMaintenanceContainerResponseDto {
   @ApiProperty({ type: CreditDebitMaintenanceRecordResponseDto })
   record!: CreditDebitMaintenanceRecordResponseDto;
 }
-
