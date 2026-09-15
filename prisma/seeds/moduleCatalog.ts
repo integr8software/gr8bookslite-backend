@@ -28,7 +28,7 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
   },
   {
     code: 'DTM',
-    name: 'Disbursement Type Maintenance',
+    name: 'Expense/Disbursement Type Maintenance',
     icon: 'fileCog',
     type: Maintenance,
   },
