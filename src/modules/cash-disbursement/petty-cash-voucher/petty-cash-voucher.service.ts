@@ -163,7 +163,7 @@ export class PettyCashVoucherService {
       this.prisma.pettyCashVoucher.findMany({
         where,
         include: { party: true, details: { orderBy: { lineNumber: 'asc' } } },
-        orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
+        orderBy: [{ transactionNo: 'asc' }, { id: 'asc' }],
         skip,
         take: limit,
       }),
