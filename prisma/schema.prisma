@@ -266,6 +266,8 @@ model Company {
   disbursementVoucherDetails        DisbursementVoucherDetail[]
   pettyCashVouchers                 PettyCashVoucher[]
   pettyCashVoucherDetails           PettyCashVoucherDetail[]
+  requestsForPayment                RequestForPayment[]
+  requestForPaymentDetails          RequestForPaymentDetail[]
   pettyCashReplenishments           PettyCashReplenishment[]
   pettyCashReplenishmentDetails     PettyCashReplenishmentDetail[]
   revolvingFunds                    RevolvingFund[]
@@ -2210,6 +2212,81 @@ model PettyCashVoucher {
   @@index([companyId, documentDate], map: "petty_cash_vouchers_company_document_date_idx")
   @@index([partyId], map: "petty_cash_vouchers_party_id_idx")
   @@map("petty_cash_vouchers")
+}
+
+model RequestForPayment {
+  id                     BigInt  @id @default(autoincrement())
+  companyId              Int     @map("company_id")
+  branchUnitId           Int?    @map("branch_unit_id")
+  partyId                BigInt? @map("party_id")
+  responsibilityCenterId BigInt? @map("responsibility_center_id")
+  bankId                 BigInt? @map("bank_id")
+
+  transactionNo                    String                  @map("transaction_no") @db.VarChar(80)
+  documentDate                     DateTime                @map("document_date") @db.Date
+  dateNeeded                       DateTime                @map("date_needed") @db.Date
+  partyCodeSnapshot                String                  @map("party_code_snapshot") @db.VarChar(80)
+  partyNameSnapshot                String                  @map("party_name_snapshot") @db.VarChar(255)
+  partyTinSnapshot                 String?                 @map("party_tin_snapshot") @db.VarChar(80)
+  partyAddressSnapshot             String?                 @map("party_address_snapshot") @db.VarChar(500)
+  paymentMethod                    String                  @map("payment_method") @db.VarChar(40)
+  bankAccountNoSnapshot            String?                 @map("bank_account_no_snapshot") @db.VarChar(80)
+  bankNameSnapshot                 String?                 @map("bank_name_snapshot") @db.VarChar(255)
+  responsibilityCenterCodeSnapshot String?                 @map("responsibility_center_code_snapshot") @db.VarChar(80)
+  responsibilityCenterSnapshot     String?                 @map("responsibility_center_snapshot") @db.VarChar(150)
+  projectCode                      String?                 @map("project_code") @db.VarChar(80)
+  projectName                      String?                 @map("project_name") @db.VarChar(255)
+  currencyCode                     String                  @default("PHP") @map("currency_code") @db.VarChar(10)
+  exchangeRate                     Decimal                 @default(1.00) @map("exchange_rate") @db.Decimal(18, 6)
+  amount                           Decimal                 @default(0) @db.Decimal(18, 2)
+  remarks                          String?                 @db.VarChar(500)
+  status                           RequestForPaymentStatus @default(DRAFT)
+
+  createdByUserId     Int?      @map("created_by_user_id")
+  updatedByUserId     Int?      @map("updated_by_user_id")
+  approvedByUserId    Int?      @map("approved_by_user_id")
+  approvedAt          DateTime? @map("approved_at")
+  disapprovedByUserId Int?      @map("disapproved_by_user_id")
+  disapprovedAt       DateTime? @map("disapproved_at")
+  cancelledByUserId   Int?      @map("cancelled_by_user_id")
+  cancelledAt         DateTime? @map("cancelled_at")
+  deletedAt           DateTime? @map("deleted_at")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  company Company                   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  details RequestForPaymentDetail[]
+
+  @@unique([companyId, transactionNo], map: "requests_for_payment_company_transaction_no_key")
+  @@index([companyId, status], map: "requests_for_payment_company_status_idx")
+  @@index([companyId, documentDate], map: "requests_for_payment_company_document_date_idx")
+  @@map("requests_for_payment")
+}
+
+model RequestForPaymentDetail {
+  id                               BigInt    @id @default(autoincrement())
+  requestForPaymentId              BigInt    @map("request_for_payment_id")
+  companyId                        Int       @map("company_id")
+  branchUnitId                     Int?      @map("branch_unit_id")
+  responsibilityCenterId           BigInt?   @map("responsibility_center_id")
+  lineNumber                       Int       @map("line_number")
+  date                             DateTime? @db.Date
+  refType                          String?   @map("ref_type") @db.VarChar(40)
+  refNumber                        String?   @map("ref_number") @db.VarChar(120)
+  particulars                      String?   @db.VarChar(500)
+  responsibilityCenterCodeSnapshot String?   @map("responsibility_center_code_snapshot") @db.VarChar(80)
+  responsibilityCenterSnapshot     String?   @map("responsibility_center_snapshot") @db.VarChar(150)
+  amount                           Decimal   @default(0) @db.Decimal(18, 2)
+  remarks                          String?   @db.VarChar(500)
+  createdAt                        DateTime  @default(now()) @map("created_at")
+  updatedAt                        DateTime  @updatedAt @map("updated_at")
+
+  requestForPayment RequestForPayment @relation(fields: [requestForPaymentId], references: [id], onDelete: Cascade)
+  company           Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([requestForPaymentId, lineNumber], map: "request_for_payment_details_request_line_key")
+  @@index([companyId], map: "request_for_payment_details_company_idx")
+  @@map("request_for_payment_details")
 }
 
 model PettyCashVoucherDetail {
@@ -4405,6 +4482,15 @@ enum PettyCashVoucherStatus {
   DRAFT
   FOR_APPROVAL
   POSTED
+  DISAPPROVED
+  CANCELLED
+  CLOSED
+}
+
+enum RequestForPaymentStatus {
+  DRAFT
+  FOR_APPROVAL
+  APPROVED
   DISAPPROVED
   CANCELLED
   CLOSED
