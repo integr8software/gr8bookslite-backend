@@ -8378,6 +8378,194 @@
         ]
       }
     },
+    "/api/v1/maintenance/financial-management/credit-debit-maintenance": {
+      "get": {
+        "operationId": "CreditDebitMaintenanceController_findAll_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditDebitMaintenanceListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get all credit and debit memo types",
+        "tags": [
+          "Credit & Debit Maintenance"
+        ]
+      },
+      "post": {
+        "operationId": "CreditDebitMaintenanceController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCreditDebitMaintenanceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditDebitMaintenanceContainerResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a new credit or debit memo type",
+        "tags": [
+          "Credit & Debit Maintenance"
+        ]
+      }
+    },
+    "/api/v1/maintenance/financial-management/credit-debit-maintenance/{id}": {
+      "get": {
+        "operationId": "CreditDebitMaintenanceController_findOne_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditDebitMaintenanceContainerResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a single credit or debit memo type by ID",
+        "tags": [
+          "Credit & Debit Maintenance"
+        ]
+      },
+      "patch": {
+        "operationId": "CreditDebitMaintenanceController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCreditDebitMaintenanceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditDebitMaintenanceContainerResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a credit or debit memo type",
+        "tags": [
+          "Credit & Debit Maintenance"
+        ]
+      }
+    },
+    "/api/v1/maintenance/financial-management/credit-debit-maintenance/{id}/status": {
+      "patch": {
+        "operationId": "CreditDebitMaintenanceController_updateStatus_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreditDebitMaintenanceStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CreditDebitMaintenanceContainerResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update the status of a credit or debit memo type",
+        "tags": [
+          "Credit & Debit Maintenance"
+        ]
+      }
+    },
     "/api/v1/maintenance/financial-management/responsibility-centers": {
       "get": {
         "operationId": "ResponsibilityCenterController_findAll_v1",
@@ -12613,6 +12801,1060 @@
         ],
         "tags": [
           "Journal Voucher"
+        ]
+      }
+    },
+    "/api/v1/general-journal/credit-memo": {
+      "get": {
+        "operationId": "CreditMemoController_findAll_v1",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DRAFT",
+                "FOR_APPROVAL",
+                "POSTED",
+                "DISAPPROVED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "documentDateFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documentDateTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "amountFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "amountTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "transactionNo",
+                "documentDate",
+                "partyNameSnapshot",
+                "totalAmount",
+                "status",
+                "createdAt",
+                "updatedAt"
+              ]
+            }
+          },
+          {
+            "name": "sortDirection",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Credit memos retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Credit Memo"
+        ]
+      },
+      "post": {
+        "operationId": "CreditMemoController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCreditMemoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Credit memo created."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Credit Memo"
+        ]
+      }
+    },
+    "/api/v1/general-journal/credit-memo/transaction-number": {
+      "get": {
+        "operationId": "CreditMemoController_suggestTransactionNumber_v1",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DRAFT",
+                "FOR_APPROVAL",
+                "POSTED",
+                "DISAPPROVED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "documentDateFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documentDateTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "amountFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "amountTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "transactionNo",
+                "documentDate",
+                "partyNameSnapshot",
+                "totalAmount",
+                "status",
+                "createdAt",
+                "updatedAt"
+              ]
+            }
+          },
+          {
+            "name": "sortDirection",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Credit memo transaction number retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Credit Memo"
+        ]
+      }
+    },
+    "/api/v1/general-journal/credit-memo/lookups": {
+      "get": {
+        "operationId": "CreditMemoController_findLookupOptions_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Credit memo lookup options retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Credit Memo"
+        ]
+      }
+    },
+    "/api/v1/general-journal/credit-memo/{id}": {
+      "get": {
+        "operationId": "CreditMemoController_findOne_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DRAFT",
+                "FOR_APPROVAL",
+                "POSTED",
+                "DISAPPROVED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "documentDateFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documentDateTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "amountFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "amountTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "transactionNo",
+                "documentDate",
+                "partyNameSnapshot",
+                "totalAmount",
+                "status",
+                "createdAt",
+                "updatedAt"
+              ]
+            }
+          },
+          {
+            "name": "sortDirection",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Credit memo retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Credit Memo"
+        ]
+      },
+      "patch": {
+        "operationId": "CreditMemoController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCreditMemoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Credit memo updated."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Credit Memo"
+        ]
+      }
+    },
+    "/api/v1/general-journal/credit-memo/{id}/status": {
+      "patch": {
+        "operationId": "CreditMemoController_updateStatus_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCreditMemoStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Credit memo status updated."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Credit Memo"
+        ]
+      }
+    },
+    "/api/v1/general-journal/debit-memo": {
+      "get": {
+        "operationId": "DebitMemoController_findAll_v1",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DRAFT",
+                "FOR_APPROVAL",
+                "POSTED",
+                "DISAPPROVED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "documentDateFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documentDateTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "amountFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "amountTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "transactionNo",
+                "documentDate",
+                "partyNameSnapshot",
+                "totalAmount",
+                "status",
+                "createdAt",
+                "updatedAt"
+              ]
+            }
+          },
+          {
+            "name": "sortDirection",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Debit memos retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Debit Memo"
+        ]
+      },
+      "post": {
+        "operationId": "DebitMemoController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateDebitMemoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Debit memo created."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Debit Memo"
+        ]
+      }
+    },
+    "/api/v1/general-journal/debit-memo/transaction-number": {
+      "get": {
+        "operationId": "DebitMemoController_suggestTransactionNumber_v1",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DRAFT",
+                "FOR_APPROVAL",
+                "POSTED",
+                "DISAPPROVED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "documentDateFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documentDateTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "amountFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "amountTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "transactionNo",
+                "documentDate",
+                "partyNameSnapshot",
+                "totalAmount",
+                "status",
+                "createdAt",
+                "updatedAt"
+              ]
+            }
+          },
+          {
+            "name": "sortDirection",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Debit memo transaction number retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Debit Memo"
+        ]
+      }
+    },
+    "/api/v1/general-journal/debit-memo/lookups": {
+      "get": {
+        "operationId": "DebitMemoController_findLookupOptions_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Debit memo lookup options retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Debit Memo"
+        ]
+      }
+    },
+    "/api/v1/general-journal/debit-memo/{id}": {
+      "get": {
+        "operationId": "DebitMemoController_findOne_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "DRAFT",
+                "FOR_APPROVAL",
+                "POSTED",
+                "DISAPPROVED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "documentDateFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "documentDateTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "amountFrom",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "amountTo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "transactionNo",
+                "documentDate",
+                "partyNameSnapshot",
+                "totalAmount",
+                "status",
+                "createdAt",
+                "updatedAt"
+              ]
+            }
+          },
+          {
+            "name": "sortDirection",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Debit memo retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Debit Memo"
+        ]
+      },
+      "patch": {
+        "operationId": "DebitMemoController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDebitMemoDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Debit memo updated."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Debit Memo"
+        ]
+      }
+    },
+    "/api/v1/general-journal/debit-memo/{id}/status": {
+      "patch": {
+        "operationId": "DebitMemoController_updateStatus_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDebitMemoStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Debit memo status updated."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Debit Memo"
         ]
       }
     },
@@ -33644,6 +34886,154 @@
           "status"
         ]
       },
+      "CreditDebitMaintenanceRecordResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "memoKind": {
+            "enum": [
+              "Credit",
+              "Debit"
+            ],
+            "type": "string"
+          },
+          "memoType": {
+            "type": "string"
+          },
+          "purpose": {
+            "type": "string"
+          },
+          "defaultAccount": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "Active",
+              "Inactive"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "memoKind",
+          "memoType",
+          "purpose",
+          "defaultAccount",
+          "status"
+        ]
+      },
+      "CreditDebitMaintenancePermissionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "canView": {
+            "type": "boolean"
+          },
+          "canCreate": {
+            "type": "boolean"
+          },
+          "canUpdate": {
+            "type": "boolean"
+          },
+          "canExport": {
+            "type": "boolean"
+          },
+          "canImport": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "canView",
+          "canCreate",
+          "canUpdate",
+          "canExport"
+        ]
+      },
+      "CreditDebitMaintenanceListResponseDto": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreditDebitMaintenanceRecordResponseDto"
+            }
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/CreditDebitMaintenancePermissionsResponseDto"
+          }
+        },
+        "required": [
+          "records",
+          "permissions"
+        ]
+      },
+      "CreditDebitMaintenanceContainerResponseDto": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "$ref": "#/components/schemas/CreditDebitMaintenanceRecordResponseDto"
+          }
+        },
+        "required": [
+          "record"
+        ]
+      },
+      "SaveCreditDebitMaintenanceDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "Active",
+              "Inactive"
+            ],
+            "type": "string"
+          },
+          "memoKind": {
+            "enum": [
+              "Credit",
+              "Debit"
+            ],
+            "type": "string"
+          },
+          "memoType": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "purpose": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "defaultAccount": {
+            "type": "string",
+            "maxLength": 250,
+            "description": "Default account title or suggested account alternatives."
+          }
+        },
+        "required": [
+          "status",
+          "memoKind",
+          "memoType",
+          "purpose",
+          "defaultAccount"
+        ]
+      },
+      "CreditDebitMaintenanceStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "Active",
+              "Inactive"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
       "ResponsibilityCenterResponseDto": {
         "type": "object",
         "properties": {
@@ -37432,6 +38822,18 @@
       "CreateAccountsPayableVoucherDto": {
         "type": "object",
         "properties": {
+          "responsibilityCenterId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "example": "1"
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 150,
+            "example": "Admin Department"
+          },
           "branchUnitId": {
             "type": "number",
             "minimum": 1
@@ -37577,6 +38979,18 @@
       "UpdateAccountsPayableVoucherDto": {
         "type": "object",
         "properties": {
+          "responsibilityCenterId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "example": "1"
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 150,
+            "example": "Admin Department"
+          },
           "branchUnitId": {
             "type": "number",
             "minimum": 1
@@ -38074,6 +39488,490 @@
         ]
       },
       "UpdateJournalVoucherStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "DRAFT",
+              "FOR_APPROVAL",
+              "POSTED",
+              "DISAPPROVED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "CreditMemoLineDto": {
+        "type": "object",
+        "properties": {
+          "lineNumber": {
+            "type": "number",
+            "minimum": 1
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "accountCode": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "accountTitle": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 250
+          },
+          "particulars": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "partyId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "partyCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "partyName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "responsibilityCenterId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 150
+          },
+          "refNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          },
+          "vatType": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "atcCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "debit": {
+            "type": "number",
+            "minimum": 0
+          },
+          "credit": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "lineNumber",
+          "accountCode",
+          "debit",
+          "credit"
+        ]
+      },
+      "CreateCreditMemoDto": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "nullable": true,
+            "example": "1"
+          },
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "transactionNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "documentDate": {
+            "type": "string"
+          },
+          "partyCode": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "partyName": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "rcCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 50
+          },
+          "rcName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 150
+          },
+          "creditMemoType": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "currencyCode": {
+            "type": "string",
+            "maxLength": 10
+          },
+          "exchangeRate": {
+            "type": "number",
+            "minimum": 0.000001
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "lines": {
+            "minItems": 2,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreditMemoLineDto"
+            }
+          }
+        },
+        "required": [
+          "documentDate",
+          "partyCode",
+          "partyName",
+          "creditMemoType",
+          "currencyCode",
+          "exchangeRate",
+          "lines"
+        ]
+      },
+      "UpdateCreditMemoDto": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "nullable": true,
+            "example": "1"
+          },
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "transactionNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "documentDate": {
+            "type": "string"
+          },
+          "partyCode": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "partyName": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "rcCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 50
+          },
+          "rcName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 150
+          },
+          "creditMemoType": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "currencyCode": {
+            "type": "string",
+            "maxLength": 10
+          },
+          "exchangeRate": {
+            "type": "number",
+            "minimum": 0.000001
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "lines": {
+            "minItems": 2,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreditMemoLineDto"
+            }
+          }
+        }
+      },
+      "UpdateCreditMemoStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "DRAFT",
+              "FOR_APPROVAL",
+              "POSTED",
+              "DISAPPROVED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "DebitMemoLineDto": {
+        "type": "object",
+        "properties": {
+          "lineNumber": {
+            "type": "number",
+            "minimum": 1
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "accountCode": {
+            "type": "string",
+            "maxLength": 20
+          },
+          "accountTitle": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 250
+          },
+          "particulars": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "partyId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "partyCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "partyName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "responsibilityCenterId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 150
+          },
+          "refNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          },
+          "vatType": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "atcCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "debit": {
+            "type": "number",
+            "minimum": 0
+          },
+          "credit": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "lineNumber",
+          "accountCode",
+          "debit",
+          "credit"
+        ]
+      },
+      "CreateDebitMemoDto": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "nullable": true,
+            "example": "1"
+          },
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "transactionNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "documentDate": {
+            "type": "string"
+          },
+          "partyCode": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "partyName": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "rcCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 50
+          },
+          "rcName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 150
+          },
+          "debitMemoType": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "currencyCode": {
+            "type": "string",
+            "maxLength": 10
+          },
+          "exchangeRate": {
+            "type": "number",
+            "minimum": 0.000001
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "lines": {
+            "minItems": 2,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DebitMemoLineDto"
+            }
+          }
+        },
+        "required": [
+          "documentDate",
+          "partyCode",
+          "partyName",
+          "debitMemoType",
+          "currencyCode",
+          "exchangeRate",
+          "lines"
+        ]
+      },
+      "UpdateDebitMemoDto": {
+        "type": "object",
+        "properties": {
+          "projectId": {
+            "type": "string",
+            "nullable": true,
+            "example": "1"
+          },
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "transactionNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "documentDate": {
+            "type": "string"
+          },
+          "partyCode": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "partyName": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "rcCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 50
+          },
+          "rcName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 150
+          },
+          "debitMemoType": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "currencyCode": {
+            "type": "string",
+            "maxLength": 10
+          },
+          "exchangeRate": {
+            "type": "number",
+            "minimum": 0.000001
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "lines": {
+            "minItems": 2,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DebitMemoLineDto"
+            }
+          }
+        }
+      },
+      "UpdateDebitMemoStatusDto": {
         "type": "object",
         "properties": {
           "status": {
@@ -55318,6 +57216,16 @@
           "vatInclusive": {
             "type": "boolean"
           },
+          "atcCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 50
+          },
+          "ewt": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 50
+          },
           "prNo": {
             "type": "string",
             "nullable": true,
@@ -55434,6 +57342,18 @@
             "nullable": true,
             "maxLength": 500
           },
+          "vatInclusiveMode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 20
+          },
+          "paymentSchedules": {
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
           "items": {
             "minItems": 1,
             "type": "array",
@@ -55541,6 +57461,18 @@
             "type": "string",
             "nullable": true,
             "maxLength": 500
+          },
+          "vatInclusiveMode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 20
+          },
+          "paymentSchedules": {
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
           },
           "items": {
             "minItems": 1,

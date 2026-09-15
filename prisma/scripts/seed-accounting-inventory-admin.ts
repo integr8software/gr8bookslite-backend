@@ -28,6 +28,7 @@ import { seedCompanyItemVariationDefaults } from '../../src/modules/maintenance/
 import { seedCompanyPaymentTypeMaintenanceDefaults } from '../../src/modules/maintenance/payment-type-maintenance/seed/payment-type-maintenance.seed';
 import { seedCompanyResponsibilityCenterDefaults } from '../../src/modules/maintenance/responsibility-center/seed/responsibility-center.seed';
 import { seedCompanyServicesMaintenanceDefaults } from '../../src/modules/maintenance/services-maintenance/seed/services-maintenance.seed';
+import { seedCompanyCreditDebitMaintenanceDefaults } from '../../src/modules/maintenance/credit-debit-maintenance/seed/credit-debit-maintenance.seed';
 import { seedCompanyTermsMaintenanceDefaults } from '../../src/modules/maintenance/terms-maintenance/seed/terms-maintenance.seed';
 import { seedCompanyUnitOfMeasurementDefaults } from '../../src/modules/maintenance/unit-of-measurement/seed/unit-of-measurement.seed';
 import { seedCompanyWarehouseMaintenanceDefaults } from '../../src/modules/maintenance/warehouse-maintenance/seed/warehouse-maintenance.seed';
@@ -89,6 +90,7 @@ async function seedCompanyDefaults(tx: Prisma.TransactionClient, companyId: numb
   await seedCompanyPaymentTypeMaintenanceDefaults(tx, companyId);
   await seedCompanyChartAccountDefaults(tx, companyId);
   await seedCompanyServicesMaintenanceDefaults(tx, companyId);
+  await seedCompanyCreditDebitMaintenanceDefaults(tx, companyId);
   await seedCompanyDisbursementTypes(tx, companyId);
   await seedCompanyCollectionTypes(tx, companyId);
   await seedCompanyItemCategoryDefaults(tx, companyId);

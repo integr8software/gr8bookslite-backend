@@ -45,6 +45,12 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     type: Maintenance,
   },
   {
+    code: 'CDM',
+    name: 'Credit & Debit Maintenance',
+    icon: 'receipt',
+    type: Maintenance,
+  },
+  {
     code: 'SM',
     name: 'Services Maintenance',
     icon: 'receipt',
