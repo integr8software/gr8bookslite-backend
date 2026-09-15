@@ -89,8 +89,6 @@ export function mapApprovalRulesToWorkflows(rules: ApprovalRulePayload[]) {
           return null;
         }
 
-        const approver = stage.setup.approvers.find((setupApprover) => setupApprover.userId === stage.entry.userId);
-
         return {
           id: stageId,
           sequence: index + 1,

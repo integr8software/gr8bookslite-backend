@@ -75,10 +75,7 @@ describe('PurchaseRequestService entry source handling', () => {
     const entries = await buildItemData(
       7,
       3,
-      [
-        createItem({ itemId: 'item-1', barcode: '123', uom: 'PC' }),
-        createItem({ serviceMaintenanceId: '42', description: 'Repair service' }),
-      ],
+      [createItem({ itemId: 'item-1', barcode: '123', uom: 'PC' }), createItem({ serviceMaintenanceId: '42', description: 'Repair service' })],
       'Goods & Services',
     );
 

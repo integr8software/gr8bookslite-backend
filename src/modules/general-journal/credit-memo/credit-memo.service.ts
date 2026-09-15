@@ -1,13 +1,5 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import {
-  ChartAccount,
-  CompanyUnitType,
-  CreditMemo,
-  CreditMemoStatus,
-  Party,
-  Prisma,
-  ResponsibilityCenter,
-} from '@prisma/client';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { ChartAccount, CompanyUnitType, CreditMemo, CreditMemoStatus, Party, Prisma, ResponsibilityCenter } from '@prisma/client';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -64,7 +56,7 @@ export class CreditMemoService {
     const where: Prisma.CreditMemoWhereInput = {
       companyId,
       branchUnitId,
-      ...(query.status ? { status: query.status as CreditMemoStatus } : {}),
+      ...(query.status ? { status: query.status } : {}),
       ...(query.documentDateFrom || query.documentDateTo
         ? {
             documentDate: {
@@ -265,12 +257,8 @@ export class CreditMemoService {
     const totals = linesInput ? getCreditMemoTotals(linesInput) : { debit: Number(existing.totalAmount), credit: Number(existing.totalAmount) };
 
     const memo = await this.prisma.$transaction(async (tx) => {
-      const party = dto.partyCode
-        ? await tx.party.findFirst({ where: { companyId, partyCodeNo: dto.partyCode.trim(), deletedAt: null } })
-        : null;
-      const rc = dto.rcCode
-        ? await tx.responsibilityCenter.findFirst({ where: { companyId, code: dto.rcCode.trim(), deletedAt: null } })
-        : null;
+      const party = dto.partyCode ? await tx.party.findFirst({ where: { companyId, partyCodeNo: dto.partyCode.trim(), deletedAt: null } }) : null;
+      const rc = dto.rcCode ? await tx.responsibilityCenter.findFirst({ where: { companyId, code: dto.rcCode.trim(), deletedAt: null } }) : null;
       const shouldUpdateProject = dto.projectId !== undefined;
       const project = shouldUpdateProject
         ? dto.projectId
@@ -291,13 +279,13 @@ export class CreditMemoService {
           documentDate: dto.documentDate ? new Date(dto.documentDate) : existing.documentDate,
           exchangeRate,
           partyCodeSnapshot: dto.partyCode?.trim() ?? existing.partyCodeSnapshot,
-          partyId: party !== null ? party?.id ?? null : existing.partyId,
+          partyId: party !== null ? (party?.id ?? null) : existing.partyId,
           partyNameSnapshot: dto.partyName?.trim() ?? existing.partyNameSnapshot,
-          projectId: shouldUpdateProject ? project?.id ?? null : existing.projectId,
+          projectId: shouldUpdateProject ? (project?.id ?? null) : existing.projectId,
           rcCodeSnapshot: dto.rcCode !== undefined ? cleanOptional(dto.rcCode) : existing.rcCodeSnapshot,
           rcNameSnapshot: dto.rcName !== undefined ? cleanOptional(dto.rcName) : existing.rcNameSnapshot,
           remarks: dto.remarks !== undefined ? cleanOptional(dto.remarks) : existing.remarks,
-          responsibilityCenterId: rc !== null ? rc?.id ?? null : existing.responsibilityCenterId,
+          responsibilityCenterId: rc !== null ? (rc?.id ?? null) : existing.responsibilityCenterId,
           totalAmount: totals.debit,
           updatedByUserId: user.id,
         },
@@ -335,7 +323,7 @@ export class CreditMemoService {
 
     const memoId = parsePositiveBigIntId(id, 'credit memo ID');
     const existing = await this.findMemoOrThrow(companyId, memoId);
-    const targetStatus = dto.status as CreditMemoStatus;
+    const targetStatus = dto.status;
 
     if (existing.status === targetStatus) {
       const withEntries = (await this.attachJournalEntries([existing]))[0];
@@ -444,7 +432,7 @@ export class CreditMemoService {
             lineNumber: input.lineNumber,
             particulars: cleanOptional(input.particulars),
             partyCodeSnapshot: party?.partyCodeNo ?? cleanOptional(input.partyCode),
-            partyNameSnapshot: party ? (party.partyName || party.tradeName || party.partyCodeNo) : cleanOptional(input.partyName),
+            partyNameSnapshot: party ? party.partyName || party.tradeName || party.partyCodeNo : cleanOptional(input.partyName),
             refNo: cleanOptional(input.refNo),
             responsibilityCenterId: responsibilityCenter?.id ?? null,
             responsibilityCenterSnapshot: responsibilityCenter?.name ?? null,
