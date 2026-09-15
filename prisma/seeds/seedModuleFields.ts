@@ -23,6 +23,7 @@ const ModuleDirectoryHints: Record<string, string[]> = {
   CTM: ['financial-maintenance/collection-type'],
   BM: ['financial-maintenance/bank-masterfile'],
   SM: ['financial-maintenance/services-maintenance'],
+  CDM: ['financial-maintenance/credit-debit-maintenance'],
   PM: ['party-management'],
   PJM: ['project-maintenance'],
   I: ['item-management/items'],

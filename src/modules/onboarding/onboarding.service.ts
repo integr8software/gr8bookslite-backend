@@ -28,6 +28,7 @@ import { seedCompanyCollectionTypes } from '../maintenance/collection-type/seed/
 import { seedCompanyDisbursementTypes } from '../maintenance/disbursement-type/seed/disbursement-types.seed';
 import { seedCompanyDiscountMaintenanceDefaults } from '../maintenance/discount-maintenance/seed/discount-maintenance.seed';
 import { seedCompanyServicesMaintenanceDefaults } from '../maintenance/services-maintenance/seed/services-maintenance.seed';
+import { seedCompanyCreditDebitMaintenanceDefaults } from '../maintenance/credit-debit-maintenance/seed/credit-debit-maintenance.seed';
 import { seedCompanyItemCategoryDefaults } from '../maintenance/item-category/seed/item-category.seed';
 import { seedCompanyBankAccountDefaults } from '../maintenance/bank-masterfile/seed/bank-masterfile.seed';
 import { seedCompanyResponsibilityCenterDefaults } from '../maintenance/responsibility-center/seed/responsibility-center.seed';
@@ -602,6 +603,7 @@ export class OnboardingService {
       await seedCompanyPaymentTypeMaintenanceDefaults(tx, provisionedCompany.id);
       await seedCompanyChartAccountDefaults(tx, provisionedCompany.id);
       await seedCompanyServicesMaintenanceDefaults(tx, provisionedCompany.id);
+      await seedCompanyCreditDebitMaintenanceDefaults(tx, provisionedCompany.id);
       await seedCompanyDisbursementTypes(tx, provisionedCompany.id);
       await seedCompanyCollectionTypes(tx, provisionedCompany.id);
       await seedCompanyItemCategoryDefaults(tx, provisionedCompany.id);

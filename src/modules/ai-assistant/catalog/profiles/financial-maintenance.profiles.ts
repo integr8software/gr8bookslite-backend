@@ -45,6 +45,13 @@ export const FinancialMaintenanceProfiles = defineAiModuleProfiles([
     summary: 'Maintains reusable discount definitions for supported sales and purchasing workflows.',
   },
   {
+    moduleCode: 'CDM',
+    name: 'Credit & Debit Maintenance',
+    area: 'Financial Maintenance',
+    aliases: ['credit debit maintenance', 'memo types', 'memo reasons', 'credit debit setup'],
+    summary: 'Maintains credit and debit memo types, categories, and accounting defaults.',
+  },
+  {
     moduleCode: 'TM',
     name: 'Terms Maintenance',
     area: 'Financial Maintenance',

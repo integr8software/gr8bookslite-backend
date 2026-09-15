@@ -1,4 +1,4 @@
-﻿import { PartyClassification, PartyStatus, PartyType, Prisma } from '@prisma/client';
+import { PartyClassification, PartyStatus, PartyType } from '@prisma/client';
 import { mapParty, mapPartyAddress } from './party-maintenance.mapper';
 import type { PartyWithDetails } from '../types/party-with-details.type';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
@@ -32,7 +32,7 @@ describe('party-maintenance.mapper', () => {
     customerAdvanceAccountId: null,
     defaultPayableAccountId: 201n,
     vendorAdvanceAccountId: 202n,
-    purchaseType: ['Goods', 'Services'] as unknown as Prisma.JsonValue,
+    purchaseType: ['Goods', 'Services'],
     employeeAdvanceAccountId: null,
     employeePayableAccountId: null,
     cashAdvanceLimit: null,
@@ -57,18 +57,16 @@ describe('party-maintenance.mapper', () => {
     partyEntityType: {
       id: 2n,
       name: 'Corporation',
-      code: 'CORP',
       classification: PartyClassification.NON_INDIVIDUAL,
       isGovernment: false,
       status: PartyStatus.ACTIVE,
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
       updatedAt: null,
-    },
+    } as unknown as PartyWithDetails['partyEntityType'],
     term: {
       id: 10n,
       companyId: 1,
       name: '30 Days',
-      code: '30D',
       numberOfDays: 30,
       description: null,
       status: PartyStatus.ACTIVE,
@@ -77,7 +75,7 @@ describe('party-maintenance.mapper', () => {
       deletedAt: null,
       createdByUserId: 1,
       updatedByUserId: null,
-    },
+    } as unknown as PartyWithDetails['term'],
     defaultResponsibilityCenter: {
       id: 3n,
       companyId: 1,
@@ -90,12 +88,11 @@ describe('party-maintenance.mapper', () => {
       deletedAt: null,
       createdByUserId: 1,
       updatedByUserId: null,
-    },
+    } as unknown as PartyWithDetails['defaultResponsibilityCenter'],
     defaultPaymentType: {
       id: 4n,
       companyId: 1,
       name: 'Check',
-      code: 'CHK',
       description: null,
       status: PartyStatus.ACTIVE,
       createdAt: new Date('2026-01-01T00:00:00.000Z'),
@@ -103,7 +100,7 @@ describe('party-maintenance.mapper', () => {
       deletedAt: null,
       createdByUserId: 1,
       updatedByUserId: null,
-    },
+    } as unknown as PartyWithDetails['defaultPaymentType'],
     defaultReceivableAccount: null,
     customerAdvanceAccount: null,
     defaultPayableAccount: {
