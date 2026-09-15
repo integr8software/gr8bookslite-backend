@@ -1,4 +1,4 @@
-import { PartyClassification, PartyStatus, PartyType, Prisma } from '@prisma/client';
+import { PartyClassification, PartyStatus, PartyType } from '@prisma/client';
 import { mapParty, mapPartyAddress } from './party-maintenance.mapper';
 import type { PartyWithDetails } from '../types/party-with-details.type';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
@@ -32,7 +32,7 @@ describe('party-maintenance.mapper', () => {
     customerAdvanceAccountId: null,
     defaultPayableAccountId: 201n,
     vendorAdvanceAccountId: 202n,
-    purchaseType: ['Goods', 'Services'] as unknown as Prisma.JsonValue,
+    purchaseType: ['Goods', 'Services'],
     employeeAdvanceAccountId: null,
     employeePayableAccountId: null,
     cashAdvanceLimit: null,
