@@ -29,6 +29,7 @@ import { seedCompanyCollectionTypes } from '../../maintenance/collection-type/se
 import { seedCompanyDisbursementTypes } from '../../maintenance/disbursement-type/seed/disbursement-types.seed';
 import { seedCompanyDiscountMaintenanceDefaults } from '../../maintenance/discount-maintenance/seed/discount-maintenance.seed';
 import { seedCompanyServicesMaintenanceDefaults } from '../../maintenance/services-maintenance/seed/services-maintenance.seed';
+import { seedCompanyCreditDebitMaintenanceDefaults } from '../../maintenance/credit-debit-maintenance/seed/credit-debit-maintenance.seed';
 import { seedCompanyItemCategoryDefaults } from '../../maintenance/item-category/seed/item-category.seed';
 import { seedCompanyBankAccountDefaults } from '../../maintenance/bank-masterfile/seed/bank-masterfile.seed';
 import { seedCompanyResponsibilityCenterDefaults } from '../../maintenance/responsibility-center/seed/responsibility-center.seed';
@@ -182,6 +183,7 @@ export class WorkspaceCompaniesService {
       await seedCompanyPaymentTypeMaintenanceDefaults(tx, createdCompany.id);
       await seedCompanyChartAccountDefaults(tx, createdCompany.id);
       await seedCompanyServicesMaintenanceDefaults(tx, createdCompany.id);
+      await seedCompanyCreditDebitMaintenanceDefaults(tx, createdCompany.id);
       await seedCompanyDisbursementTypes(tx, createdCompany.id);
       await seedCompanyCollectionTypes(tx, createdCompany.id);
       await seedCompanyItemCategoryDefaults(tx, createdCompany.id);

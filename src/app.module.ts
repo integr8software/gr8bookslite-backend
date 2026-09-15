@@ -32,9 +32,10 @@ import { PaymentTypeMaintenanceModule } from './modules/maintenance/payment-type
 import { DiscountMaintenanceModule } from './modules/maintenance/discount-maintenance/discount-maintenance.module';
 import { PartyMaintenanceModule } from './modules/maintenance/party-maintenance/party-maintenance.module';
 import { BankMasterfileModule } from './modules/maintenance/bank-masterfile/bank-masterfile.module';
-import { CollectionTypeModule } from './modules/maintenance/collection-type/collection-type.module';
 import { DisbursementTypeModule } from './modules/maintenance/disbursement-type/disbursement-type.module';
+import { CollectionTypeModule } from './modules/maintenance/collection-type/collection-type.module';
 import { ServicesMaintenanceModule } from './modules/maintenance/services-maintenance/services-maintenance.module';
+import { CreditDebitMaintenanceModule } from './modules/maintenance/credit-debit-maintenance/credit-debit-maintenance.module';
 import { ResponsibilityCenterModule } from './modules/maintenance/responsibility-center/responsibility-center.module';
 import { TaxModule } from './modules/tax/tax.module';
 import { WarehouseMaintenanceModule } from './modules/maintenance/warehouse-maintenance/warehouse-maintenance.module';
@@ -103,6 +104,7 @@ import { PurchasingModule } from './modules/purchasing/purchasing.module';
     DisbursementTypeModule,
     CollectionTypeModule,
     ServicesMaintenanceModule,
+    CreditDebitMaintenanceModule,
     ResponsibilityCenterModule,
     TaxModule,
     WarehouseMaintenanceModule,

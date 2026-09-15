@@ -42,6 +42,7 @@ import {
   seedCompanyUnitOfMeasurementDefaults,
 } from '../../src/modules/maintenance/unit-of-measurement/seed/unit-of-measurement.seed';
 import type { CompanyBootstrapBackup, CompanyBootstrapHandler, CompanyBootstrapInspection } from './company-bootstrap.types';
+import { CreditDebitMaintenanceDefaults, seedCompanyCreditDebitMaintenanceDefaults } from '../../src/modules/maintenance/credit-debit-maintenance/seed/credit-debit-maintenance.seed';
 
 const UsableSubscriptionStatuses = EntitlementService.usableCompanySubscriptionStatuses();
 
@@ -538,6 +539,21 @@ export const CompanyBootstrapHandlers: CompanyBootstrapHandler[] = [
     async apply(companyId, tx) {
       await seedCompanyServicesMaintenanceDefaults(tx, companyId);
     },
+  },
+  {
+    key: 'credit-debit-maintenance',
+    label: 'Credit & Debit Maintenance defaults bootstrap',
+    async inspect(companyId, tx) {
+      const records = await tx.creditDebitMaintenance.findMany({ where: { companyId }, select: { seedKey: true, memoKind: true, normalizedName: true } });
+      const missingDefaults = CreditDebitMaintenanceDefaults.filter(row => !records.some(record => record.seedKey === row.seedKey || (record.memoKind === row.memoKind && record.normalizedName === row.normalizedName)));
+      return missingDefaults.length === 0
+        ? ok('Credit and debit memo defaults exist.', { count: records.length })
+        : missing('Credit and debit memo defaults are incomplete.', [`Seed ${missingDefaults.length} missing memo types.`], { missingNames: missingDefaults.map(row => row.memoType) });
+    },
+    async backup(companyId, tx) {
+      return { key: 'credit-debit-maintenance', data: { count: await tx.creditDebitMaintenance.count({ where: { companyId } }) } };
+    },
+    async apply(companyId, tx) { await seedCompanyCreditDebitMaintenanceDefaults(tx, companyId); },
   },
   {
     key: 'terms',

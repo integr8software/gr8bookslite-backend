@@ -25,6 +25,7 @@ const ENVIRONMENT_RULES = {
       ...COMMON_READ_OPERATIONS,
       'maintenance',
       'prisma:db:seed',
+      'prisma:migrate:deploy',
       'prisma:migrate:dev',
       'prisma:migrate:resolve',
       'prisma:migrate:reset',
