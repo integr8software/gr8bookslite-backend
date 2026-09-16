@@ -1,3 +1,7 @@
+import {
+  resolveTransactionNumberForCompanyBranch,
+  suggestTransactionNumberForCompanyBranch,
+} from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   AdvanceToSupplierStatus,
@@ -172,15 +176,60 @@ export class PurchaseOrderService {
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
     const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
     const refs = await this.resolveReferences(companyId, dto);
-    await this.ensureTransNo(companyId, branchUnitId, dto.transNo);
-    const record = await this.prisma.purchaseOrder.create({
-      data: {
-        ...this.header(companyId, branchUnitId, dto, refs, user.id),
-        entries: { create: await this.entries(companyId, branchUnitId, dto.items, refs.purchaseType, refs.purchaseRequest?.id) },
-      },
-      include: this.include(),
+    const entries = await this.entries(companyId, branchUnitId, dto.items, refs.purchaseType, refs.purchaseRequest?.id);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const record = await this.prisma.$transaction(
+          async (tx) => {
+            const transNo = await resolveTransactionNumberForCompanyBranch(tx, {
+              companyId,
+              branchUnitId,
+              moduleCode: 'PO',
+              requestedTransactionNumber: dto.transNo,
+              isIssued: (number, context) => this.isNumberIssued(tx, companyId, branchUnitId, number, context.scope),
+            });
+            return tx.purchaseOrder.create({
+              data: {
+                ...this.header(companyId, branchUnitId, { ...dto, transNo }, refs, user.id),
+                entries: { create: entries },
+              },
+              include: this.include(),
+            });
+          },
+          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+        );
+        return { purchaseOrder: this.map(record) };
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && ['P2002', 'P2034'].includes(error.code)) {
+          if (attempt < 2) continue;
+          throw new ConflictException('The purchase order number was used by another save. Please try saving again.');
+        }
+        throw error;
+      }
+    }
+    throw new ConflictException('Could not reserve a purchase order number. Please try saving again.');
+  }
+
+  async suggestNumber(user: AuthUser, requestedBranchUnitId?: number) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const branchUnitId = await this.resolveBranch(companyId, requestedBranchUnitId);
+    const result = await suggestTransactionNumberForCompanyBranch(this.prisma, {
+      companyId,
+      branchUnitId,
+      moduleCode: 'PO',
+      isIssued: (number, context) => this.isNumberIssued(this.prisma, companyId, branchUnitId, number, context.scope),
     });
-    return { purchaseOrder: this.map(record) };
+    return { transactionNo: result.transactionNumber, inputMode: result.inputMode, branchUnitId };
+  }
+
+  private async isNumberIssued(tx: Prisma.TransactionClient, companyId: number, branchUnitId: number, transNo: string, scope: 'all' | 'branch') {
+    return Boolean(
+      await tx.purchaseOrder.findFirst({
+        where: { companyId, ...(scope === 'branch' ? { branchUnitId } : {}), transNo },
+        select: { id: true },
+      }),
+    );
   }
 
   async update(user: AuthUser, id: string, dto: UpdatePurchaseOrderDto) {
@@ -234,6 +283,8 @@ export class PurchaseOrderService {
           vatAmount: Number(x.vatAmount),
           vatable: x.vatable,
           vatInclusive: x.vatInclusive,
+          atcCode: x.atcCode,
+          ewt: x.ewt,
           prNo: x.prNoSnapshot,
           canvassNo: x.canvassNoSnapshot,
           responsibilityCenter: x.responsibilityCenterName,
@@ -260,10 +311,12 @@ export class PurchaseOrderService {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
     const old = await this.findOrThrow(companyId, parsePositiveBigIntId(id));
-    const record = await this.prisma.purchaseOrder.update({
-      where: { id: old.id },
-      data: { deletedAt: new Date(), updatedAt: new Date(), updatedByUserId: user.id },
-      include: this.include(),
+    const record = await this.prisma.$transaction(async (tx) => {
+      await tx.purchaseOrderEntry.deleteMany({ where: { purchaseOrderId: old.id } });
+      return tx.purchaseOrder.delete({
+        where: { id: old.id },
+        include: this.include(),
+      });
     });
     return { purchaseOrder: this.map(record) };
   }
@@ -372,6 +425,8 @@ export class PurchaseOrderService {
           vatAmount: new Prisma.Decimal(vat),
           vatable,
           vatInclusive,
+          atcCode: cleanOptional(item.atcCode),
+          ewt: cleanOptional(item.ewt),
           netOfVatAmount: new Prisma.Decimal(vatInclusive ? after - vat : after),
           netAmount: new Prisma.Decimal(vatInclusive ? after : after + vat),
           prNoSnapshot: cleanOptional(item.prNo),
@@ -423,7 +478,7 @@ export class PurchaseOrderService {
   }
   private async ensureTransNo(companyId: number, branchUnitId: number, transNo: string, currentId?: bigint) {
     const found = await this.prisma.purchaseOrder.findFirst({
-      where: { companyId, branchUnitId, transNo: transNo.trim(), deletedAt: null, ...(currentId ? { NOT: { id: currentId } } : {}) },
+      where: { companyId, branchUnitId, transNo: transNo.trim(), ...(currentId ? { NOT: { id: currentId } } : {}) },
     });
     if (found) throw new ConflictException('Purchase order number already exists for this branch.');
   }
@@ -494,6 +549,8 @@ export class PurchaseOrderService {
         vatAmount: Number(x.vatAmount),
         vatable: x.vatable,
         vatInclusive: x.vatInclusive,
+        atcCode: x.atcCode ?? null,
+        ewt: x.ewt ?? null,
         netOfVatAmount: Number(x.netOfVatAmount),
         netAmount: Number(x.netAmount),
         prNo: x.prNoSnapshot,

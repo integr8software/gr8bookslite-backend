@@ -26,6 +26,8 @@ export class PurchaseOrderEntryResponseDto {
   @ApiProperty() vatAmount!: number;
   @ApiProperty() vatable!: boolean;
   @ApiProperty() vatInclusive!: boolean;
+  @ApiPropertyOptional({ nullable: true }) atcCode!: string | null;
+  @ApiPropertyOptional({ nullable: true }) ewt!: string | null;
   @ApiProperty() netOfVatAmount!: number;
   @ApiProperty() netAmount!: number;
   @ApiPropertyOptional({ nullable: true }) prNo!: string | null;
