@@ -29,6 +29,11 @@ export class PurchaseOrderController {
   findAll(@CurrentUser() user: AuthUser, @Query() query: GetPurchaseOrderListQueryDto) {
     return this.service.findAll(user, query);
   }
+  @Get('number-suggestion')
+  @ApiOperation({ summary: 'Suggest the next available purchase order number' })
+  suggestNumber(@CurrentUser() user: AuthUser, @Query() query: GetPurchaseOrderListQueryDto) {
+    return this.service.suggestNumber(user, query.branchUnitId);
+  }
   @Get(':id')
   @ApiOperation({ summary: 'Get a purchase order' })
   @ApiOkResponse({ type: PurchaseOrderContainerResponseDto })
