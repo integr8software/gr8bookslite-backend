@@ -113,5 +113,6 @@ describe('mapDisbursementVoucher', () => {
     expect(result.attachments).toEqual([]);
     expect(result.amount).toBe(250);
     expect(result.disburseAmount).toBe(250);
+    expect(result.grossAmount).toBe(250);
   });
 });

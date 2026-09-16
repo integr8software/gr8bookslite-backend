@@ -84,6 +84,9 @@ export class PettyCashReplenishmentResponseDto {
   @ApiProperty({ description: 'Amount', example: 5000.0 })
   amount: number;
 
+  @ApiProperty({ description: 'Disburse Amount', example: 5000.0 })
+  disburseAmount: number;
+
   @ApiPropertyOptional({ description: 'Remarks', example: 'Petty cash replenishment request' })
   remarks?: string | null;
 

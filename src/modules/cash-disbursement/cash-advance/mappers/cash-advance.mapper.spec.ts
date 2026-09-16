@@ -48,7 +48,7 @@ describe('mapCashAdvance', () => {
         accountCode: '1300',
         accountTitle: 'Employee Advances',
         projectRef: 'Expansion',
-        fxRate: 1.5,
+        exchangeRate: 1.5,
         amount: 2500.75,
         createdBy: SystemGeneratedAuditLabel,
         updatedBy: 'Ana Reyes',
