@@ -43,9 +43,13 @@ jobs:
           token: ${{ secrets.QA_AUTOMATION_TOKEN }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: "24"
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            qa-automation/package-lock.json
 
       - name: Resolve QA references
         id: refs
