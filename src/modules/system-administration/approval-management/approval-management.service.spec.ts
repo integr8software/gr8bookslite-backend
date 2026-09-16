@@ -959,12 +959,10 @@ describe('ApprovalManagementService', () => {
     };
 
     const journalEntryUpdate = jest.fn();
-    const cashAdvanceUpdateMany = jest.fn(
-      (args: { data: Record<string, unknown>; where: { companyId: number; transNo: { startsWith: string } } }) => {
-        void args;
-        return Promise.resolve({ count: 2 });
-      },
-    );
+    const cashAdvanceUpdateMany = jest.fn((args: { data: Record<string, unknown>; where: { companyId: number; transNo: { startsWith: string } } }) => {
+      void args;
+      return Promise.resolve({ count: 2 });
+    });
 
     const prisma = {
       $transaction: jest.fn((callback: (tx: unknown) => Promise<unknown>) => callback(prisma)),
@@ -1053,12 +1051,10 @@ describe('ApprovalManagementService', () => {
     };
 
     const journalEntryUpdate = jest.fn();
-    const cashAdvanceUpdateMany = jest.fn(
-      (args: { data: Record<string, unknown>; where: { companyId: number; transNo: { startsWith: string } } }) => {
-        void args;
-        return Promise.resolve({ count: 2 });
-      },
-    );
+    const cashAdvanceUpdateMany = jest.fn((args: { data: Record<string, unknown>; where: { companyId: number; transNo: { startsWith: string } } }) => {
+      void args;
+      return Promise.resolve({ count: 2 });
+    });
 
     const prisma = {
       $transaction: jest.fn((callback: (tx: unknown) => Promise<unknown>) => callback(prisma)),

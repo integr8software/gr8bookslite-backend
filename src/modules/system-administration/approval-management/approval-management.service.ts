@@ -707,10 +707,7 @@ export class ApprovalManagementService {
     const headers: JournalEntryHeaderPayload[] = [];
     for (const [batchNo, batchRows] of groups.entries()) {
       const first = batchRows[0];
-      const totalAmount = batchRows.reduce(
-        (sum, row) => sum.plus(new Prisma.Decimal(row.amount)),
-        new Prisma.Decimal(0),
-      );
+      const totalAmount = batchRows.reduce((sum, row) => sum.plus(new Prisma.Decimal(row.amount)), new Prisma.Decimal(0));
 
       headers.push({
         branchUnitId: first.branchUnitId ?? null,
@@ -1280,10 +1277,7 @@ export class ApprovalManagementService {
             amount: true,
           },
         })) as Array<{ amount: Prisma.Decimal }>;
-        const totalAmount = batchRows.reduce(
-          (sum, row) => sum.plus(new Prisma.Decimal(row.amount)),
-          new Prisma.Decimal(0),
-        );
+        const totalAmount = batchRows.reduce((sum, row) => sum.plus(new Prisma.Decimal(row.amount)), new Prisma.Decimal(0));
 
         header = {
           branchUnitId: source.branchUnitId ?? null,
@@ -1825,7 +1819,10 @@ function parseJournalEntryHeaderId(transactionId: string) {
 }
 
 function parseDirectApprovalSourceId(transactionId: string) {
-  const match = transactionId.trim().toUpperCase().match(/^([A-Z]+):(\d+)$/);
+  const match = transactionId
+    .trim()
+    .toUpperCase()
+    .match(/^([A-Z]+):(\d+)$/);
 
   if (!match?.[1] || !match[2]) {
     return null;
@@ -2077,9 +2074,7 @@ async function updateSourceTransaction(db: ApprovalManagementPrismaClient, heade
       return db.cashAdvance.updateMany({
         where: {
           companyId: header.companyId,
-          ...(batchNo
-            ? { transNo: { startsWith: batchNo } }
-            : { id: header.referenceId }),
+          ...(batchNo ? { transNo: { startsWith: batchNo } } : { id: header.referenceId }),
         },
         data,
       });
