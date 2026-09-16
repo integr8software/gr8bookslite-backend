@@ -114,6 +114,7 @@ export class RevolvingFundReplenishmentCopySourceService {
       records.map((record) => ({ id: record.id.toString(), transactionNo: record.transactionNo })),
       query.target,
     );
+    const revolvingFundExpenseTypeByDetail = await this.getRevolvingFundExpenseTypeByDetail(companyId, records);
 
     const candidates = records
       .map((record) => {
@@ -140,6 +141,10 @@ export class RevolvingFundReplenishmentCopySourceService {
           currency: record.currencyCode,
           details: record.details.map((detail) => ({
             amount: Number(detail.amount),
+            disbursementType:
+              revolvingFundExpenseTypeByDetail.get(
+                createRevolvingFundExpenseTypeKey(detail.revolvingFundNo, detail.supplierCodeSnapshot, detail.supplierNameSnapshot),
+              ) ?? null,
             disburseAmount: Number(detail.disburseAmount || detail.amount || 0),
             ewtAmount: Number(detail.ewtAmount),
             ewtCode: detail.ewtCode,
@@ -183,6 +188,66 @@ export class RevolvingFundReplenishmentCopySourceService {
         totalPages: Math.max(1, Math.ceil(total / limit)),
       },
     };
+  }
+
+  private async getRevolvingFundExpenseTypeByDetail(
+    companyId: number,
+    records: Array<{
+      details: Array<{
+        revolvingFundNo: string | null;
+        supplierCodeSnapshot: string | null;
+        supplierNameSnapshot: string | null;
+      }>;
+    }>,
+  ) {
+    const references = [
+      ...new Set(
+        records
+          .flatMap((record) => record.details)
+          .map((detail) => cleanOptional(detail.revolvingFundNo))
+          .filter((reference): reference is string => Boolean(reference)),
+      ),
+    ];
+
+    if (references.length === 0) {
+      return new Map<string, string>();
+    }
+
+    const transactionNos = [...new Set(references.map(normalizeRevolvingFundReference))];
+    const funds = await this.prisma.revolvingFund.findMany({
+      where: {
+        companyId,
+        deletedAt: null,
+        transactionNo: { in: transactionNos },
+      },
+      select: {
+        transactionNo: true,
+        details: {
+          orderBy: { lineNumber: 'asc' },
+          select: {
+            expenseType: true,
+            supplierCodeSnapshot: true,
+            supplierNameSnapshot: true,
+          },
+        },
+      },
+    });
+
+    const expenseTypeByDetail = new Map<string, string>();
+    for (const fund of funds) {
+      for (const detail of fund.details) {
+        const expenseType = cleanOptional(detail.expenseType);
+        if (!expenseType) {
+          continue;
+        }
+
+        [fund.transactionNo, formatRevolvingFundReference(fund.transactionNo)].forEach((reference) => {
+          expenseTypeByDetail.set(createRevolvingFundExpenseTypeKey(reference, detail.supplierCodeSnapshot, detail.supplierNameSnapshot), expenseType);
+        });
+      }
+    }
+
+    return expenseTypeByDetail;
   }
 
   async validateCopiedDetails(tx: Prisma.TransactionClient, input: ValidateCopiedVoucherDetailsInput) {
@@ -407,6 +472,23 @@ export class RevolvingFundReplenishmentCopySourceService {
 
 export function formatRevolvingFundReplenishmentReference(transactionNo: string) {
   return `RFR:${transactionNo.trim()}`;
+}
+
+function formatRevolvingFundReference(transactionNo: string) {
+  return `RF:${transactionNo.trim()}`;
+}
+
+function normalizeRevolvingFundReference(reference: string) {
+  const trimmedReference = reference.trim();
+  return trimmedReference.toUpperCase().startsWith('RF:') ? trimmedReference.slice(3).trim() : trimmedReference;
+}
+
+function createRevolvingFundExpenseTypeKey(
+  reference: string | null | undefined,
+  supplierCode: string | null | undefined,
+  supplierName: string | null | undefined,
+) {
+  return [normalizeRevolvingFundReference(reference ?? ''), supplierCode ?? '', supplierName ?? ''].map((value) => value.trim().toLowerCase()).join('|');
 }
 
 export function parseRevolvingFundReplenishmentReference(reference: string) {

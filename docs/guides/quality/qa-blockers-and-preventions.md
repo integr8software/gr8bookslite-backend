@@ -16,6 +16,9 @@ This guide details the most common recurring blockers, the root causes (includin
 | `backend.dto.validation` | Backend Requirements | Changed input DTO fields missing `class-validator` decorators, **or** multi-line decorator options misparsed as class fields | Add `class-validator` annotations (`@IsString()`, `@IsOptional()`, etc.) and single-line decorators |
 | `backend.jest.service.business-logic` | Backend Requirements | Business-critical logic changed in a service without a colocated Jest spec | Add colocated `*.service.spec.ts` testing domain rules and validation |
 | `backend.jest.conditional-logic` | Backend Requirements | Helper/utility file with `if`/`switch`/branching logic changed without a colocated spec | Add colocated `*.util.spec.ts` testing branches, builders, and exceptions |
+| `gr8booksneo.security.dynamic-child-process-exec` | Security Check | Using `.exec()` on dynamic input, **or** calling `RegExp.prototype.exec()` which the scanner misflags as `child_process.exec` | Never pass dynamic input to shell commands; for regular expressions, use `String.prototype.match()` or `test()` instead of `.exec()` |
+| `lint.changedFiles` | Changed-File ESLint | Prettier formatting issues under `printWidth: 160`, or `@typescript-eslint/no-unsafe-assignment` in test suites | Keep single-line expressions under 160 chars; avoid `data: expect.objectContaining(...)` by inspecting typed `mock.calls[0]` |
+| `jest.fullSuite` | Backend Jest Test Suite | Full Jest test run failure, often caused by incomplete Prisma mock delegates (e.g. missing `deleteMany` / `createMany` on reset) | Mock full Prisma delegate lifecycle methods and align test fixture `approverSetup` with mock transaction approver paths |
 
 ---
 
@@ -202,9 +205,152 @@ When a maintenance module supports both **Select Existing Account** and **Genera
 
 ---
 
-## 5. Pre-PR Self-Check Checklist
+---
+
+## 5. Security Check: Dynamic Child Process & The Regex `.exec()` Pitfall
+
+### Rule
+- `gr8booksneo.security.dynamic-child-process-exec`
+
+### Why This Commonly Happens (Static Analysis Regex Pitfall)
+The automated security scanner inspects PR diffs looking for patterns like `\bexec\(` or `execSync\(` to prevent dynamic input from reaching shell commands (`child_process.exec`).
+However, the scanner does not distinguish between Node.js `child_process.exec()` and JavaScript's standard library `RegExp.prototype.exec()`.
+
+When parsing or extracting substrings using regular expressions:
+```typescript
+// ❌ PROBLEMATIC: Triggers false positive security blocker!
+const match = /^([A-Z]+):(\d+)$/.exec(transactionId.trim().toUpperCase());
+```
+The scanner flags this line with:
+> *Review this child_process execution. Passing dynamic input to exec() or execSync() may allow operating-system command injection.*
+
+### The Standard Pattern: Use `String.prototype.match()` or `.test()`
+Avoid `.exec(` completely in all backend code. Use `String.prototype.match()` to capture groups, or `RegExp.prototype.test()` for boolean checks:
+
+```typescript
+// ✅ RECOMMENDED: String.prototype.match() avoids the 'exec' keyword entirely
+const match = transactionId.trim().toUpperCase().match(/^([A-Z]+):(\d+)$/);
+
+if (!match?.[1] || !match[2]) {
+  return null;
+}
+
+return {
+  referenceType: match[1],
+  referenceId: BigInt(match[2]),
+};
+```
+
+---
+
+## 6. Changed-File ESLint & Prettier Best Practices
+
+### Rule
+- `lint.changedFiles`
+
+The PR pipeline runs ESLint and Prettier strictly against PR-changed files. Two recurring issues block PRs:
+
+### A. Prettier Line Wrapping Under `printWidth: 160`
+The backend repository is configured with `printWidth: 160`. When statements, ternaries, or test assertions fit on a single line within 160 characters, Prettier requires them **not** to be broken across lines:
+
+```typescript
+// ❌ FAILS PRETTIER: Unnecessary multi-line split when under 160 characters
+await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, CashAdvanceStatus.DRAFT)).resolves.toBe(
+  CashAdvanceStatus.DRAFT,
+);
+
+// ✅ RECOMMENDED: Keep within 160 characters on a single line
+await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, CashAdvanceStatus.DRAFT)).resolves.toBe(CashAdvanceStatus.DRAFT);
+```
+
+Similarly, for single-element arrays and object declarations in test setups:
+```typescript
+// ❌ FAILS PRETTIER
+approvers: [
+  { approvedAt: null, remarks: null, sequence: 1, status: 'Pending', user: { id: 22, name: 'Mara Santos' }, userId: 22 },
+],
+
+// ✅ RECOMMENDED
+approvers: [{ approvedAt: null, remarks: null, sequence: 1, status: 'Pending', user: { id: 22, name: 'Mara Santos' }, userId: 22 }],
+```
+
+### B. Avoiding `@typescript-eslint/no-unsafe-assignment` in Test Suites
+Jest's `expect.objectContaining(...)` returns type `any`. Assigning it to a property within an object literal (e.g. `data: expect.objectContaining(...)`) triggers ESLint's `no-unsafe-assignment` rule:
+
+```typescript
+// ❌ FAILS ESLINT: Unsafe assignment of an `any` value
+expect(cashAdvanceUpdateMany).toHaveBeenCalledWith(
+  expect.objectContaining({
+    where: { companyId: 7, transNo: { startsWith: 'CA-000001' } },
+    data: expect.objectContaining({
+      status: 'POSTED',
+    }),
+  }),
+);
+```
+
+**Resolution**: Type mock function signatures with explicit arguments, and assert on captured mock call parameters directly:
+
+```typescript
+// ✅ RECOMMENDED: Explicitly type mock arguments and inspect mock.calls
+const cashAdvanceUpdateMany = jest.fn(
+  (args: { data: Record<string, unknown>; where: { companyId: number; transNo: { startsWith: string } } }) => {
+    void args;
+    return Promise.resolve({ count: 2 });
+  },
+);
+
+// ...
+const [updateArgs] = cashAdvanceUpdateMany.mock.calls[0] ?? [];
+expect(updateArgs?.where).toEqual({ companyId: 7, transNo: { startsWith: 'CA-000001' } });
+expect(updateArgs?.data.status).toBe('POSTED');
+expect(updateArgs?.data.postedByUserId).toBe(22);
+```
+
+---
+
+## 7. Prisma Mock Completeness in Approval Workflow Tests
+
+### Rule
+- `jest.fullSuite`
+
+### Why This Happens (State Reset Delegates)
+In `ApprovalManagementService.ensureApprovalProgress(...)`, if an approval rule changes, a transaction reaches a terminal status, or the existing approver path does not match the rule's path (`!hasSameApprovalPath`), the service resets the approvers:
+
+```typescript
+if (shouldReset) {
+  await db.approvalTransactionApprover.deleteMany({
+    where: { transactionId: existing.id },
+  });
+  await db.approvalTransactionApprover.createMany({
+    data: approvalPath.map((approver) => ({ ... })),
+  });
+}
+```
+
+If a test fixture's Prisma mock only provides `approvalTransactionApprover: { update: jest.fn() }`, the test throws:
+`TypeError: db.approvalTransactionApprover.deleteMany is not a function`
+
+### Resolution
+1. **Always mock full delegate lifecycles** on `approvalTransactionApprover`:
+   ```typescript
+   approvalTransactionApprover: {
+     createMany: jest.fn().mockResolvedValue(undefined),
+     deleteMany: jest.fn().mockResolvedValue(undefined),
+     update: jest.fn().mockResolvedValue(undefined),
+   },
+   ```
+2. **Align Test Rules with Pending Progress Approvers**: When testing standard approval progression without wanting an unintentional reset, ensure `createApprovalRule` has an `approverSetup` whose approver count and sequences match `pendingProgress.approvers`.
+
+---
+
+## 8. Pre-PR Self-Check Checklist
 
 Before committing and opening or updating a pull request:
+
+### Security
+- [ ] No occurrences of `.exec(` (even RegExp `.exec()`) in changed files; use `String.prototype.match()` or `RegExp.prototype.test()`.
+- [ ] No unsanitized dynamic user input passed to command execution or external shells.
 
 ### DTOs
 - [ ] Every class field in request DTOs has both Swagger decorators (`@ApiProperty` or `@ApiPropertyOptional`) and `class-validator` decorators.
@@ -215,15 +361,26 @@ Before committing and opening or updating a pull request:
 ### Service Logic
 - [ ] Any modified service with business calculations, voucher validations, or state checks has a colocated `*.service.spec.ts` in the same directory.
 - [ ] Tests cover core business invariants (balancing, zero amounts, currency matching, status transition boundaries).
+- [ ] Approval workflow tests mock all Prisma transaction delegates (`createMany`, `deleteMany`, `update`) and align rule `approverSetup` with mock progress entries.
 
 ### Utility / Helper Logic
 - [ ] Any modified `*.util.ts` or helper file containing `if`/`switch`/branching logic has a colocated `*.util.spec.ts`.
 - [ ] The spec covers each branching condition and any thrown exceptions.
 
+### ESLint & Formatting
+- [ ] Single-line expressions fitting under 160 characters are not split across multiple lines.
+- [ ] Test assertions avoid nested `data: expect.objectContaining(...)` assignments to satisfy `@typescript-eslint/no-unsafe-assignment`.
+
 ### Local Verification
 ```bash
 # Typecheck
 npm run typecheck
+
+# Changed-file lint check
+npm run lint
+
+# Run Test
+npm test
 
 # Run Jest tests on changed modules
 npx jest path/to/changed.service.spec.ts path/to/changed.util.spec.ts
