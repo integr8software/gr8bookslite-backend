@@ -697,13 +697,22 @@ describe('ApprovalManagementService', () => {
   });
 
   it('approves a direct revolving fund and advances to supplier without creating a journal entry', async () => {
+    const approverSetup = {
+      approverCondition: 'All approvers',
+      approvers: [{ sequence: 1, user: { id: 22, name: 'Mara Santos' }, userId: 22 }],
+      id: 'setup-1',
+      level: 1,
+      levelName: 'Management Review',
+    };
     const rfRule = createApprovalRule({
+      approverSetup,
       id: 'rule-rf',
       moduleName: 'Revolving Fund',
       moduleScope: 'RF',
       ruleType: 'default',
     });
     const atsRule = createApprovalRule({
+      approverSetup,
       id: 'rule-ats',
       moduleName: 'Advances to Suppliers',
       moduleScope: 'ATS',
@@ -731,9 +740,7 @@ describe('ApprovalManagementService', () => {
     };
     const rfPendingProgress = {
       amount: rfSource.amount,
-      approvers: [
-        { approvedAt: null, remarks: null, sequence: 1, status: 'Pending', user: { id: 22, name: 'Mara Santos' }, userId: 22 },
-      ],
+      approvers: [{ approvedAt: null, remarks: null, sequence: 1, status: 'Pending', user: { id: 22, name: 'Mara Santos' }, userId: 22 }],
       createdAt: rfSource.createdAt,
       id: 'approval-progress-rf',
       moduleScope: 'RF',
@@ -748,9 +755,7 @@ describe('ApprovalManagementService', () => {
     };
     const atsPendingProgress = {
       amount: atsSource.amount,
-      approvers: [
-        { approvedAt: null, remarks: null, sequence: 1, status: 'Pending', user: { id: 22, name: 'Mara Santos' }, userId: 22 },
-      ],
+      approvers: [{ approvedAt: null, remarks: null, sequence: 1, status: 'Pending', user: { id: 22, name: 'Mara Santos' }, userId: 22 }],
       createdAt: atsSource.createdAt,
       id: 'approval-progress-ats',
       moduleScope: 'ATS',
@@ -765,8 +770,14 @@ describe('ApprovalManagementService', () => {
     };
 
     const journalEntryUpdate = jest.fn();
-    const revolvingFundUpdate = jest.fn(() => Promise.resolve({ count: 1 }));
-    const advanceToSupplierUpdate = jest.fn(() => Promise.resolve({ count: 1 }));
+    const revolvingFundUpdate = jest.fn((args: { data: Record<string, unknown>; where: { companyId: number; id: bigint } }) => {
+      void args;
+      return Promise.resolve({ count: 1 });
+    });
+    const advanceToSupplierUpdate = jest.fn((args: { data: Record<string, unknown>; where: { companyId: number; id: bigint } }) => {
+      void args;
+      return Promise.resolve({ count: 1 });
+    });
 
     const prisma = {
       $transaction: jest.fn((callback: (tx: unknown) => Promise<unknown>) => callback(prisma)),
@@ -793,7 +804,11 @@ describe('ApprovalManagementService', () => {
           .mockResolvedValueOnce(atsApprovedProgress),
         update: jest.fn().mockResolvedValue(undefined),
       },
-      approvalTransactionApprover: { update: jest.fn().mockResolvedValue(undefined) },
+      approvalTransactionApprover: {
+        createMany: jest.fn().mockResolvedValue(undefined),
+        deleteMany: jest.fn().mockResolvedValue(undefined),
+        update: jest.fn().mockResolvedValue(undefined),
+      },
       journalEntryHeader: { update: journalEntryUpdate },
       revolvingFund: {
         findMany: jest.fn().mockResolvedValue([rfSource]),
@@ -803,21 +818,17 @@ describe('ApprovalManagementService', () => {
     const service = new ApprovalManagementService(prisma);
 
     const rfResult = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'RF:12');
-    expect(revolvingFundUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { companyId: 7, id: 12n },
-        data: expect.objectContaining({ status: 'POSTED', postedByUserId: 22 }),
-      }),
-    );
+    const [rfUpdateArgs] = revolvingFundUpdate.mock.calls[0] ?? [];
+    expect(rfUpdateArgs?.where).toEqual({ companyId: 7, id: 12n });
+    expect(rfUpdateArgs?.data.status).toBe('POSTED');
+    expect(rfUpdateArgs?.data.postedByUserId).toBe(22);
     expect(rfResult).toEqual(expect.objectContaining({ id: 'RF:12', status: 'Approved' }));
 
     const atsResult = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'ATS:34');
-    expect(advanceToSupplierUpdate).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { companyId: 7, id: 34n },
-        data: expect.objectContaining({ status: 'POSTED', postedByUserId: 22 }),
-      }),
-    );
+    const [atsUpdateArgs] = advanceToSupplierUpdate.mock.calls[0] ?? [];
+    expect(atsUpdateArgs?.where).toEqual({ companyId: 7, id: 34n });
+    expect(atsUpdateArgs?.data.status).toBe('POSTED');
+    expect(atsUpdateArgs?.data.postedByUserId).toBe(22);
     expect(atsResult).toEqual(expect.objectContaining({ id: 'ATS:34', status: 'Approved' }));
     expect(journalEntryUpdate).not.toHaveBeenCalled();
   });
@@ -933,9 +944,7 @@ describe('ApprovalManagementService', () => {
     };
     const caPendingProgress = {
       amount: new Prisma.Decimal('3500.00'),
-      approvers: [
-        { approvedAt: null, remarks: null, sequence: 1, status: 'Pending', user: { id: 22, name: 'Mara Santos' }, userId: 22 },
-      ],
+      approvers: [{ approvedAt: null, remarks: null, sequence: 1, status: 'Pending', user: { id: 22, name: 'Mara Santos' }, userId: 22 }],
       createdAt: caSource.createdAt,
       id: 'approval-progress-ca',
       moduleScope: 'CA',
@@ -950,7 +959,12 @@ describe('ApprovalManagementService', () => {
     };
 
     const journalEntryUpdate = jest.fn();
-    const cashAdvanceUpdateMany = jest.fn(() => Promise.resolve({ count: 2 }));
+    const cashAdvanceUpdateMany = jest.fn(
+      (args: { data: Record<string, unknown>; where: { companyId: number; transNo: { startsWith: string } } }) => {
+        void args;
+        return Promise.resolve({ count: 2 });
+      },
+    );
 
     const prisma = {
       $transaction: jest.fn((callback: (tx: unknown) => Promise<unknown>) => callback(prisma)),
@@ -973,11 +987,7 @@ describe('ApprovalManagementService', () => {
         findMany: jest.fn().mockResolvedValue([caRule]),
       },
       approvalTransaction: {
-        findFirst: jest
-          .fn()
-          .mockResolvedValueOnce(caPendingProgress)
-          .mockResolvedValueOnce(caPendingProgress)
-          .mockResolvedValueOnce(caApprovedProgress),
+        findFirst: jest.fn().mockResolvedValueOnce(caPendingProgress).mockResolvedValueOnce(caPendingProgress).mockResolvedValueOnce(caApprovedProgress),
         update: jest.fn().mockResolvedValue(undefined),
       },
       approvalTransactionApprover: { update: jest.fn().mockResolvedValue(undefined) },
@@ -986,16 +996,11 @@ describe('ApprovalManagementService', () => {
     const service = new ApprovalManagementService(prisma);
 
     const caResult = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50');
-    expect(cashAdvanceUpdateMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { companyId: 7, transNo: { startsWith: 'CA-000001' } },
-        data: expect.objectContaining({
-          status: 'POSTED',
-          postedByUserId: 22,
-          approvedByUserId: 22,
-        }),
-      }),
-    );
+    const [caUpdateArgs] = cashAdvanceUpdateMany.mock.calls[0] ?? [];
+    expect(caUpdateArgs?.where).toEqual({ companyId: 7, transNo: { startsWith: 'CA-000001' } });
+    expect(caUpdateArgs?.data.status).toBe('POSTED');
+    expect(caUpdateArgs?.data.postedByUserId).toBe(22);
+    expect(caUpdateArgs?.data.approvedByUserId).toBe(22);
     expect(caResult).toEqual(expect.objectContaining({ id: 'CA:50', status: 'Approved' }));
     expect(journalEntryUpdate).not.toHaveBeenCalled();
   });
@@ -1026,9 +1031,7 @@ describe('ApprovalManagementService', () => {
     };
     const caPendingProgress = {
       amount: new Prisma.Decimal('3500.00'),
-      approvers: [
-        { approvedAt: null, remarks: null, sequence: 1, status: 'Pending', user: { id: 22, name: 'Mara Santos' }, userId: 22 },
-      ],
+      approvers: [{ approvedAt: null, remarks: null, sequence: 1, status: 'Pending', user: { id: 22, name: 'Mara Santos' }, userId: 22 }],
       createdAt: caSource.createdAt,
       id: 'approval-progress-ca',
       moduleScope: 'CA',
@@ -1050,7 +1053,12 @@ describe('ApprovalManagementService', () => {
     };
 
     const journalEntryUpdate = jest.fn();
-    const cashAdvanceUpdateMany = jest.fn(() => Promise.resolve({ count: 2 }));
+    const cashAdvanceUpdateMany = jest.fn(
+      (args: { data: Record<string, unknown>; where: { companyId: number; transNo: { startsWith: string } } }) => {
+        void args;
+        return Promise.resolve({ count: 2 });
+      },
+    );
 
     const prisma = {
       $transaction: jest.fn((callback: (tx: unknown) => Promise<unknown>) => callback(prisma)),
@@ -1073,11 +1081,7 @@ describe('ApprovalManagementService', () => {
         findMany: jest.fn().mockResolvedValue([caRule]),
       },
       approvalTransaction: {
-        findFirst: jest
-          .fn()
-          .mockResolvedValueOnce(caPendingProgress)
-          .mockResolvedValueOnce(caPendingProgress)
-          .mockResolvedValueOnce(caDisapprovedProgress),
+        findFirst: jest.fn().mockResolvedValueOnce(caPendingProgress).mockResolvedValueOnce(caPendingProgress).mockResolvedValueOnce(caDisapprovedProgress),
         update: jest.fn().mockResolvedValue(undefined),
       },
       approvalTransactionApprover: { update: jest.fn().mockResolvedValue(undefined) },
@@ -1088,15 +1092,10 @@ describe('ApprovalManagementService', () => {
     const caResult = await service.disapproveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50', {
       remarks: 'Budget exceeded',
     });
-    expect(cashAdvanceUpdateMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: { companyId: 7, transNo: { startsWith: 'CA-000001' } },
-        data: expect.objectContaining({
-          status: 'DISAPPROVED',
-          disapprovedByUserId: 22,
-        }),
-      }),
-    );
+    const [caDisapproveArgs] = cashAdvanceUpdateMany.mock.calls[0] ?? [];
+    expect(caDisapproveArgs?.where).toEqual({ companyId: 7, transNo: { startsWith: 'CA-000001' } });
+    expect(caDisapproveArgs?.data.status).toBe('DISAPPROVED');
+    expect(caDisapproveArgs?.data.disapprovedByUserId).toBe(22);
     expect(caResult).toEqual(expect.objectContaining({ id: 'CA:50', status: 'Disapproved' }));
     expect(journalEntryUpdate).not.toHaveBeenCalled();
   });

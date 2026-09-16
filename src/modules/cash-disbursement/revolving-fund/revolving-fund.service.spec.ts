@@ -61,29 +61,17 @@ describe('RevolvingFundService', () => {
         findFirst: jest.fn().mockResolvedValue({ id: 'rule-rf-1' }),
       },
     } as unknown as PrismaService;
-    const serviceWithWorkflow = new RevolvingFundService(
-      prismaWithWorkflow,
-      {} as CompanyCurrencyService,
-    ) as unknown as RevolvingFundServiceInternals;
+    const serviceWithWorkflow = new RevolvingFundService(prismaWithWorkflow, {} as CompanyCurrencyService) as unknown as RevolvingFundServiceInternals;
 
     const prismaWithoutWorkflow = {
       approvalRule: {
         findFirst: jest.fn().mockResolvedValue(null),
       },
     } as unknown as PrismaService;
-    const serviceWithoutWorkflow = new RevolvingFundService(
-      prismaWithoutWorkflow,
-      {} as CompanyCurrencyService,
-    ) as unknown as RevolvingFundServiceInternals;
+    const serviceWithoutWorkflow = new RevolvingFundService(prismaWithoutWorkflow, {} as CompanyCurrencyService) as unknown as RevolvingFundServiceInternals;
 
-    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.FOR_APPROVAL)).resolves.toBe(
-      RevolvingFundStatus.FOR_APPROVAL,
-    );
-    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.FOR_APPROVAL)).resolves.toBe(
-      RevolvingFundStatus.POSTED,
-    );
-    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.DRAFT)).resolves.toBe(
-      RevolvingFundStatus.DRAFT,
-    );
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.FOR_APPROVAL)).resolves.toBe(RevolvingFundStatus.FOR_APPROVAL);
+    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.FOR_APPROVAL)).resolves.toBe(RevolvingFundStatus.POSTED);
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.DRAFT)).resolves.toBe(RevolvingFundStatus.DRAFT);
   });
 });

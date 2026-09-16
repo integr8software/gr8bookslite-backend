@@ -1825,7 +1825,7 @@ function parseJournalEntryHeaderId(transactionId: string) {
 }
 
 function parseDirectApprovalSourceId(transactionId: string) {
-  const match = /^([A-Z]+):(\d+)$/.exec(transactionId.trim().toUpperCase());
+  const match = transactionId.trim().toUpperCase().match(/^([A-Z]+):(\d+)$/);
 
   if (!match?.[1] || !match[2]) {
     return null;

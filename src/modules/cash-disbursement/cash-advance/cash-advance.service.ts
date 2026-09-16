@@ -154,9 +154,7 @@ export class CashAdvanceService {
     }
 
     const batchNo = getBatchTransNo(rows[0].transNo);
-    const targetStatus = dto.status !== undefined
-      ? await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status)
-      : rows[0].status;
+    const targetStatus = dto.status !== undefined ? await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status) : rows[0].status;
     if (this.isSubmittedStatus(targetStatus)) {
       this.assertCashAdvanceDtoReady(dto);
     }
@@ -181,7 +179,11 @@ export class CashAdvanceService {
       throw new NotFoundException('Cash Advance record not found.');
     }
 
-    if (rows.some((row) => row.status !== CashAdvanceStatus.DRAFT && row.status !== CashAdvanceStatus.DISAPPROVED && row.status !== CashAdvanceStatus.FOR_APPROVAL)) {
+    if (
+      rows.some(
+        (row) => row.status !== CashAdvanceStatus.DRAFT && row.status !== CashAdvanceStatus.DISAPPROVED && row.status !== CashAdvanceStatus.FOR_APPROVAL,
+      )
+    ) {
       throw new BadRequestException('Only Draft, For Approval, and Disapproved Cash Advance records can change status.');
     }
 

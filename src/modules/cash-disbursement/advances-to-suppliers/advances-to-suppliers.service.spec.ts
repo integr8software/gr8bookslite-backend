@@ -68,8 +68,6 @@ describe('AdvancesToSuppliersService', () => {
     await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, AdvanceToSupplierStatus.FOR_APPROVAL)).resolves.toBe(
       AdvanceToSupplierStatus.POSTED,
     );
-    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, AdvanceToSupplierStatus.DRAFT)).resolves.toBe(
-      AdvanceToSupplierStatus.DRAFT,
-    );
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, AdvanceToSupplierStatus.DRAFT)).resolves.toBe(AdvanceToSupplierStatus.DRAFT);
   });
 });

@@ -6,10 +6,7 @@ import { RevolvingFundReplenishmentService } from './revolving-fund-replenishmen
 
 type RevolvingFundReplenishmentServiceInternals = {
   isSubmittedStatus: (status: RevolvingFundReplenishmentStatus) => boolean;
-  resolveApprovalAwareSubmissionStatus: (
-    companyId: number,
-    requestedStatus: RevolvingFundReplenishmentStatus,
-  ) => Promise<RevolvingFundReplenishmentStatus>;
+  resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: RevolvingFundReplenishmentStatus) => Promise<RevolvingFundReplenishmentStatus>;
   assertRevolvingFundReplenishmentReady: (record: {
     partyCodeSnapshot: string | null;
     partyNameSnapshot: string | null;
@@ -81,12 +78,12 @@ describe('RevolvingFundReplenishmentService', () => {
       {} as CompanyCurrencyService,
     ) as unknown as RevolvingFundReplenishmentServiceInternals;
 
-    await expect(
-      serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundReplenishmentStatus.FOR_APPROVAL),
-    ).resolves.toBe(RevolvingFundReplenishmentStatus.FOR_APPROVAL);
-    await expect(
-      serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundReplenishmentStatus.FOR_APPROVAL),
-    ).resolves.toBe(RevolvingFundReplenishmentStatus.POSTED);
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundReplenishmentStatus.FOR_APPROVAL)).resolves.toBe(
+      RevolvingFundReplenishmentStatus.FOR_APPROVAL,
+    );
+    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundReplenishmentStatus.FOR_APPROVAL)).resolves.toBe(
+      RevolvingFundReplenishmentStatus.POSTED,
+    );
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundReplenishmentStatus.DRAFT)).resolves.toBe(
       RevolvingFundReplenishmentStatus.DRAFT,
     );
