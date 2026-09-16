@@ -84,6 +84,9 @@ export class RevolvingFundResponseDto {
   @ApiProperty({ description: 'Amount', example: 20000.0 })
   amount: number;
 
+  @ApiProperty({ description: 'Disburse Amount', example: 20000.0 })
+  disburseAmount: number;
+
   @ApiPropertyOptional({ description: 'Remarks', example: 'Revolving fund setup' })
   remarks?: string | null;
 
