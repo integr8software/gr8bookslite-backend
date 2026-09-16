@@ -23,7 +23,9 @@ import { UpdatePurchaseOrderDto } from './dto/update-purchase-order.dto';
 export function normalizePurchaseOrderTypes(value: unknown): string[] {
   const raw = Array.isArray(value) ? value : typeof value === 'string' ? value.replace(/goods & services/gi, 'Goods, Services').split(',') : [];
   const options = ['Goods', 'Services', 'Assets'];
-  const result = raw.map((entry: unknown) => typeof entry === 'string' ? options.find((option) => option.toLowerCase() === entry.trim().toLowerCase()) : undefined);
+  const result = raw.map((entry: unknown) =>
+    typeof entry === 'string' ? options.find((option) => option.toLowerCase() === entry.trim().toLowerCase()) : undefined,
+  );
   if (!result.length || result.some((entry) => !entry)) throw new BadRequestException('Select one or more purchase types: Goods, Services, or Assets.');
   return [...new Set(result as string[])];
 }
@@ -194,7 +196,7 @@ export class PurchaseOrderService {
       partyId: dto.partyId ?? old.partyId.toString(),
       partyCode: dto.partyCode ?? old.partyCodeSnapshot,
       purchaseType: dto.purchaseType ?? normalizePurchaseOrderTypes(old.purchaseType),
-      vatInclusiveMode: dto.vatInclusiveMode ?? (old.vatInclusive ? "VAT Inc" : "VAT Ex"),
+      vatInclusiveMode: dto.vatInclusiveMode ?? (old.vatInclusive ? 'VAT Inc' : 'VAT Ex'),
       address: dto.address ?? old.addressSnapshot,
       emailAddress: dto.emailAddress ?? old.emailSnapshot,
       contactNo: dto.contactNo ?? old.contactNoSnapshot,
@@ -395,7 +397,7 @@ export class PurchaseOrderService {
       termId: refs.term?.id ?? null,
       purchaseRequestId: refs.purchaseRequest?.id ?? null,
       purchaseType: refs.purchaseType,
-      vatInclusive: dto.vatInclusiveMode !== "VAT Ex",
+      vatInclusive: dto.vatInclusiveMode !== 'VAT Ex',
       transNo: dto.transNo.trim(),
       poDate: new Date(dto.poDate),
       dateNeeded: dto.dateNeeded ? new Date(dto.dateNeeded) : null,
@@ -449,7 +451,7 @@ export class PurchaseOrderService {
       partyCode: r.partyCodeSnapshot,
       partyName: r.partyNameSnapshot,
       purchaseType: normalizePurchaseOrderTypes(r.purchaseType),
-      vatInclusiveMode: r.vatInclusive ? "VAT Inc" : "VAT Ex",
+      vatInclusiveMode: r.vatInclusive ? 'VAT Inc' : 'VAT Ex',
       transNo: r.transNo,
       poDate: r.poDate.toISOString(),
       dateNeeded: r.dateNeeded?.toISOString() ?? null,

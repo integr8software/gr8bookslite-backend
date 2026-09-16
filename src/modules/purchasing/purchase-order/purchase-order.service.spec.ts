@@ -35,9 +35,12 @@ describe('PurchaseOrderService business logic', () => {
       resolveReferences: ResolveReferences;
     };
 
+    const buildEntries: BuildEntries = (...args) => service.entries(...args);
+    const resolveReferences: ResolveReferences = (...args) => service.resolveReferences(...args);
+
     return {
-      buildEntries: service.entries.bind(service),
-      resolveReferences: service.resolveReferences.bind(service),
+      buildEntries,
+      resolveReferences,
       partyFindFirst,
       purchaseRequestEntryFindFirst,
       responsibilityCenterFindFirst,
@@ -56,10 +59,12 @@ describe('PurchaseOrderService business logic', () => {
   it('keeps item and service identities in mixed asset/service orders', async () => {
     const { buildEntries, serviceMaintenanceFindFirst } = createService();
     serviceMaintenanceFindFirst.mockResolvedValue({ id: 15n });
-    const entries = await buildEntries(7, 3, [
-      createItem({ itemId: 'asset-1', itemCode: 'ASSET-1', uom: 'PC' }),
-      createItem({ serviceMaintenanceId: '15', itemCode: 'stale', uom: 'PC' }),
-    ], ['Assets', 'Services']);
+    const entries = await buildEntries(
+      7,
+      3,
+      [createItem({ itemId: 'asset-1', itemCode: 'ASSET-1', uom: 'PC' }), createItem({ serviceMaintenanceId: '15', itemCode: 'stale', uom: 'PC' })],
+      ['Assets', 'Services'],
+    );
     expect(entries[0]).toMatchObject({ itemId: 'asset-1', itemCode: 'ASSET-1', uom: 'PC' });
     expect(entries[1]).toMatchObject({ serviceMaintenanceId: 15n, itemId: null, itemCode: null, uom: null });
   });

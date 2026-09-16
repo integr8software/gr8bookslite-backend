@@ -11,8 +11,18 @@ export class CreatePurchaseOrderDto {
   @ApiPropertyOptional() @IsOptional() @IsString() partyId?: string | null;
   @ApiPropertyOptional({ maxLength: 80 }) @IsOptional() @IsString() @MaxLength(80) partyCode?: string | null;
   @ApiProperty({ type: [String], enum: ['Goods', 'Services', 'Assets'], minItems: 1 })
-  @Transform(({ value }: { value: unknown }) => typeof value === 'string' ? value.replace(/goods & services/gi, 'Goods, Services').split(',').map((entry) => entry.trim()) : value)
-  @IsArray() @ArrayMinSize(1) @IsString({ each: true }) purchaseType!: string | string[];
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string'
+      ? value
+          .replace(/goods & services/gi, 'Goods, Services')
+          .split(',')
+          .map((entry) => entry.trim())
+      : value,
+  )
+  @IsArray()
+  @ArrayMinSize(1)
+  @IsString({ each: true })
+  purchaseType!: string | string[];
   @ApiPropertyOptional({ maxLength: 500 }) @IsOptional() @IsString() @MaxLength(500) address?: string | null;
   @ApiPropertyOptional({ maxLength: 255 }) @IsOptional() @IsString() @MaxLength(255) emailAddress?: string | null;
   @ApiPropertyOptional({ maxLength: 80 }) @IsOptional() @IsString() @MaxLength(80) contactNo?: string | null;
