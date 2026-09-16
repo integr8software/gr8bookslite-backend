@@ -147,6 +147,7 @@ export class PettyCashReplenishmentCopySourceService {
             id: detail.id.toString(),
             lineNumber: detail.lineNumber,
             netAmount: Number(detail.netAmount),
+            disbursementType: detail.disbursementType,
             particulars: detail.particulars,
             pettyCashDate: detail.pettyCashDate ? detail.pettyCashDate.toISOString().slice(0, 10) : null,
             pettyCashNo: detail.pettyCashNo,

@@ -300,8 +300,8 @@ export class PurchaseRequestService {
         throw new BadRequestException('Each purchase request line needs a description.');
       }
       const isServiceLine = Boolean(item.serviceMaintenanceId);
-      if (!isServiceLine && (!item.barcode || !item.uom)) {
-        throw new BadRequestException('Goods purchase request lines need barcode and UOM.');
+      if (!isServiceLine && !item.uom) {
+        throw new BadRequestException('Goods purchase request lines need UOM.');
       }
     });
 

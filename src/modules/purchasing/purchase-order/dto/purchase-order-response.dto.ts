@@ -40,7 +40,8 @@ export class PurchaseOrderResponseDto {
   @ApiProperty() partyId!: string;
   @ApiProperty() partyCode!: string;
   @ApiProperty() partyName!: string;
-  @ApiProperty() purchaseType!: string;
+  @ApiProperty({ type: [String] }) purchaseType!: string[];
+  @ApiProperty() vatInclusiveMode!: string;
   @ApiProperty() transNo!: string;
   @ApiProperty() poDate!: string;
   @ApiPropertyOptional({ nullable: true }) dateNeeded!: string | null;

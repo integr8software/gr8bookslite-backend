@@ -29,6 +29,7 @@ type PettyCashReplenishmentServiceInternals = {
       details?: PettyCashReplenishmentDetailDto[];
     },
   ) => Promise<void>;
+  resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: PettyCashReplenishmentStatus) => Promise<PettyCashReplenishmentStatus>;
 };
 
 describe('PettyCashReplenishmentService', () => {
@@ -117,5 +118,37 @@ describe('PettyCashReplenishmentService', () => {
         ],
       }),
     ).resolves.toBeUndefined();
+  });
+
+  it('keeps FOR_APPROVAL status only when an active approval workflow exists', async () => {
+    const prismaWithWorkflow = {
+      approvalRule: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'rule-1' }),
+      },
+    } as unknown as PrismaService;
+    const serviceWithWorkflow = new PettyCashReplenishmentService(
+      prismaWithWorkflow,
+      {} as CompanyCurrencyService,
+    ) as unknown as PettyCashReplenishmentServiceInternals;
+
+    const prismaWithoutWorkflow = {
+      approvalRule: {
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+    } as unknown as PrismaService;
+    const serviceWithoutWorkflow = new PettyCashReplenishmentService(
+      prismaWithoutWorkflow,
+      {} as CompanyCurrencyService,
+    ) as unknown as PettyCashReplenishmentServiceInternals;
+
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashReplenishmentStatus.FOR_APPROVAL)).resolves.toBe(
+      PettyCashReplenishmentStatus.FOR_APPROVAL,
+    );
+    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashReplenishmentStatus.FOR_APPROVAL)).resolves.toBe(
+      PettyCashReplenishmentStatus.POSTED,
+    );
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashReplenishmentStatus.DRAFT)).resolves.toBe(
+      PettyCashReplenishmentStatus.DRAFT,
+    );
   });
 });
