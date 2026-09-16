@@ -1729,6 +1729,8 @@ model PurchaseOrderEntry {
   vatAmount                Decimal               @default(0) @map("vat_amount") @db.Decimal(18, 4)
   vatable                  Boolean               @default(false)
   vatInclusive             Boolean               @default(false) @map("vat_inclusive")
+  atcCode                  String?               @map("atc_code") @db.VarChar(50)
+  ewt                      String?               @db.VarChar(50)
   netOfVatAmount           Decimal               @default(0) @map("net_of_vat_amount") @db.Decimal(18, 4)
   netAmount                Decimal               @default(0) @map("net_amount") @db.Decimal(18, 4)
   prNoSnapshot             String?               @map("pr_no_snapshot") @db.VarChar(80)
