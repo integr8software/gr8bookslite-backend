@@ -29,12 +29,12 @@ jobs:
 
     steps:
       - name: Checkout target repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
 
       - name: Checkout QA automation
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: Giirruuuu/gr8booksneo-automation
           ref: develop
@@ -111,7 +111,7 @@ jobs:
 
       - name: Upload backend PR quality reports
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: backend-pr-quality-${{ github.run_number }}
           path: reports/
@@ -126,7 +126,7 @@ jobs:
 
     steps:
       - name: Download backend PR quality reports
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@v7
         with:
           name: backend-pr-quality-${{ github.run_number }}
           path: ${{ runner.temp }}/backend-pr-quality
@@ -147,7 +147,7 @@ jobs:
 
       - name: Checkout report publishing branch
         if: steps.dashboard.outputs.available == 'true'
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           fetch-depth: 0
           persist-credentials: true
@@ -189,7 +189,7 @@ jobs:
 
       - name: Create or update PR dashboard comment
         if: always()
-        uses: actions/github-script@v7
+        uses: actions/github-script@v8
         env:
           DASHBOARD_AVAILABLE: ${{ steps.dashboard.outputs.available }}
           ANALYSIS_RESULT: ${{ needs.backend-pr-quality.result }}
