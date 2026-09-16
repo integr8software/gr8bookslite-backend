@@ -2,17 +2,17 @@ import { BadRequestException } from '@nestjs/common';
 import { describe, expect, it, jest } from '@jest/globals';
 import { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
 import { PurchaseOrderItemDto } from './dto/purchase-order-item.dto';
-import { PurchaseOrderService } from './purchase-order.service';
+import { normalizePurchaseOrderTypes, PurchaseOrderService } from './purchase-order.service';
 
 type BuildEntries = (
   companyId: number,
   branchUnitId: number,
   items: PurchaseOrderItemDto[],
-  purchaseType: string,
+  purchaseType: string | string[],
   purchaseRequestId?: bigint,
 ) => Promise<Array<Record<string, unknown>>>;
 
-type ResolveReferences = (companyId: number, dto: CreatePurchaseOrderDto) => Promise<{ term: { id: bigint; name: string } | null; purchaseType: string }>;
+type ResolveReferences = (companyId: number, dto: CreatePurchaseOrderDto) => Promise<{ term: { id: bigint; name: string } | null; purchaseType: string[] }>;
 
 describe('PurchaseOrderService business logic', () => {
   function createService() {
@@ -35,9 +35,12 @@ describe('PurchaseOrderService business logic', () => {
       resolveReferences: ResolveReferences;
     };
 
+    const buildEntries: BuildEntries = (...args) => service.entries(...args);
+    const resolveReferences: ResolveReferences = (...args) => service.resolveReferences(...args);
+
     return {
-      buildEntries: service.entries.bind(service),
-      resolveReferences: service.resolveReferences.bind(service),
+      buildEntries,
+      resolveReferences,
       partyFindFirst,
       purchaseRequestEntryFindFirst,
       responsibilityCenterFindFirst,
@@ -45,6 +48,34 @@ describe('PurchaseOrderService business logic', () => {
       termFindFirst,
     };
   }
+
+  it('normalizes legacy types and preserves every selected purchase type', () => {
+    expect(normalizePurchaseOrderTypes('Goods & Services')).toEqual(['Goods', 'Services']);
+    expect(normalizePurchaseOrderTypes(['Assets', 'Services', 'Goods', 'Goods'])).toEqual(['Assets', 'Services', 'Goods']);
+    expect(() => normalizePurchaseOrderTypes([])).toThrow(BadRequestException);
+    expect(() => normalizePurchaseOrderTypes(['Unknown'])).toThrow(BadRequestException);
+  });
+
+  it('keeps item and service identities in mixed asset/service orders', async () => {
+    const { buildEntries, serviceMaintenanceFindFirst } = createService();
+    serviceMaintenanceFindFirst.mockResolvedValue({ id: 15n });
+    const entries = await buildEntries(
+      7,
+      3,
+      [createItem({ itemId: 'asset-1', itemCode: 'ASSET-1', uom: 'PC' }), createItem({ serviceMaintenanceId: '15', itemCode: 'stale', uom: 'PC' })],
+      ['Assets', 'Services'],
+    );
+    expect(entries[0]).toMatchObject({ itemId: 'asset-1', itemCode: 'ASSET-1', uom: 'PC' });
+    expect(entries[1]).toMatchObject({ serviceMaintenanceId: 15n, itemId: null, itemCode: null, uom: null });
+  });
+
+  it('preserves inclusive preference on non-VATable rows without charging VAT', async () => {
+    const { buildEntries } = createService();
+    const [entry] = await buildEntries(7, 3, [createItem({ vatable: false, vatInclusive: true })], ['Goods']);
+    expect(entry.vatInclusive).toBe(true);
+    expect(Number(entry.vatAmount)).toBe(0);
+    expect(Number(entry.netAmount)).toBe(100);
+  });
 
   it('calculates percentage discount and exclusive VAT totals on the server', async () => {
     const { buildEntries } = createService();

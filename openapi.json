@@ -58181,7 +58181,10 @@
             "type": "string"
           },
           "purchaseType": {
-            "type": "string"
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "transNo": {
             "type": "string"
@@ -58265,6 +58268,9 @@
           "updatedAt": {
             "type": "string",
             "nullable": true
+          },
+          "vatInclusiveMode": {
+            "type": "string"
           }
         },
         "required": [
@@ -58281,7 +58287,8 @@
           "exchangeRate",
           "status",
           "items",
-          "createdAt"
+          "createdAt",
+          "vatInclusiveMode"
         ]
       },
       "PurchaseOrderPaginationResponseDto": {
@@ -58491,8 +58498,10 @@
             "maxLength": 80
           },
           "purchaseType": {
-            "type": "string",
-            "maxLength": 20
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "address": {
             "type": "string",
@@ -58611,8 +58620,10 @@
             "maxLength": 80
           },
           "purchaseType": {
-            "type": "string",
-            "maxLength": 20
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "address": {
             "type": "string",
