@@ -95,14 +95,14 @@ export class OcrNormalizer {
     switch (typeText) {
       case 'INVOICE_RECEIPT_ID':
         if (moduleCode === 'APV' || moduleCode === 'SI') return 'invoiceNumber';
-        if (moduleCode === 'PCV') return 'receiptNumber';
+        if (moduleCode === 'PCV' || moduleCode === 'CV') return 'receiptNumber';
         if (moduleCode === 'GR') return 'drNumber';
         if (moduleCode === 'RFP') return 'statementNumber';
         return null;
 
       case 'INVOICE_RECEIPT_DATE':
         if (moduleCode === 'APV' || moduleCode === 'SI') return 'invoiceDate';
-        if (moduleCode === 'PCV') return 'receiptDate';
+        if (moduleCode === 'PCV' || moduleCode === 'CV') return 'receiptDate';
         if (moduleCode === 'GR') return 'deliveryDate';
         if (moduleCode === 'RFP') return 'statementDate';
         return null;
@@ -118,7 +118,7 @@ export class OcrNormalizer {
 
       case 'VENDOR_NAME':
         if (moduleCode === 'APV' || moduleCode === 'GR') return 'supplierName';
-        if (moduleCode === 'PCV') return 'merchantName';
+        if (moduleCode === 'PCV' || moduleCode === 'CV') return 'merchantName';
         if (moduleCode === 'RFP') return 'payeeName';
         return null;
 
@@ -137,7 +137,7 @@ export class OcrNormalizer {
           labelText.includes('merchant')
         ) {
           if (moduleCode === 'APV' || moduleCode === 'GR') return 'supplierName';
-          if (moduleCode === 'PCV') return 'merchantName';
+          if (moduleCode === 'PCV' || moduleCode === 'CV') return 'merchantName';
           if (moduleCode === 'RFP') return 'payeeName';
         }
         return null;
@@ -156,7 +156,7 @@ export class OcrNormalizer {
         return null;
 
       case 'TOTAL':
-        if (moduleCode === 'APV' || moduleCode === 'PCV' || moduleCode === 'SI') return 'totalAmount';
+        if (moduleCode === 'APV' || moduleCode === 'PCV' || moduleCode === 'CV' || moduleCode === 'SI') return 'totalAmount';
         if (moduleCode === 'RFP') return 'amountDue';
         return null;
 
@@ -184,9 +184,10 @@ export class OcrNormalizer {
       }
       if (labelText.includes('particulars')) {
         if (moduleCode === 'RFP') return 'particulars';
+        if (moduleCode === 'CV') return 'description';
       }
       if (labelText.includes('description') || labelText.includes('expense')) {
-        if (moduleCode === 'PCV') return 'description';
+        if (moduleCode === 'PCV' || moduleCode === 'CV') return 'description';
       }
     }
 
