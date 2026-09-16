@@ -32,6 +32,102 @@ export const StandardDisbursementTypeTemplates = [
     expenseAccountCode: '6010000008',
   },
   {
+    name: 'Internet',
+    expenseAccountCode: '6010000009',
+  },
+  {
+    name: 'Gasoline',
+    expenseAccountCode: '6010000024',
+  },
+  {
+    name: 'Toll Fee',
+    expenseAccountCode: '6010000010',
+  },
+  {
+    name: 'Globe Postpaid',
+    expenseAccountCode: '6010000011',
+  },
+  {
+    name: 'PLDT Fiber',
+    expenseAccountCode: '6010000009',
+  },
+  {
+    name: 'Smart Corporate',
+    expenseAccountCode: '6010000011',
+  },
+  {
+    name: 'Office Supplies',
+    expenseAccountCode: '6010000012',
+  },
+  {
+    name: 'Printing',
+    expenseAccountCode: '6010000013',
+  },
+  {
+    name: 'Computer Supplies',
+    expenseAccountCode: '6010000014',
+  },
+  {
+    name: 'Uniform',
+    expenseAccountCode: '6010000015',
+  },
+  {
+    name: 'Medical',
+    expenseAccountCode: '6010000016',
+  },
+  {
+    name: 'Legal',
+    expenseAccountCode: '6010000017',
+  },
+  {
+    name: 'Consulting',
+    expenseAccountCode: '6010000018',
+  },
+  {
+    name: 'Prepaid Load',
+    expenseAccountCode: '6010000019',
+  },
+  {
+    name: 'Smart Postpaid',
+    expenseAccountCode: '6010000011',
+  },
+  {
+    name: 'DITO Postpaid',
+    expenseAccountCode: '6010000011',
+  },
+  {
+    name: 'Converge Internet',
+    expenseAccountCode: '6010000009',
+  },
+  {
+    name: 'Globe Internet',
+    expenseAccountCode: '6010000009',
+  },
+  {
+    name: 'Meals',
+    expenseAccountCode: '6010000027',
+  },
+  {
+    name: 'Janitorial Supplies',
+    expenseAccountCode: '6010000028',
+  },
+  {
+    name: 'Charge Oil',
+    expenseAccountCode: '6010000024',
+  },
+  {
+    name: 'Lubricants',
+    expenseAccountCode: '6010000029',
+  },
+  {
+    name: 'Parking Fee',
+    expenseAccountCode: '6010000030',
+  },
+  {
+    name: 'Dishwashing Utility',
+    expenseAccountCode: '6010000031',
+  },
+  {
     name: 'Telephone and Communication',
     expenseAccountCode: '6010000020',
   },

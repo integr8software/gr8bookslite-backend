@@ -47,6 +47,9 @@ export class RevolvingFundReplenishmentCopyFromCandidateDetailDto {
   @ApiProperty({ description: 'Disburse amount for this line', example: 4900 })
   disburseAmount: number;
 
+  @ApiPropertyOptional({ description: 'Expense/disbursement type', example: 'Office Supplies Expense' })
+  disbursementType?: string | null;
+
   @ApiPropertyOptional({ description: 'Detail particulars', example: 'Office supplies' })
   particulars?: string | null;
 

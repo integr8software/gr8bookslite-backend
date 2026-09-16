@@ -175,7 +175,7 @@ export class PettyCashReplenishmentService {
       if (dto.details && dto.details.length > 0) {
         calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.amount ?? detail.disburseAmount ?? 0), 0);
       }
-      const targetStatus = dto.status ?? PettyCashReplenishmentStatus.DRAFT;
+      const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? PettyCashReplenishmentStatus.DRAFT);
       this.assertUniquePettyCashVoucherNumbers(dto.details);
       await this.validatePettyCashSourceDetails(tx, {
         branchUnitId,
@@ -211,6 +211,7 @@ export class PettyCashReplenishmentService {
           remarks: cleanOptional(dto.remarks) ?? undefined,
           status: targetStatus,
           createdByUserId: user.id,
+          ...this.getPostedAuditData(targetStatus, user.id),
         },
       });
 
@@ -268,7 +269,7 @@ export class PettyCashReplenishmentService {
       if (dto.details && dto.details.length > 0) {
         calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.amount ?? detail.disburseAmount ?? 0), 0);
       }
-      const targetStatus = dto.status ?? existing.status;
+      const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? existing.status);
       this.assertUniquePettyCashVoucherNumbers(dto.details);
       await this.validatePettyCashSourceDetails(tx, {
         branchUnitId,
@@ -309,6 +310,7 @@ export class PettyCashReplenishmentService {
           remarks: dto.remarks !== undefined ? (cleanOptional(dto.remarks) ?? undefined) : (existing.remarks ?? undefined),
           status: targetStatus,
           updatedByUserId: user.id,
+          ...(existing.status !== PettyCashReplenishmentStatus.POSTED ? this.getPostedAuditData(targetStatus, user.id) : {}),
         },
       });
 
@@ -343,6 +345,7 @@ export class PettyCashReplenishmentService {
       'You do not have permission to update PettyCashReplenishment status.',
     );
 
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status);
     const recordId = parsePositiveBigIntId(id, 'PettyCashReplenishment ID');
     const existing = await this.prisma.pettyCashReplenishment.findFirst({
       where: { id: recordId, companyId, deletedAt: null },
@@ -353,25 +356,25 @@ export class PettyCashReplenishmentService {
       throw new NotFoundException(`PettyCashReplenishment #${id} not found.`);
     }
 
-    if (this.isSubmittedStatus(dto.status)) {
+    if (this.isSubmittedStatus(targetStatus)) {
       this.assertPettyCashReplenishmentReady(existing);
     }
 
     const now = new Date();
     const statusData: Prisma.PettyCashReplenishmentUncheckedUpdateInput = {
-      status: dto.status,
+      status: targetStatus,
       updatedByUserId: user.id,
     };
 
-    if (dto.status === PettyCashReplenishmentStatus.POSTED) {
+    if (targetStatus === PettyCashReplenishmentStatus.POSTED) {
       statusData.approvedByUserId = user.id;
       statusData.approvedAt = now;
       statusData.postedByUserId = user.id;
       statusData.postedAt = now;
-    } else if (dto.status === PettyCashReplenishmentStatus.DISAPPROVED) {
+    } else if (targetStatus === PettyCashReplenishmentStatus.DISAPPROVED) {
       statusData.disapprovedByUserId = user.id;
       statusData.disapprovedAt = now;
-    } else if (dto.status === PettyCashReplenishmentStatus.CANCELLED) {
+    } else if (targetStatus === PettyCashReplenishmentStatus.CANCELLED) {
       statusData.cancelledByUserId = user.id;
       statusData.cancelledAt = now;
     }
@@ -419,6 +422,46 @@ export class PettyCashReplenishmentService {
 
   private isSubmittedStatus(status: PettyCashReplenishmentStatus) {
     return status === PettyCashReplenishmentStatus.FOR_APPROVAL || status === PettyCashReplenishmentStatus.POSTED;
+  }
+
+  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: PettyCashReplenishmentStatus) {
+    if (requestedStatus !== PettyCashReplenishmentStatus.FOR_APPROVAL) {
+      return requestedStatus;
+    }
+
+    const workflow = await this.prisma.approvalRule.findFirst({
+      where: {
+        companyId,
+        moduleScope: PettyCashReplenishmentModuleCode,
+        status: 'Active',
+        approverSetup: {
+          status: 'Active',
+          approvers: {
+            some: {},
+          },
+        },
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    return workflow ? PettyCashReplenishmentStatus.FOR_APPROVAL : PettyCashReplenishmentStatus.POSTED;
+  }
+
+  private getPostedAuditData(status: PettyCashReplenishmentStatus, userId: number) {
+    if (status !== PettyCashReplenishmentStatus.POSTED) {
+      return {};
+    }
+
+    const now = new Date();
+
+    return {
+      approvedAt: now,
+      approvedByUserId: userId,
+      postedAt: now,
+      postedByUserId: userId,
+    };
   }
 
   private assertPettyCashReplenishmentReady(record: {
