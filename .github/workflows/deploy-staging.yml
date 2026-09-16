@@ -30,15 +30,13 @@ jobs:
           git fetch origin staging:refs/remotes/origin/staging
           git reset --hard origin/staging
 
-          pm2 stop gr8booksneo-backend-shared-dev
-
           npm ci
 
-          node scripts/run-with-env.cjs .env prisma migrate deploy
           node scripts/run-with-env.cjs .env prisma generate
-          node scripts/run-with-env.cjs .env prisma migrate status
-
           npm run build
+
+          node scripts/run-with-env.cjs .env prisma migrate deploy
+          node scripts/run-with-env.cjs .env prisma migrate status
 
           pm2 startOrRestart ecosystem.config.cjs --update-env
           pm2 save
