@@ -68,6 +68,14 @@ describe('PurchaseRequestService entry source handling', () => {
     );
   });
 
+  it('allows a goods line without a barcode', async () => {
+    const { buildItemData } = createService();
+
+    const [entry] = await buildItemData(7, 3, [createItem({ barcode: null })], 'Goods');
+
+    expect(entry).toEqual(expect.objectContaining({ barcode: null, uom: 'PC' }));
+  });
+
   it('supports Goods & Services by correctly routing item vs service lines', async () => {
     const { buildItemData, findServiceMaintenance } = createService();
     findServiceMaintenance.mockResolvedValue({ id: 42n });
