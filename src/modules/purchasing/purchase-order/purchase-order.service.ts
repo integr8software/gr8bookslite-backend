@@ -283,6 +283,8 @@ export class PurchaseOrderService {
           vatAmount: Number(x.vatAmount),
           vatable: x.vatable,
           vatInclusive: x.vatInclusive,
+          atcCode: x.atcCode,
+          ewt: x.ewt,
           prNo: x.prNoSnapshot,
           canvassNo: x.canvassNoSnapshot,
           responsibilityCenter: x.responsibilityCenterName,
@@ -309,10 +311,12 @@ export class PurchaseOrderService {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
     const old = await this.findOrThrow(companyId, parsePositiveBigIntId(id));
-    const record = await this.prisma.purchaseOrder.update({
-      where: { id: old.id },
-      data: { deletedAt: new Date(), updatedAt: new Date(), updatedByUserId: user.id },
-      include: this.include(),
+    const record = await this.prisma.$transaction(async (tx) => {
+      await tx.purchaseOrderEntry.deleteMany({ where: { purchaseOrderId: old.id } });
+      return tx.purchaseOrder.delete({
+        where: { id: old.id },
+        include: this.include(),
+      });
     });
     return { purchaseOrder: this.map(record) };
   }
@@ -421,6 +425,8 @@ export class PurchaseOrderService {
           vatAmount: new Prisma.Decimal(vat),
           vatable,
           vatInclusive,
+          atcCode: cleanOptional(item.atcCode),
+          ewt: cleanOptional(item.ewt),
           netOfVatAmount: new Prisma.Decimal(vatInclusive ? after - vat : after),
           netAmount: new Prisma.Decimal(vatInclusive ? after : after + vat),
           prNoSnapshot: cleanOptional(item.prNo),
@@ -543,6 +549,8 @@ export class PurchaseOrderService {
         vatAmount: Number(x.vatAmount),
         vatable: x.vatable,
         vatInclusive: x.vatInclusive,
+        atcCode: x.atcCode ?? null,
+        ewt: x.ewt ?? null,
         netOfVatAmount: Number(x.netOfVatAmount),
         netAmount: Number(x.netAmount),
         prNo: x.prNoSnapshot,
