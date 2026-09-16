@@ -20,7 +20,15 @@ import { GetPurchaseOrderListQueryDto } from './dto/get-purchase-order-list-quer
 import { PurchaseOrderItemDto } from './dto/purchase-order-item.dto';
 import { UpdatePurchaseOrderDto } from './dto/update-purchase-order.dto';
 
-const PurchaseTypes = ['Goods', 'Services', 'Assets', 'Goods & Services'];
+export function normalizePurchaseOrderTypes(value: unknown): string[] {
+  const raw = Array.isArray(value) ? value : typeof value === 'string' ? value.replace(/goods & services/gi, 'Goods, Services').split(',') : [];
+  const options = ['Goods', 'Services', 'Assets'];
+  const result = raw.map((entry: unknown) =>
+    typeof entry === 'string' ? options.find((option) => option.toLowerCase() === entry.trim().toLowerCase()) : undefined,
+  );
+  if (!result.length || result.some((entry) => !entry)) throw new BadRequestException('Select one or more purchase types: Goods, Services, or Assets.');
+  return [...new Set(result as string[])];
+}
 export const PurchaseOrderCopySourceLabel = 'Purchase Order';
 const ActiveAdvanceToSupplierStatuses = [AdvanceToSupplierStatus.DRAFT, AdvanceToSupplierStatus.FOR_APPROVAL, AdvanceToSupplierStatus.POSTED];
 
@@ -187,7 +195,8 @@ export class PurchaseOrderService {
       dateNeeded: dto.dateNeeded ?? old.dateNeeded?.toISOString(),
       partyId: dto.partyId ?? old.partyId.toString(),
       partyCode: dto.partyCode ?? old.partyCodeSnapshot,
-      purchaseType: dto.purchaseType ?? old.purchaseType,
+      purchaseType: dto.purchaseType ?? normalizePurchaseOrderTypes(old.purchaseType),
+      vatInclusiveMode: dto.vatInclusiveMode ?? (old.vatInclusive ? 'VAT Inc' : 'VAT Ex'),
       address: dto.address ?? old.addressSnapshot,
       emailAddress: dto.emailAddress ?? old.emailSnapshot,
       contactNo: dto.contactNo ?? old.contactNoSnapshot,
@@ -260,8 +269,7 @@ export class PurchaseOrderService {
   }
 
   private async resolveReferences(companyId: number, dto: CreatePurchaseOrderDto) {
-    const purchaseType = PurchaseTypes.find((x) => x.toLowerCase() === dto.purchaseType.trim().toLowerCase());
-    if (!purchaseType) throw new BadRequestException('Purchase Type must be Goods, Services, Assets, or Goods & Services.');
+    const purchaseType = normalizePurchaseOrderTypes(dto.purchaseType);
     const partyId = parseOptionalPositiveBigIntId(dto.partyId, 'partyId');
     const party = await this.prisma.party.findFirst({
       where: { companyId, deletedAt: null, status: PartyStatus.ACTIVE, ...(partyId ? { id: partyId } : { partyCodeNo: dto.partyCode?.trim() }) },
@@ -301,9 +309,10 @@ export class PurchaseOrderService {
     return { purchaseType, party, project, term, purchaseRequest };
   }
 
-  private async entries(companyId: number, branchUnitId: number, items: PurchaseOrderItemDto[], purchaseType: string, headerPrId?: bigint) {
-    const isServices = purchaseType.trim().toLowerCase() === 'services';
-    const isGoodsAndServices = purchaseType.trim().toLowerCase() === 'goods & services';
+  private async entries(companyId: number, branchUnitId: number, items: PurchaseOrderItemDto[], purchaseType: string | string[], headerPrId?: bigint) {
+    const types = normalizePurchaseOrderTypes(purchaseType);
+    const isServices = types.length === 1 && types.includes('Services');
+    const isGoodsAndServices = types.includes('Services') && types.length > 1;
     return Promise.all(
       items.map(async (item, index) => {
         const prEntryId = parseOptionalPositiveBigIntId(item.purchaseRequestEntryId, 'purchaseRequestEntryId');
@@ -320,6 +329,7 @@ export class PurchaseOrderService {
             : null;
         if ((rcId || item.responsibilityCenter) && !rc) throw new BadRequestException('Select a valid Responsibility Center.');
         const serviceId = parseOptionalPositiveBigIntId(item.serviceMaintenanceId, 'serviceMaintenanceId');
+        if (serviceId && !types.includes('Services')) throw new BadRequestException('Select Services in Purchase Type for service entries.');
         const itemIsService = isServices || (isGoodsAndServices && Boolean(serviceId));
         if (isServices && !serviceId) {
           throw new BadRequestException('Select a valid service from Service Maintenance.');
@@ -387,6 +397,7 @@ export class PurchaseOrderService {
       termId: refs.term?.id ?? null,
       purchaseRequestId: refs.purchaseRequest?.id ?? null,
       purchaseType: refs.purchaseType,
+      vatInclusive: dto.vatInclusiveMode !== 'VAT Ex',
       transNo: dto.transNo.trim(),
       poDate: new Date(dto.poDate),
       dateNeeded: dto.dateNeeded ? new Date(dto.dateNeeded) : null,
@@ -439,7 +450,8 @@ export class PurchaseOrderService {
       partyId: r.partyId.toString(),
       partyCode: r.partyCodeSnapshot,
       partyName: r.partyNameSnapshot,
-      purchaseType: r.purchaseType,
+      purchaseType: normalizePurchaseOrderTypes(r.purchaseType),
+      vatInclusiveMode: r.vatInclusive ? 'VAT Inc' : 'VAT Ex',
       transNo: r.transNo,
       poDate: r.poDate.toISOString(),
       dateNeeded: r.dateNeeded?.toISOString() ?? null,

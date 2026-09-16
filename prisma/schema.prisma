@@ -1654,7 +1654,8 @@ model PurchaseOrder {
   projectId           BigInt?               @map("project_id")
   termId              BigInt?               @map("term_id")
   purchaseRequestId   BigInt?               @map("purchase_request_id")
-  purchaseType        String                @map("purchase_type") @db.VarChar(20)
+  purchaseType        Json                  @default("[]") @map("purchase_type") @db.JsonB
+  vatInclusive        Boolean               @default(true) @map("vat_inclusive")
   transNo             String                @map("trans_no") @db.VarChar(80)
   poDate              DateTime              @map("po_date") @db.Date
   dateNeeded          DateTime?             @map("date_needed") @db.Date
