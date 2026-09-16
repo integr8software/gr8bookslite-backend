@@ -502,21 +502,23 @@ export class ApprovalManagementService {
       orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
     })) as PettyCashVoucherApprovalSource[];
 
-    return vouchers.map((voucher): JournalEntryHeaderPayload => ({
-      branchUnitId: null,
-      companyId: voucher.companyId,
-      createdAt: voucher.createdAt,
-      id: voucher.id,
-      isJournalEntryBacked: false,
-      jeno: 0n,
-      remarks: voucher.remarks,
-      referenceId: voucher.id,
-      referenceNo: voucher.transactionNo,
-      referenceType: PettyCashVoucherReferenceType,
-      status: ApprovalStatusForApproval,
-      totalDebit: voucher.amount,
-      transactionDate: voucher.documentDate,
-    }));
+    return vouchers.map(
+      (voucher): JournalEntryHeaderPayload => ({
+        branchUnitId: null,
+        companyId: voucher.companyId,
+        createdAt: voucher.createdAt,
+        id: voucher.id,
+        isJournalEntryBacked: false,
+        jeno: 0n,
+        remarks: voucher.remarks,
+        referenceId: voucher.id,
+        referenceNo: voucher.transactionNo,
+        referenceType: PettyCashVoucherReferenceType,
+        status: ApprovalStatusForApproval,
+        totalDebit: voucher.amount,
+        transactionDate: voucher.documentDate,
+      }),
+    );
   }
 
   private async findPendingPettyCashReplenishments(companyId: number) {
@@ -540,21 +542,23 @@ export class ApprovalManagementService {
       orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
     })) as PettyCashReplenishmentApprovalSource[];
 
-    return replenishments.map((replenishment): JournalEntryHeaderPayload => ({
-      branchUnitId: null,
-      companyId: replenishment.companyId,
-      createdAt: replenishment.createdAt,
-      id: replenishment.id,
-      isJournalEntryBacked: false,
-      jeno: 0n,
-      remarks: replenishment.remarks,
-      referenceId: replenishment.id,
-      referenceNo: replenishment.transactionNo,
-      referenceType: PettyCashReplenishmentReferenceType,
-      status: ApprovalStatusForApproval,
-      totalDebit: replenishment.amount,
-      transactionDate: replenishment.documentDate,
-    }));
+    return replenishments.map(
+      (replenishment): JournalEntryHeaderPayload => ({
+        branchUnitId: null,
+        companyId: replenishment.companyId,
+        createdAt: replenishment.createdAt,
+        id: replenishment.id,
+        isJournalEntryBacked: false,
+        jeno: 0n,
+        remarks: replenishment.remarks,
+        referenceId: replenishment.id,
+        referenceNo: replenishment.transactionNo,
+        referenceType: PettyCashReplenishmentReferenceType,
+        status: ApprovalStatusForApproval,
+        totalDebit: replenishment.amount,
+        transactionDate: replenishment.documentDate,
+      }),
+    );
   }
 
   private async findPendingRevolvingFunds(companyId: number) {
@@ -578,21 +582,23 @@ export class ApprovalManagementService {
       orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
     })) as RevolvingFundApprovalSource[];
 
-    return funds.map((fund): JournalEntryHeaderPayload => ({
-      branchUnitId: null,
-      companyId: fund.companyId,
-      createdAt: fund.createdAt,
-      id: fund.id,
-      isJournalEntryBacked: false,
-      jeno: 0n,
-      remarks: fund.remarks,
-      referenceId: fund.id,
-      referenceNo: fund.transactionNo,
-      referenceType: RevolvingFundReferenceType,
-      status: ApprovalStatusForApproval,
-      totalDebit: fund.amount,
-      transactionDate: fund.documentDate,
-    }));
+    return funds.map(
+      (fund): JournalEntryHeaderPayload => ({
+        branchUnitId: null,
+        companyId: fund.companyId,
+        createdAt: fund.createdAt,
+        id: fund.id,
+        isJournalEntryBacked: false,
+        jeno: 0n,
+        remarks: fund.remarks,
+        referenceId: fund.id,
+        referenceNo: fund.transactionNo,
+        referenceType: RevolvingFundReferenceType,
+        status: ApprovalStatusForApproval,
+        totalDebit: fund.amount,
+        transactionDate: fund.documentDate,
+      }),
+    );
   }
 
   private async findPendingRevolvingFundReplenishments(companyId: number) {
@@ -616,21 +622,23 @@ export class ApprovalManagementService {
       orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
     })) as RevolvingFundReplenishmentApprovalSource[];
 
-    return replenishments.map((replenishment): JournalEntryHeaderPayload => ({
-      branchUnitId: null,
-      companyId: replenishment.companyId,
-      createdAt: replenishment.createdAt,
-      id: replenishment.id,
-      isJournalEntryBacked: false,
-      jeno: 0n,
-      remarks: replenishment.remarks,
-      referenceId: replenishment.id,
-      referenceNo: replenishment.transactionNo,
-      referenceType: RevolvingFundReplenishmentReferenceType,
-      status: ApprovalStatusForApproval,
-      totalDebit: replenishment.amount,
-      transactionDate: replenishment.documentDate,
-    }));
+    return replenishments.map(
+      (replenishment): JournalEntryHeaderPayload => ({
+        branchUnitId: null,
+        companyId: replenishment.companyId,
+        createdAt: replenishment.createdAt,
+        id: replenishment.id,
+        isJournalEntryBacked: false,
+        jeno: 0n,
+        remarks: replenishment.remarks,
+        referenceId: replenishment.id,
+        referenceNo: replenishment.transactionNo,
+        referenceType: RevolvingFundReplenishmentReferenceType,
+        status: ApprovalStatusForApproval,
+        totalDebit: replenishment.amount,
+        transactionDate: replenishment.documentDate,
+      }),
+    );
   }
 
   private async findPendingAdvancesToSuppliers(companyId: number) {
@@ -654,21 +662,23 @@ export class ApprovalManagementService {
       orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
     })) as AdvanceToSupplierApprovalSource[];
 
-    return advances.map((advance): JournalEntryHeaderPayload => ({
-      branchUnitId: null,
-      companyId: advance.companyId,
-      createdAt: advance.createdAt,
-      id: advance.id,
-      isJournalEntryBacked: false,
-      jeno: 0n,
-      remarks: advance.remarks,
-      referenceId: advance.id,
-      referenceNo: advance.transNo,
-      referenceType: AdvancesToSuppliersReferenceType,
-      status: ApprovalStatusForApproval,
-      totalDebit: advance.amount,
-      transactionDate: advance.documentDate,
-    }));
+    return advances.map(
+      (advance): JournalEntryHeaderPayload => ({
+        branchUnitId: null,
+        companyId: advance.companyId,
+        createdAt: advance.createdAt,
+        id: advance.id,
+        isJournalEntryBacked: false,
+        jeno: 0n,
+        remarks: advance.remarks,
+        referenceId: advance.id,
+        referenceNo: advance.transNo,
+        referenceType: AdvancesToSuppliersReferenceType,
+        status: ApprovalStatusForApproval,
+        totalDebit: advance.amount,
+        transactionDate: advance.documentDate,
+      }),
+    );
   }
 
   private async findPendingCashAdvances(companyId: number) {
