@@ -1,3 +1,7 @@
+import {
+  resolveTransactionNumberForCompanyBranch,
+  suggestTransactionNumberForCompanyBranch,
+} from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   AdvanceToSupplierStatus,
@@ -172,15 +176,60 @@ export class PurchaseOrderService {
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
     const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
     const refs = await this.resolveReferences(companyId, dto);
-    await this.ensureTransNo(companyId, branchUnitId, dto.transNo);
-    const record = await this.prisma.purchaseOrder.create({
-      data: {
-        ...this.header(companyId, branchUnitId, dto, refs, user.id),
-        entries: { create: await this.entries(companyId, branchUnitId, dto.items, refs.purchaseType, refs.purchaseRequest?.id) },
-      },
-      include: this.include(),
+    const entries = await this.entries(companyId, branchUnitId, dto.items, refs.purchaseType, refs.purchaseRequest?.id);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const record = await this.prisma.$transaction(
+          async (tx) => {
+            const transNo = await resolveTransactionNumberForCompanyBranch(tx, {
+              companyId,
+              branchUnitId,
+              moduleCode: 'PO',
+              requestedTransactionNumber: dto.transNo,
+              isIssued: (number, context) => this.isNumberIssued(tx, companyId, branchUnitId, number, context.scope),
+            });
+            return tx.purchaseOrder.create({
+              data: {
+                ...this.header(companyId, branchUnitId, { ...dto, transNo }, refs, user.id),
+                entries: { create: entries },
+              },
+              include: this.include(),
+            });
+          },
+          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+        );
+        return { purchaseOrder: this.map(record) };
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && ['P2002', 'P2034'].includes(error.code)) {
+          if (attempt < 2) continue;
+          throw new ConflictException('The purchase order number was used by another save. Please try saving again.');
+        }
+        throw error;
+      }
+    }
+    throw new ConflictException('Could not reserve a purchase order number. Please try saving again.');
+  }
+
+  async suggestNumber(user: AuthUser, requestedBranchUnitId?: number) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const branchUnitId = await this.resolveBranch(companyId, requestedBranchUnitId);
+    const result = await suggestTransactionNumberForCompanyBranch(this.prisma, {
+      companyId,
+      branchUnitId,
+      moduleCode: 'PO',
+      isIssued: (number, context) => this.isNumberIssued(this.prisma, companyId, branchUnitId, number, context.scope),
     });
-    return { purchaseOrder: this.map(record) };
+    return { transactionNo: result.transactionNumber, inputMode: result.inputMode, branchUnitId };
+  }
+
+  private async isNumberIssued(tx: Prisma.TransactionClient, companyId: number, branchUnitId: number, transNo: string, scope: 'all' | 'branch') {
+    return Boolean(
+      await tx.purchaseOrder.findFirst({
+        where: { companyId, ...(scope === 'branch' ? { branchUnitId } : {}), transNo },
+        select: { id: true },
+      }),
+    );
   }
 
   async update(user: AuthUser, id: string, dto: UpdatePurchaseOrderDto) {
@@ -423,7 +472,7 @@ export class PurchaseOrderService {
   }
   private async ensureTransNo(companyId: number, branchUnitId: number, transNo: string, currentId?: bigint) {
     const found = await this.prisma.purchaseOrder.findFirst({
-      where: { companyId, branchUnitId, transNo: transNo.trim(), deletedAt: null, ...(currentId ? { NOT: { id: currentId } } : {}) },
+      where: { companyId, branchUnitId, transNo: transNo.trim(), ...(currentId ? { NOT: { id: currentId } } : {}) },
     });
     if (found) throw new ConflictException('Purchase order number already exists for this branch.');
   }
