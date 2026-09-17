@@ -20,6 +20,9 @@ export class TermResponseDto {
   @ApiProperty()
   period!: number;
 
+  @ApiProperty()
+  downpayment!: number;
+
   @ApiProperty({ enum: TermStatus })
   status!: TermStatus;
 

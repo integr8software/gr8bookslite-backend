@@ -311,10 +311,7 @@ export class TermsMaintenanceService {
       throw new BadRequestException('Credit terms must specify a period of 1 or greater.');
     }
 
-    return {
-      ...input,
-      termType,
-    };
+    return { ...input, termType, downpayment: input.downpayment ?? existingTerm?.downpayment ?? 0 };
   }
 
   private toCreateTermData(dto: CreateTermDto) {
@@ -325,6 +322,7 @@ export class TermsMaintenanceService {
       description: normalized.description?.trim() ?? '',
       dateMode: normalized.dateMode ?? TermDateMode.DAY,
       period: normalized.period ?? 0,
+      downpayment: normalized.downpayment ?? 0,
     };
   }
 
@@ -336,6 +334,7 @@ export class TermsMaintenanceService {
       ...(normalized.description !== undefined ? { description: normalized.description.trim() } : {}),
       ...(normalized.dateMode !== undefined ? { dateMode: normalized.dateMode } : {}),
       ...(normalized.period !== undefined ? { period: normalized.period } : {}),
+      ...(normalized.downpayment !== undefined ? { downpayment: normalized.downpayment } : {}),
       ...(normalized.status !== undefined ? { status: normalized.status } : {}),
     };
   }
