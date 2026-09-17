@@ -16,8 +16,6 @@ void runSeedTask('Default services seed', async () => {
       return seedCompanyServicesMaintenanceDefaults(tx, company.id);
     });
 
-    console.log(
-      `Seeded ${createdCount} default service${createdCount === 1 ? '' : 's'} for ${company.name} (${company.id}).`,
-    );
+    console.log(`Seeded ${createdCount} default service${createdCount === 1 ? '' : 's'} for ${company.name} (${company.id}).`);
   }
 });

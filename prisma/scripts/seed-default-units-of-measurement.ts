@@ -9,12 +9,8 @@ void runSeedTask('Default unit of measurement seed', async () => {
   });
 
   for (const company of companies) {
-    const createdCount = await prisma.$transaction((tx) =>
-      seedCompanyUnitOfMeasurementDefaults(tx, company.id),
-    );
+    const createdCount = await prisma.$transaction((tx) => seedCompanyUnitOfMeasurementDefaults(tx, company.id));
 
-    console.log(
-      `Seeded ${createdCount} default unit${createdCount === 1 ? '' : 's'} of measurement for ${company.name} (${company.id}).`,
-    );
+    console.log(`Seeded ${createdCount} default unit${createdCount === 1 ? '' : 's'} of measurement for ${company.name} (${company.id}).`);
   }
 });

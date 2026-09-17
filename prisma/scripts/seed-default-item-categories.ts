@@ -16,8 +16,6 @@ void runSeedTask('Default item category seed', async () => {
       return seedCompanyItemCategoryDefaults(tx, company.id);
     });
 
-    console.log(
-      `Seeded ${createdCount} default item categor${createdCount === 1 ? 'y' : 'ies'} for ${company.name} (${company.id}).`,
-    );
+    console.log(`Seeded ${createdCount} default item categor${createdCount === 1 ? 'y' : 'ies'} for ${company.name} (${company.id}).`);
   }
 });

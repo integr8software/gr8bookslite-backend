@@ -16,8 +16,6 @@ void runSeedTask('Default disbursement type seed', async () => {
       return seedCompanyDisbursementTypes(tx, company.id);
     });
 
-    console.log(
-      `Seeded default disbursement types for ${company.name} (${company.id}).`,
-    );
+    console.log(`Seeded default disbursement types for ${company.name} (${company.id}).`);
   }
 });

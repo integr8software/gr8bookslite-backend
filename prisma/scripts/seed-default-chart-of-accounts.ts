@@ -9,12 +9,8 @@ void runSeedTask('Default chart of accounts seed', async () => {
   });
 
   for (const company of companies) {
-    await prisma.$transaction((tx) =>
-      seedCompanyChartAccountDefaults(tx, company.id),
-    );
+    await prisma.$transaction((tx) => seedCompanyChartAccountDefaults(tx, company.id));
 
-    console.log(
-      `Seeded default chart of accounts for ${company.name} (${company.id}).`,
-    );
+    console.log(`Seeded default chart of accounts for ${company.name} (${company.id}).`);
   }
 });

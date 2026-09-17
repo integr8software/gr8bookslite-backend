@@ -16,8 +16,6 @@ void runSeedTask('Default collection type seed', async () => {
       return seedCompanyCollectionTypes(tx, company.id);
     });
 
-    console.log(
-      `Seeded default collection types for ${company.name} (${company.id}).`,
-    );
+    console.log(`Seeded default collection types for ${company.name} (${company.id}).`);
   }
 });
