@@ -26,7 +26,7 @@ jobs:
 
     steps:
       - name: Checkout staging health script
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: Giirruuuu/gr8booksneo-automation
           ref: develop
@@ -36,7 +36,7 @@ jobs:
           sparse-checkout: scripts/staging
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: "24"
 
