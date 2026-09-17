@@ -1,4 +1,4 @@
-import { ProjectMaintenanceStatus, ProjectMaintenanceType } from '@prisma/client';
+import { Prisma, ProjectMaintenanceStatus } from '@prisma/client';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { ProjectMaintenanceService } from './project-maintenance.service';
 
@@ -22,7 +22,8 @@ describe('ProjectMaintenanceService', () => {
       id: 20n,
       projectCode: 'PRJ-001',
       projectName: 'Customer Portal',
-      type: ProjectMaintenanceType.DEPARTMENT,
+      projectBudget: new Prisma.Decimal(250000),
+      address: 'Makati City',
       projectDescription: 'Frontend refresh',
       status: ProjectMaintenanceStatus.ACTIVE,
       createdByUserId: 1,
@@ -58,6 +59,7 @@ describe('ProjectMaintenanceService', () => {
           OR: [
             { projectCode: { contains: 'portal', mode: 'insensitive' } },
             { projectName: { contains: 'portal', mode: 'insensitive' } },
+            { address: { contains: 'portal', mode: 'insensitive' } },
             { projectDescription: { contains: 'portal', mode: 'insensitive' } },
           ],
         },
@@ -69,7 +71,7 @@ describe('ProjectMaintenanceService', () => {
     expect(result.statistics).toEqual({ totalProjects: 1, activeProjects: 1, inactiveProjects: 0 });
     expect(result.pagination).toEqual({ page: 2, limit: 5, total: 1, totalPages: 1 });
     expect(result.projects[0]).toEqual(
-      expect.objectContaining({ id: '20', projectCode: 'PRJ-001', type: ProjectMaintenanceType.DEPARTMENT, createdBy: 'Bay' }),
+      expect.objectContaining({ id: '20', projectCode: 'PRJ-001', projectBudget: 250000, address: 'Makati City', createdBy: 'Bay' }),
     );
   });
 });
