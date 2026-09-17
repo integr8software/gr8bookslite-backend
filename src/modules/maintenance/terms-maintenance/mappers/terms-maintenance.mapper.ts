@@ -5,6 +5,7 @@ export function mapTerm(term: Term, userNames: Map<number, string>) {
   return {
     id: term.id.toString(),
     name: term.name,
+    termType: term.termType,
     description: term.description ?? '',
     dateMode: term.dateMode,
     period: term.period,

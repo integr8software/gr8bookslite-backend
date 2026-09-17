@@ -1,5 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
-import { MembershipRole, MembershipStatus, TermDateMode, TermStatus } from '@prisma/client';
+import { MembershipRole, MembershipStatus, TermDateMode, TermStatus, TermType } from '@prisma/client';
 import { AppRole } from '../../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { TermsLookupService } from './terms-lookup.service';
@@ -41,6 +41,7 @@ describe('TermsLookupService', () => {
       {
         id: BigInt(3),
         name: 'Net 30',
+        termType: TermType.CREDIT,
         dateMode: TermDateMode.DAY,
         period: 30,
         status: TermStatus.ACTIVE,
@@ -83,6 +84,7 @@ describe('TermsLookupService', () => {
         select: {
           id: true,
           name: true,
+          termType: true,
           dateMode: true,
           period: true,
           status: true,
@@ -94,6 +96,7 @@ describe('TermsLookupService', () => {
         {
           id: '3',
           name: 'Net 30',
+          termType: TermType.CREDIT,
           dateMode: TermDateMode.DAY,
           period: 30,
           status: TermStatus.ACTIVE,

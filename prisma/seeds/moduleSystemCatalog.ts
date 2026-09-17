@@ -35,9 +35,9 @@ export const AccountingSidebarTemplate = [
     iconName: 'accounting',
     children: [
       link('financial-maintenance-charts-of-accounts', 'COA', 'scale'),
+      link('financial-maintenance-bank-masterfile', 'BM', 'bank'),
       link('financial-maintenance-disbursement-type', 'DTM', 'fileCog'),
       link('financial-maintenance-collection-type', 'CTM', 'receipt'),
-      link('financial-maintenance-bank-masterfile', 'BM', 'bank'),
       link('financial-maintenance-services-maintenance', 'SM', 'receipt'),
       link('financial-maintenance-credit-debit-maintenance', 'CDM', 'receipt'),
       link('financial-maintenance-payment-type', 'PT', 'creditCard'),

@@ -1,6 +1,6 @@
 import { Transform } from 'class-transformer';
 import { IsEnum, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
-import { TermDateMode, TermStatus } from '@prisma/client';
+import { TermDateMode, TermStatus, TermType } from '@prisma/client';
 import { toOptionalInt } from '../../../../common/utils/dto-transform.util';
 
 export class GetTermListQueryDto {
@@ -8,6 +8,10 @@ export class GetTermListQueryDto {
   @IsString()
   @MaxLength(120)
   search?: string;
+
+  @IsOptional()
+  @IsEnum(TermType)
+  termType?: TermType;
 
   @IsOptional()
   @IsEnum(TermDateMode)
@@ -31,8 +35,8 @@ export class GetTermListQueryDto {
   limit?: number;
 
   @IsOptional()
-  @IsIn(['name', 'dateMode', 'period', 'status', 'createdAt', 'updatedAt'])
-  sortBy?: 'name' | 'dateMode' | 'period' | 'status' | 'createdAt' | 'updatedAt';
+  @IsIn(['name', 'termType', 'dateMode', 'period', 'status', 'createdAt', 'updatedAt'])
+  sortBy?: 'name' | 'termType' | 'dateMode' | 'period' | 'status' | 'createdAt' | 'updatedAt';
 
   @IsOptional()
   @IsIn(['asc', 'desc'])
