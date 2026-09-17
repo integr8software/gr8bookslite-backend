@@ -26,7 +26,7 @@ jobs:
 
     steps:
       - name: Checkout staging health script
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           repository: Giirruuuu/gr8booksneo-automation
           ref: develop
@@ -36,7 +36,7 @@ jobs:
           sparse-checkout: scripts/staging
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: "24"
 
@@ -51,4 +51,22 @@ jobs:
           node $scriptPath
           if ($LASTEXITCODE -ne 0) {
             throw "Backend staging post-deploy health check failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Verify public staging route
+        env:
+          STAGING_HEALTH_URL: ${{ vars.STAGING_PUBLIC_HEALTH_URL }}
+          STAGING_HEALTH_TIMEOUT_MS: "60000"
+          STAGING_HEALTH_INTERVAL_MS: "10000"
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          if ([string]::IsNullOrWhiteSpace($env:STAGING_HEALTH_URL)) {
+            throw "Set the STAGING_PUBLIC_HEALTH_URL repository variable to the public staging health endpoint."
+          }
+
+          $scriptPath = Join-Path $env:GITHUB_WORKSPACE "qa-automation\scripts\staging\check-health.mjs"
+          node $scriptPath
+          if ($LASTEXITCODE -ne 0) {
+            throw "Public staging route health check failed with exit code $LASTEXITCODE."
           }

@@ -176,7 +176,7 @@ export class RevolvingFundReplenishmentService {
 
       let calculatedAmount = dto.amount ?? 0;
       if (dto.details && dto.details.length > 0) {
-        calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.amount ?? detail.disburseAmount ?? 0), 0);
+        calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.disburseAmount ?? detail.amount ?? 0), 0);
       }
       const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? RevolvingFundReplenishmentStatus.DRAFT);
       this.assertUniqueRevolvingFundNumbers(dto.details);
@@ -272,7 +272,7 @@ export class RevolvingFundReplenishmentService {
 
       let calculatedAmount = dto.amount !== undefined ? dto.amount : Number(existing.amount);
       if (dto.details && dto.details.length > 0) {
-        calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.amount ?? detail.disburseAmount ?? 0), 0);
+        calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.disburseAmount ?? detail.amount ?? 0), 0);
       }
       const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? existing.status);
       this.assertUniqueRevolvingFundNumbers(dto.details);

@@ -1031,7 +1031,7 @@ export class CashVoucherService {
 
   private async normalizeVoucherInput(companyId: number, dto: Partial<CreateCashVoucherDto>) {
     const currencyCode = cleanCurrencyCode(dto.currencyCode || dto.currency) || (await this.companyCurrencyService.getBaseCurrencyCode(companyId)) || 'PHP';
-    const exchangeRate = Number(dto.exchangeRate || dto.fxRate || 1.0);
+    const exchangeRate = Number(dto.exchangeRate || 1.0);
     const voucherDateStr = dto.voucherDate || dto.documentDate || new Date().toISOString().slice(0, 10);
     const voucherDate = new Date(voucherDateStr);
     const dueDateStr = dto.paymentDueDate || dto.dueDate;

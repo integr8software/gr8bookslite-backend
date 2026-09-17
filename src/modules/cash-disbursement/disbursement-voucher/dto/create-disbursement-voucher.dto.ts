@@ -188,13 +188,6 @@ export class CreateDisbursementVoucherDto {
   @Min(0.000001)
   exchangeRate?: number;
 
-  @ApiPropertyOptional({ description: 'FX Rate (alias for exchangeRate)', example: 1.0 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber({ maxDecimalPlaces: 6 })
-  @Min(0.000001)
-  fxRate?: number;
-
   @ApiPropertyOptional({ description: 'Total Voucher Amount', example: 5000.0 })
   @IsOptional()
   @Type(() => Number)
