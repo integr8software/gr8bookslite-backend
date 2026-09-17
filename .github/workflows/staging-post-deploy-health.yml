@@ -7,9 +7,13 @@ on:
     types:
       - completed
 
+permissions:
+  contents: read
+
 jobs:
   health-check:
     if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    timeout-minutes: 10
 
     runs-on:
       - self-hosted
@@ -21,39 +25,48 @@ jobs:
         shell: powershell
 
     steps:
+      - name: Checkout staging health script
+        uses: actions/checkout@v5
+        with:
+          repository: Giirruuuu/gr8booksneo-automation
+          ref: develop
+          path: qa-automation
+          token: ${{ secrets.QA_AUTOMATION_TOKEN }}
+          persist-credentials: false
+          sparse-checkout: scripts/staging
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+
       - name: Verify backend staging health
+        env:
+          STAGING_HEALTH_URL: http://127.0.0.1:3002/api/v1/health
+          STAGING_HEALTH_TIMEOUT_MS: "60000"
+          STAGING_HEALTH_INTERVAL_MS: "10000"
+        run: |
+          $ErrorActionPreference = "Stop"
+          $scriptPath = Join-Path $env:GITHUB_WORKSPACE "qa-automation\scripts\staging\check-health.mjs"
+          node $scriptPath
+          if ($LASTEXITCODE -ne 0) {
+            throw "Backend staging post-deploy health check failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Verify public staging route
+        env:
+          STAGING_HEALTH_URL: ${{ vars.STAGING_PUBLIC_HEALTH_URL }}
+          STAGING_HEALTH_TIMEOUT_MS: "60000"
+          STAGING_HEALTH_INTERVAL_MS: "10000"
         run: |
           $ErrorActionPreference = "Stop"
 
-          $healthUrl = "http://127.0.0.1:3002/api/v1/health"
-          $maxAttempts = 6
-          $delaySeconds = 10
-
-          for ($attempt = 1; $attempt -le $maxAttempts; $attempt++) {
-            Write-Host "Health check attempt $attempt of $maxAttempts..."
-
-            try {
-              $response = Invoke-RestMethod `
-                -Uri $healthUrl `
-                -Method Get `
-                -TimeoutSec 10
-
-              if ($response.status -eq "ok") {
-                Write-Host "Backend staging health check passed."
-                Write-Host "Database status: $($response.database.status)"
-                Write-Host "Platform status: $($response.platform.provisionStatus)"
-                exit 0
-              }
-
-              Write-Warning "Backend responded but health status is '$($response.status)'."
-            }
-            catch {
-              Write-Warning "Backend health request failed: $($_.Exception.Message)"
-            }
-
-            if ($attempt -lt $maxAttempts) {
-              Start-Sleep -Seconds $delaySeconds
-            }
+          if ([string]::IsNullOrWhiteSpace($env:STAGING_HEALTH_URL)) {
+            throw "Set the STAGING_PUBLIC_HEALTH_URL repository variable to the public staging health endpoint."
           }
 
-          throw "Backend staging post-deploy health check failed after $maxAttempts attempts."
+          $scriptPath = Join-Path $env:GITHUB_WORKSPACE "qa-automation\scripts\staging\check-health.mjs"
+          node $scriptPath
+          if ($LASTEXITCODE -ne 0) {
+            throw "Public staging route health check failed with exit code $LASTEXITCODE."
+          }
