@@ -25,7 +25,7 @@ Environment setup, migration, provisioning, and storage deployment workflows.
 
 Day-to-day developer and operational guides.
 
-- `guides/database/` - Prisma workflow
+- `guides/database/` - Prisma workflow and maintenance default seeders
 - `guides/development/` - Git and development workflow
 - `guides/operations/` - backend script reference
 - `guides/quality/` - QA, Swagger, and Jest quality guidelines
@@ -40,8 +40,7 @@ External service integration documentation.
 
 Feature-specific analysis, plans, verification, and reusable APIs.
 
-- `modules/maintenance/` - shared maintenance APIs
-- `modules/responsibility-center/` - Responsibility Center refactor documents
+- `modules/maintenance/` - Maintenance master documentation, submodule architecture, and reusable lookup APIs
 - `modules/system-administration/approval-management/` - Approval Management workflow rules, approval transactions, frontend contract, and backend status synchronization
 - `modules/tax/` - tax and default-account APIs
 
