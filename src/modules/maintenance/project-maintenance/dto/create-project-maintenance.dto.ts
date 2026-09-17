@@ -22,7 +22,7 @@ export class CreateProjectMaintenanceDto {
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
-  @Max(9999999999999999.99)
+  @Max(999_999_999_999.99)
   projectBudget!: number;
 
   @ApiPropertyOptional({ maxLength: 500 })
