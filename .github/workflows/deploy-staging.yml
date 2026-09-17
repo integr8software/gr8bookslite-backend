@@ -35,6 +35,8 @@ jobs:
           node scripts/run-with-env.cjs .env prisma generate
           npm run build
 
+          pm2 stop gr8booksneo-backend-shared-dev
+
           node scripts/run-with-env.cjs .env prisma migrate deploy
           node scripts/run-with-env.cjs .env prisma migrate status
 
