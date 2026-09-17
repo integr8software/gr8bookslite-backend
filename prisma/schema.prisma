@@ -984,6 +984,7 @@ model Term {
   id                      BigInt                   @id @default(autoincrement())
   companyId               Int                      @map("company_id")
   name                    String                   @db.VarChar(150)
+  termType                TermType                 @default(CREDIT) @map("term_type")
   description             String?                  @db.VarChar(500)
   dateMode                TermDateMode             @map("date_mode")
   period                  Int
@@ -1004,6 +1005,7 @@ model Term {
 
   @@index([companyId], map: "terms_company_id_idx")
   @@index([companyId, status], map: "terms_company_status_idx")
+  @@index([companyId, termType], map: "terms_company_term_type_idx")
   @@map("terms")
 }
 
@@ -4135,6 +4137,10 @@ enum DefaultAccountTemplateType {
   EXPENSE
   COLLECTION
   FIXED_ASSET
+}
+
+enum TermType {
+  CREDIT
 }
 
 enum TermDateMode {

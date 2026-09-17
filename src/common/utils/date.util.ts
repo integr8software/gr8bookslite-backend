@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { TermDateMode, TermType } from '@prisma/client';
 
 const IsoDatePrefixPattern = /^(\d{4}-\d{2}-\d{2})(?:$|T)/;
 
@@ -19,6 +20,34 @@ export function parseUtcDateOnly(value: string, fieldName = 'date') {
 
 export function toDateValue(date: Date) {
   return date.toISOString().slice(0, 10);
+}
+
+export interface CalculateTermDueDateOptions {
+  term: {
+    termType: TermType;
+    dateMode?: TermDateMode;
+    period?: number;
+  };
+  documentDate: string | Date;
+  deliveryDate?: string | Date | null;
+}
+
+export function calculateTermDueDate(options: CalculateTermDueDateOptions): Date | null {
+  const { term, documentDate } = options;
+
+  const base = typeof documentDate === 'string' ? parseUtcDateOnly(documentDate) : new Date(documentDate);
+  const period = term.period ?? 0;
+  const result = new Date(base);
+
+  if (term.dateMode === TermDateMode.MONTH) {
+    result.setUTCMonth(result.getUTCMonth() + period);
+  } else if (term.dateMode === TermDateMode.YEAR) {
+    result.setUTCFullYear(result.getUTCFullYear() + period);
+  } else {
+    result.setUTCDate(result.getUTCDate() + period);
+  }
+
+  return result;
 }
 
 function invalidDate(fieldName: string) {

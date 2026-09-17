@@ -1,30 +1,58 @@
-import { Prisma, TermDateMode, TermStatus } from '@prisma/client';
+import { Prisma, TermDateMode, TermStatus, TermType } from '@prisma/client';
 import { PrismaService } from '../../../../prisma/prisma.service';
 
 type TermWriteClient = Pick<PrismaService, 'term'> | Prisma.TransactionClient;
 
 export const TermsMaintenanceSeedRecords = [
-  { name: 'Due on Receipt', dateMode: TermDateMode.DAY, period: 0 },
-  { name: 'Cash on Delivery', dateMode: TermDateMode.DAY, period: 0 },
-  { name: 'Cash in Advance', dateMode: TermDateMode.DAY, period: 0 },
-  { name: 'Next Day Payment', dateMode: TermDateMode.DAY, period: 1 },
-  { name: 'Grace Period - 7 Days', dateMode: TermDateMode.DAY, period: 7 },
-  { name: 'Grace Period - 15 Days', dateMode: TermDateMode.DAY, period: 15 },
-  { name: 'Semi-Monthly', dateMode: TermDateMode.DAY, period: 15 },
-  { name: 'Monthly', dateMode: TermDateMode.MONTH, period: 1 },
-  { name: 'Two Months', dateMode: TermDateMode.MONTH, period: 2 },
-  { name: 'Quarterly', dateMode: TermDateMode.MONTH, period: 3 },
-  { name: 'Semi-Annual', dateMode: TermDateMode.MONTH, period: 6 },
-  { name: 'Trial Period - 1 month', dateMode: TermDateMode.MONTH, period: 1 },
-  { name: 'Probationary Period', dateMode: TermDateMode.MONTH, period: 6 },
-  { name: 'Annual', dateMode: TermDateMode.YEAR, period: 1 },
-  { name: 'Annual Review Period', dateMode: TermDateMode.YEAR, period: 1 },
-  { name: 'Two Years', dateMode: TermDateMode.YEAR, period: 2 },
-  { name: 'Three Years', dateMode: TermDateMode.YEAR, period: 3 },
-  { name: 'Contract Renewal Period', dateMode: TermDateMode.YEAR, period: 1 },
-  { name: 'Warranty Period - 1 Year', dateMode: TermDateMode.YEAR, period: 1 },
-  { name: 'Warranty Period - 2 Years', dateMode: TermDateMode.YEAR, period: 2 },
-  { name: 'Long-Term Agreement', dateMode: TermDateMode.YEAR, period: 5 },
+  {
+    name: '7 Days',
+    termType: TermType.CREDIT,
+    dateMode: TermDateMode.DAY,
+    period: 7,
+    description: 'Payment due within 7 days from invoice date.',
+  },
+  {
+    name: '15 Days',
+    termType: TermType.CREDIT,
+    dateMode: TermDateMode.DAY,
+    period: 15,
+    description: 'Payment due within 15 days from invoice date.',
+  },
+  {
+    name: '30 Days',
+    termType: TermType.CREDIT,
+    dateMode: TermDateMode.DAY,
+    period: 30,
+    description: 'Payment due within 30 days from invoice date.',
+  },
+  {
+    name: '45 Days',
+    termType: TermType.CREDIT,
+    dateMode: TermDateMode.DAY,
+    period: 45,
+    description: 'Payment due within 45 days from invoice date.',
+  },
+  {
+    name: '60 Days',
+    termType: TermType.CREDIT,
+    dateMode: TermDateMode.DAY,
+    period: 60,
+    description: 'Payment due within 60 days from invoice date.',
+  },
+  {
+    name: '90 Days',
+    termType: TermType.CREDIT,
+    dateMode: TermDateMode.DAY,
+    period: 90,
+    description: 'Payment due within 90 days from invoice date.',
+  },
+  {
+    name: '120 Days',
+    termType: TermType.CREDIT,
+    dateMode: TermDateMode.DAY,
+    period: 120,
+    description: 'Payment due within 120 days from invoice date.',
+  },
 ] as const;
 
 export async function seedCompanyTermsMaintenanceDefaults(tx: TermWriteClient, companyId: number) {
@@ -48,7 +76,8 @@ export async function seedCompanyTermsMaintenanceDefaults(tx: TermWriteClient, c
     data: missingTerms.map((term) => ({
       companyId,
       name: term.name,
-      description: '',
+      termType: term.termType,
+      description: term.description,
       dateMode: term.dateMode,
       period: term.period,
       status: TermStatus.ACTIVE,

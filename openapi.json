@@ -4015,6 +4015,14 @@
             }
           },
           {
+            "name": "termType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "dateMode",
             "required": false,
             "in": "query",
@@ -4066,6 +4074,7 @@
               "type": "string",
               "enum": [
                 "name",
+                "termType",
                 "dateMode",
                 "period",
                 "status",
@@ -4155,6 +4164,14 @@
             "in": "query",
             "schema": {
               "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "termType",
+            "required": false,
+            "in": "query",
+            "schema": {
               "type": "string"
             }
           },
@@ -29507,6 +29524,12 @@
           "name": {
             "type": "string"
           },
+          "termType": {
+            "type": "string",
+            "enum": [
+              "CREDIT"
+            ]
+          },
           "description": {
             "type": "string",
             "nullable": true
@@ -29549,6 +29572,7 @@
         "required": [
           "id",
           "name",
+          "termType",
           "description",
           "dateMode",
           "period",
@@ -29571,6 +29595,18 @@
           "inactiveTerms": {
             "type": "number"
           },
+          "creditTerms": {
+            "type": "number"
+          },
+          "cashTerms": {
+            "type": "number"
+          },
+          "codTerms": {
+            "type": "number"
+          },
+          "advancePaymentTerms": {
+            "type": "number"
+          },
           "dayTerms": {
             "type": "number"
           },
@@ -29585,6 +29621,10 @@
           "totalTerms",
           "activeTerms",
           "inactiveTerms",
+          "creditTerms",
+          "cashTerms",
+          "codTerms",
+          "advancePaymentTerms",
           "dayTerms",
           "monthTerms",
           "yearTerms"
@@ -29674,6 +29714,12 @@
           "name": {
             "type": "string"
           },
+          "termType": {
+            "type": "string",
+            "enum": [
+              "CREDIT"
+            ]
+          },
           "dateMode": {
             "enum": [
               "DAY",
@@ -29696,6 +29742,7 @@
         "required": [
           "id",
           "name",
+          "termType",
           "dateMode",
           "period",
           "status"
@@ -29736,6 +29783,13 @@
           "name": {
             "type": "string",
             "maxLength": 150
+          },
+          "termType": {
+            "type": "string",
+            "enum": [
+              "CREDIT"
+            ],
+            "default": "CREDIT"
           },
           "description": {
             "type": "string",
@@ -29822,6 +29876,13 @@
           "name": {
             "type": "string",
             "maxLength": 150
+          },
+          "termType": {
+            "type": "string",
+            "enum": [
+              "CREDIT"
+            ],
+            "default": "CREDIT"
           },
           "description": {
             "type": "string",
@@ -30102,7 +30163,7 @@
           "projectBudget": {
             "type": "number",
             "minimum": 0,
-            "maximum": 10000000000000000,
+            "maximum": 999999999999.99,
             "example": 100000
           },
           "address": {
@@ -30155,7 +30216,7 @@
           "projectBudget": {
             "type": "number",
             "minimum": 0,
-            "maximum": 10000000000000000,
+            "maximum": 999999999999.99,
             "example": 100000
           },
           "address": {
