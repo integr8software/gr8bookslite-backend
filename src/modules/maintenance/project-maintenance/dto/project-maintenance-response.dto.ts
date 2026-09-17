@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ProjectMaintenanceStatus, ProjectMaintenanceType } from '@prisma/client';
+import { ProjectMaintenanceStatus } from '@prisma/client';
 
 export class ProjectMaintenanceResponseDto {
   @ApiProperty()
@@ -11,8 +11,11 @@ export class ProjectMaintenanceResponseDto {
   @ApiProperty()
   projectName!: string;
 
-  @ApiProperty({ enum: ProjectMaintenanceType })
-  type!: ProjectMaintenanceType;
+  @ApiProperty({ example: 100000 })
+  projectBudget!: number;
+
+  @ApiProperty({ nullable: true })
+  address!: string | null;
 
   @ApiProperty({ nullable: true })
   description!: string | null;
@@ -43,11 +46,11 @@ export class ProjectMaintenanceOptionResponseDto {
   @ApiProperty()
   projectName!: string;
 
-  @ApiProperty({ enum: ProjectMaintenanceType })
-  type!: ProjectMaintenanceType;
-
   @ApiProperty()
   name!: string;
+
+  @ApiProperty({ nullable: true })
+  address!: string | null;
 
   @ApiProperty({ nullable: true })
   description!: string | null;

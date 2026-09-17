@@ -33,6 +33,7 @@ export class ProjectMaintenanceLookupService {
               OR: [
                 { projectCode: { contains: normalizedSearch, mode: 'insensitive' } },
                 { projectName: { contains: normalizedSearch, mode: 'insensitive' } },
+                { address: { contains: normalizedSearch, mode: 'insensitive' } },
                 { projectDescription: { contains: normalizedSearch, mode: 'insensitive' } },
               ],
             }
@@ -42,7 +43,7 @@ export class ProjectMaintenanceLookupService {
         id: true,
         projectCode: true,
         projectName: true,
-        type: true,
+        address: true,
         projectDescription: true,
         status: true,
       },
@@ -53,8 +54,8 @@ export class ProjectMaintenanceLookupService {
       id: project.id.toString(),
       projectCode: project.projectCode,
       projectName: project.projectName,
-      type: project.type,
       name: project.projectName,
+      address: project.address,
       description: project.projectDescription ?? '',
       status: project.status,
     }));
