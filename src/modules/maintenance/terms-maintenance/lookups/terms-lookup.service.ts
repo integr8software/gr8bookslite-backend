@@ -50,6 +50,7 @@ export class TermsLookupService {
         termType: true,
         dateMode: true,
         period: true,
+        downpayment: true,
         status: true,
       },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
@@ -61,6 +62,7 @@ export class TermsLookupService {
       termType: term.termType,
       dateMode: term.dateMode,
       period: term.period,
+      downpayment: Number(term.downpayment ?? 0),
       status: term.status,
     }));
   }
