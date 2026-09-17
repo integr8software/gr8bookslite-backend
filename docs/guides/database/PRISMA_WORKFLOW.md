@@ -48,6 +48,19 @@ npm run db:seed:reference:production
 Production reference seeding requires
 `CONFIRM_PRODUCTION_REFERENCE_SEED=true`.
 
+### Maintenance Defaults Seeding
+
+To seed baseline maintenance records (Chart of Accounts, Bank Accounts, Warehouses, Terms, Payment Types, etc.) for all companies:
+
+```bash
+npm run db:seed:maintenance:local
+npm run db:seed:maintenance:shared
+npm run db:seed:maintenance:staging
+npm run db:seed:maintenance:production
+```
+
+Individual maintenance seeders are also available. For full details on existing ID handling and individual commands, see [MAINTENANCE_SEEDS.md](./MAINTENANCE_SEEDS.md).
+
 The local user-owned-data cleanup deletes database records only by default. Remote storage deletion requires the explicit `--delete-storage` flag and should be used only after confirming the configured Supabase project is safe.
 
 ## Schema Change Workflow
