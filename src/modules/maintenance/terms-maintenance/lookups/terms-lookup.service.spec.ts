@@ -113,4 +113,23 @@ describe('TermsLookupService', () => {
     await expect(service.findOptionsForCompanyUser(user, {})).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.term.findMany).not.toHaveBeenCalled();
   });
+
+  it('filters by termType when specified in lookup query', async () => {
+    const result = await service.findOptionsForCompanyUser(user, {
+      termType: TermType.CREDIT,
+    });
+
+    expect(prisma.term.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          companyId: user.companyId,
+          deletedAt: null,
+          status: TermStatus.ACTIVE,
+          termType: TermType.CREDIT,
+        }),
+      }),
+    );
+    expect(result.terms).toHaveLength(1);
+    expect(result.terms[0].termType).toBe(TermType.CREDIT);
+  });
 });
