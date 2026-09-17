@@ -44,22 +44,12 @@ export class GetTermListQueryDto {
   @Max(500)
   limit?: number;
 
-  @ApiPropertyOptional({
-    enum: TermSortFields,
-    description: 'Sort field',
-    example: 'name',
-    default: 'name',
-  })
+  @ApiPropertyOptional({ enum: TermSortFields, description: 'Sort field', example: 'name', default: 'name' })
   @IsOptional()
   @IsIn(TermSortFields)
   sortBy?: TermSortField;
 
-  @ApiPropertyOptional({
-    enum: ['asc', 'desc'],
-    description: 'Sort direction',
-    example: 'asc',
-    default: 'asc',
-  })
+  @ApiPropertyOptional({ enum: ['asc', 'desc'], description: 'Sort direction', example: 'asc', default: 'asc' })
   @IsOptional()
   @IsIn(['asc', 'desc'])
   sortDirection?: 'asc' | 'desc';

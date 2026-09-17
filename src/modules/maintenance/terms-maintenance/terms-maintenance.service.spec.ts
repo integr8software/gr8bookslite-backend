@@ -19,10 +19,11 @@ describe('TermsMaintenanceService term options', () => {
       { id: 3n, name: 'Net 30', termType: TermType.CREDIT, dateMode: TermDateMode.DAY, period: 30, status: TermStatus.ACTIVE },
     ]);
 
-    const result = await service.findOptions(
-      { companyId: 11, role: AppRole.SUPER_ADMIN } as never,
-      { search: ' net ', termType: TermType.CREDIT, dateMode: TermDateMode.DAY },
-    );
+    const result = await service.findOptions({ companyId: 11, role: AppRole.SUPER_ADMIN } as never, {
+      search: ' net ',
+      termType: TermType.CREDIT,
+      dateMode: TermDateMode.DAY,
+    });
 
     expect(prisma.term.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -75,13 +76,15 @@ describe('TermsMaintenanceService term options', () => {
     };
     const service = new TermsMaintenanceService(prisma as never);
 
-    const result = await service.findAll(
-      { companyId: 11, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
-      { termType: TermType.CREDIT, sortBy: 'termType', sortDirection: 'asc' },
-    );
+    const result = await service.findAll({ companyId: 11, role: AppRole.SUPER_ADMIN, permissions: [] } as never, {
+      termType: TermType.CREDIT,
+      sortBy: 'termType',
+      sortDirection: 'asc',
+    });
 
     expect(prisma.term.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
+        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- Jest asymmetric matchers are typed as any.
         where: expect.objectContaining({
           companyId: 11,
           deletedAt: null,
