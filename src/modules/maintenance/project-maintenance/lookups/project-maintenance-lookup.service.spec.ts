@@ -1,4 +1,4 @@
-import { ProjectMaintenanceStatus, ProjectMaintenanceType } from '@prisma/client';
+import { ProjectMaintenanceStatus } from '@prisma/client';
 import { ProjectMaintenanceLookupService } from './project-maintenance-lookup.service';
 
 describe('ProjectMaintenanceLookupService', () => {
@@ -10,7 +10,7 @@ describe('ProjectMaintenanceLookupService', () => {
         id: 20n,
         projectCode: 'PRJ-001',
         projectName: 'Website Revamp',
-        type: ProjectMaintenanceType.DIVISION,
+        address: 'Makati City',
         projectDescription: 'Customer portal refresh',
         status: ProjectMaintenanceStatus.ACTIVE,
       },
@@ -27,6 +27,7 @@ describe('ProjectMaintenanceLookupService', () => {
           OR: [
             { projectCode: { contains: 'revamp', mode: 'insensitive' } },
             { projectName: { contains: 'revamp', mode: 'insensitive' } },
+            { address: { contains: 'revamp', mode: 'insensitive' } },
             { projectDescription: { contains: 'revamp', mode: 'insensitive' } },
           ],
         },
@@ -37,8 +38,8 @@ describe('ProjectMaintenanceLookupService', () => {
         id: '20',
         projectCode: 'PRJ-001',
         projectName: 'Website Revamp',
-        type: ProjectMaintenanceType.DIVISION,
         name: 'Website Revamp',
+        address: 'Makati City',
         description: 'Customer portal refresh',
         status: ProjectMaintenanceStatus.ACTIVE,
       },

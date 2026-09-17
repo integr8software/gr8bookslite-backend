@@ -1,4 +1,4 @@
-import { ProjectMaintenanceStatus } from '@prisma/client';
+import { Prisma, ProjectMaintenanceStatus } from '@prisma/client';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 import { mapProjectMaintenance } from './project-maintenance.mapper';
 
@@ -12,6 +12,8 @@ describe('mapProjectMaintenance', () => {
         id: 42n,
         projectCode: null,
         projectName: 'Customer Portal',
+        projectBudget: new Prisma.Decimal(500000),
+        address: null,
         projectDescription: null,
         status: ProjectMaintenanceStatus.ACTIVE,
         createdByUserId: null,
@@ -26,6 +28,8 @@ describe('mapProjectMaintenance', () => {
       id: '42',
       projectCode: '',
       projectName: 'Customer Portal',
+      projectBudget: 500000,
+      address: '',
       description: '',
       status: ProjectMaintenanceStatus.ACTIVE,
       createdBy: SystemGeneratedAuditLabel,
