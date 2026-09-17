@@ -1,13 +1,7 @@
 const APP_ENVIRONMENTS = ['local', 'shared-dev', 'staging', 'production'];
 
 const COMMON_APPLICATION_OPERATIONS = ['app:start'];
-const COMMON_READ_OPERATIONS = [
-  'prisma:generate',
-  'prisma:format',
-  'prisma:validate',
-  'prisma:migrate:status',
-  'verify',
-];
+const COMMON_READ_OPERATIONS = ['prisma:generate', 'prisma:format', 'prisma:validate', 'prisma:migrate:status', 'verify'];
 const SAFE_INFRASTRUCTURE_SEED_OPERATIONS = [
   'backfill:legacy-saas-access',
   'bootstrap:admin',
@@ -25,6 +19,7 @@ const ENVIRONMENT_RULES = {
       ...COMMON_READ_OPERATIONS,
       'maintenance',
       'prisma:db:seed',
+      'prisma:migrate:deploy',
       'prisma:migrate:dev',
       'prisma:migrate:resolve',
       'prisma:migrate:reset',

@@ -70,6 +70,12 @@ export class PettyCashVoucherCopyFromCandidateDetailDto {
 
   @ApiPropertyOptional({ description: 'Responsibility center name', example: 'Admin Dept' })
   responsibilityCenter?: string | null;
+
+  @ApiPropertyOptional({ description: 'Disbursement type name', example: 'Office Supplies' })
+  disbursementType?: string | null;
+
+  @ApiPropertyOptional({ description: 'Expense type name alias', example: 'Office Supplies' })
+  expenseType?: string | null;
 }
 
 export class PettyCashVoucherCopyFromCandidateDto {
@@ -117,9 +123,6 @@ export class PettyCashVoucherCopyFromCandidateDto {
 
   @ApiPropertyOptional({ description: 'Default account code', example: '1010101000' })
   accountCode?: string | null;
-
-  @ApiPropertyOptional({ description: 'Default account title', example: 'Petty Cash Voucher' })
-  accountTitle?: string | null;
 
   @ApiPropertyOptional({ description: 'Responsibility center ID', example: '1' })
   responsibilityCenterId?: string | null;

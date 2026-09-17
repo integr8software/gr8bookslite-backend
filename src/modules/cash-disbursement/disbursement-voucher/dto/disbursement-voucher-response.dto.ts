@@ -155,10 +155,16 @@ export class DisbursementVoucherRecordResponseDto {
   currency: string;
 
   @ApiProperty({ description: 'Exchange Rate', example: 1.0 })
-  fxRate: number;
+  exchangeRate: number;
 
-  @ApiProperty({ description: 'Total Voucher Amount', example: 5000.0 })
+  @ApiProperty({ description: 'Total Voucher Amount (Disbursed)', example: 4900.0 })
   amount: number;
+
+  @ApiPropertyOptional({ description: 'Disbursed Amount', example: 4900.0 })
+  disburseAmount?: number;
+
+  @ApiPropertyOptional({ description: 'Gross Amount', example: 5000.0 })
+  grossAmount?: number;
 
   @ApiPropertyOptional({ description: 'Remarks', example: 'Disbursement for supplies' })
   remarks?: string | null;

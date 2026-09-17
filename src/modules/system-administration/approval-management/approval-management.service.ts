@@ -2,14 +2,22 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import {
   AccountsPayableVoucherStatus,
   AcknowledgementReceiptStatus,
+  AdvanceToSupplierStatus,
   BillingInvoiceStatus,
   BillingStatementStatus,
   BillingStatus,
+  CashAdvanceStatus,
+  CashVoucherStatus,
   CollectionReceiptStatus,
+  DisbursementVoucherStatus,
   JournalVoucherStatus,
   OfficialReceiptStatus,
+  PettyCashReplenishmentStatus,
+  PettyCashVoucherStatus,
   Prisma,
   ProvisionalReceiptStatus,
+  RevolvingFundReplenishmentStatus,
+  RevolvingFundStatus,
   ServiceInvoiceStatus,
 } from '@prisma/client';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -271,7 +279,15 @@ export class ApprovalManagementService {
 
   async findTransactions(user: AuthUser) {
     const companyId = this.getCompanyContext(user);
-    const headers = await this.findPendingJournalHeaders(companyId);
+    const headers = [
+      ...(await this.findPendingJournalHeaders(companyId)),
+      ...(await this.findPendingPettyCashVouchers(companyId)),
+      ...(await this.findPendingPettyCashReplenishments(companyId)),
+      ...(await this.findPendingRevolvingFunds(companyId)),
+      ...(await this.findPendingRevolvingFundReplenishments(companyId)),
+      ...(await this.findPendingAdvancesToSuppliers(companyId)),
+      ...(await this.findPendingCashAdvances(companyId)),
+    ];
     const rulesByScope = await this.findActiveRulesByScope(companyId, [...new Set(headers.map((header) => header.referenceType))]);
     const apvAmounts = await this.findAccountsPayableVoucherAmounts(companyId, headers);
     const sourceReferenceNos = await this.findSourceTransactionReferenceNos(companyId, headers);
@@ -449,7 +465,7 @@ export class ApprovalManagementService {
       where: {
         companyId,
         referenceType: {
-          in: SupportedApprovalSourceScopes,
+          in: JournalBackedApprovalSourceScopes,
         },
         status: ApprovalStatusForApproval,
       },
@@ -463,6 +479,264 @@ export class ApprovalManagementService {
         },
       ],
     })) as JournalEntryHeaderPayload[];
+  }
+
+  private async findPendingPettyCashVouchers(companyId: number) {
+    const db = this.approvalDb(this.prisma);
+    const vouchers = (await db.pettyCashVoucher.findMany({
+      where: {
+        companyId,
+        deletedAt: null,
+        status: PettyCashVoucherStatus.FOR_APPROVAL,
+      },
+      select: {
+        amount: true,
+        companyId: true,
+        createdAt: true,
+        documentDate: true,
+        id: true,
+        remarks: true,
+        status: true,
+        transactionNo: true,
+      },
+      orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
+    })) as PettyCashVoucherApprovalSource[];
+
+    return vouchers.map(
+      (voucher): JournalEntryHeaderPayload => ({
+        branchUnitId: null,
+        companyId: voucher.companyId,
+        createdAt: voucher.createdAt,
+        id: voucher.id,
+        isJournalEntryBacked: false,
+        jeno: 0n,
+        remarks: voucher.remarks,
+        referenceId: voucher.id,
+        referenceNo: voucher.transactionNo,
+        referenceType: PettyCashVoucherReferenceType,
+        status: ApprovalStatusForApproval,
+        totalDebit: voucher.amount,
+        transactionDate: voucher.documentDate,
+      }),
+    );
+  }
+
+  private async findPendingPettyCashReplenishments(companyId: number) {
+    const db = this.approvalDb(this.prisma);
+    const replenishments = (await db.pettyCashReplenishment.findMany({
+      where: {
+        companyId,
+        deletedAt: null,
+        status: PettyCashReplenishmentStatus.FOR_APPROVAL,
+      },
+      select: {
+        amount: true,
+        companyId: true,
+        createdAt: true,
+        documentDate: true,
+        id: true,
+        remarks: true,
+        status: true,
+        transactionNo: true,
+      },
+      orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
+    })) as PettyCashReplenishmentApprovalSource[];
+
+    return replenishments.map(
+      (replenishment): JournalEntryHeaderPayload => ({
+        branchUnitId: null,
+        companyId: replenishment.companyId,
+        createdAt: replenishment.createdAt,
+        id: replenishment.id,
+        isJournalEntryBacked: false,
+        jeno: 0n,
+        remarks: replenishment.remarks,
+        referenceId: replenishment.id,
+        referenceNo: replenishment.transactionNo,
+        referenceType: PettyCashReplenishmentReferenceType,
+        status: ApprovalStatusForApproval,
+        totalDebit: replenishment.amount,
+        transactionDate: replenishment.documentDate,
+      }),
+    );
+  }
+
+  private async findPendingRevolvingFunds(companyId: number) {
+    const db = this.approvalDb(this.prisma);
+    const funds = (await db.revolvingFund.findMany({
+      where: {
+        companyId,
+        deletedAt: null,
+        status: RevolvingFundStatus.FOR_APPROVAL,
+      },
+      select: {
+        amount: true,
+        companyId: true,
+        createdAt: true,
+        documentDate: true,
+        id: true,
+        remarks: true,
+        status: true,
+        transactionNo: true,
+      },
+      orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
+    })) as RevolvingFundApprovalSource[];
+
+    return funds.map(
+      (fund): JournalEntryHeaderPayload => ({
+        branchUnitId: null,
+        companyId: fund.companyId,
+        createdAt: fund.createdAt,
+        id: fund.id,
+        isJournalEntryBacked: false,
+        jeno: 0n,
+        remarks: fund.remarks,
+        referenceId: fund.id,
+        referenceNo: fund.transactionNo,
+        referenceType: RevolvingFundReferenceType,
+        status: ApprovalStatusForApproval,
+        totalDebit: fund.amount,
+        transactionDate: fund.documentDate,
+      }),
+    );
+  }
+
+  private async findPendingRevolvingFundReplenishments(companyId: number) {
+    const db = this.approvalDb(this.prisma);
+    const replenishments = (await db.revolvingFundReplenishment.findMany({
+      where: {
+        companyId,
+        deletedAt: null,
+        status: RevolvingFundReplenishmentStatus.FOR_APPROVAL,
+      },
+      select: {
+        amount: true,
+        companyId: true,
+        createdAt: true,
+        documentDate: true,
+        id: true,
+        remarks: true,
+        status: true,
+        transactionNo: true,
+      },
+      orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
+    })) as RevolvingFundReplenishmentApprovalSource[];
+
+    return replenishments.map(
+      (replenishment): JournalEntryHeaderPayload => ({
+        branchUnitId: null,
+        companyId: replenishment.companyId,
+        createdAt: replenishment.createdAt,
+        id: replenishment.id,
+        isJournalEntryBacked: false,
+        jeno: 0n,
+        remarks: replenishment.remarks,
+        referenceId: replenishment.id,
+        referenceNo: replenishment.transactionNo,
+        referenceType: RevolvingFundReplenishmentReferenceType,
+        status: ApprovalStatusForApproval,
+        totalDebit: replenishment.amount,
+        transactionDate: replenishment.documentDate,
+      }),
+    );
+  }
+
+  private async findPendingAdvancesToSuppliers(companyId: number) {
+    const db = this.approvalDb(this.prisma);
+    const advances = (await db.advanceToSupplier.findMany({
+      where: {
+        companyId,
+        deletedAt: null,
+        status: AdvanceToSupplierStatus.FOR_APPROVAL,
+      },
+      select: {
+        amount: true,
+        companyId: true,
+        createdAt: true,
+        documentDate: true,
+        id: true,
+        remarks: true,
+        status: true,
+        transNo: true,
+      },
+      orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
+    })) as AdvanceToSupplierApprovalSource[];
+
+    return advances.map(
+      (advance): JournalEntryHeaderPayload => ({
+        branchUnitId: null,
+        companyId: advance.companyId,
+        createdAt: advance.createdAt,
+        id: advance.id,
+        isJournalEntryBacked: false,
+        jeno: 0n,
+        remarks: advance.remarks,
+        referenceId: advance.id,
+        referenceNo: advance.transNo,
+        referenceType: AdvancesToSuppliersReferenceType,
+        status: ApprovalStatusForApproval,
+        totalDebit: advance.amount,
+        transactionDate: advance.documentDate,
+      }),
+    );
+  }
+
+  private async findPendingCashAdvances(companyId: number) {
+    const db = this.approvalDb(this.prisma);
+    const advances = (await db.cashAdvance.findMany({
+      where: {
+        companyId,
+        deletedAt: null,
+        status: CashAdvanceStatus.FOR_APPROVAL,
+      },
+      select: {
+        amount: true,
+        branchUnitId: true,
+        companyId: true,
+        createdAt: true,
+        documentDate: true,
+        id: true,
+        remarks: true,
+        status: true,
+        transNo: true,
+      },
+      orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
+    })) as CashAdvanceApprovalSource[];
+
+    const groups = new Map<string, CashAdvanceApprovalSource[]>();
+    for (const advance of advances) {
+      const batchNo = getBatchTransNo(advance.transNo);
+      const existing = groups.get(batchNo);
+      if (existing) {
+        existing.push(advance);
+      } else {
+        groups.set(batchNo, [advance]);
+      }
+    }
+
+    const headers: JournalEntryHeaderPayload[] = [];
+    for (const [batchNo, batchRows] of groups.entries()) {
+      const first = batchRows[0];
+      const totalAmount = batchRows.reduce((sum, row) => sum.plus(new Prisma.Decimal(row.amount)), new Prisma.Decimal(0));
+
+      headers.push({
+        branchUnitId: first.branchUnitId ?? null,
+        companyId: first.companyId,
+        createdAt: first.createdAt,
+        id: first.id,
+        isJournalEntryBacked: false,
+        jeno: 0n,
+        remarks: first.remarks,
+        referenceId: first.id,
+        referenceNo: batchNo,
+        referenceType: CashAdvanceReferenceType,
+        status: ApprovalStatusForApproval,
+        totalDebit: totalAmount,
+        transactionDate: first.documentDate,
+      });
+    }
+
+    return headers;
   }
 
   private async findActiveRulesByScope(companyId: number, scopes: string[]) {
@@ -568,8 +842,10 @@ export class ApprovalManagementService {
   private async findSourceTransactionReferenceNos(companyId: number, headers: JournalEntryHeaderPayload[]) {
     const db = this.approvalDb(this.prisma);
     const referenceNos = new Map<string, string>();
-    const apvIds = headers.filter((header) => header.referenceType === 'APV').map((header) => header.referenceId);
-    const jvIds = headers.filter((header) => header.referenceType === 'JV').map((header) => header.referenceId);
+    const apvIds = headers.filter((header) => header.referenceType === AccountsPayableVoucherReferenceType).map((header) => header.referenceId);
+    const cvIds = headers.filter((header) => header.referenceType === CashVoucherReferenceType).map((header) => header.referenceId);
+    const dvIds = headers.filter((header) => header.referenceType === DisbursementVoucherReferenceType).map((header) => header.referenceId);
+    const jvIds = headers.filter((header) => header.referenceType === JournalVoucherReferenceType).map((header) => header.referenceId);
 
     if (apvIds.length) {
       const vouchers = (await db.accountsPayableVoucher.findMany({
@@ -586,7 +862,55 @@ export class ApprovalManagementService {
       })) as Array<{ apvId: bigint; transactionNo: string }>;
 
       for (const voucher of vouchers) {
-        referenceNos.set(getSourceReferenceKey('APV', voucher.apvId), voucher.transactionNo);
+        referenceNos.set(getSourceReferenceKey(AccountsPayableVoucherReferenceType, voucher.apvId), voucher.transactionNo);
+      }
+    }
+
+    if (cvIds.length) {
+      const transactions = (
+        (await db.cashVoucher.findMany({
+          where: {
+            companyId,
+            id: {
+              in: cvIds,
+            },
+          },
+          select: {
+            id: true,
+            voucherNo: true,
+          },
+        })) as Array<{ id: bigint; voucherNo: string }>
+      ).map(({ id, voucherNo }) => ({
+        id,
+        transactionNo: voucherNo,
+      }));
+
+      for (const transaction of transactions) {
+        referenceNos.set(getSourceReferenceKey(CashVoucherReferenceType, transaction.id), transaction.transactionNo);
+      }
+    }
+
+    if (dvIds.length) {
+      const transactions = (
+        (await db.disbursementVoucher.findMany({
+          where: {
+            companyId,
+            id: {
+              in: dvIds,
+            },
+          },
+          select: {
+            id: true,
+            voucherNo: true,
+          },
+        })) as Array<{ id: bigint; voucherNo: string }>
+      ).map(({ id, voucherNo }) => ({
+        id,
+        transactionNo: voucherNo,
+      }));
+
+      for (const transaction of transactions) {
+        referenceNos.set(getSourceReferenceKey(DisbursementVoucherReferenceType, transaction.id), transaction.transactionNo);
       }
     }
 
@@ -605,7 +929,7 @@ export class ApprovalManagementService {
       })) as Array<{ id: bigint; transactionNo: string }>;
 
       for (const voucher of vouchers) {
-        referenceNos.set(getSourceReferenceKey('JV', voucher.id), voucher.transactionNo);
+        referenceNos.set(getSourceReferenceKey(JournalVoucherReferenceType, voucher.id), voucher.transactionNo);
       }
     }
 
@@ -739,15 +1063,260 @@ export class ApprovalManagementService {
   }
 
   private async getApprovalContextForAction(companyId: number, transactionId: string) {
-    const headerId = parseJournalEntryHeaderId(transactionId);
     const db = this.approvalDb(this.prisma);
-    const header = (await db.journalEntryHeader.findFirst({
-      where: {
-        companyId,
-        id: headerId,
-      },
-      select: JournalEntryHeaderSelect,
-    })) as JournalEntryHeaderPayload | null;
+    const directSource = parseDirectApprovalSourceId(transactionId);
+    let header: JournalEntryHeaderPayload | null;
+
+    if (directSource?.referenceType === PettyCashVoucherReferenceType) {
+      const voucher = (await db.pettyCashVoucher.findMany({
+        where: {
+          companyId,
+          deletedAt: null,
+          id: directSource.referenceId,
+        },
+        select: {
+          amount: true,
+          companyId: true,
+          createdAt: true,
+          documentDate: true,
+          id: true,
+          remarks: true,
+          status: true,
+          transactionNo: true,
+        },
+      })) as PettyCashVoucherApprovalSource[];
+      const [source] = voucher;
+
+      header = source
+        ? {
+            branchUnitId: null,
+            companyId: source.companyId,
+            createdAt: source.createdAt,
+            id: source.id,
+            isJournalEntryBacked: false,
+            jeno: 0n,
+            remarks: source.remarks,
+            referenceId: source.id,
+            referenceNo: source.transactionNo,
+            referenceType: PettyCashVoucherReferenceType,
+            status: ApprovalStatusForApproval,
+            totalDebit: source.amount,
+            transactionDate: source.documentDate,
+          }
+        : null;
+    } else if (directSource?.referenceType === PettyCashReplenishmentReferenceType) {
+      const replenishment = (await db.pettyCashReplenishment.findMany({
+        where: {
+          companyId,
+          deletedAt: null,
+          id: directSource.referenceId,
+        },
+        select: {
+          amount: true,
+          companyId: true,
+          createdAt: true,
+          documentDate: true,
+          id: true,
+          remarks: true,
+          status: true,
+          transactionNo: true,
+        },
+      })) as PettyCashReplenishmentApprovalSource[];
+      const [source] = replenishment;
+
+      header = source
+        ? {
+            branchUnitId: null,
+            companyId: source.companyId,
+            createdAt: source.createdAt,
+            id: source.id,
+            isJournalEntryBacked: false,
+            jeno: 0n,
+            remarks: source.remarks,
+            referenceId: source.id,
+            referenceNo: source.transactionNo,
+            referenceType: PettyCashReplenishmentReferenceType,
+            status: ApprovalStatusForApproval,
+            totalDebit: source.amount,
+            transactionDate: source.documentDate,
+          }
+        : null;
+    } else if (directSource?.referenceType === RevolvingFundReferenceType) {
+      const fund = (await db.revolvingFund.findMany({
+        where: {
+          companyId,
+          deletedAt: null,
+          id: directSource.referenceId,
+        },
+        select: {
+          amount: true,
+          companyId: true,
+          createdAt: true,
+          documentDate: true,
+          id: true,
+          remarks: true,
+          status: true,
+          transactionNo: true,
+        },
+      })) as RevolvingFundApprovalSource[];
+      const [source] = fund;
+
+      header = source
+        ? {
+            branchUnitId: null,
+            companyId: source.companyId,
+            createdAt: source.createdAt,
+            id: source.id,
+            isJournalEntryBacked: false,
+            jeno: 0n,
+            remarks: source.remarks,
+            referenceId: source.id,
+            referenceNo: source.transactionNo,
+            referenceType: RevolvingFundReferenceType,
+            status: ApprovalStatusForApproval,
+            totalDebit: source.amount,
+            transactionDate: source.documentDate,
+          }
+        : null;
+    } else if (directSource?.referenceType === RevolvingFundReplenishmentReferenceType) {
+      const replenishment = (await db.revolvingFundReplenishment.findMany({
+        where: {
+          companyId,
+          deletedAt: null,
+          id: directSource.referenceId,
+        },
+        select: {
+          amount: true,
+          companyId: true,
+          createdAt: true,
+          documentDate: true,
+          id: true,
+          remarks: true,
+          status: true,
+          transactionNo: true,
+        },
+      })) as RevolvingFundReplenishmentApprovalSource[];
+      const [source] = replenishment;
+
+      header = source
+        ? {
+            branchUnitId: null,
+            companyId: source.companyId,
+            createdAt: source.createdAt,
+            id: source.id,
+            isJournalEntryBacked: false,
+            jeno: 0n,
+            remarks: source.remarks,
+            referenceId: source.id,
+            referenceNo: source.transactionNo,
+            referenceType: RevolvingFundReplenishmentReferenceType,
+            status: ApprovalStatusForApproval,
+            totalDebit: source.amount,
+            transactionDate: source.documentDate,
+          }
+        : null;
+    } else if (directSource?.referenceType === AdvancesToSuppliersReferenceType) {
+      const advance = (await db.advanceToSupplier.findMany({
+        where: {
+          companyId,
+          deletedAt: null,
+          id: directSource.referenceId,
+        },
+        select: {
+          amount: true,
+          companyId: true,
+          createdAt: true,
+          documentDate: true,
+          id: true,
+          remarks: true,
+          status: true,
+          transNo: true,
+        },
+      })) as AdvanceToSupplierApprovalSource[];
+      const [source] = advance;
+
+      header = source
+        ? {
+            branchUnitId: null,
+            companyId: source.companyId,
+            createdAt: source.createdAt,
+            id: source.id,
+            isJournalEntryBacked: false,
+            jeno: 0n,
+            remarks: source.remarks,
+            referenceId: source.id,
+            referenceNo: source.transNo,
+            referenceType: AdvancesToSuppliersReferenceType,
+            status: ApprovalStatusForApproval,
+            totalDebit: source.amount,
+            transactionDate: source.documentDate,
+          }
+        : null;
+    } else if (directSource?.referenceType === CashAdvanceReferenceType) {
+      const advance = (await db.cashAdvance.findMany({
+        where: {
+          companyId,
+          deletedAt: null,
+          id: directSource.referenceId,
+        },
+        select: {
+          amount: true,
+          branchUnitId: true,
+          companyId: true,
+          createdAt: true,
+          documentDate: true,
+          id: true,
+          remarks: true,
+          status: true,
+          transNo: true,
+        },
+      })) as CashAdvanceApprovalSource[];
+      const [source] = advance;
+
+      if (source) {
+        const batchNo = getBatchTransNo(source.transNo);
+        const batchRows = (await db.cashAdvance.findMany({
+          where: {
+            companyId,
+            deletedAt: null,
+            transNo: {
+              startsWith: batchNo,
+            },
+          },
+          select: {
+            amount: true,
+          },
+        })) as Array<{ amount: Prisma.Decimal }>;
+        const totalAmount = batchRows.reduce((sum, row) => sum.plus(new Prisma.Decimal(row.amount)), new Prisma.Decimal(0));
+
+        header = {
+          branchUnitId: source.branchUnitId ?? null,
+          companyId: source.companyId,
+          createdAt: source.createdAt,
+          id: source.id,
+          isJournalEntryBacked: false,
+          jeno: 0n,
+          remarks: source.remarks,
+          referenceId: source.id,
+          referenceNo: batchNo,
+          referenceType: CashAdvanceReferenceType,
+          status: ApprovalStatusForApproval,
+          totalDebit: totalAmount,
+          transactionDate: source.documentDate,
+        };
+      } else {
+        header = null;
+      }
+    } else {
+      const headerId = parseJournalEntryHeaderId(transactionId);
+      header = (await db.journalEntryHeader.findFirst({
+        where: {
+          companyId,
+          id: headerId,
+        },
+        select: JournalEntryHeaderSelect,
+      })) as JournalEntryHeaderPayload | null;
+    }
 
     if (!header) {
       throw new NotFoundException('Approval transaction not found.');
@@ -805,14 +1374,16 @@ export class ApprovalManagementService {
       throw new NotFoundException('Source transaction not found.');
     }
 
-    await db.journalEntryHeader.update({
-      where: {
-        id: header.id,
-      },
-      data: {
-        status: JournalEntryStatusPosted,
-      },
-    });
+    if (header.isJournalEntryBacked !== false) {
+      await db.journalEntryHeader.update({
+        where: {
+          id: header.id,
+        },
+        data: {
+          status: JournalEntryStatusPosted,
+        },
+      });
+    }
   }
 
   private async syncDisapprovedSourceTransaction(client: unknown, header: JournalEntryHeaderPayload, userId: number, now: Date) {
@@ -824,14 +1395,16 @@ export class ApprovalManagementService {
       throw new NotFoundException('Source transaction not found.');
     }
 
-    await db.journalEntryHeader.update({
-      where: {
-        id: header.id,
-      },
-      data: {
-        status: ApprovalStatusDisapproved,
-      },
-    });
+    if (header.isJournalEntryBacked !== false) {
+      await db.journalEntryHeader.update({
+        where: {
+          id: header.id,
+        },
+        data: {
+          status: ApprovalStatusDisapproved,
+        },
+      });
+    }
   }
 
   private async mapUpdatedApprovalTransaction(context: ApprovalContext, currentUserId: number) {
@@ -866,6 +1439,15 @@ export class ApprovalManagementService {
 }
 
 const AccountsPayableVoucherReferenceType = 'APV';
+const CashVoucherReferenceType = 'CV';
+const DisbursementVoucherReferenceType = 'DV';
+const JournalVoucherReferenceType = 'JV';
+const PettyCashVoucherReferenceType = 'PCV';
+const PettyCashReplenishmentReferenceType = 'PCR';
+const RevolvingFundReferenceType = 'RF';
+const RevolvingFundReplenishmentReferenceType = 'RFR';
+const AdvancesToSuppliersReferenceType = 'ATS';
+const CashAdvanceReferenceType = 'CA';
 const JournalEntryStatusPosted = 'Posted';
 const ApprovalStatusApproved = 'Approved';
 const ApprovalStatusDisapproved = 'Disapproved';
@@ -873,7 +1455,35 @@ const ApprovalStatusForApproval = 'For Approval';
 const ApprovalStatusPending = 'Pending';
 const ApprovalActionRemarksMaxLength = 500;
 
-const SupportedApprovalSourceScopes = ['APV', 'JV', 'SI', 'OR', 'CR', 'AR', 'PVR', 'BI', 'BILL', 'BS'] as const;
+const SupportedApprovalSourceScopes = [
+  'APV',
+  'CV',
+  'DV',
+  'JV',
+  'PCV',
+  'PCR',
+  'RF',
+  'RFR',
+  'ATS',
+  'CA',
+  'SI',
+  'OR',
+  'CR',
+  'AR',
+  'PVR',
+  'BI',
+  'BILL',
+  'BS',
+] as const;
+const JournalBackedApprovalSourceScopes = SupportedApprovalSourceScopes.filter(
+  (scope) =>
+    scope !== PettyCashVoucherReferenceType &&
+    scope !== PettyCashReplenishmentReferenceType &&
+    scope !== RevolvingFundReferenceType &&
+    scope !== RevolvingFundReplenishmentReferenceType &&
+    scope !== AdvancesToSuppliersReferenceType &&
+    scope !== CashAdvanceReferenceType,
+);
 type SupportedApprovalSourceScope = (typeof SupportedApprovalSourceScopes)[number];
 
 function isSupportedApprovalSourceScope(referenceType: string): referenceType is SupportedApprovalSourceScope {
@@ -920,10 +1530,9 @@ const ApprovalTransactionInclude = {
 };
 
 type ApprovalManagementPrismaClient = {
-  accountsPayableVoucher: SourceDelegate & {
-    findMany: (args: Record<string, unknown>) => Promise<unknown[]>;
-  };
+  accountsPayableVoucher: QueryableSourceDelegate;
   acknowledgementReceipt: SourceDelegate;
+  advanceToSupplier: QueryableSourceDelegate;
   approvalRule: {
     create: (args: Record<string, unknown>) => Promise<unknown>;
     deleteMany: (args: Record<string, unknown>) => Promise<unknown>;
@@ -951,7 +1560,12 @@ type ApprovalManagementPrismaClient = {
   billing: SourceDelegate;
   billingInvoice: SourceDelegate;
   billingStatement: SourceDelegate;
+  cashAdvance: QueryableSourceDelegate & {
+    findFirst: (args: Record<string, unknown>) => Promise<Record<string, unknown> | null>;
+  };
+  cashVoucher: QueryableSourceDelegate;
   collectionReceipt: SourceDelegate;
+  disbursementVoucher: QueryableSourceDelegate;
   journalEntryHeader: {
     findFirst: (args: Record<string, unknown>) => Promise<Record<string, unknown> | null>;
     findMany: (args: Record<string, unknown>) => Promise<unknown[]>;
@@ -961,12 +1575,20 @@ type ApprovalManagementPrismaClient = {
     findMany: (args: Record<string, unknown>) => Promise<unknown[]>;
   };
   officialReceipt: SourceDelegate;
+  pettyCashReplenishment: QueryableSourceDelegate;
+  pettyCashVoucher: QueryableSourceDelegate;
   provisionalReceipt: SourceDelegate;
+  revolvingFund: QueryableSourceDelegate;
+  revolvingFundReplenishment: QueryableSourceDelegate;
   serviceInvoice: SourceDelegate;
 };
 
 type SourceDelegate = {
   updateMany: (args: Record<string, unknown>) => Promise<{ count: number }>;
+};
+
+type QueryableSourceDelegate = SourceDelegate & {
+  findMany: (args: Record<string, unknown>) => Promise<unknown[]>;
 };
 
 type ApproverSetupWithUsers = {
@@ -977,10 +1599,11 @@ type ApproverSetupWithUsers = {
 };
 
 type JournalEntryHeaderPayload = {
-  branchUnitId: number;
+  branchUnitId: number | null;
   companyId: number;
   createdAt: Date;
   id: bigint;
+  isJournalEntryBacked?: boolean;
   jeno: bigint;
   remarks: string | null;
   referenceId: bigint;
@@ -989,6 +1612,73 @@ type JournalEntryHeaderPayload = {
   status: string;
   totalDebit: Prisma.Decimal | number | string;
   transactionDate: Date;
+};
+
+type PettyCashVoucherApprovalSource = {
+  amount: Prisma.Decimal;
+  companyId: number;
+  createdAt: Date;
+  documentDate: Date;
+  id: bigint;
+  remarks: string | null;
+  status: PettyCashVoucherStatus;
+  transactionNo: string;
+};
+
+type PettyCashReplenishmentApprovalSource = {
+  amount: Prisma.Decimal;
+  companyId: number;
+  createdAt: Date;
+  documentDate: Date;
+  id: bigint;
+  remarks: string | null;
+  status: PettyCashReplenishmentStatus;
+  transactionNo: string;
+};
+
+type RevolvingFundApprovalSource = {
+  amount: Prisma.Decimal;
+  companyId: number;
+  createdAt: Date;
+  documentDate: Date;
+  id: bigint;
+  remarks: string | null;
+  status: RevolvingFundStatus;
+  transactionNo: string;
+};
+
+type RevolvingFundReplenishmentApprovalSource = {
+  amount: Prisma.Decimal;
+  companyId: number;
+  createdAt: Date;
+  documentDate: Date;
+  id: bigint;
+  remarks: string | null;
+  status: RevolvingFundReplenishmentStatus;
+  transactionNo: string;
+};
+
+type AdvanceToSupplierApprovalSource = {
+  amount: Prisma.Decimal;
+  companyId: number;
+  createdAt: Date;
+  documentDate: Date;
+  id: bigint;
+  remarks: string | null;
+  status: AdvanceToSupplierStatus;
+  transNo: string;
+};
+
+type CashAdvanceApprovalSource = {
+  amount: Prisma.Decimal;
+  branchUnitId?: number | null;
+  companyId: number;
+  createdAt: Date;
+  documentDate: Date;
+  id: bigint;
+  remarks: string | null;
+  status: CashAdvanceStatus;
+  transNo: string;
 };
 
 type ApprovalTransactionPayload = {
@@ -1138,6 +1828,22 @@ function parseJournalEntryHeaderId(transactionId: string) {
   return BigInt(trimmed);
 }
 
+function parseDirectApprovalSourceId(transactionId: string) {
+  const match = transactionId
+    .trim()
+    .toUpperCase()
+    .match(/^([A-Z]+):(\d+)$/);
+
+  if (!match?.[1] || !match[2]) {
+    return null;
+  }
+
+  return {
+    referenceId: BigInt(match[2]),
+    referenceType: match[1],
+  };
+}
+
 function normalizeApprovalActionRemarks(remarks: string | null | undefined) {
   const normalized = remarks?.trim() ?? '';
 
@@ -1154,6 +1860,24 @@ function getApprovedSourceTransactionData(referenceType: string, userId: number,
       closedAt: now,
       closedByUserId: userId,
       status: AccountsPayableVoucherStatus.POSTED,
+      updatedByUserId: userId,
+    };
+  }
+
+  if (
+    referenceType === 'PCV' ||
+    referenceType === 'PCR' ||
+    referenceType === 'RF' ||
+    referenceType === 'RFR' ||
+    referenceType === 'ATS' ||
+    referenceType === 'CA'
+  ) {
+    return {
+      approvedAt: now,
+      approvedByUserId: userId,
+      postedAt: now,
+      postedByUserId: userId,
+      status: getPostedSourceStatus(referenceType),
       updatedByUserId: userId,
     };
   }
@@ -1192,6 +1916,22 @@ function getPostedSourceStatus(referenceType: string) {
   switch (referenceType) {
     case 'JV':
       return JournalVoucherStatus.POSTED;
+    case 'CV':
+      return CashVoucherStatus.POSTED;
+    case 'DV':
+      return DisbursementVoucherStatus.POSTED;
+    case 'PCV':
+      return PettyCashVoucherStatus.POSTED;
+    case 'PCR':
+      return PettyCashReplenishmentStatus.POSTED;
+    case 'RF':
+      return RevolvingFundStatus.POSTED;
+    case 'RFR':
+      return RevolvingFundReplenishmentStatus.POSTED;
+    case 'ATS':
+      return AdvanceToSupplierStatus.POSTED;
+    case 'CA':
+      return CashAdvanceStatus.POSTED;
     case 'SI':
       return ServiceInvoiceStatus.POSTED;
     case 'OR':
@@ -1217,6 +1957,22 @@ function getDisapprovedSourceStatus(referenceType: string) {
   switch (referenceType) {
     case 'JV':
       return JournalVoucherStatus.DISAPPROVED;
+    case 'CV':
+      return CashVoucherStatus.DISAPPROVED;
+    case 'DV':
+      return DisbursementVoucherStatus.DISAPPROVED;
+    case 'PCV':
+      return PettyCashVoucherStatus.DISAPPROVED;
+    case 'PCR':
+      return PettyCashReplenishmentStatus.DISAPPROVED;
+    case 'RF':
+      return RevolvingFundStatus.DISAPPROVED;
+    case 'RFR':
+      return RevolvingFundReplenishmentStatus.DISAPPROVED;
+    case 'ATS':
+      return AdvanceToSupplierStatus.DISAPPROVED;
+    case 'CA':
+      return CashAdvanceStatus.DISAPPROVED;
     case 'SI':
       return ServiceInvoiceStatus.DISAPPROVED;
     case 'OR':
@@ -1256,6 +2012,83 @@ async function updateSourceTransaction(db: ApprovalManagementPrismaClient, heade
         },
         data,
       });
+    case 'CV':
+      return db.cashVoucher.updateMany({
+        where: {
+          companyId: header.companyId,
+          id: header.referenceId,
+        },
+        data,
+      });
+    case 'DV':
+      return db.disbursementVoucher.updateMany({
+        where: {
+          companyId: header.companyId,
+          id: header.referenceId,
+        },
+        data,
+      });
+    case 'PCV':
+      return db.pettyCashVoucher.updateMany({
+        where: {
+          companyId: header.companyId,
+          id: header.referenceId,
+        },
+        data,
+      });
+    case 'PCR':
+      return db.pettyCashReplenishment.updateMany({
+        where: {
+          companyId: header.companyId,
+          id: header.referenceId,
+        },
+        data,
+      });
+    case 'RF':
+      return db.revolvingFund.updateMany({
+        where: {
+          companyId: header.companyId,
+          id: header.referenceId,
+        },
+        data,
+      });
+    case 'RFR':
+      return db.revolvingFundReplenishment.updateMany({
+        where: {
+          companyId: header.companyId,
+          id: header.referenceId,
+        },
+        data,
+      });
+    case 'ATS':
+      return db.advanceToSupplier.updateMany({
+        where: {
+          companyId: header.companyId,
+          id: header.referenceId,
+        },
+        data,
+      });
+    case 'CA': {
+      const source = (await db.cashAdvance.findFirst({
+        where: {
+          companyId: header.companyId,
+          id: header.referenceId,
+        },
+        select: {
+          transNo: true,
+        },
+      })) as { transNo?: string } | null;
+
+      const batchNo = source?.transNo ? getBatchTransNo(source.transNo) : null;
+
+      return db.cashAdvance.updateMany({
+        where: {
+          companyId: header.companyId,
+          ...(batchNo ? { transNo: { startsWith: batchNo } } : { id: header.referenceId }),
+        },
+        data,
+      });
+    }
     case 'SI':
       return db.serviceInvoice.updateMany({
         where: {
@@ -1337,7 +2170,8 @@ function mapApprovalContext(context: ApprovalContext, currentUserId: number) {
   const currentApprover = isSequential ? firstPendingApprover : canCurrentUserAct ? selectedApprover : firstPendingApprover;
 
   return {
-    id: context.header.id.toString(),
+    id:
+      context.header.isJournalEntryBacked === false ? `${context.header.referenceType}:${context.header.referenceId.toString()}` : context.header.id.toString(),
     amount: context.amount.toString(),
     moduleScope: context.header.referenceType,
     moduleName: context.rule.moduleName || context.header.referenceType,
@@ -1369,4 +2203,9 @@ function isSequentialApprovalRule(ruleType: string) {
 
 function isTerminalApprovalStatus(status: string) {
   return status === ApprovalStatusApproved || status === ApprovalStatusDisapproved;
+}
+
+function getBatchTransNo(value: string) {
+  const lineMatch = value.trim().match(/^(.*?)-L\d+$/i);
+  return lineMatch?.[1] ? lineMatch[1] : value.trim();
 }

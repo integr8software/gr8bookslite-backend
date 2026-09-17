@@ -158,6 +158,9 @@ export class PartyResponseDto {
   @ApiProperty()
   vendorAdvanceAccount!: string;
 
+  @ApiProperty({ type: [String] })
+  purchaseType!: string[];
+
   @ApiProperty()
   employeeAdvanceAccount!: string;
 

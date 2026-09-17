@@ -26,6 +26,8 @@ export class PurchaseOrderEntryResponseDto {
   @ApiProperty() vatAmount!: number;
   @ApiProperty() vatable!: boolean;
   @ApiProperty() vatInclusive!: boolean;
+  @ApiPropertyOptional({ nullable: true }) atcCode!: string | null;
+  @ApiPropertyOptional({ nullable: true }) ewt!: string | null;
   @ApiProperty() netOfVatAmount!: number;
   @ApiProperty() netAmount!: number;
   @ApiPropertyOptional({ nullable: true }) prNo!: string | null;
@@ -40,7 +42,8 @@ export class PurchaseOrderResponseDto {
   @ApiProperty() partyId!: string;
   @ApiProperty() partyCode!: string;
   @ApiProperty() partyName!: string;
-  @ApiProperty() purchaseType!: string;
+  @ApiProperty({ type: [String] }) purchaseType!: string[];
+  @ApiProperty() vatInclusiveMode!: string;
   @ApiProperty() transNo!: string;
   @ApiProperty() poDate!: string;
   @ApiPropertyOptional({ nullable: true }) dateNeeded!: string | null;

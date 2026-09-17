@@ -60,7 +60,7 @@ describe('PettyCashReplenishmentMapper', () => {
       updatedAt: new Date('2026-06-12T08:30:00.000Z'),
     } as unknown as PettyCashReplenishmentWithDetails);
 
-    expect(mapped).toEqual(expect.objectContaining({ id: '14', partyCode: 'EMP-001', accountCode: '1011', amount: 100 }));
+    expect(mapped).toEqual(expect.objectContaining({ id: '14', partyCode: 'EMP-001', accountCode: '1011', amount: 55, disburseAmount: 55 }));
     expect(mapped.details?.[0]).toEqual(
       expect.objectContaining({
         id: '140',

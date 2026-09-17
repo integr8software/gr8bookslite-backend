@@ -11,6 +11,7 @@ import { seedModuleSystems } from './seeds/seedModuleSystems';
 import { seedPartyEntityTypes } from './seeds/seedPartyEntityTypes';
 import { prisma } from './seeds/prismaClient';
 import { seedTaxPostingRules } from '../src/modules/tax/seed/tax.seed';
+import { seedCreditDebitMaintenance } from './seeds/seedCreditDebitMaintenance';
 
 void runSeedTask('Local Prisma seed', async () => {
   assertLocalDatabase();
@@ -24,4 +25,5 @@ void runSeedTask('Local Prisma seed', async () => {
   await seedTaxPostingRules(prisma);
   await seedSubscriptionPlans();
   await seedLocalFixtures();
+  await seedCreditDebitMaintenance();
 });

@@ -39,6 +39,7 @@ export const AccountingSidebarTemplate = [
       link('financial-maintenance-collection-type', 'CTM', 'receipt'),
       link('financial-maintenance-bank-masterfile', 'BM', 'bank'),
       link('financial-maintenance-services-maintenance', 'SM', 'receipt'),
+      link('financial-maintenance-credit-debit-maintenance', 'CDM', 'receipt'),
       link('financial-maintenance-payment-type', 'PT', 'creditCard'),
       link('financial-maintenance-discount-maintenance', 'DSM', 'promotion'),
       link('financial-maintenance-terms-maintenance', 'TM', 'calendar'),
@@ -107,10 +108,7 @@ export const AccountingSidebarTemplate = [
     key: 'approval-management',
     label: 'Approval Management',
     iconName: 'shieldCheck',
-    children: [
-      link('system-administration-approval-setup', 'AM', 'shieldCheck', 'Approver Setup'),
-      link('system-administration-approval-transactions', 'AM', 'clipboardCheck', 'Approval Transactions'),
-    ],
+    children: [link('system-administration-approval-management', 'AM', 'shieldCheck', 'Approval Management')],
   },
   {
     itemType: 'SECTION',

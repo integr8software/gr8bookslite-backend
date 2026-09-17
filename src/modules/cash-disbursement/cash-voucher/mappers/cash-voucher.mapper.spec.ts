@@ -108,8 +108,9 @@ describe('mapCashVoucher', () => {
 
     expect(result.partyCode).toBe('V-001');
     expect(result.dueDate).toBe('2026-09-01');
-    expect(result.amount).toBe(113.64);
+    expect(result.amount).toBe(111.36);
     expect(result.disburseAmount).toBe(111.36);
+    expect(result.grossAmount).toBe(113.64);
     expect(result.createdBy).toBe('System Generated');
     expect(result.details).toHaveLength(2);
   });

@@ -29,9 +29,23 @@ export class RevolvingFundMapper {
       projectCode: record.projectCode,
       projectName: record.projectName,
       currencyCode: record.currencyCode,
-      currency: record.currencyCode,
       exchangeRate: Number(record.exchangeRate),
-      amount: Number(record.amount),
+      amount: (() => {
+        const details = record.details ?? [];
+        if (details.length > 0) {
+          const disbursedSum = details.reduce((sum, d) => sum + (Number(d.disburseAmount) || Number(d.amount) || Number(d.grossAmount) || 0), 0);
+          if (disbursedSum > 0) return disbursedSum;
+        }
+        return Number(record.amount);
+      })(),
+      disburseAmount: (() => {
+        const details = record.details ?? [];
+        if (details.length > 0) {
+          const disbursedSum = details.reduce((sum, d) => sum + (Number(d.disburseAmount) || Number(d.amount) || Number(d.grossAmount) || 0), 0);
+          if (disbursedSum > 0) return disbursedSum;
+        }
+        return Number(record.amount);
+      })(),
       remarks: record.remarks,
       status: record.status,
       details: (record.details ?? []).map((detail) => this.toDetailDto(detail)),

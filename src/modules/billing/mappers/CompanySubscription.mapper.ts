@@ -1,13 +1,15 @@
 import { getSubscriptionPlanPriceSummary } from '../../../common/utils/SubscriptionPlanPricing.util';
+import { resolveEffectiveSubscriptionStatus } from '../../../common/utils/subscription-access.util';
 import { CompanySubscriptionDetails } from '../utils/BillingPrisma.util';
 
 export function mapCompanySubscription(subscription: CompanySubscriptionDetails) {
   const priceSummary = getSubscriptionPlanPriceSummary(subscription.plan.prices);
   const modules = deriveSubscriptionPlanModules(subscription);
+  const effectiveStatus = resolveEffectiveSubscriptionStatus(subscription);
 
   return {
     id: subscription.id,
-    status: subscription.status,
+    status: effectiveStatus ?? subscription.status,
     billingCycle: subscription.billingCycle,
     billingProvider: subscription.billingProvider,
     billingMode: subscription.billingMode,

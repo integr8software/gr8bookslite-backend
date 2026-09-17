@@ -5,17 +5,19 @@ import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import {
+  CollectionTypeAccountOptionsResponseDto,
   CollectionTypeContainerResponseDto,
   CollectionTypeListResponseDto,
   CollectionTypeOptionsResponseDto,
   SaveCollectionTypeResponseDto,
-} from '../collection-type/dto/collection-type-response.dto';
-import { CreateCollectionTypeTemplateDto } from '../collection-type/dto/create-collection-type-template.dto';
-import { CollectionTypeOptionQueryDto } from '../collection-type/dto/collection-type-option-query.dto';
-import { GetCollectionTypeTemplateListQueryDto } from '../collection-type/dto/get-collection-type-template-list-query.dto';
-import { UpdateCollectionTypeTemplateDto } from '../collection-type/dto/update-collection-type-template.dto';
-import { UpdateCollectionTypeTemplateStatusDto } from '../collection-type/dto/update-collection-type-template-status.dto';
-import { CollectionTypeModuleCode, CollectionTypeService } from '../collection-type/collection-type.service';
+} from './dto/collection-type-response.dto';
+import { CreateCollectionTypeDto } from './dto/create-collection-type.dto';
+import { CollectionTypeOptionQueryDto } from './dto/collection-type-option-query.dto';
+import { GetCollectionTypeDto } from './dto/get-collection-type.dto';
+import { UpdateStatusCollectionTypeDto } from './dto/update-status-collection-type.dto';
+import { UpdateCollectionTypeDto } from './dto/update-collection-type.dto';
+import { CollectionTypeLookupService } from './lookups/collection-type-lookup.service';
+import { CollectionTypeModuleCode, CollectionTypeService } from './collection-type.service';
 
 const CollectionTypeContext = {
   moduleCode: CollectionTypeModuleCode,
@@ -31,12 +33,15 @@ const CollectionTypeContext = {
   version: '1',
 })
 export class CollectionTypeController {
-  constructor(private readonly collectionTypeService: CollectionTypeService) {}
+  constructor(
+    private readonly collectionTypeService: CollectionTypeService,
+    private readonly collectionTypeLookupService: CollectionTypeLookupService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'Get paginated list of collection type records' })
   @ApiOkResponse({ type: CollectionTypeListResponseDto })
-  findAll(@CurrentUser() user: AuthUser, @Query() query: GetCollectionTypeTemplateListQueryDto) {
+  findAll(@CurrentUser() user: AuthUser, @Query() query: GetCollectionTypeDto) {
     return this.collectionTypeService.findAll(user, query, CollectionTypeContext);
   }
 
@@ -44,7 +49,14 @@ export class CollectionTypeController {
   @ApiOperation({ summary: 'Get collection type options' })
   @ApiOkResponse({ type: CollectionTypeOptionsResponseDto })
   findOptions(@CurrentUser() user: AuthUser, @Query() query: CollectionTypeOptionQueryDto) {
-    return this.collectionTypeService.findCollectionOptions(user, query);
+    return this.collectionTypeLookupService.findCollectionOptionsForCompanyUser(user, query);
+  }
+
+  @Get('account-options')
+  @ApiOperation({ summary: 'Get collection type revenue account options' })
+  @ApiOkResponse({ type: CollectionTypeAccountOptionsResponseDto })
+  findAccountOptions(@CurrentUser() user: AuthUser) {
+    return this.collectionTypeLookupService.findAccountOptionsForCompanyUser(user, CollectionTypeContext);
   }
 
   @Get(':id')
@@ -57,21 +69,21 @@ export class CollectionTypeController {
   @Post()
   @ApiOperation({ summary: 'Create a collection type record' })
   @ApiCreatedResponse({ type: SaveCollectionTypeResponseDto })
-  create(@CurrentUser() user: AuthUser, @Body() dto: CreateCollectionTypeTemplateDto) {
+  create(@CurrentUser() user: AuthUser, @Body() dto: CreateCollectionTypeDto) {
     return this.collectionTypeService.create(user, dto, CollectionTypeContext);
   }
 
   @Patch(':id')
   @ApiOperation({ summary: 'Update a collection type record' })
   @ApiOkResponse({ type: SaveCollectionTypeResponseDto })
-  update(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateCollectionTypeTemplateDto) {
+  update(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateCollectionTypeDto) {
     return this.collectionTypeService.update(user, id, dto, CollectionTypeContext);
   }
 
   @Patch(':id/status')
   @ApiOperation({ summary: 'Update collection type status' })
   @ApiOkResponse({ type: SaveCollectionTypeResponseDto })
-  updateStatus(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateCollectionTypeTemplateStatusDto) {
+  updateStatus(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateStatusCollectionTypeDto) {
     return this.collectionTypeService.updateStatus(user, id, dto, CollectionTypeContext);
   }
 }

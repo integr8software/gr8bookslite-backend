@@ -17,21 +17,21 @@ jobs:
 
     steps:
       - name: Checkout backend develop
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
           ref: develop
           fetch-depth: 0
 
       - name: Checkout QA automation
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
         with:
-          repository: integr8software/gr8booksneo-automation
+          repository: Giirruuuu/gr8booksneo-automation
           ref: develop
           path: qa-automation
           token: ${{ secrets.QA_AUTOMATION_TOKEN }}
 
       - name: Setup Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@v5
         with:
           node-version: "24"
 
@@ -117,7 +117,7 @@ jobs:
 
       - name: Upload backend weekly architecture artifact
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v6
         with:
           name: backend-weekly-architecture-${{ github.run_number }}
           path: |

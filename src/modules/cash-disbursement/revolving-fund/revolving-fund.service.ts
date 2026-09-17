@@ -300,9 +300,9 @@ export class RevolvingFundService {
 
       let calculatedAmount = dto.amount ?? 0;
       if (dto.details && dto.details.length > 0) {
-        calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.grossAmount ?? detail.amount ?? detail.disburseAmount ?? 0), 0);
+        calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.disburseAmount ?? detail.amount ?? detail.grossAmount ?? 0), 0);
       }
-      const targetStatus = dto.status ?? RevolvingFundStatus.DRAFT;
+      const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? RevolvingFundStatus.DRAFT);
 
       const created = await tx.revolvingFund.create({
         data: {
@@ -331,6 +331,7 @@ export class RevolvingFundService {
           remarks: cleanOptional(dto.remarks) ?? undefined,
           status: targetStatus,
           createdByUserId: user.id,
+          ...this.getPostedAuditData(targetStatus, user.id),
         },
       });
 
@@ -380,9 +381,9 @@ export class RevolvingFundService {
 
       let calculatedAmount = dto.amount !== undefined ? dto.amount : Number(existing.amount);
       if (dto.details && dto.details.length > 0) {
-        calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.grossAmount ?? detail.amount ?? detail.disburseAmount ?? 0), 0);
+        calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.disburseAmount ?? detail.amount ?? detail.grossAmount ?? 0), 0);
       }
-      const targetStatus = dto.status ?? existing.status;
+      const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? existing.status);
 
       await tx.revolvingFund.update({
         where: { id: recordId },
@@ -415,6 +416,7 @@ export class RevolvingFundService {
           remarks: dto.remarks !== undefined ? (cleanOptional(dto.remarks) ?? undefined) : (existing.remarks ?? undefined),
           status: targetStatus,
           updatedByUserId: user.id,
+          ...this.getPostedAuditData(targetStatus, user.id),
         },
       });
 
@@ -443,6 +445,7 @@ export class RevolvingFundService {
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
     ensureModuleAction(user, companyId, RevolvingFundModuleCode, PermissionAction.UPDATE, 'You do not have permission to update RevolvingFund status.');
 
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status);
     const recordId = parsePositiveBigIntId(id, 'RevolvingFund ID');
     const existing = await this.prisma.revolvingFund.findFirst({
       where: { id: recordId, companyId, deletedAt: null },
@@ -453,25 +456,25 @@ export class RevolvingFundService {
       throw new NotFoundException(`RevolvingFund #${id} not found.`);
     }
 
-    if (this.isSubmittedStatus(dto.status)) {
+    if (this.isSubmittedStatus(targetStatus)) {
       this.assertRevolvingFundReady(existing);
     }
 
     const now = new Date();
     const statusData: Prisma.RevolvingFundUncheckedUpdateInput = {
-      status: dto.status,
+      status: targetStatus,
       updatedByUserId: user.id,
     };
 
-    if (dto.status === RevolvingFundStatus.POSTED) {
+    if (targetStatus === RevolvingFundStatus.POSTED) {
       statusData.approvedByUserId = user.id;
       statusData.approvedAt = now;
       statusData.postedByUserId = user.id;
       statusData.postedAt = now;
-    } else if (dto.status === RevolvingFundStatus.DISAPPROVED) {
+    } else if (targetStatus === RevolvingFundStatus.DISAPPROVED) {
       statusData.disapprovedByUserId = user.id;
       statusData.disapprovedAt = now;
-    } else if (dto.status === RevolvingFundStatus.CANCELLED) {
+    } else if (targetStatus === RevolvingFundStatus.CANCELLED) {
       statusData.cancelledByUserId = user.id;
       statusData.cancelledAt = now;
     }
@@ -513,6 +516,46 @@ export class RevolvingFundService {
 
   private isSubmittedStatus(status: RevolvingFundStatus) {
     return status === RevolvingFundStatus.FOR_APPROVAL || status === RevolvingFundStatus.POSTED;
+  }
+
+  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: RevolvingFundStatus) {
+    if (requestedStatus !== RevolvingFundStatus.FOR_APPROVAL) {
+      return requestedStatus;
+    }
+
+    const workflow = await this.prisma.approvalRule.findFirst({
+      where: {
+        companyId,
+        moduleScope: RevolvingFundModuleCode,
+        status: 'Active',
+        approverSetup: {
+          status: 'Active',
+          approvers: {
+            some: {},
+          },
+        },
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    return workflow ? RevolvingFundStatus.FOR_APPROVAL : RevolvingFundStatus.POSTED;
+  }
+
+  private getPostedAuditData(status: RevolvingFundStatus, userId: number) {
+    if (status !== RevolvingFundStatus.POSTED) {
+      return {};
+    }
+
+    const now = new Date();
+
+    return {
+      approvedAt: now,
+      approvedByUserId: userId,
+      postedAt: now,
+      postedByUserId: userId,
+    };
   }
 
   private assertRevolvingFundReady(record: {

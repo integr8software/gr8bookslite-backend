@@ -1,0 +1,366 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { CompanyUnitType, Prisma, RequestForPaymentStatus } from '@prisma/client';
+import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
+import { PermissionAction } from '../../../common/enums/permission-action.enum';
+import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
+import { parsePositiveBigIntId } from '../../../common/utils/id.util';
+import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { ensureModuleAction } from '../../../common/utils/module-permissions.util';
+import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
+import { PrismaService } from '../../../prisma/prisma.service';
+import {
+  resolveTransactionNumberForCompanyBranch,
+  suggestTransactionNumberForCompanyBranch,
+} from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+import { CreateRequestForPaymentDto } from './dto/create-request-for-payment.dto';
+import { GetRequestForPaymentListQueryDto } from './dto/get-request-for-payment-list-query.dto';
+import { RequestForPaymentDetailDto } from './dto/request-for-payment-detail.dto';
+import { UpdateRequestForPaymentDto } from './dto/update-request-for-payment.dto';
+import { UpdateRequestForPaymentStatusDto } from './dto/update-request-for-payment-status.dto';
+
+export const RequestForPaymentModuleCode = 'RFP';
+
+const RequestForPaymentInclude = {
+  details: { orderBy: { lineNumber: 'asc' } },
+} satisfies Prisma.RequestForPaymentInclude;
+
+type RequestForPaymentWithDetails = Prisma.RequestForPaymentGetPayload<{ include: typeof RequestForPaymentInclude }>;
+
+@Injectable()
+export class RequestForPaymentService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async suggestTransactionNumber(user: AuthUser, branchUnitId?: number) {
+    const companyId = await this.authorize(user, PermissionAction.VIEW);
+    const resolvedBranchId = await this.resolveBranchUnitId(companyId, branchUnitId);
+    const suggestion = await suggestTransactionNumberForCompanyBranch(this.prisma, {
+      branchUnitId: resolvedBranchId,
+      companyId,
+      moduleCode: RequestForPaymentModuleCode,
+    });
+    return { branchUnitId: resolvedBranchId, inputMode: suggestion.inputMode, transactionNo: suggestion.transactionNumber };
+  }
+
+  async findAll(user: AuthUser, query: GetRequestForPaymentListQueryDto) {
+    const companyId = await this.authorize(user, PermissionAction.VIEW);
+    const branchUnitId = query.branchUnitId ? await this.resolveBranchUnitId(companyId, query.branchUnitId) : null;
+    const page = query.page ?? DefaultPage;
+    const limit = query.limit ?? DefaultLimit;
+    const where = this.buildWhere(companyId, branchUnitId, query);
+    const [records, total] = await Promise.all([
+      this.prisma.requestForPayment.findMany({
+        where,
+        include: RequestForPaymentInclude,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+      }),
+      this.prisma.requestForPayment.count({ where }),
+    ]);
+    const totalPages = Math.ceil(total / limit);
+    return {
+      items: records.map((record) => this.toResponse(record)),
+      meta: { page, limit, total, totalPages, hasNextPage: page < totalPages, hasPreviousPage: page > 1 },
+    };
+  }
+
+  async findOne(user: AuthUser, id: string) {
+    const companyId = await this.authorize(user, PermissionAction.VIEW);
+    const record = await this.findRecord(companyId, id);
+    return this.toResponse(record);
+  }
+
+  async create(user: AuthUser, dto: CreateRequestForPaymentDto) {
+    const companyId = await this.authorize(user, PermissionAction.CREATE);
+    const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
+    return this.prisma.$transaction(async (tx) => {
+      const transactionNo = await resolveTransactionNumberForCompanyBranch(tx, {
+        branchUnitId,
+        companyId,
+        moduleCode: RequestForPaymentModuleCode,
+        requestedTransactionNumber: cleanOptional(dto.transactionNo),
+      });
+      const duplicate = await tx.requestForPayment.findFirst({ where: { companyId, transactionNo, deletedAt: null } });
+      if (duplicate) throw new ConflictException(`Request for Payment number "${transactionNo}" already exists.`);
+
+      const amount = this.calculateAmount(dto.details);
+      const status = dto.status ?? RequestForPaymentStatus.DRAFT;
+      const created = await tx.requestForPayment.create({
+        data: this.createData(companyId, branchUnitId, transactionNo, dto, amount, status, user.id),
+      });
+      await this.replaceDetails(tx, companyId, branchUnitId, created.id, dto.details ?? []);
+      const reloaded = await tx.requestForPayment.findUniqueOrThrow({ where: { id: created.id }, include: RequestForPaymentInclude });
+      if (this.isSubmittedStatus(status)) this.assertReady(reloaded);
+      return this.toResponse(reloaded);
+    });
+  }
+
+  async update(user: AuthUser, id: string, dto: UpdateRequestForPaymentDto) {
+    const companyId = await this.authorize(user, PermissionAction.UPDATE);
+    const existing = await this.findRecord(companyId, id);
+    if (
+      existing.status === RequestForPaymentStatus.APPROVED ||
+      existing.status === RequestForPaymentStatus.CANCELLED ||
+      existing.status === RequestForPaymentStatus.CLOSED
+    ) {
+      throw new BadRequestException(`Cannot update a Request for Payment in ${existing.status} status.`);
+    }
+    const branchUnitId = dto.branchUnitId === undefined ? existing.branchUnitId : await this.resolveBranchUnitId(companyId, dto.branchUnitId);
+    const status = dto.status ?? existing.status;
+    const amount = dto.details === undefined ? Number(existing.amount) : this.calculateAmount(dto.details);
+    return this.prisma.$transaction(async (tx) => {
+      await tx.requestForPayment.update({
+        where: { id: existing.id },
+        data: this.updateData(dto, branchUnitId, amount, status, user.id),
+      });
+      if (dto.details !== undefined) await this.replaceDetails(tx, companyId, branchUnitId, existing.id, dto.details);
+      const reloaded = await tx.requestForPayment.findUniqueOrThrow({ where: { id: existing.id }, include: RequestForPaymentInclude });
+      if (this.isSubmittedStatus(status)) this.assertReady(reloaded);
+      return this.toResponse(reloaded);
+    });
+  }
+
+  async updateStatus(user: AuthUser, id: string, dto: UpdateRequestForPaymentStatusDto) {
+    const companyId = await this.authorize(user, PermissionAction.UPDATE);
+    const existing = await this.findRecord(companyId, id);
+    if (this.isSubmittedStatus(dto.status)) this.assertReady(existing);
+    const now = new Date();
+    const data: Prisma.RequestForPaymentUncheckedUpdateInput = { status: dto.status, updatedByUserId: user.id };
+    if (dto.status === RequestForPaymentStatus.APPROVED) {
+      data.approvedByUserId = user.id;
+      data.approvedAt = now;
+    } else if (dto.status === RequestForPaymentStatus.DISAPPROVED) {
+      data.disapprovedByUserId = user.id;
+      data.disapprovedAt = now;
+    } else if (dto.status === RequestForPaymentStatus.CANCELLED) {
+      data.cancelledByUserId = user.id;
+      data.cancelledAt = now;
+    }
+    const updated = await this.prisma.requestForPayment.update({ where: { id: existing.id }, data, include: RequestForPaymentInclude });
+    return this.toResponse(updated);
+  }
+
+  async remove(user: AuthUser, id: string) {
+    const companyId = await this.authorize(user, PermissionAction.CANCEL);
+    const existing = await this.findRecord(companyId, id);
+    if (existing.status === RequestForPaymentStatus.APPROVED || existing.status === RequestForPaymentStatus.CLOSED) {
+      throw new BadRequestException('Cannot delete an approved or closed Request for Payment.');
+    }
+    await this.prisma.requestForPayment.update({ where: { id: existing.id }, data: { deletedAt: new Date(), updatedByUserId: user.id } });
+    return { success: true, message: `Request for Payment #${id} deleted successfully.` };
+  }
+
+  private async authorize(user: AuthUser, action: PermissionAction) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    ensureModuleAction(
+      user,
+      companyId,
+      RequestForPaymentModuleCode,
+      action,
+      `You do not have permission to ${action.toLowerCase()} Request for Payment records.`,
+    );
+    return companyId;
+  }
+
+  private async findRecord(companyId: number, id: string) {
+    const recordId = parsePositiveBigIntId(id, 'Request for Payment ID');
+    const record = await this.prisma.requestForPayment.findFirst({
+      where: { id: recordId, companyId, deletedAt: null },
+      include: RequestForPaymentInclude,
+    });
+    if (!record) throw new NotFoundException(`Request for Payment #${id} not found.`);
+    return record;
+  }
+
+  private createData(
+    companyId: number,
+    branchUnitId: number,
+    transactionNo: string,
+    dto: CreateRequestForPaymentDto,
+    amount: number,
+    status: RequestForPaymentStatus,
+    userId: number,
+  ): Prisma.RequestForPaymentUncheckedCreateInput {
+    return {
+      companyId,
+      branchUnitId,
+      transactionNo,
+      documentDate: new Date(dto.documentDate),
+      dateNeeded: new Date(dto.dateNeeded),
+      partyId: dto.partyId ? parsePositiveBigIntId(dto.partyId, 'Party ID') : null,
+      partyCodeSnapshot: dto.partyCode ?? '',
+      partyNameSnapshot: dto.partyName ?? '',
+      partyTinSnapshot: cleanOptional(dto.partyTin),
+      partyAddressSnapshot: cleanOptional(dto.partyAddress),
+      paymentMethod: dto.paymentMethod,
+      bankId: dto.bankId ? parsePositiveBigIntId(dto.bankId, 'Bank ID') : null,
+      bankAccountNoSnapshot: cleanOptional(dto.bankAccountNo),
+      bankNameSnapshot: cleanOptional(dto.bankName),
+      responsibilityCenterId: dto.responsibilityCenterId ? parsePositiveBigIntId(dto.responsibilityCenterId, 'Responsibility Center ID') : null,
+      responsibilityCenterCodeSnapshot: cleanOptional(dto.responsibilityCenterCode),
+      responsibilityCenterSnapshot: cleanOptional(dto.responsibilityCenter),
+      projectCode: cleanOptional(dto.projectCode),
+      projectName: cleanOptional(dto.projectName),
+      currencyCode: cleanCurrencyCode(dto.currencyCode ?? 'PHP') ?? 'PHP',
+      exchangeRate: dto.exchangeRate ?? 1,
+      amount,
+      remarks: cleanOptional(dto.remarks),
+      status,
+      createdByUserId: userId,
+    };
+  }
+
+  private updateData(
+    dto: UpdateRequestForPaymentDto,
+    branchUnitId: number | null,
+    amount: number,
+    status: RequestForPaymentStatus,
+    userId: number,
+  ): Prisma.RequestForPaymentUncheckedUpdateInput {
+    const data: Prisma.RequestForPaymentUncheckedUpdateInput = { branchUnitId, amount, status, updatedByUserId: userId };
+    if (dto.transactionNo !== undefined) data.transactionNo = cleanOptional(dto.transactionNo) ?? undefined;
+    if (dto.documentDate !== undefined) data.documentDate = new Date(dto.documentDate);
+    if (dto.dateNeeded !== undefined) data.dateNeeded = new Date(dto.dateNeeded);
+    if (dto.partyId !== undefined) data.partyId = dto.partyId ? parsePositiveBigIntId(dto.partyId, 'Party ID') : null;
+    if (dto.partyCode !== undefined) data.partyCodeSnapshot = dto.partyCode;
+    if (dto.partyName !== undefined) data.partyNameSnapshot = dto.partyName;
+    if (dto.partyTin !== undefined) data.partyTinSnapshot = cleanOptional(dto.partyTin);
+    if (dto.partyAddress !== undefined) data.partyAddressSnapshot = cleanOptional(dto.partyAddress);
+    if (dto.paymentMethod !== undefined) data.paymentMethod = dto.paymentMethod;
+    if (dto.bankId !== undefined) data.bankId = dto.bankId ? parsePositiveBigIntId(dto.bankId, 'Bank ID') : null;
+    if (dto.bankAccountNo !== undefined) data.bankAccountNoSnapshot = cleanOptional(dto.bankAccountNo);
+    if (dto.bankName !== undefined) data.bankNameSnapshot = cleanOptional(dto.bankName);
+    if (dto.responsibilityCenterId !== undefined)
+      data.responsibilityCenterId = dto.responsibilityCenterId ? parsePositiveBigIntId(dto.responsibilityCenterId, 'Responsibility Center ID') : null;
+    if (dto.responsibilityCenterCode !== undefined) data.responsibilityCenterCodeSnapshot = cleanOptional(dto.responsibilityCenterCode);
+    if (dto.responsibilityCenter !== undefined) data.responsibilityCenterSnapshot = cleanOptional(dto.responsibilityCenter);
+    if (dto.projectCode !== undefined) data.projectCode = cleanOptional(dto.projectCode);
+    if (dto.projectName !== undefined) data.projectName = cleanOptional(dto.projectName);
+    if (dto.currencyCode !== undefined) data.currencyCode = cleanCurrencyCode(dto.currencyCode) ?? 'PHP';
+    if (dto.exchangeRate !== undefined) data.exchangeRate = dto.exchangeRate;
+    if (dto.remarks !== undefined) data.remarks = cleanOptional(dto.remarks);
+    return data;
+  }
+
+  private async replaceDetails(
+    tx: Prisma.TransactionClient,
+    companyId: number,
+    branchUnitId: number | null,
+    requestId: bigint,
+    details: RequestForPaymentDetailDto[],
+  ) {
+    await tx.requestForPaymentDetail.deleteMany({ where: { requestForPaymentId: requestId } });
+    if (!details.length) return;
+    await tx.requestForPaymentDetail.createMany({
+      data: details.map((detail, index) => ({
+        requestForPaymentId: requestId,
+        companyId,
+        branchUnitId,
+        lineNumber: detail.lineNumber ?? index + 1,
+        date: detail.date ? new Date(detail.date) : null,
+        refType: cleanOptional(detail.refType),
+        refNumber: cleanOptional(detail.refNumber),
+        particulars: cleanOptional(detail.particulars),
+        responsibilityCenterId: detail.responsibilityCenterId ? parsePositiveBigIntId(detail.responsibilityCenterId, 'Detail Responsibility Center ID') : null,
+        responsibilityCenterCodeSnapshot: cleanOptional(detail.responsibilityCenterCode),
+        responsibilityCenterSnapshot: cleanOptional(detail.responsibilityCenter),
+        amount: detail.amount ?? 0,
+        remarks: cleanOptional(detail.remarks),
+      })),
+    });
+  }
+
+  private calculateAmount(details?: RequestForPaymentDetailDto[]) {
+    return (details ?? []).reduce((sum, detail) => sum + (detail.amount ?? 0), 0);
+  }
+
+  private isSubmittedStatus(status: RequestForPaymentStatus) {
+    return status === RequestForPaymentStatus.FOR_APPROVAL || status === RequestForPaymentStatus.APPROVED || status === RequestForPaymentStatus.CLOSED;
+  }
+
+  private assertReady(record: RequestForPaymentWithDetails) {
+    if (!record.partyCodeSnapshot.trim() || !record.partyNameSnapshot.trim())
+      throw new BadRequestException('Select a payee before submitting this Request for Payment.');
+    if (record.dateNeeded < record.documentDate) throw new BadRequestException('Date Needed cannot be earlier than the RFP Date.');
+    if (Number(record.amount) <= 0 || !record.details.some((detail) => Number(detail.amount) > 0 && detail.particulars?.trim())) {
+      throw new BadRequestException('Add at least one request detail with particulars and an amount greater than zero.');
+    }
+  }
+
+  private buildWhere(companyId: number, branchUnitId: number | null, query: GetRequestForPaymentListQueryDto): Prisma.RequestForPaymentWhereInput {
+    const where: Prisma.RequestForPaymentWhereInput = { companyId, deletedAt: null };
+    if (branchUnitId !== null) where.branchUnitId = branchUnitId;
+    if (query.status) where.status = query.status;
+    if (query.startDate || query.endDate)
+      where.documentDate = { ...(query.startDate ? { gte: new Date(query.startDate) } : {}), ...(query.endDate ? { lte: new Date(query.endDate) } : {}) };
+    if (query.amountFrom !== undefined || query.amountTo !== undefined)
+      where.amount = { ...(query.amountFrom !== undefined ? { gte: query.amountFrom } : {}), ...(query.amountTo !== undefined ? { lte: query.amountTo } : {}) };
+    if (query.search?.trim()) {
+      const search = query.search.trim();
+      where.OR = ['transactionNo', 'partyCodeSnapshot', 'partyNameSnapshot', 'paymentMethod', 'responsibilityCenterSnapshot', 'remarks'].map((field) => ({
+        [field]: { contains: search, mode: 'insensitive' },
+      }));
+    }
+    return where;
+  }
+
+  private toResponse(record: RequestForPaymentWithDetails) {
+    return {
+      id: record.id.toString(),
+      companyId: record.companyId,
+      branchUnitId: record.branchUnitId,
+      transactionNo: record.transactionNo,
+      documentDate: record.documentDate.toISOString().slice(0, 10),
+      dateNeeded: record.dateNeeded.toISOString().slice(0, 10),
+      partyId: record.partyId?.toString() ?? null,
+      partyCode: record.partyCodeSnapshot,
+      partyName: record.partyNameSnapshot,
+      partyTin: record.partyTinSnapshot,
+      partyAddress: record.partyAddressSnapshot,
+      paymentMethod: record.paymentMethod,
+      bankId: record.bankId?.toString() ?? null,
+      bankAccountNo: record.bankAccountNoSnapshot,
+      bankName: record.bankNameSnapshot,
+      responsibilityCenterId: record.responsibilityCenterId?.toString() ?? null,
+      responsibilityCenterCode: record.responsibilityCenterCodeSnapshot,
+      responsibilityCenter: record.responsibilityCenterSnapshot,
+      projectCode: record.projectCode,
+      projectName: record.projectName,
+      currencyCode: record.currencyCode,
+      exchangeRate: Number(record.exchangeRate),
+      amount: Number(record.amount),
+      remarks: record.remarks,
+      status: record.status,
+      createdAt: record.createdAt.toISOString(),
+      updatedAt: record.updatedAt.toISOString(),
+      details: record.details.map((detail) => ({
+        id: detail.id.toString(),
+        lineNumber: detail.lineNumber,
+        date: detail.date?.toISOString().slice(0, 10),
+        refType: detail.refType,
+        refNumber: detail.refNumber,
+        particulars: detail.particulars,
+        responsibilityCenterId: detail.responsibilityCenterId?.toString() ?? null,
+        responsibilityCenterCode: detail.responsibilityCenterCodeSnapshot,
+        responsibilityCenter: detail.responsibilityCenterSnapshot,
+        amount: Number(detail.amount),
+        remarks: detail.remarks,
+      })),
+    };
+  }
+
+  private async resolveBranchUnitId(companyId: number, branchUnitId?: number): Promise<number> {
+    const unit = await this.prisma.companyUnit.findFirst({
+      where: {
+        companyId,
+        isActive: true,
+        ...(branchUnitId ? { id: branchUnitId } : {}),
+        type: { in: [CompanyUnitType.HEAD_OFFICE, CompanyUnitType.BRANCH, CompanyUnitType.SATELLITE] },
+      },
+      orderBy: [{ type: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+    });
+    if (!unit) throw new BadRequestException('Select an active branch.');
+    return unit.id;
+  }
+}

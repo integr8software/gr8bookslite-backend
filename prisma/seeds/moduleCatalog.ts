@@ -28,7 +28,7 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
   },
   {
     code: 'DTM',
-    name: 'Disbursement Type Maintenance',
+    name: 'Expense/Disbursement Type Maintenance',
     icon: 'fileCog',
     type: Maintenance,
   },
@@ -42,6 +42,12 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     code: 'BM',
     name: 'Bank Masterfile',
     icon: 'bank',
+    type: Maintenance,
+  },
+  {
+    code: 'CDM',
+    name: 'Credit & Debit Maintenance',
+    icon: 'receipt',
     type: Maintenance,
   },
   {

@@ -1,3 +1,7 @@
+import {
+  resolveTransactionNumberForCompanyBranch,
+  suggestTransactionNumberForCompanyBranch,
+} from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   AdvanceToSupplierStatus,
@@ -20,7 +24,15 @@ import { GetPurchaseOrderListQueryDto } from './dto/get-purchase-order-list-quer
 import { PurchaseOrderItemDto } from './dto/purchase-order-item.dto';
 import { UpdatePurchaseOrderDto } from './dto/update-purchase-order.dto';
 
-const PurchaseTypes = ['Goods', 'Services', 'Assets'];
+export function normalizePurchaseOrderTypes(value: unknown): string[] {
+  const raw = Array.isArray(value) ? value : typeof value === 'string' ? value.replace(/goods & services/gi, 'Goods, Services').split(',') : [];
+  const options = ['Goods', 'Services', 'Assets'];
+  const result = raw.map((entry: unknown) =>
+    typeof entry === 'string' ? options.find((option) => option.toLowerCase() === entry.trim().toLowerCase()) : undefined,
+  );
+  if (!result.length || result.some((entry) => !entry)) throw new BadRequestException('Select one or more purchase types: Goods, Services, or Assets.');
+  return [...new Set(result as string[])];
+}
 export const PurchaseOrderCopySourceLabel = 'Purchase Order';
 const ActiveAdvanceToSupplierStatuses = [AdvanceToSupplierStatus.DRAFT, AdvanceToSupplierStatus.FOR_APPROVAL, AdvanceToSupplierStatus.POSTED];
 
@@ -164,15 +176,60 @@ export class PurchaseOrderService {
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
     const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
     const refs = await this.resolveReferences(companyId, dto);
-    await this.ensureTransNo(companyId, branchUnitId, dto.transNo);
-    const record = await this.prisma.purchaseOrder.create({
-      data: {
-        ...this.header(companyId, branchUnitId, dto, refs, user.id),
-        entries: { create: await this.entries(companyId, branchUnitId, dto.items, refs.purchaseType, refs.purchaseRequest?.id) },
-      },
-      include: this.include(),
+    const entries = await this.entries(companyId, branchUnitId, dto.items, refs.purchaseType, refs.purchaseRequest?.id);
+    for (let attempt = 0; attempt < 3; attempt += 1) {
+      try {
+        const record = await this.prisma.$transaction(
+          async (tx) => {
+            const transNo = await resolveTransactionNumberForCompanyBranch(tx, {
+              companyId,
+              branchUnitId,
+              moduleCode: 'PO',
+              requestedTransactionNumber: dto.transNo,
+              isIssued: (number, context) => this.isNumberIssued(tx, companyId, branchUnitId, number, context.scope),
+            });
+            return tx.purchaseOrder.create({
+              data: {
+                ...this.header(companyId, branchUnitId, { ...dto, transNo }, refs, user.id),
+                entries: { create: entries },
+              },
+              include: this.include(),
+            });
+          },
+          { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+        );
+        return { purchaseOrder: this.map(record) };
+      } catch (error) {
+        if (error instanceof Prisma.PrismaClientKnownRequestError && ['P2002', 'P2034'].includes(error.code)) {
+          if (attempt < 2) continue;
+          throw new ConflictException('The purchase order number was used by another save. Please try saving again.');
+        }
+        throw error;
+      }
+    }
+    throw new ConflictException('Could not reserve a purchase order number. Please try saving again.');
+  }
+
+  async suggestNumber(user: AuthUser, requestedBranchUnitId?: number) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const branchUnitId = await this.resolveBranch(companyId, requestedBranchUnitId);
+    const result = await suggestTransactionNumberForCompanyBranch(this.prisma, {
+      companyId,
+      branchUnitId,
+      moduleCode: 'PO',
+      isIssued: (number, context) => this.isNumberIssued(this.prisma, companyId, branchUnitId, number, context.scope),
     });
-    return { purchaseOrder: this.map(record) };
+    return { transactionNo: result.transactionNumber, inputMode: result.inputMode, branchUnitId };
+  }
+
+  private async isNumberIssued(tx: Prisma.TransactionClient, companyId: number, branchUnitId: number, transNo: string, scope: 'all' | 'branch') {
+    return Boolean(
+      await tx.purchaseOrder.findFirst({
+        where: { companyId, ...(scope === 'branch' ? { branchUnitId } : {}), transNo },
+        select: { id: true },
+      }),
+    );
   }
 
   async update(user: AuthUser, id: string, dto: UpdatePurchaseOrderDto) {
@@ -187,7 +244,8 @@ export class PurchaseOrderService {
       dateNeeded: dto.dateNeeded ?? old.dateNeeded?.toISOString(),
       partyId: dto.partyId ?? old.partyId.toString(),
       partyCode: dto.partyCode ?? old.partyCodeSnapshot,
-      purchaseType: dto.purchaseType ?? old.purchaseType,
+      purchaseType: dto.purchaseType ?? normalizePurchaseOrderTypes(old.purchaseType),
+      vatInclusiveMode: dto.vatInclusiveMode ?? (old.vatInclusive ? 'VAT Inc' : 'VAT Ex'),
       address: dto.address ?? old.addressSnapshot,
       emailAddress: dto.emailAddress ?? old.emailSnapshot,
       contactNo: dto.contactNo ?? old.contactNoSnapshot,
@@ -225,6 +283,8 @@ export class PurchaseOrderService {
           vatAmount: Number(x.vatAmount),
           vatable: x.vatable,
           vatInclusive: x.vatInclusive,
+          atcCode: x.atcCode,
+          ewt: x.ewt,
           prNo: x.prNoSnapshot,
           canvassNo: x.canvassNoSnapshot,
           responsibilityCenter: x.responsibilityCenterName,
@@ -251,17 +311,18 @@ export class PurchaseOrderService {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
     const old = await this.findOrThrow(companyId, parsePositiveBigIntId(id));
-    const record = await this.prisma.purchaseOrder.update({
-      where: { id: old.id },
-      data: { deletedAt: new Date(), updatedAt: new Date(), updatedByUserId: user.id },
-      include: this.include(),
+    const record = await this.prisma.$transaction(async (tx) => {
+      await tx.purchaseOrderEntry.deleteMany({ where: { purchaseOrderId: old.id } });
+      return tx.purchaseOrder.delete({
+        where: { id: old.id },
+        include: this.include(),
+      });
     });
     return { purchaseOrder: this.map(record) };
   }
 
   private async resolveReferences(companyId: number, dto: CreatePurchaseOrderDto) {
-    const purchaseType = PurchaseTypes.find((x) => x.toLowerCase() === dto.purchaseType.trim().toLowerCase());
-    if (!purchaseType) throw new BadRequestException('Purchase Type must be Goods, Services, or Assets.');
+    const purchaseType = normalizePurchaseOrderTypes(dto.purchaseType);
     const partyId = parseOptionalPositiveBigIntId(dto.partyId, 'partyId');
     const party = await this.prisma.party.findFirst({
       where: { companyId, deletedAt: null, status: PartyStatus.ACTIVE, ...(partyId ? { id: partyId } : { partyCodeNo: dto.partyCode?.trim() }) },
@@ -301,8 +362,10 @@ export class PurchaseOrderService {
     return { purchaseType, party, project, term, purchaseRequest };
   }
 
-  private async entries(companyId: number, branchUnitId: number, items: PurchaseOrderItemDto[], purchaseType: string, headerPrId?: bigint) {
-    const isServices = purchaseType.trim().toLowerCase() === 'services';
+  private async entries(companyId: number, branchUnitId: number, items: PurchaseOrderItemDto[], purchaseType: string | string[], headerPrId?: bigint) {
+    const types = normalizePurchaseOrderTypes(purchaseType);
+    const isServices = types.length === 1 && types.includes('Services');
+    const isGoodsAndServices = types.includes('Services') && types.length > 1;
     return Promise.all(
       items.map(async (item, index) => {
         const prEntryId = parseOptionalPositiveBigIntId(item.purchaseRequestEntryId, 'purchaseRequestEntryId');
@@ -319,6 +382,8 @@ export class PurchaseOrderService {
             : null;
         if ((rcId || item.responsibilityCenter) && !rc) throw new BadRequestException('Select a valid Responsibility Center.');
         const serviceId = parseOptionalPositiveBigIntId(item.serviceMaintenanceId, 'serviceMaintenanceId');
+        if (serviceId && !types.includes('Services')) throw new BadRequestException('Select Services in Purchase Type for service entries.');
+        const itemIsService = isServices || (isGoodsAndServices && Boolean(serviceId));
         if (isServices && !serviceId) {
           throw new BadRequestException('Select a valid service from Service Maintenance.');
         }
@@ -340,16 +405,16 @@ export class PurchaseOrderService {
           purchaseRequestEntryId: prEntry?.id ?? null,
           responsibilityCenterId: rc?.id ?? null,
           serviceMaintenanceId: service?.id ?? null,
-          itemId: isServices ? null : cleanOptional(item.itemId),
-          itemCode: isServices ? null : cleanOptional(item.itemCode),
-          barcode: isServices ? null : cleanOptional(item.barcode),
+          itemId: itemIsService ? null : cleanOptional(item.itemId),
+          itemCode: itemIsService ? null : cleanOptional(item.itemCode),
+          barcode: itemIsService ? null : cleanOptional(item.barcode),
           description,
-          color: isServices ? null : cleanOptional(item.color),
-          brand: isServices ? null : cleanOptional(item.brand),
-          size: isServices ? null : cleanOptional(item.size),
-          model: isServices ? null : cleanOptional(item.model),
-          uom: isServices ? null : cleanOptional(item.uom),
-          lotNo: isServices ? null : cleanOptional(item.lotNo),
+          color: itemIsService ? null : cleanOptional(item.color),
+          brand: itemIsService ? null : cleanOptional(item.brand),
+          size: itemIsService ? null : cleanOptional(item.size),
+          model: itemIsService ? null : cleanOptional(item.model),
+          uom: itemIsService ? null : cleanOptional(item.uom),
+          lotNo: itemIsService ? null : cleanOptional(item.lotNo),
           prQty: new Prisma.Decimal(item.prQty),
           poQty: new Prisma.Decimal(item.poQty),
           price: new Prisma.Decimal(item.price),
@@ -360,6 +425,8 @@ export class PurchaseOrderService {
           vatAmount: new Prisma.Decimal(vat),
           vatable,
           vatInclusive,
+          atcCode: cleanOptional(item.atcCode),
+          ewt: cleanOptional(item.ewt),
           netOfVatAmount: new Prisma.Decimal(vatInclusive ? after - vat : after),
           netAmount: new Prisma.Decimal(vatInclusive ? after : after + vat),
           prNoSnapshot: cleanOptional(item.prNo),
@@ -385,6 +452,7 @@ export class PurchaseOrderService {
       termId: refs.term?.id ?? null,
       purchaseRequestId: refs.purchaseRequest?.id ?? null,
       purchaseType: refs.purchaseType,
+      vatInclusive: dto.vatInclusiveMode !== 'VAT Ex',
       transNo: dto.transNo.trim(),
       poDate: new Date(dto.poDate),
       dateNeeded: dto.dateNeeded ? new Date(dto.dateNeeded) : null,
@@ -410,7 +478,7 @@ export class PurchaseOrderService {
   }
   private async ensureTransNo(companyId: number, branchUnitId: number, transNo: string, currentId?: bigint) {
     const found = await this.prisma.purchaseOrder.findFirst({
-      where: { companyId, branchUnitId, transNo: transNo.trim(), deletedAt: null, ...(currentId ? { NOT: { id: currentId } } : {}) },
+      where: { companyId, branchUnitId, transNo: transNo.trim(), ...(currentId ? { NOT: { id: currentId } } : {}) },
     });
     if (found) throw new ConflictException('Purchase order number already exists for this branch.');
   }
@@ -437,7 +505,8 @@ export class PurchaseOrderService {
       partyId: r.partyId.toString(),
       partyCode: r.partyCodeSnapshot,
       partyName: r.partyNameSnapshot,
-      purchaseType: r.purchaseType,
+      purchaseType: normalizePurchaseOrderTypes(r.purchaseType),
+      vatInclusiveMode: r.vatInclusive ? 'VAT Inc' : 'VAT Ex',
       transNo: r.transNo,
       poDate: r.poDate.toISOString(),
       dateNeeded: r.dateNeeded?.toISOString() ?? null,
@@ -480,6 +549,8 @@ export class PurchaseOrderService {
         vatAmount: Number(x.vatAmount),
         vatable: x.vatable,
         vatInclusive: x.vatInclusive,
+        atcCode: x.atcCode ?? null,
+        ewt: x.ewt ?? null,
         netOfVatAmount: Number(x.netOfVatAmount),
         netAmount: Number(x.netAmount),
         prNo: x.prNoSnapshot,

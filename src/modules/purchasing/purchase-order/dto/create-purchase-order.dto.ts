@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { Transform, Type } from 'class-transformer';
 import { ArrayMinSize, IsArray, IsDateString, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 import { PurchaseOrderItemDto } from './purchase-order-item.dto';
 
@@ -10,7 +10,19 @@ export class CreatePurchaseOrderDto {
   @ApiPropertyOptional() @IsOptional() @IsDateString() dateNeeded?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsString() partyId?: string | null;
   @ApiPropertyOptional({ maxLength: 80 }) @IsOptional() @IsString() @MaxLength(80) partyCode?: string | null;
-  @ApiProperty({ maxLength: 20 }) @IsString() @MaxLength(20) purchaseType!: string;
+  @ApiProperty({ type: [String], enum: ['Goods', 'Services', 'Assets'], minItems: 1 })
+  @Transform(({ value }: { value: unknown }) =>
+    typeof value === 'string'
+      ? value
+          .replace(/goods & services/gi, 'Goods, Services')
+          .split(',')
+          .map((entry) => entry.trim())
+      : value,
+  )
+  @IsArray()
+  @ArrayMinSize(1)
+  @IsString({ each: true })
+  purchaseType!: string | string[];
   @ApiPropertyOptional({ maxLength: 500 }) @IsOptional() @IsString() @MaxLength(500) address?: string | null;
   @ApiPropertyOptional({ maxLength: 255 }) @IsOptional() @IsString() @MaxLength(255) emailAddress?: string | null;
   @ApiPropertyOptional({ maxLength: 80 }) @IsOptional() @IsString() @MaxLength(80) contactNo?: string | null;
@@ -24,6 +36,8 @@ export class CreatePurchaseOrderDto {
   @ApiPropertyOptional({ maxLength: 10, default: 'PHP' }) @IsOptional() @IsString() @MaxLength(10) currency?: string;
   @ApiPropertyOptional({ minimum: 0, default: 1 }) @IsOptional() @Type(() => Number) @IsNumber() @Min(0) exchangeRate?: number;
   @ApiPropertyOptional({ maxLength: 500 }) @IsOptional() @IsString() @MaxLength(500) remarks?: string | null;
+  @ApiPropertyOptional({ maxLength: 20 }) @IsOptional() @IsString() @MaxLength(20) vatInclusiveMode?: string | null;
+  @ApiPropertyOptional() @IsOptional() @IsArray() paymentSchedules?: any[] | null;
   @ApiProperty({ type: [PurchaseOrderItemDto], minItems: 1 })
   @IsArray()
   @ArrayMinSize(1)
