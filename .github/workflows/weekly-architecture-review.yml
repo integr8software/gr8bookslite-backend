@@ -60,6 +60,15 @@ jobs:
         run: |
           $outputDir = Join-Path $env:GITHUB_WORKSPACE "reports\weekly-architecture"
 
+          node "$env:GITHUB_WORKSPACE\qa-automation\scripts\architecture\enrich-weekly-architecture.mjs" `
+            --kind backend `
+            --repository-root "$env:GITHUB_WORKSPACE" `
+            --input "$outputDir\backend-architecture-results.json"
+
+          if ($LASTEXITCODE -ne 0) {
+            throw "Backend weekly priority enrichment failed with exit code $LASTEXITCODE."
+          }
+
           node "$env:GITHUB_WORKSPACE\qa-automation\scripts\architecture\generate-backend-architecture-excel.mjs" `
             --repository-root "$env:GITHUB_WORKSPACE" `
             --input "$outputDir\backend-architecture-results.json" `
@@ -97,17 +106,43 @@ jobs:
             "- Architecture findings: $($report.architectureFindingCount)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
             "- Blocker-class: $($report.counts.blocker)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
             "- Warnings: $($report.counts.warning)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "- Critical priority: $($report.weeklyTriage.counts.critical)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "- High priority: $($report.weeklyTriage.counts.high)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "- Medium priority: $($report.weeklyTriage.counts.medium)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+            "- Low priority: $($report.weeklyTriage.counts.low)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
             "- Excel report: $(if (Test-Path -LiteralPath $excelPath) { 'Generated' } else { 'Unavailable' })" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
             if ($report.findings.Count -gt 0) {
               "" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
-              "### Architecture findings" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+              "### Priority queue by module" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
               "" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
 
-              foreach ($finding in $report.findings) {
-                $location = if ($finding.line) { "$($finding.file):$($finding.line)" } else { $finding.file }
-                "- **$($finding.severity)** — ``$location`` — $($finding.finding)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+              foreach ($priority in @("CRITICAL", "HIGH", "MEDIUM")) {
+                $priorityFindings = @($report.findings | Where-Object { $_.priority -eq $priority })
+                if ($priorityFindings.Count -eq 0) { continue }
+
+                "#### $priority" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+                $priorityFindings |
+                  Group-Object module |
+                  Sort-Object Count -Descending |
+                  Select-Object -First 15 |
+                  ForEach-Object {
+                    $authors = @($_.Group.suggestedAssignee | Where-Object { $_ -and $_ -ne "Unknown" } | Sort-Object -Unique) -join ", "
+                    if ([string]::IsNullOrWhiteSpace($authors)) { $authors = "Unknown" }
+                    "- **$($_.Name)** — $($_.Count) finding(s) — suggested assignee(s): $authors" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+
+                    $_.Group | Select-Object -First 3 | ForEach-Object {
+                      $location = if ($_.line) { "$($_.file):$($_.line)" } else { $_.file }
+                      "  - ``$location`` — $($_.finding)" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+                    }
+                  }
+
+                "" | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
               }
+
+              "> Suggested assignee uses Git blame for the finding line and falls back to the last file change. Verify the commit context before assigning; it is not proof of fault." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
+              "> The complete prioritized list, commits, dates, and low-priority items are in the Excel/JSON artifact." | Out-File -FilePath $env:GITHUB_STEP_SUMMARY -Append -Encoding utf8
             }
           }
           else {
