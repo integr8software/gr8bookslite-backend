@@ -62,7 +62,7 @@ export class TermsLookupService {
       termType: term.termType,
       dateMode: term.dateMode,
       period: term.period,
-      downpayment: Number(term.downpayment),
+      downpayment: Number(term.downpayment ?? 0),
       status: term.status,
     }));
   }
