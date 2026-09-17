@@ -10,6 +10,8 @@ on:
       - reopened
       - ready_for_review
 
+  workflow_dispatch:
+
 permissions:
   actions: read
   contents: write
@@ -23,7 +25,7 @@ concurrency:
 jobs:
   backend-pr-quality:
     name: Backend PR Quality
-    if: github.event.pull_request.draft == false
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: windows-latest
     timeout-minutes: 30
 
