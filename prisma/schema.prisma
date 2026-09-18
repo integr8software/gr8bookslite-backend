@@ -1027,6 +1027,7 @@ model ProjectMaintenance {
   company            Company                  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   creditMemos        CreditMemo[]             @relation("CreditMemoProject")
   debitMemos         DebitMemo[]              @relation("DebitMemoProject")
+  purchaseRequests   PurchaseRequest[]       @relation("PurchaseRequestProject")
 
   @@unique([companyId, projectCode], map: "project_maintenance_company_project_code_key")
   @@unique([companyId, projectName], map: "project_maintenance_company_project_name_key")
@@ -1304,7 +1305,6 @@ model ResponsibilityCenter {
   revolvingFundDetails              RevolvingFundDetail[]
   revolvingFundReplenishments       RevolvingFundReplenishment[]
   revolvingFundReplenishmentDetails RevolvingFundReplenishmentDetail[]
-  purchaseRequestProjects           PurchaseRequest[]                  @relation("PurchaseRequestProject")
   purchaseRequestEntries            PurchaseRequestEntry[]
   purchaseOrderProjects             PurchaseOrder[]                    @relation("PurchaseOrderProject")
   purchaseOrderEntries              PurchaseOrderEntry[]
@@ -1603,7 +1603,7 @@ model PurchaseRequest {
   company             Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
   branchUnit          CompanyUnit            @relation(fields: [branchUnitId], references: [id], onDelete: Restrict)
   party               Party                  @relation(fields: [partyId], references: [id], onDelete: Restrict)
-  project             ResponsibilityCenter?  @relation("PurchaseRequestProject", fields: [projectId], references: [id], onDelete: Restrict)
+  project             ProjectMaintenance?    @relation("PurchaseRequestProject", fields: [projectId], references: [id], onDelete: Restrict)
   entries             PurchaseRequestEntry[]
   purchaseOrders      PurchaseOrder[]
 
