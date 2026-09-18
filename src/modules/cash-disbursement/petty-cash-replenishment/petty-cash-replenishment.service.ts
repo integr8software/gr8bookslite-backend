@@ -613,7 +613,7 @@ export class PettyCashReplenishmentService {
               record.details.reduce((sum, detail) => sum + Number(detail.disburseAmount || detail.amount || detail.grossAmount || 0), 0),
             ),
             grossAmount: roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.grossAmount || detail.amount || 0), 0)),
-            isAvailable: record.status === PettyCashVoucherStatus.POSTED,
+            isAvailable: record.status === PettyCashVoucherStatus.SAVED || (record.status as string) === 'POSTED',
             partyCodeSnapshot: record.partyCodeSnapshot,
             partyId: record.partyId,
           }

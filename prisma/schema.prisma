@@ -4496,7 +4496,7 @@ enum TaxAmountSource {
 enum PettyCashVoucherStatus {
   DRAFT
   FOR_APPROVAL
-  POSTED
+  SAVED
   DISAPPROVED
   CANCELLED
   CLOSED

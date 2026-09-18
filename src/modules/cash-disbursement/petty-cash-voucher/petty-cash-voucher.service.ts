@@ -125,7 +125,9 @@ export class PettyCashVoucherService {
   async findCopyFromCandidates(user: AuthUser, query: GetPettyCashVoucherCopyFromCandidatesQueryDto) {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
-    ensureModuleAction(user, companyId, PettyCashVoucherModuleCode, PermissionAction.VIEW, 'You do not have permission to view PettyCashVoucher records.');
+    // Copy From is part of creating a Petty Cash Replenishment, so authorize it
+    // with PCR Add instead of requiring a separate PCV View permission.
+    ensureModuleAction(user, companyId, 'PCR', PermissionAction.CREATE, 'You do not have permission to add PettyCashReplenishment records.');
 
     const page = query.page ?? DefaultPage;
     const limit = query.limit ?? DefaultLimit;
@@ -154,7 +156,7 @@ export class PettyCashVoucherService {
     const where: Prisma.PettyCashVoucherWhereInput = {
       companyId,
       deletedAt: null,
-      status: PettyCashVoucherStatus.POSTED,
+      status: PettyCashVoucherStatus.SAVED,
       ...(branchUnitId ? { branchUnitId } : {}),
       ...(partyFilter || searchFilter ? { AND: [partyFilter, searchFilter].filter(Boolean) as Prisma.PettyCashVoucherWhereInput[] } : {}),
     };
@@ -366,7 +368,7 @@ export class PettyCashVoucherService {
       throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
     }
 
-    if (existing.status === PettyCashVoucherStatus.POSTED || existing.status === PettyCashVoucherStatus.CANCELLED) {
+    if (existing.status === PettyCashVoucherStatus.SAVED || existing.status === PettyCashVoucherStatus.CANCELLED) {
       throw new BadRequestException(`Cannot update a PettyCashVoucher in ${existing.status} status.`);
     }
 
@@ -465,7 +467,7 @@ export class PettyCashVoucherService {
       updatedByUserId: user.id,
     };
 
-    if (targetStatus === PettyCashVoucherStatus.POSTED) {
+    if (targetStatus === PettyCashVoucherStatus.SAVED) {
       statusData.approvedByUserId = user.id;
       statusData.approvedAt = now;
       statusData.postedByUserId = user.id;
@@ -507,8 +509,8 @@ export class PettyCashVoucherService {
       throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
     }
 
-    if (existing.status === PettyCashVoucherStatus.POSTED) {
-      throw new BadRequestException('Cannot delete a posted record.');
+    if (existing.status === PettyCashVoucherStatus.SAVED) {
+      throw new BadRequestException('Cannot delete a saved record.');
     }
 
     await this.prisma.pettyCashVoucher.update({
@@ -683,7 +685,7 @@ export class PettyCashVoucherService {
   }
 
   private isSubmittedStatus(status: PettyCashVoucherStatus) {
-    return status === PettyCashVoucherStatus.FOR_APPROVAL || status === PettyCashVoucherStatus.POSTED;
+    return status === PettyCashVoucherStatus.FOR_APPROVAL || status === PettyCashVoucherStatus.SAVED;
   }
 
   private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: PettyCashVoucherStatus) {
@@ -708,11 +710,11 @@ export class PettyCashVoucherService {
       },
     });
 
-    return workflow ? PettyCashVoucherStatus.FOR_APPROVAL : PettyCashVoucherStatus.POSTED;
+    return workflow ? PettyCashVoucherStatus.FOR_APPROVAL : PettyCashVoucherStatus.SAVED;
   }
 
   private getPostedAuditData(status: PettyCashVoucherStatus, userId: number) {
-    if (status !== PettyCashVoucherStatus.POSTED) {
+    if (status !== PettyCashVoucherStatus.SAVED) {
       return {};
     }
 
