@@ -53060,7 +53060,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -53616,7 +53616,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -53755,7 +53755,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -53780,14 +53780,14 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
             ],
             "type": "string",
             "description": "Target Petty Cash Voucher status",
-            "example": "POSTED"
+            "example": "SAVED"
           }
         },
         "required": [

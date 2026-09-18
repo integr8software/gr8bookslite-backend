@@ -37,8 +37,7 @@ describe('PettyCashReplenishmentService', () => {
 
   it('treats only submitted statuses as requiring complete data', () => {
     expect(service.isSubmittedStatus(PettyCashReplenishmentStatus.FOR_APPROVAL)).toBe(true);
-    expect(service.isSubmittedStatus(PettyCashReplenishmentStatus.POSTED)).toBe(true);
-    expect(service.isSubmittedStatus(PettyCashReplenishmentStatus.POSTED)).toBe(true);
+    expect(service.isSubmittedStatus(PettyCashReplenishmentStatus.SAVED)).toBe(true);
     expect(service.isSubmittedStatus(PettyCashReplenishmentStatus.DRAFT)).toBe(false);
     expect(service.isSubmittedStatus(PettyCashReplenishmentStatus.CANCELLED)).toBe(false);
   });
@@ -145,7 +144,7 @@ describe('PettyCashReplenishmentService', () => {
       PettyCashReplenishmentStatus.FOR_APPROVAL,
     );
     await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashReplenishmentStatus.FOR_APPROVAL)).resolves.toBe(
-      PettyCashReplenishmentStatus.POSTED,
+      PettyCashReplenishmentStatus.SAVED,
     );
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashReplenishmentStatus.DRAFT)).resolves.toBe(
       PettyCashReplenishmentStatus.DRAFT,
