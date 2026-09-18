@@ -3,15 +3,7 @@ import {
   suggestTransactionNumberForCompanyBranch,
 } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import {
-  AdvanceToSupplierStatus,
-  Party,
-  PartyStatus,
-  Prisma,
-  PurchaseOrderStatus,
-  ResponsibilityCenterCategory,
-  ResponsibilityCenterStatus,
-} from '@prisma/client';
+import { AdvanceToSupplierStatus, Party, PartyStatus, Prisma, PurchaseOrderStatus, ProjectMaintenanceStatus } from '@prisma/client';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
@@ -249,6 +241,7 @@ export class PurchaseOrderService {
       address: dto.address ?? old.addressSnapshot,
       emailAddress: dto.emailAddress ?? old.emailSnapshot,
       contactNo: dto.contactNo ?? old.contactNoSnapshot,
+      contactPerson: dto.contactPerson ?? old.contactPersonSnapshot,
       projectResponsibilityCenterId: dto.projectResponsibilityCenterId ?? old.projectId?.toString(),
       projectCode: dto.projectCode ?? old.projectCodeSnapshot,
       projectName: dto.projectName ?? old.projectNameSnapshot,
@@ -331,20 +324,18 @@ export class PurchaseOrderService {
     const projectId = parseOptionalPositiveBigIntId(dto.projectResponsibilityCenterId, 'projectResponsibilityCenterId');
     const project =
       projectId || dto.projectCode || dto.projectName
-        ? await this.prisma.responsibilityCenter.findFirst({
+        ? await this.prisma.projectMaintenance.findFirst({
             where: {
               companyId,
               deletedAt: null,
-              status: ResponsibilityCenterStatus.ACTIVE,
-              category: ResponsibilityCenterCategory.PROJECT,
+              status: ProjectMaintenanceStatus.ACTIVE,
               ...(projectId
                 ? { id: projectId }
-                : { OR: [{ code: dto.projectCode?.trim() }, { name: { equals: dto.projectName?.trim(), mode: 'insensitive' } }] }),
+                : { OR: [{ projectCode: dto.projectCode?.trim() }, { projectName: { equals: dto.projectName?.trim(), mode: 'insensitive' } }] }),
             },
           })
         : null;
-    if ((projectId || dto.projectCode || dto.projectName) && !project)
-      throw new BadRequestException('Select a valid Project from responsibility center maintenance.');
+    if ((projectId || dto.projectCode || dto.projectName) && !project) throw new BadRequestException('Select a valid Project from project maintenance.');
     const termId = parseOptionalPositiveBigIntId(dto.termId, 'termId');
     const term =
       termId || dto.termsOfPayment
@@ -398,6 +389,16 @@ export class PurchaseOrderService {
         const vatable = item.vatable ?? false;
         const vatInclusive = item.vatInclusive ?? false;
         const vat = item.vatAmount != null ? item.vatAmount : vatable ? (vatInclusive ? roundMoney(after - after / 1.12) : roundMoney(after * 0.12)) : 0;
+        const netOfVat = vatInclusive ? after - vat : after;
+        const ewtRate = Math.max(
+          Number(
+            String(item.ewt ?? '')
+              .replace('%', '')
+              .trim(),
+          ) || 0,
+          0,
+        );
+        const ewtAmount = roundMoney(netOfVat * (ewtRate / 100));
         return {
           companyId,
           branchUnitId,
@@ -427,8 +428,8 @@ export class PurchaseOrderService {
           vatInclusive,
           atcCode: cleanOptional(item.atcCode),
           ewt: cleanOptional(item.ewt),
-          netOfVatAmount: new Prisma.Decimal(vatInclusive ? after - vat : after),
-          netAmount: new Prisma.Decimal(vatInclusive ? after : after + vat),
+          netOfVatAmount: new Prisma.Decimal(netOfVat),
+          netAmount: new Prisma.Decimal((vatInclusive ? after : after + vat) - ewtAmount),
           prNoSnapshot: cleanOptional(item.prNo),
           canvassNoSnapshot: cleanOptional(item.canvassNo),
           responsibilityCenterName: rc?.name ?? cleanOptional(item.responsibilityCenter),
@@ -461,8 +462,9 @@ export class PurchaseOrderService {
       addressSnapshot: cleanOptional(dto.address),
       emailSnapshot: cleanOptional(dto.emailAddress),
       contactNoSnapshot: cleanOptional(dto.contactNo),
-      projectCodeSnapshot: refs.project?.code ?? null,
-      projectNameSnapshot: refs.project?.name ?? null,
+      contactPersonSnapshot: cleanOptional(dto.contactPerson),
+      projectCodeSnapshot: refs.project?.projectCode ?? null,
+      projectNameSnapshot: refs.project?.projectName ?? null,
       termNameSnapshot: refs.term?.name ?? cleanOptional(dto.termsOfPayment),
       currencyCode: cleanCurrencyCode(dto.currency) ?? 'PHP',
       exchangeRate: new Prisma.Decimal(dto.exchangeRate ?? 1),
@@ -513,6 +515,7 @@ export class PurchaseOrderService {
       address: r.addressSnapshot,
       emailAddress: r.emailSnapshot,
       contactNo: r.contactNoSnapshot,
+      contactPerson: r.contactPersonSnapshot,
       projectResponsibilityCenterId: r.projectId?.toString() ?? null,
       projectCode: r.projectCodeSnapshot,
       projectName: r.projectNameSnapshot,
