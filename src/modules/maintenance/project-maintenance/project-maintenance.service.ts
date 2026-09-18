@@ -214,7 +214,7 @@ export class ProjectMaintenanceService {
     return {
       projectCode,
       projectName: dto.projectName.trim(),
-      projectBudget: dto.projectBudget,
+      projectBudget: dto.projectBudget ?? 0,
       address: dto.address?.trim() || null,
       projectDescription: dto.description?.trim() ?? '',
     };
