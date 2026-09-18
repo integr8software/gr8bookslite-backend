@@ -18,12 +18,13 @@ export class CreateProjectMaintenanceDto {
   @MaxLength(150)
   projectName!: string;
 
-  @ApiProperty({ example: 100000 })
+  @ApiPropertyOptional({ example: 100000, default: 0 })
+  @IsOptional()
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   @Max(999_999_999_999.99)
-  projectBudget!: number;
+  projectBudget?: number;
 
   @ApiPropertyOptional({ maxLength: 500 })
   @IsOptional()
