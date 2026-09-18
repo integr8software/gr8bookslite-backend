@@ -604,7 +604,7 @@ export class PettyCashVoucherService {
         replenishment: {
           deletedAt: null,
           status: {
-            in: [PettyCashReplenishmentStatus.DRAFT, PettyCashReplenishmentStatus.FOR_APPROVAL, PettyCashReplenishmentStatus.POSTED],
+            in: [PettyCashReplenishmentStatus.DRAFT, PettyCashReplenishmentStatus.FOR_APPROVAL, PettyCashReplenishmentStatus.SAVED],
           },
         },
       },
@@ -649,7 +649,7 @@ export class PettyCashVoucherService {
         replenishment: {
           deletedAt: null,
           status: {
-            in: [PettyCashReplenishmentStatus.DRAFT, PettyCashReplenishmentStatus.FOR_APPROVAL, PettyCashReplenishmentStatus.POSTED],
+            in: [PettyCashReplenishmentStatus.DRAFT, PettyCashReplenishmentStatus.FOR_APPROVAL, PettyCashReplenishmentStatus.SAVED],
           },
         },
       },

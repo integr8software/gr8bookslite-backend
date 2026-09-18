@@ -1923,7 +1923,7 @@ function getPostedSourceStatus(referenceType: string) {
     case 'PCV':
       return PettyCashVoucherStatus.SAVED;
     case 'PCR':
-      return PettyCashReplenishmentStatus.POSTED;
+      return PettyCashReplenishmentStatus.SAVED;
     case 'RF':
       return RevolvingFundStatus.POSTED;
     case 'RFR':

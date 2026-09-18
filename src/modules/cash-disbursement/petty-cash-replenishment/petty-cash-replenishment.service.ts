@@ -43,7 +43,7 @@ const PettyCashSourceAllocationLockNamespace = 7093n;
 const ActivePettyCashReplenishmentStatuses = [
   PettyCashReplenishmentStatus.DRAFT,
   PettyCashReplenishmentStatus.FOR_APPROVAL,
-  PettyCashReplenishmentStatus.POSTED,
+  PettyCashReplenishmentStatus.SAVED,
 ];
 
 @Injectable()
@@ -253,7 +253,7 @@ export class PettyCashReplenishmentService {
       throw new NotFoundException(`PettyCashReplenishment #${id} not found.`);
     }
 
-    if (existing.status === PettyCashReplenishmentStatus.POSTED || existing.status === PettyCashReplenishmentStatus.CANCELLED) {
+    if (existing.status === PettyCashReplenishmentStatus.SAVED || existing.status === PettyCashReplenishmentStatus.CANCELLED) {
       throw new BadRequestException(`Cannot update a PettyCashReplenishment in ${existing.status} status.`);
     }
 
@@ -310,7 +310,7 @@ export class PettyCashReplenishmentService {
           remarks: dto.remarks !== undefined ? (cleanOptional(dto.remarks) ?? undefined) : (existing.remarks ?? undefined),
           status: targetStatus,
           updatedByUserId: user.id,
-          ...(existing.status !== PettyCashReplenishmentStatus.POSTED ? this.getPostedAuditData(targetStatus, user.id) : {}),
+          ...(existing.status !== PettyCashReplenishmentStatus.SAVED ? this.getPostedAuditData(targetStatus, user.id) : {}),
         },
       });
 
@@ -366,7 +366,7 @@ export class PettyCashReplenishmentService {
       updatedByUserId: user.id,
     };
 
-    if (targetStatus === PettyCashReplenishmentStatus.POSTED) {
+    if (targetStatus === PettyCashReplenishmentStatus.SAVED) {
       statusData.approvedByUserId = user.id;
       statusData.approvedAt = now;
       statusData.postedByUserId = user.id;
@@ -408,7 +408,7 @@ export class PettyCashReplenishmentService {
       throw new NotFoundException(`PettyCashReplenishment #${id} not found.`);
     }
 
-    if (existing.status === PettyCashReplenishmentStatus.POSTED) {
+    if (existing.status === PettyCashReplenishmentStatus.SAVED) {
       throw new BadRequestException('Cannot delete a posted record.');
     }
 
@@ -421,7 +421,7 @@ export class PettyCashReplenishmentService {
   }
 
   private isSubmittedStatus(status: PettyCashReplenishmentStatus) {
-    return status === PettyCashReplenishmentStatus.FOR_APPROVAL || status === PettyCashReplenishmentStatus.POSTED;
+    return status === PettyCashReplenishmentStatus.FOR_APPROVAL || status === PettyCashReplenishmentStatus.SAVED;
   }
 
   private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: PettyCashReplenishmentStatus) {
@@ -446,11 +446,11 @@ export class PettyCashReplenishmentService {
       },
     });
 
-    return workflow ? PettyCashReplenishmentStatus.FOR_APPROVAL : PettyCashReplenishmentStatus.POSTED;
+    return workflow ? PettyCashReplenishmentStatus.FOR_APPROVAL : PettyCashReplenishmentStatus.SAVED;
   }
 
   private getPostedAuditData(status: PettyCashReplenishmentStatus, userId: number) {
-    if (status !== PettyCashReplenishmentStatus.POSTED) {
+    if (status !== PettyCashReplenishmentStatus.SAVED) {
       return {};
     }
 
