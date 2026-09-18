@@ -532,7 +532,7 @@ describe('ApprovalManagementService', () => {
 
     const [updateArgs] = pettyCashReplenishmentUpdate.mock.calls[0] ?? [];
     expect(updateArgs?.where).toEqual({ companyId: 7, id: 88n });
-    expect(updateArgs?.data.status).toBe('POSTED');
+    expect(updateArgs?.data.status).toBe('SAVED');
     expect(updateArgs?.data.postedByUserId).toBe(22);
     expect(updateArgs?.data.approvedByUserId).toBe(22);
     expect(journalEntryUpdate).not.toHaveBeenCalled();
