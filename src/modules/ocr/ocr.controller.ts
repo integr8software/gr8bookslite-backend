@@ -1,17 +1,18 @@
 import { Body, Controller, HttpCode, HttpStatus, Post, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiBearerAuth, ApiBody, ApiConsumes, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiConsumes, ApiExtraModels, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { ExtractOcrRequestDto, ExtractOcrUploadDto } from './dto/extract-ocr-request.dto';
-import { OcrExtractionResultDto } from './dto/ocr-result.dto';
+import { AlternateCandidateDto, ExtractedFieldDto, ExtractedLineItemDto, OcrExtractionMetadataDto, OcrExtractionResultDto } from './dto/ocr-result.dto';
 import { MAX_OCR_FILE_SIZE_BYTES, OcrService } from './ocr.service';
 import type { UploadedOcrDocumentFile } from './types/uploaded-ocr-document-file.type';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
 @ApiTags('OCR')
+@ApiExtraModels(OcrExtractionResultDto, ExtractedFieldDto, AlternateCandidateDto, ExtractedLineItemDto, OcrExtractionMetadataDto)
 @Controller({
   path: 'ocr',
   version: '1',

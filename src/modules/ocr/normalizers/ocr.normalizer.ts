@@ -130,12 +130,7 @@ export class OcrNormalizer {
 
       case 'NAME':
         if (moduleCode === 'SI') return 'customerName';
-        if (
-          labelText.includes('vendor') ||
-          labelText.includes('supplier') ||
-          labelText.includes('payee') ||
-          labelText.includes('merchant')
-        ) {
+        if (labelText.includes('vendor') || labelText.includes('supplier') || labelText.includes('payee') || labelText.includes('merchant')) {
           if (moduleCode === 'APV' || moduleCode === 'GR') return 'supplierName';
           if (moduleCode === 'PCV' || moduleCode === 'CV') return 'merchantName';
           if (moduleCode === 'RFP') return 'payeeName';

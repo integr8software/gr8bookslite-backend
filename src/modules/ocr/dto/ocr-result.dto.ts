@@ -1,7 +1,10 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiExtraModels, ApiProperty, ApiPropertyOptional, getSchemaPath } from '@nestjs/swagger';
 
 export class AlternateCandidateDto {
-  @ApiProperty({ description: 'Extracted candidate value' })
+  @ApiProperty({
+    description: 'Extracted candidate value',
+    oneOf: [{ type: 'string' }, { type: 'number' }],
+  })
   value!: string | number;
 
   @ApiProperty({ description: 'Confidence score (0-100)', example: 82.5 })
@@ -15,7 +18,12 @@ export class ExtractedFieldDto {
   @ApiProperty({ description: 'User-facing field label', example: 'Supplier Name' })
   label!: string;
 
-  @ApiProperty({ description: 'Extracted normalized value', nullable: true, example: 'ABC Supplies Inc.' })
+  @ApiProperty({
+    description: 'Extracted normalized value',
+    nullable: true,
+    oneOf: [{ type: 'string' }, { type: 'number' }],
+    example: 'ABC Supplies Inc.',
+  })
   value!: string | number | null;
 
   @ApiProperty({ description: 'Confidence score (0-100)', example: 96.2 })
@@ -86,6 +94,7 @@ export class OcrExtractionMetadataDto {
   missingRequiredFieldCount!: number;
 }
 
+@ApiExtraModels(ExtractedFieldDto, AlternateCandidateDto)
 export class OcrExtractionResultDto {
   @ApiProperty({ description: 'Extraction operation success status', example: true })
   success!: boolean;
@@ -111,7 +120,11 @@ export class OcrExtractionResultDto {
   @ApiProperty({ description: 'Document extraction status', enum: ['SUCCESS', 'WARNING', 'FAILED'], example: 'SUCCESS' })
   status!: 'SUCCESS' | 'WARNING' | 'FAILED';
 
-  @ApiProperty({ description: 'Extracted fields keyed by fieldKey' })
+  @ApiProperty({
+    description: 'Extracted fields keyed by fieldKey',
+    type: 'object',
+    additionalProperties: { $ref: getSchemaPath(ExtractedFieldDto) },
+  })
   fields!: Record<string, ExtractedFieldDto>;
 
   @ApiProperty({ description: 'Extracted table line items', type: [ExtractedLineItemDto] })
