@@ -9,12 +9,8 @@ export class SaveCustomizedReportLayoutDto {
   @IsPositive()
   branchUnitId!: number;
 
-  @ApiProperty({
-    type: 'object',
-    additionalProperties: true,
-    description: 'Structured report layout configuration. This is stored as JSONB, not executable HTML.',
-    example: { pageSetup: { format: 'A4', orientation: 'portrait' }, fields: [], lines: [], tableSetup: {} },
-  })
+  /** Structured report layout configuration stored as JSONB, not executable HTML. */
+  @ApiProperty()
   @IsObject()
   layout!: Record<string, unknown>;
 }
