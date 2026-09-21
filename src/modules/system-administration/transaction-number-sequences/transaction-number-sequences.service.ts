@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { MembershipRole, MembershipStatus, Prisma, TransactionNumberInputMode } from '@prisma/client';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -69,7 +69,20 @@ export class TransactionNumberSequencesService {
       throw new BadRequestException('Select at least one branch.');
     }
 
-    const currentNumber = Math.max(dto.currentNumber, dto.startingNumber);
+    await this.ensureStartingNumberAvailable(companyId, module.code, branchUnitIds, dto);
+
+    const existingSequences = await this.prisma.transactionNumberSequence.findMany({
+      where: {
+        moduleId,
+        branchUnitId: {
+          in: branchUnitIds,
+        },
+      },
+      select: {
+        currentNumber: true,
+      },
+    });
+    const currentNumber = Math.max(dto.currentNumber, dto.startingNumber, ...existingSequences.map((sequence) => sequence.currentNumber));
     const data = {
       currentNumber,
       inputMode: mapTransactionNumberInputMode(dto.inputMode),
@@ -132,6 +145,160 @@ export class TransactionNumberSequencesService {
         activeBranchIds: branches.map((branch) => branch.id),
         module,
         sequences: updatedSequences,
+      }),
+    };
+  }
+
+  async validateStartingNumber(user: AuthUser, moduleId: number, dto: UpdateTransactionNumberSequenceDto) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAdminAccess(user, companyId);
+    const module = await this.prisma.module.findFirst({
+      where: { OR: RegistryModuleTypeWhere, id: moduleId, isActive: true },
+      select: { code: true },
+    });
+    if (!module) throw new NotFoundException('Transaction module not found.');
+
+    const branchUnitIds =
+      dto.scope === 'all' ? (await this.findBranches(companyId)).map((branch) => branch.id) : await this.resolveBranchUnitIds(companyId, dto.branchUnitIds);
+    const candidate = `${dto.prefix.trim()}${String(dto.startingNumber).padStart(dto.padding, '0')}${dto.suffix?.trim() ?? ''}`;
+    let recordCount = 0;
+    if (dto.inputMode === 'Auto' && module.code === 'PO') {
+      recordCount = await this.prisma.purchaseOrder.count({ where: { companyId, branchUnitId: { in: branchUnitIds }, transNo: candidate } });
+    } else if (dto.inputMode === 'Auto' && module.code === 'PR') {
+      recordCount = await this.prisma.purchaseRequest.count({ where: { companyId, branchUnitId: { in: branchUnitIds }, transNo: candidate } });
+    } else if (dto.inputMode === 'Auto' && module.code === 'APV') {
+      recordCount = await this.prisma.accountsPayableVoucher.count({ where: { companyId, branchUnitId: { in: branchUnitIds }, transactionNo: candidate } });
+    } else if (dto.inputMode === 'Auto' && module.code === 'DV') {
+      recordCount = await this.prisma.disbursementVoucher.count({ where: { companyId, voucherNo: candidate } });
+    }
+
+    return { available: recordCount === 0, candidate, message: recordCount > 0 ? `Starting transaction number ${candidate} already exists.` : undefined };
+  }
+
+  private async ensureStartingNumberAvailable(companyId: number, moduleCode: string, branchUnitIds: number[], dto: UpdateTransactionNumberSequenceDto) {
+    if (dto.inputMode !== 'Auto' || !['APV', 'DV', 'PO', 'PR'].includes(moduleCode)) {
+      return;
+    }
+
+    const candidate = `${dto.prefix.trim()}${String(dto.startingNumber).padStart(dto.padding, '0')}${dto.suffix?.trim() ?? ''}`;
+    let recordCount = 0;
+    if (moduleCode === 'PO') {
+      recordCount = await this.prisma.purchaseOrder.count({ where: { companyId, branchUnitId: { in: branchUnitIds }, transNo: candidate } });
+    } else if (moduleCode === 'PR') {
+      recordCount = await this.prisma.purchaseRequest.count({ where: { companyId, branchUnitId: { in: branchUnitIds }, transNo: candidate } });
+    } else if (moduleCode === 'APV') {
+      recordCount = await this.prisma.accountsPayableVoucher.count({ where: { companyId, branchUnitId: { in: branchUnitIds }, transactionNo: candidate } });
+    } else {
+      recordCount = await this.prisma.disbursementVoucher.count({ where: { companyId, voucherNo: candidate } });
+    }
+
+    if (recordCount > 0) {
+      throw new ConflictException(`Starting transaction number ${candidate} already exists.`);
+    }
+  }
+
+  async reset(user: AuthUser, moduleId: number, startingNumber: number) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAdminAccess(user, companyId);
+
+    const module = await this.prisma.module.findFirst({
+      where: {
+        OR: RegistryModuleTypeWhere,
+        id: moduleId,
+        isActive: true,
+      },
+      select: {
+        code: true,
+        id: true,
+        name: true,
+      },
+    });
+
+    if (!module) {
+      throw new NotFoundException('Transaction module not found.');
+    }
+
+    if (!['APV', 'DV', 'PO', 'PR'].includes(module.code)) {
+      throw new BadRequestException('Sequence reset is not yet supported for this transaction module.');
+    }
+
+    const result = await this.prisma.$transaction(async (tx) => {
+      const sequences = await tx.transactionNumberSequence.findMany({
+        where: {
+          moduleId,
+          branchUnit: {
+            companyId,
+          },
+        },
+        select: {
+          branchUnitId: true,
+          padding: true,
+          prefix: true,
+          startingNumber: true,
+          suffix: true,
+        },
+        orderBy: {
+          branchUnitId: 'asc',
+        },
+      });
+
+      if (sequences.length === 0) {
+        throw new NotFoundException('No transaction number sequence exists for this company.');
+      }
+
+      const resetNumber = Math.max(startingNumber, 0);
+      for (const sequence of sequences) {
+        const candidate = `${sequence.prefix}${String(resetNumber).padStart(sequence.padding, '0')}${sequence.suffix}`;
+        let recordCount = 0;
+        if (module.code === 'PO') {
+          recordCount = await tx.purchaseOrder.count({ where: { companyId, branchUnitId: sequence.branchUnitId, transNo: candidate } });
+        } else if (module.code === 'PR') {
+          recordCount = await tx.purchaseRequest.count({ where: { companyId, branchUnitId: sequence.branchUnitId, transNo: candidate } });
+        } else if (module.code === 'APV') {
+          recordCount = await tx.accountsPayableVoucher.count({ where: { companyId, branchUnitId: sequence.branchUnitId, transactionNo: candidate } });
+        } else {
+          recordCount = await tx.disbursementVoucher.count({ where: { companyId, voucherNo: candidate } });
+        }
+
+        if (recordCount > 0) {
+          throw new ConflictException(`Cannot reset numbering because starting transaction number ${candidate} already exists.`);
+        }
+      }
+
+      await tx.transactionNumberSequence.updateMany({
+        where: {
+          moduleId,
+          branchUnit: {
+            companyId,
+          },
+        },
+        data: {
+          currentNumber: resetNumber,
+          startingNumber: resetNumber,
+        },
+      });
+
+      return tx.transactionNumberSequence.findMany({
+        where: {
+          moduleId,
+          branchUnit: {
+            companyId,
+          },
+        },
+        orderBy: {
+          branchUnitId: 'asc',
+        },
+      });
+    });
+
+    const branches = await this.findBranches(companyId);
+
+    return {
+      message: 'Transaction number sequence reset.',
+      sequence: mapModuleTransactionNumberSetup({
+        activeBranchIds: branches.map((branch) => branch.id),
+        module,
+        sequences: result,
       }),
     };
   }
