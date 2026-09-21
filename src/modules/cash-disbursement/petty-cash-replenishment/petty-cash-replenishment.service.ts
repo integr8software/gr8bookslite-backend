@@ -1,7 +1,9 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   ChartAccount,
+  CashVoucherStatus,
   CompanyUnitType,
+  DisbursementVoucherStatus,
   Party,
   PartyAddress,
   PettyCashVoucherStatus,
@@ -31,6 +33,10 @@ import { UpdatePettyCashReplenishmentDto } from './dto/update-petty-cash-repleni
 import { UpdatePettyCashReplenishmentStatusDto } from './dto/update-petty-cash-replenishment-status.dto';
 import { PettyCashReplenishmentMapper } from './mappers/petty-cash-replenishment.mapper';
 import { PettyCashReplenishmentInclude } from './prisma/petty-cash-replenishment.include';
+import {
+  PettyCashReplenishmentCopySourceLabel,
+  formatPettyCashReplenishmentReference,
+} from './copy-from/petty-cash-replenishment-copy-source.service';
 
 export { PettyCashReplenishmentCopySourceLabel, formatPettyCashReplenishmentReference } from './copy-from/petty-cash-replenishment-copy-source.service';
 
@@ -44,6 +50,13 @@ const ActivePettyCashReplenishmentStatuses = [
   PettyCashReplenishmentStatus.DRAFT,
   PettyCashReplenishmentStatus.FOR_APPROVAL,
   PettyCashReplenishmentStatus.SAVED,
+];
+const ActiveCashVoucherStatuses = [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.POSTED];
+const ActiveDisbursementVoucherStatuses = [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.POSTED];
+const ProtectedPettyCashReplenishmentStatuses: PettyCashReplenishmentStatus[] = [
+  PettyCashReplenishmentStatus.DRAFT,
+  PettyCashReplenishmentStatus.FOR_APPROVAL,
+  PettyCashReplenishmentStatus.CANCELLED,
 ];
 
 @Injectable()
@@ -257,6 +270,10 @@ export class PettyCashReplenishmentService {
       throw new BadRequestException(`Cannot update a PettyCashReplenishment in ${existing.status} status.`);
     }
 
+    if (dto.status !== undefined && dto.status !== existing.status) {
+      await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, dto.status);
+    }
+
     const branchUnitId = dto.branchUnitId !== undefined ? await this.resolveBranchUnitId(companyId, dto.branchUnitId) : existing.branchUnitId;
 
     const resolvedReferences = await this.resolveReferences(companyId, dto as CreatePettyCashReplenishmentDto);
@@ -356,6 +373,10 @@ export class PettyCashReplenishmentService {
       throw new NotFoundException(`PettyCashReplenishment #${id} not found.`);
     }
 
+    if (targetStatus !== existing.status) {
+      await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
+    }
+
     if (this.isSubmittedStatus(targetStatus)) {
       this.assertPettyCashReplenishmentReady(existing);
     }
@@ -407,6 +428,8 @@ export class PettyCashReplenishmentService {
     if (!existing) {
       throw new NotFoundException(`PettyCashReplenishment #${id} not found.`);
     }
+
+    await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, PettyCashReplenishmentStatus.CANCELLED);
 
     if (existing.status === PettyCashReplenishmentStatus.SAVED) {
       throw new BadRequestException('Cannot delete a posted record.');
@@ -720,6 +743,49 @@ export class PettyCashReplenishmentService {
     }
 
     return consumed;
+  }
+
+  private async assertStatusChangeAllowedWhenUsed(
+    companyId: number,
+    recordId: bigint,
+    transactionNo: string,
+    targetStatus: PettyCashReplenishmentStatus,
+  ) {
+    if (!ProtectedPettyCashReplenishmentStatuses.includes(targetStatus)) {
+      return;
+    }
+
+    const references = [recordId.toString(), formatPettyCashReplenishmentReference(transactionNo)];
+    const [cashUsage, disbursementUsage] = await Promise.all([
+      this.prisma.cashVoucherDetail.findFirst({
+        where: {
+          companyId,
+          refId: { in: references },
+          voucher: {
+            deletedAt: null,
+            referenceModule: PettyCashReplenishmentCopySourceLabel,
+            status: { in: ActiveCashVoucherStatuses },
+          },
+        },
+        select: { id: true },
+      }),
+      this.prisma.disbursementVoucherDetail.findFirst({
+        where: {
+          companyId,
+          refId: { in: references },
+          voucher: {
+            deletedAt: null,
+            referenceModule: PettyCashReplenishmentCopySourceLabel,
+            status: { in: ActiveDisbursementVoucherStatuses },
+          },
+        },
+        select: { id: true },
+      }),
+    ]);
+
+    if (cashUsage || disbursementUsage) {
+      throw new BadRequestException(`Cannot change PettyCashReplenishment ${transactionNo} because it is already used in a Cash Voucher or Disbursement Voucher.`);
+    }
   }
 
   private async lockAllocation(tx: Prisma.TransactionClient, namespace: bigint, sourceId: bigint) {

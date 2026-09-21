@@ -35,6 +35,17 @@ import { PettyCashVoucherInclude } from './prisma/petty-cash-voucher.include';
 export const PettyCashVoucherModuleCode = 'PCV';
 export const PettyCashVoucherCopySourceLabel = 'Petty Cash Voucher';
 
+const ActivePettyCashReplenishmentStatuses = [
+  PettyCashReplenishmentStatus.DRAFT,
+  PettyCashReplenishmentStatus.FOR_APPROVAL,
+  PettyCashReplenishmentStatus.SAVED,
+];
+const ProtectedPettyCashVoucherStatuses: PettyCashVoucherStatus[] = [
+  PettyCashVoucherStatus.DRAFT,
+  PettyCashVoucherStatus.FOR_APPROVAL,
+  PettyCashVoucherStatus.CANCELLED,
+];
+
 type PartyWithAddresses = Party & { addresses: PartyAddress[] };
 
 function getPettyCashVoucherDetailConsumptionKey(sourceId: string, supplierCode?: string | null, supplierName?: string | null) {
@@ -388,6 +399,10 @@ export class PettyCashVoucherService {
     const resolvedReferences = await this.resolveReferences(companyId, dto as CreatePettyCashVoucherDto);
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? existing.status);
 
+    if (targetStatus !== existing.status) {
+      await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
+    }
+
     return this.prisma.$transaction(async (tx) => {
       const currencyCode =
         dto.currencyCode || dto.currency ? (cleanCurrencyCode(dto.currencyCode ?? dto.currency ?? 'PHP') ?? existing.currencyCode) : existing.currencyCode;
@@ -468,6 +483,10 @@ export class PettyCashVoucherService {
       throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
     }
 
+    if (targetStatus !== existing.status) {
+      await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
+    }
+
     if (this.isSubmittedStatus(targetStatus)) {
       this.assertPettyCashVoucherReady(existing);
     }
@@ -519,6 +538,8 @@ export class PettyCashVoucherService {
     if (!existing) {
       throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
     }
+
+    await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, PettyCashVoucherStatus.CANCELLED);
 
     if (existing.status === PettyCashVoucherStatus.SAVED) {
       throw new BadRequestException('Cannot delete a saved record.');
@@ -638,6 +659,34 @@ export class PettyCashVoucherService {
     }
 
     return consumed;
+  }
+
+  private async assertStatusChangeAllowedWhenUsed(
+    companyId: number,
+    recordId: bigint,
+    transactionNo: string,
+    targetStatus: PettyCashVoucherStatus,
+  ) {
+    if (!ProtectedPettyCashVoucherStatuses.includes(targetStatus)) {
+      return;
+    }
+
+    const references = [recordId.toString(), formatPettyCashVoucherReference(transactionNo), transactionNo];
+    const usage = await this.prisma.pettyCashReplenishmentDetail.findFirst({
+      where: {
+        companyId,
+        pettyCashNo: { in: references },
+        replenishment: {
+          deletedAt: null,
+          status: { in: ActivePettyCashReplenishmentStatuses },
+        },
+      },
+      select: { id: true },
+    });
+
+    if (usage) {
+      throw new BadRequestException(`Cannot change PettyCashVoucher ${transactionNo} because it is already used in a Petty Cash Replenishment.`);
+    }
   }
 
   private async getReplenishmentConsumedDetailAmounts(sources: Array<{ id: string; transactionNo: string }>, companyId: number) {
