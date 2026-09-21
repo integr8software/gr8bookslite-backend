@@ -4009,8 +4009,10 @@
             "name": "search",
             "required": false,
             "in": "query",
+            "description": "Search term name or description",
             "schema": {
               "maxLength": 120,
+              "example": "Net 30",
               "type": "string"
             }
           },
@@ -4018,15 +4020,22 @@
             "name": "termType",
             "required": false,
             "in": "query",
+            "description": "Term type filter",
             "schema": {
-              "type": "string"
+              "example": "CREDIT",
+              "type": "string",
+              "enum": [
+                "CREDIT"
+              ]
             }
           },
           {
             "name": "dateMode",
             "required": false,
             "in": "query",
+            "description": "Term date mode filter",
             "schema": {
+              "example": "DAY",
               "type": "string",
               "enum": [
                 "DAY",
@@ -4039,7 +4048,9 @@
             "name": "status",
             "required": false,
             "in": "query",
+            "description": "Term status filter",
             "schema": {
+              "example": "ACTIVE",
               "type": "string",
               "enum": [
                 "ACTIVE",
@@ -4051,8 +4062,11 @@
             "name": "page",
             "required": false,
             "in": "query",
+            "description": "Page number",
             "schema": {
               "minimum": 1,
+              "default": 1,
+              "example": 1,
               "type": "number"
             }
           },
@@ -4060,9 +4074,12 @@
             "name": "limit",
             "required": false,
             "in": "query",
+            "description": "Items per page",
             "schema": {
               "minimum": 1,
               "maximum": 500,
+              "default": 50,
+              "example": 50,
               "type": "number"
             }
           },
@@ -4070,7 +4087,10 @@
             "name": "sortBy",
             "required": false,
             "in": "query",
+            "description": "Sort field",
             "schema": {
+              "default": "name",
+              "example": "name",
               "type": "string",
               "enum": [
                 "name",
@@ -4087,7 +4107,10 @@
             "name": "sortDirection",
             "required": false,
             "in": "query",
+            "description": "Sort direction",
             "schema": {
+              "default": "asc",
+              "example": "asc",
               "type": "string",
               "enum": [
                 "asc",
@@ -4162,8 +4185,10 @@
             "name": "search",
             "required": false,
             "in": "query",
+            "description": "Search term name",
             "schema": {
               "maxLength": 120,
+              "example": "Net 30",
               "type": "string"
             }
           },
@@ -4171,15 +4196,22 @@
             "name": "termType",
             "required": false,
             "in": "query",
+            "description": "Term type filter",
             "schema": {
-              "type": "string"
+              "example": "CREDIT",
+              "type": "string",
+              "enum": [
+                "CREDIT"
+              ]
             }
           },
           {
             "name": "dateMode",
             "required": false,
             "in": "query",
+            "description": "Term date mode filter",
             "schema": {
+              "example": "DAY",
               "type": "string",
               "enum": [
                 "DAY",
@@ -20970,7 +21002,7 @@
               "enum": [
                 "DRAFT",
                 "FOR_APPROVAL",
-                "POSTED",
+                "SAVED",
                 "DISAPPROVED",
                 "CANCELLED",
                 "CLOSED"
@@ -21454,7 +21486,7 @@
               "enum": [
                 "DRAFT",
                 "FOR_APPROVAL",
-                "POSTED",
+                "SAVED",
                 "DISAPPROVED",
                 "CANCELLED",
                 "CLOSED"
@@ -29545,6 +29577,9 @@
           "period": {
             "type": "number"
           },
+          "downpayment": {
+            "type": "number"
+          },
           "status": {
             "enum": [
               "ACTIVE",
@@ -29576,6 +29611,7 @@
           "description",
           "dateMode",
           "period",
+          "downpayment",
           "status",
           "createdBy",
           "createdAt",
@@ -29807,6 +29843,12 @@
             "type": "number",
             "minimum": 0
           },
+          "downpayment": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Downpayment percentage."
+          },
           "status": {
             "enum": [
               "ACTIVE",
@@ -29899,6 +29941,12 @@
           "period": {
             "type": "number",
             "minimum": 0
+          },
+          "downpayment": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Downpayment percentage."
           },
           "status": {
             "enum": [
@@ -30164,7 +30212,8 @@
             "type": "number",
             "minimum": 0,
             "maximum": 999999999999.99,
-            "example": 100000
+            "example": 100000,
+            "default": 0
           },
           "address": {
             "type": "string",
@@ -30183,8 +30232,7 @@
           }
         },
         "required": [
-          "projectName",
-          "projectBudget"
+          "projectName"
         ]
       },
       "SaveProjectMaintenanceResponseDto": {
@@ -30217,7 +30265,8 @@
             "type": "number",
             "minimum": 0,
             "maximum": 999999999999.99,
-            "example": 100000
+            "example": 100000,
+            "default": 0
           },
           "address": {
             "type": "string",
@@ -53047,8 +53096,28 @@
           },
           "amount": {
             "type": "number",
-            "description": "Amount",
+            "description": "Cash Released (legacy amount field)",
             "example": 10000
+          },
+          "grossAmount": {
+            "type": "number",
+            "description": "Total Gross Amount from voucher detail lines",
+            "example": 10000
+          },
+          "vatAmount": {
+            "type": "number",
+            "description": "Total VAT Amount from voucher detail lines",
+            "example": 1071.43
+          },
+          "ewtAmount": {
+            "type": "number",
+            "description": "Total EWT Amount from voucher detail lines",
+            "example": 21.43
+          },
+          "cashReleased": {
+            "type": "number",
+            "description": "Cash Released: total gross amount less total EWT amount",
+            "example": 9978.57
           },
           "remarks": {
             "type": "string",
@@ -53098,6 +53167,10 @@
           "currencyCode",
           "exchangeRate",
           "amount",
+          "grossAmount",
+          "vatAmount",
+          "ewtAmount",
+          "cashReleased",
           "status",
           "createdAt",
           "updatedAt"
@@ -53370,6 +53443,21 @@
             "description": "Original gross amount",
             "example": 5000
           },
+          "grossAmount": {
+            "type": "number",
+            "description": "Gross amount for display",
+            "example": 5000
+          },
+          "ewtAmount": {
+            "type": "number",
+            "description": "EWT amount from the source PCV",
+            "example": 100
+          },
+          "cashReleased": {
+            "type": "number",
+            "description": "Cash released by the source PCV",
+            "example": 4900
+          },
           "consumedGrossAmount": {
             "type": "number",
             "description": "Gross amount already copied to active Petty Cash Replenishments",
@@ -53464,6 +53552,9 @@
           "currency",
           "exchangeRate",
           "amount",
+          "grossAmount",
+          "ewtAmount",
+          "cashReleased",
           "consumedGrossAmount",
           "availableGrossAmount",
           "disburseAmount",
@@ -53602,7 +53693,7 @@
           },
           "amount": {
             "type": "number",
-            "description": "Total Amount",
+            "description": "Cash Released (legacy amount field)",
             "default": 0,
             "example": 10000
           },
@@ -53741,7 +53832,7 @@
           },
           "amount": {
             "type": "number",
-            "description": "Total Amount",
+            "description": "Cash Released (legacy amount field)",
             "default": 0,
             "example": 10000
           },
@@ -53884,7 +53975,7 @@
           },
           "netAmount": {
             "type": "number",
-            "description": "Net Amount",
+            "description": "Net of VAT",
             "example": 2232.14
           },
           "vatType": {
@@ -54121,7 +54212,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -54622,7 +54713,7 @@
           },
           "amount": {
             "type": "number",
-            "description": "Total Amount",
+            "description": "Replenishment amount (sum of cash released from linked PCVs)",
             "default": 0,
             "example": 5000
           },
@@ -54636,7 +54727,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -54767,7 +54858,7 @@
           },
           "amount": {
             "type": "number",
-            "description": "Total Amount",
+            "description": "Replenishment amount (sum of cash released from linked PCVs)",
             "default": 0,
             "example": 5000
           },
@@ -54781,7 +54872,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -54806,14 +54897,14 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
             ],
             "type": "string",
             "description": "Target Petty Cash Replenishment status",
-            "example": "POSTED"
+            "example": "SAVED"
           }
         },
         "required": [
@@ -58350,6 +58441,10 @@
             "type": "string",
             "nullable": true
           },
+          "contactPerson": {
+            "type": "string",
+            "nullable": true
+          },
           "projectResponsibilityCenterId": {
             "type": "string",
             "nullable": true
@@ -58663,6 +58758,11 @@
             "nullable": true,
             "maxLength": 80
           },
+          "contactPerson": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
           "projectResponsibilityCenterId": {
             "type": "string",
             "nullable": true
@@ -58790,6 +58890,11 @@
             "type": "string",
             "nullable": true,
             "maxLength": 80
+          },
+          "contactPerson": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
           },
           "projectResponsibilityCenterId": {
             "type": "string",

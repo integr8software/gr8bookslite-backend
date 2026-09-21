@@ -106,6 +106,15 @@ export class PettyCashVoucherCopyFromCandidateDto {
   @ApiProperty({ description: 'Original gross amount', example: 5000 })
   amount: number;
 
+  @ApiProperty({ description: 'Gross amount for display', example: 5000 })
+  grossAmount: number;
+
+  @ApiProperty({ description: 'EWT amount from the source PCV', example: 100 })
+  ewtAmount: number;
+
+  @ApiProperty({ description: 'Cash released by the source PCV', example: 4900 })
+  cashReleased: number;
+
   @ApiProperty({ description: 'Gross amount already copied to active Petty Cash Replenishments', example: 3000 })
   consumedGrossAmount: number;
 

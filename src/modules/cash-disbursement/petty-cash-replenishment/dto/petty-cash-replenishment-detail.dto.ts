@@ -90,7 +90,7 @@ export class PettyCashReplenishmentDetailDto {
   @IsNumber()
   amount?: number;
 
-  @ApiPropertyOptional({ description: 'Net Amount', example: 2232.14 })
+  @ApiPropertyOptional({ description: 'Net of VAT', example: 2232.14 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()

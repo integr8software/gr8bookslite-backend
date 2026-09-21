@@ -57,19 +57,27 @@ export class PettyCashVoucherService {
     const page = query.page ?? DefaultPage;
     const limit = query.limit ?? DefaultLimit;
     const skip = (page - 1) * limit;
-    const where = this.buildListWhere(companyId, branchUnitId, query);
+    const hasGrossAmountFilter = query.amountFrom !== undefined || query.amountTo !== undefined;
+    const where = this.buildListWhere(companyId, branchUnitId, hasGrossAmountFilter ? { ...query, amountFrom: undefined, amountTo: undefined } : query);
     const orderBy = this.buildOrderBy(query);
 
-    const [records, total] = await Promise.all([
+    const [loadedRecords, totalCount] = await Promise.all([
       this.prisma.pettyCashVoucher.findMany({
         where,
         include: PettyCashVoucherInclude,
         orderBy,
-        skip,
-        take: limit,
+        ...(hasGrossAmountFilter ? {} : { skip, take: limit }),
       }),
-      this.prisma.pettyCashVoucher.count({ where }),
+      hasGrossAmountFilter ? Promise.resolve(0) : this.prisma.pettyCashVoucher.count({ where }),
     ]);
+    const grossFilteredRecords = hasGrossAmountFilter
+      ? loadedRecords.filter((record) => {
+          const grossAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.grossAmount), 0));
+          return (query.amountFrom === undefined || grossAmount >= query.amountFrom) && (query.amountTo === undefined || grossAmount <= query.amountTo);
+        })
+      : loadedRecords;
+    const records = hasGrossAmountFilter ? grossFilteredRecords.slice(skip, skip + limit) : grossFilteredRecords;
+    const total = hasGrossAmountFilter ? grossFilteredRecords.length : totalCount;
 
     const totalPages = Math.ceil(total / limit);
 
@@ -239,6 +247,9 @@ export class PettyCashVoucherService {
         return {
           accountCode: record.accountCodeSnapshot,
           amount,
+          grossAmount: amount,
+          ewtAmount: roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.ewtAmount || 0), 0)),
+          cashReleased: disburseAmount,
           availableAmount,
           availableGrossAmount,
           consumedAmount,
