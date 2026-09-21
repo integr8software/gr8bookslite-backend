@@ -92,6 +92,16 @@ export class OcrExtractionMetadataDto {
 
   @ApiProperty({ description: 'Number of mandatory fields not found in the document', example: 0 })
   missingRequiredFieldCount!: number;
+
+  @ApiPropertyOptional({ description: 'Whether image preprocessing was applied prior to OCR', example: true })
+  preprocessingApplied?: boolean;
+
+  @ApiPropertyOptional({
+    description: 'List of image preprocessing operations executed',
+    type: [String],
+    example: ['auto-rotate', 'grayscale', 'normalize', 'sharpen'],
+  })
+  preprocessingOperations?: string[];
 }
 
 @ApiExtraModels(ExtractedFieldDto, AlternateCandidateDto)
