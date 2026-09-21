@@ -112,13 +112,14 @@ export class AccountsPayableVoucherLookupService {
     const terms = await this.prisma.term.findMany({
       where: { companyId, deletedAt: null, status: TermStatus.ACTIVE },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
-      select: { id: true, name: true, dateMode: true, period: true, status: true },
+      select: { id: true, name: true, termType: true, dateMode: true, period: true, status: true },
     });
 
     return {
       terms: terms.map((term) => ({
         id: term.id.toString(),
         name: term.name,
+        termType: term.termType,
         dateMode: term.dateMode,
         period: term.period,
         status: term.status,

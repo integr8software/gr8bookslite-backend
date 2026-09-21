@@ -5,9 +5,9 @@ import {
   PartyStatus,
   Prisma,
   PurchaseRequestStatus,
-  ResponsibilityCenter,
-  ResponsibilityCenterCategory,
   ResponsibilityCenterStatus,
+  ProjectMaintenance,
+  ProjectMaintenanceStatus,
 } from '@prisma/client';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -239,17 +239,16 @@ export class PurchaseRequestService {
       return null;
     }
 
-    const projectMatches: Prisma.ResponsibilityCenterWhereInput[] = [
-      ...(projectCode ? [{ code: projectCode }] : []),
-      ...(projectName ? [{ name: { equals: projectName, mode: Prisma.QueryMode.insensitive } }] : []),
+    const projectMatches: Prisma.ProjectMaintenanceWhereInput[] = [
+      ...(projectCode ? [{ projectCode }] : []),
+      ...(projectName ? [{ projectName: { equals: projectName, mode: Prisma.QueryMode.insensitive } }] : []),
     ];
 
-    const project = await this.prisma.responsibilityCenter.findFirst({
+    const project = await this.prisma.projectMaintenance.findFirst({
       where: {
         companyId,
-        category: ResponsibilityCenterCategory.PROJECT,
         deletedAt: null,
-        status: ResponsibilityCenterStatus.ACTIVE,
+        status: ProjectMaintenanceStatus.ACTIVE,
         ...(projectId
           ? { id: projectId }
           : {
@@ -259,7 +258,7 @@ export class PurchaseRequestService {
     });
 
     if (!project) {
-      throw new BadRequestException('Select a valid Project Name from responsibility center maintenance.');
+      throw new BadRequestException('Select a valid Project Name from project maintenance.');
     }
 
     return project;
@@ -359,7 +358,7 @@ export class PurchaseRequestService {
     companyId: number,
     branchUnitId: number,
     dto: CreatePurchaseRequestDto,
-    references: { party: Party; purchaseType: string; project: ResponsibilityCenter | null },
+    references: { party: Party; purchaseType: string; project: ProjectMaintenance | null },
     userId: number,
   ) {
     return {
@@ -373,8 +372,8 @@ export class PurchaseRequestService {
       partyCodeSnapshot: references.party.partyCodeNo,
       partyNameSnapshot: this.getPartyName(references.party),
       vendorAddress: cleanOptional(dto.vendorAddress),
-      projectCodeSnapshot: references.project?.code ?? cleanOptional(dto.projectCode),
-      projectNameSnapshot: references.project?.name ?? cleanOptional(dto.projectName),
+      projectCodeSnapshot: references.project?.projectCode ?? cleanOptional(dto.projectCode),
+      projectNameSnapshot: references.project?.projectName ?? cleanOptional(dto.projectName),
       currencyCode: cleanCurrencyCode(dto.currency) ?? 'PHP',
       exchangeRate: new Prisma.Decimal(dto.exchangeRate ?? 1),
       forDepartment: cleanOptional(dto.forDepartment),

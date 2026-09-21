@@ -5,9 +5,11 @@ export function mapTerm(term: Term, userNames: Map<number, string>) {
   return {
     id: term.id.toString(),
     name: term.name,
+    termType: term.termType,
     description: term.description ?? '',
     dateMode: term.dateMode,
     period: term.period,
+    downpayment: Number(term.downpayment),
     status: term.status,
     createdBy: term.createdByUserId === null ? SystemGeneratedAuditLabel : (userNames.get(term.createdByUserId) ?? null),
     createdAt: term.createdAt,

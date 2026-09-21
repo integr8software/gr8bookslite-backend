@@ -18,14 +18,18 @@ type ServiceInternals = {
 };
 
 describe('Purchase order number allocation', () => {
-  afterEach(() => jest.restoreAllMocks());
+  afterEach(() => {
+    jest.restoreAllMocks();
+  });
 
   function setup() {
     const saved = { id: 1n, transNo: 'PO-000004' };
-    const findFirst = jest.fn<() => Promise<{ id: bigint } | null>>().mockResolvedValue({ id: 3n });
+    const findFirst = jest.fn<(args?: unknown) => Promise<{ id: bigint } | null>>().mockResolvedValue({ id: 3n });
     const create = jest.fn<() => Promise<typeof saved>>().mockResolvedValue(saved);
     const tx = { purchaseOrder: { findFirst, create } };
-    const transaction = jest.fn<(callback: (client: typeof tx) => Promise<unknown>) => Promise<unknown>>().mockImplementation((callback) => callback(tx));
+    const transaction = jest
+      .fn<(callback: (client: typeof tx) => Promise<unknown>, options?: unknown) => Promise<unknown>>()
+      .mockImplementation((callback) => callback(tx));
     const service = new PurchaseOrderService({ $transaction: transaction, purchaseOrder: { findFirst } } as unknown as PrismaService);
     const internals = service as unknown as ServiceInternals;
     jest.spyOn(internals, 'resolveBranch').mockResolvedValue(2);

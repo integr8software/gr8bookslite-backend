@@ -50,6 +50,7 @@ export class PurchaseOrderResponseDto {
   @ApiPropertyOptional({ nullable: true }) address!: string | null;
   @ApiPropertyOptional({ nullable: true }) emailAddress!: string | null;
   @ApiPropertyOptional({ nullable: true }) contactNo!: string | null;
+  @ApiPropertyOptional({ nullable: true }) contactPerson!: string | null;
   @ApiPropertyOptional({ nullable: true }) projectResponsibilityCenterId!: string | null;
   @ApiPropertyOptional({ nullable: true }) projectCode!: string | null;
   @ApiPropertyOptional({ nullable: true }) projectName!: string | null;

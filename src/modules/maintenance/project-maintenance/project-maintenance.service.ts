@@ -155,6 +155,7 @@ export class ProjectMaintenanceService {
             OR: [
               { projectCode: { contains: search, mode: 'insensitive' } },
               { projectName: { contains: search, mode: 'insensitive' } },
+              { address: { contains: search, mode: 'insensitive' } },
               { projectDescription: { contains: search, mode: 'insensitive' } },
             ],
           }
@@ -213,7 +214,8 @@ export class ProjectMaintenanceService {
     return {
       projectCode,
       projectName: dto.projectName.trim(),
-      type: dto.type,
+      projectBudget: dto.projectBudget ?? 0,
+      address: dto.address?.trim() || null,
       projectDescription: dto.description?.trim() ?? '',
     };
   }
@@ -222,7 +224,8 @@ export class ProjectMaintenanceService {
     return {
       ...(dto.projectCode !== undefined ? { projectCode: dto.projectCode.trim() || null } : {}),
       ...(dto.projectName !== undefined ? { projectName: dto.projectName.trim() } : {}),
-      ...(dto.type !== undefined ? { type: dto.type } : {}),
+      ...(dto.projectBudget !== undefined ? { projectBudget: dto.projectBudget } : {}),
+      ...(dto.address !== undefined ? { address: dto.address.trim() || null } : {}),
       ...(dto.description !== undefined ? { projectDescription: dto.description.trim() } : {}),
       ...(dto.status !== undefined ? { status: dto.status } : {}),
     };

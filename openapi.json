@@ -4015,6 +4015,14 @@
             }
           },
           {
+            "name": "termType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
             "name": "dateMode",
             "required": false,
             "in": "query",
@@ -4066,6 +4074,7 @@
               "type": "string",
               "enum": [
                 "name",
+                "termType",
                 "dateMode",
                 "period",
                 "status",
@@ -4155,6 +4164,14 @@
             "in": "query",
             "schema": {
               "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "termType",
+            "required": false,
+            "in": "query",
+            "schema": {
               "type": "string"
             }
           },
@@ -23639,6 +23656,65 @@
         ]
       }
     },
+    "/api/v1/purchasing/purchase-order/number-suggestion": {
+      "get": {
+        "operationId": "PurchaseOrderController_suggestNumber_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 10,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suggest the next available purchase order number",
+        "tags": [
+          "Purchase Order"
+        ]
+      }
+    },
     "/api/v1/purchasing/purchase-order/{id}": {
       "get": {
         "operationId": "PurchaseOrderController_findOne_v1",
@@ -29448,6 +29524,12 @@
           "name": {
             "type": "string"
           },
+          "termType": {
+            "type": "string",
+            "enum": [
+              "CREDIT"
+            ]
+          },
           "description": {
             "type": "string",
             "nullable": true
@@ -29490,6 +29572,7 @@
         "required": [
           "id",
           "name",
+          "termType",
           "description",
           "dateMode",
           "period",
@@ -29512,6 +29595,18 @@
           "inactiveTerms": {
             "type": "number"
           },
+          "creditTerms": {
+            "type": "number"
+          },
+          "cashTerms": {
+            "type": "number"
+          },
+          "codTerms": {
+            "type": "number"
+          },
+          "advancePaymentTerms": {
+            "type": "number"
+          },
           "dayTerms": {
             "type": "number"
           },
@@ -29526,6 +29621,10 @@
           "totalTerms",
           "activeTerms",
           "inactiveTerms",
+          "creditTerms",
+          "cashTerms",
+          "codTerms",
+          "advancePaymentTerms",
           "dayTerms",
           "monthTerms",
           "yearTerms"
@@ -29615,6 +29714,12 @@
           "name": {
             "type": "string"
           },
+          "termType": {
+            "type": "string",
+            "enum": [
+              "CREDIT"
+            ]
+          },
           "dateMode": {
             "enum": [
               "DAY",
@@ -29637,6 +29742,7 @@
         "required": [
           "id",
           "name",
+          "termType",
           "dateMode",
           "period",
           "status"
@@ -29677,6 +29783,13 @@
           "name": {
             "type": "string",
             "maxLength": 150
+          },
+          "termType": {
+            "type": "string",
+            "enum": [
+              "CREDIT"
+            ],
+            "default": "CREDIT"
           },
           "description": {
             "type": "string",
@@ -29764,6 +29877,13 @@
             "type": "string",
             "maxLength": 150
           },
+          "termType": {
+            "type": "string",
+            "enum": [
+              "CREDIT"
+            ],
+            "default": "CREDIT"
+          },
           "description": {
             "type": "string",
             "maxLength": 500
@@ -29802,14 +29922,13 @@
           "projectName": {
             "type": "string"
           },
-          "type": {
-            "enum": [
-              "DIVISION",
-              "DEPARTMENT",
-              "SECTION",
-              "UNIT"
-            ],
-            "type": "string"
+          "projectBudget": {
+            "type": "number",
+            "example": 100000
+          },
+          "address": {
+            "type": "string",
+            "nullable": true
           },
           "description": {
             "type": "string",
@@ -29843,7 +29962,8 @@
           "id",
           "projectCode",
           "projectName",
-          "type",
+          "projectBudget",
+          "address",
           "description",
           "status",
           "createdBy",
@@ -29959,17 +30079,12 @@
           "projectName": {
             "type": "string"
           },
-          "type": {
-            "enum": [
-              "DIVISION",
-              "DEPARTMENT",
-              "SECTION",
-              "UNIT"
-            ],
-            "type": "string"
-          },
           "name": {
             "type": "string"
+          },
+          "address": {
+            "type": "string",
+            "nullable": true
           },
           "description": {
             "type": "string",
@@ -29987,8 +30102,8 @@
           "id",
           "projectCode",
           "projectName",
-          "type",
           "name",
+          "address",
           "description",
           "status"
         ]
@@ -30045,14 +30160,15 @@
             "type": "string",
             "maxLength": 150
           },
-          "type": {
-            "enum": [
-              "DIVISION",
-              "DEPARTMENT",
-              "SECTION",
-              "UNIT"
-            ],
-            "type": "string"
+          "projectBudget": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 999999999999.99,
+            "example": 100000
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 500
           },
           "description": {
             "type": "string",
@@ -30068,7 +30184,7 @@
         },
         "required": [
           "projectName",
-          "type"
+          "projectBudget"
         ]
       },
       "SaveProjectMaintenanceResponseDto": {
@@ -30097,14 +30213,15 @@
             "type": "string",
             "maxLength": 150
           },
-          "type": {
-            "enum": [
-              "DIVISION",
-              "DEPARTMENT",
-              "SECTION",
-              "UNIT"
-            ],
-            "type": "string"
+          "projectBudget": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 999999999999.99,
+            "example": 100000
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 500
           },
           "description": {
             "type": "string",
@@ -50498,14 +50615,24 @@
             "description": "Currency Code",
             "example": "PHP"
           },
-          "fxRate": {
+          "exchangeRate": {
             "type": "number",
             "description": "Exchange Rate",
             "example": 1
           },
           "amount": {
             "type": "number",
-            "description": "Total Voucher Amount",
+            "description": "Total Voucher Amount (Disbursed)",
+            "example": 4900
+          },
+          "disburseAmount": {
+            "type": "number",
+            "description": "Disbursed Amount",
+            "example": 4900
+          },
+          "grossAmount": {
+            "type": "number",
+            "description": "Gross Amount",
             "example": 5000
           },
           "remarks": {
@@ -50566,7 +50693,7 @@
           "partyCode",
           "partyName",
           "currency",
-          "fxRate",
+          "exchangeRate",
           "amount",
           "status",
           "details",
@@ -51120,12 +51247,6 @@
             "example": 1,
             "default": 1
           },
-          "fxRate": {
-            "type": "number",
-            "minimum": 0.000001,
-            "description": "FX Rate (alias for exchangeRate)",
-            "example": 1
-          },
           "amount": {
             "type": "number",
             "description": "Total Voucher Amount",
@@ -51363,12 +51484,6 @@
             "description": "Exchange Rate",
             "example": 1,
             "default": 1
-          },
-          "fxRate": {
-            "type": "number",
-            "minimum": 0.000001,
-            "description": "FX Rate (alias for exchangeRate)",
-            "example": 1
           },
           "amount": {
             "type": "number",
@@ -51729,14 +51844,24 @@
             "description": "Currency Code",
             "example": "PHP"
           },
-          "fxRate": {
+          "exchangeRate": {
             "type": "number",
             "description": "Exchange Rate",
             "example": 1
           },
           "amount": {
             "type": "number",
-            "description": "Total Voucher Amount",
+            "description": "Total Voucher Amount (Disbursed)",
+            "example": 4900
+          },
+          "disburseAmount": {
+            "type": "number",
+            "description": "Disbursed Amount",
+            "example": 4900
+          },
+          "grossAmount": {
+            "type": "number",
+            "description": "Gross Amount",
             "example": 5000
           },
           "remarks": {
@@ -51797,7 +51922,7 @@
           "partyCode",
           "partyName",
           "currency",
-          "fxRate",
+          "exchangeRate",
           "amount",
           "status",
           "details",
@@ -52315,12 +52440,6 @@
             "example": 1,
             "default": 1
           },
-          "fxRate": {
-            "type": "number",
-            "minimum": 0.000001,
-            "description": "FX Rate (alias for exchangeRate)",
-            "example": 1
-          },
           "amount": {
             "type": "number",
             "description": "Total Voucher Amount",
@@ -52571,12 +52690,6 @@
             "description": "Exchange Rate",
             "example": 1,
             "default": 1
-          },
-          "fxRate": {
-            "type": "number",
-            "minimum": 0.000001,
-            "description": "FX Rate (alias for exchangeRate)",
-            "example": 1
           },
           "amount": {
             "type": "number",
@@ -52947,7 +53060,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -53503,7 +53616,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -53642,7 +53755,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -53667,14 +53780,14 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
             ],
             "type": "string",
             "description": "Target Petty Cash Voucher status",
-            "example": "POSTED"
+            "example": "SAVED"
           }
         },
         "required": [
@@ -53993,6 +54106,11 @@
             "description": "Amount",
             "example": 5000
           },
+          "disburseAmount": {
+            "type": "number",
+            "description": "Disburse Amount",
+            "example": 5000
+          },
           "remarks": {
             "type": "string",
             "nullable": true,
@@ -54041,6 +54159,7 @@
           "currencyCode",
           "exchangeRate",
           "amount",
+          "disburseAmount",
           "status",
           "createdAt",
           "updatedAt"
@@ -55018,6 +55137,11 @@
             "description": "Amount",
             "example": 20000
           },
+          "disburseAmount": {
+            "type": "number",
+            "description": "Disburse Amount",
+            "example": 20000
+          },
           "remarks": {
             "type": "string",
             "nullable": true,
@@ -55066,6 +55190,7 @@
           "currencyCode",
           "exchangeRate",
           "amount",
+          "disburseAmount",
           "status",
           "createdAt",
           "updatedAt"
@@ -56074,6 +56199,11 @@
             "description": "Amount",
             "example": 15000
           },
+          "disburseAmount": {
+            "type": "number",
+            "description": "Disburse Amount",
+            "example": 15000
+          },
           "remarks": {
             "type": "string",
             "nullable": true,
@@ -56122,6 +56252,7 @@
           "currencyCode",
           "exchangeRate",
           "amount",
+          "disburseAmount",
           "status",
           "createdAt",
           "updatedAt"
@@ -58123,6 +58254,14 @@
           "vatInclusive": {
             "type": "boolean"
           },
+          "atcCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "ewt": {
+            "type": "string",
+            "nullable": true
+          },
           "netOfVatAmount": {
             "type": "number"
           },
@@ -58185,6 +58324,9 @@
             "items": {
               "type": "string"
             }
+          },
+          "vatInclusiveMode": {
+            "type": "string"
           },
           "transNo": {
             "type": "string"
@@ -58268,9 +58410,6 @@
           "updatedAt": {
             "type": "string",
             "nullable": true
-          },
-          "vatInclusiveMode": {
-            "type": "string"
           }
         },
         "required": [
@@ -58281,14 +58420,14 @@
           "partyCode",
           "partyName",
           "purchaseType",
+          "vatInclusiveMode",
           "transNo",
           "poDate",
           "currency",
           "exchangeRate",
           "status",
           "items",
-          "createdAt",
-          "vatInclusiveMode"
+          "createdAt"
         ]
       },
       "PurchaseOrderPaginationResponseDto": {
@@ -58499,8 +58638,14 @@
           },
           "purchaseType": {
             "type": "array",
+            "minItems": 1,
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "Goods",
+                "Services",
+                "Assets"
+              ]
             }
           },
           "address": {
@@ -58621,8 +58766,14 @@
           },
           "purchaseType": {
             "type": "array",
+            "minItems": 1,
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "Goods",
+                "Services",
+                "Assets"
+              ]
             }
           },
           "address": {

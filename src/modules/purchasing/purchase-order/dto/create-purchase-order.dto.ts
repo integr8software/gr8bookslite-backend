@@ -26,6 +26,7 @@ export class CreatePurchaseOrderDto {
   @ApiPropertyOptional({ maxLength: 500 }) @IsOptional() @IsString() @MaxLength(500) address?: string | null;
   @ApiPropertyOptional({ maxLength: 255 }) @IsOptional() @IsString() @MaxLength(255) emailAddress?: string | null;
   @ApiPropertyOptional({ maxLength: 80 }) @IsOptional() @IsString() @MaxLength(80) contactNo?: string | null;
+  @ApiPropertyOptional({ maxLength: 255 }) @IsOptional() @IsString() @MaxLength(255) contactPerson?: string | null;
   @ApiPropertyOptional() @IsOptional() @IsString() projectResponsibilityCenterId?: string | null;
   @ApiPropertyOptional({ maxLength: 80 }) @IsOptional() @IsString() @MaxLength(80) projectCode?: string | null;
   @ApiPropertyOptional({ maxLength: 255 }) @IsOptional() @IsString() @MaxLength(255) projectName?: string | null;
