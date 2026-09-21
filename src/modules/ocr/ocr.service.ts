@@ -7,8 +7,10 @@ import type { ExtractOcrRequestDto } from './dto/extract-ocr-request.dto';
 import type { OcrExtractionResultDto } from './dto/ocr-result.dto';
 import { OcrPolicyEvaluator } from './evaluators/ocr-policy.evaluator';
 import { OcrNormalizer } from './normalizers/ocr.normalizer';
+import { OcrImagePreprocessorService } from './processors/ocr-image-preprocessor.service';
 import { AwsTextractService } from './providers/aws-textract.service';
 import type { UploadedOcrDocumentFile } from './types/uploaded-ocr-document-file.type';
+import { OcrResultValidator } from './validators/ocr-result.validator';
 
 export const MAX_OCR_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
 export const ALLOWED_OCR_MIME_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/jpg', 'image/png']);
@@ -23,6 +25,8 @@ export class OcrService {
     private readonly awsTextractService: AwsTextractService,
     private readonly ocrNormalizer: OcrNormalizer,
     private readonly ocrPolicyEvaluator: OcrPolicyEvaluator,
+    private readonly ocrImagePreprocessor: OcrImagePreprocessorService,
+    private readonly ocrResultValidator: OcrResultValidator,
   ) {}
 
   /**
@@ -63,18 +67,32 @@ export class OcrService {
 
     this.logger.log(`Starting OCR extraction for company ${companyId}, module ${config.moduleCode}, file '${file.originalname}' (${file.size} bytes)`);
 
-    // 7. Invoke AWS Textract AnalyzeExpenseCommand with document buffer
-    const textractOutput = await this.awsTextractService.analyzeExpense(file.buffer);
+    // 7. Preprocess document in-memory (PDFs bypass automatically)
+    const preprocessResult = await this.ocrImagePreprocessor.preprocess(file.buffer, file.mimetype);
+    const textractBuffer = preprocessResult.buffer;
 
-    // 8. Normalize Textract output to Gr8Books field structure
+    // 8. Invoke AWS Textract AnalyzeExpenseCommand with document buffer
+    const textractOutput = await this.awsTextractService.analyzeExpense(textractBuffer);
+
+    // 9. Normalize Textract output to Gr8Books field structure
     const normalizedData = this.ocrNormalizer.normalize(textractOutput, config);
 
-    // 9. Evaluate fields against company policy, thresholds, and review rules
-    const evaluationResult = this.ocrPolicyEvaluator.evaluate(normalizedData, config, {
-      fileName: file.originalname,
-      fileSizeBytes: file.size,
-      mimeType: file.mimetype,
-    });
+    // 10. Perform lightweight deterministic accounting consistency validation
+    const validationWarnings = this.ocrResultValidator.validate(normalizedData);
+
+    // 11. Evaluate fields against company policy, thresholds, and review rules
+    const evaluationResult = this.ocrPolicyEvaluator.evaluate(
+      normalizedData,
+      config,
+      {
+        fileName: file.originalname,
+        fileSizeBytes: file.size,
+        mimeType: file.mimetype,
+        preprocessingApplied: preprocessResult.preprocessingApplied,
+        preprocessingOperations: preprocessResult.operations,
+      },
+      validationWarnings,
+    );
 
     this.logger.log(
       `OCR extraction completed for ${config.moduleCode}: status=${evaluationResult.status}, overallConfidence=${evaluationResult.overallConfidence}%, reviewRequired=${evaluationResult.reviewRequired}`,
