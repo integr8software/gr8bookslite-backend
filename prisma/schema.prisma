@@ -282,6 +282,7 @@ model Company {
   purchaseOrders                    PurchaseOrder[]
   purchaseOrderEntries              PurchaseOrderEntry[]
   ocrModuleConfigs                  OcrModuleConfig[]
+  customizedReportLayouts           CustomizedReportLayout[]
 
   @@index([createdByUserId])
   @@map("companies")
@@ -350,6 +351,7 @@ model CompanyUnit {
   purchaseRequestEntries            PurchaseRequestEntry[]
   purchaseOrders                    PurchaseOrder[]
   purchaseOrderEntries              PurchaseOrderEntry[]
+  customizedReportLayouts           CustomizedReportLayout[]
 
   @@unique([companyId, code])
   @@index([companyId])
@@ -4704,6 +4706,23 @@ model CreditDebitMaintenance {
   @@unique([companyId, seedKey], map: "credit_debit_maintenance_company_seed_key")
   @@index([companyId, status])
   @@map("credit_debit_maintenance")
+}
+
+model CustomizedReportLayout {
+  id           BigInt      @id @default(autoincrement())
+  companyId    Int         @map("company_id")
+  branchUnitId Int         @map("branch_unit_id")
+  moduleCode   String      @map("module_code") @db.VarChar(40)
+  layout       Json        @db.JsonB
+  version      Int         @default(1)
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+  company      Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branchUnit   CompanyUnit @relation(fields: [branchUnitId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, branchUnitId, moduleCode], map: "customized_report_layout_company_branch_module_key")
+  @@index([companyId, moduleCode], map: "customized_report_layout_company_module_idx")
+  @@map("customized_report_layouts")
 }
 
 model OcrModuleConfig {
