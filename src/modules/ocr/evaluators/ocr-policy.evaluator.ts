@@ -8,6 +8,8 @@ export interface FileMetadataInput {
   fileName: string;
   fileSizeBytes: number;
   mimeType: string;
+  preprocessingApplied?: boolean;
+  preprocessingOperations?: string[];
 }
 
 @Injectable()
@@ -15,9 +17,14 @@ export class OcrPolicyEvaluator {
   /**
    * Evaluates normalized OCR data against company module configuration and policy rules.
    */
-  evaluate(normalizedData: NormalizedOcrData, config: OcrModuleConfigResponseDto, fileMeta: FileMetadataInput): OcrExtractionResultDto {
+  evaluate(
+    normalizedData: NormalizedOcrData,
+    config: OcrModuleConfigResponseDto,
+    fileMeta: FileMetadataInput,
+    additionalWarnings: string[] = [],
+  ): OcrExtractionResultDto {
     const fields: Record<string, ExtractedFieldDto> = {};
-    const warnings: string[] = [];
+    const warnings: string[] = [...additionalWarnings];
 
     let extractedActiveCount = 0;
     let totalActiveConfidence = 0;
@@ -129,7 +136,7 @@ export class OcrPolicyEvaluator {
     if (extractedActiveCount === 0) {
       status = 'FAILED';
       warnings.unshift('No recognizable data fields were extracted from this document.');
-    } else if (lowConfidenceCount > 0 || missingRequiredCount > 0) {
+    } else if (lowConfidenceCount > 0 || missingRequiredCount > 0 || warnings.length > 0) {
       status = 'WARNING';
     }
 
@@ -141,6 +148,8 @@ export class OcrPolicyEvaluator {
       extractedFieldCount: extractedActiveCount,
       lowConfidenceFieldCount: lowConfidenceCount,
       missingRequiredFieldCount: missingRequiredCount,
+      preprocessingApplied: fileMeta.preprocessingApplied,
+      preprocessingOperations: fileMeta.preprocessingOperations,
     };
 
     return {
