@@ -39320,6 +39320,24 @@
             "type": "number",
             "description": "Number of mandatory fields not found in the document",
             "example": 0
+          },
+          "preprocessingApplied": {
+            "type": "boolean",
+            "description": "Whether image preprocessing was applied prior to OCR",
+            "example": true
+          },
+          "preprocessingOperations": {
+            "description": "List of image preprocessing operations executed",
+            "example": [
+              "auto-rotate",
+              "grayscale",
+              "normalize",
+              "sharpen"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
