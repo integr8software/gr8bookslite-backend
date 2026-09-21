@@ -173,6 +173,7 @@
     "typecheck:clean": "rm -f tsconfig.tsbuildinfo && npm run typecheck"
   },
   "dependencies": {
+    "@aws-sdk/client-textract": "^3.1132.0",
     "@nestjs/cache-manager": "^3.1.2",
     "@nestjs/common": "^11.0.1",
     "@nestjs/config": "^4.0.2",
@@ -188,6 +189,7 @@
     "cache-manager": "^7.2.8",
     "class-transformer": "^0.5.1",
     "class-validator": "^0.14.2",
+    "express": "^5.2.1",
     "passport": "^0.7.0",
     "passport-jwt": "^4.0.1",
     "reflect-metadata": "^0.2.2",

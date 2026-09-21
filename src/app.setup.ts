@@ -79,14 +79,26 @@ function configureVpsStorageStaticServing(app: INestApplication, configService: 
 }
 
 function createCorsOptions(configService: ConfigService): CorsOptions {
+  const port = configService.get<string>('PORT', '3000');
+  const appEnv = configService.get<string>('APP_ENV', 'local');
   const corsAllowedOrigins = (configService.get<string>('CORS_ALLOWED_ORIGINS') ?? '')
     .split(',')
     .map((origin) => origin.trim())
     .filter(Boolean);
 
+  const allowedOrigins = new Set(corsAllowedOrigins);
+  if (appEnv === 'local') {
+    allowedOrigins.add(`http://localhost:${port}`);
+    allowedOrigins.add(`http://127.0.0.1:${port}`);
+    allowedOrigins.add('http://localhost:3000');
+    allowedOrigins.add('http://127.0.0.1:3000');
+    allowedOrigins.add('http://localhost:3001');
+    allowedOrigins.add('http://127.0.0.1:3001');
+  }
+
   return {
     origin: (origin, callback) => {
-      if (!origin || corsAllowedOrigins.includes(origin)) {
+      if (!origin || allowedOrigins.has(origin)) {
         callback(null, true);
         return;
       }
