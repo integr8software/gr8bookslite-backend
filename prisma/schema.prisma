@@ -281,6 +281,7 @@ model Company {
   purchaseRequestEntries            PurchaseRequestEntry[]
   purchaseOrders                    PurchaseOrder[]
   purchaseOrderEntries              PurchaseOrderEntry[]
+  ocrModuleConfigs                  OcrModuleConfig[]
 
   @@index([createdByUserId])
   @@map("companies")
@@ -4703,4 +4704,27 @@ model CreditDebitMaintenance {
   @@unique([companyId, seedKey], map: "credit_debit_maintenance_company_seed_key")
   @@index([companyId, status])
   @@map("credit_debit_maintenance")
+}
+
+model OcrModuleConfig {
+  id                         String   @id @default(uuid()) @db.Uuid
+  companyId                  Int      @map("company_id")
+  moduleCode                 String   @map("module_code") @db.VarChar(30)
+  moduleName                 String   @map("module_name") @db.VarChar(120)
+  documentType               String   @map("document_type") @db.VarChar(150)
+  category                   String   @db.VarChar(80)
+  ocrEnabled                 Boolean  @default(true) @map("ocr_enabled")
+  reviewPolicy               String   @default("Always Require Review") @map("review_policy") @db.VarChar(60)
+  defaultConfidenceThreshold Int      @default(85) @map("default_confidence_threshold")
+  extractLineItems           Boolean  @default(true) @map("extract_line_items")
+  status                     String   @default("Active") @db.VarChar(30)
+  fieldRules                 Json     @map("field_rules")
+  createdByUserId            Int?     @map("created_by_user_id")
+  updatedByUserId            Int?     @map("updated_by_user_id")
+  createdAt                  DateTime @default(now()) @map("created_at")
+  updatedAt                  DateTime @updatedAt @map("updated_at")
+  company                    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, moduleCode], map: "ocr_module_configs_company_id_module_code_key")
+  @@map("ocr_module_configs")
 }
