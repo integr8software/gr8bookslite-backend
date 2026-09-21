@@ -66,12 +66,10 @@ describe('PettyCashReplenishmentService', () => {
     ).toThrow(BadRequestException);
   });
 
-  it('ignores non-PCV references but requires unique Petty Cash Voucher numbers', () => {
+  it('allows repeated PCV references across replenishment detail lines', () => {
     expect(() => service.assertUniquePettyCashVoucherNumbers([{ pettyCashNo: 'RF:RF-000001' }, { voucherNo: 'rf:RF-000001' }])).not.toThrow();
 
-    expect(() => service.assertUniquePettyCashVoucherNumbers([{ pettyCashNo: 'PCV:PCV-000001' }, { voucherNo: 'pcv:PCV-000001' }])).toThrow(
-      'Petty Cash Voucher Numbers must be unique.',
-    );
+    expect(() => service.assertUniquePettyCashVoucherNumbers([{ pettyCashNo: 'PCV:PCV-000001' }, { voucherNo: 'pcv:PCV-000001' }])).not.toThrow();
   });
 
   it('allows copying Petty Cash Vouchers from different parties than the replenishment party', async () => {

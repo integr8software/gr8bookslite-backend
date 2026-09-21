@@ -2415,6 +2415,8 @@ model PettyCashReplenishmentDetail {
   lineNumber                       Int       @map("line_number")
   pettyCashDate                    DateTime? @map("petty_cash_date") @db.Date
   pettyCashNo                      String?   @map("petty_cash_no") @db.VarChar(80)
+  custodianCodeSnapshot            String?   @map("custodian_code_snapshot") @db.VarChar(80)
+  custodianNameSnapshot            String?   @map("custodian_name_snapshot") @db.VarChar(255)
   supplierCodeSnapshot             String?   @map("supplier_code_snapshot") @db.VarChar(80)
   supplierNameSnapshot             String?   @map("supplier_name_snapshot") @db.VarChar(255)
   disbursementType                 String?   @map("disbursement_type") @db.VarChar(100)

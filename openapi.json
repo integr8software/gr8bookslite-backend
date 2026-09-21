@@ -54788,6 +54788,30 @@
             "description": "Petty Cash Number alias",
             "example": "PCV-2026-000001"
           },
+          "custodianCodeSnapshot": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "PCV Custodian Code Snapshot",
+            "example": "EMP-001"
+          },
+          "custodianNameSnapshot": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "PCV Custodian Name Snapshot",
+            "example": "Juan Dela Cruz"
+          },
+          "custodianCode": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "PCV Custodian Code alias",
+            "example": "EMP-001"
+          },
+          "custodianName": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "PCV Custodian Name alias",
+            "example": "Juan Dela Cruz"
+          },
           "partyId": {
             "type": "string",
             "description": "Supplier / Party ID",

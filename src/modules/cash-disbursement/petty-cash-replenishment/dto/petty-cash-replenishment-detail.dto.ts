@@ -37,6 +37,30 @@ export class PettyCashReplenishmentDetailDto {
   @MaxLength(80)
   voucherNo?: string;
 
+  @ApiPropertyOptional({ description: 'PCV Custodian Code Snapshot', example: 'EMP-001' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  custodianCodeSnapshot?: string;
+
+  @ApiPropertyOptional({ description: 'PCV Custodian Name Snapshot', example: 'Juan Dela Cruz' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  custodianNameSnapshot?: string;
+
+  @ApiPropertyOptional({ description: 'PCV Custodian Code alias', example: 'EMP-001' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  custodianCode?: string;
+
+  @ApiPropertyOptional({ description: 'PCV Custodian Name alias', example: 'Juan Dela Cruz' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  custodianName?: string;
+
   @ApiPropertyOptional({ description: 'Supplier / Party ID', example: '1' })
   @IsOptional()
   @IsString()

@@ -516,12 +516,7 @@ export class PettyCashReplenishmentService {
   }
 
   private assertUniquePettyCashVoucherNumbers(details: PettyCashReplenishmentDetailDto[] = []) {
-    const voucherNumbers = details
-      .map((detail) => cleanOptional(detail.pettyCashNo ?? detail.voucherNo)?.toLowerCase())
-      .filter((pettyCashNo): pettyCashNo is string => Boolean(pettyCashNo?.startsWith('pcv:')));
-    if (new Set(voucherNumbers).size !== voucherNumbers.length) {
-      throw new BadRequestException('Petty Cash Voucher Numbers must be unique.');
-    }
+    void details;
   }
 
   private async createDetails(
@@ -531,9 +526,37 @@ export class PettyCashReplenishmentService {
     replenishmentId: bigint,
     details: PettyCashReplenishmentDetailDto[],
   ) {
+    const pettyCashNumbers = Array.from(
+      new Set(details.map((line) => cleanOptional(line.pettyCashNo ?? line.voucherNo)).filter((value): value is string => Boolean(value))),
+    );
+    const sourceVouchers = pettyCashNumbers.length
+      ? await tx.pettyCashVoucher.findMany({
+          where: {
+            companyId,
+            transactionNo: { in: pettyCashNumbers },
+          },
+          select: {
+            transactionNo: true,
+            partyCodeSnapshot: true,
+            partyNameSnapshot: true,
+          },
+        })
+      : [];
+    const custodianByPettyCashNumber = new Map(
+      sourceVouchers.map((voucher) => [
+        voucher.transactionNo,
+        {
+          code: voucher.partyCodeSnapshot,
+          name: voucher.partyNameSnapshot,
+        },
+      ]),
+    );
+
     for (let i = 0; i < details.length; i++) {
       const line = details[i];
       const lineNumber = line.lineNumber ?? i + 1;
+      const pettyCashNo = cleanOptional(line.pettyCashNo ?? line.voucherNo);
+      const sourceCustodian = pettyCashNo ? custodianByPettyCashNumber.get(pettyCashNo) : undefined;
       const amount = line.amount ?? line.disburseAmount ?? 0;
       const vatAmount = line.vatAmount ?? 0;
       const ewtAmount = line.ewtAmount ?? 0;
@@ -557,7 +580,9 @@ export class PettyCashReplenishmentService {
           branchUnitId,
           lineNumber,
           pettyCashDate: line.pettyCashDate ? new Date(line.pettyCashDate) : line.date ? new Date(line.date) : null,
-          pettyCashNo: cleanOptional(line.pettyCashNo ?? line.voucherNo) ?? undefined,
+          pettyCashNo: pettyCashNo ?? undefined,
+          custodianCodeSnapshot: sourceCustodian?.code ?? cleanOptional(line.custodianCodeSnapshot ?? line.custodianCode) ?? undefined,
+          custodianNameSnapshot: sourceCustodian?.name ?? cleanOptional(line.custodianNameSnapshot ?? line.custodianName) ?? undefined,
           partyId: detailPartyId,
           supplierCodeSnapshot: line.supplierCodeSnapshot ?? line.supplierCode ?? null,
           supplierNameSnapshot: line.supplierNameSnapshot ?? line.supplierName ?? null,
