@@ -1,0 +1,56 @@
+name: Backend Dependency Security
+
+on:
+  schedule:
+    - cron: "0 3 1,15 * *"
+  workflow_dispatch:
+  pull_request:
+    branches:
+      - develop
+    paths:
+      - "**/package-lock.json"
+      - "**/npm-shrinkwrap.json"
+      - "**/yarn.lock"
+      - "**/pnpm-lock.yaml"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-dependency-security-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  scan:
+    name: Scan backend dependencies
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+
+    steps:
+      - name: Checkout backend repository
+        uses: actions/checkout@v5
+
+      - name: Checkout shared QA automation
+        uses: actions/checkout@v5
+        with:
+          repository: Giirruuuu/gr8booksneo-automation
+          ref: develop
+          path: qa-automation
+          fetch-depth: 1
+          token: ${{ secrets.QA_AUTOMATION_TOKEN }}
+
+      - name: Run shared OSV-Scanner
+        id: osv
+        uses: ./qa-automation/.github/actions/osv-scan
+        with:
+          repository-root: ${{ github.workspace }}
+          fail-on-vulnerabilities: "false"
+
+      - name: Upload dependency security report
+        if: always() && steps.osv.outputs.lockfiles-found == 'true'
+        uses: actions/upload-artifact@v6
+        with:
+          name: backend-osv-report-${{ github.run_number }}
+          path: ${{ steps.osv.outputs.report-directory }}
+          if-no-files-found: warn
+          retention-days: 14
