@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Patch, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, UseGuards } from '@nestjs/common';
 import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
@@ -6,6 +6,7 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { SaveTransactionNumberSequenceResponseDto, TransactionNumberSequenceBootstrapResponseDto } from './dto/transaction-number-sequence-response.dto';
 import { UpdateTransactionNumberSequenceDto } from './dto/update-transaction-number-sequence.dto';
+import { ResetTransactionNumberSequenceDto } from './dto/reset-transaction-number-sequence.dto';
 import { TransactionNumberSequencesService } from './transaction-number-sequences.service';
 
 @UseGuards(JwtAuthGuard)
@@ -39,5 +40,23 @@ export class TransactionNumberSequencesController {
   @ApiOkResponse({ type: SaveTransactionNumberSequenceResponseDto })
   update(@CurrentUser() user: AuthUser, @Param('moduleId', ParseIntPipe) moduleId: number, @Body() dto: UpdateTransactionNumberSequenceDto) {
     return this.transactionNumberSequencesService.update(user, moduleId, dto);
+  }
+
+  @Post(':moduleId/reset')
+  @Throttle({
+    default: {
+      limit: 10,
+      ttl: 60_000,
+    },
+  })
+  @ApiOkResponse({ type: SaveTransactionNumberSequenceResponseDto })
+  reset(@CurrentUser() user: AuthUser, @Param('moduleId', ParseIntPipe) moduleId: number, @Body() dto: ResetTransactionNumberSequenceDto) {
+    return this.transactionNumberSequencesService.reset(user, moduleId, dto.startingNumber);
+  }
+
+  @Post(':moduleId/validate-starting-number')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  validateStartingNumber(@CurrentUser() user: AuthUser, @Param('moduleId', ParseIntPipe) moduleId: number, @Body() dto: UpdateTransactionNumberSequenceDto) {
+    return this.transactionNumberSequencesService.validateStartingNumber(user, moduleId, dto);
   }
 }
