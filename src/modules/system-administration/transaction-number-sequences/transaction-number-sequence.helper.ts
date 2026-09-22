@@ -1,5 +1,6 @@
 export {
   findTransactionNumberForCompanyBranch,
+  generateTemporaryTransactionNumberForCompanyBranch,
   generateTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
