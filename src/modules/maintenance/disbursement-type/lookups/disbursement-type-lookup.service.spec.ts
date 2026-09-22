@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment -- Jest asymmetric matchers are typed as any. */
 import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType } from '@prisma/client';
 import { AppRole } from '../../../../common/enums/app-role.enum';
 import { SystemAccountGroupTags } from '../../chart-of-accounts/utils/system-account-groups.util';
