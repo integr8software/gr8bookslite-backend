@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { MembershipRole, MembershipStatus, Prisma, TransactionNumberInputMode } from '@prisma/client';
+import { MembershipRole, MembershipStatus, Prisma } from '@prisma/client';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -91,11 +91,8 @@ export class TransactionNumberSequencesService {
       startingNumber: dto.startingNumber,
       status: mapTransactionNumberStatus(dto.status),
       suffix: dto.suffix?.trim() ?? '',
+      temporaryCurrentNumber: dto.startingNumber,
     } satisfies Omit<Prisma.TransactionNumberSequenceUncheckedCreateInput, 'branchUnitId' | 'moduleId'>;
-
-    if (data.inputMode === TransactionNumberInputMode.AUTO && !data.prefix) {
-      throw new BadRequestException('Complete the numbering setup.');
-    }
 
     await this.prisma.$transaction([
       this.prisma.transactionNumberSequence.deleteMany({
@@ -275,6 +272,7 @@ export class TransactionNumberSequencesService {
         data: {
           currentNumber: resetNumber,
           startingNumber: resetNumber,
+          temporaryCurrentNumber: resetNumber,
         },
       });
 
