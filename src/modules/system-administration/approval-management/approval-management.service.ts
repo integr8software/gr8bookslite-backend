@@ -288,9 +288,9 @@ export class ApprovalManagementService {
       ...(await this.findPendingRevolvingFundReplenishments(companyId)),
       ...(await this.findPendingAdvancesToSuppliers(companyId)),
       ...(await this.findPendingCashAdvances(companyId)),
-      ...(await this.findPendingPurchaseRequests(companyId)),
-      ...(await this.findPendingPurchaseOrders(companyId)),
-      ...(await this.findPendingDisbursementVouchers(companyId)),
+      ...(this.prisma.purchaseRequest ? await this.findPendingPurchaseRequests(companyId) : []),
+      ...(this.prisma.purchaseOrder ? await this.findPendingPurchaseOrders(companyId) : []),
+      ...(this.prisma.disbursementVoucher ? await this.findPendingDisbursementVouchers(companyId) : []),
     ];
     const rulesByScope = await this.findActiveRulesByScope(companyId, [...new Set(headers.map((header) => header.referenceType))]);
     const apvAmounts = await this.findAccountsPayableVoucherAmounts(companyId, headers);
