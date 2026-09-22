@@ -34,6 +34,13 @@ import { RevolvingFundInclude } from './prisma/revolving-fund.include';
 export const RevolvingFundModuleCode = 'RF';
 export const RevolvingFundCopySourceLabel = 'Revolving Fund';
 
+const ActiveRevolvingFundReplenishmentStatuses = [
+  RevolvingFundReplenishmentStatus.DRAFT,
+  RevolvingFundReplenishmentStatus.FOR_APPROVAL,
+  RevolvingFundReplenishmentStatus.POSTED,
+];
+const ProtectedRevolvingFundStatuses: RevolvingFundStatus[] = [RevolvingFundStatus.DRAFT, RevolvingFundStatus.FOR_APPROVAL, RevolvingFundStatus.CANCELLED];
+
 type PartyWithAddresses = Party & { addresses: PartyAddress[] };
 
 function getRevolvingFundDetailConsumptionKey(sourceId: string, supplierCode?: string | null, supplierName?: string | null) {
@@ -219,6 +226,8 @@ export class RevolvingFundService {
             vatAmount: Number(detail.vatAmount),
             vatPercent: Number(detail.vatPercent),
             vatType: detail.vatType,
+            disbursementType: detail.expenseType ?? null,
+            expenseType: detail.expenseType ?? null,
           };
         });
         const details = allDetails.filter((detail) => detail.availableGrossAmount > 0 && detail.availableAmount > 0);
@@ -384,6 +393,9 @@ export class RevolvingFundService {
         calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.disburseAmount ?? detail.amount ?? detail.grossAmount ?? 0), 0);
       }
       const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? existing.status);
+      if (targetStatus !== existing.status) {
+        await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
+      }
 
       await tx.revolvingFund.update({
         where: { id: recordId },
@@ -456,6 +468,10 @@ export class RevolvingFundService {
       throw new NotFoundException(`RevolvingFund #${id} not found.`);
     }
 
+    if (targetStatus !== existing.status) {
+      await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
+    }
+
     if (this.isSubmittedStatus(targetStatus)) {
       this.assertRevolvingFundReady(existing);
     }
@@ -505,6 +521,8 @@ export class RevolvingFundService {
     if (existing.status === RevolvingFundStatus.POSTED) {
       throw new BadRequestException('Cannot delete a posted record.');
     }
+
+    await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, RevolvingFundStatus.CANCELLED);
 
     await this.prisma.revolvingFund.update({
       where: { id: recordId },
@@ -687,6 +705,29 @@ export class RevolvingFundService {
     }
 
     return consumed;
+  }
+
+  private async assertStatusChangeAllowedWhenUsed(companyId: number, recordId: bigint, transactionNo: string, targetStatus: RevolvingFundStatus) {
+    if (!ProtectedRevolvingFundStatuses.includes(targetStatus)) {
+      return;
+    }
+
+    const references = [recordId.toString(), formatRevolvingFundReference(transactionNo), transactionNo];
+    const usage = await this.prisma.revolvingFundReplenishmentDetail.findFirst({
+      where: {
+        companyId,
+        revolvingFundNo: { in: references },
+        replenishment: {
+          deletedAt: null,
+          status: { in: ActiveRevolvingFundReplenishmentStatuses },
+        },
+      },
+      select: { id: true },
+    });
+
+    if (usage) {
+      throw new BadRequestException(`Cannot change RevolvingFund ${transactionNo} because it is already used in a Revolving Fund Replenishment.`);
+    }
   }
 
   private async getReplenishmentConsumedDetailAmounts(sources: Array<{ id: string; transactionNo: string }>, companyId: number) {

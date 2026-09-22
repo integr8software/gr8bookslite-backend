@@ -102,7 +102,7 @@ export class CreatePettyCashVoucherDto {
   @Min(0)
   exchangeRate?: number;
 
-  @ApiPropertyOptional({ description: 'Total Amount', default: 0, example: 10000.0 })
+  @ApiPropertyOptional({ description: 'Cash Released (legacy amount field)', default: 0, example: 10000.0 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()

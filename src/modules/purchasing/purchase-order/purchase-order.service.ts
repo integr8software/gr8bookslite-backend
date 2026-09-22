@@ -1,4 +1,5 @@
 import {
+  generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
   suggestTransactionNumberForCompanyBranch,
 } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
@@ -169,20 +170,26 @@ export class PurchaseOrderService {
     const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
     const refs = await this.resolveReferences(companyId, dto);
     const entries = await this.entries(companyId, branchUnitId, dto.items, refs.purchaseType, refs.purchaseRequest?.id);
+    const status = await this.resolveApprovalAwareSubmissionStatus(companyId);
+    const temporaryId = [PurchaseOrderStatus.DRAFT, PurchaseOrderStatus.FOR_APPROVAL].includes(status)
+      ? await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, { branchUnitId, companyId, moduleCode: 'PO' })
+      : null;
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
         const record = await this.prisma.$transaction(
           async (tx) => {
-            const transNo = await resolveTransactionNumberForCompanyBranch(tx, {
-              companyId,
-              branchUnitId,
-              moduleCode: 'PO',
-              requestedTransactionNumber: dto.transNo,
-              isIssued: (number, context) => this.isNumberIssued(tx, companyId, branchUnitId, number, context.scope),
-            });
+            const transNo =
+              temporaryId ??
+              (await resolveTransactionNumberForCompanyBranch(tx, {
+                companyId,
+                branchUnitId,
+                moduleCode: 'PO',
+                requestedTransactionNumber: dto.transNo,
+                isIssued: (number, context) => this.isNumberIssued(tx, companyId, branchUnitId, number, context.scope),
+              }));
             return tx.purchaseOrder.create({
               data: {
-                ...this.header(companyId, branchUnitId, { ...dto, transNo }, refs, user.id),
+                ...this.header(companyId, branchUnitId, { ...dto, transNo }, refs, user.id, status, temporaryId),
                 entries: { create: entries },
               },
               include: this.include(),
@@ -286,12 +293,17 @@ export class PurchaseOrderService {
     const branchUnitId = await this.resolveBranch(companyId, merged.branchUnitId);
     const refs = await this.resolveReferences(companyId, merged);
     await this.ensureTransNo(companyId, branchUnitId, merged.transNo, recordId);
+    const status = old.status === PurchaseOrderStatus.POSTED ? PurchaseOrderStatus.POSTED : await this.resolveApprovalAwareSubmissionStatus(companyId);
+    const temporaryId =
+      status === PurchaseOrderStatus.DRAFT || status === PurchaseOrderStatus.FOR_APPROVAL
+        ? (old.temporaryId ?? (await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, { branchUnitId, companyId, moduleCode: 'PO' })))
+        : null;
     const updated = await this.prisma.$transaction(async (tx) => {
       await tx.purchaseOrderEntry.deleteMany({ where: { purchaseOrderId: recordId } });
       return tx.purchaseOrder.update({
         where: { id: recordId },
         data: {
-          ...this.header(companyId, branchUnitId, merged, refs, user.id),
+          ...this.header(companyId, branchUnitId, { ...merged, transNo: temporaryId ?? merged.transNo }, refs, user.id, status, temporaryId),
           entries: { create: await this.entries(companyId, branchUnitId, merged.items, refs.purchaseType, refs.purchaseRequest?.id) },
         },
         include: this.include(),
@@ -444,6 +456,8 @@ export class PurchaseOrderService {
     dto: CreatePurchaseOrderDto,
     refs: Awaited<ReturnType<PurchaseOrderService['resolveReferences']>>,
     userId: number,
+    status: PurchaseOrderStatus = PurchaseOrderStatus.POSTED,
+    temporaryId: string | null = null,
   ) {
     return {
       companyId,
@@ -469,9 +483,21 @@ export class PurchaseOrderService {
       currencyCode: cleanCurrencyCode(dto.currency) ?? 'PHP',
       exchangeRate: new Prisma.Decimal(dto.exchangeRate ?? 1),
       remarks: cleanOptional(dto.remarks),
+      status,
+      temporaryId,
+      ...(status === PurchaseOrderStatus.POSTED ? { postedByUserId: userId, postedAt: new Date() } : {}),
       updatedByUserId: userId,
       updatedAt: new Date(),
     };
+  }
+
+  private async resolveApprovalAwareSubmissionStatus(companyId: number) {
+    const workflow = await this.prisma.approvalRule.findFirst({
+      where: { companyId, moduleScope: 'PO', status: 'Active' },
+      select: { id: true },
+    });
+
+    return workflow ? PurchaseOrderStatus.FOR_APPROVAL : PurchaseOrderStatus.DRAFT;
   }
   private async resolveBranch(companyId: number, id?: number) {
     const branch = await this.prisma.companyUnit.findFirst({ where: { companyId, id, isActive: true } });
@@ -510,6 +536,7 @@ export class PurchaseOrderService {
       purchaseType: normalizePurchaseOrderTypes(r.purchaseType),
       vatInclusiveMode: r.vatInclusive ? 'VAT Inc' : 'VAT Ex',
       transNo: r.transNo,
+      temporaryId: r.temporaryId,
       poDate: r.poDate.toISOString(),
       dateNeeded: r.dateNeeded?.toISOString() ?? null,
       address: r.addressSnapshot,

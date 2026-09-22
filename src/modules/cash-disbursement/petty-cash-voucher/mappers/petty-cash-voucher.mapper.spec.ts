@@ -1,8 +1,33 @@
 import { PettyCashVoucherStatus, Prisma } from '@prisma/client';
-import { PettyCashVoucherMapper } from './petty-cash-voucher.mapper';
+import { calculatePettyCashVoucherAggregates, PettyCashVoucherMapper } from './petty-cash-voucher.mapper';
 import type { PettyCashVoucherWithDetails } from '../types/petty-cash-voucher-with-details.type';
 
 describe('PettyCashVoucherMapper', () => {
+  it('keeps gross, EWT, and cash released as distinct aggregates', () => {
+    expect(
+      calculatePettyCashVoucherAggregates([
+        {
+          grossAmount: new Prisma.Decimal('300.00'),
+          vatAmount: new Prisma.Decimal('0'),
+          ewtAmount: new Prisma.Decimal('0'),
+          disburseAmount: new Prisma.Decimal('300.00'),
+        },
+        {
+          grossAmount: new Prisma.Decimal('1000.00'),
+          vatAmount: new Prisma.Decimal('0'),
+          ewtAmount: new Prisma.Decimal('0'),
+          disburseAmount: new Prisma.Decimal('1000.00'),
+        },
+        {
+          grossAmount: new Prisma.Decimal('100.00'),
+          vatAmount: new Prisma.Decimal('0'),
+          ewtAmount: new Prisma.Decimal('2.68'),
+          disburseAmount: new Prisma.Decimal('97.32'),
+        },
+      ]),
+    ).toEqual({ grossAmount: 1400, vatAmount: 0, ewtAmount: 2.68, cashReleased: 1397.32 });
+  });
+
   it('maps fund header and detail relation fallbacks for API responses', () => {
     const mapped = PettyCashVoucherMapper.toResponseDto({
       id: 13n,

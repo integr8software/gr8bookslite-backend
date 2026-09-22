@@ -39320,6 +39320,24 @@
             "type": "number",
             "description": "Number of mandatory fields not found in the document",
             "example": 0
+          },
+          "preprocessingApplied": {
+            "type": "boolean",
+            "description": "Whether image preprocessing was applied prior to OCR",
+            "example": true
+          },
+          "preprocessingOperations": {
+            "description": "List of image preprocessing operations executed",
+            "example": [
+              "auto-rotate",
+              "grayscale",
+              "normalize",
+              "sharpen"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -53945,8 +53963,28 @@
           },
           "amount": {
             "type": "number",
-            "description": "Amount",
+            "description": "Cash Released (legacy amount field)",
             "example": 10000
+          },
+          "grossAmount": {
+            "type": "number",
+            "description": "Total Gross Amount from voucher detail lines",
+            "example": 10000
+          },
+          "vatAmount": {
+            "type": "number",
+            "description": "Total VAT Amount from voucher detail lines",
+            "example": 1071.43
+          },
+          "ewtAmount": {
+            "type": "number",
+            "description": "Total EWT Amount from voucher detail lines",
+            "example": 21.43
+          },
+          "cashReleased": {
+            "type": "number",
+            "description": "Cash Released: total gross amount less total EWT amount",
+            "example": 9978.57
           },
           "remarks": {
             "type": "string",
@@ -53996,6 +54034,10 @@
           "currencyCode",
           "exchangeRate",
           "amount",
+          "grossAmount",
+          "vatAmount",
+          "ewtAmount",
+          "cashReleased",
           "status",
           "createdAt",
           "updatedAt"
@@ -54268,6 +54310,21 @@
             "description": "Original gross amount",
             "example": 5000
           },
+          "grossAmount": {
+            "type": "number",
+            "description": "Gross amount for display",
+            "example": 5000
+          },
+          "ewtAmount": {
+            "type": "number",
+            "description": "EWT amount from the source PCV",
+            "example": 100
+          },
+          "cashReleased": {
+            "type": "number",
+            "description": "Cash released by the source PCV",
+            "example": 4900
+          },
           "consumedGrossAmount": {
             "type": "number",
             "description": "Gross amount already copied to active Petty Cash Replenishments",
@@ -54362,6 +54419,9 @@
           "currency",
           "exchangeRate",
           "amount",
+          "grossAmount",
+          "ewtAmount",
+          "cashReleased",
           "consumedGrossAmount",
           "availableGrossAmount",
           "disburseAmount",
@@ -54500,7 +54560,7 @@
           },
           "amount": {
             "type": "number",
-            "description": "Total Amount",
+            "description": "Cash Released (legacy amount field)",
             "default": 0,
             "example": 10000
           },
@@ -54639,7 +54699,7 @@
           },
           "amount": {
             "type": "number",
-            "description": "Total Amount",
+            "description": "Cash Released (legacy amount field)",
             "default": 0,
             "example": 10000
           },
@@ -54728,6 +54788,30 @@
             "description": "Petty Cash Number alias",
             "example": "PCV-2026-000001"
           },
+          "custodianCodeSnapshot": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "PCV Custodian Code Snapshot",
+            "example": "EMP-001"
+          },
+          "custodianNameSnapshot": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "PCV Custodian Name Snapshot",
+            "example": "Juan Dela Cruz"
+          },
+          "custodianCode": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "PCV Custodian Code alias",
+            "example": "EMP-001"
+          },
+          "custodianName": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "PCV Custodian Name alias",
+            "example": "Juan Dela Cruz"
+          },
           "partyId": {
             "type": "string",
             "description": "Supplier / Party ID",
@@ -54782,7 +54866,7 @@
           },
           "netAmount": {
             "type": "number",
-            "description": "Net Amount",
+            "description": "Net of VAT",
             "example": 2232.14
           },
           "vatType": {
@@ -55520,7 +55604,7 @@
           },
           "amount": {
             "type": "number",
-            "description": "Total Amount",
+            "description": "Replenishment amount (sum of cash released from linked PCVs)",
             "default": 0,
             "example": 5000
           },
@@ -55665,7 +55749,7 @@
           },
           "amount": {
             "type": "number",
-            "description": "Total Amount",
+            "description": "Replenishment amount (sum of cash released from linked PCVs)",
             "default": 0,
             "example": 5000
           },
@@ -56282,6 +56366,18 @@
             "nullable": true,
             "description": "Responsibility center name",
             "example": "Admin Dept"
+          },
+          "disbursementType": {
+            "type": "string",
+            "nullable": true,
+            "description": "Disbursement type name",
+            "example": "Office Supplies"
+          },
+          "expenseType": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expense type name alias",
+            "example": "Office Supplies"
           }
         },
         "required": [
