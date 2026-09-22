@@ -7,13 +7,15 @@ type CustomizedReportsServiceInternals = {
   normalizeModuleCode: (moduleCode: string) => string;
   validateLayout: (layout: Record<string, unknown>) => void;
   mapPurchaseRequestData: (record: Parameters<CustomizedReportsService['mapPurchaseRequestData']>[0]) => Record<string, unknown>;
+  mapPurchaseOrderData: (record: Parameters<CustomizedReportsService['mapPurchaseOrderData']>[0]) => Record<string, unknown>;
 };
 
 describe('CustomizedReportsService', () => {
   const service = new CustomizedReportsService({} as PrismaService) as unknown as CustomizedReportsServiceInternals;
 
-  it('normalizes the supported Purchase Request module code and rejects unsupported modules', () => {
+  it('normalizes the supported purchasing module codes and rejects unsupported modules', () => {
     expect(service.normalizeModuleCode(' pr ')).toBe('PR');
+    expect(service.normalizeModuleCode(' po ')).toBe('PO');
     expect(() => service.normalizeModuleCode('APV')).toThrow(BadRequestException);
   });
 
@@ -61,6 +63,69 @@ describe('CustomizedReportsService', () => {
         qty: 2,
         unitCost: 150,
         amount: 300,
+      }),
+    ]);
+  });
+
+  it('maps Purchase Order entries into preview rows and calculates report totals', () => {
+    const result = service.mapPurchaseOrderData({
+      transNo: 'PO-0001',
+      poDate: new Date('2026-09-22T00:00:00.000Z'),
+      dateNeeded: new Date('2026-09-30T00:00:00.000Z'),
+      partyCodeSnapshot: 'SUP-001',
+      partyNameSnapshot: 'Supplier A',
+      addressSnapshot: 'Main Street',
+      contactNoSnapshot: '555-0100',
+      contactPersonSnapshot: 'Jane Doe',
+      projectCodeSnapshot: 'PROJECT-1',
+      projectNameSnapshot: 'Head Office',
+      termNameSnapshot: 'Net 30',
+      purchaseType: ['Goods'],
+      currencyCode: 'PHP',
+      exchangeRate: new Prisma.Decimal(1),
+      remarks: 'Deliver to receiving',
+      branchUnit: { name: 'Main Branch' },
+      company: { name: 'Gr8Books', address: null, contactNumber: null, tin: null, logoPublicUrl: null },
+      purchaseRequest: { transNo: 'PR-0001' },
+      entries: [
+        {
+          itemCode: 'ITEM-001',
+          barcode: '123',
+          description: 'Office chair',
+          uom: 'PC',
+          poQty: new Prisma.Decimal(2),
+          price: new Prisma.Decimal(500),
+          grossAmount: new Prisma.Decimal(1000),
+          discountAmount: new Prisma.Decimal(100),
+          vatAmount: new Prisma.Decimal(108),
+          netAmount: new Prisma.Decimal(1008),
+          prNoSnapshot: 'PR-0001',
+          canvassNoSnapshot: 'CF-0001',
+          responsibilityCenterName: null,
+          responsibilityCenter: { name: 'Administration' },
+        },
+      ],
+    });
+
+    expect(result).toEqual(
+      expect.objectContaining({
+        reportTitle: 'PURCHASE ORDER',
+        documentNo: 'PO-0001',
+        deliveryDate: '2026-09-30',
+        termsOfPayment: 'Net 30',
+        totalAmount: 1008,
+        totalGrossAmount: 1000,
+        totalVatAmount: 108,
+      }),
+    );
+    expect(result.items).toEqual([
+      expect.objectContaining({
+        itemCode: 'ITEM-001',
+        particulars: 'Office chair',
+        costCenter: 'Administration',
+        quantity: 2,
+        unitCost: 500,
+        amount: 1008,
       }),
     ]);
   });

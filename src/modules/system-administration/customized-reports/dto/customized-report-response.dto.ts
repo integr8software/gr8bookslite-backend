@@ -31,13 +31,13 @@ export class CustomizedReportLayoutContainerResponseDto {
   report!: CustomizedReportLayoutResponseDto;
 }
 
-export class PurchaseRequestCustomizedPreviewResponseDto {
+export class CustomizedReportPreviewResponseDto {
   @ApiProperty()
   moduleCode!: string;
 
   @ApiProperty({ type: CustomizedReportLayoutResponseDto })
   layout!: CustomizedReportLayoutResponseDto;
 
-  @ApiProperty({ description: 'Server-generated Purchase Request data for the report renderer.' })
+  @ApiProperty({ description: 'Server-generated transaction data for the report renderer.' })
   data!: Record<string, unknown>;
 }
