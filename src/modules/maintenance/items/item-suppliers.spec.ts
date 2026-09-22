@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-member-access -- Inspecting Jest mock call arguments. */
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { ItemSupplierDto } from './dto/item-supplier.dto';
