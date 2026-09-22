@@ -33,10 +33,7 @@ import { UpdatePettyCashReplenishmentDto } from './dto/update-petty-cash-repleni
 import { UpdatePettyCashReplenishmentStatusDto } from './dto/update-petty-cash-replenishment-status.dto';
 import { PettyCashReplenishmentMapper } from './mappers/petty-cash-replenishment.mapper';
 import { PettyCashReplenishmentInclude } from './prisma/petty-cash-replenishment.include';
-import {
-  PettyCashReplenishmentCopySourceLabel,
-  formatPettyCashReplenishmentReference,
-} from './copy-from/petty-cash-replenishment-copy-source.service';
+import { PettyCashReplenishmentCopySourceLabel, formatPettyCashReplenishmentReference } from './copy-from/petty-cash-replenishment-copy-source.service';
 
 export { PettyCashReplenishmentCopySourceLabel, formatPettyCashReplenishmentReference } from './copy-from/petty-cash-replenishment-copy-source.service';
 
@@ -770,12 +767,7 @@ export class PettyCashReplenishmentService {
     return consumed;
   }
 
-  private async assertStatusChangeAllowedWhenUsed(
-    companyId: number,
-    recordId: bigint,
-    transactionNo: string,
-    targetStatus: PettyCashReplenishmentStatus,
-  ) {
+  private async assertStatusChangeAllowedWhenUsed(companyId: number, recordId: bigint, transactionNo: string, targetStatus: PettyCashReplenishmentStatus) {
     if (!ProtectedPettyCashReplenishmentStatuses.includes(targetStatus)) {
       return;
     }
@@ -809,7 +801,9 @@ export class PettyCashReplenishmentService {
     ]);
 
     if (cashUsage || disbursementUsage) {
-      throw new BadRequestException(`Cannot change PettyCashReplenishment ${transactionNo} because it is already used in a Cash Voucher or Disbursement Voucher.`);
+      throw new BadRequestException(
+        `Cannot change PettyCashReplenishment ${transactionNo} because it is already used in a Cash Voucher or Disbursement Voucher.`,
+      );
     }
   }
 

@@ -39,11 +39,7 @@ const ActiveRevolvingFundReplenishmentStatuses = [
   RevolvingFundReplenishmentStatus.FOR_APPROVAL,
   RevolvingFundReplenishmentStatus.POSTED,
 ];
-const ProtectedRevolvingFundStatuses: RevolvingFundStatus[] = [
-  RevolvingFundStatus.DRAFT,
-  RevolvingFundStatus.FOR_APPROVAL,
-  RevolvingFundStatus.CANCELLED,
-];
+const ProtectedRevolvingFundStatuses: RevolvingFundStatus[] = [RevolvingFundStatus.DRAFT, RevolvingFundStatus.FOR_APPROVAL, RevolvingFundStatus.CANCELLED];
 
 type PartyWithAddresses = Party & { addresses: PartyAddress[] };
 
@@ -711,12 +707,7 @@ export class RevolvingFundService {
     return consumed;
   }
 
-  private async assertStatusChangeAllowedWhenUsed(
-    companyId: number,
-    recordId: bigint,
-    transactionNo: string,
-    targetStatus: RevolvingFundStatus,
-  ) {
+  private async assertStatusChangeAllowedWhenUsed(companyId: number, recordId: bigint, transactionNo: string, targetStatus: RevolvingFundStatus) {
     if (!ProtectedRevolvingFundStatuses.includes(targetStatus)) {
       return;
     }

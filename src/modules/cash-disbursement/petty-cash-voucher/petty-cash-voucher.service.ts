@@ -661,12 +661,7 @@ export class PettyCashVoucherService {
     return consumed;
   }
 
-  private async assertStatusChangeAllowedWhenUsed(
-    companyId: number,
-    recordId: bigint,
-    transactionNo: string,
-    targetStatus: PettyCashVoucherStatus,
-  ) {
+  private async assertStatusChangeAllowedWhenUsed(companyId: number, recordId: bigint, transactionNo: string, targetStatus: PettyCashVoucherStatus) {
     if (!ProtectedPettyCashVoucherStatuses.includes(targetStatus)) {
       return;
     }

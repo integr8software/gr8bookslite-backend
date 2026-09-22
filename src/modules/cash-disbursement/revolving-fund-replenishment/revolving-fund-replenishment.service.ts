@@ -753,12 +753,7 @@ export class RevolvingFundReplenishmentService {
     await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(${lockKey})`);
   }
 
-  private async assertStatusChangeAllowedWhenUsed(
-    companyId: number,
-    recordId: bigint,
-    transactionNo: string,
-    targetStatus: RevolvingFundReplenishmentStatus,
-  ) {
+  private async assertStatusChangeAllowedWhenUsed(companyId: number, recordId: bigint, transactionNo: string, targetStatus: RevolvingFundReplenishmentStatus) {
     if (!ProtectedRevolvingFundReplenishmentStatuses.includes(targetStatus)) {
       return;
     }
@@ -792,7 +787,9 @@ export class RevolvingFundReplenishmentService {
     ]);
 
     if (cashUsage || disbursementUsage) {
-      throw new BadRequestException(`Cannot change RevolvingFundReplenishment ${transactionNo} because it is already used in a Cash Voucher or Disbursement Voucher.`);
+      throw new BadRequestException(
+        `Cannot change RevolvingFundReplenishment ${transactionNo} because it is already used in a Cash Voucher or Disbursement Voucher.`,
+      );
     }
   }
 
