@@ -75,8 +75,20 @@ export class PettyCashVoucherResponseDto {
   @ApiProperty({ description: 'Exchange Rate', example: 1.0 })
   exchangeRate: number;
 
-  @ApiProperty({ description: 'Amount', example: 10000.0 })
+  @ApiProperty({ description: 'Cash Released (legacy amount field)', example: 10000.0 })
   amount: number;
+
+  @ApiProperty({ description: 'Total Gross Amount from voucher detail lines', example: 10000.0 })
+  grossAmount: number;
+
+  @ApiProperty({ description: 'Total VAT Amount from voucher detail lines', example: 1071.43 })
+  vatAmount: number;
+
+  @ApiProperty({ description: 'Total EWT Amount from voucher detail lines', example: 21.43 })
+  ewtAmount: number;
+
+  @ApiProperty({ description: 'Cash Released: total gross amount less total EWT amount', example: 9978.57 })
+  cashReleased: number;
 
   @ApiPropertyOptional({ description: 'Remarks', example: 'Petty cash fund establishment' })
   remarks?: string | null;
