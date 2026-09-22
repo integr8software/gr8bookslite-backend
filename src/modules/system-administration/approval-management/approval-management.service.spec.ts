@@ -139,14 +139,6 @@ describe('ApprovalManagementService', () => {
       totalDebit: new Prisma.Decimal('300'),
       transactionDate: new Date('2026-09-11T00:00:00.000Z'),
     };
-    const dvHeader = {
-      ...cvHeader,
-      id: 902n,
-      jeno: 4n,
-      remarks: 'Disbursement voucher approval',
-      referenceId: 8n,
-      referenceType: 'DV',
-    };
     const cvRule = createApprovalRule({
       id: 'rule-cv',
       moduleName: 'Cash Voucher',
