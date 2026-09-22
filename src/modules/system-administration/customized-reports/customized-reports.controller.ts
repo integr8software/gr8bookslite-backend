@@ -6,7 +6,7 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { CustomizedReportsService } from './customized-reports.service';
 import { GetCustomizedReportLayoutQueryDto } from './dto/get-customized-report-layout-query.dto';
 import { PreviewCustomizedReportDto } from './dto/preview-customized-report.dto';
-import { PurchaseRequestCustomizedPreviewResponseDto, CustomizedReportLayoutContainerResponseDto } from './dto/customized-report-response.dto';
+import { CustomizedReportPreviewResponseDto, CustomizedReportLayoutContainerResponseDto } from './dto/customized-report-response.dto';
 import { SaveCustomizedReportLayoutDto } from './dto/save-customized-report-layout.dto';
 
 @UseGuards(JwtAuthGuard)
@@ -31,9 +31,9 @@ export class CustomizedReportsController {
   }
 
   @Post(':moduleCode/preview')
-  @ApiOperation({ summary: 'Build a Purchase Request report preview payload from live transaction data' })
-  @ApiOkResponse({ type: PurchaseRequestCustomizedPreviewResponseDto })
+  @ApiOperation({ summary: 'Build a customized report preview payload from live transaction data' })
+  @ApiOkResponse({ type: CustomizedReportPreviewResponseDto })
   preview(@CurrentUser() user: AuthUser, @Param('moduleCode') moduleCode: string, @Body() dto: PreviewCustomizedReportDto) {
-    return this.service.getPurchaseRequestPreview(user, moduleCode, dto);
+    return this.service.getPreview(user, moduleCode, dto);
   }
 }

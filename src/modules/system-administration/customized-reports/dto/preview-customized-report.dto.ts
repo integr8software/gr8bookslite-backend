@@ -1,13 +1,18 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Type } from 'class-transformer';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsInt, IsNotEmpty, IsOptional, IsPositive, IsString } from 'class-validator';
 
 export class PreviewCustomizedReportDto {
-  @ApiProperty({ example: '294', description: 'Purchase Request ID.' })
-  @Type(() => Number)
+  @ApiPropertyOptional({ example: '294', description: 'Purchase Request ID. Required when moduleCode is PR.' })
+  @IsOptional()
   @IsString()
   @IsNotEmpty()
-  purchaseRequestId!: string;
+  purchaseRequestId?: string;
+
+  @ApiPropertyOptional({ example: '315', description: 'Purchase Order ID. Required when moduleCode is PO.' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  purchaseOrderId?: string;
 
   @ApiPropertyOptional({ example: 1 })
   @IsOptional()

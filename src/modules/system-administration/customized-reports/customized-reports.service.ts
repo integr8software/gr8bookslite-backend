@@ -7,6 +7,8 @@ import type { PreviewCustomizedReportDto } from './dto/preview-customized-report
 import type { SaveCustomizedReportLayoutDto } from './dto/save-customized-report-layout.dto';
 
 const PurchaseRequestReportModuleCode = 'PR';
+const PurchaseOrderReportModuleCode = 'PO';
+const SupportedReportModuleCodes = new Set([PurchaseRequestReportModuleCode, PurchaseOrderReportModuleCode]);
 const MaxLayoutBytes = 1_000_000;
 
 @Injectable()
@@ -63,10 +65,18 @@ export class CustomizedReportsService {
     return { report: this.mapLayout(saved) };
   }
 
-  async getPurchaseRequestPreview(user: AuthUser, moduleCode: string, dto: PreviewCustomizedReportDto) {
+  async getPreview(user: AuthUser, moduleCode: string, dto: PreviewCustomizedReportDto) {
     const companyId = await this.authorizeRead(user);
     const normalizedModuleCode = this.normalizeModuleCode(moduleCode);
-    const requestId = BigInt(dto.purchaseRequestId);
+    if (normalizedModuleCode === PurchaseOrderReportModuleCode) {
+      return this.getPurchaseOrderPreview(companyId, normalizedModuleCode, dto);
+    }
+
+    return this.getPurchaseRequestPreview(companyId, normalizedModuleCode, dto);
+  }
+
+  private async getPurchaseRequestPreview(companyId: number, moduleCode: string, dto: PreviewCustomizedReportDto) {
+    const requestId = this.parseTransactionId(dto.purchaseRequestId, 'purchaseRequestId');
     const purchaseRequest = await this.prisma.purchaseRequest.findFirst({
       where: { id: requestId, companyId, deletedAt: null },
       include: {
@@ -92,19 +102,63 @@ export class CustomizedReportsService {
         companyId_branchUnitId_moduleCode: {
           companyId,
           branchUnitId: purchaseRequest.branchUnitId,
-          moduleCode: normalizedModuleCode,
+          moduleCode,
         },
       },
     });
 
     if (!layout) {
-      throw new NotFoundException(`No customized report layout exists for module '${normalizedModuleCode}'.`);
+      throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
     }
 
     return {
-      moduleCode: normalizedModuleCode,
+      moduleCode,
       layout: this.mapLayout(layout),
       data: this.mapPurchaseRequestData(purchaseRequest),
+    };
+  }
+
+  private async getPurchaseOrderPreview(companyId: number, moduleCode: string, dto: PreviewCustomizedReportDto) {
+    const orderId = this.parseTransactionId(dto.purchaseOrderId, 'purchaseOrderId');
+    const purchaseOrder = await this.prisma.purchaseOrder.findFirst({
+      where: { id: orderId, companyId, deletedAt: null },
+      include: {
+        branchUnit: true,
+        company: true,
+        purchaseRequest: { select: { transNo: true } },
+        entries: {
+          include: { responsibilityCenter: true },
+          orderBy: { lineNo: 'asc' },
+        },
+      },
+    });
+
+    if (!purchaseOrder) {
+      throw new NotFoundException('Purchase order not found.');
+    }
+
+    if (dto.branchUnitId && dto.branchUnitId !== purchaseOrder.branchUnitId) {
+      throw new BadRequestException('The selected branch does not match the purchase order.');
+    }
+
+    const layout = await this.prisma.customizedReportLayout.findUnique({
+      where: {
+        companyId_branchUnitId_moduleCode: {
+          companyId,
+          branchUnitId: purchaseOrder.branchUnitId,
+          moduleCode,
+        },
+      },
+    });
+
+    if (!layout) {
+      throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
+    }
+
+    return {
+      moduleCode,
+      layout: this.mapLayout(layout),
+      data: this.mapPurchaseOrderData(purchaseOrder),
     };
   }
 
@@ -122,11 +176,19 @@ export class CustomizedReportsService {
 
   private normalizeModuleCode(moduleCode: string) {
     const normalized = moduleCode.trim().toUpperCase();
-    if (normalized !== PurchaseRequestReportModuleCode) {
-      throw new BadRequestException(`Customized report module '${normalized}' is not implemented yet. Only PR is supported.`);
+    if (!SupportedReportModuleCodes.has(normalized)) {
+      throw new BadRequestException(`Customized report module '${normalized}' is not implemented yet. Supported modules: PR, PO.`);
     }
 
     return normalized;
+  }
+
+  private parseTransactionId(value: string | undefined, fieldName: string) {
+    if (!value || !/^\d+$/.test(value) || BigInt(value) <= 0n) {
+      throw new BadRequestException(`${fieldName} must be a positive integer string.`);
+    }
+
+    return BigInt(value);
   }
 
   private async resolveBranchUnitId(companyId: number, requestedBranchUnitId?: number) {
@@ -262,4 +324,131 @@ export class CustomizedReportsService {
       items,
     };
   }
+
+  private mapPurchaseOrderData(record: {
+    transNo: string;
+    poDate: Date;
+    dateNeeded: Date | null;
+    partyCodeSnapshot: string;
+    partyNameSnapshot: string;
+    addressSnapshot: string | null;
+    contactNoSnapshot: string | null;
+    contactPersonSnapshot: string | null;
+    projectCodeSnapshot: string | null;
+    projectNameSnapshot: string | null;
+    termNameSnapshot: string | null;
+    purchaseType: Prisma.JsonValue;
+    currencyCode: string;
+    exchangeRate: Prisma.Decimal;
+    remarks: string | null;
+    branchUnit: { name: string };
+    company: { name: string; address: string | null; contactNumber: string | null; tin: string | null; logoPublicUrl: string | null };
+    purchaseRequest: { transNo: string } | null;
+    entries: Array<{
+      itemCode: string | null;
+      barcode: string | null;
+      description: string;
+      uom: string | null;
+      poQty: Prisma.Decimal;
+      price: Prisma.Decimal;
+      grossAmount: Prisma.Decimal;
+      discountAmount: Prisma.Decimal;
+      vatAmount: Prisma.Decimal;
+      netAmount: Prisma.Decimal;
+      prNoSnapshot: string | null;
+      canvassNoSnapshot: string | null;
+      responsibilityCenterName: string | null;
+      responsibilityCenter: { name: string } | null;
+    }>;
+  }) {
+    const items = record.entries.map((entry) => {
+      const quantity = Number(entry.poQty);
+      const unitCost = Number(entry.price);
+      const grossAmount = Number(entry.grossAmount);
+      const vatAmount = Number(entry.vatAmount);
+      const amount = Number(entry.netAmount);
+      const description = entry.description;
+      const costCenter = entry.responsibilityCenter?.name ?? entry.responsibilityCenterName ?? '';
+
+      return {
+        account: entry.itemCode ?? '',
+        payee: record.partyNameSnapshot,
+        particulars: description,
+        costCenter,
+        debit: amount,
+        credit: 0,
+        itemCode: entry.itemCode ?? '',
+        barcode: entry.barcode ?? '',
+        description,
+        qty: quantity,
+        quantity,
+        uom: entry.uom ?? '',
+        unitCost,
+        cost: unitCost,
+        grossAmount,
+        discountAmount: Number(entry.discountAmount),
+        vatAmount,
+        netAmount: amount,
+        amount,
+        prNo: entry.prNoSnapshot ?? record.purchaseRequest?.transNo ?? '',
+        canvassNo: entry.canvassNoSnapshot ?? '',
+      };
+    });
+
+    const totalAmount = items.reduce((total, item) => total + item.amount, 0);
+    const totalGrossAmount = items.reduce((total, item) => total + item.grossAmount, 0);
+    const totalVatAmount = items.reduce((total, item) => total + item.vatAmount, 0);
+
+    return {
+      companyName: record.company.name,
+      companyAddress: record.company.address ?? '',
+      telephoneNo: record.company.contactNumber ?? '',
+      vatRegTin: record.company.tin ?? '',
+      reportTitle: 'PURCHASE ORDER',
+      documentNo: record.transNo,
+      documentDate: record.poDate.toISOString().slice(0, 10),
+      deliveryDate: record.dateNeeded?.toISOString().slice(0, 10) ?? '',
+      partyCode: record.partyCodeSnapshot,
+      partyName: record.partyNameSnapshot,
+      address: record.addressSnapshot ?? '',
+      contactNo: record.contactNoSnapshot ?? '',
+      contactPerson: record.contactPersonSnapshot ?? '',
+      purchaseType: formatPurchaseType(record.purchaseType),
+      projectCode: record.projectCodeSnapshot ?? '',
+      projectName: record.projectNameSnapshot ?? '',
+      purpose: record.remarks ?? '',
+      remarks: record.remarks ?? '',
+      warehouse: record.branchUnit.name,
+      termsOfPayment: record.termNameSnapshot ?? '',
+      prNo: record.purchaseRequest?.transNo ?? '',
+      currency: record.currencyCode,
+      exchangeRate: Number(record.exchangeRate),
+      preparedBy: '',
+      verifiedBy: '',
+      approvedBy: '',
+      totalAmount,
+      totalGrossAmount,
+      totalVatAmount,
+      totalCredit: 0,
+      items,
+    };
+  }
+}
+
+function formatPurchaseType(value: Prisma.JsonValue): string {
+  if (Array.isArray(value)) {
+    return value
+      .filter((item): item is string => typeof item === 'string')
+      .join(', ');
+  }
+
+  if (typeof value === 'string') {
+    return value;
+  }
+
+  if (value === null) {
+    return '';
+  }
+
+  return JSON.stringify(value) ?? '';
 }
