@@ -85,6 +85,26 @@ export class OcrMaintenanceService {
             moduleCode: normalizedCode,
           },
         });
+      } else {
+        const defaultCfg = SystemDefaultOcrModuleConfigs.find((c) => c.moduleCode === normalizedCode);
+        if (defaultCfg) {
+          record = await this.prisma.ocrModuleConfig.create({
+            data: {
+              id: randomUUID(),
+              companyId,
+              moduleCode: defaultCfg.moduleCode,
+              moduleName: defaultCfg.moduleName,
+              documentType: defaultCfg.documentType,
+              category: defaultCfg.category,
+              ocrEnabled: defaultCfg.ocrEnabled,
+              reviewPolicy: defaultCfg.reviewPolicy,
+              defaultConfidenceThreshold: defaultCfg.defaultConfidenceThreshold,
+              extractLineItems: defaultCfg.extractLineItems,
+              status: defaultCfg.status,
+              fieldRules: defaultCfg.fieldRules as unknown as Prisma.InputJsonValue,
+            },
+          });
+        }
       }
     }
 

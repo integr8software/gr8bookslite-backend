@@ -105,10 +105,13 @@ export class OcrNormalizer {
         if (moduleCode === 'PCV' || moduleCode === 'CV') return 'receiptDate';
         if (moduleCode === 'GR') return 'deliveryDate';
         if (moduleCode === 'RFP') return 'statementDate';
+        if (moduleCode === 'PR') return 'prDate';
+        if (moduleCode === 'PO') return 'documentDate';
         return null;
 
       case 'DUE_DATE':
         if (moduleCode === 'RFP') return 'dueDate';
+        if (moduleCode === 'PO') return 'deliveryDate';
         return null;
 
       case 'TAX_PAYER_ID':
@@ -117,7 +120,7 @@ export class OcrNormalizer {
         return 'tin';
 
       case 'VENDOR_NAME':
-        if (moduleCode === 'APV' || moduleCode === 'GR') return 'supplierName';
+        if (moduleCode === 'APV' || moduleCode === 'GR' || moduleCode === 'PR' || moduleCode === 'PO') return 'supplierName';
         if (moduleCode === 'PCV' || moduleCode === 'CV') return 'merchantName';
         if (moduleCode === 'RFP') return 'payeeName';
         return null;
@@ -131,27 +134,28 @@ export class OcrNormalizer {
       case 'NAME':
         if (moduleCode === 'SI') return 'customerName';
         if (labelText.includes('vendor') || labelText.includes('supplier') || labelText.includes('payee') || labelText.includes('merchant')) {
-          if (moduleCode === 'APV' || moduleCode === 'GR') return 'supplierName';
+          if (moduleCode === 'APV' || moduleCode === 'GR' || moduleCode === 'PR' || moduleCode === 'PO') return 'supplierName';
           if (moduleCode === 'PCV' || moduleCode === 'CV') return 'merchantName';
           if (moduleCode === 'RFP') return 'payeeName';
         }
         return null;
 
       case 'SUBTOTAL':
-        if (moduleCode === 'APV') return 'subtotal';
+        if (moduleCode === 'APV' || moduleCode === 'PO') return 'subtotal';
         return null;
 
       case 'TAX':
       case 'VAT':
-        if (moduleCode === 'APV') return 'vatAmount';
+        if (moduleCode === 'APV' || moduleCode === 'PO') return 'vatAmount';
         return null;
 
       case 'DISCOUNT':
         if (moduleCode === 'APV') return 'discount';
+        if (moduleCode === 'PO') return 'discountAmount';
         return null;
 
       case 'TOTAL':
-        if (moduleCode === 'APV' || moduleCode === 'PCV' || moduleCode === 'CV' || moduleCode === 'SI') return 'totalAmount';
+        if (moduleCode === 'APV' || moduleCode === 'PCV' || moduleCode === 'CV' || moduleCode === 'SI' || moduleCode === 'PR' || moduleCode === 'PO') return 'totalAmount';
         if (moduleCode === 'RFP') return 'amountDue';
         return null;
 
@@ -174,8 +178,8 @@ export class OcrNormalizer {
       if (labelText.includes('received by') || labelText.includes('received:')) {
         if (moduleCode === 'GR') return 'receivedBy';
       }
-      if (labelText.includes('remarks') || labelText.includes('notes')) {
-        if (moduleCode === 'APV') return 'remarks';
+      if (labelText.includes('remarks') || labelText.includes('notes') || labelText.includes('instruction')) {
+        if (moduleCode === 'APV' || moduleCode === 'PR' || moduleCode === 'PO') return 'remarks';
       }
       if (labelText.includes('particulars')) {
         if (moduleCode === 'RFP') return 'particulars';
