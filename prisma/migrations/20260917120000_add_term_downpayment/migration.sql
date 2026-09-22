@@ -1,0 +1,1 @@
+ALTER TABLE "terms" ADD COLUMN "downpayment" DECIMAL(18,2) NOT NULL DEFAULT 0;

@@ -77,7 +77,7 @@ export class PettyCashReplenishmentCopySourceService {
     const where: Prisma.PettyCashReplenishmentWhereInput = {
       companyId,
       deletedAt: null,
-      status: PettyCashReplenishmentStatus.POSTED,
+      status: PettyCashReplenishmentStatus.SAVED,
       ...(branchUnitId ? { branchUnitId } : {}),
       ...(partyId
         ? { partyId }
@@ -269,7 +269,7 @@ export class PettyCashReplenishmentCopySourceService {
 
     for (const allocation of resolvedAllocations.values()) {
       const { record } = allocation;
-      if (record.status !== PettyCashReplenishmentStatus.POSTED) {
+      if (record.status !== PettyCashReplenishmentStatus.SAVED) {
         throw new BadRequestException(`PCR ${record.transactionNo} is not available for voucher copying.`);
       }
       if (input.branchUnitId && record.branchUnitId !== input.branchUnitId) {

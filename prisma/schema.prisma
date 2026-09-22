@@ -281,6 +281,8 @@ model Company {
   purchaseRequestEntries            PurchaseRequestEntry[]
   purchaseOrders                    PurchaseOrder[]
   purchaseOrderEntries              PurchaseOrderEntry[]
+  ocrModuleConfigs                  OcrModuleConfig[]
+  customizedReportLayouts           CustomizedReportLayout[]
 
   @@index([createdByUserId])
   @@map("companies")
@@ -349,6 +351,7 @@ model CompanyUnit {
   purchaseRequestEntries            PurchaseRequestEntry[]
   purchaseOrders                    PurchaseOrder[]
   purchaseOrderEntries              PurchaseOrderEntry[]
+  customizedReportLayouts           CustomizedReportLayout[]
 
   @@unique([companyId, code])
   @@index([companyId])
@@ -786,6 +789,7 @@ model TransactionNumberSequence {
   padding        Int                        @default(6)
   startingNumber Int                        @default(1) @map("starting_number")
   currentNumber  Int                        @default(1) @map("current_number")
+  temporaryCurrentNumber Int                 @default(1) @map("temporary_current_number")
   status         TransactionNumberStatus    @default(ACTIVE)
   createdAt      DateTime                   @default(now()) @map("created_at")
   updatedAt      DateTime                   @updatedAt @map("updated_at")
@@ -984,9 +988,11 @@ model Term {
   id                      BigInt                   @id @default(autoincrement())
   companyId               Int                      @map("company_id")
   name                    String                   @db.VarChar(150)
+  termType                TermType                 @default(CREDIT) @map("term_type")
   description             String?                  @db.VarChar(500)
   dateMode                TermDateMode             @map("date_mode")
   period                  Int
+  downpayment             Decimal                  @default(0) @map("downpayment") @db.Decimal(18, 2)
   status                  TermStatus               @default(ACTIVE)
   createdByUserId         Int?                     @map("created_by_user_id")
   updatedByUserId         Int?                     @map("updated_by_user_id")
@@ -1004,6 +1010,7 @@ model Term {
 
   @@index([companyId], map: "terms_company_id_idx")
   @@index([companyId, status], map: "terms_company_status_idx")
+  @@index([companyId, termType], map: "terms_company_term_type_idx")
   @@map("terms")
 }
 
@@ -1012,7 +1019,8 @@ model ProjectMaintenance {
   companyId          Int                      @map("company_id")
   projectCode        String?                  @map("project_code") @db.VarChar(80)
   projectName        String                   @map("project_name") @db.VarChar(150)
-  type               ProjectMaintenanceType   @default(DEPARTMENT)
+  projectBudget      Decimal                  @default(0) @map("project_budget") @db.Decimal(18, 2)
+  address            String?                  @db.VarChar(500)
   projectDescription String?                  @map("project_description") @db.VarChar(500)
   status             ProjectMaintenanceStatus @default(ACTIVE)
   createdByUserId    Int?                     @map("created_by_user_id")
@@ -1023,6 +1031,8 @@ model ProjectMaintenance {
   company            Company                  @relation(fields: [companyId], references: [id], onDelete: Cascade)
   creditMemos        CreditMemo[]             @relation("CreditMemoProject")
   debitMemos         DebitMemo[]              @relation("DebitMemoProject")
+  purchaseOrders     PurchaseOrder[]          @relation("PurchaseOrderProject")
+  purchaseRequests   PurchaseRequest[]        @relation("PurchaseRequestProject")
 
   @@unique([companyId, projectCode], map: "project_maintenance_company_project_code_key")
   @@unique([companyId, projectName], map: "project_maintenance_company_project_name_key")
@@ -1300,9 +1310,7 @@ model ResponsibilityCenter {
   revolvingFundDetails              RevolvingFundDetail[]
   revolvingFundReplenishments       RevolvingFundReplenishment[]
   revolvingFundReplenishmentDetails RevolvingFundReplenishmentDetail[]
-  purchaseRequestProjects           PurchaseRequest[]                  @relation("PurchaseRequestProject")
   purchaseRequestEntries            PurchaseRequestEntry[]
-  purchaseOrderProjects             PurchaseOrder[]                    @relation("PurchaseOrderProject")
   purchaseOrderEntries              PurchaseOrderEntry[]
   parties                           Party[]                            @relation("PartyDefaultResponsibilityCenter")
   creditMemos                       CreditMemo[]                       @relation("CreditMemoResponsibilityCenter")
@@ -1573,6 +1581,7 @@ model PurchaseRequest {
   projectId           BigInt?                @map("project_id")
   purchaseType        String                 @map("purchase_type") @db.VarChar(20)
   transNo             String                 @map("trans_no") @db.VarChar(80)
+  temporaryId         String?                @map("temporary_id") @db.VarChar(100)
   prDate              DateTime               @map("pr_date") @db.Date
   partyCodeSnapshot   String                 @map("party_code_snapshot") @db.VarChar(80)
   partyNameSnapshot   String                 @map("party_name_snapshot") @db.VarChar(255)
@@ -1599,7 +1608,7 @@ model PurchaseRequest {
   company             Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
   branchUnit          CompanyUnit            @relation(fields: [branchUnitId], references: [id], onDelete: Restrict)
   party               Party                  @relation(fields: [partyId], references: [id], onDelete: Restrict)
-  project             ResponsibilityCenter?  @relation("PurchaseRequestProject", fields: [projectId], references: [id], onDelete: Restrict)
+  project             ProjectMaintenance?    @relation("PurchaseRequestProject", fields: [projectId], references: [id], onDelete: Restrict)
   entries             PurchaseRequestEntry[]
   purchaseOrders      PurchaseOrder[]
 
@@ -1647,48 +1656,50 @@ model PurchaseRequestEntry {
 }
 
 model PurchaseOrder {
-  id                  BigInt                @id @default(autoincrement())
-  companyId           Int                   @map("company_id")
-  branchUnitId        Int                   @map("branch_unit_id")
-  partyId             BigInt                @map("party_id")
-  projectId           BigInt?               @map("project_id")
-  termId              BigInt?               @map("term_id")
-  purchaseRequestId   BigInt?               @map("purchase_request_id")
-  purchaseType        Json                  @default("[]") @map("purchase_type") @db.JsonB
-  vatInclusive        Boolean               @default(true) @map("vat_inclusive")
-  transNo             String                @map("trans_no") @db.VarChar(80)
-  poDate              DateTime              @map("po_date") @db.Date
-  dateNeeded          DateTime?             @map("date_needed") @db.Date
-  partyCodeSnapshot   String                @map("party_code_snapshot") @db.VarChar(80)
-  partyNameSnapshot   String                @map("party_name_snapshot") @db.VarChar(255)
-  addressSnapshot     String?               @map("address_snapshot") @db.VarChar(500)
-  emailSnapshot       String?               @map("email_snapshot") @db.VarChar(255)
-  contactNoSnapshot   String?               @map("contact_no_snapshot") @db.VarChar(80)
-  projectCodeSnapshot String?               @map("project_code_snapshot") @db.VarChar(80)
-  projectNameSnapshot String?               @map("project_name_snapshot") @db.VarChar(255)
-  termNameSnapshot    String?               @map("term_name_snapshot") @db.VarChar(150)
-  currencyCode        String                @default("PHP") @map("currency_code") @db.VarChar(10)
-  exchangeRate        Decimal               @default(1) @map("exchange_rate") @db.Decimal(18, 6)
-  remarks             String?               @db.VarChar(500)
-  status              PurchaseOrderStatus   @default(DRAFT)
-  createdByUserId     Int?                  @map("created_by_user_id")
-  updatedByUserId     Int?                  @map("updated_by_user_id")
-  postedByUserId      Int?                  @map("posted_by_user_id")
-  postedAt            DateTime?             @map("posted_at")
-  disapprovedByUserId Int?                  @map("disapproved_by_user_id")
-  disapprovedAt       DateTime?             @map("disapproved_at")
-  cancelledByUserId   Int?                  @map("cancelled_by_user_id")
-  cancelledAt         DateTime?             @map("cancelled_at")
-  deletedAt           DateTime?             @map("deleted_at")
-  createdAt           DateTime              @default(now()) @map("created_at")
-  updatedAt           DateTime?             @map("updated_at")
-  company             Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  branchUnit          CompanyUnit           @relation(fields: [branchUnitId], references: [id], onDelete: Restrict)
-  party               Party                 @relation(fields: [partyId], references: [id], onDelete: Restrict)
-  project             ResponsibilityCenter? @relation("PurchaseOrderProject", fields: [projectId], references: [id], onDelete: Restrict)
-  term                Term?                 @relation(fields: [termId], references: [id], onDelete: Restrict)
-  purchaseRequest     PurchaseRequest?      @relation(fields: [purchaseRequestId], references: [id], onDelete: Restrict)
-  entries             PurchaseOrderEntry[]
+  id                    BigInt               @id @default(autoincrement())
+  companyId             Int                  @map("company_id")
+  branchUnitId          Int                  @map("branch_unit_id")
+  partyId               BigInt               @map("party_id")
+  projectId             BigInt?              @map("project_id")
+  termId                BigInt?              @map("term_id")
+  purchaseRequestId     BigInt?              @map("purchase_request_id")
+  purchaseType          Json                 @default("[]") @map("purchase_type") @db.JsonB
+  vatInclusive          Boolean              @default(true) @map("vat_inclusive")
+  transNo               String               @map("trans_no") @db.VarChar(80)
+  temporaryId           String?              @map("temporary_id") @db.VarChar(100)
+  poDate                DateTime             @map("po_date") @db.Date
+  dateNeeded            DateTime?            @map("date_needed") @db.Date
+  partyCodeSnapshot     String               @map("party_code_snapshot") @db.VarChar(80)
+  partyNameSnapshot     String               @map("party_name_snapshot") @db.VarChar(255)
+  addressSnapshot       String?              @map("address_snapshot") @db.VarChar(500)
+  emailSnapshot         String?              @map("email_snapshot") @db.VarChar(255)
+  contactNoSnapshot     String?              @map("contact_no_snapshot") @db.VarChar(80)
+  contactPersonSnapshot String?              @map("contact_person_snapshot") @db.VarChar(255)
+  projectCodeSnapshot   String?              @map("project_code_snapshot") @db.VarChar(80)
+  projectNameSnapshot   String?              @map("project_name_snapshot") @db.VarChar(255)
+  termNameSnapshot      String?              @map("term_name_snapshot") @db.VarChar(150)
+  currencyCode          String               @default("PHP") @map("currency_code") @db.VarChar(10)
+  exchangeRate          Decimal              @default(1) @map("exchange_rate") @db.Decimal(18, 6)
+  remarks               String?              @db.VarChar(500)
+  status                PurchaseOrderStatus  @default(DRAFT)
+  createdByUserId       Int?                 @map("created_by_user_id")
+  updatedByUserId       Int?                 @map("updated_by_user_id")
+  postedByUserId        Int?                 @map("posted_by_user_id")
+  postedAt              DateTime?            @map("posted_at")
+  disapprovedByUserId   Int?                 @map("disapproved_by_user_id")
+  disapprovedAt         DateTime?            @map("disapproved_at")
+  cancelledByUserId     Int?                 @map("cancelled_by_user_id")
+  cancelledAt           DateTime?            @map("cancelled_at")
+  deletedAt             DateTime?            @map("deleted_at")
+  createdAt             DateTime             @default(now()) @map("created_at")
+  updatedAt             DateTime?            @map("updated_at")
+  company               Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branchUnit            CompanyUnit          @relation(fields: [branchUnitId], references: [id], onDelete: Restrict)
+  party                 Party                @relation(fields: [partyId], references: [id], onDelete: Restrict)
+  project               ProjectMaintenance?  @relation("PurchaseOrderProject", fields: [projectId], references: [id], onDelete: Restrict)
+  term                  Term?                @relation(fields: [termId], references: [id], onDelete: Restrict)
+  purchaseRequest       PurchaseRequest?     @relation(fields: [purchaseRequestId], references: [id], onDelete: Restrict)
+  entries               PurchaseOrderEntry[]
 
   @@unique([companyId, branchUnitId, transNo], map: "purchase_order_company_branch_trans_no_key")
   @@index([companyId, status], map: "purchase_order_company_status_idx")
@@ -1764,6 +1775,7 @@ model AccountsPayableVoucher {
   creditAccountId              BigInt                            @map("credit_account_id")
   responsibilityCenterId       BigInt?                           @map("responsibility_center_id")
   transactionNo                String                            @map("transaction_no") @db.VarChar(80)
+  temporaryId                  String?                           @map("temporary_id") @db.VarChar(100)
   documentDate                 DateTime                          @map("document_date") @db.Date
   dueDate                      DateTime                          @map("due_date") @db.Date
   referenceNo                  String?                           @map("reference_no") @db.VarChar(120)
@@ -2075,6 +2087,7 @@ model DisbursementVoucher {
   creditAccountId BigInt? @map("credit_account_id")
 
   voucherNo          String    @map("voucher_no") @db.VarChar(80)
+  temporaryId        String?   @map("temporary_id") @db.VarChar(100)
   voucherDate        DateTime  @map("voucher_date") @db.Date
   paymentDueDate     DateTime? @map("payment_due_date") @db.Date
   referenceNo        String?   @map("reference_no") @db.VarChar(120)
@@ -2409,9 +2422,11 @@ model PettyCashReplenishmentDetail {
   lineNumber                       Int       @map("line_number")
   pettyCashDate                    DateTime? @map("petty_cash_date") @db.Date
   pettyCashNo                      String?   @map("petty_cash_no") @db.VarChar(80)
+  custodianCodeSnapshot            String?   @map("custodian_code_snapshot") @db.VarChar(80)
+  custodianNameSnapshot            String?   @map("custodian_name_snapshot") @db.VarChar(255)
   supplierCodeSnapshot             String?   @map("supplier_code_snapshot") @db.VarChar(80)
   supplierNameSnapshot             String?   @map("supplier_name_snapshot") @db.VarChar(255)
-  disbursementType                  String?   @map("disbursement_type") @db.VarChar(100)
+  disbursementType                 String?   @map("disbursement_type") @db.VarChar(100)
   particulars                      String?   @db.VarChar(500)
   remarks                          String?   @db.VarChar(500)
   amount                           Decimal   @default(0) @db.Decimal(18, 2)
@@ -4136,6 +4151,10 @@ enum DefaultAccountTemplateType {
   FIXED_ASSET
 }
 
+enum TermType {
+  CREDIT
+}
+
 enum TermDateMode {
   DAY
   MONTH
@@ -4150,13 +4169,6 @@ enum TermStatus {
 enum ProjectMaintenanceStatus {
   ACTIVE
   INACTIVE
-}
-
-enum ProjectMaintenanceType {
-  DIVISION
-  DEPARTMENT
-  SECTION
-  UNIT
 }
 
 enum ItemAttributeUsage {
@@ -4495,7 +4507,7 @@ enum TaxAmountSource {
 enum PettyCashVoucherStatus {
   DRAFT
   FOR_APPROVAL
-  POSTED
+  SAVED
   DISAPPROVED
   CANCELLED
   CLOSED
@@ -4513,7 +4525,7 @@ enum RequestForPaymentStatus {
 enum PettyCashReplenishmentStatus {
   DRAFT
   FOR_APPROVAL
-  POSTED
+  SAVED
   DISAPPROVED
   CANCELLED
   CLOSED
@@ -4580,41 +4592,41 @@ enum DebitMemoStatus {
 }
 
 model CreditMemo {
-  id                     BigInt               @id @default(autoincrement())
-  companyId              Int                  @map("company_id")
-  branchUnitId           Int                  @map("branch_unit_id")
-  partyId                BigInt?              @map("party_id")
-  responsibilityCenterId BigInt?              @map("responsibility_center_id")
-  projectId              BigInt?              @map("project_id")
-  transactionNo          String               @map("transaction_no") @db.VarChar(80)
-  documentDate           DateTime             @map("document_date") @db.Date
-  partyCodeSnapshot      String               @map("party_code_snapshot") @db.VarChar(80)
-  partyNameSnapshot      String               @map("party_name_snapshot") @db.VarChar(255)
-  rcCodeSnapshot         String?              @map("rc_code_snapshot") @db.VarChar(50)
-  rcNameSnapshot         String?              @map("rc_name_snapshot") @db.VarChar(150)
-  creditMemoType         String               @map("credit_memo_type") @db.VarChar(150)
-  currencyCode           String               @map("currency_code") @db.VarChar(10)
-  exchangeRate           Decimal              @map("exchange_rate") @db.Decimal(18, 6)
-  totalAmount            Decimal              @default(0) @map("total_amount") @db.Decimal(18, 2)
-  remarks                String?              @db.VarChar(500)
-  status                 CreditMemoStatus     @default(DRAFT)
-  createdByUserId        Int?                 @map("created_by_user_id")
-  updatedByUserId        Int?                 @map("updated_by_user_id")
-  submittedByUserId      Int?                 @map("submitted_by_user_id")
-  submittedAt            DateTime?            @map("submitted_at")
-  postedByUserId         Int?                 @map("posted_by_user_id")
-  postedAt               DateTime?            @map("posted_at")
-  disapprovedByUserId    Int?                 @map("disapproved_by_user_id")
-  disapprovedAt          DateTime?            @map("disapproved_at")
-  cancelledByUserId      Int?                 @map("cancelled_by_user_id")
-  cancelledAt            DateTime?            @map("cancelled_at")
-  createdAt              DateTime             @default(now()) @map("created_at")
-  updatedAt              DateTime             @updatedAt @map("updated_at")
-  company                Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  branchUnit             CompanyUnit          @relation(fields: [branchUnitId], references: [id], onDelete: Restrict)
-  party                  Party?               @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  id                     BigInt                @id @default(autoincrement())
+  companyId              Int                   @map("company_id")
+  branchUnitId           Int                   @map("branch_unit_id")
+  partyId                BigInt?               @map("party_id")
+  responsibilityCenterId BigInt?               @map("responsibility_center_id")
+  projectId              BigInt?               @map("project_id")
+  transactionNo          String                @map("transaction_no") @db.VarChar(80)
+  documentDate           DateTime              @map("document_date") @db.Date
+  partyCodeSnapshot      String                @map("party_code_snapshot") @db.VarChar(80)
+  partyNameSnapshot      String                @map("party_name_snapshot") @db.VarChar(255)
+  rcCodeSnapshot         String?               @map("rc_code_snapshot") @db.VarChar(50)
+  rcNameSnapshot         String?               @map("rc_name_snapshot") @db.VarChar(150)
+  creditMemoType         String                @map("credit_memo_type") @db.VarChar(150)
+  currencyCode           String                @map("currency_code") @db.VarChar(10)
+  exchangeRate           Decimal               @map("exchange_rate") @db.Decimal(18, 6)
+  totalAmount            Decimal               @default(0) @map("total_amount") @db.Decimal(18, 2)
+  remarks                String?               @db.VarChar(500)
+  status                 CreditMemoStatus      @default(DRAFT)
+  createdByUserId        Int?                  @map("created_by_user_id")
+  updatedByUserId        Int?                  @map("updated_by_user_id")
+  submittedByUserId      Int?                  @map("submitted_by_user_id")
+  submittedAt            DateTime?             @map("submitted_at")
+  postedByUserId         Int?                  @map("posted_by_user_id")
+  postedAt               DateTime?             @map("posted_at")
+  disapprovedByUserId    Int?                  @map("disapproved_by_user_id")
+  disapprovedAt          DateTime?             @map("disapproved_at")
+  cancelledByUserId      Int?                  @map("cancelled_by_user_id")
+  cancelledAt            DateTime?             @map("cancelled_at")
+  createdAt              DateTime              @default(now()) @map("created_at")
+  updatedAt              DateTime              @updatedAt @map("updated_at")
+  company                Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branchUnit             CompanyUnit           @relation(fields: [branchUnitId], references: [id], onDelete: Restrict)
+  party                  Party?                @relation(fields: [partyId], references: [id], onDelete: SetNull)
   responsibilityCenter   ResponsibilityCenter? @relation("CreditMemoResponsibilityCenter", fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
-  project                ProjectMaintenance?  @relation("CreditMemoProject", fields: [projectId], references: [id], onDelete: SetNull)
+  project                ProjectMaintenance?   @relation("CreditMemoProject", fields: [projectId], references: [id], onDelete: SetNull)
 
   @@unique([companyId, branchUnitId, transactionNo], map: "credit_memos_company_branch_transaction_no_key")
   @@index([companyId, branchUnitId, status], map: "credit_memos_company_branch_status_idx")
@@ -4682,20 +4694,20 @@ enum CreditDebitMemoStatus {
 }
 
 model CreditDebitMaintenance {
-  id BigInt @id @default(autoincrement())
-  companyId Int @map("company_id")
-  seedKey String? @map("seed_key") @db.VarChar(80)
-  memoKind CreditDebitMemoKind @map("memo_kind")
-  memoType String @map("memo_type") @db.VarChar(150)
-  normalizedName String @map("normalized_name") @db.VarChar(150)
-  purpose String @db.VarChar(500)
-  defaultAccount String @map("default_account") @db.VarChar(250)
-  status CreditDebitMemoStatus @default(Active)
-  createdByUserId Int? @map("created_by_user_id")
-  updatedByUserId Int? @map("updated_by_user_id")
-  createdAt DateTime @default(now()) @map("created_at")
-  updatedAt DateTime @updatedAt @map("updated_at")
-  company Company @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  id              BigInt                @id @default(autoincrement())
+  companyId       Int                   @map("company_id")
+  seedKey         String?               @map("seed_key") @db.VarChar(80)
+  memoKind        CreditDebitMemoKind   @map("memo_kind")
+  memoType        String                @map("memo_type") @db.VarChar(150)
+  normalizedName  String                @map("normalized_name") @db.VarChar(150)
+  purpose         String                @db.VarChar(500)
+  defaultAccount  String                @map("default_account") @db.VarChar(250)
+  status          CreditDebitMemoStatus @default(Active)
+  createdByUserId Int?                  @map("created_by_user_id")
+  updatedByUserId Int?                  @map("updated_by_user_id")
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+  company         Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
 
   @@unique([companyId, memoKind, normalizedName], map: "credit_debit_maintenance_company_kind_name_key")
   @@unique([companyId, seedKey], map: "credit_debit_maintenance_company_seed_key")
@@ -4703,3 +4715,42 @@ model CreditDebitMaintenance {
   @@map("credit_debit_maintenance")
 }
 
+model CustomizedReportLayout {
+  id           BigInt      @id @default(autoincrement())
+  companyId    Int         @map("company_id")
+  branchUnitId Int         @map("branch_unit_id")
+  moduleCode   String      @map("module_code") @db.VarChar(40)
+  layout       Json        @db.JsonB
+  version      Int         @default(1)
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+  company      Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branchUnit   CompanyUnit @relation(fields: [branchUnitId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, branchUnitId, moduleCode], map: "customized_report_layout_company_branch_module_key")
+  @@index([companyId, moduleCode], map: "customized_report_layout_company_module_idx")
+  @@map("customized_report_layouts")
+}
+
+model OcrModuleConfig {
+  id                         String   @id @default(uuid()) @db.Uuid
+  companyId                  Int      @map("company_id")
+  moduleCode                 String   @map("module_code") @db.VarChar(30)
+  moduleName                 String   @map("module_name") @db.VarChar(120)
+  documentType               String   @map("document_type") @db.VarChar(150)
+  category                   String   @db.VarChar(80)
+  ocrEnabled                 Boolean  @default(true) @map("ocr_enabled")
+  reviewPolicy               String   @default("Always Require Review") @map("review_policy") @db.VarChar(60)
+  defaultConfidenceThreshold Int      @default(85) @map("default_confidence_threshold")
+  extractLineItems           Boolean  @default(true) @map("extract_line_items")
+  status                     String   @default("Active") @db.VarChar(30)
+  fieldRules                 Json     @map("field_rules")
+  createdByUserId            Int?     @map("created_by_user_id")
+  updatedByUserId            Int?     @map("updated_by_user_id")
+  createdAt                  DateTime @default(now()) @map("created_at")
+  updatedAt                  DateTime @updatedAt @map("updated_at")
+  company                    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, moduleCode], map: "ocr_module_configs_company_id_module_code_key")
+  @@map("ocr_module_configs")
+}

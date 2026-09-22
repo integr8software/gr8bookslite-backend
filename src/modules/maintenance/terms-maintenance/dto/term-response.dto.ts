@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { TermDateMode, TermStatus } from '@prisma/client';
+import { TermDateMode, TermStatus, TermType } from '@prisma/client';
 
 export class TermResponseDto {
   @ApiProperty()
@@ -7,6 +7,9 @@ export class TermResponseDto {
 
   @ApiProperty()
   name!: string;
+
+  @ApiProperty({ enum: TermType })
+  termType!: TermType;
 
   @ApiProperty({ nullable: true })
   description!: string | null;
@@ -16,6 +19,9 @@ export class TermResponseDto {
 
   @ApiProperty()
   period!: number;
+
+  @ApiProperty()
+  downpayment!: number;
 
   @ApiProperty({ enum: TermStatus })
   status!: TermStatus;
@@ -40,6 +46,9 @@ export class TermLookupOptionResponseDto {
   @ApiProperty()
   name!: string;
 
+  @ApiProperty({ enum: TermType })
+  termType!: TermType;
+
   @ApiProperty({ enum: TermDateMode })
   dateMode!: TermDateMode;
 
@@ -59,6 +68,18 @@ export class TermsMaintenanceStatisticsResponseDto {
 
   @ApiProperty()
   inactiveTerms!: number;
+
+  @ApiProperty()
+  creditTerms!: number;
+
+  @ApiProperty()
+  cashTerms!: number;
+
+  @ApiProperty()
+  codTerms!: number;
+
+  @ApiProperty()
+  advancePaymentTerms!: number;
 
   @ApiProperty()
   dayTerms!: number;

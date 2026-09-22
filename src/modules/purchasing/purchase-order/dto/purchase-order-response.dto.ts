@@ -45,11 +45,13 @@ export class PurchaseOrderResponseDto {
   @ApiProperty({ type: [String] }) purchaseType!: string[];
   @ApiProperty() vatInclusiveMode!: string;
   @ApiProperty() transNo!: string;
+  @ApiPropertyOptional({ nullable: true }) temporaryId!: string | null;
   @ApiProperty() poDate!: string;
   @ApiPropertyOptional({ nullable: true }) dateNeeded!: string | null;
   @ApiPropertyOptional({ nullable: true }) address!: string | null;
   @ApiPropertyOptional({ nullable: true }) emailAddress!: string | null;
   @ApiPropertyOptional({ nullable: true }) contactNo!: string | null;
+  @ApiPropertyOptional({ nullable: true }) contactPerson!: string | null;
   @ApiPropertyOptional({ nullable: true }) projectResponsibilityCenterId!: string | null;
   @ApiPropertyOptional({ nullable: true }) projectCode!: string | null;
   @ApiPropertyOptional({ nullable: true }) projectName!: string | null;

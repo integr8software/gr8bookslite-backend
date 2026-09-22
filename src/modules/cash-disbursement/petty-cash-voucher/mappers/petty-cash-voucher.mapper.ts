@@ -1,9 +1,11 @@
 import { PettyCashVoucherDetailDto } from '../dto/petty-cash-voucher-detail.dto';
 import { PettyCashVoucherResponseDto } from '../dto/petty-cash-voucher-response.dto';
 import { PettyCashVoucherDetailWithRelations, PettyCashVoucherWithDetails } from '../types/petty-cash-voucher-with-details.type';
+import { roundMoney } from '../../../../common/utils/money.util';
 
 export class PettyCashVoucherMapper {
   static toResponseDto(record: PettyCashVoucherWithDetails): PettyCashVoucherResponseDto {
+    const totals = calculatePettyCashVoucherAggregates(record.details ?? []);
     return {
       id: record.id.toString(),
       companyId: record.companyId,
@@ -30,6 +32,10 @@ export class PettyCashVoucherMapper {
       currency: record.currencyCode,
       exchangeRate: Number(record.exchangeRate),
       amount: Number(record.amount),
+      grossAmount: roundMoney(totals.grossAmount),
+      vatAmount: roundMoney(totals.vatAmount),
+      ewtAmount: roundMoney(totals.ewtAmount),
+      cashReleased: roundMoney(totals.cashReleased),
       remarks: record.remarks,
       status: record.status,
       details: (record.details ?? []).map((detail) => this.toDetailDto(detail)),
@@ -70,4 +76,25 @@ export class PettyCashVoucherMapper {
       responsibilityCenter: detail.responsibilityCenter?.name ?? detail.responsibilityCenterSnapshot ?? undefined,
     };
   }
+}
+
+export function calculatePettyCashVoucherAggregates(
+  details: Array<Pick<PettyCashVoucherDetailWithRelations, 'grossAmount' | 'vatAmount' | 'ewtAmount' | 'disburseAmount'>>,
+) {
+  const totals = details.reduce(
+    (result, detail) => ({
+      grossAmount: result.grossAmount + Number(detail.grossAmount),
+      vatAmount: result.vatAmount + Number(detail.vatAmount),
+      ewtAmount: result.ewtAmount + Number(detail.ewtAmount),
+      cashReleased: result.cashReleased + Number(detail.disburseAmount),
+    }),
+    { grossAmount: 0, vatAmount: 0, ewtAmount: 0, cashReleased: 0 },
+  );
+
+  return {
+    grossAmount: roundMoney(totals.grossAmount),
+    vatAmount: roundMoney(totals.vatAmount),
+    ewtAmount: roundMoney(totals.ewtAmount),
+    cashReleased: roundMoney(totals.cashReleased),
+  };
 }

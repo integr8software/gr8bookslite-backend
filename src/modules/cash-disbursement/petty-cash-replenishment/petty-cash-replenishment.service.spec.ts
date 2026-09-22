@@ -37,8 +37,7 @@ describe('PettyCashReplenishmentService', () => {
 
   it('treats only submitted statuses as requiring complete data', () => {
     expect(service.isSubmittedStatus(PettyCashReplenishmentStatus.FOR_APPROVAL)).toBe(true);
-    expect(service.isSubmittedStatus(PettyCashReplenishmentStatus.POSTED)).toBe(true);
-    expect(service.isSubmittedStatus(PettyCashReplenishmentStatus.POSTED)).toBe(true);
+    expect(service.isSubmittedStatus(PettyCashReplenishmentStatus.SAVED)).toBe(true);
     expect(service.isSubmittedStatus(PettyCashReplenishmentStatus.DRAFT)).toBe(false);
     expect(service.isSubmittedStatus(PettyCashReplenishmentStatus.CANCELLED)).toBe(false);
   });
@@ -67,12 +66,10 @@ describe('PettyCashReplenishmentService', () => {
     ).toThrow(BadRequestException);
   });
 
-  it('ignores non-PCV references but requires unique Petty Cash Voucher numbers', () => {
+  it('allows repeated PCV references across replenishment detail lines', () => {
     expect(() => service.assertUniquePettyCashVoucherNumbers([{ pettyCashNo: 'RF:RF-000001' }, { voucherNo: 'rf:RF-000001' }])).not.toThrow();
 
-    expect(() => service.assertUniquePettyCashVoucherNumbers([{ pettyCashNo: 'PCV:PCV-000001' }, { voucherNo: 'pcv:PCV-000001' }])).toThrow(
-      'Petty Cash Voucher Numbers must be unique.',
-    );
+    expect(() => service.assertUniquePettyCashVoucherNumbers([{ pettyCashNo: 'PCV:PCV-000001' }, { voucherNo: 'pcv:PCV-000001' }])).not.toThrow();
   });
 
   it('allows copying Petty Cash Vouchers from different parties than the replenishment party', async () => {
@@ -145,7 +142,7 @@ describe('PettyCashReplenishmentService', () => {
       PettyCashReplenishmentStatus.FOR_APPROVAL,
     );
     await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashReplenishmentStatus.FOR_APPROVAL)).resolves.toBe(
-      PettyCashReplenishmentStatus.POSTED,
+      PettyCashReplenishmentStatus.SAVED,
     );
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashReplenishmentStatus.DRAFT)).resolves.toBe(
       PettyCashReplenishmentStatus.DRAFT,

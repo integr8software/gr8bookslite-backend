@@ -4009,16 +4009,33 @@
             "name": "search",
             "required": false,
             "in": "query",
+            "description": "Search term name or description",
             "schema": {
               "maxLength": 120,
+              "example": "Net 30",
               "type": "string"
+            }
+          },
+          {
+            "name": "termType",
+            "required": false,
+            "in": "query",
+            "description": "Term type filter",
+            "schema": {
+              "example": "CREDIT",
+              "type": "string",
+              "enum": [
+                "CREDIT"
+              ]
             }
           },
           {
             "name": "dateMode",
             "required": false,
             "in": "query",
+            "description": "Term date mode filter",
             "schema": {
+              "example": "DAY",
               "type": "string",
               "enum": [
                 "DAY",
@@ -4031,7 +4048,9 @@
             "name": "status",
             "required": false,
             "in": "query",
+            "description": "Term status filter",
             "schema": {
+              "example": "ACTIVE",
               "type": "string",
               "enum": [
                 "ACTIVE",
@@ -4043,8 +4062,11 @@
             "name": "page",
             "required": false,
             "in": "query",
+            "description": "Page number",
             "schema": {
               "minimum": 1,
+              "default": 1,
+              "example": 1,
               "type": "number"
             }
           },
@@ -4052,9 +4074,12 @@
             "name": "limit",
             "required": false,
             "in": "query",
+            "description": "Items per page",
             "schema": {
               "minimum": 1,
               "maximum": 500,
+              "default": 50,
+              "example": 50,
               "type": "number"
             }
           },
@@ -4062,10 +4087,14 @@
             "name": "sortBy",
             "required": false,
             "in": "query",
+            "description": "Sort field",
             "schema": {
+              "default": "name",
+              "example": "name",
               "type": "string",
               "enum": [
                 "name",
+                "termType",
                 "dateMode",
                 "period",
                 "status",
@@ -4078,7 +4107,10 @@
             "name": "sortDirection",
             "required": false,
             "in": "query",
+            "description": "Sort direction",
             "schema": {
+              "default": "asc",
+              "example": "asc",
               "type": "string",
               "enum": [
                 "asc",
@@ -4153,16 +4185,33 @@
             "name": "search",
             "required": false,
             "in": "query",
+            "description": "Search term name",
             "schema": {
               "maxLength": 120,
+              "example": "Net 30",
               "type": "string"
+            }
+          },
+          {
+            "name": "termType",
+            "required": false,
+            "in": "query",
+            "description": "Term type filter",
+            "schema": {
+              "example": "CREDIT",
+              "type": "string",
+              "enum": [
+                "CREDIT"
+              ]
             }
           },
           {
             "name": "dateMode",
             "required": false,
             "in": "query",
+            "description": "Term date mode filter",
             "schema": {
+              "example": "DAY",
               "type": "string",
               "enum": [
                 "DAY",
@@ -11305,6 +11354,285 @@
         },
         "tags": [
           "Field Management"
+        ]
+      }
+    },
+    "/api/v1/system-administration/ocr-maintenance": {
+      "get": {
+        "operationId": "OcrMaintenanceController_findAll_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OcrModuleConfigListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get all OCR module configurations for the active company",
+        "tags": [
+          "OCR Maintenance"
+        ]
+      },
+      "post": {
+        "operationId": "OcrMaintenanceController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveOcrModuleConfigDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OcrModuleConfigContainerResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create new OCR module configuration",
+        "tags": [
+          "OCR Maintenance"
+        ]
+      }
+    },
+    "/api/v1/system-administration/ocr-maintenance/{id}": {
+      "get": {
+        "operationId": "OcrMaintenanceController_findOne_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OcrModuleConfigContainerResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get single OCR module configuration by ID",
+        "tags": [
+          "OCR Maintenance"
+        ]
+      },
+      "put": {
+        "operationId": "OcrMaintenanceController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveOcrModuleConfigDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OcrModuleConfigContainerResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update existing OCR module configuration",
+        "tags": [
+          "OCR Maintenance"
+        ]
+      },
+      "delete": {
+        "operationId": "OcrMaintenanceController_delete_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Configuration deleted successfully"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete OCR module configuration",
+        "tags": [
+          "OCR Maintenance"
+        ]
+      }
+    },
+    "/api/v1/system-administration/ocr-maintenance/{id}/status": {
+      "patch": {
+        "operationId": "OcrMaintenanceController_updateStatus_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateOcrStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OcrModuleConfigContainerResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update OCR module configuration status",
+        "tags": [
+          "OCR Maintenance"
+        ]
+      }
+    },
+    "/api/v1/system-administration/ocr-maintenance/reset": {
+      "post": {
+        "operationId": "OcrMaintenanceController_resetToDefaults_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OcrModuleConfigListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reset all OCR module configurations to system defaults",
+        "tags": [
+          "OCR Maintenance"
+        ]
+      }
+    },
+    "/api/v1/ocr/extract": {
+      "post": {
+        "operationId": "OcrController_extract_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "multipart/form-data": {
+              "schema": {
+                "$ref": "#/components/schemas/ExtractOcrUploadDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/OcrExtractionResultDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Extract and normalize document data using AWS Textract and evaluate against company OCR policies",
+        "tags": [
+          "OCR"
         ]
       }
     },
@@ -20953,7 +21281,7 @@
               "enum": [
                 "DRAFT",
                 "FOR_APPROVAL",
-                "POSTED",
+                "SAVED",
                 "DISAPPROVED",
                 "CANCELLED",
                 "CLOSED"
@@ -21437,7 +21765,7 @@
               "enum": [
                 "DRAFT",
                 "FOR_APPROVAL",
-                "POSTED",
+                "SAVED",
                 "DISAPPROVED",
                 "CANCELLED",
                 "CLOSED"
@@ -23634,6 +23962,65 @@
           }
         ],
         "summary": "Create a purchase order",
+        "tags": [
+          "Purchase Order"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-order/number-suggestion": {
+      "get": {
+        "operationId": "PurchaseOrderController_suggestNumber_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 10,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suggest the next available purchase order number",
         "tags": [
           "Purchase Order"
         ]
@@ -29448,6 +29835,12 @@
           "name": {
             "type": "string"
           },
+          "termType": {
+            "type": "string",
+            "enum": [
+              "CREDIT"
+            ]
+          },
           "description": {
             "type": "string",
             "nullable": true
@@ -29461,6 +29854,9 @@
             "type": "string"
           },
           "period": {
+            "type": "number"
+          },
+          "downpayment": {
             "type": "number"
           },
           "status": {
@@ -29490,9 +29886,11 @@
         "required": [
           "id",
           "name",
+          "termType",
           "description",
           "dateMode",
           "period",
+          "downpayment",
           "status",
           "createdBy",
           "createdAt",
@@ -29512,6 +29910,18 @@
           "inactiveTerms": {
             "type": "number"
           },
+          "creditTerms": {
+            "type": "number"
+          },
+          "cashTerms": {
+            "type": "number"
+          },
+          "codTerms": {
+            "type": "number"
+          },
+          "advancePaymentTerms": {
+            "type": "number"
+          },
           "dayTerms": {
             "type": "number"
           },
@@ -29526,6 +29936,10 @@
           "totalTerms",
           "activeTerms",
           "inactiveTerms",
+          "creditTerms",
+          "cashTerms",
+          "codTerms",
+          "advancePaymentTerms",
           "dayTerms",
           "monthTerms",
           "yearTerms"
@@ -29615,6 +30029,12 @@
           "name": {
             "type": "string"
           },
+          "termType": {
+            "type": "string",
+            "enum": [
+              "CREDIT"
+            ]
+          },
           "dateMode": {
             "enum": [
               "DAY",
@@ -29637,6 +30057,7 @@
         "required": [
           "id",
           "name",
+          "termType",
           "dateMode",
           "period",
           "status"
@@ -29678,6 +30099,13 @@
             "type": "string",
             "maxLength": 150
           },
+          "termType": {
+            "type": "string",
+            "enum": [
+              "CREDIT"
+            ],
+            "default": "CREDIT"
+          },
           "description": {
             "type": "string",
             "maxLength": 500
@@ -29693,6 +30121,12 @@
           "period": {
             "type": "number",
             "minimum": 0
+          },
+          "downpayment": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Downpayment percentage."
           },
           "status": {
             "enum": [
@@ -29764,6 +30198,13 @@
             "type": "string",
             "maxLength": 150
           },
+          "termType": {
+            "type": "string",
+            "enum": [
+              "CREDIT"
+            ],
+            "default": "CREDIT"
+          },
           "description": {
             "type": "string",
             "maxLength": 500
@@ -29779,6 +30220,12 @@
           "period": {
             "type": "number",
             "minimum": 0
+          },
+          "downpayment": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Downpayment percentage."
           },
           "status": {
             "enum": [
@@ -29802,14 +30249,13 @@
           "projectName": {
             "type": "string"
           },
-          "type": {
-            "enum": [
-              "DIVISION",
-              "DEPARTMENT",
-              "SECTION",
-              "UNIT"
-            ],
-            "type": "string"
+          "projectBudget": {
+            "type": "number",
+            "example": 100000
+          },
+          "address": {
+            "type": "string",
+            "nullable": true
           },
           "description": {
             "type": "string",
@@ -29843,7 +30289,8 @@
           "id",
           "projectCode",
           "projectName",
-          "type",
+          "projectBudget",
+          "address",
           "description",
           "status",
           "createdBy",
@@ -29959,17 +30406,12 @@
           "projectName": {
             "type": "string"
           },
-          "type": {
-            "enum": [
-              "DIVISION",
-              "DEPARTMENT",
-              "SECTION",
-              "UNIT"
-            ],
-            "type": "string"
-          },
           "name": {
             "type": "string"
+          },
+          "address": {
+            "type": "string",
+            "nullable": true
           },
           "description": {
             "type": "string",
@@ -29987,8 +30429,8 @@
           "id",
           "projectCode",
           "projectName",
-          "type",
           "name",
+          "address",
           "description",
           "status"
         ]
@@ -30045,14 +30487,16 @@
             "type": "string",
             "maxLength": 150
           },
-          "type": {
-            "enum": [
-              "DIVISION",
-              "DEPARTMENT",
-              "SECTION",
-              "UNIT"
-            ],
-            "type": "string"
+          "projectBudget": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 999999999999.99,
+            "example": 100000,
+            "default": 0
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 500
           },
           "description": {
             "type": "string",
@@ -30067,8 +30511,7 @@
           }
         },
         "required": [
-          "projectName",
-          "type"
+          "projectName"
         ]
       },
       "SaveProjectMaintenanceResponseDto": {
@@ -30097,14 +30540,16 @@
             "type": "string",
             "maxLength": 150
           },
-          "type": {
-            "enum": [
-              "DIVISION",
-              "DEPARTMENT",
-              "SECTION",
-              "UNIT"
-            ],
-            "type": "string"
+          "projectBudget": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 999999999999.99,
+            "example": 100000,
+            "default": 0
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 500
           },
           "description": {
             "type": "string",
@@ -38426,6 +38871,594 @@
         "required": [
           "label",
           "fieldKey"
+        ]
+      },
+      "OcrFieldRuleDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Rule ID",
+            "example": "apv-1"
+          },
+          "fieldKey": {
+            "type": "string",
+            "description": "System field key",
+            "example": "supplierName"
+          },
+          "label": {
+            "type": "string",
+            "description": "Field display label",
+            "example": "Supplier Name"
+          },
+          "dataType": {
+            "enum": [
+              "text",
+              "currency",
+              "date",
+              "tin",
+              "number",
+              "table"
+            ],
+            "type": "string",
+            "example": "text"
+          },
+          "extractionEnabled": {
+            "type": "boolean",
+            "description": "Whether field extraction is enabled",
+            "example": true
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Whether field is mandatory",
+            "example": true
+          },
+          "confidenceThreshold": {
+            "type": "number",
+            "minimum": 50,
+            "maximum": 100,
+            "description": "Confidence threshold (50-100)",
+            "example": 90
+          },
+          "autoFill": {
+            "type": "boolean",
+            "description": "Whether to auto-fill form field",
+            "example": true
+          },
+          "alwaysReview": {
+            "type": "boolean",
+            "description": "Whether this field always triggers review",
+            "example": false
+          }
+        },
+        "required": [
+          "id",
+          "fieldKey",
+          "label",
+          "dataType",
+          "extractionEnabled",
+          "required",
+          "confidenceThreshold",
+          "autoFill"
+        ]
+      },
+      "OcrModuleConfigResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "companyId": {
+            "type": "number"
+          },
+          "moduleCode": {
+            "type": "string"
+          },
+          "moduleName": {
+            "type": "string"
+          },
+          "documentType": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "ocrEnabled": {
+            "type": "boolean"
+          },
+          "reviewPolicy": {
+            "enum": [
+              "Always Require Review",
+              "Review Low-Confidence Fields",
+              "Standard Review"
+            ],
+            "type": "string"
+          },
+          "defaultConfidenceThreshold": {
+            "type": "number"
+          },
+          "extractLineItems": {
+            "type": "boolean"
+          },
+          "status": {
+            "type": "string"
+          },
+          "fieldRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OcrFieldRuleDto"
+            }
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "companyId",
+          "moduleCode",
+          "moduleName",
+          "documentType",
+          "category",
+          "ocrEnabled",
+          "reviewPolicy",
+          "defaultConfidenceThreshold",
+          "extractLineItems",
+          "status",
+          "fieldRules",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "OcrModuleConfigListResponseDto": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OcrModuleConfigResponseDto"
+            }
+          }
+        },
+        "required": [
+          "records"
+        ]
+      },
+      "OcrModuleConfigContainerResponseDto": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "$ref": "#/components/schemas/OcrModuleConfigResponseDto"
+          }
+        },
+        "required": [
+          "record"
+        ]
+      },
+      "SaveOcrModuleConfigDto": {
+        "type": "object",
+        "properties": {
+          "moduleCode": {
+            "type": "string",
+            "description": "Module code",
+            "example": "APV"
+          },
+          "moduleName": {
+            "type": "string",
+            "description": "Module name",
+            "example": "Accounts Payable Voucher"
+          },
+          "documentType": {
+            "type": "string",
+            "description": "Document type",
+            "example": "Supplier Invoice"
+          },
+          "category": {
+            "enum": [
+              "Accounts Payable",
+              "Inventory",
+              "Cash Management",
+              "Purchasing",
+              "Sales"
+            ],
+            "type": "string",
+            "example": "Accounts Payable"
+          },
+          "ocrEnabled": {
+            "type": "boolean",
+            "description": "Whether OCR is enabled for module",
+            "example": true
+          },
+          "reviewPolicy": {
+            "enum": [
+              "Always Require Review",
+              "Review Low-Confidence Fields",
+              "Standard Review"
+            ],
+            "type": "string",
+            "example": "Always Require Review"
+          },
+          "defaultConfidenceThreshold": {
+            "type": "number",
+            "minimum": 50,
+            "maximum": 100,
+            "description": "Default confidence threshold (50-100)",
+            "example": 85
+          },
+          "extractLineItems": {
+            "type": "boolean",
+            "description": "Whether to extract line items",
+            "example": true
+          },
+          "status": {
+            "enum": [
+              "Active",
+              "Inactive"
+            ],
+            "type": "string",
+            "example": "Active"
+          },
+          "fieldRules": {
+            "description": "Configured field extraction rules",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/OcrFieldRuleDto"
+            }
+          }
+        },
+        "required": [
+          "moduleCode",
+          "moduleName",
+          "documentType",
+          "category",
+          "ocrEnabled",
+          "reviewPolicy",
+          "defaultConfidenceThreshold",
+          "extractLineItems",
+          "status",
+          "fieldRules"
+        ]
+      },
+      "UpdateOcrStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "Active",
+              "Inactive"
+            ],
+            "type": "string",
+            "example": "Active"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "AlternateCandidateDto": {
+        "type": "object",
+        "properties": {
+          "value": {
+            "description": "Extracted candidate value",
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ]
+          },
+          "confidence": {
+            "type": "number",
+            "description": "Confidence score (0-100)",
+            "example": 82.5
+          }
+        },
+        "required": [
+          "value",
+          "confidence"
+        ]
+      },
+      "ExtractedFieldDto": {
+        "type": "object",
+        "properties": {
+          "fieldKey": {
+            "type": "string",
+            "description": "System field key",
+            "example": "supplierName"
+          },
+          "label": {
+            "type": "string",
+            "description": "User-facing field label",
+            "example": "Supplier Name"
+          },
+          "value": {
+            "description": "Extracted normalized value",
+            "nullable": true,
+            "oneOf": [
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              }
+            ],
+            "example": "ABC Supplies Inc."
+          },
+          "confidence": {
+            "type": "number",
+            "description": "Confidence score (0-100)",
+            "example": 96.2
+          },
+          "meetsThreshold": {
+            "type": "boolean",
+            "description": "Whether the field confidence meets or exceeds the configured threshold",
+            "example": true
+          },
+          "autoFillEligible": {
+            "type": "boolean",
+            "description": "Whether this field is eligible for automatic form field population",
+            "example": true
+          },
+          "ruleThreshold": {
+            "type": "number",
+            "description": "Configured confidence threshold for this field",
+            "example": 90
+          },
+          "dataType": {
+            "type": "string",
+            "description": "Field data type",
+            "example": "text"
+          },
+          "required": {
+            "type": "boolean",
+            "description": "Whether this field is mandatory",
+            "example": true
+          },
+          "alternateCandidates": {
+            "description": "Alternative candidate detections found in the document",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AlternateCandidateDto"
+            }
+          }
+        },
+        "required": [
+          "fieldKey",
+          "label",
+          "value",
+          "confidence",
+          "meetsThreshold",
+          "autoFillEligible",
+          "ruleThreshold",
+          "dataType",
+          "required"
+        ]
+      },
+      "ExtractedLineItemDto": {
+        "type": "object",
+        "properties": {
+          "lineNumber": {
+            "type": "number",
+            "description": "1-based line sequence number",
+            "example": 1
+          },
+          "itemDescription": {
+            "type": "string",
+            "description": "Item name or description",
+            "example": "Bond Paper A4"
+          },
+          "quantity": {
+            "type": "number",
+            "description": "Item quantity",
+            "example": 10
+          },
+          "unitPrice": {
+            "type": "number",
+            "description": "Item unit price",
+            "example": 250
+          },
+          "totalAmount": {
+            "type": "number",
+            "description": "Line total amount",
+            "example": 2500
+          },
+          "confidence": {
+            "type": "number",
+            "description": "Confidence score of the line item (0-100)",
+            "example": 94
+          }
+        },
+        "required": [
+          "lineNumber",
+          "confidence"
+        ]
+      },
+      "OcrExtractionMetadataDto": {
+        "type": "object",
+        "properties": {
+          "fileName": {
+            "type": "string",
+            "description": "Original uploaded file name",
+            "example": "invoice_2026.pdf"
+          },
+          "fileSizeBytes": {
+            "type": "number",
+            "description": "Uploaded file size in bytes",
+            "example": 154200
+          },
+          "mimeType": {
+            "type": "string",
+            "description": "Detected MIME type",
+            "example": "application/pdf"
+          },
+          "pageCount": {
+            "type": "number",
+            "description": "Document page count if known",
+            "example": 1
+          },
+          "extractedFieldCount": {
+            "type": "number",
+            "description": "Number of active fields successfully extracted",
+            "example": 7
+          },
+          "lowConfidenceFieldCount": {
+            "type": "number",
+            "description": "Number of extracted fields below their confidence threshold",
+            "example": 0
+          },
+          "missingRequiredFieldCount": {
+            "type": "number",
+            "description": "Number of mandatory fields not found in the document",
+            "example": 0
+          },
+          "preprocessingApplied": {
+            "type": "boolean",
+            "description": "Whether image preprocessing was applied prior to OCR",
+            "example": true
+          },
+          "preprocessingOperations": {
+            "description": "List of image preprocessing operations executed",
+            "example": [
+              "auto-rotate",
+              "grayscale",
+              "normalize",
+              "sharpen"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "fileName",
+          "fileSizeBytes",
+          "mimeType",
+          "extractedFieldCount",
+          "lowConfidenceFieldCount",
+          "missingRequiredFieldCount"
+        ]
+      },
+      "OcrExtractionResultDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "description": "Extraction operation success status",
+            "example": true
+          },
+          "moduleCode": {
+            "type": "string",
+            "description": "Target module code",
+            "example": "APV"
+          },
+          "companyId": {
+            "type": "number",
+            "description": "Company ID",
+            "example": 1
+          },
+          "documentType": {
+            "type": "string",
+            "description": "Target document type",
+            "example": "Supplier Invoice / Billing Statement"
+          },
+          "overallConfidence": {
+            "type": "number",
+            "description": "Average confidence percentage across extracted active fields",
+            "example": 92.4
+          },
+          "reviewRequired": {
+            "type": "boolean",
+            "description": "Whether human review is required before recording/posting",
+            "example": true
+          },
+          "reviewPolicy": {
+            "type": "string",
+            "description": "Review policy applied",
+            "example": "Always Require Review"
+          },
+          "status": {
+            "enum": [
+              "SUCCESS",
+              "WARNING",
+              "FAILED"
+            ],
+            "type": "string",
+            "description": "Document extraction status",
+            "example": "SUCCESS"
+          },
+          "fields": {
+            "type": "object",
+            "additionalProperties": {
+              "$ref": "#/components/schemas/ExtractedFieldDto"
+            },
+            "description": "Extracted fields keyed by fieldKey"
+          },
+          "lineItems": {
+            "description": "Extracted table line items",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ExtractedLineItemDto"
+            }
+          },
+          "metadata": {
+            "description": "Extraction and file metadata",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/OcrExtractionMetadataDto"
+              }
+            ]
+          },
+          "warnings": {
+            "description": "Informational warnings or policy notices",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "success",
+          "moduleCode",
+          "companyId",
+          "documentType",
+          "overallConfidence",
+          "reviewRequired",
+          "reviewPolicy",
+          "status",
+          "fields",
+          "lineItems",
+          "metadata",
+          "warnings"
+        ]
+      },
+      "ExtractOcrUploadDto": {
+        "type": "object",
+        "properties": {
+          "file": {
+            "type": "string",
+            "format": "binary",
+            "description": "Document file (PDF, JPEG, or PNG)"
+          },
+          "moduleCode": {
+            "type": "string",
+            "description": "Document module code (e.g. APV, GR, PCV, RFP, SI)",
+            "example": "APV"
+          }
+        },
+        "required": [
+          "file",
+          "moduleCode"
         ]
       },
       "AiAssistantQueuedTranscriptionResponseDto": {
@@ -50498,14 +51531,24 @@
             "description": "Currency Code",
             "example": "PHP"
           },
-          "fxRate": {
+          "exchangeRate": {
             "type": "number",
             "description": "Exchange Rate",
             "example": 1
           },
           "amount": {
             "type": "number",
-            "description": "Total Voucher Amount",
+            "description": "Total Voucher Amount (Disbursed)",
+            "example": 4900
+          },
+          "disburseAmount": {
+            "type": "number",
+            "description": "Disbursed Amount",
+            "example": 4900
+          },
+          "grossAmount": {
+            "type": "number",
+            "description": "Gross Amount",
             "example": 5000
           },
           "remarks": {
@@ -50566,7 +51609,7 @@
           "partyCode",
           "partyName",
           "currency",
-          "fxRate",
+          "exchangeRate",
           "amount",
           "status",
           "details",
@@ -51120,12 +52163,6 @@
             "example": 1,
             "default": 1
           },
-          "fxRate": {
-            "type": "number",
-            "minimum": 0.000001,
-            "description": "FX Rate (alias for exchangeRate)",
-            "example": 1
-          },
           "amount": {
             "type": "number",
             "description": "Total Voucher Amount",
@@ -51363,12 +52400,6 @@
             "description": "Exchange Rate",
             "example": 1,
             "default": 1
-          },
-          "fxRate": {
-            "type": "number",
-            "minimum": 0.000001,
-            "description": "FX Rate (alias for exchangeRate)",
-            "example": 1
           },
           "amount": {
             "type": "number",
@@ -51729,14 +52760,24 @@
             "description": "Currency Code",
             "example": "PHP"
           },
-          "fxRate": {
+          "exchangeRate": {
             "type": "number",
             "description": "Exchange Rate",
             "example": 1
           },
           "amount": {
             "type": "number",
-            "description": "Total Voucher Amount",
+            "description": "Total Voucher Amount (Disbursed)",
+            "example": 4900
+          },
+          "disburseAmount": {
+            "type": "number",
+            "description": "Disbursed Amount",
+            "example": 4900
+          },
+          "grossAmount": {
+            "type": "number",
+            "description": "Gross Amount",
             "example": 5000
           },
           "remarks": {
@@ -51797,7 +52838,7 @@
           "partyCode",
           "partyName",
           "currency",
-          "fxRate",
+          "exchangeRate",
           "amount",
           "status",
           "details",
@@ -52315,12 +53356,6 @@
             "example": 1,
             "default": 1
           },
-          "fxRate": {
-            "type": "number",
-            "minimum": 0.000001,
-            "description": "FX Rate (alias for exchangeRate)",
-            "example": 1
-          },
           "amount": {
             "type": "number",
             "description": "Total Voucher Amount",
@@ -52571,12 +53606,6 @@
             "description": "Exchange Rate",
             "example": 1,
             "default": 1
-          },
-          "fxRate": {
-            "type": "number",
-            "minimum": 0.000001,
-            "description": "FX Rate (alias for exchangeRate)",
-            "example": 1
           },
           "amount": {
             "type": "number",
@@ -52934,8 +53963,28 @@
           },
           "amount": {
             "type": "number",
-            "description": "Amount",
+            "description": "Cash Released (legacy amount field)",
             "example": 10000
+          },
+          "grossAmount": {
+            "type": "number",
+            "description": "Total Gross Amount from voucher detail lines",
+            "example": 10000
+          },
+          "vatAmount": {
+            "type": "number",
+            "description": "Total VAT Amount from voucher detail lines",
+            "example": 1071.43
+          },
+          "ewtAmount": {
+            "type": "number",
+            "description": "Total EWT Amount from voucher detail lines",
+            "example": 21.43
+          },
+          "cashReleased": {
+            "type": "number",
+            "description": "Cash Released: total gross amount less total EWT amount",
+            "example": 9978.57
           },
           "remarks": {
             "type": "string",
@@ -52947,7 +53996,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -52985,6 +54034,10 @@
           "currencyCode",
           "exchangeRate",
           "amount",
+          "grossAmount",
+          "vatAmount",
+          "ewtAmount",
+          "cashReleased",
           "status",
           "createdAt",
           "updatedAt"
@@ -53257,6 +54310,21 @@
             "description": "Original gross amount",
             "example": 5000
           },
+          "grossAmount": {
+            "type": "number",
+            "description": "Gross amount for display",
+            "example": 5000
+          },
+          "ewtAmount": {
+            "type": "number",
+            "description": "EWT amount from the source PCV",
+            "example": 100
+          },
+          "cashReleased": {
+            "type": "number",
+            "description": "Cash released by the source PCV",
+            "example": 4900
+          },
           "consumedGrossAmount": {
             "type": "number",
             "description": "Gross amount already copied to active Petty Cash Replenishments",
@@ -53351,6 +54419,9 @@
           "currency",
           "exchangeRate",
           "amount",
+          "grossAmount",
+          "ewtAmount",
+          "cashReleased",
           "consumedGrossAmount",
           "availableGrossAmount",
           "disburseAmount",
@@ -53489,7 +54560,7 @@
           },
           "amount": {
             "type": "number",
-            "description": "Total Amount",
+            "description": "Cash Released (legacy amount field)",
             "default": 0,
             "example": 10000
           },
@@ -53503,7 +54574,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -53628,7 +54699,7 @@
           },
           "amount": {
             "type": "number",
-            "description": "Total Amount",
+            "description": "Cash Released (legacy amount field)",
             "default": 0,
             "example": 10000
           },
@@ -53642,7 +54713,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -53667,14 +54738,14 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
             ],
             "type": "string",
             "description": "Target Petty Cash Voucher status",
-            "example": "POSTED"
+            "example": "SAVED"
           }
         },
         "required": [
@@ -53716,6 +54787,30 @@
             "maxLength": 80,
             "description": "Petty Cash Number alias",
             "example": "PCV-2026-000001"
+          },
+          "custodianCodeSnapshot": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "PCV Custodian Code Snapshot",
+            "example": "EMP-001"
+          },
+          "custodianNameSnapshot": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "PCV Custodian Name Snapshot",
+            "example": "Juan Dela Cruz"
+          },
+          "custodianCode": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "PCV Custodian Code alias",
+            "example": "EMP-001"
+          },
+          "custodianName": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "PCV Custodian Name alias",
+            "example": "Juan Dela Cruz"
           },
           "partyId": {
             "type": "string",
@@ -53771,7 +54866,7 @@
           },
           "netAmount": {
             "type": "number",
-            "description": "Net Amount",
+            "description": "Net of VAT",
             "example": 2232.14
           },
           "vatType": {
@@ -53993,6 +55088,11 @@
             "description": "Amount",
             "example": 5000
           },
+          "disburseAmount": {
+            "type": "number",
+            "description": "Disburse Amount",
+            "example": 5000
+          },
           "remarks": {
             "type": "string",
             "nullable": true,
@@ -54003,7 +55103,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -54041,6 +55141,7 @@
           "currencyCode",
           "exchangeRate",
           "amount",
+          "disburseAmount",
           "status",
           "createdAt",
           "updatedAt"
@@ -54503,7 +55604,7 @@
           },
           "amount": {
             "type": "number",
-            "description": "Total Amount",
+            "description": "Replenishment amount (sum of cash released from linked PCVs)",
             "default": 0,
             "example": 5000
           },
@@ -54517,7 +55618,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -54648,7 +55749,7 @@
           },
           "amount": {
             "type": "number",
-            "description": "Total Amount",
+            "description": "Replenishment amount (sum of cash released from linked PCVs)",
             "default": 0,
             "example": 5000
           },
@@ -54662,7 +55763,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -54687,14 +55788,14 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
             ],
             "type": "string",
             "description": "Target Petty Cash Replenishment status",
-            "example": "POSTED"
+            "example": "SAVED"
           }
         },
         "required": [
@@ -55018,6 +56119,11 @@
             "description": "Amount",
             "example": 20000
           },
+          "disburseAmount": {
+            "type": "number",
+            "description": "Disburse Amount",
+            "example": 20000
+          },
           "remarks": {
             "type": "string",
             "nullable": true,
@@ -55066,6 +56172,7 @@
           "currencyCode",
           "exchangeRate",
           "amount",
+          "disburseAmount",
           "status",
           "createdAt",
           "updatedAt"
@@ -55259,6 +56366,18 @@
             "nullable": true,
             "description": "Responsibility center name",
             "example": "Admin Dept"
+          },
+          "disbursementType": {
+            "type": "string",
+            "nullable": true,
+            "description": "Disbursement type name",
+            "example": "Office Supplies"
+          },
+          "expenseType": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expense type name alias",
+            "example": "Office Supplies"
           }
         },
         "required": [
@@ -56074,6 +57193,11 @@
             "description": "Amount",
             "example": 15000
           },
+          "disburseAmount": {
+            "type": "number",
+            "description": "Disburse Amount",
+            "example": 15000
+          },
           "remarks": {
             "type": "string",
             "nullable": true,
@@ -56122,6 +57246,7 @@
           "currencyCode",
           "exchangeRate",
           "amount",
+          "disburseAmount",
           "status",
           "createdAt",
           "updatedAt"
@@ -58123,6 +59248,14 @@
           "vatInclusive": {
             "type": "boolean"
           },
+          "atcCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "ewt": {
+            "type": "string",
+            "nullable": true
+          },
           "netOfVatAmount": {
             "type": "number"
           },
@@ -58186,6 +59319,9 @@
               "type": "string"
             }
           },
+          "vatInclusiveMode": {
+            "type": "string"
+          },
           "transNo": {
             "type": "string"
           },
@@ -58205,6 +59341,10 @@
             "nullable": true
           },
           "contactNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "contactPerson": {
             "type": "string",
             "nullable": true
           },
@@ -58268,9 +59408,6 @@
           "updatedAt": {
             "type": "string",
             "nullable": true
-          },
-          "vatInclusiveMode": {
-            "type": "string"
           }
         },
         "required": [
@@ -58281,14 +59418,14 @@
           "partyCode",
           "partyName",
           "purchaseType",
+          "vatInclusiveMode",
           "transNo",
           "poDate",
           "currency",
           "exchangeRate",
           "status",
           "items",
-          "createdAt",
-          "vatInclusiveMode"
+          "createdAt"
         ]
       },
       "PurchaseOrderPaginationResponseDto": {
@@ -58499,8 +59636,14 @@
           },
           "purchaseType": {
             "type": "array",
+            "minItems": 1,
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "Goods",
+                "Services",
+                "Assets"
+              ]
             }
           },
           "address": {
@@ -58517,6 +59660,11 @@
             "type": "string",
             "nullable": true,
             "maxLength": 80
+          },
+          "contactPerson": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
           },
           "projectResponsibilityCenterId": {
             "type": "string",
@@ -58621,8 +59769,14 @@
           },
           "purchaseType": {
             "type": "array",
+            "minItems": 1,
             "items": {
-              "type": "string"
+              "type": "string",
+              "enum": [
+                "Goods",
+                "Services",
+                "Assets"
+              ]
             }
           },
           "address": {
@@ -58639,6 +59793,11 @@
             "type": "string",
             "nullable": true,
             "maxLength": 80
+          },
+          "contactPerson": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
           },
           "projectResponsibilityCenterId": {
             "type": "string",

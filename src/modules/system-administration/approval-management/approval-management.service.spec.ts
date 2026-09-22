@@ -139,14 +139,6 @@ describe('ApprovalManagementService', () => {
       totalDebit: new Prisma.Decimal('300'),
       transactionDate: new Date('2026-09-11T00:00:00.000Z'),
     };
-    const dvHeader = {
-      ...cvHeader,
-      id: 902n,
-      jeno: 4n,
-      remarks: 'Disbursement voucher approval',
-      referenceId: 8n,
-      referenceType: 'DV',
-    };
     const cvRule = createApprovalRule({
       id: 'rule-cv',
       moduleName: 'Cash Voucher',
@@ -195,8 +187,21 @@ describe('ApprovalManagementService', () => {
         findFirst: jest.fn().mockResolvedValue(null),
       },
       cashVoucher: { findMany: jest.fn().mockResolvedValue([{ id: 6n, voucherNo: 'CV-000003' }]) },
-      disbursementVoucher: { findMany: jest.fn().mockResolvedValue([{ id: 8n, voucherNo: 'DV-000004' }]) },
-      journalEntryHeader: { findMany: jest.fn().mockResolvedValue([cvHeader, dvHeader]) },
+      disbursementVoucher: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            amount: new Prisma.Decimal('1000'),
+            branchUnitId: 2,
+            companyId: 7,
+            createdAt: new Date('2026-09-04T08:00:00.000Z'),
+            id: 8n,
+            remarks: 'Disbursement',
+            voucherDate: new Date('2026-09-04T00:00:00.000Z'),
+            voucherNo: 'DV-000004',
+          },
+        ]),
+      },
+      journalEntryHeader: { findMany: jest.fn().mockResolvedValue([cvHeader]) },
       journalVoucher: { findMany: jest.fn().mockResolvedValue([]) },
       pettyCashReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
       pettyCashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
@@ -216,7 +221,7 @@ describe('ApprovalManagementService', () => {
         referenceNo: 'CV-000003',
       }),
       expect.objectContaining({
-        id: '902',
+        id: 'DV:8',
         moduleScope: 'DV',
         referenceNo: 'DV-000004',
       }),
@@ -377,7 +382,7 @@ describe('ApprovalManagementService', () => {
 
     const [updateArgs] = pettyCashVoucherUpdate.mock.calls[0] ?? [];
     expect(updateArgs?.where).toEqual({ companyId: 7, id: 45n });
-    expect(updateArgs?.data.status).toBe('POSTED');
+    expect(updateArgs?.data.status).toBe('SAVED');
     expect(updateArgs?.data.postedByUserId).toBe(22);
     expect(journalEntryUpdate).not.toHaveBeenCalled();
     expect(result).toEqual(expect.objectContaining({ id: 'PCV:45', status: 'Approved' }));
@@ -532,7 +537,7 @@ describe('ApprovalManagementService', () => {
 
     const [updateArgs] = pettyCashReplenishmentUpdate.mock.calls[0] ?? [];
     expect(updateArgs?.where).toEqual({ companyId: 7, id: 88n });
-    expect(updateArgs?.data.status).toBe('POSTED');
+    expect(updateArgs?.data.status).toBe('SAVED');
     expect(updateArgs?.data.postedByUserId).toBe(22);
     expect(updateArgs?.data.approvedByUserId).toBe(22);
     expect(journalEntryUpdate).not.toHaveBeenCalled();

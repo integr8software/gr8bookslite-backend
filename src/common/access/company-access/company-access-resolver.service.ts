@@ -1,5 +1,4 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { ConfigService } from '@nestjs/config';
 import { BillingPaymentPurpose, CompanyStatus, MembershipStatus, SubscriptionInvoiceStatus, SubscriptionStatus, SystemRole, UserStatus } from '@prisma/client';
 import { JwtPayload } from '../../interfaces/jwt-payload.interface';
 import { getSubscriptionAccessDenialReason } from '../../utils/subscription-access.util';
@@ -19,6 +18,10 @@ export class CompanyAccessResolver {
   constructor(private readonly prisma: PrismaService) {}
 
   async resolve(payload: JwtPayload): Promise<CompanyAccessContext> {
+    if (!payload || typeof payload.sub !== 'number') {
+      throw new UnauthorizedException('Invalid or malformed access token payload.');
+    }
+
     const user = await this.getActiveUser(payload.sub);
 
     if (user.systemRole === SystemRole.SUPER_ADMIN || payload.companyId == null) {

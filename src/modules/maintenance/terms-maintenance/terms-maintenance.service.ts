@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, Term, TermDateMode, TermStatus } from '@prisma/client';
+import { Prisma, Term, TermDateMode, TermStatus, TermType } from '@prisma/client';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -66,12 +66,14 @@ export class TermsMaintenanceService {
         companyId,
         deletedAt: null,
         status: TermStatus.ACTIVE,
+        ...(query.termType ? { termType: query.termType } : {}),
         ...(query.dateMode ? { dateMode: query.dateMode } : {}),
         ...(search ? { name: { contains: search, mode: 'insensitive' } } : {}),
       },
       select: {
         id: true,
         name: true,
+        termType: true,
         dateMode: true,
         period: true,
         status: true,
@@ -83,6 +85,7 @@ export class TermsMaintenanceService {
       terms: terms.map((term) => ({
         id: term.id.toString(),
         name: term.name,
+        termType: term.termType,
         dateMode: term.dateMode,
         period: term.period,
         status: term.status,
@@ -135,7 +138,7 @@ export class TermsMaintenanceService {
     ensureModuleAction(user, companyId, 'TM', PermissionAction.UPDATE, 'You do not have permission to manage term definitions.');
     const termId = parsePositiveBigIntId(id);
 
-    await this.findTermOrThrow(companyId, termId);
+    const existingTerm = await this.findTermOrThrow(companyId, termId);
 
     if (dto.name !== undefined) {
       await this.ensureNameAvailable(companyId, dto.name, termId);
@@ -147,7 +150,7 @@ export class TermsMaintenanceService {
           id: termId,
         },
         data: {
-          ...this.toTermData(dto),
+          ...this.toTermData(dto, existingTerm),
           updatedByUserId: user.id,
         },
       });
@@ -221,6 +224,7 @@ export class TermsMaintenanceService {
     return {
       companyId,
       deletedAt: null,
+      ...(query.termType ? { termType: query.termType } : {}),
       ...(query.dateMode ? { dateMode: query.dateMode } : {}),
       ...(query.status ? { status: query.status } : {}),
       ...(search
@@ -243,7 +247,7 @@ export class TermsMaintenanceService {
   private buildOrderBy(query: GetTermListQueryDto): Prisma.TermOrderByWithRelationInput[] {
     const sortBy = query.sortBy ?? 'name';
     const sortDirection = query.sortDirection ?? 'asc';
-    const field = sortBy === 'dateMode' ? 'dateMode' : sortBy;
+    const field = sortBy === 'dateMode' ? 'dateMode' : sortBy === 'termType' ? 'termType' : sortBy;
 
     return [{ [field]: sortDirection }, { id: 'asc' }];
   }
@@ -251,7 +255,7 @@ export class TermsMaintenanceService {
   private getStatistics(companyId: number) {
     return this.prisma.term
       .groupBy({
-        by: ['status', 'dateMode'],
+        by: ['status', 'termType', 'dateMode'],
         where: {
           companyId,
           deletedAt: null,
@@ -265,6 +269,10 @@ export class TermsMaintenanceService {
           totalTerms: 0,
           activeTerms: 0,
           inactiveTerms: 0,
+          creditTerms: 0,
+          cashTerms: 0,
+          codTerms: 0,
+          advancePaymentTerms: 0,
           dayTerms: 0,
           monthTerms: 0,
           yearTerms: 0,
@@ -276,6 +284,7 @@ export class TermsMaintenanceService {
           statistics.totalTerms += count;
           if (group.status === TermStatus.ACTIVE) statistics.activeTerms += count;
           if (group.status === TermStatus.INACTIVE) statistics.inactiveTerms += count;
+          if (group.termType === TermType.CREDIT) statistics.creditTerms += count;
           if (group.dateMode === TermDateMode.DAY) statistics.dayTerms += count;
           if (group.dateMode === TermDateMode.MONTH) statistics.monthTerms += count;
           if (group.dateMode === TermDateMode.YEAR) statistics.yearTerms += count;
@@ -285,22 +294,48 @@ export class TermsMaintenanceService {
       });
   }
 
+  private normalizeTermInput<T extends Partial<CreateTermDto>>(input: T, existingTerm?: Term): T {
+    const termType = input.termType ?? existingTerm?.termType ?? TermType.CREDIT;
+
+    if (termType !== TermType.CREDIT) {
+      return {
+        ...input,
+        termType,
+        period: 0,
+        dateMode: TermDateMode.DAY,
+      };
+    }
+
+    const period = input.period ?? existingTerm?.period;
+    if (period !== undefined && period < 1) {
+      throw new BadRequestException('Credit terms must specify a period of 1 or greater.');
+    }
+
+    return { ...input, termType, downpayment: input.downpayment ?? existingTerm?.downpayment ?? 0 };
+  }
+
   private toCreateTermData(dto: CreateTermDto) {
+    const normalized = this.normalizeTermInput(dto);
     return {
-      name: dto.name.trim(),
-      description: dto.description?.trim() ?? '',
-      dateMode: dto.dateMode,
-      period: dto.period,
+      name: normalized.name.trim(),
+      termType: normalized.termType ?? TermType.CREDIT,
+      description: normalized.description?.trim() ?? '',
+      dateMode: normalized.dateMode ?? TermDateMode.DAY,
+      period: normalized.period ?? 0,
+      downpayment: normalized.downpayment ?? 0,
     };
   }
 
-  private toTermData(dto: UpdateTermDto) {
+  private toTermData(dto: UpdateTermDto, existingTerm: Term) {
+    const normalized = this.normalizeTermInput(dto, existingTerm);
     return {
-      ...(dto.name !== undefined ? { name: dto.name.trim() } : {}),
-      ...(dto.description !== undefined ? { description: dto.description.trim() } : {}),
-      ...(dto.dateMode !== undefined ? { dateMode: dto.dateMode } : {}),
-      ...(dto.period !== undefined ? { period: dto.period } : {}),
-      ...(dto.status !== undefined ? { status: dto.status } : {}),
+      ...(normalized.name !== undefined ? { name: normalized.name.trim() } : {}),
+      ...(normalized.termType !== undefined ? { termType: normalized.termType } : {}),
+      ...(normalized.description !== undefined ? { description: normalized.description.trim() } : {}),
+      ...(normalized.dateMode !== undefined ? { dateMode: normalized.dateMode } : {}),
+      ...(normalized.period !== undefined ? { period: normalized.period } : {}),
+      ...(normalized.downpayment !== undefined ? { downpayment: normalized.downpayment } : {}),
+      ...(normalized.status !== undefined ? { status: normalized.status } : {}),
     };
   }
 

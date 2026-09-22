@@ -46,6 +46,9 @@ import { ApprovalManagementModule } from './modules/system-administration/approv
 import { ApproverSetupsModule } from './modules/system-administration/approver-setups/approver-setups.module';
 import { TransactionNumberSequencesModule } from './modules/system-administration/transaction-number-sequences/transaction-number-sequences.module';
 import { FieldManagementModule } from './modules/system-administration/field-management/field-management.module';
+import { OcrMaintenanceModule } from './modules/system-administration/ocr-maintenance/ocr-maintenance.module';
+import { CustomizedReportsModule } from './modules/system-administration/customized-reports/customized-reports.module';
+import { OcrModule } from './modules/ocr/ocr.module';
 import { StorageModule } from './storage/storage.module';
 import { AccountsPayableModule } from './modules/accounts-payable/accounts-payable.module';
 import { GeneralJournalModule } from './modules/general-journal/general-journal.module';
@@ -114,6 +117,9 @@ import { PurchasingModule } from './modules/purchasing/purchasing.module';
     ApproverSetupsModule,
     TransactionNumberSequencesModule,
     FieldManagementModule,
+    OcrMaintenanceModule,
+    CustomizedReportsModule,
+    OcrModule,
     AccountsPayableModule,
     GeneralJournalModule,
     SalesModule,

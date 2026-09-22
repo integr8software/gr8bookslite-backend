@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { Transform } from 'class-transformer';
-import { ProjectMaintenanceStatus, ProjectMaintenanceType } from '@prisma/client';
-import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import { Transform, Type } from 'class-transformer';
+import { ProjectMaintenanceStatus } from '@prisma/client';
+import { IsEnum, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { normalizeCode, trimString } from '../../../../common/utils/dto-transform.util';
 
 export class CreateProjectMaintenanceDto {
@@ -18,9 +18,20 @@ export class CreateProjectMaintenanceDto {
   @MaxLength(150)
   projectName!: string;
 
-  @ApiProperty({ enum: ProjectMaintenanceType })
-  @IsEnum(ProjectMaintenanceType)
-  type!: ProjectMaintenanceType;
+  @ApiPropertyOptional({ example: 100000, default: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(999_999_999_999.99)
+  projectBudget?: number;
+
+  @ApiPropertyOptional({ maxLength: 500 })
+  @IsOptional()
+  @Transform(({ value }) => trimString(value))
+  @IsString()
+  @MaxLength(500)
+  address?: string;
 
   @ApiPropertyOptional({ maxLength: 500 })
   @IsOptional()

@@ -35,6 +35,17 @@ import { PettyCashVoucherInclude } from './prisma/petty-cash-voucher.include';
 export const PettyCashVoucherModuleCode = 'PCV';
 export const PettyCashVoucherCopySourceLabel = 'Petty Cash Voucher';
 
+const ActivePettyCashReplenishmentStatuses = [
+  PettyCashReplenishmentStatus.DRAFT,
+  PettyCashReplenishmentStatus.FOR_APPROVAL,
+  PettyCashReplenishmentStatus.SAVED,
+];
+const ProtectedPettyCashVoucherStatuses: PettyCashVoucherStatus[] = [
+  PettyCashVoucherStatus.DRAFT,
+  PettyCashVoucherStatus.FOR_APPROVAL,
+  PettyCashVoucherStatus.CANCELLED,
+];
+
 type PartyWithAddresses = Party & { addresses: PartyAddress[] };
 
 function getPettyCashVoucherDetailConsumptionKey(sourceId: string, supplierCode?: string | null, supplierName?: string | null) {
@@ -57,19 +68,27 @@ export class PettyCashVoucherService {
     const page = query.page ?? DefaultPage;
     const limit = query.limit ?? DefaultLimit;
     const skip = (page - 1) * limit;
-    const where = this.buildListWhere(companyId, branchUnitId, query);
+    const hasGrossAmountFilter = query.amountFrom !== undefined || query.amountTo !== undefined;
+    const where = this.buildListWhere(companyId, branchUnitId, hasGrossAmountFilter ? { ...query, amountFrom: undefined, amountTo: undefined } : query);
     const orderBy = this.buildOrderBy(query);
 
-    const [records, total] = await Promise.all([
+    const [loadedRecords, totalCount] = await Promise.all([
       this.prisma.pettyCashVoucher.findMany({
         where,
         include: PettyCashVoucherInclude,
         orderBy,
-        skip,
-        take: limit,
+        ...(hasGrossAmountFilter ? {} : { skip, take: limit }),
       }),
-      this.prisma.pettyCashVoucher.count({ where }),
+      hasGrossAmountFilter ? Promise.resolve(0) : this.prisma.pettyCashVoucher.count({ where }),
     ]);
+    const grossFilteredRecords = hasGrossAmountFilter
+      ? loadedRecords.filter((record) => {
+          const grossAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.grossAmount), 0));
+          return (query.amountFrom === undefined || grossAmount >= query.amountFrom) && (query.amountTo === undefined || grossAmount <= query.amountTo);
+        })
+      : loadedRecords;
+    const records = hasGrossAmountFilter ? grossFilteredRecords.slice(skip, skip + limit) : grossFilteredRecords;
+    const total = hasGrossAmountFilter ? grossFilteredRecords.length : totalCount;
 
     const totalPages = Math.ceil(total / limit);
 
@@ -125,7 +144,9 @@ export class PettyCashVoucherService {
   async findCopyFromCandidates(user: AuthUser, query: GetPettyCashVoucherCopyFromCandidatesQueryDto) {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
-    ensureModuleAction(user, companyId, PettyCashVoucherModuleCode, PermissionAction.VIEW, 'You do not have permission to view PettyCashVoucher records.');
+    // Copy From is part of creating a Petty Cash Replenishment, so authorize it
+    // with PCR Add instead of requiring a separate PCV View permission.
+    ensureModuleAction(user, companyId, 'PCR', PermissionAction.CREATE, 'You do not have permission to add PettyCashReplenishment records.');
 
     const page = query.page ?? DefaultPage;
     const limit = query.limit ?? DefaultLimit;
@@ -154,7 +175,7 @@ export class PettyCashVoucherService {
     const where: Prisma.PettyCashVoucherWhereInput = {
       companyId,
       deletedAt: null,
-      status: PettyCashVoucherStatus.POSTED,
+      status: PettyCashVoucherStatus.SAVED,
       ...(branchUnitId ? { branchUnitId } : {}),
       ...(partyFilter || searchFilter ? { AND: [partyFilter, searchFilter].filter(Boolean) as Prisma.PettyCashVoucherWhereInput[] } : {}),
     };
@@ -237,6 +258,9 @@ export class PettyCashVoucherService {
         return {
           accountCode: record.accountCodeSnapshot,
           amount,
+          grossAmount: amount,
+          ewtAmount: roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.ewtAmount || 0), 0)),
+          cashReleased: disburseAmount,
           availableAmount,
           availableGrossAmount,
           consumedAmount,
@@ -366,7 +390,7 @@ export class PettyCashVoucherService {
       throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
     }
 
-    if (existing.status === PettyCashVoucherStatus.POSTED || existing.status === PettyCashVoucherStatus.CANCELLED) {
+    if (existing.status === PettyCashVoucherStatus.SAVED || existing.status === PettyCashVoucherStatus.CANCELLED) {
       throw new BadRequestException(`Cannot update a PettyCashVoucher in ${existing.status} status.`);
     }
 
@@ -374,6 +398,10 @@ export class PettyCashVoucherService {
 
     const resolvedReferences = await this.resolveReferences(companyId, dto as CreatePettyCashVoucherDto);
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? existing.status);
+
+    if (targetStatus !== existing.status) {
+      await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
+    }
 
     return this.prisma.$transaction(async (tx) => {
       const currencyCode =
@@ -455,6 +483,10 @@ export class PettyCashVoucherService {
       throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
     }
 
+    if (targetStatus !== existing.status) {
+      await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
+    }
+
     if (this.isSubmittedStatus(targetStatus)) {
       this.assertPettyCashVoucherReady(existing);
     }
@@ -465,7 +497,7 @@ export class PettyCashVoucherService {
       updatedByUserId: user.id,
     };
 
-    if (targetStatus === PettyCashVoucherStatus.POSTED) {
+    if (targetStatus === PettyCashVoucherStatus.SAVED) {
       statusData.approvedByUserId = user.id;
       statusData.approvedAt = now;
       statusData.postedByUserId = user.id;
@@ -507,8 +539,10 @@ export class PettyCashVoucherService {
       throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
     }
 
-    if (existing.status === PettyCashVoucherStatus.POSTED) {
-      throw new BadRequestException('Cannot delete a posted record.');
+    await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, PettyCashVoucherStatus.CANCELLED);
+
+    if (existing.status === PettyCashVoucherStatus.SAVED) {
+      throw new BadRequestException('Cannot delete a saved record.');
     }
 
     await this.prisma.pettyCashVoucher.update({
@@ -602,7 +636,7 @@ export class PettyCashVoucherService {
         replenishment: {
           deletedAt: null,
           status: {
-            in: [PettyCashReplenishmentStatus.DRAFT, PettyCashReplenishmentStatus.FOR_APPROVAL, PettyCashReplenishmentStatus.POSTED],
+            in: [PettyCashReplenishmentStatus.DRAFT, PettyCashReplenishmentStatus.FOR_APPROVAL, PettyCashReplenishmentStatus.SAVED],
           },
         },
       },
@@ -627,6 +661,29 @@ export class PettyCashVoucherService {
     return consumed;
   }
 
+  private async assertStatusChangeAllowedWhenUsed(companyId: number, recordId: bigint, transactionNo: string, targetStatus: PettyCashVoucherStatus) {
+    if (!ProtectedPettyCashVoucherStatuses.includes(targetStatus)) {
+      return;
+    }
+
+    const references = [recordId.toString(), formatPettyCashVoucherReference(transactionNo), transactionNo];
+    const usage = await this.prisma.pettyCashReplenishmentDetail.findFirst({
+      where: {
+        companyId,
+        pettyCashNo: { in: references },
+        replenishment: {
+          deletedAt: null,
+          status: { in: ActivePettyCashReplenishmentStatuses },
+        },
+      },
+      select: { id: true },
+    });
+
+    if (usage) {
+      throw new BadRequestException(`Cannot change PettyCashVoucher ${transactionNo} because it is already used in a Petty Cash Replenishment.`);
+    }
+  }
+
   private async getReplenishmentConsumedDetailAmounts(sources: Array<{ id: string; transactionNo: string }>, companyId: number) {
     const consumed = new Map<string, { gross: number; disburse: number }>();
     if (sources.length === 0) {
@@ -647,7 +704,7 @@ export class PettyCashVoucherService {
         replenishment: {
           deletedAt: null,
           status: {
-            in: [PettyCashReplenishmentStatus.DRAFT, PettyCashReplenishmentStatus.FOR_APPROVAL, PettyCashReplenishmentStatus.POSTED],
+            in: [PettyCashReplenishmentStatus.DRAFT, PettyCashReplenishmentStatus.FOR_APPROVAL, PettyCashReplenishmentStatus.SAVED],
           },
         },
       },
@@ -683,7 +740,7 @@ export class PettyCashVoucherService {
   }
 
   private isSubmittedStatus(status: PettyCashVoucherStatus) {
-    return status === PettyCashVoucherStatus.FOR_APPROVAL || status === PettyCashVoucherStatus.POSTED;
+    return status === PettyCashVoucherStatus.FOR_APPROVAL || status === PettyCashVoucherStatus.SAVED;
   }
 
   private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: PettyCashVoucherStatus) {
@@ -708,11 +765,11 @@ export class PettyCashVoucherService {
       },
     });
 
-    return workflow ? PettyCashVoucherStatus.FOR_APPROVAL : PettyCashVoucherStatus.POSTED;
+    return workflow ? PettyCashVoucherStatus.FOR_APPROVAL : PettyCashVoucherStatus.SAVED;
   }
 
   private getPostedAuditData(status: PettyCashVoucherStatus, userId: number) {
-    if (status !== PettyCashVoucherStatus.POSTED) {
+    if (status !== PettyCashVoucherStatus.SAVED) {
       return {};
     }
 

@@ -1,5 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
-import { MembershipRole, MembershipStatus, TermDateMode, TermStatus } from '@prisma/client';
+import { MembershipRole, MembershipStatus, TermDateMode, TermStatus, TermType } from '@prisma/client';
 import { AppRole } from '../../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { TermsLookupService } from './terms-lookup.service';
@@ -41,6 +41,7 @@ describe('TermsLookupService', () => {
       {
         id: BigInt(3),
         name: 'Net 30',
+        termType: TermType.CREDIT,
         dateMode: TermDateMode.DAY,
         period: 30,
         status: TermStatus.ACTIVE,
@@ -69,7 +70,6 @@ describe('TermsLookupService', () => {
     });
     expect(prisma.term.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- Jest asymmetric matchers are typed as any.
         where: expect.objectContaining({
           companyId: user.companyId,
           deletedAt: null,
@@ -83,8 +83,10 @@ describe('TermsLookupService', () => {
         select: {
           id: true,
           name: true,
+          termType: true,
           dateMode: true,
           period: true,
+          downpayment: true,
           status: true,
         },
       }),
@@ -94,8 +96,10 @@ describe('TermsLookupService', () => {
         {
           id: '3',
           name: 'Net 30',
+          termType: TermType.CREDIT,
           dateMode: TermDateMode.DAY,
           period: 30,
+          downpayment: 0,
           status: TermStatus.ACTIVE,
         },
       ],
@@ -109,5 +113,24 @@ describe('TermsLookupService', () => {
 
     await expect(service.findOptionsForCompanyUser(user, {})).rejects.toBeInstanceOf(NotFoundException);
     expect(prisma.term.findMany).not.toHaveBeenCalled();
+  });
+
+  it('filters by termType when specified in lookup query', async () => {
+    const result = await service.findOptionsForCompanyUser(user, {
+      termType: TermType.CREDIT,
+    });
+
+    expect(prisma.term.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          companyId: user.companyId,
+          deletedAt: null,
+          status: TermStatus.ACTIVE,
+          termType: TermType.CREDIT,
+        }),
+      }),
+    );
+    expect(result.terms).toHaveLength(1);
+    expect(result.terms[0].termType).toBe(TermType.CREDIT);
   });
 });

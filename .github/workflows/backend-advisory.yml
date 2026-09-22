@@ -10,6 +10,8 @@ on:
       - reopened
       - ready_for_review
 
+  workflow_dispatch:
+
 permissions:
   actions: read
   contents: write
@@ -23,7 +25,7 @@ concurrency:
 jobs:
   backend-pr-quality:
     name: Backend PR Quality
-    if: github.event.pull_request.draft == false
+    if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: windows-latest
     timeout-minutes: 30
 
@@ -193,8 +195,10 @@ jobs:
         env:
           DASHBOARD_AVAILABLE: ${{ steps.dashboard.outputs.available }}
           ANALYSIS_RESULT: ${{ needs.backend-pr-quality.result }}
+          COPY_TEXT_PATH: ${{ runner.temp }}/backend-pr-quality/QA-Report.txt
         with:
           script: |
+            const fs = require("node:fs");
             const marker = "<!-- gr8books-backend-pr-quality -->";
             const owner = context.repo.owner;
             const repo = context.repo.repo;
@@ -203,6 +207,29 @@ jobs:
               `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
 
             const passed = process.env.ANALYSIS_RESULT === "success";
+
+            let copySection = "";
+            if (fs.existsSync(process.env.COPY_TEXT_PATH)) {
+              const rawText = fs.readFileSync(process.env.COPY_TEXT_PATH, "utf8").trim();
+              if (rawText) {
+                const maxCommentText = 60000;
+                const clipped = rawText.length > maxCommentText
+                  ? `${rawText.slice(0, maxCommentText)}\n\n[Additional findings remain in the uploaded QA artifact.]`
+                  : rawText;
+                const fence = "````";
+                const safeText = clipped.replace(/````/g, "``` `");
+                copySection = [
+                  "<details>",
+                  "<summary><strong>📋 Copy all findings</strong></summary>",
+                  "",
+                  `${fence}text`,
+                  safeText,
+                  fence,
+                  "",
+                  "</details>"
+                ].join("\n");
+              }
+            }
 
             let dashboardSection = `
             > The dashboard image was not generated. Open the workflow run for details.
@@ -225,6 +252,8 @@ jobs:
 
             const body = `${marker}
             ## ${passed ? "✅ Ready for Review" : "❌ QA Review Required"}
+
+            ${copySection}
 
             ${dashboardSection}
 

@@ -108,7 +108,7 @@ export class CreatePettyCashReplenishmentDto {
   @Min(0)
   exchangeRate?: number;
 
-  @ApiPropertyOptional({ description: 'Total Amount', default: 0, example: 5000.0 })
+  @ApiPropertyOptional({ description: 'Replenishment amount (sum of cash released from linked PCVs)', default: 0, example: 5000.0 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()

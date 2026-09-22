@@ -1,7 +1,9 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   ChartAccount,
+  CashVoucherStatus,
   CompanyUnitType,
+  DisbursementVoucherStatus,
   Party,
   PartyAddress,
   RevolvingFundReplenishmentStatus,
@@ -31,6 +33,10 @@ import { UpdateRevolvingFundReplenishmentDto } from './dto/update-revolving-fund
 import { UpdateRevolvingFundReplenishmentStatusDto } from './dto/update-revolving-fund-replenishment-status.dto';
 import { RevolvingFundReplenishmentMapper } from './mappers/revolving-fund-replenishment.mapper';
 import { RevolvingFundReplenishmentInclude } from './prisma/revolving-fund-replenishment.include';
+import {
+  RevolvingFundReplenishmentCopySourceLabel,
+  formatRevolvingFundReplenishmentReference,
+} from './copy-from/revolving-fund-replenishment-copy-source.service';
 
 export {
   RevolvingFundReplenishmentCopySourceLabel,
@@ -47,6 +53,13 @@ const ActiveRevolvingFundReplenishmentStatuses = [
   RevolvingFundReplenishmentStatus.DRAFT,
   RevolvingFundReplenishmentStatus.FOR_APPROVAL,
   RevolvingFundReplenishmentStatus.POSTED,
+];
+const ActiveCashVoucherStatuses = [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.POSTED];
+const ActiveDisbursementVoucherStatuses = [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.POSTED];
+const ProtectedRevolvingFundReplenishmentStatuses: RevolvingFundReplenishmentStatus[] = [
+  RevolvingFundReplenishmentStatus.DRAFT,
+  RevolvingFundReplenishmentStatus.FOR_APPROVAL,
+  RevolvingFundReplenishmentStatus.CANCELLED,
 ];
 
 @Injectable()
@@ -275,6 +288,9 @@ export class RevolvingFundReplenishmentService {
         calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.disburseAmount ?? detail.amount ?? 0), 0);
       }
       const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? existing.status);
+      if (targetStatus !== existing.status) {
+        await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
+      }
       this.assertUniqueRevolvingFundNumbers(dto.details);
       await this.validateRevolvingFundSourceDetails(tx, {
         branchUnitId,
@@ -363,6 +379,10 @@ export class RevolvingFundReplenishmentService {
       throw new NotFoundException(`RevolvingFundReplenishment #${id} not found.`);
     }
 
+    if (targetStatus !== existing.status) {
+      await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
+    }
+
     if (this.isSubmittedStatus(targetStatus)) {
       this.assertRevolvingFundReplenishmentReady(existing);
     }
@@ -418,6 +438,8 @@ export class RevolvingFundReplenishmentService {
     if (existing.status === RevolvingFundReplenishmentStatus.POSTED) {
       throw new BadRequestException('Cannot delete a posted record.');
     }
+
+    await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, RevolvingFundReplenishmentStatus.CANCELLED);
 
     await this.prisma.revolvingFundReplenishment.update({
       where: { id: recordId },
@@ -729,6 +751,46 @@ export class RevolvingFundReplenishmentService {
   private async lockAllocation(tx: Prisma.TransactionClient, namespace: bigint, sourceId: bigint) {
     const lockKey = (namespace << 32n) + sourceId;
     await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(${lockKey})`);
+  }
+
+  private async assertStatusChangeAllowedWhenUsed(companyId: number, recordId: bigint, transactionNo: string, targetStatus: RevolvingFundReplenishmentStatus) {
+    if (!ProtectedRevolvingFundReplenishmentStatuses.includes(targetStatus)) {
+      return;
+    }
+
+    const references = [recordId.toString(), formatRevolvingFundReplenishmentReference(transactionNo)];
+    const [cashUsage, disbursementUsage] = await Promise.all([
+      this.prisma.cashVoucherDetail.findFirst({
+        where: {
+          companyId,
+          refId: { in: references },
+          voucher: {
+            deletedAt: null,
+            referenceModule: RevolvingFundReplenishmentCopySourceLabel,
+            status: { in: ActiveCashVoucherStatuses },
+          },
+        },
+        select: { id: true },
+      }),
+      this.prisma.disbursementVoucherDetail.findFirst({
+        where: {
+          companyId,
+          refId: { in: references },
+          voucher: {
+            deletedAt: null,
+            referenceModule: RevolvingFundReplenishmentCopySourceLabel,
+            status: { in: ActiveDisbursementVoucherStatuses },
+          },
+        },
+        select: { id: true },
+      }),
+    ]);
+
+    if (cashUsage || disbursementUsage) {
+      throw new BadRequestException(
+        `Cannot change RevolvingFundReplenishment ${transactionNo} because it is already used in a Cash Voucher or Disbursement Voucher.`,
+      );
+    }
   }
 
   private buildListWhere(
