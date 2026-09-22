@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { MembershipRole, MembershipStatus, Prisma } from '@prisma/client';
+import { MembershipRole, MembershipStatus, Prisma, TransactionNumberInputMode } from '@prisma/client';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -272,7 +272,6 @@ export class TransactionNumberSequencesService {
         data: {
           currentNumber: resetNumber,
           startingNumber: resetNumber,
-          temporaryCurrentNumber: resetNumber,
         },
       });
 
