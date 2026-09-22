@@ -52,6 +52,9 @@ export class PurchaseRequestResponseDto {
   @ApiProperty()
   transNo!: string;
 
+  @ApiPropertyOptional({ nullable: true })
+  temporaryId!: string | null;
+
   @ApiProperty()
   prDate!: string;
 

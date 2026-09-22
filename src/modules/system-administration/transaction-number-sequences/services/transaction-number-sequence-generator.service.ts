@@ -162,6 +162,27 @@ export async function resolveTransactionNumberForCompanyBranch(
   ).transactionNumber;
 }
 
+export async function generateTemporaryTransactionNumberForCompanyBranch(
+  tx: TransactionNumberWriteClient,
+  { branchUnitId, companyId, moduleCode }: TransactionNumberContext,
+) {
+  const sequence = await resolveTransactionNumberSequenceForCompanyBranch(tx, {
+    branchUnitId,
+    companyId,
+    moduleCode,
+  });
+  const sequenceScope = await resolveTransactionNumberSequenceScope(tx, { branchUnitId, companyId, moduleCode }, sequence);
+  const temporaryNumber = sequenceScope.sequence.temporaryCurrentNumber;
+  const transactionNumber = `${sequence.prefix}TMP-${String(temporaryNumber).padStart(sequence.padding, '0')}${sequence.suffix}`;
+
+  await tx.transactionNumberSequence.updateMany({
+    where: { id: { in: sequenceScope.sequenceIds } },
+    data: { temporaryCurrentNumber: temporaryNumber + 1 },
+  });
+
+  return transactionNumber;
+}
+
 export async function resolveTransactionNumberSequenceForCompanyBranch(
   tx: TransactionNumberWriteClient,
   { branchUnitId, companyId, createDefaultIfMissing = false, moduleCode }: TransactionNumberContext & TransactionNumberFallbackOptions,
@@ -243,6 +264,7 @@ async function createDefaultAutoTransactionNumbersForCompanyModule(
     padding: 6,
     prefix: `${moduleCode}-`,
     startingNumber: 1,
+    temporaryCurrentNumber: 1,
     status: TransactionNumberStatus.ACTIVE,
     suffix: '',
   };
@@ -315,6 +337,7 @@ async function resolveTransactionNumberSequenceScope(
     sequence: {
       ...sequence,
       currentNumber: Math.max(...activeSequences.map((item) => item.currentNumber), sequence.currentNumber),
+      temporaryCurrentNumber: Math.max(...activeSequences.map((item) => item.temporaryCurrentNumber), sequence.temporaryCurrentNumber),
     },
     sequenceIds: activeSequences.map((item) => item.id),
   };

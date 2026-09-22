@@ -30,6 +30,7 @@ import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-n
 import { PrismaService } from '../../../prisma/prisma.service';
 import { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
 import {
+  generateTemporaryTransactionNumberForCompanyBranch,
   findTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
@@ -162,6 +163,11 @@ export class AccountsPayableVoucherService {
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const normalized = await this.normalizeVoucherInput(companyId, dto);
     const saveStatus = AccountsPayableVoucherStatus.FOR_APPROVAL;
+    const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, {
+      branchUnitId,
+      companyId,
+      moduleCode: AccountsPayableVoucherModuleCode,
+    });
     this.accountingService.validateSubmittedPayload({
       currencyCode: normalized.currencyCode,
       details: dto.details,
@@ -181,11 +187,7 @@ export class AccountsPayableVoucherService {
           partyCode: references.party.partyCodeNo,
           target: 'accounts-payable-voucher',
         });
-        const transactionNo = await this.resolveTransactionNumberForCreate(tx, {
-          branchUnitId,
-          companyId,
-          requestedTransactionNo: dto.transactionNo,
-        });
+        const transactionNo = temporaryId;
 
         const created = await tx.accountsPayableVoucher.create({
           data: {
@@ -212,6 +214,7 @@ export class AccountsPayableVoucherService {
             referenceNo: cleanOptional(dto.referenceNo),
             remarks: cleanOptional(dto.remarks),
             status: saveStatus,
+            temporaryId,
             termId: references.term.id,
             transactionNo,
           },
@@ -268,6 +271,13 @@ export class AccountsPayableVoucherService {
     const branchUnitId = current.branchUnitId;
     const normalized = await this.normalizeVoucherInput(companyId, dto);
     const saveStatus = AccountsPayableVoucherStatus.FOR_APPROVAL;
+    const temporaryId =
+      current.temporaryId ??
+      (await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, {
+        branchUnitId,
+        companyId,
+        moduleCode: AccountsPayableVoucherModuleCode,
+      }));
     this.accountingService.validateSubmittedPayload({
       currencyCode: normalized.currencyCode,
       details: dto.details,
@@ -288,13 +298,7 @@ export class AccountsPayableVoucherService {
           partyCode: references.party.partyCodeNo,
           target: 'accounts-payable-voucher',
         });
-        const transactionNo = await this.resolveTransactionNumberForUpdate(tx, {
-          branchUnitId,
-          companyId,
-          currentTransactionNo: current.transactionNo,
-          excludedVoucherId: apvId,
-          requestedTransactionNo: dto.transactionNo,
-        });
+        const transactionNo = temporaryId;
 
         await tx.accountsPayableVoucher.update({
           where: { apvId },
@@ -320,6 +324,7 @@ export class AccountsPayableVoucherService {
             remarks: cleanOptional(dto.remarks),
             ...(current.status === saveStatus ? {} : this.getStatusAuditData(saveStatus, user.id)),
             status: saveStatus,
+            temporaryId,
             termId: references.term.id,
             transactionNo,
             updatedByUserId: user.id,
