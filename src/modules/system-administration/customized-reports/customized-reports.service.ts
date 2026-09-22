@@ -413,7 +413,7 @@ export class CustomizedReportsService {
       address: record.addressSnapshot ?? '',
       contactNo: record.contactNoSnapshot ?? '',
       contactPerson: record.contactPersonSnapshot ?? '',
-      purchaseType: Array.isArray(record.purchaseType) ? record.purchaseType.join(', ') : String(record.purchaseType ?? ''),
+      purchaseType: formatPurchaseType(record.purchaseType),
       projectCode: record.projectCodeSnapshot ?? '',
       projectName: record.projectNameSnapshot ?? '',
       purpose: record.remarks ?? '',
@@ -433,4 +433,22 @@ export class CustomizedReportsService {
       items,
     };
   }
+}
+
+function formatPurchaseType(value: Prisma.JsonValue): string {
+  if (Array.isArray(value)) {
+    return value
+      .filter((item): item is string => typeof item === 'string')
+      .join(', ');
+  }
+
+  if (typeof value === 'string') {
+    return value;
+  }
+
+  if (value === null) {
+    return '';
+  }
+
+  return JSON.stringify(value) ?? '';
 }
