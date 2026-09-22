@@ -35,6 +35,17 @@ import { PettyCashVoucherInclude } from './prisma/petty-cash-voucher.include';
 export const PettyCashVoucherModuleCode = 'PCV';
 export const PettyCashVoucherCopySourceLabel = 'Petty Cash Voucher';
 
+const ActivePettyCashReplenishmentStatuses = [
+  PettyCashReplenishmentStatus.DRAFT,
+  PettyCashReplenishmentStatus.FOR_APPROVAL,
+  PettyCashReplenishmentStatus.SAVED,
+];
+const ProtectedPettyCashVoucherStatuses: PettyCashVoucherStatus[] = [
+  PettyCashVoucherStatus.DRAFT,
+  PettyCashVoucherStatus.FOR_APPROVAL,
+  PettyCashVoucherStatus.CANCELLED,
+];
+
 type PartyWithAddresses = Party & { addresses: PartyAddress[] };
 
 function getPettyCashVoucherDetailConsumptionKey(sourceId: string, supplierCode?: string | null, supplierName?: string | null) {
@@ -57,19 +68,27 @@ export class PettyCashVoucherService {
     const page = query.page ?? DefaultPage;
     const limit = query.limit ?? DefaultLimit;
     const skip = (page - 1) * limit;
-    const where = this.buildListWhere(companyId, branchUnitId, query);
+    const hasGrossAmountFilter = query.amountFrom !== undefined || query.amountTo !== undefined;
+    const where = this.buildListWhere(companyId, branchUnitId, hasGrossAmountFilter ? { ...query, amountFrom: undefined, amountTo: undefined } : query);
     const orderBy = this.buildOrderBy(query);
 
-    const [records, total] = await Promise.all([
+    const [loadedRecords, totalCount] = await Promise.all([
       this.prisma.pettyCashVoucher.findMany({
         where,
         include: PettyCashVoucherInclude,
         orderBy,
-        skip,
-        take: limit,
+        ...(hasGrossAmountFilter ? {} : { skip, take: limit }),
       }),
-      this.prisma.pettyCashVoucher.count({ where }),
+      hasGrossAmountFilter ? Promise.resolve(0) : this.prisma.pettyCashVoucher.count({ where }),
     ]);
+    const grossFilteredRecords = hasGrossAmountFilter
+      ? loadedRecords.filter((record) => {
+          const grossAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.grossAmount), 0));
+          return (query.amountFrom === undefined || grossAmount >= query.amountFrom) && (query.amountTo === undefined || grossAmount <= query.amountTo);
+        })
+      : loadedRecords;
+    const records = hasGrossAmountFilter ? grossFilteredRecords.slice(skip, skip + limit) : grossFilteredRecords;
+    const total = hasGrossAmountFilter ? grossFilteredRecords.length : totalCount;
 
     const totalPages = Math.ceil(total / limit);
 
@@ -239,6 +258,9 @@ export class PettyCashVoucherService {
         return {
           accountCode: record.accountCodeSnapshot,
           amount,
+          grossAmount: amount,
+          ewtAmount: roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.ewtAmount || 0), 0)),
+          cashReleased: disburseAmount,
           availableAmount,
           availableGrossAmount,
           consumedAmount,
@@ -377,6 +399,10 @@ export class PettyCashVoucherService {
     const resolvedReferences = await this.resolveReferences(companyId, dto as CreatePettyCashVoucherDto);
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? existing.status);
 
+    if (targetStatus !== existing.status) {
+      await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
+    }
+
     return this.prisma.$transaction(async (tx) => {
       const currencyCode =
         dto.currencyCode || dto.currency ? (cleanCurrencyCode(dto.currencyCode ?? dto.currency ?? 'PHP') ?? existing.currencyCode) : existing.currencyCode;
@@ -457,6 +483,10 @@ export class PettyCashVoucherService {
       throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
     }
 
+    if (targetStatus !== existing.status) {
+      await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
+    }
+
     if (this.isSubmittedStatus(targetStatus)) {
       this.assertPettyCashVoucherReady(existing);
     }
@@ -508,6 +538,8 @@ export class PettyCashVoucherService {
     if (!existing) {
       throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
     }
+
+    await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, PettyCashVoucherStatus.CANCELLED);
 
     if (existing.status === PettyCashVoucherStatus.SAVED) {
       throw new BadRequestException('Cannot delete a saved record.');
@@ -627,6 +659,29 @@ export class PettyCashVoucherService {
     }
 
     return consumed;
+  }
+
+  private async assertStatusChangeAllowedWhenUsed(companyId: number, recordId: bigint, transactionNo: string, targetStatus: PettyCashVoucherStatus) {
+    if (!ProtectedPettyCashVoucherStatuses.includes(targetStatus)) {
+      return;
+    }
+
+    const references = [recordId.toString(), formatPettyCashVoucherReference(transactionNo), transactionNo];
+    const usage = await this.prisma.pettyCashReplenishmentDetail.findFirst({
+      where: {
+        companyId,
+        pettyCashNo: { in: references },
+        replenishment: {
+          deletedAt: null,
+          status: { in: ActivePettyCashReplenishmentStatuses },
+        },
+      },
+      select: { id: true },
+    });
+
+    if (usage) {
+      throw new BadRequestException(`Cannot change PettyCashVoucher ${transactionNo} because it is already used in a Petty Cash Replenishment.`);
+    }
   }
 
   private async getReplenishmentConsumedDetailAmounts(sources: Array<{ id: string; transactionNo: string }>, companyId: number) {
