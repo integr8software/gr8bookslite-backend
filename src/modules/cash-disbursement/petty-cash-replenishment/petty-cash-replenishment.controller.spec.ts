@@ -26,7 +26,6 @@ describe('PettyCashReplenishmentController', () => {
   beforeEach(() => jest.clearAllMocks());
 
   it('exposes the canonical transaction-number route', () => {
-    // eslint-disable-next-line @typescript-eslint/unbound-method
     expect(Reflect.getMetadata(PATH_METADATA, PettyCashReplenishmentController.prototype.suggestTransactionNumber)).toBe('transaction-number');
   });
 

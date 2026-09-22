@@ -33,6 +33,7 @@ import { CashAdvanceCopySourceService } from '../cash-advance/copy-from/cash-adv
 import { PettyCashReplenishmentCopySourceService } from '../petty-cash-replenishment/copy-from/petty-cash-replenishment-copy-source.service';
 import { RevolvingFundReplenishmentCopySourceService } from '../revolving-fund-replenishment/copy-from/revolving-fund-replenishment-copy-source.service';
 import {
+  generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
   suggestTransactionNumberForCompanyBranch,
@@ -177,6 +178,14 @@ export class DisbursementVoucherService {
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const normalized = await this.normalizeVoucherInput(companyId, dto);
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status || DisbursementVoucherStatus.DRAFT);
+    const temporaryId =
+      targetStatus === DisbursementVoucherStatus.POSTED
+        ? null
+        : await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, {
+            branchUnitId,
+            companyId,
+            moduleCode: DisbursementVoucherModuleCode,
+          });
     const details = this.normalizeAccountsPayableVoucherCopiedDetails(dto.details ?? [], normalized.amount, dto.referenceModule, dto.voucherReferenceNo);
     const effectiveDto = { ...dto, details };
 
@@ -196,11 +205,13 @@ export class DisbursementVoucherService {
         const references = await this.resolveVoucherReferences(tx, companyId, effectiveDto, {
           requireDetailAccounts: this.requiresSubmissionValidation(targetStatus),
         });
-        const transactionNo = await this.resolveTransactionNumberForCreate(tx, {
-          branchUnitId,
-          companyId,
-          requestedTransactionNo: effectiveDto.voucherNo || effectiveDto.transactionNo,
-        });
+        const transactionNo =
+          temporaryId ??
+          (await this.resolveTransactionNumberForCreate(tx, {
+            branchUnitId,
+            companyId,
+            requestedTransactionNo: effectiveDto.voucherNo || effectiveDto.transactionNo,
+          }));
         await this.accountsPayableVoucherCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
           companyId,
@@ -287,6 +298,7 @@ export class DisbursementVoucherService {
             amount: new Prisma.Decimal(String(normalized.amount)),
             remarks: cleanOptional(effectiveDto.remarks),
             status: targetStatus,
+            temporaryId,
             createdByUserId: user.id ? Number(user.id) : null,
           },
           include: DisbursementVoucherInclude,
@@ -349,6 +361,15 @@ export class DisbursementVoucherService {
       details: dto.details ?? [],
     });
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status || current.status);
+    const temporaryId =
+      targetStatus === DisbursementVoucherStatus.POSTED
+        ? null
+        : (current.temporaryId ??
+          (await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, {
+            branchUnitId,
+            companyId,
+            moduleCode: DisbursementVoucherModuleCode,
+          })));
     const referenceModule = dto.referenceModule ?? current.referenceModule;
     const details = this.normalizeAccountsPayableVoucherCopiedDetails(
       dto.details ?? [],
@@ -389,13 +410,15 @@ export class DisbursementVoucherService {
         const references = await this.resolveVoucherReferences(tx, companyId, effectiveDto, {
           requireDetailAccounts: this.requiresSubmissionValidation(targetStatus),
         });
-        const transactionNo = await this.resolveTransactionNumberForUpdate(tx, {
-          branchUnitId,
-          companyId,
-          currentTransactionNo: current.voucherNo,
-          excludedVoucherId: voucherId,
-          requestedTransactionNo: effectiveDto.voucherNo || effectiveDto.transactionNo,
-        });
+        const transactionNo =
+          temporaryId ??
+          (await this.resolveTransactionNumberForUpdate(tx, {
+            branchUnitId,
+            companyId,
+            currentTransactionNo: current.voucherNo,
+            excludedVoucherId: voucherId,
+            requestedTransactionNo: effectiveDto.voucherNo || effectiveDto.transactionNo,
+          }));
         await this.accountsPayableVoucherCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
           companyId,
@@ -494,6 +517,7 @@ export class DisbursementVoucherService {
             amount: new Prisma.Decimal(String(normalized.amount)),
             remarks: dto.remarks !== undefined ? cleanOptional(dto.remarks) : current.remarks,
             status: targetStatus,
+            temporaryId,
             updatedByUserId: user.id ? Number(user.id) : null,
           },
         });

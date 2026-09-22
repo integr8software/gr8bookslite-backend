@@ -282,6 +282,7 @@ model Company {
   purchaseOrders                    PurchaseOrder[]
   purchaseOrderEntries              PurchaseOrderEntry[]
   ocrModuleConfigs                  OcrModuleConfig[]
+  customizedReportLayouts           CustomizedReportLayout[]
 
   @@index([createdByUserId])
   @@map("companies")
@@ -350,6 +351,7 @@ model CompanyUnit {
   purchaseRequestEntries            PurchaseRequestEntry[]
   purchaseOrders                    PurchaseOrder[]
   purchaseOrderEntries              PurchaseOrderEntry[]
+  customizedReportLayouts           CustomizedReportLayout[]
 
   @@unique([companyId, code])
   @@index([companyId])
@@ -787,6 +789,7 @@ model TransactionNumberSequence {
   padding        Int                        @default(6)
   startingNumber Int                        @default(1) @map("starting_number")
   currentNumber  Int                        @default(1) @map("current_number")
+  temporaryCurrentNumber Int                 @default(1) @map("temporary_current_number")
   status         TransactionNumberStatus    @default(ACTIVE)
   createdAt      DateTime                   @default(now()) @map("created_at")
   updatedAt      DateTime                   @updatedAt @map("updated_at")
@@ -1578,6 +1581,7 @@ model PurchaseRequest {
   projectId           BigInt?                @map("project_id")
   purchaseType        String                 @map("purchase_type") @db.VarChar(20)
   transNo             String                 @map("trans_no") @db.VarChar(80)
+  temporaryId         String?                @map("temporary_id") @db.VarChar(100)
   prDate              DateTime               @map("pr_date") @db.Date
   partyCodeSnapshot   String                 @map("party_code_snapshot") @db.VarChar(80)
   partyNameSnapshot   String                 @map("party_name_snapshot") @db.VarChar(255)
@@ -1662,6 +1666,7 @@ model PurchaseOrder {
   purchaseType          Json                 @default("[]") @map("purchase_type") @db.JsonB
   vatInclusive          Boolean              @default(true) @map("vat_inclusive")
   transNo               String               @map("trans_no") @db.VarChar(80)
+  temporaryId           String?              @map("temporary_id") @db.VarChar(100)
   poDate                DateTime             @map("po_date") @db.Date
   dateNeeded            DateTime?            @map("date_needed") @db.Date
   partyCodeSnapshot     String               @map("party_code_snapshot") @db.VarChar(80)
@@ -1770,6 +1775,7 @@ model AccountsPayableVoucher {
   creditAccountId              BigInt                            @map("credit_account_id")
   responsibilityCenterId       BigInt?                           @map("responsibility_center_id")
   transactionNo                String                            @map("transaction_no") @db.VarChar(80)
+  temporaryId                  String?                           @map("temporary_id") @db.VarChar(100)
   documentDate                 DateTime                          @map("document_date") @db.Date
   dueDate                      DateTime                          @map("due_date") @db.Date
   referenceNo                  String?                           @map("reference_no") @db.VarChar(120)
@@ -2081,6 +2087,7 @@ model DisbursementVoucher {
   creditAccountId BigInt? @map("credit_account_id")
 
   voucherNo          String    @map("voucher_no") @db.VarChar(80)
+  temporaryId        String?   @map("temporary_id") @db.VarChar(100)
   voucherDate        DateTime  @map("voucher_date") @db.Date
   paymentDueDate     DateTime? @map("payment_due_date") @db.Date
   referenceNo        String?   @map("reference_no") @db.VarChar(120)
@@ -4706,6 +4713,23 @@ model CreditDebitMaintenance {
   @@unique([companyId, seedKey], map: "credit_debit_maintenance_company_seed_key")
   @@index([companyId, status])
   @@map("credit_debit_maintenance")
+}
+
+model CustomizedReportLayout {
+  id           BigInt      @id @default(autoincrement())
+  companyId    Int         @map("company_id")
+  branchUnitId Int         @map("branch_unit_id")
+  moduleCode   String      @map("module_code") @db.VarChar(40)
+  layout       Json        @db.JsonB
+  version      Int         @default(1)
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+  company      Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branchUnit   CompanyUnit @relation(fields: [branchUnitId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, branchUnitId, moduleCode], map: "customized_report_layout_company_branch_module_key")
+  @@index([companyId, moduleCode], map: "customized_report_layout_company_module_idx")
+  @@map("customized_report_layouts")
 }
 
 model OcrModuleConfig {
