@@ -780,21 +780,21 @@ model FormSignatoryRow {
 }
 
 model TransactionNumberSequence {
-  id             Int                        @id @default(autoincrement())
-  branchUnitId   Int                        @map("branch_unit_id")
-  moduleId       Int                        @map("module_id")
-  inputMode      TransactionNumberInputMode @default(AUTO) @map("input_mode")
-  prefix         String
-  suffix         String                     @default("")
-  padding        Int                        @default(6)
-  startingNumber Int                        @default(1) @map("starting_number")
-  currentNumber  Int                        @default(1) @map("current_number")
-  temporaryCurrentNumber Int                 @default(1) @map("temporary_current_number")
-  status         TransactionNumberStatus    @default(ACTIVE)
-  createdAt      DateTime                   @default(now()) @map("created_at")
-  updatedAt      DateTime                   @updatedAt @map("updated_at")
-  branchUnit     CompanyUnit                @relation(fields: [branchUnitId], references: [id], onDelete: Cascade)
-  module         Module                     @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  id                     Int                        @id @default(autoincrement())
+  branchUnitId           Int                        @map("branch_unit_id")
+  moduleId               Int                        @map("module_id")
+  inputMode              TransactionNumberInputMode @default(AUTO) @map("input_mode")
+  prefix                 String
+  suffix                 String                     @default("")
+  padding                Int                        @default(6)
+  startingNumber         Int                        @default(1) @map("starting_number")
+  currentNumber          Int                        @default(1) @map("current_number")
+  temporaryCurrentNumber Int                        @default(1) @map("temporary_current_number")
+  status                 TransactionNumberStatus    @default(ACTIVE)
+  createdAt              DateTime                   @default(now()) @map("created_at")
+  updatedAt              DateTime                   @updatedAt @map("updated_at")
+  branchUnit             CompanyUnit                @relation(fields: [branchUnitId], references: [id], onDelete: Cascade)
+  module                 Module                     @relation(fields: [moduleId], references: [id], onDelete: Cascade)
 
   @@unique([moduleId, branchUnitId])
   @@index([branchUnitId])
@@ -1617,6 +1617,7 @@ model PurchaseRequest {
   @@index([branchUnitId], map: "purchase_request_branch_unit_id_idx")
   @@index([partyId], map: "purchase_request_party_id_idx")
   @@index([projectId], map: "purchase_request_project_id_idx")
+  @@index([companyId, temporaryId], map: "purchase_request_company_temporary_id_idx")
   @@map("purchase_request")
 }
 
@@ -1708,6 +1709,7 @@ model PurchaseOrder {
   @@index([projectId], map: "purchase_order_project_id_idx")
   @@index([termId], map: "purchase_order_term_id_idx")
   @@index([purchaseRequestId], map: "purchase_order_purchase_request_id_idx")
+  @@index([companyId, temporaryId], map: "purchase_order_company_temporary_id_idx")
   @@map("purchase_order")
 }
 
@@ -1820,6 +1822,7 @@ model AccountsPayableVoucher {
   @@index([partyId], map: "ap_vouchers_party_id_idx")
   @@index([creditAccountId], map: "ap_vouchers_credit_account_id_idx")
   @@index([responsibilityCenterId], map: "ap_vouchers_responsibility_center_id_idx")
+  @@index([companyId, temporaryId], map: "accounts_payable_vouchers_company_temporary_id_idx")
   @@map("accounts_payable_vouchers")
 }
 
@@ -2137,6 +2140,7 @@ model DisbursementVoucher {
   @@index([companyId, status], map: "disbursement_vouchers_company_status_idx")
   @@index([companyId, voucherDate], map: "disbursement_vouchers_company_voucher_date_idx")
   @@index([partyId], map: "disbursement_vouchers_party_id_idx")
+  @@index([companyId, temporaryId], map: "disbursement_vouchers_company_temporary_id_idx")
   @@map("disbursement_vouchers")
 }
 
