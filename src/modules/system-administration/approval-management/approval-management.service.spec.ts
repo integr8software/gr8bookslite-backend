@@ -195,8 +195,21 @@ describe('ApprovalManagementService', () => {
         findFirst: jest.fn().mockResolvedValue(null),
       },
       cashVoucher: { findMany: jest.fn().mockResolvedValue([{ id: 6n, voucherNo: 'CV-000003' }]) },
-      disbursementVoucher: { findMany: jest.fn().mockResolvedValue([{ id: 8n, voucherNo: 'DV-000004' }]) },
-      journalEntryHeader: { findMany: jest.fn().mockResolvedValue([cvHeader, dvHeader]) },
+      disbursementVoucher: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            amount: new Prisma.Decimal('1000'),
+            branchUnitId: 2,
+            companyId: 7,
+            createdAt: new Date('2026-09-04T08:00:00.000Z'),
+            id: 8n,
+            remarks: 'Disbursement',
+            voucherDate: new Date('2026-09-04T00:00:00.000Z'),
+            voucherNo: 'DV-000004',
+          },
+        ]),
+      },
+      journalEntryHeader: { findMany: jest.fn().mockResolvedValue([cvHeader]) },
       journalVoucher: { findMany: jest.fn().mockResolvedValue([]) },
       pettyCashReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
       pettyCashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
@@ -216,7 +229,7 @@ describe('ApprovalManagementService', () => {
         referenceNo: 'CV-000003',
       }),
       expect.objectContaining({
-        id: '902',
+        id: 'DV:8',
         moduleScope: 'DV',
         referenceNo: 'DV-000004',
       }),

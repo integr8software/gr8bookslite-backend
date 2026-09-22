@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, UseGuards } from '@nestjs/common';
-import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -38,6 +38,7 @@ export class TransactionNumberSequencesController {
     },
   })
   @ApiOkResponse({ type: SaveTransactionNumberSequenceResponseDto })
+  @ApiOperation({ summary: 'Update transaction number setup' })
   update(@CurrentUser() user: AuthUser, @Param('moduleId', ParseIntPipe) moduleId: number, @Body() dto: UpdateTransactionNumberSequenceDto) {
     return this.transactionNumberSequencesService.update(user, moduleId, dto);
   }
@@ -50,12 +51,14 @@ export class TransactionNumberSequencesController {
     },
   })
   @ApiOkResponse({ type: SaveTransactionNumberSequenceResponseDto })
+  @ApiOperation({ summary: 'Reset transaction number sequence' })
   reset(@CurrentUser() user: AuthUser, @Param('moduleId', ParseIntPipe) moduleId: number, @Body() dto: ResetTransactionNumberSequenceDto) {
     return this.transactionNumberSequencesService.reset(user, moduleId, dto.startingNumber);
   }
 
   @Post(':moduleId/validate-starting-number')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Validate transaction number starting value' })
   validateStartingNumber(@CurrentUser() user: AuthUser, @Param('moduleId', ParseIntPipe) moduleId: number, @Body() dto: UpdateTransactionNumberSequenceDto) {
     return this.transactionNumberSequencesService.validateStartingNumber(user, moduleId, dto);
   }
