@@ -1,6 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
-  ChartAccount,
   CashVoucherStatus,
   CompanyUnitType,
   DisbursementVoucherStatus,
@@ -9,6 +8,7 @@ import {
   PettyCashVoucherStatus,
   PettyCashReplenishmentStatus,
   Prisma,
+  ProjectMaintenance,
   ResponsibilityCenter,
 } from '@prisma/client';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
@@ -183,7 +183,7 @@ export class PettyCashReplenishmentService {
 
       let calculatedAmount = dto.amount ?? 0;
       if (dto.details && dto.details.length > 0) {
-        calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.disburseAmount ?? detail.amount ?? 0), 0);
+        calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.netPayableAmount ?? detail.amount ?? 0), 0);
       }
       const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? PettyCashReplenishmentStatus.DRAFT);
       this.assertUniquePettyCashVoucherNumbers(dto.details);
@@ -203,9 +203,6 @@ export class PettyCashReplenishmentService {
           partyId: resolvedReferences.party?.id ?? null,
           partyCodeSnapshot: resolvedReferences.party?.partyCodeNo ?? dto.partyCode ?? '',
           partyNameSnapshot: resolvedReferences.party?.partyName ?? dto.partyName ?? '',
-          creditAccountId: resolvedReferences.creditAccount?.id ?? null,
-          accountCodeSnapshot: resolvedReferences.creditAccount?.accountCode ?? dto.accountCode ?? '',
-          accountTitleSnapshot: resolvedReferences.creditAccount?.accountTitle ?? dto.accountTitle ?? '',
           responsibilityCenterId: resolvedReferences.responsibilityCenter?.id ?? null,
           responsibilityCenterCodeSnapshot: resolvedReferences.responsibilityCenter
             ? resolvedReferences.responsibilityCenter.code
@@ -213,8 +210,9 @@ export class PettyCashReplenishmentService {
           responsibilityCenterSnapshot: resolvedReferences.responsibilityCenter
             ? resolvedReferences.responsibilityCenter.name
             : (cleanOptional(dto.responsibilityCenter) ?? undefined),
-          projectCode: cleanOptional(dto.projectCode) ?? undefined,
-          projectName: cleanOptional(dto.projectName) ?? undefined,
+          projectId: resolvedReferences.project?.id ?? null,
+          projectCodeSnapshot: resolvedReferences.project?.projectCode ?? null,
+          projectNameSnapshot: resolvedReferences.project?.projectName ?? null,
           currencyCode,
           exchangeRate: dto.exchangeRate ?? 1.0,
           amount: calculatedAmount,
@@ -281,7 +279,7 @@ export class PettyCashReplenishmentService {
 
       let calculatedAmount = dto.amount !== undefined ? dto.amount : Number(existing.amount);
       if (dto.details && dto.details.length > 0) {
-        calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.disburseAmount ?? detail.amount ?? 0), 0);
+        calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.netPayableAmount ?? detail.amount ?? 0), 0);
       }
       const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? existing.status);
       this.assertUniquePettyCashVoucherNumbers(dto.details);
@@ -302,9 +300,6 @@ export class PettyCashReplenishmentService {
           partyId: resolvedReferences.party ? resolvedReferences.party.id : existing.partyId,
           partyCodeSnapshot: resolvedReferences.party?.partyCodeNo ?? dto.partyCode ?? existing.partyCodeSnapshot,
           partyNameSnapshot: resolvedReferences.party?.partyName ?? dto.partyName ?? existing.partyNameSnapshot,
-          creditAccountId: resolvedReferences.creditAccount ? resolvedReferences.creditAccount.id : existing.creditAccountId,
-          accountCodeSnapshot: resolvedReferences.creditAccount?.accountCode ?? dto.accountCode ?? existing.accountCodeSnapshot,
-          accountTitleSnapshot: resolvedReferences.creditAccount?.accountTitle ?? dto.accountTitle ?? existing.accountTitleSnapshot,
           responsibilityCenterId: resolvedReferences.responsibilityCenter ? resolvedReferences.responsibilityCenter.id : existing.responsibilityCenterId,
           responsibilityCenterCodeSnapshot: resolvedReferences.responsibilityCenter
             ? resolvedReferences.responsibilityCenter.code
@@ -316,8 +311,9 @@ export class PettyCashReplenishmentService {
             : dto.responsibilityCenter !== undefined
               ? (cleanOptional(dto.responsibilityCenter) ?? undefined)
               : (existing.responsibilityCenterSnapshot ?? undefined),
-          projectCode: dto.projectCode !== undefined ? (cleanOptional(dto.projectCode) ?? undefined) : (existing.projectCode ?? undefined),
-          projectName: dto.projectName !== undefined ? (cleanOptional(dto.projectName) ?? undefined) : (existing.projectName ?? undefined),
+          projectId: dto.projectId !== undefined ? (resolvedReferences.project?.id ?? null) : existing.projectId,
+          projectCodeSnapshot: dto.projectId !== undefined ? (resolvedReferences.project?.projectCode ?? null) : existing.projectCodeSnapshot,
+          projectNameSnapshot: dto.projectId !== undefined ? (resolvedReferences.project?.projectName ?? null) : existing.projectNameSnapshot,
           currencyCode,
           exchangeRate: dto.exchangeRate ?? existing.exchangeRate,
           amount: calculatedAmount,
@@ -487,8 +483,6 @@ export class PettyCashReplenishmentService {
   private assertPettyCashReplenishmentReady(record: {
     partyCodeSnapshot: string | null;
     partyNameSnapshot: string | null;
-    accountCodeSnapshot: string | null;
-    accountTitleSnapshot: string | null;
     amount: Prisma.Decimal;
     details?: Array<{
       supplierNameSnapshot: string | null;
@@ -497,9 +491,6 @@ export class PettyCashReplenishmentService {
   }) {
     if (!record.partyCodeSnapshot?.trim() || !record.partyNameSnapshot?.trim()) {
       throw new BadRequestException('Select a party before submitting this Petty Cash Replenishment.');
-    }
-    if (!record.accountCodeSnapshot?.trim() || !record.accountTitleSnapshot?.trim()) {
-      throw new BadRequestException('Select an account before submitting this Petty Cash Replenishment.');
     }
     if (Number(record.amount) <= 0) {
       throw new BadRequestException('Enter a gross amount greater than zero before submitting this Petty Cash Replenishment.');
@@ -524,7 +515,9 @@ export class PettyCashReplenishmentService {
     details: PettyCashReplenishmentDetailDto[],
   ) {
     const pettyCashNumbers = Array.from(
-      new Set(details.map((line) => cleanOptional(line.pettyCashNo ?? line.voucherNo)).filter((value): value is string => Boolean(value))),
+      new Set(
+        details.map((line) => cleanOptional(line.pettyCashNo ?? line.voucherNo)?.replace(/^PCV:/i, '')).filter((value): value is string => Boolean(value)),
+      ),
     );
     const sourceVouchers = pettyCashNumbers.length
       ? await tx.pettyCashVoucher.findMany({
@@ -534,6 +527,7 @@ export class PettyCashReplenishmentService {
           },
           select: {
             transactionNo: true,
+            partyId: true,
             partyCodeSnapshot: true,
             partyNameSnapshot: true,
           },
@@ -544,6 +538,7 @@ export class PettyCashReplenishmentService {
         voucher.transactionNo,
         {
           code: voucher.partyCodeSnapshot,
+          id: voucher.partyId,
           name: voucher.partyNameSnapshot,
         },
       ]),
@@ -553,16 +548,42 @@ export class PettyCashReplenishmentService {
       const line = details[i];
       const lineNumber = line.lineNumber ?? i + 1;
       const pettyCashNo = cleanOptional(line.pettyCashNo ?? line.voucherNo);
-      const sourceCustodian = pettyCashNo ? custodianByPettyCashNumber.get(pettyCashNo) : undefined;
-      const amount = line.amount ?? line.disburseAmount ?? 0;
+      const sourceCustodian = pettyCashNo ? custodianByPettyCashNumber.get(pettyCashNo.replace(/^PCV:/i, '')) : undefined;
+      const amount = line.amount ?? line.netPayableAmount ?? 0;
       const vatAmount = line.vatAmount ?? 0;
       const ewtAmount = line.ewtAmount ?? 0;
       const netAmount = line.netAmount ?? amount - vatAmount;
-      const disburseAmount = line.disburseAmount ?? amount - ewtAmount;
+      const netPayableAmount = line.netPayableAmount ?? amount - ewtAmount;
+      const custodianCode = sourceCustodian?.code ?? cleanOptional(line.custodianCodeSnapshot ?? line.custodianCode);
+      const supplierCode = cleanOptional(line.supplierCodeSnapshot ?? line.supplierCode);
+      const custodianPartyId = line.custodianPartyId ? parsePositiveBigIntId(line.custodianPartyId, 'Custodian Party ID') : sourceCustodian?.id;
+      const supplierPartyId = line.supplierPartyId ? parsePositiveBigIntId(line.supplierPartyId, 'Supplier Party ID') : undefined;
+      const custodianParty = custodianPartyId
+        ? await tx.party.findFirst({ where: { id: custodianPartyId, companyId, deletedAt: null } })
+        : custodianCode
+          ? await tx.party.findFirst({ where: { partyCodeNo: custodianCode, companyId, deletedAt: null } })
+          : null;
+      const supplierParty = supplierPartyId
+        ? await tx.party.findFirst({ where: { id: supplierPartyId, companyId, deletedAt: null } })
+        : supplierCode
+          ? await tx.party.findFirst({ where: { partyCodeNo: supplierCode, companyId, deletedAt: null } })
+          : null;
+      if (custodianPartyId && !custodianParty) throw new BadRequestException('Custodian Party ID does not belong to this company.');
+      if (supplierPartyId && !supplierParty) throw new BadRequestException('Supplier Party ID does not belong to this company.');
 
-      let detailPartyId: bigint | null = null;
-      if (line.partyId) {
-        detailPartyId = parsePositiveBigIntId(line.partyId, 'Detail Party ID');
+      const selectedExpenseTypeId = line.expenseTypeId ? parsePositiveBigIntId(line.expenseTypeId, 'Expense Type ID') : null;
+      const expenseTypeName = cleanOptional(line.expenseType ?? line.expenseTypeSnapshot);
+      const expenseType = selectedExpenseTypeId
+        ? await tx.defaultAccount.findFirst({
+            where: { id: selectedExpenseTypeId, companyId, type: 'EXPENSE', deletedAt: null },
+            include: { expenseCoa: true },
+          })
+        : expenseTypeName
+          ? await tx.defaultAccount.findFirst({ where: { name: expenseTypeName, companyId, type: 'EXPENSE', deletedAt: null }, include: { expenseCoa: true } })
+          : null;
+      if ((selectedExpenseTypeId || expenseTypeName) && !expenseType) throw new BadRequestException('Expense Type does not belong to this company.');
+      if (line.expenseAccountId && expenseType?.expenseCoaId?.toString() !== line.expenseAccountId) {
+        throw new BadRequestException('Expense Account ID does not match the selected Expense Type.');
       }
 
       let detailRcId: bigint | null = null;
@@ -578,14 +599,19 @@ export class PettyCashReplenishmentService {
           lineNumber,
           pettyCashDate: line.pettyCashDate ? new Date(line.pettyCashDate) : line.date ? new Date(line.date) : null,
           pettyCashNo: pettyCashNo ?? undefined,
-          custodianCodeSnapshot: sourceCustodian?.code ?? cleanOptional(line.custodianCodeSnapshot ?? line.custodianCode) ?? undefined,
-          custodianNameSnapshot: sourceCustodian?.name ?? cleanOptional(line.custodianNameSnapshot ?? line.custodianName) ?? undefined,
-          partyId: detailPartyId,
-          supplierCodeSnapshot: line.supplierCodeSnapshot ?? line.supplierCode ?? null,
-          supplierNameSnapshot: line.supplierNameSnapshot ?? line.supplierName ?? null,
-          disbursementType: cleanOptional(line.disbursementType) ?? undefined,
+          custodianPartyId: custodianParty?.id ?? null,
+          custodianCodeSnapshot: custodianParty?.partyCodeNo ?? custodianCode ?? undefined,
+          custodianNameSnapshot:
+            custodianParty?.partyName ?? sourceCustodian?.name ?? cleanOptional(line.custodianNameSnapshot ?? line.custodianName) ?? undefined,
+          supplierPartyId: supplierParty?.id ?? null,
+          supplierCodeSnapshot: supplierParty?.partyCodeNo ?? supplierCode ?? null,
+          supplierNameSnapshot: supplierParty?.partyName ?? cleanOptional(line.supplierNameSnapshot ?? line.supplierName) ?? null,
+          expenseTypeId: expenseType?.id ?? null,
+          expenseTypeSnapshot: expenseType?.name ?? null,
+          expenseAccountId: expenseType?.expenseCoaId ?? null,
+          accountCodeSnapshot: expenseType?.expenseCoa?.accountCode ?? null,
+          accountTitleSnapshot: expenseType?.expenseCoa?.accountTitle ?? null,
           particulars: cleanOptional(line.particulars) ?? undefined,
-          remarks: cleanOptional(line.remarks) ?? undefined,
           amount,
           netAmount,
           vatType: cleanOptional(line.vatType) ?? undefined,
@@ -594,7 +620,7 @@ export class PettyCashReplenishmentService {
           ewtCode: cleanOptional(line.ewtCode) ?? undefined,
           ewtPercent: line.ewtPercent ?? 0,
           ewtAmount,
-          disburseAmount,
+          netPayableAmount,
           responsibilityCenterId: detailRcId,
           responsibilityCenterCodeSnapshot: cleanOptional(line.responsibilityCenterCodeSnapshot ?? line.responsibilityCenterCode) ?? undefined,
           responsibilityCenterSnapshot: cleanOptional(line.responsibilityCenterSnapshot ?? line.responsibilityCenter) ?? undefined,
@@ -626,7 +652,7 @@ export class PettyCashReplenishmentService {
             select: {
               branchUnitId: true,
               currencyCode: true,
-              details: { select: { amount: true, disburseAmount: true, grossAmount: true } },
+              details: { select: { netPayableAmount: true, grossAmount: true } },
               id: true,
               partyCodeSnapshot: true,
               partyId: true,
@@ -654,10 +680,8 @@ export class PettyCashReplenishmentService {
         ? {
             branchUnitId: record.branchUnitId,
             currencyCode: record.currencyCode,
-            disburseAmount: roundMoney(
-              record.details.reduce((sum, detail) => sum + Number(detail.disburseAmount || detail.amount || detail.grossAmount || 0), 0),
-            ),
-            grossAmount: roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.grossAmount || detail.amount || 0), 0)),
+            disburseAmount: roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.netPayableAmount), 0)),
+            grossAmount: roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.grossAmount), 0)),
             isAvailable: record.status === PettyCashVoucherStatus.SAVED || (record.status as string) === 'POSTED',
             partyCodeSnapshot: record.partyCodeSnapshot,
             partyId: record.partyId,
@@ -710,7 +734,7 @@ export class PettyCashReplenishmentService {
       amountsByReference.set(key, {
         ...current,
         grossAmount: roundMoney(current.grossAmount + Number(detail.amount || 0)),
-        disburseAmount: roundMoney(current.disburseAmount + Number(detail.disburseAmount || detail.amount || 0)),
+        disburseAmount: roundMoney(current.disburseAmount + Number(detail.netPayableAmount || detail.amount || 0)),
       });
     }
 
@@ -745,7 +769,7 @@ export class PettyCashReplenishmentService {
           ...(currentTargetId ? { id: { not: currentTargetId } } : {}),
         },
       },
-      select: { amount: true, disburseAmount: true, pettyCashNo: true },
+      select: { amount: true, netPayableAmount: true, pettyCashNo: true },
     });
 
     for (const detail of details) {
@@ -760,7 +784,7 @@ export class PettyCashReplenishmentService {
       const current = consumed.get(sourceKey) ?? { grossAmount: 0, disburseAmount: 0 };
       consumed.set(sourceKey, {
         grossAmount: roundMoney(current.grossAmount + Number(detail.amount || 0)),
-        disburseAmount: roundMoney(current.disburseAmount + Number(detail.disburseAmount || detail.amount || 0)),
+        disburseAmount: roundMoney(current.disburseAmount + Number(detail.netPayableAmount || detail.amount || 0)),
       });
     }
 
@@ -860,8 +884,6 @@ export class PettyCashReplenishmentService {
         { transactionNo: { contains: search, mode: 'insensitive' } },
         { partyNameSnapshot: { contains: search, mode: 'insensitive' } },
         { partyCodeSnapshot: { contains: search, mode: 'insensitive' } },
-        { accountCodeSnapshot: { contains: search, mode: 'insensitive' } },
-        { accountTitleSnapshot: { contains: search, mode: 'insensitive' } },
         { remarks: { contains: search, mode: 'insensitive' } },
       ];
     }
@@ -893,7 +915,7 @@ export class PettyCashReplenishmentService {
 
   private async resolveReferences(companyId: number, dto: CreatePettyCashReplenishmentDto) {
     let party: PartyWithAddresses | null = null;
-    let creditAccount: ChartAccount | null = null;
+    let project: ProjectMaintenance | null = null;
     let responsibilityCenter: ResponsibilityCenter | null = null;
 
     if (dto.partyId) {
@@ -909,16 +931,11 @@ export class PettyCashReplenishmentService {
       });
     }
 
-    const accountId = dto.creditAccountId ?? dto.accountId;
-    if (accountId) {
-      const parsedAccountId = parsePositiveBigIntId(accountId, 'Account ID');
-      creditAccount = await this.prisma.chartAccount.findFirst({
-        where: { id: parsedAccountId, companyId, deletedAt: null },
+    if (dto.projectId) {
+      project = await this.prisma.projectMaintenance.findFirst({
+        where: { id: parsePositiveBigIntId(dto.projectId, 'Project ID'), companyId, deletedAt: null },
       });
-    } else if (dto.accountCode) {
-      creditAccount = await this.prisma.chartAccount.findFirst({
-        where: { accountCode: dto.accountCode, companyId, deletedAt: null },
-      });
+      if (!project) throw new BadRequestException('Project ID does not belong to this company.');
     }
 
     if (dto.responsibilityCenterId) {
@@ -932,7 +949,7 @@ export class PettyCashReplenishmentService {
       });
     }
 
-    return { party, creditAccount, responsibilityCenter };
+    return { party, project, responsibilityCenter };
   }
 
   private async resolveBranchUnitId(companyId: number, branchUnitId?: number): Promise<number> {

@@ -50,6 +50,17 @@ export class RevolvingFundReplenishmentCopyFromCandidateDetailDto {
   @ApiPropertyOptional({ description: 'Expense/disbursement type', example: 'Office Supplies Expense' })
   disbursementType?: string | null;
 
+  @ApiPropertyOptional({ description: 'Expense Type ID', example: '1' })
+  expenseTypeId?: string | null;
+  @ApiPropertyOptional({ description: 'Expense Type Snapshot' })
+  expenseTypeSnapshot?: string | null;
+  @ApiPropertyOptional({ description: 'Expense Account ID', example: '2' })
+  expenseAccountId?: string | null;
+  @ApiPropertyOptional({ description: 'Account Code Snapshot' })
+  accountCodeSnapshot?: string | null;
+  @ApiPropertyOptional({ description: 'Account Title Snapshot' })
+  accountTitleSnapshot?: string | null;
+
   @ApiPropertyOptional({ description: 'Detail particulars', example: 'Office supplies' })
   particulars?: string | null;
 
@@ -100,14 +111,8 @@ export class RevolvingFundReplenishmentCopyFromCandidateDto {
   @ApiProperty({ description: 'Remaining gross amount available to copy', example: 2000 })
   availableGrossAmount: number;
 
-  @ApiPropertyOptional({ description: 'Default account ID', example: '1' })
-  creditAccountId?: string | null;
-
-  @ApiProperty({ description: 'Default account code', example: '1010102000' })
-  creditAccountCode: string;
-
-  @ApiProperty({ description: 'Default account title', example: 'Revolving Fund' })
-  creditAccountTitle: string;
+  @ApiPropertyOptional({ description: 'Project ID', example: '1' })
+  projectId?: string | null;
 
   @ApiPropertyOptional({ description: 'Project code', example: 'PRJ-01' })
   projectCode?: string | null;

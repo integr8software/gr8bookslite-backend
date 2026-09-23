@@ -14,6 +14,9 @@ export class PettyCashVoucherCopyFromCandidateDetailDto {
   @ApiPropertyOptional({ description: 'Supplier code snapshot', example: 'SUP-001' })
   supplierCode?: string | null;
 
+  @ApiPropertyOptional({ description: 'Supplier Party ID', example: '1' })
+  supplierPartyId?: string | null;
+
   @ApiPropertyOptional({ description: 'Supplier name snapshot', example: 'Anna Supplies' })
   supplierName?: string | null;
 
@@ -59,9 +62,6 @@ export class PettyCashVoucherCopyFromCandidateDetailDto {
   @ApiPropertyOptional({ description: 'Particulars', example: 'Office supplies' })
   particulars?: string | null;
 
-  @ApiPropertyOptional({ description: 'Remarks', example: 'Receipt A' })
-  remarks?: string | null;
-
   @ApiPropertyOptional({ description: 'Responsibility center ID', example: '1' })
   responsibilityCenterId?: string | null;
 
@@ -76,6 +76,12 @@ export class PettyCashVoucherCopyFromCandidateDetailDto {
 
   @ApiPropertyOptional({ description: 'Expense type name alias', example: 'Office Supplies' })
   expenseType?: string | null;
+
+  @ApiPropertyOptional({ description: 'Expense Type ID', example: '1' })
+  expenseTypeId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Expense Account ID', example: '2' })
+  expenseAccountId?: string | null;
 }
 
 export class PettyCashVoucherCopyFromCandidateDto {
@@ -130,9 +136,6 @@ export class PettyCashVoucherCopyFromCandidateDto {
   @ApiProperty({ description: 'Remaining disburse amount available to copy', example: 1940 })
   availableAmount: number;
 
-  @ApiPropertyOptional({ description: 'Default account code', example: '1010101000' })
-  accountCode?: string | null;
-
   @ApiPropertyOptional({ description: 'Responsibility center ID', example: '1' })
   responsibilityCenterId?: string | null;
 
@@ -144,6 +147,9 @@ export class PettyCashVoucherCopyFromCandidateDto {
 
   @ApiPropertyOptional({ description: 'Project code', example: 'PRJ-01' })
   projectCode?: string | null;
+
+  @ApiPropertyOptional({ description: 'Project ID', example: '1' })
+  projectId?: string | null;
 
   @ApiPropertyOptional({ description: 'Project name', example: 'Main Office Expansion' })
   projectName?: string | null;

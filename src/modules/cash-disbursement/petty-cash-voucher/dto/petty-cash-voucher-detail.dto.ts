@@ -30,17 +30,17 @@ export class PettyCashVoucherDetailDto {
   @IsString()
   partyId?: string;
 
-  @ApiPropertyOptional({ description: 'Supplier Code Snapshot', example: 'SUP-001' })
+  @ApiPropertyOptional({ description: 'Party Code Snapshot', example: 'SUP-001' })
   @IsOptional()
   @IsString()
   @MaxLength(80)
-  supplierCodeSnapshot?: string;
+  partyCodeSnapshot?: string;
 
-  @ApiPropertyOptional({ description: 'Supplier Name Snapshot', example: 'Office Depot' })
+  @ApiPropertyOptional({ description: 'Party Name Snapshot', example: 'Office Depot' })
   @IsOptional()
   @IsString()
   @MaxLength(255)
-  supplierNameSnapshot?: string;
+  partyNameSnapshot?: string;
 
   @ApiPropertyOptional({ description: 'Supplier Code alias', example: 'SUP-001' })
   @IsOptional()
@@ -54,53 +54,17 @@ export class PettyCashVoucherDetailDto {
   @MaxLength(255)
   supplierName?: string;
 
-  @ApiPropertyOptional({ description: 'Official Receipt Number', example: 'OR-99823' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(80)
-  orNo?: string;
-
-  @ApiPropertyOptional({ description: 'TIN Number', example: '123-456-789-000' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(80)
-  tinNo?: string;
-
   @ApiPropertyOptional({ description: 'Particulars', example: 'Office supplies replenishment' })
   @IsOptional()
   @IsString()
   @MaxLength(500)
   particulars?: string;
 
-  @ApiPropertyOptional({ description: 'Remarks', example: 'Approved for urgent buy' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(500)
-  remarks?: string;
-
-  @ApiPropertyOptional({ description: 'Amount / Gross Amount', example: 1200.0 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  amount?: number;
-
   @ApiPropertyOptional({ description: 'Gross Amount', example: 1200.0 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
   grossAmount?: number;
-
-  @ApiPropertyOptional({ description: 'Net Amount', example: 1071.43 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  netAmount?: number;
-
-  @ApiPropertyOptional({ description: 'Disburse Amount', example: 1200.0 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  disburseAmount?: number;
 
   @ApiPropertyOptional({ description: 'VAT Type', example: 'VAT Inclusive' })
   @IsOptional()
@@ -120,6 +84,12 @@ export class PettyCashVoucherDetailDto {
   @IsNumber()
   vatAmount?: number;
 
+  @ApiPropertyOptional({ description: 'Amount excluding VAT (gross amount less VAT)', example: 1071.43 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  netAmount?: number;
+
   @ApiPropertyOptional({ description: 'EWT Code', example: 'WC100' })
   @IsOptional()
   @IsString()
@@ -138,10 +108,33 @@ export class PettyCashVoucherDetailDto {
   @IsNumber()
   ewtAmount?: number;
 
-  @ApiPropertyOptional({ description: 'Expense Type', example: 'Office Supplies' })
+  @ApiPropertyOptional({ description: 'Net Amount Payable (gross amount less EWT/CWT)', example: 1178.57 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  netPayableAmount?: number;
+
+  @ApiPropertyOptional({ description: 'Default expense type ID', example: '1' })
   @IsOptional()
   @IsString()
-  @MaxLength(100)
+  expenseTypeId?: string;
+
+  @ApiPropertyOptional({ description: 'Expense type name snapshot', example: 'Office Supplies' })
+  expenseTypeSnapshot?: string;
+
+  @ApiPropertyOptional({ description: 'Linked chart account ID', example: '2' })
+  expenseAccountId?: string;
+
+  @ApiPropertyOptional({ description: 'Account code snapshot', example: '500100' })
+  accountCodeSnapshot?: string;
+
+  @ApiPropertyOptional({ description: 'Account title snapshot', example: 'Office Expenses' })
+  accountTitleSnapshot?: string;
+
+  @ApiPropertyOptional({ description: 'Expense type display name', example: 'Office Supplies' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(250)
   expenseType?: string;
 
   @ApiPropertyOptional({ description: 'Responsibility Center ID', example: '1' })

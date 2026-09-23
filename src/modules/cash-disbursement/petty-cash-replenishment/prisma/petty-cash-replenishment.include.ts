@@ -4,12 +4,15 @@ export const PettyCashReplenishmentInclude = {
   company: true,
   branchUnit: true,
   party: true,
-  creditAccount: true,
+  project: true,
   responsibilityCenter: true,
   details: {
     orderBy: { lineNumber: 'asc' },
     include: {
-      party: true,
+      custodianParty: true,
+      supplierParty: true,
+      expenseType: true,
+      expenseAccount: true,
       responsibilityCenter: true,
     },
   },

@@ -10,17 +10,43 @@ type RevolvingFundReplenishmentServiceInternals = {
   assertRevolvingFundReplenishmentReady: (record: {
     partyCodeSnapshot: string | null;
     partyNameSnapshot: string | null;
-    accountCodeSnapshot: string | null;
-    accountTitleSnapshot: string | null;
     amount: Prisma.Decimal;
     details?: Array<{
       supplierNameSnapshot: string | null;
-      amount: Prisma.Decimal;
+      grossAmount: Prisma.Decimal;
     }>;
   }) => void;
 };
 
 describe('RevolvingFundReplenishmentService', () => {
+  it('stores the selected expense type ID and its separate account snapshots', async () => {
+    const create = jest.fn().mockResolvedValue({ id: 1n });
+    const findFirst = jest.fn().mockResolvedValue({
+      id: 93n,
+      name: 'Office Supplies Expense',
+      expenseCoaId: 94n,
+      expenseCoa: { accountCode: '5202', accountTitle: 'Office Supplies' },
+    });
+    const tx = { defaultAccount: { findFirst }, revolvingFundReplenishmentDetail: { create } };
+    const writeService = new RevolvingFundReplenishmentService({} as PrismaService, {} as CompanyCurrencyService) as unknown as {
+      createDetails: (tx: unknown, companyId: number, branchUnitId: number | null, id: bigint, details: unknown[]) => Promise<void>;
+    };
+
+    await writeService.createDetails(tx, 7, null, 11n, [{ expenseTypeId: '93', grossAmount: 100 }]);
+
+    expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 93n, companyId: 7, type: 'EXPENSE', deletedAt: null } }));
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          expenseTypeId: 93n,
+          expenseTypeSnapshot: 'Office Supplies Expense',
+          expenseAccountId: 94n,
+          accountCodeSnapshot: '5202',
+          accountTitleSnapshot: 'Office Supplies',
+        }),
+      }),
+    );
+  });
   const service = new RevolvingFundReplenishmentService(
     {} as PrismaService,
     {} as CompanyCurrencyService,
@@ -33,15 +59,13 @@ describe('RevolvingFundReplenishmentService', () => {
     expect(service.isSubmittedStatus(RevolvingFundReplenishmentStatus.CANCELLED)).toBe(false);
   });
 
-  it('requires party, account, positive amount, and one valid detail before submission', () => {
+  it('requires party, positive amount, and one valid detail before submission', () => {
     expect(() =>
       service.assertRevolvingFundReplenishmentReady({
         partyCodeSnapshot: 'EMP-001',
         partyNameSnapshot: 'Employee',
-        accountCodeSnapshot: '1010',
-        accountTitleSnapshot: 'Revolving Fund',
         amount: new Prisma.Decimal('100'),
-        details: [{ supplierNameSnapshot: 'Supplier', amount: new Prisma.Decimal('50') }],
+        details: [{ supplierNameSnapshot: 'Supplier', grossAmount: new Prisma.Decimal('50') }],
       }),
     ).not.toThrow();
 
@@ -49,10 +73,8 @@ describe('RevolvingFundReplenishmentService', () => {
       service.assertRevolvingFundReplenishmentReady({
         partyCodeSnapshot: 'EMP-001',
         partyNameSnapshot: 'Employee',
-        accountCodeSnapshot: '',
-        accountTitleSnapshot: 'Revolving Fund',
         amount: new Prisma.Decimal('100'),
-        details: [{ supplierNameSnapshot: 'Supplier', amount: new Prisma.Decimal('50') }],
+        details: [{ supplierNameSnapshot: '', grossAmount: new Prisma.Decimal('50') }],
       }),
     ).toThrow(BadRequestException);
   });

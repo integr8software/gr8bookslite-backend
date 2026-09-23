@@ -15,7 +15,7 @@ type RevolvingFundServiceInternals = {
     accountTitleSnapshot: string | null;
     amount: Prisma.Decimal;
     details?: Array<{
-      supplierNameSnapshot: string | null;
+      partyNameSnapshot: string | null;
       grossAmount: Prisma.Decimal;
       amount: Prisma.Decimal;
     }>;
@@ -40,7 +40,7 @@ describe('RevolvingFundService', () => {
         accountCodeSnapshot: '1010',
         accountTitleSnapshot: 'Revolving Fund',
         amount: new Prisma.Decimal('100'),
-        details: [{ supplierNameSnapshot: 'Supplier', grossAmount: new Prisma.Decimal('50'), amount: new Prisma.Decimal('50') }],
+        details: [{ partyNameSnapshot: 'Supplier', grossAmount: new Prisma.Decimal('50'), amount: new Prisma.Decimal('50') }],
       }),
     ).not.toThrow();
 
@@ -51,7 +51,7 @@ describe('RevolvingFundService', () => {
         accountCodeSnapshot: '1010',
         accountTitleSnapshot: 'Revolving Fund',
         amount: new Prisma.Decimal('0'),
-        details: [{ supplierNameSnapshot: 'Supplier', grossAmount: new Prisma.Decimal('50'), amount: new Prisma.Decimal('50') }],
+        details: [{ partyNameSnapshot: 'Supplier', grossAmount: new Prisma.Decimal('50'), amount: new Prisma.Decimal('50') }],
       }),
     ).toThrow(BadRequestException);
   });
@@ -104,8 +104,8 @@ describe('RevolvingFundService', () => {
                 id: 11n,
                 lineNumber: 1,
                 date: new Date('2026-09-22'),
-                supplierCodeSnapshot: 'SUP-001',
-                supplierNameSnapshot: 'Supplier',
+                partyCodeSnapshot: 'SUP-001',
+                partyNameSnapshot: 'Supplier',
                 grossAmount: new Prisma.Decimal(100),
                 amount: new Prisma.Decimal(100),
                 netAmount: new Prisma.Decimal(89.29),
@@ -116,7 +116,7 @@ describe('RevolvingFundService', () => {
                 ewtCode: 'WC100',
                 ewtPercent: new Prisma.Decimal(2),
                 ewtAmount: new Prisma.Decimal(1.79),
-                expenseType: 'Electricity',
+                expenseTypeSnapshot: 'Electricity',
                 particulars: 'Electric bill',
                 remarks: null,
                 responsibilityCenterId: null,

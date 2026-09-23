@@ -37,6 +37,11 @@ export class PettyCashReplenishmentDetailDto {
   @MaxLength(80)
   voucherNo?: string;
 
+  @ApiPropertyOptional({ description: 'Custodian Party ID', example: '1' })
+  @IsOptional()
+  @IsString()
+  custodianPartyId?: string;
+
   @ApiPropertyOptional({ description: 'PCV Custodian Code Snapshot', example: 'EMP-001' })
   @IsOptional()
   @IsString()
@@ -61,10 +66,10 @@ export class PettyCashReplenishmentDetailDto {
   @MaxLength(255)
   custodianName?: string;
 
-  @ApiPropertyOptional({ description: 'Supplier / Party ID', example: '1' })
+  @ApiPropertyOptional({ description: 'Supplier Party ID', example: '1' })
   @IsOptional()
   @IsString()
-  partyId?: string;
+  supplierPartyId?: string;
 
   @ApiPropertyOptional({ description: 'Supplier Code Snapshot', example: 'SUP-001' })
   @IsOptional()
@@ -90,11 +95,35 @@ export class PettyCashReplenishmentDetailDto {
   @MaxLength(255)
   supplierName?: string;
 
-  @ApiPropertyOptional({ description: 'Disbursement Type', example: 'Office Supplies' })
+  @ApiPropertyOptional({ description: 'Expense Type ID', example: '1' })
   @IsOptional()
   @IsString()
-  @MaxLength(100)
-  disbursementType?: string;
+  expenseTypeId?: string;
+
+  @ApiPropertyOptional({ description: 'Expense Type Snapshot' })
+  @IsOptional()
+  @IsString()
+  expenseTypeSnapshot?: string;
+
+  @ApiPropertyOptional({ description: 'Expense Account ID', example: '2' })
+  @IsOptional()
+  @IsString()
+  expenseAccountId?: string;
+
+  @ApiPropertyOptional({ description: 'Account Code Snapshot' })
+  @IsOptional()
+  @IsString()
+  accountCodeSnapshot?: string;
+
+  @ApiPropertyOptional({ description: 'Account Title Snapshot' })
+  @IsOptional()
+  @IsString()
+  accountTitleSnapshot?: string;
+
+  @ApiPropertyOptional({ description: 'Expense Type name alias' })
+  @IsOptional()
+  @IsString()
+  expenseType?: string;
 
   @ApiPropertyOptional({ description: 'Particulars', example: 'Stationery and supplies' })
   @IsOptional()
@@ -102,13 +131,7 @@ export class PettyCashReplenishmentDetailDto {
   @MaxLength(500)
   particulars?: string;
 
-  @ApiPropertyOptional({ description: 'Remarks', example: 'Replenishment claim' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(500)
-  remarks?: string;
-
-  @ApiPropertyOptional({ description: 'Amount', example: 2500.0 })
+  @ApiPropertyOptional({ description: 'Gross amount before EWT/CWT', example: 2500.0 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
@@ -156,11 +179,11 @@ export class PettyCashReplenishmentDetailDto {
   @IsNumber()
   ewtAmount?: number;
 
-  @ApiPropertyOptional({ description: 'Disburse Amount', example: 2500.0 })
+  @ApiPropertyOptional({ description: 'Net Payable Amount (gross amount less EWT/CWT)', example: 2500.0 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
-  disburseAmount?: number;
+  netPayableAmount?: number;
 
   @ApiPropertyOptional({ description: 'Responsibility Center ID', example: '1' })
   @IsOptional()

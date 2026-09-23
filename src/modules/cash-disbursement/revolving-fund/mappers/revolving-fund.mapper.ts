@@ -15,25 +15,22 @@ export class RevolvingFundMapper {
       partyNameSnapshot: record.partyNameSnapshot,
       partyCode: record.party?.partyCodeNo ?? record.partyCodeSnapshot,
       partyName: record.party?.partyName ?? record.partyNameSnapshot,
-      creditAccountId: record.creditAccountId?.toString() ?? null,
-      accountId: record.creditAccountId?.toString() ?? null,
-      accountCodeSnapshot: record.accountCodeSnapshot,
-      accountTitleSnapshot: record.accountTitleSnapshot,
-      accountCode: record.creditAccount?.accountCode ?? record.accountCodeSnapshot,
-      accountTitle: record.creditAccount?.accountTitle ?? record.accountTitleSnapshot,
       responsibilityCenterId: record.responsibilityCenterId?.toString() ?? null,
       responsibilityCenterCodeSnapshot: record.responsibilityCenterCodeSnapshot,
       responsibilityCenterSnapshot: record.responsibilityCenterSnapshot,
       responsibilityCenterCode: record.responsibilityCenter?.code ?? record.responsibilityCenterCodeSnapshot,
       responsibilityCenter: record.responsibilityCenter?.name ?? record.responsibilityCenterSnapshot,
-      projectCode: record.projectCode,
-      projectName: record.projectName,
+      projectId: record.projectId?.toString() ?? null,
+      projectCodeSnapshot: record.projectCodeSnapshot,
+      projectNameSnapshot: record.projectNameSnapshot,
+      projectCode: record.project?.projectCode ?? record.projectCodeSnapshot,
+      projectName: record.project?.projectName ?? record.projectNameSnapshot,
       currencyCode: record.currencyCode,
       exchangeRate: Number(record.exchangeRate),
       amount: (() => {
         const details = record.details ?? [];
         if (details.length > 0) {
-          const disbursedSum = details.reduce((sum, d) => sum + (Number(d.disburseAmount) || Number(d.amount) || Number(d.grossAmount) || 0), 0);
+          const disbursedSum = details.reduce((sum, d) => sum + (Number(d.netPayableAmount) || Number(d.grossAmount) || 0), 0);
           if (disbursedSum > 0) return disbursedSum;
         }
         return Number(record.amount);
@@ -41,7 +38,7 @@ export class RevolvingFundMapper {
       disburseAmount: (() => {
         const details = record.details ?? [];
         if (details.length > 0) {
-          const disbursedSum = details.reduce((sum, d) => sum + (Number(d.disburseAmount) || Number(d.amount) || Number(d.grossAmount) || 0), 0);
+          const disbursedSum = details.reduce((sum, d) => sum + (Number(d.netPayableAmount) || Number(d.grossAmount) || 0), 0);
           if (disbursedSum > 0) return disbursedSum;
         }
         return Number(record.amount);
@@ -60,25 +57,26 @@ export class RevolvingFundMapper {
       lineNumber: detail.lineNumber,
       date: detail.date ? detail.date.toISOString().slice(0, 10) : undefined,
       partyId: detail.partyId?.toString() ?? undefined,
-      supplierCodeSnapshot: detail.supplierCodeSnapshot ?? undefined,
-      supplierNameSnapshot: detail.supplierNameSnapshot ?? undefined,
-      supplierCode: detail.party?.partyCodeNo ?? detail.supplierCodeSnapshot ?? undefined,
-      supplierName: detail.party?.partyName ?? detail.supplierNameSnapshot ?? undefined,
-      orNo: detail.orNo ?? undefined,
-      tinNo: detail.tinNo ?? undefined,
+      partyCodeSnapshot: detail.partyCodeSnapshot ?? undefined,
+      partyNameSnapshot: detail.partyNameSnapshot ?? undefined,
+      supplierCode: detail.party?.partyCodeNo ?? detail.partyCodeSnapshot ?? undefined,
+      supplierName: detail.party?.partyName ?? detail.partyNameSnapshot ?? undefined,
       particulars: detail.particulars ?? undefined,
-      remarks: detail.remarks ?? undefined,
-      amount: Number(detail.amount),
       grossAmount: Number(detail.grossAmount),
       netAmount: Number(detail.netAmount),
-      disburseAmount: Number(detail.disburseAmount),
+      netPayableAmount: Number(detail.netPayableAmount),
       vatType: detail.vatType ?? undefined,
       vatPercent: Number(detail.vatPercent),
       vatAmount: Number(detail.vatAmount),
       ewtCode: detail.ewtCode ?? undefined,
       ewtPercent: Number(detail.ewtPercent),
       ewtAmount: Number(detail.ewtAmount),
-      expenseType: detail.expenseType ?? undefined,
+      expenseTypeId: detail.expenseTypeId?.toString() ?? undefined,
+      expenseTypeSnapshot: detail.expenseTypeSnapshot ?? undefined,
+      expenseType: detail.expenseType?.name ?? detail.expenseTypeSnapshot ?? undefined,
+      expenseAccountId: detail.expenseAccountId?.toString() ?? undefined,
+      accountCodeSnapshot: detail.accountCodeSnapshot ?? undefined,
+      accountTitleSnapshot: detail.accountTitleSnapshot ?? undefined,
       responsibilityCenterId: detail.responsibilityCenterId?.toString() ?? undefined,
       responsibilityCenterCodeSnapshot: detail.responsibilityCenterCodeSnapshot ?? undefined,
       responsibilityCenterSnapshot: detail.responsibilityCenterSnapshot ?? undefined,

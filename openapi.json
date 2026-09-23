@@ -53690,16 +53690,16 @@
             "description": "Supplier / Party ID",
             "example": "1"
           },
-          "supplierCodeSnapshot": {
+          "partyCodeSnapshot": {
             "type": "string",
             "maxLength": 80,
-            "description": "Supplier Code Snapshot",
+            "description": "Party Code Snapshot",
             "example": "SUP-001"
           },
-          "supplierNameSnapshot": {
+          "partyNameSnapshot": {
             "type": "string",
             "maxLength": 255,
-            "description": "Supplier Name Snapshot",
+            "description": "Party Name Snapshot",
             "example": "Office Depot"
           },
           "supplierCode": {
@@ -53714,48 +53714,15 @@
             "description": "Supplier Name alias",
             "example": "Office Depot"
           },
-          "orNo": {
-            "type": "string",
-            "maxLength": 80,
-            "description": "Official Receipt Number",
-            "example": "OR-99823"
-          },
-          "tinNo": {
-            "type": "string",
-            "maxLength": 80,
-            "description": "TIN Number",
-            "example": "123-456-789-000"
-          },
           "particulars": {
             "type": "string",
             "maxLength": 500,
             "description": "Particulars",
             "example": "Office supplies replenishment"
           },
-          "remarks": {
-            "type": "string",
-            "maxLength": 500,
-            "description": "Remarks",
-            "example": "Approved for urgent buy"
-          },
-          "amount": {
-            "type": "number",
-            "description": "Amount / Gross Amount",
-            "example": 1200
-          },
           "grossAmount": {
             "type": "number",
             "description": "Gross Amount",
-            "example": 1200
-          },
-          "netAmount": {
-            "type": "number",
-            "description": "Net Amount",
-            "example": 1071.43
-          },
-          "disburseAmount": {
-            "type": "number",
-            "description": "Disburse Amount",
             "example": 1200
           },
           "vatType": {
@@ -53774,6 +53741,11 @@
             "description": "VAT Amount",
             "example": 128.57
           },
+          "netAmount": {
+            "type": "number",
+            "description": "Amount excluding VAT (gross amount less VAT)",
+            "example": 1071.43
+          },
           "ewtCode": {
             "type": "string",
             "maxLength": 80,
@@ -53790,10 +53762,40 @@
             "description": "EWT Amount",
             "example": 21.43
           },
+          "netPayableAmount": {
+            "type": "number",
+            "description": "Net Amount Payable (gross amount less EWT/CWT)",
+            "example": 1178.57
+          },
+          "expenseTypeId": {
+            "type": "string",
+            "description": "Default expense type ID",
+            "example": "1"
+          },
+          "expenseTypeSnapshot": {
+            "type": "string",
+            "description": "Expense type name snapshot",
+            "example": "Office Supplies"
+          },
+          "expenseAccountId": {
+            "type": "string",
+            "description": "Linked chart account ID",
+            "example": "2"
+          },
+          "accountCodeSnapshot": {
+            "type": "string",
+            "description": "Account code snapshot",
+            "example": "500100"
+          },
+          "accountTitleSnapshot": {
+            "type": "string",
+            "description": "Account title snapshot",
+            "example": "Office Expenses"
+          },
           "expenseType": {
             "type": "string",
-            "maxLength": 100,
-            "description": "Expense Type",
+            "maxLength": 250,
+            "description": "Expense type display name",
             "example": "Office Supplies"
           },
           "responsibilityCenterId": {
@@ -53882,28 +53884,6 @@
             "description": "Party Name alias",
             "example": "John Doe"
           },
-          "creditAccountId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Credit Account ID / Default Account ID",
-            "example": "1"
-          },
-          "accountId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Default Account ID alias",
-            "example": "1"
-          },
-          "accountCodeSnapshot": {
-            "type": "string",
-            "description": "Account Code Snapshot",
-            "example": "1010101000"
-          },
-          "accountCode": {
-            "type": "string",
-            "description": "Default Account Code alias",
-            "example": "1010101000"
-          },
           "responsibilityCenterId": {
             "type": "string",
             "nullable": true,
@@ -53933,6 +53913,24 @@
             "nullable": true,
             "description": "Responsibility Center Name alias",
             "example": "Operations"
+          },
+          "projectId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Project ID",
+            "example": "1"
+          },
+          "projectCodeSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Project Code Snapshot",
+            "example": "PRJ-001"
+          },
+          "projectNameSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Project Name Snapshot",
+            "example": "Headquarters Renovation"
           },
           "projectCode": {
             "type": "string",
@@ -54030,7 +54028,6 @@
           "documentDate",
           "partyCodeSnapshot",
           "partyNameSnapshot",
-          "accountCodeSnapshot",
           "currencyCode",
           "exchangeRate",
           "amount",
@@ -54129,6 +54126,12 @@
             "description": "Supplier code snapshot",
             "example": "SUP-001"
           },
+          "supplierPartyId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Supplier Party ID",
+            "example": "1"
+          },
           "supplierName": {
             "type": "string",
             "nullable": true,
@@ -54208,12 +54211,6 @@
             "description": "Particulars",
             "example": "Office supplies"
           },
-          "remarks": {
-            "type": "string",
-            "nullable": true,
-            "description": "Remarks",
-            "example": "Receipt A"
-          },
           "responsibilityCenterId": {
             "type": "string",
             "nullable": true,
@@ -54243,6 +54240,18 @@
             "nullable": true,
             "description": "Expense type name alias",
             "example": "Office Supplies"
+          },
+          "expenseTypeId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expense Type ID",
+            "example": "1"
+          },
+          "expenseAccountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expense Account ID",
+            "example": "2"
           }
         },
         "required": [
@@ -54350,12 +54359,6 @@
             "description": "Remaining disburse amount available to copy",
             "example": 1940
           },
-          "accountCode": {
-            "type": "string",
-            "nullable": true,
-            "description": "Default account code",
-            "example": "1010101000"
-          },
           "responsibilityCenterId": {
             "type": "string",
             "nullable": true,
@@ -54379,6 +54382,12 @@
             "nullable": true,
             "description": "Project code",
             "example": "PRJ-01"
+          },
+          "projectId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Project ID",
+            "example": "1"
           },
           "projectName": {
             "type": "string",
@@ -54509,6 +54518,11 @@
             "description": "Responsibility Center Name",
             "example": "Operations"
           },
+          "projectId": {
+            "type": "string",
+            "description": "Project ID",
+            "example": "1"
+          },
           "projectCode": {
             "type": "string",
             "maxLength": 80,
@@ -54520,22 +54534,6 @@
             "maxLength": 255,
             "description": "Project Name",
             "example": "Headquarters Renovation"
-          },
-          "accountId": {
-            "type": "string",
-            "description": "Credit Account ID / Default Account ID",
-            "example": "1"
-          },
-          "creditAccountId": {
-            "type": "string",
-            "description": "Credit Account ID",
-            "example": "1"
-          },
-          "accountCode": {
-            "type": "string",
-            "maxLength": 80,
-            "description": "Account Code Snapshot",
-            "example": "1010101000"
           },
           "currencyCode": {
             "type": "string",
@@ -54648,6 +54646,11 @@
             "description": "Responsibility Center Name",
             "example": "Operations"
           },
+          "projectId": {
+            "type": "string",
+            "description": "Project ID",
+            "example": "1"
+          },
           "projectCode": {
             "type": "string",
             "maxLength": 80,
@@ -54659,22 +54662,6 @@
             "maxLength": 255,
             "description": "Project Name",
             "example": "Headquarters Renovation"
-          },
-          "accountId": {
-            "type": "string",
-            "description": "Credit Account ID / Default Account ID",
-            "example": "1"
-          },
-          "creditAccountId": {
-            "type": "string",
-            "description": "Credit Account ID",
-            "example": "1"
-          },
-          "accountCode": {
-            "type": "string",
-            "maxLength": 80,
-            "description": "Account Code Snapshot",
-            "example": "1010101000"
           },
           "currencyCode": {
             "type": "string",
@@ -54788,6 +54775,11 @@
             "description": "Petty Cash Number alias",
             "example": "PCV-2026-000001"
           },
+          "custodianPartyId": {
+            "type": "string",
+            "description": "Custodian Party ID",
+            "example": "1"
+          },
           "custodianCodeSnapshot": {
             "type": "string",
             "maxLength": 80,
@@ -54812,9 +54804,9 @@
             "description": "PCV Custodian Name alias",
             "example": "Juan Dela Cruz"
           },
-          "partyId": {
+          "supplierPartyId": {
             "type": "string",
-            "description": "Supplier / Party ID",
+            "description": "Supplier Party ID",
             "example": "1"
           },
           "supplierCodeSnapshot": {
@@ -54841,11 +54833,31 @@
             "description": "Supplier Name alias",
             "example": "Office Supplies Inc"
           },
-          "disbursementType": {
+          "expenseTypeId": {
             "type": "string",
-            "maxLength": 100,
-            "description": "Disbursement Type",
-            "example": "Office Supplies"
+            "description": "Expense Type ID",
+            "example": "1"
+          },
+          "expenseTypeSnapshot": {
+            "type": "string",
+            "description": "Expense Type Snapshot"
+          },
+          "expenseAccountId": {
+            "type": "string",
+            "description": "Expense Account ID",
+            "example": "2"
+          },
+          "accountCodeSnapshot": {
+            "type": "string",
+            "description": "Account Code Snapshot"
+          },
+          "accountTitleSnapshot": {
+            "type": "string",
+            "description": "Account Title Snapshot"
+          },
+          "expenseType": {
+            "type": "string",
+            "description": "Expense Type name alias"
           },
           "particulars": {
             "type": "string",
@@ -54853,15 +54865,9 @@
             "description": "Particulars",
             "example": "Stationery and supplies"
           },
-          "remarks": {
-            "type": "string",
-            "maxLength": 500,
-            "description": "Remarks",
-            "example": "Replenishment claim"
-          },
           "amount": {
             "type": "number",
-            "description": "Amount",
+            "description": "Gross amount before EWT/CWT",
             "example": 2500
           },
           "netAmount": {
@@ -54901,9 +54907,9 @@
             "description": "EWT Amount",
             "example": 44.64
           },
-          "disburseAmount": {
+          "netPayableAmount": {
             "type": "number",
-            "description": "Disburse Amount",
+            "description": "Net Payable Amount (gross amount less EWT/CWT)",
             "example": 2500
           },
           "responsibilityCenterId": {
@@ -54992,40 +54998,6 @@
             "description": "Party Name alias",
             "example": "John Doe"
           },
-          "creditAccountId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Credit Account ID / Default Account ID",
-            "example": "1"
-          },
-          "accountId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Default Account ID alias",
-            "example": "1"
-          },
-          "accountCodeSnapshot": {
-            "type": "string",
-            "description": "Account Code Snapshot",
-            "example": "1010101000"
-          },
-          "accountTitleSnapshot": {
-            "type": "string",
-            "nullable": true,
-            "description": "Account Title Snapshot",
-            "example": "Petty Cash Fund"
-          },
-          "accountCode": {
-            "type": "string",
-            "description": "Default Account Code alias",
-            "example": "1010101000"
-          },
-          "accountTitle": {
-            "type": "string",
-            "nullable": true,
-            "description": "Default Account Title alias",
-            "example": "Petty Cash Fund"
-          },
           "responsibilityCenterId": {
             "type": "string",
             "nullable": true,
@@ -55055,6 +55027,24 @@
             "nullable": true,
             "description": "Responsibility Center Name alias",
             "example": "Operations"
+          },
+          "projectId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Project ID",
+            "example": "1"
+          },
+          "projectCodeSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Project Code Snapshot",
+            "example": "PRJ-001"
+          },
+          "projectNameSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Project Name Snapshot",
+            "example": "Headquarters Renovation"
           },
           "projectCode": {
             "type": "string",
@@ -55137,7 +55127,6 @@
           "documentDate",
           "partyCodeSnapshot",
           "partyNameSnapshot",
-          "accountCodeSnapshot",
           "currencyCode",
           "exchangeRate",
           "amount",
@@ -55239,6 +55228,18 @@
             "description": "Supplier code snapshot",
             "example": "SUP-001"
           },
+          "custodianPartyId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Custodian Party ID",
+            "example": "1"
+          },
+          "supplierPartyId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Supplier Party ID",
+            "example": "2"
+          },
           "supplierName": {
             "type": "string",
             "nullable": true,
@@ -55287,9 +55288,9 @@
             "description": "EWT amount",
             "example": 100
           },
-          "disburseAmount": {
+          "netPayableAmount": {
             "type": "number",
-            "description": "Disburse amount for this line",
+            "description": "Net payable amount for this line",
             "example": 4900
           },
           "disbursementType": {
@@ -55297,6 +55298,33 @@
             "nullable": true,
             "description": "Expense/disbursement type",
             "example": "Office Supplies Expense"
+          },
+          "expenseTypeId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expense Type ID",
+            "example": "1"
+          },
+          "expenseTypeSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expense Type Snapshot"
+          },
+          "expenseAccountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expense Account ID",
+            "example": "2"
+          },
+          "accountCodeSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Account Code Snapshot"
+          },
+          "accountTitleSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Account Title Snapshot"
           },
           "particulars": {
             "type": "string",
@@ -55326,7 +55354,7 @@
           "vatAmount",
           "ewtPercent",
           "ewtAmount",
-          "disburseAmount"
+          "netPayableAmount"
         ]
       },
       "PettyCashReplenishmentCopyFromCandidateDto": {
@@ -55398,21 +55426,11 @@
             "description": "Remaining gross amount available to copy",
             "example": 2000
           },
-          "creditAccountId": {
+          "projectId": {
             "type": "string",
             "nullable": true,
-            "description": "Default account ID",
+            "description": "Project ID",
             "example": "1"
-          },
-          "creditAccountCode": {
-            "type": "string",
-            "description": "Default account code",
-            "example": "1010101000"
-          },
-          "creditAccountTitle": {
-            "type": "string",
-            "description": "Default account title",
-            "example": "Petty Cash Fund"
           },
           "projectCode": {
             "type": "string",
@@ -55463,8 +55481,6 @@
           "availableAmount",
           "consumedGrossAmount",
           "availableGrossAmount",
-          "creditAccountCode",
-          "creditAccountTitle",
           "details",
           "source",
           "sourceNo"
@@ -55547,39 +55563,10 @@
             "description": "Responsibility Center Name",
             "example": "Operations"
           },
-          "projectCode": {
+          "projectId": {
             "type": "string",
-            "maxLength": 80,
-            "description": "Project Code",
-            "example": "PRJ-001"
-          },
-          "projectName": {
-            "type": "string",
-            "maxLength": 255,
-            "description": "Project Name",
-            "example": "Headquarters Renovation"
-          },
-          "accountId": {
-            "type": "string",
-            "description": "Credit Account ID / Default Account ID",
+            "description": "Project ID",
             "example": "1"
-          },
-          "creditAccountId": {
-            "type": "string",
-            "description": "Credit Account ID",
-            "example": "1"
-          },
-          "accountCode": {
-            "type": "string",
-            "maxLength": 80,
-            "description": "Account Code Snapshot",
-            "example": "1010101000"
-          },
-          "accountTitle": {
-            "type": "string",
-            "maxLength": 255,
-            "description": "Account Title Snapshot",
-            "example": "Petty Cash Fund"
           },
           "currencyCode": {
             "type": "string",
@@ -55692,39 +55679,10 @@
             "description": "Responsibility Center Name",
             "example": "Operations"
           },
-          "projectCode": {
+          "projectId": {
             "type": "string",
-            "maxLength": 80,
-            "description": "Project Code",
-            "example": "PRJ-001"
-          },
-          "projectName": {
-            "type": "string",
-            "maxLength": 255,
-            "description": "Project Name",
-            "example": "Headquarters Renovation"
-          },
-          "accountId": {
-            "type": "string",
-            "description": "Credit Account ID / Default Account ID",
+            "description": "Project ID",
             "example": "1"
-          },
-          "creditAccountId": {
-            "type": "string",
-            "description": "Credit Account ID",
-            "example": "1"
-          },
-          "accountCode": {
-            "type": "string",
-            "maxLength": 80,
-            "description": "Account Code Snapshot",
-            "example": "1010101000"
-          },
-          "accountTitle": {
-            "type": "string",
-            "maxLength": 255,
-            "description": "Account Title Snapshot",
-            "example": "Petty Cash Fund"
           },
           "currencyCode": {
             "type": "string",
@@ -55831,13 +55789,13 @@
             "description": "Supplier / Party ID",
             "example": "1"
           },
-          "supplierCodeSnapshot": {
+          "partyCodeSnapshot": {
             "type": "string",
             "maxLength": 80,
             "description": "Supplier Code Snapshot",
             "example": "SUP-001"
           },
-          "supplierNameSnapshot": {
+          "partyNameSnapshot": {
             "type": "string",
             "maxLength": 255,
             "description": "Supplier Name Snapshot",
@@ -55855,17 +55813,31 @@
             "description": "Supplier Name alias",
             "example": "Office Supplies Inc"
           },
-          "orNo": {
+          "expenseTypeId": {
             "type": "string",
-            "maxLength": 80,
-            "description": "Official Receipt Number",
-            "example": "OR-99823"
+            "description": "Expense Type ID",
+            "example": "1"
           },
-          "tinNo": {
+          "expenseAccountId": {
             "type": "string",
-            "maxLength": 80,
-            "description": "TIN Number",
-            "example": "123-456-789-000"
+            "description": "Expense Account ID",
+            "example": "2"
+          },
+          "expenseTypeSnapshot": {
+            "type": "string",
+            "description": "Expense Type Snapshot"
+          },
+          "accountCodeSnapshot": {
+            "type": "string",
+            "description": "Account Code Snapshot"
+          },
+          "accountTitleSnapshot": {
+            "type": "string",
+            "description": "Account Title Snapshot"
+          },
+          "expenseType": {
+            "type": "string",
+            "description": "Expense Type alias"
           },
           "particulars": {
             "type": "string",
@@ -55873,31 +55845,20 @@
             "description": "Particulars",
             "example": "Revolving fund disbursement"
           },
-          "remarks": {
-            "type": "string",
-            "maxLength": 500,
-            "description": "Remarks",
-            "example": "Approved expense"
-          },
-          "amount": {
-            "type": "number",
-            "description": "Amount / Gross Amount",
-            "example": 1500
-          },
           "grossAmount": {
             "type": "number",
             "description": "Gross Amount",
             "example": 1500
           },
+          "netPayableAmount": {
+            "type": "number",
+            "description": "Net Payable Amount",
+            "example": 1470
+          },
           "netAmount": {
             "type": "number",
             "description": "Net Amount",
             "example": 1339.29
-          },
-          "disburseAmount": {
-            "type": "number",
-            "description": "Disburse Amount",
-            "example": 1500
           },
           "vatType": {
             "type": "string",
@@ -55930,12 +55891,6 @@
             "type": "number",
             "description": "EWT Amount",
             "example": 26.79
-          },
-          "expenseType": {
-            "type": "string",
-            "maxLength": 100,
-            "description": "Expense Type",
-            "example": "Travel Expense"
           },
           "responsibilityCenterId": {
             "type": "string",
@@ -56023,40 +55978,6 @@
             "description": "Party Name alias",
             "example": "Jane Smith"
           },
-          "creditAccountId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Credit Account ID / Default Account ID",
-            "example": "1"
-          },
-          "accountId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Default Account ID alias",
-            "example": "1"
-          },
-          "accountCodeSnapshot": {
-            "type": "string",
-            "description": "Account Code Snapshot",
-            "example": "1010102000"
-          },
-          "accountTitleSnapshot": {
-            "type": "string",
-            "nullable": true,
-            "description": "Account Title Snapshot",
-            "example": "Revolving Fund"
-          },
-          "accountCode": {
-            "type": "string",
-            "description": "Default Account Code alias",
-            "example": "1010102000"
-          },
-          "accountTitle": {
-            "type": "string",
-            "nullable": true,
-            "description": "Default Account Title alias",
-            "example": "Revolving Fund"
-          },
           "responsibilityCenterId": {
             "type": "string",
             "nullable": true,
@@ -56086,6 +56007,24 @@
             "nullable": true,
             "description": "Responsibility Center Name alias",
             "example": "Operations"
+          },
+          "projectId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Project ID",
+            "example": "1"
+          },
+          "projectCodeSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Project Code Snapshot",
+            "example": "PRJ-001"
+          },
+          "projectNameSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Project Name Snapshot",
+            "example": "Branch Expansion"
           },
           "projectCode": {
             "type": "string",
@@ -56168,7 +56107,6 @@
           "documentDate",
           "partyCodeSnapshot",
           "partyNameSnapshot",
-          "accountCodeSnapshot",
           "currencyCode",
           "exchangeRate",
           "amount",
@@ -56257,6 +56195,12 @@
             "nullable": true,
             "description": "Revolving fund line date",
             "example": "2026-09-07"
+          },
+          "supplierPartyId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Supplier Party ID",
+            "example": "1"
           },
           "supplierCode": {
             "type": "string",
@@ -56378,6 +56322,18 @@
             "nullable": true,
             "description": "Expense type name alias",
             "example": "Office Supplies"
+          },
+          "expenseTypeId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expense Type ID",
+            "example": "1"
+          },
+          "expenseAccountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expense Account ID",
+            "example": "2"
           }
         },
         "required": [
@@ -56470,18 +56426,6 @@
             "description": "Remaining disburse amount available to copy",
             "example": 1940
           },
-          "accountCode": {
-            "type": "string",
-            "nullable": true,
-            "description": "Default account code",
-            "example": "1010102000"
-          },
-          "accountTitle": {
-            "type": "string",
-            "nullable": true,
-            "description": "Default account title",
-            "example": "Revolving Fund"
-          },
           "responsibilityCenterId": {
             "type": "string",
             "nullable": true,
@@ -56505,6 +56449,12 @@
             "nullable": true,
             "description": "Project code",
             "example": "PRJ-01"
+          },
+          "projectId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Project ID",
+            "example": "1"
           },
           "projectName": {
             "type": "string",
@@ -56632,39 +56582,10 @@
             "description": "Responsibility Center Name",
             "example": "Operations"
           },
-          "projectCode": {
+          "projectId": {
             "type": "string",
-            "maxLength": 80,
-            "description": "Project Code",
-            "example": "PRJ-001"
-          },
-          "projectName": {
-            "type": "string",
-            "maxLength": 255,
-            "description": "Project Name",
-            "example": "Branch Expansion"
-          },
-          "accountId": {
-            "type": "string",
-            "description": "Credit Account ID / Default Account ID",
+            "description": "Project ID",
             "example": "1"
-          },
-          "creditAccountId": {
-            "type": "string",
-            "description": "Credit Account ID",
-            "example": "1"
-          },
-          "accountCode": {
-            "type": "string",
-            "maxLength": 80,
-            "description": "Account Code Snapshot",
-            "example": "1010102000"
-          },
-          "accountTitle": {
-            "type": "string",
-            "maxLength": 255,
-            "description": "Account Title Snapshot",
-            "example": "Revolving Fund"
           },
           "currencyCode": {
             "type": "string",
@@ -56777,39 +56698,10 @@
             "description": "Responsibility Center Name",
             "example": "Operations"
           },
-          "projectCode": {
+          "projectId": {
             "type": "string",
-            "maxLength": 80,
-            "description": "Project Code",
-            "example": "PRJ-001"
-          },
-          "projectName": {
-            "type": "string",
-            "maxLength": 255,
-            "description": "Project Name",
-            "example": "Branch Expansion"
-          },
-          "accountId": {
-            "type": "string",
-            "description": "Credit Account ID / Default Account ID",
+            "description": "Project ID",
             "example": "1"
-          },
-          "creditAccountId": {
-            "type": "string",
-            "description": "Credit Account ID",
-            "example": "1"
-          },
-          "accountCode": {
-            "type": "string",
-            "maxLength": 80,
-            "description": "Account Code Snapshot",
-            "example": "1010102000"
-          },
-          "accountTitle": {
-            "type": "string",
-            "maxLength": 255,
-            "description": "Account Title Snapshot",
-            "example": "Revolving Fund"
           },
           "currencyCode": {
             "type": "string",
@@ -56923,10 +56815,31 @@
             "description": "Revolving Fund Number alias",
             "example": "RF-2026-000001"
           },
-          "partyId": {
+          "custodianPartyId": {
             "type": "string",
-            "description": "Supplier / Party ID",
+            "description": "Custodian Party ID",
             "example": "1"
+          },
+          "custodianCodeSnapshot": {
+            "type": "string",
+            "description": "Custodian Code Snapshot"
+          },
+          "custodianNameSnapshot": {
+            "type": "string",
+            "description": "Custodian Name Snapshot"
+          },
+          "custodianCode": {
+            "type": "string",
+            "description": "Custodian Code alias"
+          },
+          "custodianName": {
+            "type": "string",
+            "description": "Custodian Name alias"
+          },
+          "supplierPartyId": {
+            "type": "string",
+            "description": "Supplier Party ID",
+            "example": "2"
           },
           "supplierCodeSnapshot": {
             "type": "string",
@@ -56952,27 +56865,52 @@
             "description": "Supplier Name alias",
             "example": "Office Supplies Inc"
           },
+          "expenseTypeId": {
+            "type": "string",
+            "description": "Expense Type ID",
+            "example": "1"
+          },
+          "expenseTypeSnapshot": {
+            "type": "string",
+            "description": "Expense Type Snapshot"
+          },
+          "expenseAccountId": {
+            "type": "string",
+            "description": "Expense Account ID",
+            "example": "2"
+          },
+          "accountCodeSnapshot": {
+            "type": "string",
+            "description": "Account Code Snapshot"
+          },
+          "accountTitleSnapshot": {
+            "type": "string",
+            "description": "Account Title Snapshot"
+          },
+          "expenseType": {
+            "type": "string",
+            "description": "Expense Type name alias"
+          },
           "particulars": {
             "type": "string",
             "maxLength": 500,
             "description": "Particulars",
             "example": "Revolving fund replenishment line"
           },
-          "remarks": {
-            "type": "string",
-            "maxLength": 500,
-            "description": "Remarks",
-            "example": "Replenishment claim"
-          },
-          "amount": {
-            "type": "number",
-            "description": "Amount",
-            "example": 3500
-          },
           "netAmount": {
             "type": "number",
             "description": "Net Amount",
             "example": 3125
+          },
+          "grossAmount": {
+            "type": "number",
+            "description": "Gross Amount",
+            "example": 3500
+          },
+          "netPayableAmount": {
+            "type": "number",
+            "description": "Net Payable Amount",
+            "example": 3437.5
           },
           "vatType": {
             "type": "string",
@@ -57005,11 +56943,6 @@
             "type": "number",
             "description": "EWT Amount",
             "example": 62.5
-          },
-          "disburseAmount": {
-            "type": "number",
-            "description": "Disburse Amount",
-            "example": 3500
           },
           "responsibilityCenterId": {
             "type": "string",
@@ -57097,40 +57030,6 @@
             "description": "Party Name alias",
             "example": "Jane Smith"
           },
-          "creditAccountId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Credit Account ID / Default Account ID",
-            "example": "1"
-          },
-          "accountId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Default Account ID alias",
-            "example": "1"
-          },
-          "accountCodeSnapshot": {
-            "type": "string",
-            "description": "Account Code Snapshot",
-            "example": "1010102000"
-          },
-          "accountTitleSnapshot": {
-            "type": "string",
-            "nullable": true,
-            "description": "Account Title Snapshot",
-            "example": "Revolving Fund"
-          },
-          "accountCode": {
-            "type": "string",
-            "description": "Default Account Code alias",
-            "example": "1010102000"
-          },
-          "accountTitle": {
-            "type": "string",
-            "nullable": true,
-            "description": "Default Account Title alias",
-            "example": "Revolving Fund"
-          },
           "responsibilityCenterId": {
             "type": "string",
             "nullable": true,
@@ -57160,6 +57059,24 @@
             "nullable": true,
             "description": "Responsibility Center Name alias",
             "example": "Operations"
+          },
+          "projectId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Project ID",
+            "example": "1"
+          },
+          "projectCodeSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Project Code Snapshot",
+            "example": "PRJ-001"
+          },
+          "projectNameSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Project Name Snapshot",
+            "example": "Branch Expansion"
           },
           "projectCode": {
             "type": "string",
@@ -57242,7 +57159,6 @@
           "documentDate",
           "partyCodeSnapshot",
           "partyNameSnapshot",
-          "accountCodeSnapshot",
           "currencyCode",
           "exchangeRate",
           "amount",
@@ -57403,6 +57319,33 @@
             "description": "Expense/disbursement type",
             "example": "Office Supplies Expense"
           },
+          "expenseTypeId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expense Type ID",
+            "example": "1"
+          },
+          "expenseTypeSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expense Type Snapshot"
+          },
+          "expenseAccountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expense Account ID",
+            "example": "2"
+          },
+          "accountCodeSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Account Code Snapshot"
+          },
+          "accountTitleSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Account Title Snapshot"
+          },
           "particulars": {
             "type": "string",
             "nullable": true,
@@ -57503,21 +57446,11 @@
             "description": "Remaining gross amount available to copy",
             "example": 2000
           },
-          "creditAccountId": {
+          "projectId": {
             "type": "string",
             "nullable": true,
-            "description": "Default account ID",
+            "description": "Project ID",
             "example": "1"
-          },
-          "creditAccountCode": {
-            "type": "string",
-            "description": "Default account code",
-            "example": "1010102000"
-          },
-          "creditAccountTitle": {
-            "type": "string",
-            "description": "Default account title",
-            "example": "Revolving Fund"
           },
           "projectCode": {
             "type": "string",
@@ -57568,8 +57501,6 @@
           "availableAmount",
           "consumedGrossAmount",
           "availableGrossAmount",
-          "creditAccountCode",
-          "creditAccountTitle",
           "details",
           "source",
           "sourceNo"
@@ -57652,39 +57583,10 @@
             "description": "Responsibility Center Name",
             "example": "Operations"
           },
-          "projectCode": {
+          "projectId": {
             "type": "string",
-            "maxLength": 80,
-            "description": "Project Code",
-            "example": "PRJ-001"
-          },
-          "projectName": {
-            "type": "string",
-            "maxLength": 255,
-            "description": "Project Name",
-            "example": "Branch Expansion"
-          },
-          "accountId": {
-            "type": "string",
-            "description": "Credit Account ID / Default Account ID",
+            "description": "Project ID",
             "example": "1"
-          },
-          "creditAccountId": {
-            "type": "string",
-            "description": "Credit Account ID",
-            "example": "1"
-          },
-          "accountCode": {
-            "type": "string",
-            "maxLength": 80,
-            "description": "Account Code Snapshot",
-            "example": "1010102000"
-          },
-          "accountTitle": {
-            "type": "string",
-            "maxLength": 255,
-            "description": "Account Title Snapshot",
-            "example": "Revolving Fund"
           },
           "currencyCode": {
             "type": "string",
@@ -57797,39 +57699,10 @@
             "description": "Responsibility Center Name",
             "example": "Operations"
           },
-          "projectCode": {
+          "projectId": {
             "type": "string",
-            "maxLength": 80,
-            "description": "Project Code",
-            "example": "PRJ-001"
-          },
-          "projectName": {
-            "type": "string",
-            "maxLength": 255,
-            "description": "Project Name",
-            "example": "Branch Expansion"
-          },
-          "accountId": {
-            "type": "string",
-            "description": "Credit Account ID / Default Account ID",
+            "description": "Project ID",
             "example": "1"
-          },
-          "creditAccountId": {
-            "type": "string",
-            "description": "Credit Account ID",
-            "example": "1"
-          },
-          "accountCode": {
-            "type": "string",
-            "maxLength": 80,
-            "description": "Account Code Snapshot",
-            "example": "1010102000"
-          },
-          "accountTitle": {
-            "type": "string",
-            "maxLength": 255,
-            "description": "Account Title Snapshot",
-            "example": "Revolving Fund"
           },
           "currencyCode": {
             "type": "string",

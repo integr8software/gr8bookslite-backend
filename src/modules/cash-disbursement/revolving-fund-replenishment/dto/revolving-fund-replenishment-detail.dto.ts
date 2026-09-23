@@ -37,10 +37,35 @@ export class RevolvingFundReplenishmentDetailDto {
   @MaxLength(80)
   voucherNo?: string;
 
-  @ApiPropertyOptional({ description: 'Supplier / Party ID', example: '1' })
+  @ApiPropertyOptional({ description: 'Custodian Party ID', example: '1' })
   @IsOptional()
   @IsString()
-  partyId?: string;
+  custodianPartyId?: string;
+
+  @ApiPropertyOptional({ description: 'Custodian Code Snapshot' })
+  @IsOptional()
+  @IsString()
+  custodianCodeSnapshot?: string;
+
+  @ApiPropertyOptional({ description: 'Custodian Name Snapshot' })
+  @IsOptional()
+  @IsString()
+  custodianNameSnapshot?: string;
+
+  @ApiPropertyOptional({ description: 'Custodian Code alias' })
+  @IsOptional()
+  @IsString()
+  custodianCode?: string;
+
+  @ApiPropertyOptional({ description: 'Custodian Name alias' })
+  @IsOptional()
+  @IsString()
+  custodianName?: string;
+
+  @ApiPropertyOptional({ description: 'Supplier Party ID', example: '2' })
+  @IsOptional()
+  @IsString()
+  supplierPartyId?: string;
 
   @ApiPropertyOptional({ description: 'Supplier Code Snapshot', example: 'SUP-001' })
   @IsOptional()
@@ -66,29 +91,59 @@ export class RevolvingFundReplenishmentDetailDto {
   @MaxLength(255)
   supplierName?: string;
 
+  @ApiPropertyOptional({ description: 'Expense Type ID', example: '1' })
+  @IsOptional()
+  @IsString()
+  expenseTypeId?: string;
+
+  @ApiPropertyOptional({ description: 'Expense Type Snapshot' })
+  @IsOptional()
+  @IsString()
+  expenseTypeSnapshot?: string;
+
+  @ApiPropertyOptional({ description: 'Expense Account ID', example: '2' })
+  @IsOptional()
+  @IsString()
+  expenseAccountId?: string;
+
+  @ApiPropertyOptional({ description: 'Account Code Snapshot' })
+  @IsOptional()
+  @IsString()
+  accountCodeSnapshot?: string;
+
+  @ApiPropertyOptional({ description: 'Account Title Snapshot' })
+  @IsOptional()
+  @IsString()
+  accountTitleSnapshot?: string;
+
+  @ApiPropertyOptional({ description: 'Expense Type name alias' })
+  @IsOptional()
+  @IsString()
+  expenseType?: string;
+
   @ApiPropertyOptional({ description: 'Particulars', example: 'Revolving fund replenishment line' })
   @IsOptional()
   @IsString()
   @MaxLength(500)
   particulars?: string;
 
-  @ApiPropertyOptional({ description: 'Remarks', example: 'Replenishment claim' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(500)
-  remarks?: string;
-
-  @ApiPropertyOptional({ description: 'Amount', example: 3500.0 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  amount?: number;
-
   @ApiPropertyOptional({ description: 'Net Amount', example: 3125.0 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
   netAmount?: number;
+
+  @ApiPropertyOptional({ description: 'Gross Amount', example: 3500 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  grossAmount?: number;
+
+  @ApiPropertyOptional({ description: 'Net Payable Amount', example: 3437.5 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  netPayableAmount?: number;
 
   @ApiPropertyOptional({ description: 'VAT Type', example: 'VAT Inclusive' })
   @IsOptional()
@@ -125,12 +180,6 @@ export class RevolvingFundReplenishmentDetailDto {
   @Type(() => Number)
   @IsNumber()
   ewtAmount?: number;
-
-  @ApiPropertyOptional({ description: 'Disburse Amount', example: 3500.0 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  disburseAmount?: number;
 
   @ApiPropertyOptional({ description: 'Responsibility Center ID', example: '1' })
   @IsOptional()

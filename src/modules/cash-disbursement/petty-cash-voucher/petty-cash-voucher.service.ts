@@ -1,13 +1,12 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
-  ChartAccount,
-  ChartAccountStatus,
   CompanyUnitType,
   Party,
   PartyAddress,
   PettyCashVoucherStatus,
   PettyCashReplenishmentStatus,
   Prisma,
+  ProjectMaintenance,
   ResponsibilityCenter,
 } from '@prisma/client';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
@@ -183,7 +182,7 @@ export class PettyCashVoucherService {
     const [records, total] = await Promise.all([
       this.prisma.pettyCashVoucher.findMany({
         where,
-        include: { party: true, details: { orderBy: { lineNumber: 'asc' } } },
+        include: { party: true, project: true, details: { orderBy: { lineNumber: 'asc' } } },
         orderBy: [{ transactionNo: 'asc' }, { id: 'asc' }],
         skip,
         take: limit,
@@ -199,9 +198,9 @@ export class PettyCashVoucherService {
       .map((record) => {
         const sourceId = record.id.toString();
         const allDetails = record.details.map((detail) => {
-          const detailGrossAmount = Number(detail.grossAmount || detail.amount || 0);
-          const detailDisburseAmount = Number(detail.disburseAmount || detail.amount || detail.grossAmount || 0);
-          const consumptionKey = getPettyCashVoucherDetailConsumptionKey(sourceId, detail.supplierCodeSnapshot, detail.supplierNameSnapshot);
+          const detailGrossAmount = Number(detail.grossAmount);
+          const detailDisburseAmount = Number(detail.netPayableAmount);
+          const consumptionKey = getPettyCashVoucherDetailConsumptionKey(sourceId, detail.partyCodeSnapshot, detail.partyNameSnapshot);
           const remainingConsumedDetail = consumedDetailAmounts.get(consumptionKey) ?? {
             gross: 0,
             disburse: 0,
@@ -232,31 +231,30 @@ export class PettyCashVoucherService {
             lineNumber: detail.lineNumber,
             netAmount: Number(detail.netAmount),
             particulars: detail.particulars,
-            remarks: detail.remarks,
             responsibilityCenter: detail.responsibilityCenterSnapshot,
             responsibilityCenterCode: detail.responsibilityCenterCodeSnapshot,
             responsibilityCenterId: detail.responsibilityCenterId?.toString() ?? null,
-            supplierCode: detail.supplierCodeSnapshot,
-            supplierName: detail.supplierNameSnapshot,
+            supplierCode: detail.partyCodeSnapshot,
+            supplierPartyId: detail.partyId?.toString() ?? null,
+            supplierName: detail.partyNameSnapshot,
             vatAmount: Number(detail.vatAmount),
             vatPercent: Number(detail.vatPercent),
             vatType: detail.vatType,
-            disbursementType: detail.expenseType ?? null,
-            expenseType: detail.expenseType ?? null,
+            disbursementType: detail.expenseTypeSnapshot ?? null,
+            expenseType: detail.expenseTypeSnapshot ?? null,
+            expenseTypeId: detail.expenseTypeId?.toString() ?? null,
+            expenseAccountId: detail.expenseAccountId?.toString() ?? null,
           };
         });
         const details = allDetails.filter((detail) => detail.availableGrossAmount > 0 && detail.availableAmount > 0);
-        const amount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.grossAmount || detail.amount || 0), 0));
-        const disburseAmount = roundMoney(
-          record.details.reduce((sum, detail) => sum + Number(detail.disburseAmount || detail.amount || detail.grossAmount || 0), 0),
-        );
+        const amount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.grossAmount), 0));
+        const disburseAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.netPayableAmount), 0));
         const consumedGrossAmount = roundMoney(allDetails.reduce((sum, detail) => sum + detail.consumedGrossAmount, 0));
         const consumedAmount = roundMoney(allDetails.reduce((sum, detail) => sum + detail.consumedAmount, 0));
         const availableGrossAmount = roundMoney(details.reduce((sum, detail) => sum + detail.availableGrossAmount, 0));
         const availableAmount = roundMoney(details.reduce((sum, detail) => sum + detail.availableAmount, 0));
 
         return {
-          accountCode: record.accountCodeSnapshot,
           amount,
           grossAmount: amount,
           ewtAmount: roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.ewtAmount || 0), 0)),
@@ -274,8 +272,9 @@ export class PettyCashVoucherService {
           partyCode: record.party?.partyCodeNo ?? record.partyCodeSnapshot,
           partyId: record.partyId?.toString() ?? null,
           partyName: record.party?.partyName ?? record.partyNameSnapshot,
-          projectCode: record.projectCode,
-          projectName: record.projectName,
+          projectCode: record.project?.projectCode ?? record.projectCodeSnapshot,
+          projectId: record.projectId?.toString() ?? null,
+          projectName: record.project?.projectName ?? record.projectNameSnapshot,
           remarks: record.remarks,
           responsibilityCenter: record.responsibilityCenterSnapshot,
           responsibilityCenterCode: record.responsibilityCenterCodeSnapshot,
@@ -325,7 +324,10 @@ export class PettyCashVoucherService {
 
       const currencyCode = cleanCurrencyCode(dto.currencyCode ?? dto.currency ?? 'PHP') ?? 'PHP';
 
-      const calculatedAmount = (dto.details ?? []).reduce((sum, detail) => sum + (detail.disburseAmount ?? detail.amount ?? detail.grossAmount ?? 0), 0);
+      const calculatedAmount = (dto.details ?? []).reduce(
+        (sum, detail) => sum + (detail.netPayableAmount ?? (detail.grossAmount ?? 0) - (detail.ewtAmount ?? 0)),
+        0,
+      );
       const postedAuditData = this.getPostedAuditData(targetStatus, user.id);
 
       const created = await tx.pettyCashVoucher.create({
@@ -337,8 +339,6 @@ export class PettyCashVoucherService {
           partyId: resolvedReferences.party?.id ?? null,
           partyCodeSnapshot: resolvedReferences.party?.partyCodeNo ?? dto.partyCode ?? '',
           partyNameSnapshot: resolvedReferences.party?.partyName ?? dto.partyName ?? '',
-          creditAccountId: resolvedReferences.creditAccount?.id ?? null,
-          accountCodeSnapshot: resolvedReferences.creditAccount?.accountCode ?? dto.accountCode ?? '',
           responsibilityCenterId: resolvedReferences.responsibilityCenter?.id ?? null,
           responsibilityCenterCodeSnapshot: resolvedReferences.responsibilityCenter
             ? resolvedReferences.responsibilityCenter.code
@@ -346,8 +346,9 @@ export class PettyCashVoucherService {
           responsibilityCenterSnapshot: resolvedReferences.responsibilityCenter
             ? resolvedReferences.responsibilityCenter.name
             : (cleanOptional(dto.responsibilityCenter) ?? undefined),
-          projectCode: cleanOptional(dto.projectCode) ?? undefined,
-          projectName: cleanOptional(dto.projectName) ?? undefined,
+          projectId: resolvedReferences.project?.id ?? null,
+          projectCodeSnapshot: resolvedReferences.project?.projectCode ?? null,
+          projectNameSnapshot: resolvedReferences.project?.projectName ?? null,
           currencyCode,
           exchangeRate: dto.exchangeRate ?? 1.0,
           amount: calculatedAmount,
@@ -410,7 +411,7 @@ export class PettyCashVoucherService {
       const calculatedAmount =
         dto.details === undefined
           ? Number(existing.amount)
-          : dto.details.reduce((sum, detail) => sum + (detail.disburseAmount ?? detail.amount ?? detail.grossAmount ?? 0), 0);
+          : dto.details.reduce((sum, detail) => sum + (detail.netPayableAmount ?? (detail.grossAmount ?? 0) - (detail.ewtAmount ?? 0)), 0);
       const postedAuditData = this.getPostedAuditData(targetStatus, user.id);
 
       await tx.pettyCashVoucher.update({
@@ -422,8 +423,6 @@ export class PettyCashVoucherService {
           partyId: resolvedReferences.party ? resolvedReferences.party.id : existing.partyId,
           partyCodeSnapshot: resolvedReferences.party?.partyCodeNo ?? dto.partyCode ?? existing.partyCodeSnapshot,
           partyNameSnapshot: resolvedReferences.party?.partyName ?? dto.partyName ?? existing.partyNameSnapshot,
-          creditAccountId: resolvedReferences.creditAccount ? resolvedReferences.creditAccount.id : existing.creditAccountId,
-          accountCodeSnapshot: resolvedReferences.creditAccount?.accountCode ?? dto.accountCode ?? existing.accountCodeSnapshot,
           responsibilityCenterId: resolvedReferences.responsibilityCenter ? resolvedReferences.responsibilityCenter.id : existing.responsibilityCenterId,
           responsibilityCenterCodeSnapshot: resolvedReferences.responsibilityCenter
             ? resolvedReferences.responsibilityCenter.code
@@ -435,8 +434,11 @@ export class PettyCashVoucherService {
             : dto.responsibilityCenter !== undefined
               ? (cleanOptional(dto.responsibilityCenter) ?? undefined)
               : (existing.responsibilityCenterSnapshot ?? undefined),
-          projectCode: dto.projectCode !== undefined ? (cleanOptional(dto.projectCode) ?? undefined) : (existing.projectCode ?? undefined),
-          projectName: dto.projectName !== undefined ? (cleanOptional(dto.projectName) ?? undefined) : (existing.projectName ?? undefined),
+          projectId: dto.projectId !== undefined || dto.projectCode !== undefined ? (resolvedReferences.project?.id ?? null) : existing.projectId,
+          projectCodeSnapshot:
+            dto.projectId !== undefined || dto.projectCode !== undefined ? (resolvedReferences.project?.projectCode ?? null) : existing.projectCodeSnapshot,
+          projectNameSnapshot:
+            dto.projectId !== undefined || dto.projectCode !== undefined ? (resolvedReferences.project?.projectName ?? null) : existing.projectNameSnapshot,
           currencyCode,
           exchangeRate: dto.exchangeRate ?? existing.exchangeRate,
           amount: calculatedAmount,
@@ -563,16 +565,34 @@ export class PettyCashVoucherService {
     for (let i = 0; i < details.length; i++) {
       const line = details[i];
       const lineNumber = line.lineNumber ?? i + 1;
-      const amount = line.amount ?? line.grossAmount ?? line.disburseAmount ?? 0;
-      const grossAmount = line.grossAmount ?? amount;
+      const grossAmount = line.grossAmount ?? 0;
       const vatAmount = line.vatAmount ?? 0;
       const ewtAmount = line.ewtAmount ?? 0;
       const netAmount = line.netAmount ?? grossAmount - vatAmount;
-      const disburseAmount = line.disburseAmount ?? grossAmount - ewtAmount;
+      const netPayableAmount = line.netPayableAmount ?? grossAmount - ewtAmount;
 
-      let detailPartyId: bigint | null = null;
-      if (line.partyId) {
-        detailPartyId = parsePositiveBigIntId(line.partyId, 'Detail Party ID');
+      const detailPartyId = line.partyId ? parsePositiveBigIntId(line.partyId, 'Detail Party ID') : null;
+      const detailParty = detailPartyId
+        ? await tx.party.findFirst({ where: { id: detailPartyId, companyId, deletedAt: null } })
+        : line.supplierCode
+          ? await tx.party.findFirst({ where: { partyCodeNo: line.supplierCode, companyId, deletedAt: null } })
+          : null;
+      if (detailPartyId && !detailParty) throw new BadRequestException('Detail Party ID does not belong to this company.');
+
+      const selectedExpenseTypeId = line.expenseTypeId ? parsePositiveBigIntId(line.expenseTypeId, 'Expense Type ID') : null;
+      const expenseType = selectedExpenseTypeId
+        ? await tx.defaultAccount.findFirst({
+            where: { id: selectedExpenseTypeId, companyId, type: 'EXPENSE', deletedAt: null },
+            include: { expenseCoa: true },
+          })
+        : line.expenseType
+          ? await tx.defaultAccount.findFirst({
+              where: { name: line.expenseType, companyId, type: 'EXPENSE', deletedAt: null },
+              include: { expenseCoa: true },
+            })
+          : null;
+      if ((selectedExpenseTypeId || line.expenseType) && !expenseType) {
+        throw new BadRequestException('Expense Type does not belong to this company.');
       }
 
       let detailRcId: bigint | null = null;
@@ -587,24 +607,24 @@ export class PettyCashVoucherService {
           branchUnitId,
           lineNumber,
           date: line.date || line.itemDate ? new Date(line.date ?? line.itemDate!) : null,
-          partyId: detailPartyId,
-          supplierCodeSnapshot: line.supplierCodeSnapshot ?? line.supplierCode ?? null,
-          supplierNameSnapshot: line.supplierNameSnapshot ?? line.supplierName ?? null,
-          orNo: cleanOptional(line.orNo) ?? undefined,
-          tinNo: cleanOptional(line.tinNo) ?? undefined,
+          partyId: detailParty?.id ?? null,
+          partyCodeSnapshot: detailParty?.partyCodeNo ?? line.partyCodeSnapshot ?? line.supplierCode ?? null,
+          partyNameSnapshot: detailParty?.partyName ?? line.partyNameSnapshot ?? line.supplierName ?? null,
           particulars: cleanOptional(line.particulars) ?? undefined,
-          remarks: cleanOptional(line.remarks) ?? undefined,
-          amount,
+          expenseTypeId: expenseType?.id ?? null,
+          expenseTypeSnapshot: expenseType?.name ?? null,
+          expenseAccountId: expenseType?.expenseCoaId ?? null,
+          accountCodeSnapshot: expenseType?.expenseCoa?.accountCode ?? null,
+          accountTitleSnapshot: expenseType?.expenseCoa?.accountTitle ?? null,
           grossAmount,
           netAmount,
-          disburseAmount,
+          netPayableAmount,
           vatType: cleanOptional(line.vatType) ?? undefined,
           vatPercent: line.vatPercent ?? 0,
           vatAmount,
           ewtCode: cleanOptional(line.ewtCode) ?? undefined,
           ewtPercent: line.ewtPercent ?? 0,
           ewtAmount,
-          expenseType: cleanOptional(line.expenseType) ?? undefined,
           responsibilityCenterId: detailRcId,
           responsibilityCenterCodeSnapshot: cleanOptional(line.responsibilityCenterCodeSnapshot ?? line.responsibilityCenterCode) ?? undefined,
           responsibilityCenterSnapshot: cleanOptional(line.responsibilityCenterSnapshot ?? line.responsibilityCenter) ?? undefined,
@@ -640,7 +660,7 @@ export class PettyCashVoucherService {
           },
         },
       },
-      select: { amount: true, disburseAmount: true, pettyCashNo: true },
+      select: { amount: true, netPayableAmount: true, pettyCashNo: true },
     });
 
     for (const detail of details) {
@@ -655,7 +675,7 @@ export class PettyCashVoucherService {
       }
 
       consumed.gross.set(sourceId, roundMoney((consumed.gross.get(sourceId) ?? 0) + Number(detail.amount || 0)));
-      consumed.disburse.set(sourceId, roundMoney((consumed.disburse.get(sourceId) ?? 0) + Number(detail.disburseAmount || detail.amount || 0)));
+      consumed.disburse.set(sourceId, roundMoney((consumed.disburse.get(sourceId) ?? 0) + Number(detail.netPayableAmount || detail.amount || 0)));
     }
 
     return consumed;
@@ -710,7 +730,7 @@ export class PettyCashVoucherService {
       },
       select: {
         amount: true,
-        disburseAmount: true,
+        netPayableAmount: true,
         pettyCashNo: true,
         supplierCodeSnapshot: true,
         supplierNameSnapshot: true,
@@ -732,7 +752,7 @@ export class PettyCashVoucherService {
       const current = consumed.get(key) ?? { gross: 0, disburse: 0 };
       consumed.set(key, {
         gross: roundMoney(current.gross + Number(detail.amount || 0)),
-        disburse: roundMoney(current.disburse + Number(detail.disburseAmount || detail.amount || 0)),
+        disburse: roundMoney(current.disburse + Number(detail.netPayableAmount || detail.amount || 0)),
       });
     }
 
@@ -786,12 +806,10 @@ export class PettyCashVoucherService {
   private assertPettyCashVoucherReady(record: {
     partyCodeSnapshot: string | null;
     partyNameSnapshot: string | null;
-    accountCodeSnapshot?: string | null;
     amount: Prisma.Decimal;
     details?: Array<{
-      supplierNameSnapshot: string | null;
+      partyNameSnapshot: string | null;
       grossAmount: Prisma.Decimal;
-      amount: Prisma.Decimal;
     }>;
   }) {
     if (!record.partyCodeSnapshot?.trim() || !record.partyNameSnapshot?.trim()) {
@@ -802,7 +820,7 @@ export class PettyCashVoucherService {
     }
 
     const details = record.details ?? [];
-    const validDetails = details.filter((detail) => detail.supplierNameSnapshot?.trim() && Number(detail.grossAmount ?? detail.amount) > 0);
+    const validDetails = details.filter((detail) => detail.partyNameSnapshot?.trim() && Number(detail.grossAmount) > 0);
     if (validDetails.length === 0) {
       throw new BadRequestException('Add at least one detail row with a supplier and non-zero gross amount before submitting this Petty Cash Voucher.');
     }
@@ -852,7 +870,6 @@ export class PettyCashVoucherService {
         { transactionNo: { contains: search, mode: 'insensitive' } },
         { partyNameSnapshot: { contains: search, mode: 'insensitive' } },
         { partyCodeSnapshot: { contains: search, mode: 'insensitive' } },
-        { accountCodeSnapshot: { contains: search, mode: 'insensitive' } },
         { remarks: { contains: search, mode: 'insensitive' } },
       ];
     }
@@ -884,7 +901,7 @@ export class PettyCashVoucherService {
 
   private async resolveReferences(companyId: number, dto: CreatePettyCashVoucherDto) {
     let party: PartyWithAddresses | null = null;
-    let creditAccount: ChartAccount | null = null;
+    let project: ProjectMaintenance | null = null;
     let responsibilityCenter: ResponsibilityCenter | null = null;
 
     if (dto.partyId) {
@@ -900,35 +917,16 @@ export class PettyCashVoucherService {
       });
     }
 
-    const accountId = dto.creditAccountId ?? dto.accountId;
-    if (accountId) {
-      const parsedAccountId = parsePositiveBigIntId(accountId, 'Account ID');
-      creditAccount = await this.prisma.chartAccount.findFirst({
-        where: { id: parsedAccountId, companyId, deletedAt: null },
+    if (dto.projectId) {
+      project = await this.prisma.projectMaintenance.findFirst({
+        where: { id: parsePositiveBigIntId(dto.projectId, 'Project ID'), companyId, deletedAt: null },
       });
-    } else if (dto.accountCode) {
-      creditAccount = await this.prisma.chartAccount.findFirst({
-        where: { accountCode: dto.accountCode, companyId, deletedAt: null },
+      if (!project) throw new BadRequestException('Project ID does not belong to this company or is inactive.');
+    } else if (dto.projectCode) {
+      project = await this.prisma.projectMaintenance.findFirst({
+        where: { projectCode: dto.projectCode, companyId, deletedAt: null },
       });
-    } else {
-      creditAccount = await this.prisma.chartAccount.findFirst({
-        where: {
-          companyId,
-          deletedAt: null,
-          status: ChartAccountStatus.ACTIVE,
-          isPostingAccount: true,
-          OR: [
-            { accountTitle: { equals: 'Petty Cash Fund', mode: 'insensitive' } },
-            { accountTitle: { equals: 'Petty Cash', mode: 'insensitive' } },
-            { accountTitle: { equals: 'Cash on Hand', mode: 'insensitive' } },
-            { accountTitle: { equals: 'Cash in Hand', mode: 'insensitive' } },
-            { accountTitle: { contains: 'Petty Cash', mode: 'insensitive' } },
-            { accountTitle: { contains: 'Cash', mode: 'insensitive' } },
-            { accountCode: { startsWith: '10101' } },
-          ],
-        },
-        orderBy: [{ accountCode: 'asc' }, { id: 'asc' }],
-      });
+      if (!project) throw new BadRequestException('Project code was not found for this company.');
     }
 
     if (dto.responsibilityCenterId) {
@@ -942,7 +940,7 @@ export class PettyCashVoucherService {
       });
     }
 
-    return { party, creditAccount, responsibilityCenter };
+    return { party, project, responsibilityCenter };
   }
 
   private async resolveBranchUnitId(companyId: number, branchUnitId?: number): Promise<number> {

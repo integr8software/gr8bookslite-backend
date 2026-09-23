@@ -17,6 +17,12 @@ export class PettyCashReplenishmentCopyFromCandidateDetailDto {
   @ApiPropertyOptional({ description: 'Supplier code snapshot', example: 'SUP-001' })
   supplierCode?: string | null;
 
+  @ApiPropertyOptional({ description: 'Custodian Party ID', example: '1' })
+  custodianPartyId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Supplier Party ID', example: '2' })
+  supplierPartyId?: string | null;
+
   @ApiPropertyOptional({ description: 'Supplier name snapshot', example: 'Anna Supplies' })
   supplierName?: string | null;
 
@@ -44,11 +50,22 @@ export class PettyCashReplenishmentCopyFromCandidateDetailDto {
   @ApiProperty({ description: 'EWT amount', example: 100 })
   ewtAmount: number;
 
-  @ApiProperty({ description: 'Disburse amount for this line', example: 4900 })
-  disburseAmount: number;
+  @ApiProperty({ description: 'Net payable amount for this line', example: 4900 })
+  netPayableAmount: number;
 
   @ApiPropertyOptional({ description: 'Expense/disbursement type', example: 'Office Supplies Expense' })
   disbursementType?: string | null;
+
+  @ApiPropertyOptional({ description: 'Expense Type ID', example: '1' })
+  expenseTypeId?: string | null;
+  @ApiPropertyOptional({ description: 'Expense Type Snapshot' })
+  expenseTypeSnapshot?: string | null;
+  @ApiPropertyOptional({ description: 'Expense Account ID', example: '2' })
+  expenseAccountId?: string | null;
+  @ApiPropertyOptional({ description: 'Account Code Snapshot' })
+  accountCodeSnapshot?: string | null;
+  @ApiPropertyOptional({ description: 'Account Title Snapshot' })
+  accountTitleSnapshot?: string | null;
 
   @ApiPropertyOptional({ description: 'Detail particulars', example: 'Office supplies' })
   particulars?: string | null;
@@ -100,14 +117,8 @@ export class PettyCashReplenishmentCopyFromCandidateDto {
   @ApiProperty({ description: 'Remaining gross amount available to copy', example: 2000 })
   availableGrossAmount: number;
 
-  @ApiPropertyOptional({ description: 'Default account ID', example: '1' })
-  creditAccountId?: string | null;
-
-  @ApiProperty({ description: 'Default account code', example: '1010101000' })
-  creditAccountCode: string;
-
-  @ApiProperty({ description: 'Default account title', example: 'Petty Cash Fund' })
-  creditAccountTitle: string;
+  @ApiPropertyOptional({ description: 'Project ID', example: '1' })
+  projectId?: string | null;
 
   @ApiPropertyOptional({ description: 'Project code', example: 'PRJ-01' })
   projectCode?: string | null;

@@ -33,24 +33,6 @@ export class RevolvingFundResponseDto {
   @ApiPropertyOptional({ description: 'Party Name alias', example: 'Jane Smith' })
   partyName?: string;
 
-  @ApiPropertyOptional({ description: 'Credit Account ID / Default Account ID', example: '1' })
-  creditAccountId?: string | null;
-
-  @ApiPropertyOptional({ description: 'Default Account ID alias', example: '1' })
-  accountId?: string | null;
-
-  @ApiProperty({ description: 'Account Code Snapshot', example: '1010102000' })
-  accountCodeSnapshot: string;
-
-  @ApiPropertyOptional({ description: 'Account Title Snapshot', example: 'Revolving Fund' })
-  accountTitleSnapshot?: string | null;
-
-  @ApiPropertyOptional({ description: 'Default Account Code alias', example: '1010102000' })
-  accountCode?: string;
-
-  @ApiPropertyOptional({ description: 'Default Account Title alias', example: 'Revolving Fund' })
-  accountTitle?: string | null;
-
   @ApiPropertyOptional({ description: 'Responsibility Center ID', example: '1' })
   responsibilityCenterId?: string | null;
 
@@ -65,6 +47,15 @@ export class RevolvingFundResponseDto {
 
   @ApiPropertyOptional({ description: 'Responsibility Center Name alias', example: 'Operations' })
   responsibilityCenter?: string | null;
+
+  @ApiPropertyOptional({ description: 'Project ID', example: '1' })
+  projectId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Project Code Snapshot', example: 'PRJ-001' })
+  projectCodeSnapshot?: string | null;
+
+  @ApiPropertyOptional({ description: 'Project Name Snapshot', example: 'Branch Expansion' })
+  projectNameSnapshot?: string | null;
 
   @ApiPropertyOptional({ description: 'Project Code', example: 'PRJ-001' })
   projectCode?: string | null;

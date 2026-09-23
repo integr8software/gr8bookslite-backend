@@ -11,6 +11,9 @@ export class RevolvingFundCopyFromCandidateDetailDto {
   @ApiPropertyOptional({ description: 'Revolving fund line date', example: '2026-09-07' })
   date?: string | null;
 
+  @ApiPropertyOptional({ description: 'Supplier Party ID', example: '1' })
+  supplierPartyId?: string | null;
+
   @ApiPropertyOptional({ description: 'Supplier code snapshot', example: 'SUP-001' })
   supplierCode?: string | null;
 
@@ -76,6 +79,12 @@ export class RevolvingFundCopyFromCandidateDetailDto {
 
   @ApiPropertyOptional({ description: 'Expense type name alias', example: 'Office Supplies' })
   expenseType?: string | null;
+
+  @ApiPropertyOptional({ description: 'Expense Type ID', example: '1' })
+  expenseTypeId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Expense Account ID', example: '2' })
+  expenseAccountId?: string | null;
 }
 
 export class RevolvingFundCopyFromCandidateDto {
@@ -121,12 +130,6 @@ export class RevolvingFundCopyFromCandidateDto {
   @ApiProperty({ description: 'Remaining disburse amount available to copy', example: 1940 })
   availableAmount: number;
 
-  @ApiPropertyOptional({ description: 'Default account code', example: '1010102000' })
-  accountCode?: string | null;
-
-  @ApiPropertyOptional({ description: 'Default account title', example: 'Revolving Fund' })
-  accountTitle?: string | null;
-
   @ApiPropertyOptional({ description: 'Responsibility center ID', example: '1' })
   responsibilityCenterId?: string | null;
 
@@ -138,6 +141,9 @@ export class RevolvingFundCopyFromCandidateDto {
 
   @ApiPropertyOptional({ description: 'Project code', example: 'PRJ-01' })
   projectCode?: string | null;
+
+  @ApiPropertyOptional({ description: 'Project ID', example: '1' })
+  projectId?: string | null;
 
   @ApiPropertyOptional({ description: 'Project name', example: 'Main Office Expansion' })
   projectName?: string | null;

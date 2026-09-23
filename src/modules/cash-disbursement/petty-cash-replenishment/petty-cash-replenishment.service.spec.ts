@@ -8,11 +8,16 @@ import { PettyCashReplenishmentService } from './petty-cash-replenishment.servic
 type PettyCashReplenishmentServiceInternals = {
   isSubmittedStatus: (status: PettyCashReplenishmentStatus) => boolean;
   assertUniquePettyCashVoucherNumbers: (details?: Array<{ pettyCashNo?: string; voucherNo?: string }>) => void;
+  createDetails: (
+    tx: Prisma.TransactionClient,
+    companyId: number,
+    branchUnitId: number | null,
+    replenishmentId: bigint,
+    details: PettyCashReplenishmentDetailDto[],
+  ) => Promise<void>;
   assertPettyCashReplenishmentReady: (record: {
     partyCodeSnapshot: string | null;
     partyNameSnapshot: string | null;
-    accountCodeSnapshot: string | null;
-    accountTitleSnapshot: string | null;
     amount: Prisma.Decimal;
     details?: Array<{
       supplierNameSnapshot: string | null;
@@ -33,6 +38,34 @@ type PettyCashReplenishmentServiceInternals = {
 };
 
 describe('PettyCashReplenishmentService', () => {
+  it('stores the selected expense type ID and its separate account snapshots', async () => {
+    const create = jest.fn().mockResolvedValue({ id: 1n });
+    const findFirst = jest.fn().mockResolvedValue({
+      id: 91n,
+      name: 'Fuel Expense',
+      expenseCoaId: 92n,
+      expenseCoa: { accountCode: '5201', accountTitle: 'Vehicle Fuel' },
+    });
+    const tx = { defaultAccount: { findFirst }, pettyCashReplenishmentDetail: { create } };
+    const writeService = new PettyCashReplenishmentService({} as PrismaService, {} as CompanyCurrencyService) as unknown as {
+      createDetails: (tx: unknown, companyId: number, branchUnitId: number | null, id: bigint, details: unknown[]) => Promise<void>;
+    };
+
+    await writeService.createDetails(tx, 7, null, 11n, [{ expenseTypeId: '91', grossAmount: 100, amount: 100 }]);
+
+    expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 91n, companyId: 7, type: 'EXPENSE', deletedAt: null } }));
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          expenseTypeId: 91n,
+          expenseTypeSnapshot: 'Fuel Expense',
+          expenseAccountId: 92n,
+          accountCodeSnapshot: '5201',
+          accountTitleSnapshot: 'Vehicle Fuel',
+        }),
+      }),
+    );
+  });
   const service = new PettyCashReplenishmentService({} as PrismaService, {} as CompanyCurrencyService) as unknown as PettyCashReplenishmentServiceInternals;
 
   it('treats only submitted statuses as requiring complete data', () => {
@@ -42,13 +75,11 @@ describe('PettyCashReplenishmentService', () => {
     expect(service.isSubmittedStatus(PettyCashReplenishmentStatus.CANCELLED)).toBe(false);
   });
 
-  it('requires party, account, positive amount, and one valid detail before submission', () => {
+  it('requires party, positive amount, and one valid detail before submission', () => {
     expect(() =>
       service.assertPettyCashReplenishmentReady({
         partyCodeSnapshot: 'EMP-001',
         partyNameSnapshot: 'Employee',
-        accountCodeSnapshot: '1010',
-        accountTitleSnapshot: 'Petty Cash',
         amount: new Prisma.Decimal('100'),
         details: [{ supplierNameSnapshot: 'Supplier', amount: new Prisma.Decimal('50') }],
       }),
@@ -58,8 +89,6 @@ describe('PettyCashReplenishmentService', () => {
       service.assertPettyCashReplenishmentReady({
         partyCodeSnapshot: 'EMP-001',
         partyNameSnapshot: 'Employee',
-        accountCodeSnapshot: '1010',
-        accountTitleSnapshot: 'Petty Cash',
         amount: new Prisma.Decimal('100'),
         details: [{ supplierNameSnapshot: '', amount: new Prisma.Decimal('50') }],
       }),
@@ -70,6 +99,53 @@ describe('PettyCashReplenishmentService', () => {
     expect(() => service.assertUniquePettyCashVoucherNumbers([{ pettyCashNo: 'RF:RF-000001' }, { voucherNo: 'rf:RF-000001' }])).not.toThrow();
 
     expect(() => service.assertUniquePettyCashVoucherNumbers([{ pettyCashNo: 'PCV:PCV-000001' }, { voucherNo: 'pcv:PCV-000001' }])).not.toThrow();
+  });
+
+  it('stores separate custodian and supplier Party IDs with snapshots from those IDs', async () => {
+    const create = jest.fn().mockResolvedValue({ id: 1n });
+    const tx = {
+      pettyCashVoucher: {
+        findMany: jest.fn().mockResolvedValue([{ transactionNo: 'PCV-1', partyId: 10n, partyCodeSnapshot: 'OLD-C', partyNameSnapshot: 'Old Custodian' }]),
+      },
+      party: {
+        findFirst: jest
+          .fn()
+          .mockImplementation(({ where }) =>
+            Promise.resolve(
+              where.id === 10n
+                ? { id: 10n, partyCodeNo: 'C-NEW', partyName: 'Current Custodian' }
+                : { id: 20n, partyCodeNo: 'S-NEW', partyName: 'Current Supplier' },
+            ),
+          ),
+      },
+      pettyCashReplenishmentDetail: { create },
+    } as unknown as Prisma.TransactionClient;
+
+    await service.createDetails(tx, 1, null, 2n, [
+      {
+        pettyCashNo: 'PCV:PCV-1',
+        supplierPartyId: '20',
+        custodianPartyId: '10',
+        amount: 100,
+        ewtAmount: 2,
+        netPayableAmount: 98,
+        particulars: 'Supplies',
+      },
+    ]);
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          custodianPartyId: 10n,
+          custodianCodeSnapshot: 'C-NEW',
+          supplierPartyId: 20n,
+          supplierCodeSnapshot: 'S-NEW',
+          netPayableAmount: 98,
+          particulars: 'Supplies',
+        }),
+      }),
+    );
+    expect(create.mock.calls[0][0].data).not.toHaveProperty('remarks');
   });
 
   it('allows copying Petty Cash Vouchers from different parties than the replenishment party', async () => {
@@ -110,8 +186,8 @@ describe('PettyCashReplenishmentService', () => {
         companyId: 1,
         currencyCode: 'PHP',
         details: [
-          { amount: 100, disburseAmount: 100, pettyCashNo: 'PCV:PCV-000001' },
-          { amount: 200, disburseAmount: 200, pettyCashNo: 'PCV:PCV-000002' },
+          { amount: 100, netPayableAmount: 100, pettyCashNo: 'PCV:PCV-000001' },
+          { amount: 200, netPayableAmount: 200, pettyCashNo: 'PCV:PCV-000002' },
         ],
       }),
     ).resolves.toBeUndefined();

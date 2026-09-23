@@ -101,7 +101,7 @@ export class PettyCashReplenishmentCopySourceService {
     const [records, total] = await Promise.all([
       this.prisma.pettyCashReplenishment.findMany({
         where,
-        include: { creditAccount: true, details: { orderBy: { lineNumber: 'asc' } } },
+        include: { project: true, details: { orderBy: { lineNumber: 'asc' } } },
         orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
         skip,
         take: limit,
@@ -121,7 +121,7 @@ export class PettyCashReplenishmentCopySourceService {
         const consumedGrossAmount = consumedAmounts.gross.get(sourceId) ?? 0;
         const consumedAmount = consumedAmounts.disburse.get(sourceId) ?? 0;
         const detailAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.amount), 0));
-        const detailDisburseAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.disburseAmount || detail.amount || 0), 0));
+        const detailDisburseAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.netPayableAmount || detail.amount || 0), 0));
         const headerAmount = roundMoney(Number(record.amount));
         const amount = detailAmount > 0 ? detailAmount : headerAmount;
         const disburseAmount = detailDisburseAmount > 0 ? detailDisburseAmount : headerAmount;
@@ -134,20 +134,24 @@ export class PettyCashReplenishmentCopySourceService {
           availableGrossAmount,
           consumedAmount,
           consumedGrossAmount,
-          creditAccountCode: record.creditAccount?.accountCode ?? record.accountCodeSnapshot,
-          creditAccountId: record.creditAccountId?.toString() ?? null,
-          creditAccountTitle: record.creditAccount?.accountTitle ?? record.accountTitleSnapshot ?? 'Petty Cash Fund',
           currency: record.currencyCode,
           details: record.details.map((detail) => ({
             amount: Number(detail.amount),
-            disburseAmount: Number(detail.disburseAmount || detail.amount || 0),
+            netPayableAmount: Number(detail.netPayableAmount || detail.amount || 0),
+            custodianPartyId: detail.custodianPartyId?.toString() ?? null,
+            supplierPartyId: detail.supplierPartyId?.toString() ?? null,
             ewtAmount: Number(detail.ewtAmount),
             ewtCode: detail.ewtCode,
             ewtPercent: Number(detail.ewtPercent),
             id: detail.id.toString(),
             lineNumber: detail.lineNumber,
             netAmount: Number(detail.netAmount),
-            disbursementType: detail.disbursementType,
+            disbursementType: detail.expenseTypeSnapshot,
+            expenseTypeId: detail.expenseTypeId?.toString() ?? null,
+            expenseTypeSnapshot: detail.expenseTypeSnapshot,
+            expenseAccountId: detail.expenseAccountId?.toString() ?? null,
+            accountCodeSnapshot: detail.accountCodeSnapshot,
+            accountTitleSnapshot: detail.accountTitleSnapshot,
             particulars: detail.particulars,
             pettyCashDate: detail.pettyCashDate ? detail.pettyCashDate.toISOString().slice(0, 10) : null,
             pettyCashNo: detail.pettyCashNo,
@@ -165,8 +169,9 @@ export class PettyCashReplenishmentCopySourceService {
           partyCode: record.partyCodeSnapshot,
           partyId: record.partyId?.toString() ?? null,
           partyName: record.partyNameSnapshot,
-          projectCode: record.projectCode,
-          projectName: record.projectName,
+          projectId: record.projectId?.toString() ?? null,
+          projectCode: record.project?.projectCode ?? record.projectCodeSnapshot,
+          projectName: record.project?.projectName ?? record.projectNameSnapshot,
           remarks: record.remarks,
           source: PettyCashReplenishmentCopySourceLabel,
           sourceNo: record.transactionNo,
@@ -228,7 +233,7 @@ export class PettyCashReplenishmentCopySourceService {
         amount: true,
         branchUnitId: true,
         currencyCode: true,
-        details: { select: { amount: true, disburseAmount: true } },
+        details: { select: { amount: true, netPayableAmount: true } },
         id: true,
         partyCodeSnapshot: true,
         partyId: true,
@@ -289,7 +294,7 @@ export class PettyCashReplenishmentCopySourceService {
       const consumedGrossAmount = consumedAmounts.gross.get(sourceId) ?? 0;
       const consumedAmount = consumedAmounts.disburse.get(sourceId) ?? 0;
       const detailGrossAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.amount), 0));
-      const detailDisburseAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.disburseAmount || detail.amount || 0), 0));
+      const detailDisburseAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.netPayableAmount || detail.amount || 0), 0));
       const headerAmount = roundMoney(Number(record.amount));
       const sourceGrossAmount = detailGrossAmount > 0 ? detailGrossAmount : headerAmount;
       const sourceDisburseAmount = detailDisburseAmount > 0 ? detailDisburseAmount : headerAmount;
