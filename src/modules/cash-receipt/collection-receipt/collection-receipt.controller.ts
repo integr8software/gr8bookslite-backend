@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
@@ -14,21 +14,35 @@ import {
 import { UpdateCollectionReceiptStatusDto } from './dto/update-collection-receipt-status.dto';
 import { UpdateCollectionReceiptDto } from './dto/update-collection-receipt.dto';
 import { CollectionReceiptService } from './collection-receipt.service';
+import { CollectionReceiptCopySourceService } from './copy-from/collection-receipt-copy-source.service';
+import { CollectionReceiptCopyFromCandidatesResponseDto } from './copy-from/dto/collection-receipt-copy-from-candidate.dto';
+import { GetCollectionReceiptCopyFromCandidatesQueryDto } from './copy-from/dto/get-collection-receipt-copy-from-candidates-query.dto';
 
 @UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
 @ApiTags('Collection Receipt')
 @Controller({
   path: 'cash-receipt/collection-receipt',
   version: '1',
 })
 export class CollectionReceiptController {
-  constructor(private readonly collectionReceiptService: CollectionReceiptService) {}
+  constructor(
+    private readonly collectionReceiptService: CollectionReceiptService,
+    private readonly copySourceService: CollectionReceiptCopySourceService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'List collection receipts' })
   @ApiOkResponse({ description: 'Collection receipts retrieved.', type: CollectionReceiptListResponseDto })
   findAll(@CurrentUser() user: AuthUser, @Query() query: GetCollectionReceiptListQueryDto) {
     return this.collectionReceiptService.findAll(user, query);
+  }
+
+  @Get('copy-from/candidates')
+  @ApiOperation({ summary: 'List available billing sources for Collection Receipt Copy From' })
+  @ApiOkResponse({ description: 'Available billing source records for Copy From.', type: CollectionReceiptCopyFromCandidatesResponseDto })
+  findCopyFromCandidates(@CurrentUser() user: AuthUser, @Query() query: GetCollectionReceiptCopyFromCandidatesQueryDto) {
+    return this.copySourceService.findCandidates(user, query);
   }
 
   @Get('transaction-number')
