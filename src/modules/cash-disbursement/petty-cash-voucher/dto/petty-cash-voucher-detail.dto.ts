@@ -120,15 +120,23 @@ export class PettyCashVoucherDetailDto {
   expenseTypeId?: string;
 
   @ApiPropertyOptional({ description: 'Expense type name snapshot', example: 'Office Supplies' })
+  @IsOptional()
+  @IsString()
   expenseTypeSnapshot?: string;
 
   @ApiPropertyOptional({ description: 'Linked chart account ID', example: '2' })
+  @IsOptional()
+  @IsString()
   expenseAccountId?: string;
 
   @ApiPropertyOptional({ description: 'Account code snapshot', example: '500100' })
+  @IsOptional()
+  @IsString()
   accountCodeSnapshot?: string;
 
   @ApiPropertyOptional({ description: 'Account title snapshot', example: 'Office Expenses' })
+  @IsOptional()
+  @IsString()
   accountTitleSnapshot?: string;
 
   @ApiPropertyOptional({ description: 'Expense type display name', example: 'Office Supplies' })
