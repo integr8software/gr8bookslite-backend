@@ -330,21 +330,23 @@ export class CustomizedReportsService {
       responsibilityCenter: detail.responsibilityCenterSnapshot ?? record.responsibilityCenterSnapshot ?? '',
       referenceNo: detail.referenceNo ?? '',
     }));
-    const accountingEntries = journalHeaders.flatMap((header) => header.details.map((entry) => ({
-      account: entry.accountCodeSnapshot,
-      accountCode: entry.accountCodeSnapshot,
-      accountTitle: entry.accountTitleSnapshot,
-      payee: entry.partyNameSnapshot ?? record.partyNameSnapshot,
-      partyCode: entry.partyCodeSnapshot ?? record.partyCodeSnapshot,
-      partyName: entry.partyNameSnapshot ?? record.partyNameSnapshot,
-      particulars: entry.particulars ?? '',
-      costCenter: entry.responsibilityCenterSnapshot ?? record.responsibilityCenterSnapshot ?? '',
-      debit: Number(entry.debit),
-      credit: Number(entry.credit),
-      currency: header.currencyCode,
-      exchangeRate: Number(header.exchangeRate),
-      referenceNo: entry.refNo ?? '',
-    })));
+    const accountingEntries = journalHeaders.flatMap((header) =>
+      header.details.map((entry) => ({
+        account: entry.accountCodeSnapshot,
+        accountCode: entry.accountCodeSnapshot,
+        accountTitle: entry.accountTitleSnapshot,
+        payee: entry.partyNameSnapshot ?? record.partyNameSnapshot,
+        partyCode: entry.partyCodeSnapshot ?? record.partyCodeSnapshot,
+        partyName: entry.partyNameSnapshot ?? record.partyNameSnapshot,
+        particulars: entry.particulars ?? '',
+        costCenter: entry.responsibilityCenterSnapshot ?? record.responsibilityCenterSnapshot ?? '',
+        debit: Number(entry.debit),
+        credit: Number(entry.credit),
+        currency: header.currencyCode,
+        exchangeRate: Number(header.exchangeRate),
+        referenceNo: entry.refNo ?? '',
+      })),
+    );
     const totalAmount = items.reduce((sum, item) => sum + item.totalAmountDue, 0);
     const totalGrossAmount = items.reduce((sum, item) => sum + item.amount, 0);
     const totalNetAmount = items.reduce((sum, item) => sum + item.netAmount, 0);
@@ -594,9 +596,7 @@ export class CustomizedReportsService {
 
 function formatPurchaseType(value: Prisma.JsonValue): string {
   if (Array.isArray(value)) {
-    return value
-      .filter((item): item is string => typeof item === 'string')
-      .join(', ');
+    return value.filter((item): item is string => typeof item === 'string').join(', ');
   }
 
   if (typeof value === 'string') {
