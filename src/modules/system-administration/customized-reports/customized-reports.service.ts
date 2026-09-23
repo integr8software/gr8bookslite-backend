@@ -8,7 +8,8 @@ import type { SaveCustomizedReportLayoutDto } from './dto/save-customized-report
 
 const PurchaseRequestReportModuleCode = 'PR';
 const PurchaseOrderReportModuleCode = 'PO';
-const SupportedReportModuleCodes = new Set([PurchaseRequestReportModuleCode, PurchaseOrderReportModuleCode]);
+const AccountsPayableVoucherReportModuleCode = 'APV';
+const SupportedReportModuleCodes = new Set([PurchaseRequestReportModuleCode, PurchaseOrderReportModuleCode, AccountsPayableVoucherReportModuleCode]);
 const MaxLayoutBytes = 1_000_000;
 
 @Injectable()
@@ -68,11 +69,54 @@ export class CustomizedReportsService {
   async getPreview(user: AuthUser, moduleCode: string, dto: PreviewCustomizedReportDto) {
     const companyId = await this.authorizeRead(user);
     const normalizedModuleCode = this.normalizeModuleCode(moduleCode);
+    if (normalizedModuleCode === AccountsPayableVoucherReportModuleCode) {
+      return this.getAccountsPayableVoucherPreview(companyId, normalizedModuleCode, dto);
+    }
     if (normalizedModuleCode === PurchaseOrderReportModuleCode) {
       return this.getPurchaseOrderPreview(companyId, normalizedModuleCode, dto);
     }
 
     return this.getPurchaseRequestPreview(companyId, normalizedModuleCode, dto);
+  }
+
+  private async getAccountsPayableVoucherPreview(companyId: number, moduleCode: string, dto: PreviewCustomizedReportDto) {
+    const voucherId = this.parseTransactionId(dto.accountsPayableVoucherId, 'accountsPayableVoucherId');
+    const voucher = await this.prisma.accountsPayableVoucher.findFirst({
+      where: { apvId: voucherId, companyId, deletedAt: null },
+      include: {
+        branchUnit: true,
+        company: true,
+        term: true,
+        creditAccount: true,
+        details: { orderBy: { lineNumber: 'asc' } },
+      },
+    });
+
+    if (!voucher) {
+      throw new NotFoundException('Accounts payable voucher not found.');
+    }
+    if (dto.branchUnitId && dto.branchUnitId !== voucher.branchUnitId) {
+      throw new BadRequestException('The selected branch does not match the accounts payable voucher.');
+    }
+
+    const layout = await this.prisma.customizedReportLayout.findUnique({
+      where: { companyId_branchUnitId_moduleCode: { companyId, branchUnitId: voucher.branchUnitId, moduleCode } },
+    });
+    if (!layout) {
+      throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
+    }
+
+    const journalHeaders = await this.prisma.journalEntryHeader.findMany({
+      where: { companyId, referenceId: voucher.apvId, referenceType: AccountsPayableVoucherReportModuleCode },
+      include: { details: { orderBy: { lineNumber: 'asc' } } },
+      orderBy: { id: 'asc' },
+    });
+
+    return {
+      moduleCode,
+      layout: this.mapLayout(layout),
+      data: this.mapAccountsPayableVoucherData(voucher, journalHeaders),
+    };
   }
 
   private async getPurchaseRequestPreview(companyId: number, moduleCode: string, dto: PreviewCustomizedReportDto) {
@@ -177,7 +221,7 @@ export class CustomizedReportsService {
   private normalizeModuleCode(moduleCode: string) {
     const normalized = moduleCode.trim().toUpperCase();
     if (!SupportedReportModuleCodes.has(normalized)) {
-      throw new BadRequestException(`Customized report module '${normalized}' is not implemented yet. Supported modules: PR, PO.`);
+      throw new BadRequestException(`Customized report module '${normalized}' is not implemented yet. Supported modules: PR, PO, APV.`);
     }
 
     return normalized;
@@ -239,6 +283,119 @@ export class CustomizedReportsService {
       version: layout.version,
       createdAt: layout.createdAt.toISOString(),
       updatedAt: layout.updatedAt.toISOString(),
+    };
+  }
+
+  private mapAccountsPayableVoucherData(
+    record: Prisma.AccountsPayableVoucherGetPayload<{
+      include: { branchUnit: true; company: true; term: true; creditAccount: true; details: { orderBy: { lineNumber: 'asc' } } };
+    }>,
+    journalHeaders: Array<{
+      currencyCode: string;
+      exchangeRate: Prisma.Decimal;
+      details: Array<{
+        accountCodeSnapshot: string;
+        accountTitleSnapshot: string;
+        debit: Prisma.Decimal;
+        credit: Prisma.Decimal;
+        particulars: string | null;
+        partyCodeSnapshot: string | null;
+        partyNameSnapshot: string | null;
+        responsibilityCenterSnapshot: string | null;
+        refNo: string | null;
+      }>;
+    }>,
+  ) {
+    const items = record.details.map((detail) => ({
+      account: detail.expenseAccountCodeSnapshot,
+      accountTitle: detail.expenseTypeSnapshot,
+      payee: detail.partyNameSnapshot ?? record.partyNameSnapshot,
+      particulars: detail.particulars ?? '',
+      costCenter: detail.responsibilityCenterSnapshot ?? record.responsibilityCenterSnapshot ?? '',
+      debit: Number(detail.totalAmountDue),
+      credit: 0,
+      itemCode: detail.expenseAccountCodeSnapshot,
+      description: detail.particulars ?? detail.expenseTypeSnapshot,
+      partyCode: detail.partyCodeSnapshot ?? record.partyCodeSnapshot,
+      partyName: detail.partyNameSnapshot ?? record.partyNameSnapshot,
+      amount: Number(detail.amount),
+      netAmount: Number(detail.netAmount),
+      vat: detail.vat ?? '',
+      vatPercent: Number(detail.vatPercent),
+      vatAmount: Number(detail.vatAmount),
+      ewt: detail.ewt ?? '',
+      ewtPercent: Number(detail.ewtPercent),
+      ewtAmount: Number(detail.ewtAmount),
+      totalAmountDue: Number(detail.totalAmountDue),
+      responsibilityCenter: detail.responsibilityCenterSnapshot ?? record.responsibilityCenterSnapshot ?? '',
+      referenceNo: detail.referenceNo ?? '',
+    }));
+    const accountingEntries = journalHeaders.flatMap((header) => header.details.map((entry) => ({
+      account: entry.accountCodeSnapshot,
+      accountCode: entry.accountCodeSnapshot,
+      accountTitle: entry.accountTitleSnapshot,
+      payee: entry.partyNameSnapshot ?? record.partyNameSnapshot,
+      partyCode: entry.partyCodeSnapshot ?? record.partyCodeSnapshot,
+      partyName: entry.partyNameSnapshot ?? record.partyNameSnapshot,
+      particulars: entry.particulars ?? '',
+      costCenter: entry.responsibilityCenterSnapshot ?? record.responsibilityCenterSnapshot ?? '',
+      debit: Number(entry.debit),
+      credit: Number(entry.credit),
+      currency: header.currencyCode,
+      exchangeRate: Number(header.exchangeRate),
+      referenceNo: entry.refNo ?? '',
+    })));
+    const totalAmount = items.reduce((sum, item) => sum + item.totalAmountDue, 0);
+    const totalGrossAmount = items.reduce((sum, item) => sum + item.amount, 0);
+    const totalNetAmount = items.reduce((sum, item) => sum + item.netAmount, 0);
+    const totalVatAmount = items.reduce((sum, item) => sum + item.vatAmount, 0);
+    const totalEwtAmount = items.reduce((sum, item) => sum + item.ewtAmount, 0);
+    const totalDebit = accountingEntries.reduce((sum, entry) => sum + entry.debit, 0);
+    const totalCredit = accountingEntries.reduce((sum, entry) => sum + entry.credit, 0);
+
+    return {
+      companyName: record.company.name,
+      companyAddress: record.company.address ?? '',
+      telephoneNo: record.company.contactNumber ?? '',
+      vatRegTin: record.company.tin ?? '',
+      logoUrl: record.company.logoPublicUrl ?? '',
+      reportTitle: 'ACCOUNTS PAYABLE VOUCHER',
+      documentNo: record.transactionNo,
+      transactionNo: record.transactionNo,
+      documentDate: record.documentDate.toISOString().slice(0, 10),
+      dueDate: record.dueDate.toISOString().slice(0, 10),
+      partyCode: record.partyCodeSnapshot,
+      partyName: record.partyNameSnapshot,
+      address: record.addressSnapshot ?? '',
+      contactPerson: record.contactPersonSnapshot ?? '',
+      contactNo: record.contactNoSnapshot ?? '',
+      projectCode: record.projectCode ?? '',
+      projectName: record.projectName ?? '',
+      purchaseType: record.payableType,
+      payableType: record.payableType,
+      referenceNo: record.referenceNo ?? '',
+      remarks: record.remarks ?? '',
+      purpose: record.remarks ?? record.term?.name ?? '',
+      terms: record.term?.name ?? '',
+      termsOfPayment: record.term?.name ?? '',
+      warehouse: record.branchUnit.name,
+      currency: record.currencyCode,
+      exchangeRate: Number(record.exchangeRate),
+      creditAccountCode: record.creditAccount.accountCode,
+      creditAccountTitle: record.creditAccount.accountTitle,
+      preparedBy: '',
+      verifiedBy: '',
+      approvedBy: '',
+      totalAmount,
+      totalGrossAmount,
+      totalNetAmount,
+      totalVatAmount,
+      totalEwtAmount,
+      totalDebit,
+      totalCredit,
+      totalPayable: totalAmount,
+      items,
+      accountingEntries,
     };
   }
 

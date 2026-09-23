@@ -14,6 +14,12 @@ export class PreviewCustomizedReportDto {
   @IsNotEmpty()
   purchaseOrderId?: string;
 
+  @ApiPropertyOptional({ example: '418', description: 'Accounts Payable Voucher ID. Required when moduleCode is APV.' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  accountsPayableVoucherId?: string;
+
   @ApiPropertyOptional({ example: 1 })
   @IsOptional()
   @IsInt()
