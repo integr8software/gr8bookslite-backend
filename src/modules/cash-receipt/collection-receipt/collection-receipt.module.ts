@@ -6,10 +6,11 @@ import { TransactionNumberSequencesModule } from '../../system-administration/tr
 import { CollectionReceiptController } from './collection-receipt.controller';
 import { CollectionReceiptService } from './collection-receipt.service';
 import { CollectionReceiptAccountingService } from './services/collection-receipt-accounting.service';
+import { CollectionReceiptCopySourceService } from './copy-from/collection-receipt-copy-source.service';
 
 @Module({
   imports: [PrismaModule, AccessControlModule, AuthModule, TransactionNumberSequencesModule],
   controllers: [CollectionReceiptController],
-  providers: [CollectionReceiptService, CollectionReceiptAccountingService],
+  providers: [CollectionReceiptService, CollectionReceiptAccountingService, CollectionReceiptCopySourceService],
 })
 export class CollectionReceiptModule {}
