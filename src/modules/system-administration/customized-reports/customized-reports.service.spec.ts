@@ -16,7 +16,8 @@ describe('CustomizedReportsService', () => {
   it('normalizes the supported purchasing module codes and rejects unsupported modules', () => {
     expect(service.normalizeModuleCode(' pr ')).toBe('PR');
     expect(service.normalizeModuleCode(' po ')).toBe('PO');
-    expect(() => service.normalizeModuleCode('APV')).toThrow(BadRequestException);
+    expect(service.normalizeModuleCode(' apv ')).toBe('APV');
+    expect(() => service.normalizeModuleCode('CV')).toThrow(BadRequestException);
   });
 
   it('requires the layout fields needed to render a customized report', () => {
