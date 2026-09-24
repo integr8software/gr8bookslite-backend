@@ -12,6 +12,7 @@ import {
   WorkspaceCompanyLogoUploadResponseDto,
   WorkspaceCompanyManagementSummaryResponseDto,
   WorkspaceCompanyResponseDto,
+  WorkspaceCompanyTemporaryLogoResponseDto,
   WorkspaceCompanyUnitResponseDto,
 } from './dto/workspace-company-response.dto';
 import type { UploadedCompanyLogoFile } from './types/uploaded-company-logo-file.type';
@@ -54,6 +55,13 @@ export class WorkspaceCompaniesController {
   @ApiOkResponse({ type: WorkspaceCompanyResponseDto })
   update(@CurrentUser() user: AuthUser, @Param('companyId', ParseIntPipe) companyId: number, @Body() dto: UpdateWorkspaceCompanyDto) {
     return this.workspaceCompaniesService.update(user, companyId, dto);
+  }
+
+  @Post(['temporary-logo', 'logo/temporary'])
+  @UseInterceptors(FileInterceptor('logo'))
+  @ApiCreatedResponse({ type: WorkspaceCompanyTemporaryLogoResponseDto })
+  uploadTemporaryLogo(@CurrentUser() user: AuthUser, @UploadedFile() file: UploadedCompanyLogoFile | undefined) {
+    return this.workspaceCompaniesService.uploadTemporaryLogo(user, file);
   }
 
   @Post(':companyId/logo')
