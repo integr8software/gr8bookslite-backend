@@ -268,9 +268,7 @@ export class WorkspaceCompaniesService {
           },
         });
       } catch (error) {
-        this.logger.warn(
-          `Unable to promote temporary company logo for company ${company.id}: ${error instanceof Error ? error.message : 'Unknown error'}`,
-        );
+        this.logger.warn(`Unable to promote temporary company logo for company ${company.id}: ${error instanceof Error ? error.message : 'Unknown error'}`);
       }
     }
 

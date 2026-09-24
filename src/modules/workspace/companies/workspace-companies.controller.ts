@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
@@ -58,6 +58,7 @@ export class WorkspaceCompaniesController {
   }
 
   @Post(['temporary-logo', 'logo/temporary'])
+  @ApiOperation({ summary: 'Upload temporary company logo' })
   @UseInterceptors(FileInterceptor('logo'))
   @ApiCreatedResponse({ type: WorkspaceCompanyTemporaryLogoResponseDto })
   uploadTemporaryLogo(@CurrentUser() user: AuthUser, @UploadedFile() file: UploadedCompanyLogoFile | undefined) {

@@ -384,7 +384,7 @@ export class BillingService {
 
     try {
       const checkoutSession = await this.paymongoService.retrieveCheckoutSession(attempt.externalCheckoutSessionId);
-      const checkoutData = readProviderResponseData(checkoutSession as Record<string, unknown>);
+      const checkoutData = readProviderResponseData(checkoutSession);
       const checkoutAttributes = readProviderResponseAttributes(checkoutData);
       const payments = readFirstProviderArrayObject(checkoutAttributes.payments);
       const paymentAttributes = readProviderObject(payments?.attributes);
@@ -395,8 +395,7 @@ export class BillingService {
       if (isPaid) {
         const now = new Date();
         const providerPaymentIntentId =
-          readProviderString(readProviderObject(checkoutAttributes.payment_intent)?.id) ??
-          readProviderString(paymentAttributes?.payment_intent_id);
+          readProviderString(readProviderObject(checkoutAttributes.payment_intent)?.id) ?? readProviderString(paymentAttributes?.payment_intent_id);
         const providerPaymentId = readProviderString(payments?.id);
 
         await this.prisma.$transaction(async (tx) => {
@@ -417,14 +416,10 @@ export class BillingService {
             data: {
               status: BillingPaymentAttemptStatus.PAID,
               applicationStatus:
-                attempt.applicationStatus === BillingApplicationStatus.APPLIED
-                  ? BillingApplicationStatus.APPLIED
-                  : BillingApplicationStatus.PENDING,
+                attempt.applicationStatus === BillingApplicationStatus.APPLIED ? BillingApplicationStatus.APPLIED : BillingApplicationStatus.PENDING,
               externalPaymentIntentId: providerPaymentIntentId,
               externalPaymentId: providerPaymentId,
-              paymentMethodType:
-                readProviderString(checkoutAttributes.payment_method_type) ??
-                readProviderString(paymentAttributes?.payment_method_type),
+              paymentMethodType: readProviderString(checkoutAttributes.payment_method_type) ?? readProviderString(paymentAttributes?.payment_method_type),
               confirmedAt: now,
               failedAt: null,
               expiredAt: null,
@@ -445,9 +440,7 @@ export class BillingService {
       }
     } catch (error) {
       this.logger.warn(
-        `Failed to sync manual payment attempt ${attempt.id} with PayMongo: ${
-          error instanceof Error ? error.message : 'Unknown provider error'
-        }`,
+        `Failed to sync manual payment attempt ${attempt.id} with PayMongo: ${error instanceof Error ? error.message : 'Unknown provider error'}`,
       );
     }
 
@@ -474,17 +467,18 @@ export class BillingService {
     if (paymentAttempt.status !== BillingPaymentAttemptStatus.PAID && paymentAttempt.externalCheckoutSessionId) {
       const syncedAttempt = await this.syncManualPaymentAttemptWithProvider(paymentAttempt.id);
       if (syncedAttempt && syncedAttempt.status === BillingPaymentAttemptStatus.PAID) {
-        paymentAttempt = (await this.prisma.billingPaymentAttempt.findUnique({
-          where: {
-            id: paymentAttemptId,
-          },
-          include: {
-            subscriptionInvoice: true,
-            companySubscription: {
-              include: companySubscriptionDetailsInclude,
+        paymentAttempt =
+          (await this.prisma.billingPaymentAttempt.findUnique({
+            where: {
+              id: paymentAttemptId,
             },
-          },
-        })) ?? paymentAttempt;
+            include: {
+              subscriptionInvoice: true,
+              companySubscription: {
+                include: companySubscriptionDetailsInclude,
+              },
+            },
+          })) ?? paymentAttempt;
       }
     }
 
