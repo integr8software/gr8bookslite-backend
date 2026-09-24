@@ -32,7 +32,6 @@ import { UpdatePettyCashVoucherStatusDto } from './dto/update-petty-cash-voucher
 import { PettyCashVoucherMapper } from './mappers/petty-cash-voucher.mapper';
 import { PettyCashVoucherInclude } from './prisma/petty-cash-voucher.include';
 export const PettyCashVoucherModuleCode = 'PCV';
-export const PettyCashVoucherCopySourceLabel = 'Petty Cash Voucher';
 
 const ActivePettyCashReplenishmentStatuses = [
   PettyCashReplenishmentStatus.DRAFT,
@@ -46,10 +45,6 @@ const ProtectedPettyCashVoucherStatuses: PettyCashVoucherStatus[] = [
 ];
 
 type PartyWithAddresses = Party & { addresses: PartyAddress[] };
-
-function getPettyCashVoucherDetailConsumptionKey(sourceId: string, supplierCode?: string | null, supplierName?: string | null) {
-  return [sourceId, cleanOptional(supplierCode)?.toLowerCase() ?? '', cleanOptional(supplierName)?.toLowerCase() ?? ''].join(':');
-}
 
 @Injectable()
 export class PettyCashVoucherService {
@@ -189,105 +184,45 @@ export class PettyCashVoucherService {
       }),
       this.prisma.pettyCashVoucher.count({ where }),
     ]);
-    const consumedDetailAmounts = await this.getReplenishmentConsumedDetailAmounts(
-      records.map((record) => ({ id: record.id.toString(), transactionNo: record.transactionNo })),
-      companyId,
-    );
-
-    const candidates = records
-      .map((record) => {
-        const sourceId = record.id.toString();
-        const allDetails = record.details.map((detail) => {
-          const detailGrossAmount = Number(detail.grossAmount);
-          const detailDisburseAmount = Number(detail.netPayableAmount);
-          const consumptionKey = getPettyCashVoucherDetailConsumptionKey(sourceId, detail.partyCodeSnapshot, detail.partyNameSnapshot);
-          const remainingConsumedDetail = consumedDetailAmounts.get(consumptionKey) ?? {
-            gross: 0,
-            disburse: 0,
-          };
-          const consumedDetail = {
-            gross: roundMoney(Math.min(detailGrossAmount, remainingConsumedDetail.gross)),
-            disburse: roundMoney(Math.min(detailDisburseAmount, remainingConsumedDetail.disburse)),
-          };
-          consumedDetailAmounts.set(consumptionKey, {
-            gross: roundMoney(remainingConsumedDetail.gross - consumedDetail.gross),
-            disburse: roundMoney(remainingConsumedDetail.disburse - consumedDetail.disburse),
-          });
-          const availableGrossAmount = roundMoney(detailGrossAmount - consumedDetail.gross);
-          const availableAmount = roundMoney(detailDisburseAmount - consumedDetail.disburse);
-
-          return {
-            date: detail.date ? detail.date.toISOString().slice(0, 10) : null,
-            disburseAmount: detailDisburseAmount,
-            consumedAmount: consumedDetail.disburse,
-            availableAmount,
-            ewtAmount: Number(detail.ewtAmount),
-            ewtCode: detail.ewtCode,
-            ewtPercent: Number(detail.ewtPercent),
-            grossAmount: detailGrossAmount,
-            consumedGrossAmount: consumedDetail.gross,
-            availableGrossAmount,
-            id: detail.id.toString(),
-            lineNumber: detail.lineNumber,
-            netAmount: Number(detail.netAmount),
-            particulars: detail.particulars,
-            responsibilityCenter: detail.responsibilityCenterSnapshot,
-            responsibilityCenterCode: detail.responsibilityCenterCodeSnapshot,
-            responsibilityCenterId: detail.responsibilityCenterId?.toString() ?? null,
-            supplierCode: detail.partyCodeSnapshot,
-            supplierPartyId: detail.partyId?.toString() ?? null,
-            supplierName: detail.partyNameSnapshot,
-            vatAmount: Number(detail.vatAmount),
-            vatPercent: Number(detail.vatPercent),
-            vatType: detail.vatType,
-            disbursementType: detail.expenseTypeSnapshot ?? null,
-            expenseType: detail.expenseTypeSnapshot ?? null,
-            expenseTypeId: detail.expenseTypeId?.toString() ?? null,
-            expenseAccountId: detail.expenseAccountId?.toString() ?? null,
-          };
-        });
-        const details = allDetails.filter((detail) => detail.availableGrossAmount > 0 && detail.availableAmount > 0);
-        const amount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.grossAmount), 0));
-        const disburseAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.netPayableAmount), 0));
-        const consumedGrossAmount = roundMoney(allDetails.reduce((sum, detail) => sum + detail.consumedGrossAmount, 0));
-        const consumedAmount = roundMoney(allDetails.reduce((sum, detail) => sum + detail.consumedAmount, 0));
-        const availableGrossAmount = roundMoney(details.reduce((sum, detail) => sum + detail.availableGrossAmount, 0));
-        const availableAmount = roundMoney(details.reduce((sum, detail) => sum + detail.availableAmount, 0));
-
-        return {
-          amount,
-          grossAmount: amount,
-          ewtAmount: roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.ewtAmount || 0), 0)),
-          cashReleased: disburseAmount,
-          availableAmount,
-          availableGrossAmount,
-          consumedAmount,
-          consumedGrossAmount,
-          currency: record.currencyCode,
-          details,
-          disburseAmount,
-          documentDate: record.documentDate.toISOString().slice(0, 10),
-          exchangeRate: Number(record.exchangeRate),
-          id: sourceId,
-          partyCode: record.party?.partyCodeNo ?? record.partyCodeSnapshot,
-          partyId: record.partyId?.toString() ?? null,
-          partyName: record.party?.partyName ?? record.partyNameSnapshot,
-          projectCode: record.project?.projectCode ?? record.projectCodeSnapshot,
-          projectId: record.projectId?.toString() ?? null,
-          projectName: record.project?.projectName ?? record.projectNameSnapshot,
-          remarks: record.remarks,
-          responsibilityCenter: record.responsibilityCenterSnapshot,
-          responsibilityCenterCode: record.responsibilityCenterCodeSnapshot,
-          responsibilityCenterId: record.responsibilityCenterId?.toString() ?? null,
-          source: PettyCashVoucherCopySourceLabel,
-          sourceNo: record.transactionNo,
-          transactionNo: record.transactionNo,
-        };
-      })
-      .filter((record) => record.availableGrossAmount > 0 && record.availableAmount > 0 && record.details.length > 0);
+    const consumedDetails = records.length
+      ? await this.prisma.pettyCashReplenishmentDetail.findMany({
+          where: {
+            companyId,
+            pettyCashNo: {
+              in: records.flatMap((record) => [record.id.toString(), record.transactionNo, formatPettyCashVoucherReference(record.transactionNo)]),
+            },
+            replenishment: { deletedAt: null, status: { in: ActivePettyCashReplenishmentStatuses } },
+          },
+          select: { amount: true, netPayableAmount: true, pettyCashNo: true, supplierCodeSnapshot: true, supplierNameSnapshot: true },
+        })
+      : [];
 
     return {
-      records: candidates,
+      records: records.map((record) => ({
+        id: record.id.toString(), transactionNo: record.transactionNo, documentDate: record.documentDate.toISOString().slice(0, 10),
+        partyId: record.partyId?.toString() ?? null, partyCode: record.party?.partyCodeNo ?? record.partyCodeSnapshot,
+        partyName: record.party?.partyName ?? record.partyNameSnapshot, currency: record.currencyCode,
+        exchangeRate: Number(record.exchangeRate), responsibilityCenter: record.responsibilityCenterSnapshot,
+        responsibilityCenterCode: record.responsibilityCenterCodeSnapshot, projectCode: record.project?.projectCode ?? record.projectCodeSnapshot,
+        projectId: record.projectId?.toString() ?? null, projectName: record.project?.projectName ?? record.projectNameSnapshot,
+        remarks: record.remarks,
+        details: record.details.map((detail) => ({
+          id: detail.id.toString(), lineNumber: detail.lineNumber, date: detail.date?.toISOString().slice(0, 10) ?? null,
+          supplierCode: detail.partyCodeSnapshot, supplierPartyId: detail.partyId?.toString() ?? null,
+          supplierName: detail.partyNameSnapshot, grossAmount: Number(detail.grossAmount), netAmount: Number(detail.netAmount),
+          vatType: detail.vatType, vatPercent: Number(detail.vatPercent), vatAmount: Number(detail.vatAmount),
+          ewtCode: detail.ewtCode, ewtPercent: Number(detail.ewtPercent), ewtAmount: Number(detail.ewtAmount),
+          disburseAmount: Number(detail.netPayableAmount), particulars: detail.particulars,
+          responsibilityCenterId: detail.responsibilityCenterId?.toString() ?? null,
+          responsibilityCenterCode: detail.responsibilityCenterCodeSnapshot, responsibilityCenter: detail.responsibilityCenterSnapshot,
+          disbursementType: detail.expenseTypeSnapshot ?? null, expenseTypeId: detail.expenseTypeId?.toString() ?? null,
+          expenseAccountId: detail.expenseAccountId?.toString() ?? null,
+        })),
+      })),
+      consumedDetails: consumedDetails.map((detail) => ({
+        pettyCashNo: detail.pettyCashNo, supplierCode: detail.supplierCodeSnapshot, supplierName: detail.supplierNameSnapshot,
+        grossAmount: Number(detail.amount), disburseAmount: Number(detail.netPayableAmount ?? detail.amount),
+      })),
       pagination: {
         page,
         limit,
@@ -702,61 +637,6 @@ export class PettyCashVoucherService {
     if (usage) {
       throw new BadRequestException(`Cannot change PettyCashVoucher ${transactionNo} because it is already used in a Petty Cash Replenishment.`);
     }
-  }
-
-  private async getReplenishmentConsumedDetailAmounts(sources: Array<{ id: string; transactionNo: string }>, companyId: number) {
-    const consumed = new Map<string, { gross: number; disburse: number }>();
-    if (sources.length === 0) {
-      return consumed;
-    }
-
-    const sourceIdByReference = new Map<string, string>();
-    for (const source of sources) {
-      sourceIdByReference.set(source.id, source.id);
-      sourceIdByReference.set(formatPettyCashVoucherReference(source.transactionNo), source.id);
-      sourceIdByReference.set(source.transactionNo, source.id);
-    }
-
-    const details = await this.prisma.pettyCashReplenishmentDetail.findMany({
-      where: {
-        companyId,
-        pettyCashNo: { in: [...sourceIdByReference.keys()] },
-        replenishment: {
-          deletedAt: null,
-          status: {
-            in: [PettyCashReplenishmentStatus.DRAFT, PettyCashReplenishmentStatus.FOR_APPROVAL, PettyCashReplenishmentStatus.SAVED],
-          },
-        },
-      },
-      select: {
-        amount: true,
-        netPayableAmount: true,
-        pettyCashNo: true,
-        supplierCodeSnapshot: true,
-        supplierNameSnapshot: true,
-      },
-    });
-
-    for (const detail of details) {
-      const reference = cleanOptional(detail.pettyCashNo);
-      if (!reference) {
-        continue;
-      }
-
-      const sourceId = sourceIdByReference.get(reference);
-      if (!sourceId) {
-        continue;
-      }
-
-      const key = getPettyCashVoucherDetailConsumptionKey(sourceId, detail.supplierCodeSnapshot, detail.supplierNameSnapshot);
-      const current = consumed.get(key) ?? { gross: 0, disburse: 0 };
-      consumed.set(key, {
-        gross: roundMoney(current.gross + Number(detail.amount || 0)),
-        disburse: roundMoney(current.disburse + Number(detail.netPayableAmount || detail.amount || 0)),
-      });
-    }
-
-    return consumed;
   }
 
   private isSubmittedStatus(status: PettyCashVoucherStatus) {
