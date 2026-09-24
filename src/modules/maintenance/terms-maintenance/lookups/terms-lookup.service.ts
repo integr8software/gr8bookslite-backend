@@ -51,6 +51,7 @@ export class TermsLookupService {
         dateMode: true,
         period: true,
         downpayment: true,
+        downpaymentType: true,
         status: true,
       },
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
@@ -63,6 +64,7 @@ export class TermsLookupService {
       dateMode: term.dateMode,
       period: term.period,
       downpayment: Number(term.downpayment ?? 0),
+      downpaymentType: term.downpaymentType,
       status: term.status,
     }));
   }
