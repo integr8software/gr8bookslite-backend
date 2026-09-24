@@ -4032,6 +4032,8 @@ enum BillingPaymentPurpose {
   ONBOARDING
   RENEWAL
   ADDITIONAL_COMPANY
+  ADDITIONAL_USER
+  ADDITIONAL_BRANCH
 }
 
 enum BillingPaymentAttemptStatus {
