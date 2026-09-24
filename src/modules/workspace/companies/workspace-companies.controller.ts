@@ -1,6 +1,6 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
@@ -12,6 +12,7 @@ import {
   WorkspaceCompanyLogoUploadResponseDto,
   WorkspaceCompanyManagementSummaryResponseDto,
   WorkspaceCompanyResponseDto,
+  WorkspaceCompanyTemporaryLogoResponseDto,
   WorkspaceCompanyUnitResponseDto,
 } from './dto/workspace-company-response.dto';
 import type { UploadedCompanyLogoFile } from './types/uploaded-company-logo-file.type';
@@ -54,6 +55,14 @@ export class WorkspaceCompaniesController {
   @ApiOkResponse({ type: WorkspaceCompanyResponseDto })
   update(@CurrentUser() user: AuthUser, @Param('companyId', ParseIntPipe) companyId: number, @Body() dto: UpdateWorkspaceCompanyDto) {
     return this.workspaceCompaniesService.update(user, companyId, dto);
+  }
+
+  @Post(['temporary-logo', 'logo/temporary'])
+  @ApiOperation({ summary: 'Upload temporary company logo' })
+  @UseInterceptors(FileInterceptor('logo'))
+  @ApiCreatedResponse({ type: WorkspaceCompanyTemporaryLogoResponseDto })
+  uploadTemporaryLogo(@CurrentUser() user: AuthUser, @UploadedFile() file: UploadedCompanyLogoFile | undefined) {
+    return this.workspaceCompaniesService.uploadTemporaryLogo(user, file);
   }
 
   @Post(':companyId/logo')

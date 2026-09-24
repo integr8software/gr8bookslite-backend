@@ -1,0 +1,3 @@
+-- AlterEnum
+ALTER TYPE "BillingPaymentPurpose" ADD VALUE 'ADDITIONAL_USER';
+ALTER TYPE "BillingPaymentPurpose" ADD VALUE 'ADDITIONAL_BRANCH';

@@ -211,3 +211,11 @@ export class WorkspaceCompanyLogoUploadResponseDto {
   @ApiProperty()
   logo!: Record<string, unknown>;
 }
+
+export class WorkspaceCompanyTemporaryLogoResponseDto {
+  @ApiProperty()
+  message!: string;
+
+  @ApiProperty()
+  logo!: Record<string, unknown>;
+}

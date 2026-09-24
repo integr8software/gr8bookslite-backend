@@ -997,6 +997,7 @@ model Term {
   dateMode                TermDateMode             @map("date_mode")
   period                  Int
   downpayment             Decimal                  @default(0) @map("downpayment") @db.Decimal(18, 2)
+  downpaymentType         String                   @default("PERCENTAGE") @map("downpayment_type") @db.VarChar(20)
   status                  TermStatus               @default(ACTIVE)
   createdByUserId         Int?                     @map("created_by_user_id")
   updatedByUserId         Int?                     @map("updated_by_user_id")
@@ -4074,6 +4075,8 @@ enum BillingPaymentPurpose {
   ONBOARDING
   RENEWAL
   ADDITIONAL_COMPANY
+  ADDITIONAL_USER
+  ADDITIONAL_BRANCH
 }
 
 enum BillingPaymentAttemptStatus {

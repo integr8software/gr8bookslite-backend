@@ -141,6 +141,10 @@ export class BillingPaymentApplicationService {
         } else if (lockedAttempt.purpose === BillingPaymentPurpose.ADDITIONAL_COMPANY && !lockedAttempt.companySubscriptionId) {
           // Additional-company checkout is paid before the company exists.
           // Company creation will attach the paid attempt to the new company.
+        } else if (lockedAttempt.purpose === BillingPaymentPurpose.ADDITIONAL_USER) {
+          this.logger.log(`Payment confirmed for ADDITIONAL_USER attempt ${lockedAttempt.id} on company ${lockedAttempt.companyId}.`);
+        } else if (lockedAttempt.purpose === BillingPaymentPurpose.ADDITIONAL_BRANCH) {
+          this.logger.log(`Payment confirmed for ADDITIONAL_BRANCH attempt ${lockedAttempt.id} on company ${lockedAttempt.companyId}.`);
         } else {
           if (!lockedAttempt.companyId) {
             throw new Error('Paid payment attempt is not linked to a company.');

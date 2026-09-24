@@ -211,7 +211,7 @@ export class BillingService {
   async createManualCheckoutSession(user: AuthUser, dto: CreateManualCheckoutSessionDto) {
     const context = await this.resolveManualCheckoutContext(user, dto);
     const { company, plan, planPrice } = context;
-    const shouldDeferAdditionalCompanySubscription = dto.purpose === BillingPaymentPurpose.ADDITIONAL_COMPANY && !dto.companyId;
+    const shouldDeferAdditionalCompanySubscription = dto.purpose === BillingPaymentPurpose.ADDITIONAL_COMPANY;
     const subscription = shouldDeferAdditionalCompanySubscription
       ? null
       : await this.ensureManualCompanySubscription({
@@ -366,8 +366,89 @@ export class BillingService {
     };
   }
 
+  async syncManualPaymentAttemptWithProvider(paymentAttemptId: number) {
+    const attempt = await this.prisma.billingPaymentAttempt.findUnique({
+      where: { id: paymentAttemptId },
+      include: {
+        subscriptionInvoice: true,
+      },
+    });
+
+    if (!attempt || !attempt.externalCheckoutSessionId) {
+      return attempt;
+    }
+
+    if (attempt.status === BillingPaymentAttemptStatus.PAID) {
+      return attempt;
+    }
+
+    try {
+      const checkoutSession = await this.paymongoService.retrieveCheckoutSession(attempt.externalCheckoutSessionId);
+      const checkoutData = readProviderResponseData(checkoutSession);
+      const checkoutAttributes = readProviderResponseAttributes(checkoutData);
+      const payments = readFirstProviderArrayObject(checkoutAttributes.payments);
+      const paymentAttributes = readProviderObject(payments?.attributes);
+      const paymentStatus = readProviderString(paymentAttributes?.status);
+      const sessionStatus = readProviderString(checkoutAttributes.status);
+      const isPaid = paymentStatus === 'paid' || sessionStatus === 'paid';
+
+      if (isPaid) {
+        const now = new Date();
+        const providerPaymentIntentId =
+          readProviderString(readProviderObject(checkoutAttributes.payment_intent)?.id) ?? readProviderString(paymentAttributes?.payment_intent_id);
+        const providerPaymentId = readProviderString(payments?.id);
+
+        await this.prisma.$transaction(async (tx) => {
+          await tx.subscriptionInvoice.update({
+            where: { id: attempt.subscriptionInvoiceId },
+            data: {
+              status: SubscriptionInvoiceStatus.PAID,
+              amountPaidInCents: attempt.amountInCents,
+              paidAt: now,
+              finalizedAt: now,
+              externalPaymentIntentId: providerPaymentIntentId,
+              rawProviderPayload: checkoutSession as Prisma.InputJsonValue,
+            },
+          });
+
+          await tx.billingPaymentAttempt.update({
+            where: { id: attempt.id },
+            data: {
+              status: BillingPaymentAttemptStatus.PAID,
+              applicationStatus:
+                attempt.applicationStatus === BillingApplicationStatus.APPLIED ? BillingApplicationStatus.APPLIED : BillingApplicationStatus.PENDING,
+              externalPaymentIntentId: providerPaymentIntentId,
+              externalPaymentId: providerPaymentId,
+              paymentMethodType: readProviderString(checkoutAttributes.payment_method_type) ?? readProviderString(paymentAttributes?.payment_method_type),
+              confirmedAt: now,
+              failedAt: null,
+              expiredAt: null,
+              canceledAt: null,
+              rawProviderPayload: checkoutSession as Prisma.InputJsonValue,
+            },
+          });
+        });
+
+        await this.paymentApplicationService.applyPaidAttempt(attempt.id);
+
+        return this.prisma.billingPaymentAttempt.findUnique({
+          where: { id: paymentAttemptId },
+          include: {
+            subscriptionInvoice: true,
+          },
+        });
+      }
+    } catch (error) {
+      this.logger.warn(
+        `Failed to sync manual payment attempt ${attempt.id} with PayMongo: ${error instanceof Error ? error.message : 'Unknown provider error'}`,
+      );
+    }
+
+    return attempt;
+  }
+
   async getManualPaymentAttempt(user: AuthUser, paymentAttemptId: number) {
-    const paymentAttempt = await this.prisma.billingPaymentAttempt.findUnique({
+    let paymentAttempt = await this.prisma.billingPaymentAttempt.findUnique({
       where: {
         id: paymentAttemptId,
       },
@@ -381,6 +462,24 @@ export class BillingService {
 
     if (!paymentAttempt) {
       throw new NotFoundException('Payment attempt not found.');
+    }
+
+    if (paymentAttempt.status !== BillingPaymentAttemptStatus.PAID && paymentAttempt.externalCheckoutSessionId) {
+      const syncedAttempt = await this.syncManualPaymentAttemptWithProvider(paymentAttempt.id);
+      if (syncedAttempt && syncedAttempt.status === BillingPaymentAttemptStatus.PAID) {
+        paymentAttempt =
+          (await this.prisma.billingPaymentAttempt.findUnique({
+            where: {
+              id: paymentAttemptId,
+            },
+            include: {
+              subscriptionInvoice: true,
+              companySubscription: {
+                include: companySubscriptionDetailsInclude,
+              },
+            },
+          })) ?? paymentAttempt;
+      }
     }
 
     if (paymentAttempt.ownerUserId !== user.id && user.role !== AppRole.SUPER_ADMIN) {

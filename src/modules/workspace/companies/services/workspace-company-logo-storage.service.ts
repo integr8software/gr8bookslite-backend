@@ -19,4 +19,21 @@ export class WorkspaceCompanyLogoStorageService {
       buffer: params.fileBuffer,
     });
   }
+
+  async uploadTemporaryLogo(params: { userId: number; fileName: string; mimeType: string; fileBuffer: Buffer }) {
+    if (!AllowedMimeTypes.has(params.mimeType)) {
+      throw new BadGatewayException('Unsupported logo file type.');
+    }
+
+    return this.storageService.uploadFile({
+      folder: `company-logos/workspace-user-${params.userId}`,
+      fileName: params.fileName,
+      mimeType: params.mimeType,
+      buffer: params.fileBuffer,
+    });
+  }
+
+  async moveLogo(params: { sourcePath: string; destinationPath: string }) {
+    return this.storageService.moveFile(params);
+  }
 }
