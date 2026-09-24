@@ -10,7 +10,10 @@ import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../../commo
 export class BankMasterfileLookupService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findOptionsForCompanyUser(user: AuthUser, query: Pick<GetBankAccountListQueryDto, 'search' | 'currencyCode'>) {
+  async findOptionsForCompanyUser(
+    user: AuthUser,
+    query: Pick<GetBankAccountListQueryDto, 'search' | 'currencyCode' | 'includeInactive'>,
+  ) {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
 
@@ -19,17 +22,28 @@ export class BankMasterfileLookupService {
         companyId,
         search: query.search,
         currencyCode: query.currencyCode,
+        includeInactive: query.includeInactive,
       }),
     };
   }
 
-  async findOptions({ companyId, search, currencyCode }: { companyId: number; search?: string; currencyCode?: string }) {
+  async findOptions({
+    companyId,
+    search,
+    currencyCode,
+    includeInactive = false,
+  }: {
+    companyId: number;
+    search?: string;
+    currencyCode?: string;
+    includeInactive?: boolean;
+  }) {
     const normalizedSearch = search?.trim();
     const normalizedCurrencyCode = currencyCode ? cleanCurrencyCode(currencyCode) : undefined;
     const banks = await this.prisma.bankAccount.findMany({
       where: {
         companyId,
-        status: ChartAccountStatus.ACTIVE,
+        ...(includeInactive ? {} : { status: ChartAccountStatus.ACTIVE }),
         ...(normalizedCurrencyCode ? { currencyCode: { equals: normalizedCurrencyCode, mode: 'insensitive' } } : {}),
         ...(normalizedSearch
           ? {

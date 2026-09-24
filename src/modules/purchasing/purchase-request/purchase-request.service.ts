@@ -97,7 +97,7 @@ export class PurchaseRequestService {
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const references = await this.resolveReferences(companyId, dto);
-    const status = await this.resolveApprovalAwareSubmissionStatus(companyId);
+    const status = dto.saveAsDraft ? PurchaseRequestStatus.DRAFT : await this.resolveApprovalAwareSubmissionStatus(companyId);
     const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, { branchUnitId, companyId, moduleCode: 'PR' });
 
     await this.ensureTransactionNoAvailable(companyId, branchUnitId, dto.transNo);
@@ -106,7 +106,7 @@ export class PurchaseRequestService {
       data: {
         ...this.buildHeaderData(companyId, branchUnitId, { ...dto, transNo: temporaryId ?? dto.transNo }, references, user.id, status, temporaryId),
         entries: {
-          create: await this.buildItemData(companyId, branchUnitId, dto.items, references.purchaseType),
+          create: await this.buildItemData(companyId, branchUnitId, dto.items, references.purchaseType, dto.saveAsDraft === true),
         },
       },
       include: this.include(),
@@ -155,7 +155,7 @@ export class PurchaseRequestService {
         })),
     };
     const references = await this.resolveReferences(companyId, merged);
-    const status = await this.resolveApprovalAwareSubmissionStatus(companyId);
+    const status = dto.saveAsDraft ? PurchaseRequestStatus.DRAFT : await this.resolveApprovalAwareSubmissionStatus(companyId);
     const temporaryId =
       existing.temporaryId ?? (await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, { branchUnitId, companyId, moduleCode: 'PR' }));
 
@@ -171,7 +171,7 @@ export class PurchaseRequestService {
         data: {
           ...this.buildHeaderData(companyId, branchUnitId, { ...merged, transNo: temporaryId ?? merged.transNo }, references, user.id, status, temporaryId),
           entries: {
-            create: await this.buildItemData(companyId, branchUnitId, merged.items, references.purchaseType),
+            create: await this.buildItemData(companyId, branchUnitId, merged.items, references.purchaseType, dto.saveAsDraft === true),
           },
         },
         include: this.include(),
@@ -202,6 +202,35 @@ export class PurchaseRequestService {
     });
 
     return { purchaseRequest: this.map(updated) };
+  }
+
+  async deleteDraft(user: AuthUser, id: string) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const recordId = parsePositiveBigIntId(id);
+    const existing = await this.findRecordOrThrow(companyId, recordId);
+
+    if (existing.status !== PurchaseRequestStatus.DRAFT) {
+      throw new BadRequestException('Only draft purchase requests can be discarded.');
+    }
+
+    try {
+      const deleted = await this.prisma.purchaseRequest.deleteMany({
+        where: { id: recordId, companyId, status: PurchaseRequestStatus.DRAFT, deletedAt: null },
+      });
+
+      if (deleted.count === 0) {
+        throw new BadRequestException('This purchase request is no longer a draft. Refresh and try again.');
+      }
+    } catch (error) {
+      if (error instanceof BadRequestException) throw error;
+      if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
+        throw new ConflictException('This purchase request is already linked to another transaction and cannot be deleted.');
+      }
+      throw error;
+    }
+
+    return { message: 'Draft purchase request deleted.' };
   }
 
   private async resolveReferences(companyId: number, dto: CreatePurchaseRequestDto) {
@@ -270,12 +299,13 @@ export class PurchaseRequestService {
     return project;
   }
 
-  private async buildItemData(companyId: number, branchUnitId: number, items: PurchaseRequestItemDto[], purchaseTypeName: string) {
+  private async buildItemData(companyId: number, branchUnitId: number, items: PurchaseRequestItemDto[], purchaseTypeName: string, allowIncomplete = false) {
     const isServices = purchaseTypeName.trim().toLowerCase() === 'services';
     const isGoodsAndServices = purchaseTypeName.trim().toLowerCase() === 'goods & services';
     const resolvedItems = await Promise.all(
       items.map(async (item, index) => {
-        const itemIsService = isServices || (isGoodsAndServices && Boolean(item.serviceMaintenanceId));
+        const itemIsService =
+          (isServices && (!allowIncomplete || Boolean(item.serviceMaintenanceId))) || (isGoodsAndServices && Boolean(item.serviceMaintenanceId));
         const [responsibilityCenter, serviceMaintenance] = await Promise.all([
           this.resolveItemResponsibilityCenter(companyId, item),
           itemIsService ? this.resolveServiceMaintenance(companyId, item) : Promise.resolve(null),
@@ -301,11 +331,11 @@ export class PurchaseRequestService {
     );
 
     resolvedItems.forEach((item) => {
-      if (!item.description) {
+      if (!allowIncomplete && !item.description) {
         throw new BadRequestException('Each purchase request line needs a description.');
       }
       const isServiceLine = Boolean(item.serviceMaintenanceId);
-      if (!isServiceLine && !item.uom) {
+      if (!allowIncomplete && !isServiceLine && !item.uom) {
         throw new BadRequestException('Goods purchase request lines need UOM.');
       }
     });
