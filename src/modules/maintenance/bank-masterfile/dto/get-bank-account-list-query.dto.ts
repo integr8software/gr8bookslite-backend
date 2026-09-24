@@ -1,3 +1,4 @@
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsBoolean, IsEnum, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { ChartAccountStatus } from '@prisma/client';
@@ -21,6 +22,7 @@ export class GetBankAccountListQueryDto {
   @IsOptional()
   @Transform(({ value }) => value === true || value === 'true')
   @IsBoolean()
+  @ApiPropertyOptional({ type: Boolean, default: false, description: 'Include inactive bank accounts in the results.' })
   includeInactive?: boolean;
 
   @IsOptional()

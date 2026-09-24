@@ -10,10 +10,7 @@ import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../../commo
 export class BankMasterfileLookupService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findOptionsForCompanyUser(
-    user: AuthUser,
-    query: Pick<GetBankAccountListQueryDto, 'search' | 'currencyCode' | 'includeInactive'>,
-  ) {
+  async findOptionsForCompanyUser(user: AuthUser, query: Pick<GetBankAccountListQueryDto, 'search' | 'currencyCode' | 'includeInactive'>) {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
 
