@@ -524,10 +524,7 @@ export class PartyMaintenanceService {
       termId: dto.termId ?? current.termId?.toString() ?? '',
       defaultResponsibilityCenterId: dto.defaultResponsibilityCenterId ?? current.defaultResponsibilityCenterId?.toString() ?? '',
       defaultPaymentTypeId: dto.defaultPaymentTypeId ?? current.defaultPaymentTypeId?.toString() ?? '',
-      defaultBankAccountId:
-        dto.defaultBankAccountId !== undefined
-          ? (dto.defaultBankAccountId ?? '')
-          : (current.defaultBankAccountId?.toString() ?? ''),
+      defaultBankAccountId: dto.defaultBankAccountId !== undefined ? (dto.defaultBankAccountId ?? '') : (current.defaultBankAccountId?.toString() ?? ''),
       tin: dto.tin ?? current.tin ?? '',
       atcCode: dto.atcCode ?? current.atcCode ?? '',
       defaultPurchaseInputVatTaxSourceKey: dto.defaultPurchaseInputVatTaxSourceKey ?? currentTaxDefaults.defaultPurchaseInputVatTaxSourceKey ?? '',
