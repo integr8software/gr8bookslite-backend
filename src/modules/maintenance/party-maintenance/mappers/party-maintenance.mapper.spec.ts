@@ -11,8 +11,7 @@ describe('party-maintenance.mapper', () => {
     partyEntityTypeId: 2n,
     defaultResponsibilityCenterId: 3n,
     defaultPaymentTypeId: 4n,
-    defaultBank: 'BDO',
-    defaultBankAccountNo: '1234567890',
+    defaultBankAccountId: 301n,
     partyCodeNo: 'VEN-0001',
     classification: PartyClassification.NON_INDIVIDUAL,
     partyTypes: [PartyType.VENDOR],
@@ -101,6 +100,11 @@ describe('party-maintenance.mapper', () => {
       createdByUserId: 1,
       updatedByUserId: null,
     } as unknown as PartyWithDetails['defaultPaymentType'],
+    defaultBankAccount: {
+      id: 301n,
+      bankName: 'BDO',
+      accountNumber: '1234567890',
+    } as unknown as PartyWithDetails['defaultBankAccount'],
     defaultReceivableAccount: null,
     customerAdvanceAccount: null,
     defaultPayableAccount: {

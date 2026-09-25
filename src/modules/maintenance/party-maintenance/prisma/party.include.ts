@@ -13,5 +13,6 @@ export const PartyInclude = {
   term: true,
   defaultResponsibilityCenter: true,
   defaultPaymentType: true,
+  defaultBankAccount: true,
   vendorAdvanceAccount: true,
 } satisfies Prisma.PartyInclude;
