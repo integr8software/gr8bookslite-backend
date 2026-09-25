@@ -988,19 +988,29 @@ export class AccountsPayableVoucherService {
       return null;
     }
 
-    const center = await tx.responsibilityCenter.findFirst({
-      where: {
-        companyId,
-        deletedAt: null,
-        status: ResponsibilityCenterStatus.ACTIVE,
-        ...(financialType ? { financialType } : {}),
-        ...(parsedResponsibilityCenterId
-          ? { id: parsedResponsibilityCenterId }
-          : {
-              OR: [{ code: { equals: normalizedName ?? '', mode: 'insensitive' } }, { name: { equals: normalizedName ?? '', mode: 'insensitive' } }],
-            }),
-      },
-    });
+    const activeCompanyCenterFilter = {
+      companyId,
+      deletedAt: null,
+      status: ResponsibilityCenterStatus.ACTIVE,
+      ...(financialType ? { financialType } : {}),
+    };
+    let center = parsedResponsibilityCenterId
+      ? await tx.responsibilityCenter.findFirst({
+          where: { ...activeCompanyCenterFilter, id: parsedResponsibilityCenterId },
+        })
+      : null;
+
+    // Imported/copied transactions can carry a stale center ID while still
+    // retaining the center's name. Resolve that name within this active company
+    // rather than rejecting an otherwise valid header selection.
+    if (!center && normalizedName) {
+      center = await tx.responsibilityCenter.findFirst({
+        where: {
+          ...activeCompanyCenterFilter,
+          OR: [{ code: { equals: normalizedName, mode: 'insensitive' } }, { name: { equals: normalizedName, mode: 'insensitive' } }],
+        },
+      });
+    }
 
     if (!center) {
       throw new BadRequestException(`${label} must reference an active company responsibility center.`);
