@@ -192,6 +192,9 @@ export class PartyResponseDto {
   defaultPaymentTypeName!: string;
 
   @ApiProperty()
+  defaultBankAccountId!: string;
+
+  @ApiProperty()
   defaultBank!: string;
 
   @ApiProperty()
@@ -467,6 +470,9 @@ export class PartyOptionResponseDto {
 
   @ApiPropertyOptional()
   defaultPaymentTypeName?: string;
+
+  @ApiPropertyOptional()
+  defaultBankAccountId?: string;
 
   @ApiPropertyOptional()
   defaultBank?: string;
