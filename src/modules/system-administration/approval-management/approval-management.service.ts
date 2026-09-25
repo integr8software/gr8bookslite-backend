@@ -308,6 +308,29 @@ export class ApprovalManagementService {
     return { transactions };
   }
 
+  async findTransactionHistory(user: AuthUser, moduleId: string, referenceId: string) {
+    const companyId = this.getCompanyContext(user);
+    const moduleScope = moduleId.trim().toUpperCase();
+    const normalizedReferenceId = referenceId.trim();
+    if (!moduleScope || !normalizedReferenceId) {
+      throw new BadRequestException('Module ID and reference ID are required.');
+    }
+
+    const logs = await this.prisma.auditLog.findMany({
+      where: { companyId, entityType: `Transaction:${moduleScope}`, entityId: normalizedReferenceId },
+      include: { actorUser: { select: { name: true } } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+
+    return logs.map((log) => ({
+      action: log.action,
+      label: typeof log.metadata === 'object' && log.metadata !== null && 'label' in log.metadata ? String(log.metadata.label) : log.action,
+      actor: log.actorUser?.name ?? 'System',
+      createdAt: log.createdAt,
+      remarks: typeof log.metadata === 'object' && log.metadata !== null && 'remarks' in log.metadata ? String(log.metadata.remarks ?? '') : '',
+    }));
+  }
+
   async approveTransaction(user: AuthUser, transactionId: string, dto: ApprovalTransactionActionDto = {}) {
     const companyId = this.getCompanyContext(user);
     const context = await this.getApprovalContextForAction(companyId, transactionId);
@@ -356,6 +379,16 @@ export class ApprovalManagementService {
       if (willComplete) {
         await this.syncApprovedSourceTransaction(tx, context.header, user.id, now);
       }
+      await tx.auditLog.create({
+        data: {
+          actorUserId: user.id,
+          companyId,
+          action: 'APPROVED',
+          entityType: `Transaction:${context.header.referenceType}`,
+          entityId: context.header.referenceId.toString(),
+          metadata: { label: 'Approved', moduleId: context.header.referenceType, referenceNo: context.displayReferenceNo, remarks },
+        },
+      });
     });
 
     return this.mapUpdatedApprovalTransaction(context, user.id);
@@ -406,6 +439,16 @@ export class ApprovalManagementService {
       });
 
       await this.syncDisapprovedSourceTransaction(tx, context.header, user.id, now);
+      await tx.auditLog.create({
+        data: {
+          actorUserId: user.id,
+          companyId,
+          action: 'DISAPPROVED',
+          entityType: `Transaction:${context.header.referenceType}`,
+          entityId: context.header.referenceId.toString(),
+          metadata: { label: 'Disapproved', moduleId: context.header.referenceType, referenceNo: context.displayReferenceNo, remarks },
+        },
+      });
     });
 
     return this.mapUpdatedApprovalTransaction(context, user.id);

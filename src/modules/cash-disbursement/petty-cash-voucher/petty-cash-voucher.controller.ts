@@ -51,6 +51,13 @@ export class PettyCashVoucherController {
     return this.service.findOne(user, id);
   }
 
+  @Get(':id/audit-trail')
+  @ApiOperation({ summary: 'Get Petty Cash Voucher audit trail' })
+  @ApiOkResponse({ description: 'Petty Cash Voucher audit events retrieved.' })
+  findAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.service.findAuditTrail(user, id);
+  }
+
   @Post()
   @ApiOperation({ summary: 'Create a new Petty Cash Voucher' })
   @ApiCreatedResponse({ type: PettyCashVoucherResponseDto })
