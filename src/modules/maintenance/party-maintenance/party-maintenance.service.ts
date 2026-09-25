@@ -390,8 +390,7 @@ export class PartyMaintenanceService {
     const termId = this.normalizeOptionalString(dto.termId);
     const defaultResponsibilityCenterId = this.normalizeOptionalString(dto.defaultResponsibilityCenterId);
     const defaultPaymentTypeId = this.normalizeOptionalString(dto.defaultPaymentTypeId);
-    const defaultBank = this.normalizeOptionalString(dto.defaultBank);
-    const defaultBankAccountNo = this.normalizeOptionalString(dto.defaultBankAccountNo);
+    const defaultBankAccountId = this.normalizeOptionalString(dto.defaultBankAccountId);
     const partyEntityType = await this.resolvePartyEntityType(dto.classification, dto.partyEntityType);
     const partyEntityTypeIsGovernment = Boolean(partyEntityType?.isGovernment);
 
@@ -405,6 +404,10 @@ export class PartyMaintenanceService {
 
     if (defaultPaymentTypeId) {
       await this.ensurePaymentTypeBelongsToCompany(companyId, parsePositiveBigIntId(defaultPaymentTypeId));
+    }
+
+    if (defaultBankAccountId) {
+      await this.ensureBankAccountBelongsToCompany(companyId, parsePositiveBigIntId(defaultBankAccountId));
     }
 
     const normalized: NormalizedPartyDto = {
@@ -437,8 +440,7 @@ export class PartyMaintenanceService {
       termId,
       defaultResponsibilityCenterId,
       defaultPaymentTypeId,
-      defaultBank,
-      defaultBankAccountNo,
+      defaultBankAccountId,
       tin: this.normalizeOptionalString(dto.tin),
       atcCode: this.normalizeOptionalString(dto.atcCode),
       defaultPurchaseInputVatTaxSourceKey: this.normalizeOptionalString(dto.defaultPurchaseInputVatTaxSourceKey),
@@ -522,8 +524,10 @@ export class PartyMaintenanceService {
       termId: dto.termId ?? current.termId?.toString() ?? '',
       defaultResponsibilityCenterId: dto.defaultResponsibilityCenterId ?? current.defaultResponsibilityCenterId?.toString() ?? '',
       defaultPaymentTypeId: dto.defaultPaymentTypeId ?? current.defaultPaymentTypeId?.toString() ?? '',
-      defaultBank: dto.defaultBank ?? current.defaultBank ?? '',
-      defaultBankAccountNo: dto.defaultBankAccountNo ?? current.defaultBankAccountNo ?? '',
+      defaultBankAccountId:
+        dto.defaultBankAccountId !== undefined
+          ? (dto.defaultBankAccountId ?? '')
+          : (current.defaultBankAccountId?.toString() ?? ''),
       tin: dto.tin ?? current.tin ?? '',
       atcCode: dto.atcCode ?? current.atcCode ?? '',
       defaultPurchaseInputVatTaxSourceKey: dto.defaultPurchaseInputVatTaxSourceKey ?? currentTaxDefaults.defaultPurchaseInputVatTaxSourceKey ?? '',
@@ -913,6 +917,17 @@ export class PartyMaintenanceService {
     }
   }
 
+  private async ensureBankAccountBelongsToCompany(companyId: number, bankAccountId: bigint) {
+    const bankAccount = await this.prisma.bankAccount.findFirst({
+      where: { id: bankAccountId, companyId },
+      select: { id: true },
+    });
+
+    if (!bankAccount) {
+      throw new BadRequestException('Default bank account must belong to the active company.');
+    }
+  }
+
   private async resolvePartyEntityType(classification: PartyClassification, value: string | null | undefined) {
     if (classification === PartyClassification.INDIVIDUAL) {
       return null;
@@ -960,8 +975,7 @@ export class PartyMaintenanceService {
       termId: dto.termId ? parsePositiveBigIntId(dto.termId) : null,
       defaultResponsibilityCenterId: dto.defaultResponsibilityCenterId ? parsePositiveBigIntId(dto.defaultResponsibilityCenterId) : null,
       defaultPaymentTypeId: dto.defaultPaymentTypeId ? parsePositiveBigIntId(dto.defaultPaymentTypeId) : null,
-      defaultBank: dto.defaultBank ?? null,
-      defaultBankAccountNo: dto.defaultBankAccountNo ?? null,
+      defaultBankAccountId: dto.defaultBankAccountId ? parsePositiveBigIntId(dto.defaultBankAccountId) : null,
       partyCodeNo: dto.partyCodeNo,
       classification: dto.classification,
       partyEntityTypeId: dto.partyEntityTypeId,
