@@ -14,6 +14,7 @@ import {
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
+import { stringifyAuditMetadataValue } from '../../../common/utils/audit-metadata.util';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
@@ -129,6 +130,37 @@ export class PettyCashReplenishmentService {
     }
 
     return PettyCashReplenishmentMapper.toResponseDto(record);
+  }
+
+  async findAuditTrail(user: AuthUser, id: string) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    ensureModuleAction(
+      user,
+      companyId,
+      PettyCashReplenishmentModuleCode,
+      PermissionAction.VIEW,
+      'You do not have permission to view PettyCashReplenishment records.',
+    );
+    const recordId = parsePositiveBigIntId(id, 'PettyCashReplenishment ID');
+    const record = await this.prisma.pettyCashReplenishment.findFirst({ where: { id: recordId, companyId }, select: { id: true } });
+    if (!record) throw new NotFoundException(`PettyCashReplenishment #${id} not found.`);
+
+    const logs = await this.prisma.auditLog.findMany({
+      where: { companyId, entityType: 'Transaction:PCR', entityId: recordId.toString() },
+      include: { actorUser: { select: { name: true } } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    return logs.map((log) => ({
+      action: log.action,
+      label:
+        typeof log.metadata === 'object' && log.metadata !== null && 'label' in log.metadata ? stringifyAuditMetadataValue(log.metadata.label) : log.action,
+      referenceNo:
+        typeof log.metadata === 'object' && log.metadata !== null && 'referenceNo' in log.metadata ? stringifyAuditMetadataValue(log.metadata.referenceNo) : '',
+      actor: log.actorUser?.name || 'System',
+      createdAt: log.createdAt,
+      remarks: typeof log.metadata === 'object' && log.metadata !== null && 'remarks' in log.metadata ? stringifyAuditMetadataValue(log.metadata.remarks) : '',
+    }));
   }
 
   async suggestTransactionNumber(user: AuthUser, branchUnitId?: number) {
