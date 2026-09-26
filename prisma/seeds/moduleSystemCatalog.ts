@@ -26,6 +26,33 @@ function link(key: string, code: string, iconName: string, label?: string): Modu
   };
 }
 
+export const AccountingReportLinks = [
+  link('reports-financial', 'FRPT', 'fileCheck', 'Financial Reports'),
+  link('reports-books-journals', 'ABJ', 'journal', 'Accounting Books & Journals'),
+  link('reports-receivables', 'RCOL', 'receipt', 'Receivables & Collections'),
+  link('reports-payables', 'PDIS', 'payable', 'Payables & Disbursements'),
+  link('reports-cash-funds', 'CFR', 'cashOut', 'Cash & Fund Reports'),
+  link('reports-registers', 'RREG', 'receipt', 'Registers'),
+  link('reports-tax', 'TAXR', 'fileCheck', 'Tax & BIR Reports'),
+  link('reports-audit-management', 'AMR', 'activity', 'Audit & Management Reports'),
+] as const satisfies readonly ModuleSystemSidebarSeedItem[];
+
+export const TradingInventoryReportLinks = [
+  link('reports-sales', 'SREP', 'sales', 'Sales Reports'),
+  link('reports-purchasing', 'PREP', 'purchasing', 'Purchasing Reports'),
+  link('reports-inventory', 'IREP', 'inventory', 'Inventory Reports'),
+] as const satisfies readonly ModuleSystemSidebarSeedItem[];
+
+function reportsSection(children: readonly ModuleSystemSidebarSeedItem[]): ModuleSystemSidebarSeedItem {
+  return {
+    itemType: 'SECTION',
+    key: 'reports',
+    label: 'Reports',
+    iconName: 'fileCheck',
+    children,
+  };
+}
+
 export const AccountingSidebarTemplate = [
   link('dashboard', 'DO', 'dashboard'),
   {
@@ -103,6 +130,7 @@ export const AccountingSidebarTemplate = [
     iconName: 'asset',
     children: [link('others-fixed-asset', 'FA', 'asset'), link('others-beginning-balance-uploader', 'BBU', 'journal')],
   },
+  reportsSection(AccountingReportLinks),
   {
     itemType: 'SECTION',
     key: 'approval-management',
@@ -230,8 +258,9 @@ export const AccountingAndInventorySidebarTemplate = [
     ],
   },
   AccountingSidebarTemplate[6],
-  AccountingSidebarTemplate[7],
+  reportsSection([...AccountingReportLinks, ...TradingInventoryReportLinks]),
   AccountingSidebarTemplate[8],
+  AccountingSidebarTemplate[9],
 ] as const satisfies readonly ModuleSystemSidebarSeedItem[];
 
 export const ModuleSystemCatalog = [
