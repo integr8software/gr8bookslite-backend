@@ -12,7 +12,13 @@ export const CashAdvanceInclude = {
       cashAdvanceLimit: true,
     },
   },
-  creditAccount: {
+  expenseType: {
+    select: {
+      id: true,
+      name: true,
+    },
+  },
+  expenseAccount: {
     select: {
       id: true,
       accountCode: true,

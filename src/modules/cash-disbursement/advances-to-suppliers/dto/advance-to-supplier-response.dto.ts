@@ -21,6 +21,21 @@ export class AdvanceToSupplierResponseDto {
   @ApiProperty({ example: 'Pacific Office Solutions, Inc.' })
   partyName: string;
 
+  @ApiPropertyOptional({ example: '1' })
+  expenseTypeId?: string | null;
+
+  @ApiPropertyOptional({ example: 'Advances to Suppliers' })
+  expenseType?: string | null;
+
+  @ApiPropertyOptional({ example: 'Advances to Suppliers' })
+  disbursementType?: string | null;
+
+  @ApiPropertyOptional({ example: '1' })
+  expenseAccountId?: string | null;
+
+  @ApiPropertyOptional({ example: '1' })
+  creditAccountId?: string | null;
+
   @ApiProperty({ example: '104-100' })
   accountCode: string;
 

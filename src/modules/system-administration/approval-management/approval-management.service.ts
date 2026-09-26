@@ -708,7 +708,7 @@ export class ApprovalManagementService {
         id: true,
         remarks: true,
         status: true,
-        transNo: true,
+        transactionNo: true,
       },
       orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
     })) as AdvanceToSupplierApprovalSource[];
@@ -723,7 +723,7 @@ export class ApprovalManagementService {
         jeno: 0n,
         remarks: advance.remarks,
         referenceId: advance.id,
-        referenceNo: advance.transNo,
+        referenceNo: advance.transactionNo,
         referenceType: AdvancesToSuppliersReferenceType,
         status: ApprovalStatusForApproval,
         totalDebit: advance.amount,
@@ -749,14 +749,14 @@ export class ApprovalManagementService {
         id: true,
         remarks: true,
         status: true,
-        transNo: true,
+        transactionNo: true,
       },
       orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
     })) as CashAdvanceApprovalSource[];
 
     const groups = new Map<string, CashAdvanceApprovalSource[]>();
     for (const advance of advances) {
-      const batchNo = getBatchTransNo(advance.transNo);
+      const batchNo = getBatchTransNo(advance.transactionNo);
       const existing = groups.get(batchNo);
       if (existing) {
         existing.push(advance);
@@ -880,7 +880,7 @@ export class ApprovalManagementService {
         id: true,
         remarks: true,
         voucherDate: true,
-        voucherNo: true,
+        transactionNo: true,
       },
       orderBy: [{ voucherDate: 'desc' }, { id: 'desc' }],
     })) as DisbursementVoucherApprovalSource[];
@@ -896,7 +896,7 @@ export class ApprovalManagementService {
           jeno: 0n,
           remarks: voucher.remarks,
           referenceId: voucher.id,
-          referenceNo: voucher.voucherNo,
+          referenceNo: voucher.transactionNo,
           referenceType: DisbursementVoucherReferenceType,
           status: ApprovalStatusForApproval,
           totalDebit: voucher.amount,
@@ -1043,12 +1043,12 @@ export class ApprovalManagementService {
           },
           select: {
             id: true,
-            voucherNo: true,
+            transactionNo: true,
           },
-        })) as Array<{ id: bigint; voucherNo: string }>
-      ).map(({ id, voucherNo }) => ({
+        })) as Array<{ id: bigint; transactionNo: string }>
+      ).map(({ id, transactionNo }) => ({
         id,
-        transactionNo: voucherNo,
+        transactionNo,
       }));
 
       for (const transaction of transactions) {
@@ -1067,12 +1067,12 @@ export class ApprovalManagementService {
           },
           select: {
             id: true,
-            voucherNo: true,
+            transactionNo: true,
           },
-        })) as Array<{ id: bigint; voucherNo: string }>
-      ).map(({ id, voucherNo }) => ({
+        })) as Array<{ id: bigint; transactionNo: string }>
+      ).map(({ id, transactionNo }) => ({
         id,
-        transactionNo: voucherNo,
+        transactionNo,
       }));
 
       for (const transaction of transactions) {
@@ -1454,7 +1454,7 @@ export class ApprovalManagementService {
           id: true,
           remarks: true,
           status: true,
-          transNo: true,
+          transactionNo: true,
         },
       })) as AdvanceToSupplierApprovalSource[];
       const [source] = advance;
@@ -1469,7 +1469,7 @@ export class ApprovalManagementService {
             jeno: 0n,
             remarks: source.remarks,
             referenceId: source.id,
-            referenceNo: source.transNo,
+            referenceNo: source.transactionNo,
             referenceType: AdvancesToSuppliersReferenceType,
             status: ApprovalStatusForApproval,
             totalDebit: source.amount,
@@ -1492,26 +1492,24 @@ export class ApprovalManagementService {
           id: true,
           remarks: true,
           status: true,
-          transNo: true,
+          transactionNo: true,
         },
       })) as CashAdvanceApprovalSource[];
-      const [source] = advance;
+      let source: CashAdvanceApprovalSource | undefined = advance[0];
+      if (!source) {
+        const legacyDetail = await db.cashAdvanceDetail.findFirst({
+          where: { companyId, id: directSource.referenceId, cashAdvance: { deletedAt: null } },
+          select: { cashAdvance: { select: {
+            amount: true, branchUnitId: true, companyId: true, createdAt: true,
+            documentDate: true, id: true, remarks: true, status: true, transactionNo: true,
+          } } },
+        });
+        source = legacyDetail?.cashAdvance as CashAdvanceApprovalSource | undefined;
+      }
 
       if (source) {
-        const batchNo = getBatchTransNo(source.transNo);
-        const batchRows = (await db.cashAdvance.findMany({
-          where: {
-            companyId,
-            deletedAt: null,
-            transNo: {
-              startsWith: batchNo,
-            },
-          },
-          select: {
-            amount: true,
-          },
-        })) as Array<{ amount: Prisma.Decimal }>;
-        const totalAmount = batchRows.reduce((sum, row) => sum.plus(new Prisma.Decimal(row.amount)), new Prisma.Decimal(0));
+        const batchNo = getBatchTransNo(source.transactionNo);
+        const totalAmount = new Prisma.Decimal(source.amount);
 
         header = {
           branchUnitId: source.branchUnitId ?? null,
@@ -1609,7 +1607,7 @@ export class ApprovalManagementService {
       data = {
         ...data,
         ...(header.referenceType === 'DV'
-          ? { voucherNo: officialNumber }
+          ? { transactionNo: officialNumber }
           : header.referenceType === 'APV'
             ? { transactionNo: officialNumber }
             : { transNo: officialNumber }),
@@ -1817,6 +1815,9 @@ type ApprovalManagementPrismaClient = {
   cashAdvance: QueryableSourceDelegate & {
     findFirst: (args: Record<string, unknown>) => Promise<Record<string, unknown> | null>;
   };
+  cashAdvanceDetail: {
+    findFirst: (args: Record<string, unknown>) => Promise<Record<string, unknown> | null>;
+  };
   cashVoucher: QueryableSourceDelegate;
   collectionReceipt: SourceDelegate;
   disbursementVoucher: QueryableSourceDelegate;
@@ -1923,7 +1924,7 @@ type AdvanceToSupplierApprovalSource = {
   id: bigint;
   remarks: string | null;
   status: AdvanceToSupplierStatus;
-  transNo: string;
+  transactionNo: string;
 };
 
 type CashAdvanceApprovalSource = {
@@ -1935,7 +1936,7 @@ type CashAdvanceApprovalSource = {
   id: bigint;
   remarks: string | null;
   status: CashAdvanceStatus;
-  transNo: string;
+  transactionNo: string;
 };
 
 type PurchaseRequestApprovalSource = {
@@ -1968,7 +1969,7 @@ type DisbursementVoucherApprovalSource = {
   id: bigint;
   remarks: string | null;
   voucherDate: Date;
-  voucherNo: string;
+  transactionNo: string;
 };
 
 type ApprovalTransactionPayload = {
@@ -2321,7 +2322,7 @@ async function isApprovalSourceNumberIssued(
         ? await db.purchaseOrder.findFirst({ where: { companyId, ...branchFilter, transNo: transactionNumber }, select: { id: true } })
         : moduleCode === 'APV'
           ? await db.accountsPayableVoucher.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { apvId: true } })
-          : await db.disbursementVoucher.findFirst({ where: { companyId, voucherNo: transactionNumber }, select: { id: true } });
+          : await db.disbursementVoucher.findFirst({ where: { companyId, transactionNo: transactionNumber }, select: { id: true } });
 
   return Boolean(source);
 }
@@ -2417,16 +2418,22 @@ async function updateSourceTransaction(db: ApprovalManagementPrismaClient, heade
           id: header.referenceId,
         },
         select: {
-          transNo: true,
+          transactionNo: true,
         },
-      })) as { transNo?: string } | null;
+      })) as { transactionNo?: string } | null;
 
-      const batchNo = source?.transNo ? getBatchTransNo(source.transNo) : null;
+      const batchNo = source?.transactionNo ? getBatchTransNo(source.transactionNo) : null;
+
+      const legacyDetail = !batchNo ? await db.cashAdvanceDetail.findFirst({
+        where: { companyId: header.companyId, id: header.referenceId },
+        select: { cashAdvance: { select: { transactionNo: true } } },
+      }) : null;
+      const resolvedBatchNo = batchNo ?? (legacyDetail?.cashAdvance as { transactionNo?: string } | undefined)?.transactionNo;
 
       return db.cashAdvance.updateMany({
         where: {
           companyId: header.companyId,
-          ...(batchNo ? { transNo: { startsWith: batchNo } } : { id: header.referenceId }),
+          ...(resolvedBatchNo ? { transactionNo: resolvedBatchNo } : { id: header.referenceId }),
         },
         data,
       });

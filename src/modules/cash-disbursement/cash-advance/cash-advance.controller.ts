@@ -19,7 +19,7 @@ import {
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
-@ApiTags('Cash Advance')
+@ApiTags('Cash Advances')
 @Controller({
   path: 'cash-disbursement/cash-advance',
   version: '1',

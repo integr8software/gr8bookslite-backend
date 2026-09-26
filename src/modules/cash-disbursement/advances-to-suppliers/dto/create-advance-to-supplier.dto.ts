@@ -27,7 +27,27 @@ export class CreateAdvanceToSupplierDto {
   @IsOptional()
   partyName?: string;
 
-  @ApiPropertyOptional({ description: 'Chart account primary key ID', example: '1' })
+  @ApiPropertyOptional({ description: 'Default expense type ID', example: '1' })
+  @IsString()
+  @IsOptional()
+  expenseTypeId?: string;
+
+  @ApiPropertyOptional({ description: 'Expense type name snapshot', example: 'Advances to Suppliers' })
+  @IsString()
+  @IsOptional()
+  expenseType?: string;
+
+  @ApiPropertyOptional({ description: 'Disbursement type alias', example: 'Advances to Suppliers' })
+  @IsString()
+  @IsOptional()
+  disbursementType?: string;
+
+  @ApiPropertyOptional({ description: 'Linked chart account ID', example: '1' })
+  @IsString()
+  @IsOptional()
+  expenseAccountId?: string;
+
+  @ApiPropertyOptional({ description: 'Legacy credit account ID alias', example: '1' })
   @IsString()
   @IsOptional()
   creditAccountId?: string;
@@ -52,6 +72,11 @@ export class CreateAdvanceToSupplierDto {
   @IsOptional()
   responsibilityCenterCode?: string;
 
+  @ApiPropertyOptional({ description: 'Responsibility center ID' })
+  @IsString()
+  @IsOptional()
+  responsibilityCenterId?: string;
+
   @ApiPropertyOptional({ description: 'Project name', example: 'Branch Expansion' })
   @IsString()
   @IsOptional()
@@ -61,6 +86,11 @@ export class CreateAdvanceToSupplierDto {
   @IsString()
   @IsOptional()
   projectCode?: string;
+
+  @ApiPropertyOptional({ description: 'Project ID' })
+  @IsString()
+  @IsOptional()
+  projectId?: string;
 
   @ApiPropertyOptional({ description: 'Currency code', example: 'PHP' })
   @IsString()
@@ -109,6 +139,11 @@ export class CreateAdvanceToSupplierDto {
   @IsString()
   @IsOptional()
   transactionNo?: string;
+
+  @ApiPropertyOptional({ description: 'Legacy alias for transactionNo' })
+  @IsString()
+  @IsOptional()
+  transNo?: string;
 
   @ApiPropertyOptional({ description: 'Remarks', example: 'Office equipment advance' })
   @IsString()

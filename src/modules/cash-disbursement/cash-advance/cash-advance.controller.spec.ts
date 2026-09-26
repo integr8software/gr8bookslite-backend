@@ -40,7 +40,7 @@ describe('CashAdvanceController', () => {
     const listQuery = { page: 1, limit: 20, status: 'DRAFT' } as Parameters<typeof controller.findAll>[1];
     const createDto = {
       branchUnitId: 3,
-      transNo: 'CA-2026-0001',
+      transactionNo: 'CA-2026-0001',
       documentDate: '2026-09-01',
       accountCode: '110300',
       accountTitle: 'Employee Cash Advances',

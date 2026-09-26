@@ -5,7 +5,7 @@ import { PartyLookupService } from './party-lookup.service';
 
 describe('PartyLookupService', () => {
   const prisma = {
-    cashAdvance: {
+    cashAdvanceDetail: {
       groupBy: jest.fn(),
     },
     party: {
@@ -34,7 +34,7 @@ describe('PartyLookupService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    prisma.cashAdvance.groupBy.mockResolvedValue([]);
+    prisma.cashAdvanceDetail.groupBy.mockResolvedValue([]);
     prisma.party.findMany.mockResolvedValue([basicParty]);
   });
 
@@ -98,7 +98,7 @@ describe('PartyLookupService', () => {
   });
 
   it('includes active cash advance totals and the remaining available amount', async () => {
-    prisma.cashAdvance.groupBy.mockResolvedValue([
+    prisma.cashAdvanceDetail.groupBy.mockResolvedValue([
       {
         partyId: 51n,
         _sum: { amount: new Prisma.Decimal('400.25') },

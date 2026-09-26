@@ -101,7 +101,7 @@ export class PettyCashReplenishmentCopySourceService {
     const [records, total] = await Promise.all([
       this.prisma.pettyCashReplenishment.findMany({
         where,
-        include: { project: true, details: { orderBy: { lineNumber: 'asc' } } },
+        include: { project: true, details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, ewtTax: true } } },
         orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
         skip,
         take: limit,
@@ -141,7 +141,7 @@ export class PettyCashReplenishmentCopySourceService {
             custodianPartyId: detail.custodianPartyId?.toString() ?? null,
             supplierPartyId: detail.supplierPartyId?.toString() ?? null,
             ewtAmount: Number(detail.ewtAmount),
-            ewtCode: detail.ewtCode,
+            ewtCode: detail.ewtTax?.officialAtcCode ?? detail.ewtTax?.taxCode ?? null,
             ewtPercent: Number(detail.ewtPercent),
             id: detail.id.toString(),
             lineNumber: detail.lineNumber,
@@ -161,7 +161,9 @@ export class PettyCashReplenishmentCopySourceService {
             supplierName: detail.supplierNameSnapshot,
             vatAmount: Number(detail.vatAmount),
             vatPercent: Number(detail.vatPercent),
-            vatType: detail.vatType,
+            vatTypeId: detail.vatTypeId,
+            ewtId: detail.ewtId,
+            vatType: detail.vatTypeTax?.taxCode ?? null,
           })),
           documentDate: record.documentDate.toISOString().slice(0, 10),
           exchangeRate: Number(record.exchangeRate),

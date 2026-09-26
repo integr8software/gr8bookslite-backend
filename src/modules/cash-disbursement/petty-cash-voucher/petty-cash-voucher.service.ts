@@ -20,6 +20,7 @@ import { ensureModuleAction } from '../../../common/utils/module-permissions.uti
 import { roundMoney } from '../../../common/utils/money.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { resolveTaxId } from '../../../common/utils/tax.util';
 import {
   resolveTransactionNumberForCompanyBranch,
   suggestTransactionNumberForCompanyBranch,
@@ -204,7 +205,7 @@ export class PettyCashVoucherService {
     const [records, total] = await Promise.all([
       this.prisma.pettyCashVoucher.findMany({
         where,
-        include: { party: true, project: true, details: { orderBy: { lineNumber: 'asc' } } },
+        include: { party: true, project: true, details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, ewtTax: true } } },
         orderBy: [{ transactionNo: 'asc' }, { id: 'asc' }],
         skip,
         take: limit,
@@ -249,10 +250,12 @@ export class PettyCashVoucherService {
           supplierName: detail.partyNameSnapshot,
           grossAmount: Number(detail.grossAmount),
           netAmount: Number(detail.netAmount),
-          vatType: detail.vatType,
+          vatTypeId: detail.vatTypeId,
+          ewtId: detail.ewtId,
+          vatType: detail.vatTypeTax?.taxCode ?? null,
           vatPercent: Number(detail.vatPercent),
           vatAmount: Number(detail.vatAmount),
-          ewtCode: detail.ewtCode,
+          ewtCode: detail.ewtTax?.officialAtcCode ?? detail.ewtTax?.taxCode ?? null,
           ewtPercent: Number(detail.ewtPercent),
           ewtAmount: Number(detail.ewtAmount),
           disburseAmount: Number(detail.netPayableAmount),
@@ -650,10 +653,10 @@ export class PettyCashVoucherService {
           grossAmount,
           netAmount,
           netPayableAmount,
-          vatType: cleanOptional(line.vatType) ?? undefined,
+          vatTypeId: await resolveTaxId(tx, line.vatTypeId, line.vatType, { taxTypes: ['INPUT VAT'], label: 'VAT' }),
           vatPercent: line.vatPercent ?? 0,
           vatAmount,
-          ewtCode: cleanOptional(line.ewtCode) ?? undefined,
+          ewtId: await resolveTaxId(tx, line.ewtId, line.ewtCode, { taxTypes: ['EWT', 'CWT'], label: 'EWT' }),
           ewtPercent: line.ewtPercent ?? 0,
           ewtAmount,
           responsibilityCenterId: detailRcId,

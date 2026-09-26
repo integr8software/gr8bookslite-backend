@@ -13,6 +13,8 @@ export const PettyCashVoucherInclude = {
       expenseType: true,
       expenseAccount: true,
       responsibilityCenter: true,
+      vatTypeTax: true,
+      ewtTax: true,
     },
   },
 } satisfies Prisma.PettyCashVoucherInclude;

@@ -35,6 +35,12 @@ export class DisbursementVoucherDetailResponseDto {
   @ApiProperty({ description: 'Net Amount', example: 4464.29 })
   netAmount: number;
 
+  @ApiPropertyOptional({ description: 'Input VAT Tax ID' })
+  vatTypeId?: number | null;
+
+  @ApiPropertyOptional({ description: 'EWT/CWT Tax ID' })
+  ewtId?: number | null;
+
   @ApiPropertyOptional({ description: 'VAT Type / Label', example: 'VAT Inclusive' })
   vatType?: string | null;
 

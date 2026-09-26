@@ -23,6 +23,7 @@ import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../c
 import { toJsonInput } from '../../../common/utils/prisma-json.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { resolveTaxId } from '../../../common/utils/tax.util';
 import {
   AccountsPayableVoucherCopySourceLabel,
   AccountsPayableVoucherCopySourceService,
@@ -277,7 +278,7 @@ export class DisbursementVoucherService {
             branchUnitId,
             partyId: references.party?.id ?? null,
             creditAccountId: references.creditAccount?.id ?? null,
-            voucherNo: transactionNo,
+            transactionNo: transactionNo,
             voucherDate: normalized.voucherDate,
             paymentDueDate: normalized.paymentDueDate,
             referenceNo: cleanOptional(effectiveDto.referenceNo),
@@ -415,7 +416,7 @@ export class DisbursementVoucherService {
           (await this.resolveTransactionNumberForUpdate(tx, {
             branchUnitId,
             companyId,
-            currentTransactionNo: current.voucherNo,
+            currentTransactionNo: current.transactionNo,
             excludedVoucherId: voucherId,
             requestedTransactionNo: effectiveDto.voucherNo || effectiveDto.transactionNo,
           }));
@@ -489,7 +490,7 @@ export class DisbursementVoucherService {
           data: {
             partyId: references.party !== undefined ? (references.party?.id ?? null) : current.partyId,
             creditAccountId: references.creditAccount !== undefined ? (references.creditAccount?.id ?? null) : current.creditAccountId,
-            voucherNo: transactionNo,
+            transactionNo: transactionNo,
             voucherDate: normalized.voucherDate,
             paymentDueDate: normalized.paymentDueDate,
             referenceNo: dto.referenceNo !== undefined ? cleanOptional(dto.referenceNo) : current.referenceNo,
@@ -684,7 +685,7 @@ export class DisbursementVoucherService {
 
     if (search) {
       searchConditions.push(
-        { voucherNo: { contains: search, mode: 'insensitive' } },
+        { transactionNo: { contains: search, mode: 'insensitive' } },
         { partyCodeSnapshot: { contains: search, mode: 'insensitive' } },
         { partyNameSnapshot: { contains: search, mode: 'insensitive' } },
         { referenceNo: { contains: search, mode: 'insensitive' } },
@@ -870,7 +871,7 @@ export class DisbursementVoucherService {
     }
 
     await tx.disbursementVoucherDetail.createMany({
-      data: details.map((line, index) => ({
+      data: await Promise.all(details.map(async (line, index) => ({
         voucherId,
         companyId,
         branchUnitId,
@@ -884,11 +885,10 @@ export class DisbursementVoucherService {
         credit: new Prisma.Decimal(String(line.input.credit || 0)),
         grossAmount: new Prisma.Decimal(String(line.input.grossAmount || line.input.debit || 0)),
         netAmount: new Prisma.Decimal(String(line.input.netAmount || line.input.debit || 0)),
-        vatType: cleanOptional(line.input.vatType),
-        vatCode: cleanOptional(line.input.vatCode),
+        vatTypeId: await resolveTaxId(tx, line.input.vatTypeId, line.input.vatCode ?? line.input.vatType, { taxTypes: ['INPUT VAT'], label: 'VAT' }),
         vatPercent: new Prisma.Decimal(String(line.input.vatPercent || 0)),
         vatAmount: new Prisma.Decimal(String(line.input.vatAmount || 0)),
-        ewtCode: cleanOptional(line.input.ewtCode),
+        ewtId: await resolveTaxId(tx, line.input.ewtId, line.input.ewtCode, { taxTypes: ['EWT', 'CWT'], label: 'EWT' }),
         ewtPercent: new Prisma.Decimal(String(line.input.ewtPercent || 0)),
         ewtAmount: new Prisma.Decimal(String(line.input.ewtAmount || 0)),
         disburseAmount: new Prisma.Decimal(String(line.input.disburseAmount || line.input.debit || 0)),
@@ -901,7 +901,7 @@ export class DisbursementVoucherService {
         checkDate: line.input.checkDate ? new Date(line.input.checkDate) : null,
         checkNo: cleanOptional(line.input.checkNo),
         checkStatus: cleanOptional(line.input.checkStatus),
-      })),
+      }))),
     });
   }
 
@@ -1309,7 +1309,7 @@ export class DisbursementVoucherService {
       where: {
         companyId,
         ...(scope === 'branch' && branchUnitId ? { branchUnitId } : {}),
-        voucherNo: transactionNo,
+        transactionNo: transactionNo,
         ...(excludedVoucherId ? { id: { not: excludedVoucherId } } : {}),
       },
       select: { id: true },

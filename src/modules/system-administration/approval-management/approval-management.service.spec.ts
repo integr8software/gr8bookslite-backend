@@ -186,7 +186,7 @@ describe('ApprovalManagementService', () => {
         create: approvalTransactionCreate,
         findFirst: jest.fn().mockResolvedValue(null),
       },
-      cashVoucher: { findMany: jest.fn().mockResolvedValue([{ id: 6n, voucherNo: 'CV-000003' }]) },
+      cashVoucher: { findMany: jest.fn().mockResolvedValue([{ id: 6n, transactionNo: 'CV-000003' }]) },
       disbursementVoucher: {
         findMany: jest.fn().mockResolvedValue([
           {
@@ -197,7 +197,7 @@ describe('ApprovalManagementService', () => {
             id: 8n,
             remarks: 'Disbursement',
             voucherDate: new Date('2026-09-04T00:00:00.000Z'),
-            voucherNo: 'DV-000004',
+            transactionNo: 'DV-000004',
           },
         ]),
       },
@@ -744,7 +744,7 @@ describe('ApprovalManagementService', () => {
       id: 34n,
       remarks: 'Supplier advance',
       status: 'FOR_APPROVAL',
-      transNo: 'ATS-000034',
+      transactionNo: 'ATS-000034',
     };
     const rfPendingProgress = {
       amount: rfSource.amount,
@@ -880,7 +880,7 @@ describe('ApprovalManagementService', () => {
             id: 50n,
             remarks: 'Travel expense advance',
             status: 'FOR_APPROVAL',
-            transNo: 'CA-000001-L001',
+            transactionNo: 'CA-000001-L001',
           },
           {
             amount: new Prisma.Decimal('1500.00'),
@@ -890,7 +890,7 @@ describe('ApprovalManagementService', () => {
             id: 51n,
             remarks: 'Travel expense advance',
             status: 'FOR_APPROVAL',
-            transNo: 'CA-000001-L002',
+            transactionNo: 'CA-000001-L002',
           },
         ]),
       },
@@ -949,7 +949,7 @@ describe('ApprovalManagementService', () => {
       id: 50n,
       remarks: 'Travel expense advance',
       status: 'FOR_APPROVAL',
-      transNo: 'CA-000001-L001',
+      transactionNo: 'CA-000001-L001',
     };
     const caPendingProgress = {
       amount: new Prisma.Decimal('3500.00'),
@@ -968,7 +968,7 @@ describe('ApprovalManagementService', () => {
     };
 
     const journalEntryUpdate = jest.fn();
-    const cashAdvanceUpdateMany = jest.fn((args: { data: Record<string, unknown>; where: { companyId: number; transNo: { startsWith: string } } }) => {
+    const cashAdvanceUpdateMany = jest.fn((args: { data: Record<string, unknown>; where: { companyId: number; transactionNo: { startsWith: string } } }) => {
       void args;
       return Promise.resolve({ count: 2 });
     });
@@ -979,12 +979,12 @@ describe('ApprovalManagementService', () => {
       accountsPayableVoucher: { findMany: jest.fn().mockResolvedValue([]) },
       advanceToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
       cashAdvance: {
-        findFirst: jest.fn().mockResolvedValue({ transNo: 'CA-000001-L001' }),
-        findMany: jest.fn().mockImplementation((args: { where: { id?: bigint; transNo?: { startsWith?: string } } }) => {
+        findFirst: jest.fn().mockResolvedValue({ transactionNo: 'CA-000001-L001' }),
+        findMany: jest.fn().mockImplementation((args: { where: { id?: bigint; transactionNo?: { startsWith?: string } } }) => {
           if (args.where?.id) {
             return Promise.resolve([caSource]);
           }
-          if (args.where?.transNo?.startsWith) {
+          if (args.where?.transactionNo?.startsWith) {
             return Promise.resolve([{ amount: new Prisma.Decimal('2000.00') }, { amount: new Prisma.Decimal('1500.00') }]);
           }
           return Promise.resolve([]);
@@ -1005,7 +1005,7 @@ describe('ApprovalManagementService', () => {
 
     const caResult = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50');
     const [caUpdateArgs] = cashAdvanceUpdateMany.mock.calls[0] ?? [];
-    expect(caUpdateArgs?.where).toEqual({ companyId: 7, transNo: { startsWith: 'CA-000001' } });
+    expect(caUpdateArgs?.where).toEqual({ companyId: 7, transactionNo: 'CA-000001' });
     expect(caUpdateArgs?.data.status).toBe('POSTED');
     expect(caUpdateArgs?.data.postedByUserId).toBe(22);
     expect(caUpdateArgs?.data.approvedByUserId).toBe(22);
@@ -1035,7 +1035,7 @@ describe('ApprovalManagementService', () => {
       id: 50n,
       remarks: 'Travel expense advance',
       status: 'FOR_APPROVAL',
-      transNo: 'CA-000001-L001',
+      transactionNo: 'CA-000001-L001',
     };
     const caPendingProgress = {
       amount: new Prisma.Decimal('3500.00'),
@@ -1061,7 +1061,7 @@ describe('ApprovalManagementService', () => {
     };
 
     const journalEntryUpdate = jest.fn();
-    const cashAdvanceUpdateMany = jest.fn((args: { data: Record<string, unknown>; where: { companyId: number; transNo: { startsWith: string } } }) => {
+    const cashAdvanceUpdateMany = jest.fn((args: { data: Record<string, unknown>; where: { companyId: number; transactionNo: { startsWith: string } } }) => {
       void args;
       return Promise.resolve({ count: 2 });
     });
@@ -1072,12 +1072,12 @@ describe('ApprovalManagementService', () => {
       accountsPayableVoucher: { findMany: jest.fn().mockResolvedValue([]) },
       advanceToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
       cashAdvance: {
-        findFirst: jest.fn().mockResolvedValue({ transNo: 'CA-000001-L001' }),
-        findMany: jest.fn().mockImplementation((args: { where: { id?: bigint; transNo?: { startsWith?: string } } }) => {
+        findFirst: jest.fn().mockResolvedValue({ transactionNo: 'CA-000001-L001' }),
+        findMany: jest.fn().mockImplementation((args: { where: { id?: bigint; transactionNo?: { startsWith?: string } } }) => {
           if (args.where?.id) {
             return Promise.resolve([caSource]);
           }
-          if (args.where?.transNo?.startsWith) {
+          if (args.where?.transactionNo?.startsWith) {
             return Promise.resolve([{ amount: new Prisma.Decimal('2000.00') }, { amount: new Prisma.Decimal('1500.00') }]);
           }
           return Promise.resolve([]);
@@ -1100,7 +1100,7 @@ describe('ApprovalManagementService', () => {
       remarks: 'Budget exceeded',
     });
     const [caDisapproveArgs] = cashAdvanceUpdateMany.mock.calls[0] ?? [];
-    expect(caDisapproveArgs?.where).toEqual({ companyId: 7, transNo: { startsWith: 'CA-000001' } });
+    expect(caDisapproveArgs?.where).toEqual({ companyId: 7, transactionNo: 'CA-000001' });
     expect(caDisapproveArgs?.data.status).toBe('DISAPPROVED');
     expect(caDisapproveArgs?.data.disapprovedByUserId).toBe(22);
     expect(caResult).toEqual(expect.objectContaining({ id: 'CA:50', status: 'Disapproved' }));

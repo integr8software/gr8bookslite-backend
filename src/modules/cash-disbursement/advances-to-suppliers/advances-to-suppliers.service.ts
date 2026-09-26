@@ -113,13 +113,13 @@ export class AdvancesToSuppliersService {
       branchUnitId,
       companyId,
       moduleCode: AdvancesToSuppliersModuleCode,
-      requestedTransactionNumber: cleanOptional(dto.transactionNo),
+      requestedTransactionNumber: cleanOptional(dto.transactionNo ?? dto.transNo),
       isIssued: (value) => this.isTransactionNoIssued(companyId, value),
     });
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? AdvanceToSupplierStatus.DRAFT);
 
     const existing = await this.prisma.advanceToSupplier.findFirst({
-      where: { companyId, transNo: transactionNo, deletedAt: null },
+      where: { companyId, transactionNo: transactionNo, deletedAt: null },
     });
     if (existing) {
       throw new ConflictException(`Advances to Suppliers number "${transactionNo}" already exists.`);
@@ -129,7 +129,7 @@ export class AdvancesToSuppliersService {
       this.assertAdvanceToSupplierReady({
         partyCodeSnapshot: references.party?.partyCodeNo ?? partyCode,
         partyNameSnapshot: references.party?.partyName ?? dto.partyName?.trim() ?? '',
-        accountCodeSnapshot: references.creditAccount?.accountCode ?? accountCode,
+        accountCodeSnapshot: references.expenseAccount?.accountCode ?? accountCode,
         totalPoAmount: this.toDecimal(dto.totalPoAmount, '0.00'),
         amount: this.toDecimal(dto.advancePaymentAmount, '0.00'),
       });
@@ -147,22 +147,59 @@ export class AdvancesToSuppliersService {
         totalPoAmount: this.toDecimal(dto.totalPoAmount, '0.00'),
       });
 
+      const responsibilityCenter = dto.responsibilityCenterId || dto.responsibilityCenterCode || dto.responsibilityCenter
+        ? await tx.responsibilityCenter.findFirst({
+            where: {
+              companyId,
+              deletedAt: null,
+              ...(dto.responsibilityCenterId
+                ? { id: parsePositiveBigIntId(dto.responsibilityCenterId, 'Responsibility center ID') }
+                : dto.responsibilityCenterCode
+                  ? { code: dto.responsibilityCenterCode.trim() }
+                  : { name: dto.responsibilityCenter!.trim() }),
+            },
+          })
+        : null;
+      if ((dto.responsibilityCenterId || dto.responsibilityCenterCode || dto.responsibilityCenter) && !responsibilityCenter) {
+        throw new BadRequestException('Responsibility center does not belong to this company.');
+      }
+      const project = dto.projectId || dto.projectCode || dto.projectName
+        ? await tx.projectMaintenance.findFirst({
+            where: {
+              companyId,
+              deletedAt: null,
+              ...(dto.projectId
+                ? { id: parsePositiveBigIntId(dto.projectId, 'Project ID') }
+                : dto.projectCode
+                  ? { projectCode: dto.projectCode.trim() }
+                  : { projectName: dto.projectName!.trim() }),
+            },
+          })
+        : null;
+      if ((dto.projectId || dto.projectCode || dto.projectName) && !project) {
+        throw new BadRequestException('Project does not belong to this company.');
+      }
+
       return tx.advanceToSupplier.create({
         data: {
           companyId,
           branchUnitId,
           partyId: references.party?.id ?? null,
-          creditAccountId: references.creditAccount?.id ?? null,
-          transNo: transactionNo,
+          expenseTypeId: references.expenseType?.id ?? null,
+          expenseTypeSnapshot: references.expenseType?.name ?? cleanOptional(dto.expenseType) ?? cleanOptional(dto.disbursementType),
+          expenseAccountId: references.expenseAccount?.id ?? null,
+          transactionNo: transactionNo,
           documentDate: new Date(dto.documentDate),
           partyCodeSnapshot: references.party?.partyCodeNo ?? partyCode,
           partyNameSnapshot: references.party?.partyName ?? dto.partyName?.trim() ?? '',
-          accountCodeSnapshot: references.creditAccount?.accountCode ?? accountCode,
-          accountTitleSnapshot: references.creditAccount?.accountTitle ?? cleanOptional(dto.accountTitle),
-          responsibilityCenterSnapshot: cleanOptional(dto.responsibilityCenter),
-          responsibilityCenterCodeSnapshot: cleanOptional(dto.responsibilityCenterCode),
-          projectNameSnapshot: cleanOptional(dto.projectName),
-          projectCodeSnapshot: cleanOptional(dto.projectCode),
+          accountCodeSnapshot: references.expenseAccount?.accountCode ?? accountCode,
+          accountTitleSnapshot: references.expenseAccount?.accountTitle ?? cleanOptional(dto.accountTitle),
+          responsibilityCenterId: responsibilityCenter?.id ?? null,
+          responsibilityCenterSnapshot: responsibilityCenter?.name ?? cleanOptional(dto.responsibilityCenter),
+          responsibilityCenterCodeSnapshot: responsibilityCenter?.code ?? cleanOptional(dto.responsibilityCenterCode),
+          projectId: project?.id ?? null,
+          projectNameSnapshot: project?.projectName ?? cleanOptional(dto.projectName),
+          projectCodeSnapshot: project?.projectCode ?? cleanOptional(dto.projectCode),
           currencyCode: dto.currency?.trim() || 'PHP',
           exchangeRate: this.toDecimal(dto.exchangeRate, '1.0000'),
           poReference: normalizePurchaseOrderReference(dto.poReference),
@@ -203,7 +240,7 @@ export class AdvancesToSuppliersService {
       this.assertAdvanceToSupplierReady({
         partyCodeSnapshot: references.party?.partyCodeNo ?? dto.partyCode ?? existing.partyCodeSnapshot,
         partyNameSnapshot: references.party?.partyName ?? dto.partyName ?? existing.partyNameSnapshot,
-        accountCodeSnapshot: references.creditAccount?.accountCode ?? dto.accountCode ?? existing.accountCodeSnapshot,
+        accountCodeSnapshot: references.expenseAccount?.accountCode ?? dto.accountCode ?? existing.accountCodeSnapshot,
         totalPoAmount: dto.totalPoAmount ? this.toDecimal(dto.totalPoAmount, '0.00') : existing.totalPoAmount,
         amount: dto.advancePaymentAmount ? this.toDecimal(dto.advancePaymentAmount, '0.00') : existing.amount,
       });
@@ -226,12 +263,18 @@ export class AdvancesToSuppliersService {
         where: { id: recordId },
         data: {
           ...(references.party ? { partyId: references.party.id } : {}),
-          ...(references.creditAccount ? { creditAccountId: references.creditAccount.id } : {}),
+          ...(references.expenseType !== undefined ? { expenseTypeId: references.expenseType?.id ?? null } : {}),
+          ...(dto.expenseType !== undefined || dto.disbursementType !== undefined
+            ? { expenseTypeSnapshot: references.expenseType?.name ?? cleanOptional(dto.expenseType) ?? cleanOptional(dto.disbursementType) }
+            : {}),
+          ...(references.expenseAccount ? { expenseAccountId: references.expenseAccount.id } : {}),
           ...(dto.documentDate ? { documentDate: new Date(dto.documentDate) } : {}),
           ...(dto.partyCode ? { partyCodeSnapshot: references.party?.partyCodeNo ?? dto.partyCode.trim() } : {}),
           ...(dto.partyName ? { partyNameSnapshot: references.party?.partyName ?? dto.partyName.trim() } : {}),
-          ...(dto.accountCode ? { accountCodeSnapshot: references.creditAccount?.accountCode ?? dto.accountCode.trim() } : {}),
-          ...(dto.accountTitle !== undefined ? { accountTitleSnapshot: references.creditAccount?.accountTitle ?? cleanOptional(dto.accountTitle) } : {}),
+          ...(dto.accountCode || references.expenseAccount ? { accountCodeSnapshot: references.expenseAccount?.accountCode ?? dto.accountCode?.trim() } : {}),
+          ...(dto.accountTitle !== undefined || references.expenseAccount
+            ? { accountTitleSnapshot: references.expenseAccount?.accountTitle ?? cleanOptional(dto.accountTitle) }
+            : {}),
           ...(dto.responsibilityCenter !== undefined ? { responsibilityCenterSnapshot: cleanOptional(dto.responsibilityCenter) } : {}),
           ...(dto.responsibilityCenterCode !== undefined ? { responsibilityCenterCodeSnapshot: cleanOptional(dto.responsibilityCenterCode) } : {}),
           ...(dto.projectName !== undefined ? { projectNameSnapshot: cleanOptional(dto.projectName) } : {}),
@@ -340,9 +383,10 @@ export class AdvancesToSuppliersService {
     if (query.search?.trim()) {
       const search = query.search.trim();
       where.OR = [
-        { transNo: { contains: search, mode: 'insensitive' } },
+        { transactionNo: { contains: search, mode: 'insensitive' } },
         { partyNameSnapshot: { contains: search, mode: 'insensitive' } },
         { partyCodeSnapshot: { contains: search, mode: 'insensitive' } },
+        { expenseTypeSnapshot: { contains: search, mode: 'insensitive' } },
         { accountCodeSnapshot: { contains: search, mode: 'insensitive' } },
         { accountTitleSnapshot: { contains: search, mode: 'insensitive' } },
         { poReference: { contains: search, mode: 'insensitive' } },
@@ -371,7 +415,7 @@ export class AdvancesToSuppliersService {
   }
 
   private buildOrderBy(query: GetAdvanceToSupplierListQueryDto): Prisma.AdvanceToSupplierOrderByWithRelationInput {
-    const allowedSortFields = new Set(['transNo', 'documentDate', 'partyCodeSnapshot', 'partyNameSnapshot', 'amount', 'createdAt', 'updatedAt', 'status']);
+    const allowedSortFields = new Set(['transactionNo', 'documentDate', 'partyCodeSnapshot', 'partyNameSnapshot', 'amount', 'createdAt', 'updatedAt', 'status']);
     const sortBy = query.sortBy && allowedSortFields.has(query.sortBy) ? query.sortBy : 'createdAt';
     return { [sortBy]: query.sortOrder ?? 'desc' };
   }
@@ -383,18 +427,39 @@ export class AdvancesToSuppliersService {
         ? await this.prisma.party.findFirst({ where: { companyId, partyCodeNo: dto.partyCode.trim(), deletedAt: null } })
         : null;
 
-    const creditAccount = dto.creditAccountId
-      ? await this.prisma.chartAccount.findFirst({ where: { id: parsePositiveBigIntId(dto.creditAccountId), companyId, deletedAt: null } })
-      : dto.accountCode
-        ? await this.prisma.chartAccount.findFirst({ where: { companyId, accountCode: dto.accountCode.trim(), deletedAt: null } })
+    const selectedExpenseTypeId = dto.expenseTypeId ? parsePositiveBigIntId(dto.expenseTypeId, 'Expense Type ID') : null;
+    const expenseTypeName = cleanOptional(dto.expenseType) || cleanOptional(dto.disbursementType);
+    const expenseType = selectedExpenseTypeId
+      ? await this.prisma.defaultAccount.findFirst({
+          where: { id: selectedExpenseTypeId, companyId, type: 'EXPENSE', deletedAt: null },
+          include: { expenseCoa: true },
+        })
+      : expenseTypeName
+        ? await this.prisma.defaultAccount.findFirst({
+            where: { name: expenseTypeName, companyId, type: 'EXPENSE', deletedAt: null },
+            include: { expenseCoa: true },
+          })
         : null;
 
-    return { party, creditAccount };
+    const accountCode = dto.accountCode?.trim() || expenseType?.expenseCoa?.accountCode || '';
+    const expenseAccount = expenseType?.expenseCoa
+      ? expenseType.expenseCoa
+      : dto.expenseAccountId || dto.creditAccountId
+        ? await this.prisma.chartAccount.findFirst({
+            where: { id: parsePositiveBigIntId(dto.expenseAccountId || dto.creditAccountId), companyId, deletedAt: null },
+          })
+        : accountCode
+          ? await this.prisma.chartAccount.findFirst({
+              where: { companyId, accountCode, deletedAt: null },
+            })
+          : null;
+
+    return { party, expenseType, expenseAccount, creditAccount: expenseAccount };
   }
 
   private async isTransactionNoIssued(companyId: number, transactionNo: string) {
     const count = await this.prisma.advanceToSupplier.count({
-      where: { companyId, transNo: transactionNo, deletedAt: null },
+      where: { companyId, transactionNo: transactionNo, deletedAt: null },
     });
     return count > 0;
   }

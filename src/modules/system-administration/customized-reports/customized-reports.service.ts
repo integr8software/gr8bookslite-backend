@@ -133,7 +133,7 @@ export class CustomizedReportsService {
       where: { id: voucherId, companyId, deletedAt: null },
       include: {
         company: true,
-        details: { orderBy: { lineNumber: 'asc' } },
+        details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, ewtTax: true } },
       },
     });
 
@@ -198,7 +198,7 @@ export class CustomizedReportsService {
       where: { id: voucherId, companyId, deletedAt: null },
       include: {
         company: true,
-        details: { orderBy: { lineNumber: 'asc' } },
+        details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, ewtTax: true } },
       },
     });
 
@@ -266,7 +266,7 @@ export class CustomizedReportsService {
       where: { id: fundId, companyId, deletedAt: null },
       include: {
         company: true,
-        details: { orderBy: { lineNumber: 'asc' } },
+        details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, ewtTax: true } },
       },
     });
 
@@ -621,7 +621,7 @@ export class CustomizedReportsService {
     return {
       ...this.mapPreviewCompany(record.company),
       reportTitle: 'CASH VOUCHER',
-      documentNo: record.voucherNo,
+      documentNo: record.transactionNo,
       documentDate: record.voucherDate.toISOString().slice(0, 10),
       checkVoucherDate: record.voucherDate.toISOString().slice(0, 10),
       checkDmNo: '',
@@ -648,7 +648,7 @@ export class CustomizedReportsService {
     return {
       ...this.mapPreviewCompany(record.company),
       reportTitle: 'CASH ADVANCE',
-      documentNo: record.transNo,
+      documentNo: record.transactionNo,
       documentDate: record.documentDate.toISOString().slice(0, 10),
       liquidationDate: record.dueDate?.toISOString().slice(0, 10) ?? '',
       status: record.status,
@@ -659,7 +659,7 @@ export class CustomizedReportsService {
       projectCode: record.projectCodeSnapshot ?? '',
       projectName: record.projectNameSnapshot ?? '',
       accountTitle: record.accountTitleSnapshot ?? record.accountCodeSnapshot,
-      costCenter: record.costCenterSnapshot ?? '',
+      costCenter: record.responsibilityCenterSnapshot ?? '',
       purpose: record.remarks ?? '',
       terms: '',
       attachments: '',
@@ -675,7 +675,7 @@ export class CustomizedReportsService {
   }
 
   private mapPettyCashVoucherData(record: Prisma.PettyCashVoucherGetPayload<{
-    include: { company: true; details: { orderBy: { lineNumber: 'asc' } } };
+    include: { company: true; details: { orderBy: { lineNumber: 'asc' }; include: { vatTypeTax: true; ewtTax: true } } };
   }>) {
     const items = record.details.map((detail) => ({
       lineNo: detail.lineNumber,
@@ -686,10 +686,10 @@ export class CustomizedReportsService {
       description: detail.particulars ?? record.remarks ?? '',
       grossAmount: Number(detail.grossAmount),
       amount: Number(detail.grossAmount),
-      vatType: detail.vatType ?? '',
+      vatType: detail.vatTypeTax?.taxCode ?? '',
       vatRate: Number(detail.vatPercent),
       vatAmount: Number(detail.vatAmount),
-      ewtCode: detail.ewtCode ?? '',
+      ewtCode: detail.ewtTax?.officialAtcCode ?? detail.ewtTax?.taxCode ?? '',
       ewtRate: Number(detail.ewtPercent),
       ewtAmount: Number(detail.ewtAmount),
       netAmount: Number(detail.netAmount),
@@ -788,7 +788,7 @@ export class CustomizedReportsService {
   }
   
   private mapRevolvingFundData(record: Prisma.RevolvingFundGetPayload<{
-    include: { company: true; details: { orderBy: { lineNumber: 'asc' } } };
+    include: { company: true; details: { orderBy: { lineNumber: 'asc' }; include: { vatTypeTax: true; ewtTax: true } } };
   }>) {
     const items = record.details.map((detail) => ({
       lineNo: detail.lineNumber,
@@ -797,9 +797,9 @@ export class CustomizedReportsService {
       payee: detail.partyNameSnapshot ?? record.partyNameSnapshot,
       particulars: detail.particulars ?? record.remarks ?? '',
       grossAmount: Number(detail.grossAmount),
-      vatType: detail.vatType ?? '',
+      vatType: detail.vatTypeTax?.taxCode ?? '',
       vatAmount: Number(detail.vatAmount),
-      ewtCode: detail.ewtCode ?? '',
+      ewtCode: detail.ewtTax?.officialAtcCode ?? detail.ewtTax?.taxCode ?? '',
       ewtAmount: Number(detail.ewtAmount),
       netAmount: Number(detail.netAmount),
       cashReleased: Number(detail.netPayableAmount),
@@ -907,7 +907,7 @@ export class CustomizedReportsService {
     return {
       ...this.mapPreviewCompany(record.company),
       reportTitle: 'ADVANCES TO SUPPLIERS',
-      documentNo: record.transNo,
+      documentNo: record.transactionNo,
       documentDate: record.documentDate.toISOString().slice(0, 10),
       status: record.status,
       partyCode: record.partyCodeSnapshot,

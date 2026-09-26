@@ -14,6 +14,8 @@ export const RevolvingFundReplenishmentInclude = {
       expenseType: true,
       expenseAccount: true,
       responsibilityCenter: true,
+      vatTypeTax: true,
+      ewtTax: true,
     },
   },
 } satisfies Prisma.RevolvingFundReplenishmentInclude;

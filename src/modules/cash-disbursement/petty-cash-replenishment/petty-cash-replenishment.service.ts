@@ -22,6 +22,7 @@ import { ensureModuleAction } from '../../../common/utils/module-permissions.uti
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { roundMoney } from '../../../common/utils/money.util';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { resolveTaxId } from '../../../common/utils/tax.util';
 import { formatPettyCashVoucherReference } from '../petty-cash-voucher/petty-cash-voucher.service';
 import {
   resolveTransactionNumberForCompanyBranch,
@@ -646,10 +647,10 @@ export class PettyCashReplenishmentService {
           particulars: cleanOptional(line.particulars) ?? undefined,
           amount,
           netAmount,
-          vatType: cleanOptional(line.vatType) ?? undefined,
+          vatTypeId: await resolveTaxId(tx, line.vatTypeId, line.vatType, { taxTypes: ['INPUT VAT'], label: 'VAT' }),
           vatPercent: line.vatPercent ?? 0,
           vatAmount,
-          ewtCode: cleanOptional(line.ewtCode) ?? undefined,
+          ewtId: await resolveTaxId(tx, line.ewtId, line.ewtCode, { taxTypes: ['EWT', 'CWT'], label: 'EWT' }),
           ewtPercent: line.ewtPercent ?? 0,
           ewtAmount,
           netPayableAmount,

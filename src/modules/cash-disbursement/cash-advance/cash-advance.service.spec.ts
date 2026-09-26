@@ -61,4 +61,35 @@ describe('CashAdvanceService', () => {
     await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, CashAdvanceStatus.FOR_APPROVAL)).resolves.toBe(CashAdvanceStatus.POSTED);
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, CashAdvanceStatus.DRAFT)).resolves.toBe(CashAdvanceStatus.DRAFT);
   });
+
+  it('writes one header and separate detail rows for a multi-item advance', async () => {
+    const tx = {
+      cashAdvance: { create: jest.fn().mockResolvedValue({ id: 91n }) },
+      cashAdvanceDetail: { createMany: jest.fn().mockResolvedValue({ count: 2 }) },
+    };
+    const prisma = {
+      party: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    const persistenceService = new CashAdvanceService(prisma as unknown as PrismaService) as unknown as {
+      createRows: (...args: unknown[]) => Promise<void>;
+    };
+
+    await persistenceService.createRows(
+      { id: 7 }, 1, 2, 'CA-000001',
+      { documentDate: '2026-09-01', status: CashAdvanceStatus.DRAFT,
+        items: [
+          { partyCode: 'EMP-1', partyName: 'First', amount: '100.00' },
+          { partyCode: 'EMP-2', partyName: 'Second', amount: '200.00' },
+        ] },
+      tx,
+    );
+
+    expect(tx.cashAdvance.create).toHaveBeenCalledTimes(1);
+    expect(tx.cashAdvance.create.mock.calls[0][0].data).toEqual(expect.objectContaining({ transactionNo: 'CA-000001', amount: expect.objectContaining({}) }));
+    expect(String(tx.cashAdvance.create.mock.calls[0][0].data.amount)).toBe('300');
+    expect(tx.cashAdvanceDetail.createMany).toHaveBeenCalledWith({ data: [
+      expect.objectContaining({ cashAdvanceId: 91n, lineNumber: 1 }),
+      expect.objectContaining({ cashAdvanceId: 91n, lineNumber: 2 }),
+    ] });
+  });
 });

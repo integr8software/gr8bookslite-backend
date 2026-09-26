@@ -147,6 +147,12 @@ export class PettyCashReplenishmentDetailDto {
   @IsOptional()
   @IsString()
   @MaxLength(80)
+  @ApiPropertyOptional({ description: 'Tax ID for input VAT' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  vatTypeId?: number | null;
+
   vatType?: string;
 
   @ApiPropertyOptional({ description: 'VAT Percent', example: 12.0 })
@@ -165,6 +171,12 @@ export class PettyCashReplenishmentDetailDto {
   @IsOptional()
   @IsString()
   @MaxLength(80)
+  @ApiPropertyOptional({ description: 'Tax ID for EWT/CWT' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  ewtId?: number | null;
+
   ewtCode?: string;
 
   @ApiPropertyOptional({ description: 'EWT Percent', example: 2.0 })

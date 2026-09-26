@@ -246,12 +246,11 @@ export class PartyLookupService {
   }
 
   private async findActiveCashAdvanceByParty(companyId: number) {
-    const activeAdvances = await this.prisma.cashAdvance.groupBy({
+    const activeAdvances = await this.prisma.cashAdvanceDetail.groupBy({
       by: ['partyId'],
       where: {
         companyId,
-        deletedAt: null,
-        status: { in: [CashAdvanceStatus.FOR_APPROVAL, CashAdvanceStatus.POSTED, CashAdvanceStatus.POSTED] },
+        cashAdvance: { deletedAt: null, status: { in: [CashAdvanceStatus.FOR_APPROVAL, CashAdvanceStatus.POSTED] } },
       },
       _sum: { amount: true },
     });

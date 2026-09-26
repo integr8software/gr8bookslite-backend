@@ -45,6 +45,11 @@ export class CashAdvanceItemDto {
   @IsOptional()
   responsibilityCenter?: string;
 
+  @ApiPropertyOptional({ description: 'Responsibility center ID' })
+  @IsString()
+  @IsOptional()
+  responsibilityCenterId?: string;
+
   @ApiPropertyOptional({ example: '12500.00' })
   @Transform(({ value }) => normalizeNumberStringInput(value))
   @IsNumberString()
@@ -112,6 +117,31 @@ export class CreateCashAdvanceDto {
   @Min(1)
   branchUnitId?: number;
 
+  @ApiPropertyOptional({ description: 'Default expense type ID', example: '1' })
+  @IsString()
+  @IsOptional()
+  expenseTypeId?: string;
+
+  @ApiPropertyOptional({ description: 'Expense type name snapshot', example: 'Cash Advance' })
+  @IsString()
+  @IsOptional()
+  expenseType?: string;
+
+  @ApiPropertyOptional({ description: 'Disbursement type alias', example: 'Cash Advance' })
+  @IsString()
+  @IsOptional()
+  disbursementType?: string;
+
+  @ApiPropertyOptional({ description: 'Linked chart account ID', example: '2' })
+  @IsString()
+  @IsOptional()
+  expenseAccountId?: string;
+
+  @ApiPropertyOptional({ description: 'Legacy credit account ID alias', example: '2' })
+  @IsString()
+  @IsOptional()
+  creditAccountId?: string;
+
   @ApiPropertyOptional({ example: '1010103000' })
   @IsString()
   @IsOptional()
@@ -140,6 +170,11 @@ export class CreateCashAdvanceDto {
   @ApiPropertyOptional({ example: 'CA-2026-000001' })
   @IsString()
   @IsOptional()
+  transactionNo?: string;
+
+  @ApiPropertyOptional({ description: 'Legacy alias for transactionNo' })
+  @IsString()
+  @IsOptional()
   transNo?: string;
 
   @ApiPropertyOptional({ example: 'EMP-0017' })
@@ -161,6 +196,26 @@ export class CreateCashAdvanceDto {
   @IsString()
   @IsOptional()
   projectCode?: string;
+
+  @ApiPropertyOptional({ description: 'Project ID' })
+  @IsString()
+  @IsOptional()
+  projectId?: string;
+
+  @ApiPropertyOptional({ description: 'Responsibility center ID' })
+  @IsString()
+  @IsOptional()
+  responsibilityCenterId?: string;
+
+  @ApiPropertyOptional({ description: 'Responsibility center name' })
+  @IsString()
+  @IsOptional()
+  responsibilityCenter?: string;
+
+  @ApiPropertyOptional({ description: 'Responsibility center code' })
+  @IsString()
+  @IsOptional()
+  responsibilityCenterCode?: string;
 
   @ApiPropertyOptional({ description: 'Legacy alias for Project Name', example: 'Implementation Projects' })
   @IsString()
@@ -277,7 +332,13 @@ export class CashAdvanceRecordResponseDto {
   id: string;
 
   @ApiProperty({ example: 'CA-2026-000001' })
-  transNo: string;
+  transactionNo: string;
+
+  @ApiPropertyOptional({ description: 'Project ID' })
+  projectId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Responsibility center ID' })
+  responsibilityCenterId?: string | null;
 
   @ApiProperty({ example: '2026-08-28' })
   documentDate: string;
@@ -296,6 +357,24 @@ export class CashAdvanceRecordResponseDto {
 
   @ApiPropertyOptional({ example: 'Implementation Projects' })
   projectRef?: string;
+
+  @ApiPropertyOptional({ description: 'Default expense type ID' })
+  expenseTypeId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Expense type name snapshot' })
+  expenseTypeSnapshot?: string | null;
+
+  @ApiPropertyOptional({ description: 'Expense type name' })
+  expenseType?: string | null;
+
+  @ApiPropertyOptional({ description: 'Disbursement type name' })
+  disbursementType?: string | null;
+
+  @ApiPropertyOptional({ description: 'Linked chart account ID' })
+  expenseAccountId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Legacy credit account ID alias' })
+  creditAccountId?: string | null;
 
   @ApiProperty({ example: '1010103000' })
   accountCode: string;
