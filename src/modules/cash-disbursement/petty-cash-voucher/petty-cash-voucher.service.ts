@@ -12,6 +12,7 @@ import {
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
+import { stringifyAuditMetadataValue } from '../../../common/utils/audit-metadata.util';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
@@ -133,11 +134,13 @@ export class PettyCashVoucherService {
     });
     return logs.map((log) => ({
       action: log.action,
-      label: typeof log.metadata === 'object' && log.metadata !== null && 'label' in log.metadata ? String(log.metadata.label) : log.action,
-      referenceNo: typeof log.metadata === 'object' && log.metadata !== null && 'referenceNo' in log.metadata ? String(log.metadata.referenceNo) : '',
+      label:
+        typeof log.metadata === 'object' && log.metadata !== null && 'label' in log.metadata ? stringifyAuditMetadataValue(log.metadata.label) : log.action,
+      referenceNo:
+        typeof log.metadata === 'object' && log.metadata !== null && 'referenceNo' in log.metadata ? stringifyAuditMetadataValue(log.metadata.referenceNo) : '',
       actor: log.actorUser?.name || 'System',
       createdAt: log.createdAt,
-      remarks: typeof log.metadata === 'object' && log.metadata !== null && 'remarks' in log.metadata ? String(log.metadata.remarks ?? '') : '',
+      remarks: typeof log.metadata === 'object' && log.metadata !== null && 'remarks' in log.metadata ? stringifyAuditMetadataValue(log.metadata.remarks) : '',
     }));
   }
 
@@ -223,29 +226,51 @@ export class PettyCashVoucherService {
 
     return {
       records: records.map((record) => ({
-        id: record.id.toString(), transactionNo: record.transactionNo, documentDate: record.documentDate.toISOString().slice(0, 10),
-        partyId: record.partyId?.toString() ?? null, partyCode: record.party?.partyCodeNo ?? record.partyCodeSnapshot,
-        partyName: record.party?.partyName ?? record.partyNameSnapshot, currency: record.currencyCode,
-        exchangeRate: Number(record.exchangeRate), responsibilityCenter: record.responsibilityCenterSnapshot,
-        responsibilityCenterCode: record.responsibilityCenterCodeSnapshot, projectCode: record.project?.projectCode ?? record.projectCodeSnapshot,
-        projectId: record.projectId?.toString() ?? null, projectName: record.project?.projectName ?? record.projectNameSnapshot,
+        id: record.id.toString(),
+        transactionNo: record.transactionNo,
+        documentDate: record.documentDate.toISOString().slice(0, 10),
+        partyId: record.partyId?.toString() ?? null,
+        partyCode: record.party?.partyCodeNo ?? record.partyCodeSnapshot,
+        partyName: record.party?.partyName ?? record.partyNameSnapshot,
+        currency: record.currencyCode,
+        exchangeRate: Number(record.exchangeRate),
+        responsibilityCenter: record.responsibilityCenterSnapshot,
+        responsibilityCenterCode: record.responsibilityCenterCodeSnapshot,
+        projectCode: record.project?.projectCode ?? record.projectCodeSnapshot,
+        projectId: record.projectId?.toString() ?? null,
+        projectName: record.project?.projectName ?? record.projectNameSnapshot,
         remarks: record.remarks,
         details: record.details.map((detail) => ({
-          id: detail.id.toString(), lineNumber: detail.lineNumber, date: detail.date?.toISOString().slice(0, 10) ?? null,
-          supplierCode: detail.partyCodeSnapshot, supplierPartyId: detail.partyId?.toString() ?? null,
-          supplierName: detail.partyNameSnapshot, grossAmount: Number(detail.grossAmount), netAmount: Number(detail.netAmount),
-          vatType: detail.vatType, vatPercent: Number(detail.vatPercent), vatAmount: Number(detail.vatAmount),
-          ewtCode: detail.ewtCode, ewtPercent: Number(detail.ewtPercent), ewtAmount: Number(detail.ewtAmount),
-          disburseAmount: Number(detail.netPayableAmount), particulars: detail.particulars,
+          id: detail.id.toString(),
+          lineNumber: detail.lineNumber,
+          date: detail.date?.toISOString().slice(0, 10) ?? null,
+          supplierCode: detail.partyCodeSnapshot,
+          supplierPartyId: detail.partyId?.toString() ?? null,
+          supplierName: detail.partyNameSnapshot,
+          grossAmount: Number(detail.grossAmount),
+          netAmount: Number(detail.netAmount),
+          vatType: detail.vatType,
+          vatPercent: Number(detail.vatPercent),
+          vatAmount: Number(detail.vatAmount),
+          ewtCode: detail.ewtCode,
+          ewtPercent: Number(detail.ewtPercent),
+          ewtAmount: Number(detail.ewtAmount),
+          disburseAmount: Number(detail.netPayableAmount),
+          particulars: detail.particulars,
           responsibilityCenterId: detail.responsibilityCenterId?.toString() ?? null,
-          responsibilityCenterCode: detail.responsibilityCenterCodeSnapshot, responsibilityCenter: detail.responsibilityCenterSnapshot,
-          disbursementType: detail.expenseTypeSnapshot ?? null, expenseTypeId: detail.expenseTypeId?.toString() ?? null,
+          responsibilityCenterCode: detail.responsibilityCenterCodeSnapshot,
+          responsibilityCenter: detail.responsibilityCenterSnapshot,
+          disbursementType: detail.expenseTypeSnapshot ?? null,
+          expenseTypeId: detail.expenseTypeId?.toString() ?? null,
           expenseAccountId: detail.expenseAccountId?.toString() ?? null,
         })),
       })),
       consumedDetails: consumedDetails.map((detail) => ({
-        pettyCashNo: detail.pettyCashNo, supplierCode: detail.supplierCodeSnapshot, supplierName: detail.supplierNameSnapshot,
-        grossAmount: Number(detail.amount), disburseAmount: Number(detail.netPayableAmount ?? detail.amount),
+        pettyCashNo: detail.pettyCashNo,
+        supplierCode: detail.supplierCodeSnapshot,
+        supplierName: detail.supplierNameSnapshot,
+        grossAmount: Number(detail.amount),
+        disburseAmount: Number(detail.netPayableAmount ?? detail.amount),
       })),
       pagination: {
         page,
@@ -549,7 +574,13 @@ export class PettyCashVoucherService {
         where: { id: recordId },
         data: { deletedAt: new Date(), updatedByUserId: user.id },
       });
-      await this.recordTransactionEvent(tx, { actorUserId: user.id, companyId, entityId: recordId.toString(), label: 'Cancel', referenceNo: existing.transactionNo });
+      await this.recordTransactionEvent(tx, {
+        actorUserId: user.id,
+        companyId,
+        entityId: recordId.toString(),
+        label: 'Cancel',
+        referenceNo: existing.transactionNo,
+      });
     });
 
     return { success: true, message: `PettyCashVoucher #${id} deleted successfully.` };
@@ -633,7 +664,10 @@ export class PettyCashVoucherService {
     }
   }
 
-  private async recordTransactionEvent(db: PrismaWriteClient, event: { actorUserId: number; companyId: number; entityId: string; label: string; referenceNo: string; remarks?: string }) {
+  private async recordTransactionEvent(
+    db: PrismaWriteClient,
+    event: { actorUserId: number; companyId: number; entityId: string; label: string; referenceNo: string; remarks?: string },
+  ) {
     await db.auditLog.create({
       data: {
         actorUserId: event.actorUserId,

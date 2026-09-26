@@ -17,7 +17,8 @@ describe('CustomizedReportsService', () => {
     expect(service.normalizeModuleCode(' pr ')).toBe('PR');
     expect(service.normalizeModuleCode(' po ')).toBe('PO');
     expect(service.normalizeModuleCode(' apv ')).toBe('APV');
-    expect(() => service.normalizeModuleCode('CV')).toThrow(BadRequestException);
+    expect(service.normalizeModuleCode(' cv ')).toBe('CV');
+    expect(() => service.normalizeModuleCode('DV')).toThrow(BadRequestException);
   });
 
   it('requires the layout fields needed to render a customized report', () => {

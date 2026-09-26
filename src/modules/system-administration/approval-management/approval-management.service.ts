@@ -22,6 +22,7 @@ import {
 } from '@prisma/client';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { stringifyAuditMetadataValue } from '../../../common/utils/audit-metadata.util';
 import { resolveTransactionNumberForCompanyBranch } from '../transaction-number-sequences/transaction-number-sequence.helper';
 import { ApprovalTransactionActionDto } from './dto/approval-transaction-action.dto';
 import { UpsertApprovalWorkflowDto } from './dto/upsert-approval-workflow.dto';
@@ -324,10 +325,11 @@ export class ApprovalManagementService {
 
     return logs.map((log) => ({
       action: log.action,
-      label: typeof log.metadata === 'object' && log.metadata !== null && 'label' in log.metadata ? String(log.metadata.label) : log.action,
+      label:
+        typeof log.metadata === 'object' && log.metadata !== null && 'label' in log.metadata ? stringifyAuditMetadataValue(log.metadata.label) : log.action,
       actor: log.actorUser?.name ?? 'System',
       createdAt: log.createdAt,
-      remarks: typeof log.metadata === 'object' && log.metadata !== null && 'remarks' in log.metadata ? String(log.metadata.remarks ?? '') : '',
+      remarks: typeof log.metadata === 'object' && log.metadata !== null && 'remarks' in log.metadata ? stringifyAuditMetadataValue(log.metadata.remarks) : '',
     }));
   }
 
