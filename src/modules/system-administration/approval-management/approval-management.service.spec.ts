@@ -77,7 +77,7 @@ describe('ApprovalManagementService', () => {
     );
     const prisma = {
       accountsPayableVoucher: { findMany: jest.fn().mockResolvedValue([]) },
-      advanceToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
+      advancesToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
       approvalRule: { findMany: jest.fn().mockResolvedValue([fallbackRule, laterMatchingRule, selectedRule]) },
       approvalTransaction: {
         create: approvalTransactionCreate,
@@ -205,7 +205,7 @@ describe('ApprovalManagementService', () => {
       journalVoucher: { findMany: jest.fn().mockResolvedValue([]) },
       pettyCashReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
       pettyCashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
-      advanceToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
+      advancesToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
       cashAdvance: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
@@ -267,7 +267,7 @@ describe('ApprovalManagementService', () => {
       },
       journalEntryHeader: { findMany: jest.fn().mockResolvedValue([]) },
       pettyCashReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
-      advanceToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
+      advancesToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
       cashAdvance: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
@@ -422,7 +422,7 @@ describe('ApprovalManagementService', () => {
         findFirst: jest.fn().mockResolvedValue(null),
       },
       journalEntryHeader: { findMany: jest.fn().mockResolvedValue([]) },
-      advanceToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
+      advancesToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
       cashAdvance: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
@@ -656,7 +656,7 @@ describe('ApprovalManagementService', () => {
     );
     const prisma = {
       accountsPayableVoucher: { findMany: jest.fn().mockResolvedValue([]) },
-      advanceToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
+      advancesToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
       cashAdvance: { findMany: jest.fn().mockResolvedValue([]) },
       approvalRule: { findMany: jest.fn().mockResolvedValue([rule]) },
       approvalTransaction: {
@@ -791,7 +791,7 @@ describe('ApprovalManagementService', () => {
       $transaction: jest.fn((callback: (tx: unknown) => Promise<unknown>) => callback(prisma)),
       auditLog: { create: jest.fn().mockResolvedValue(undefined) },
       accountsPayableVoucher: { findMany: jest.fn().mockResolvedValue([]) },
-      advanceToSupplier: {
+      advancesToSupplier: {
         findMany: jest.fn().mockResolvedValue([atsSource]),
         updateMany: advanceToSupplierUpdate,
       },
@@ -869,7 +869,7 @@ describe('ApprovalManagementService', () => {
     );
     const prisma = {
       accountsPayableVoucher: { findMany: jest.fn().mockResolvedValue([]) },
-      advanceToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
+      advancesToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
       cashAdvance: {
         findMany: jest.fn().mockResolvedValue([
           {
@@ -977,7 +977,7 @@ describe('ApprovalManagementService', () => {
       $transaction: jest.fn((callback: (tx: unknown) => Promise<unknown>) => callback(prisma)),
       auditLog: { create: jest.fn().mockResolvedValue(undefined) },
       accountsPayableVoucher: { findMany: jest.fn().mockResolvedValue([]) },
-      advanceToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
+      advancesToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
       cashAdvance: {
         findFirst: jest.fn().mockResolvedValue({ transactionNo: 'CA-000001-L001' }),
         findMany: jest.fn().mockImplementation((args: { where: { id?: bigint; transactionNo?: { startsWith?: string } } }) => {
@@ -1070,7 +1070,7 @@ describe('ApprovalManagementService', () => {
       $transaction: jest.fn((callback: (tx: unknown) => Promise<unknown>) => callback(prisma)),
       auditLog: { create: jest.fn().mockResolvedValue(undefined) },
       accountsPayableVoucher: { findMany: jest.fn().mockResolvedValue([]) },
-      advanceToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
+      advancesToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
       cashAdvance: {
         findFirst: jest.fn().mockResolvedValue({ transactionNo: 'CA-000001-L001' }),
         findMany: jest.fn().mockImplementation((args: { where: { id?: bigint; transactionNo?: { startsWith?: string } } }) => {

@@ -49,9 +49,7 @@ export async function resolveTaxId(
     take: 2,
   });
   if (matches.length !== 1) {
-    throw new BadRequestException(
-      matches.length ? `${label} code is ambiguous; supply its tax ID.` : `${label} was not found or is inactive.`,
-    );
+    throw new BadRequestException(matches.length ? `${label} code is ambiguous; supply its tax ID.` : `${label} was not found or is inactive.`);
   }
   return matches[0].id;
 }

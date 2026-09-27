@@ -36,10 +36,10 @@ type CopiedDetailInput = {
   amount?: number | Prisma.Decimal;
   credit?: number | Prisma.Decimal;
   debit?: number | Prisma.Decimal;
-  disburseAmount?: number | Prisma.Decimal;
+  netPayableAmount?: number | Prisma.Decimal;
   grossAmount?: number | Prisma.Decimal;
-  id?: string | null;
-  refId?: string | null;
+  id?: string | bigint | null;
+  referenceId?: string | null;
 };
 
 type ValidateCopiedDetailsInput = {
@@ -195,7 +195,10 @@ export class CashAdvanceCopySourceService {
         companyId: input.companyId,
         cashAdvance: { deletedAt: null },
         ...(input.branchUnitId ? { branchUnitId: input.branchUnitId } : {}),
-        OR: [...(legacyIds.length > 0 ? [{ id: { in: legacyIds } }] : []), ...(transactionNos.length > 0 ? [{ cashAdvance: { transactionNo: { in: transactionNos } } }] : [])],
+        OR: [
+          ...(legacyIds.length > 0 ? [{ id: { in: legacyIds } }] : []),
+          ...(transactionNos.length > 0 ? [{ cashAdvance: { transactionNo: { in: transactionNos } } }] : []),
+        ],
       },
       select: { id: true },
     });
@@ -219,10 +222,9 @@ export class CashAdvanceCopySourceService {
         cashAdvance: { select: { status: true, currencyCode: true, transactionNo: true } },
       },
     });
-    const recordsByReference = new Map(records.flatMap((record) => [
-      [record.id.toString(), record] as const,
-      [formatCashAdvanceReference(record.cashAdvance.transactionNo), record] as const,
-    ]));
+    const recordsByReference = new Map(
+      records.flatMap((record) => [[record.id.toString(), record] as const, [formatCashAdvanceReference(record.cashAdvance.transactionNo), record] as const]),
+    );
 
     if (allocations.some((allocation) => !recordsByReference.has(allocation.reference))) {
       throw new BadRequestException('One or more Employee Advances were not found.');
@@ -255,19 +257,27 @@ export class CashAdvanceCopySourceService {
       const { record } = allocation;
 
       if (!CopyableCashAdvanceStatuses.includes(record.cashAdvance.status)) {
-        throw new BadRequestException(`${getCashAdvanceReferencePrefix(record.cashAdvance.transactionNo)} ${record.cashAdvance.transactionNo} is not available for voucher copying.`);
+        throw new BadRequestException(
+          `${getCashAdvanceReferencePrefix(record.cashAdvance.transactionNo)} ${record.cashAdvance.transactionNo} is not available for voucher copying.`,
+        );
       }
 
       if (input.branchUnitId && record.branchUnitId !== input.branchUnitId) {
-        throw new BadRequestException(`${getCashAdvanceReferencePrefix(record.cashAdvance.transactionNo)} ${record.cashAdvance.transactionNo} belongs to a different branch.`);
+        throw new BadRequestException(
+          `${getCashAdvanceReferencePrefix(record.cashAdvance.transactionNo)} ${record.cashAdvance.transactionNo} belongs to a different branch.`,
+        );
       }
 
       if (input.partyId && record.partyId !== input.partyId) {
-        throw new BadRequestException(`${getCashAdvanceReferencePrefix(record.cashAdvance.transactionNo)} ${record.cashAdvance.transactionNo} belongs to a different party.`);
+        throw new BadRequestException(
+          `${getCashAdvanceReferencePrefix(record.cashAdvance.transactionNo)} ${record.cashAdvance.transactionNo} belongs to a different party.`,
+        );
       }
 
       if (!input.partyId && input.partyCode && record.partyCodeSnapshot.trim().toLowerCase() !== input.partyCode.trim().toLowerCase()) {
-        throw new BadRequestException(`${getCashAdvanceReferencePrefix(record.cashAdvance.transactionNo)} ${record.cashAdvance.transactionNo} belongs to a different party.`);
+        throw new BadRequestException(
+          `${getCashAdvanceReferencePrefix(record.cashAdvance.transactionNo)} ${record.cashAdvance.transactionNo} belongs to a different party.`,
+        );
       }
 
       if (record.cashAdvance.currencyCode.trim().toUpperCase() !== input.currencyCode.trim().toUpperCase()) {
@@ -294,13 +304,13 @@ export class CashAdvanceCopySourceService {
         continue;
       }
 
-      const reference = cleanOptional(detail.refId);
+      const reference = cleanOptional(detail.referenceId);
       if (!reference) {
         continue;
       }
 
       const normalizedReference = /^\d+$/.test(reference)
-        ? parsePositiveBigIntId(reference, 'detail refId').toString()
+        ? parsePositiveBigIntId(reference, 'detail referenceId').toString()
         : formatCashAdvanceReference(parseCashAdvanceReference(reference));
       const amount = getCashAdvanceCopiedAmount(detail);
       if (amount <= 0) {
@@ -342,7 +352,7 @@ export class CashAdvanceCopySourceService {
       tx.cashVoucherDetail.findMany({
         where: {
           companyId,
-          refId: { in: references },
+          referenceId: { in: references },
           voucher: {
             deletedAt: null,
             referenceModule: CashAdvanceCopySourceLabel,
@@ -350,12 +360,12 @@ export class CashAdvanceCopySourceService {
             ...(target === 'cash-voucher' && currentTargetId ? { id: { not: currentTargetId } } : {}),
           },
         },
-        select: { accountTitleSnapshot: true, credit: true, debit: true, disburseAmount: true, grossAmount: true, refId: true },
+        select: { accountTitleSnapshot: true, credit: true, debit: true, netPayableAmount: true, grossAmount: true, referenceId: true },
       }),
       tx.disbursementVoucherDetail.findMany({
         where: {
           companyId,
-          refId: { in: references },
+          referenceId: { in: references },
           voucher: {
             deletedAt: null,
             referenceModule: CashAdvanceCopySourceLabel,
@@ -363,7 +373,7 @@ export class CashAdvanceCopySourceService {
             ...(target === 'disbursement-voucher' && currentTargetId ? { id: { not: currentTargetId } } : {}),
           },
         },
-        select: { accountTitleSnapshot: true, credit: true, debit: true, disburseAmount: true, grossAmount: true, refId: true },
+        select: { accountTitleSnapshot: true, credit: true, debit: true, netPayableAmount: true, grossAmount: true, referenceId: true },
       }),
     ]);
 
@@ -372,12 +382,12 @@ export class CashAdvanceCopySourceService {
         continue;
       }
 
-      const refId = cleanOptional(detail.refId);
-      if (!refId) {
+      const referenceId = cleanOptional(detail.referenceId);
+      if (!referenceId) {
         continue;
       }
 
-      const sourceId = sourceIdByReference.get(refId);
+      const sourceId = sourceIdByReference.get(referenceId);
       if (!sourceId) {
         continue;
       }
@@ -402,7 +412,9 @@ export class CashAdvanceCopySourceService {
 }
 
 function isGeneratedTargetDetailRow(detail: CopiedDetailInput): boolean {
-  const generatedId = detail.id?.trim().toLowerCase() ?? '';
+  const generatedId = String(detail.id ?? '')
+    .trim()
+    .toLowerCase();
   const accountTitle = (detail.accountTitle ?? detail.accountName ?? '').trim().toLowerCase();
   const debit = Number(detail.debit || 0);
   const credit = Number(detail.credit || 0);
@@ -426,8 +438,8 @@ function isGeneratedTargetDetailRow(detail: CopiedDetailInput): boolean {
 }
 
 function getCashAdvanceCopiedAmount(detail: CopiedDetailInput) {
-  const disburseAmount = getCopiedDetailPayableAmount(detail);
-  return disburseAmount > 0 ? disburseAmount : getCopiedDetailAmount(detail);
+  const netPayableAmount = getCopiedDetailPayableAmount(detail);
+  return netPayableAmount > 0 ? netPayableAmount : getCopiedDetailAmount(detail);
 }
 
 function getCashAdvanceReferencePrefix(transactionNo?: string) {

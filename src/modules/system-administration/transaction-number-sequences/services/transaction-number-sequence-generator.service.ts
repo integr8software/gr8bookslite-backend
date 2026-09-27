@@ -183,6 +183,21 @@ export async function generateTemporaryTransactionNumberForCompanyBranch(
   return transactionNumber;
 }
 
+export async function suggestTemporaryTransactionNumberForCompanyBranch(
+  tx: TransactionNumberWriteClient,
+  { branchUnitId, companyId, moduleCode }: TransactionNumberContext,
+) {
+  const sequence = await resolveTransactionNumberSequenceForCompanyBranch(tx, {
+    branchUnitId,
+    companyId,
+    moduleCode,
+  });
+  const sequenceScope = await resolveTransactionNumberSequenceScope(tx, { branchUnitId, companyId, moduleCode }, sequence);
+  const temporaryNumber = sequenceScope.sequence.temporaryCurrentNumber;
+
+  return `${sequence.prefix}TMP-${String(temporaryNumber).padStart(sequence.padding, '0')}${sequence.suffix}`;
+}
+
 export async function resolveTransactionNumberSequenceForCompanyBranch(
   tx: TransactionNumberWriteClient,
   { branchUnitId, companyId, createDefaultIfMissing = false, moduleCode }: TransactionNumberContext & TransactionNumberFallbackOptions,

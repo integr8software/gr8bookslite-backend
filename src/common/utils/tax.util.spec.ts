@@ -12,17 +12,21 @@ describe('resolveTaxId', () => {
   it('resolves an ID within the caller-selected tax types', async () => {
     findMany.mockResolvedValue([{ id: 42 }]);
     await expect(resolveTaxId(db, 42, 'OLD-CODE', vatOptions)).resolves.toBe(42);
-    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({ id: 42, status: TaxStatus.ACTIVE, taxType: { in: ['INPUT VAT'] } }),
-    }));
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: 42, status: TaxStatus.ACTIVE, taxType: { in: ['INPUT VAT'] } }),
+      }),
+    );
   });
 
   it('supports transaction-type filtering for other modules', async () => {
     findMany.mockResolvedValue([{ id: 7 }]);
     await resolveTaxId(db, null, 'OUTPUT-12', { taxTypes: ['OUTPUT VAT'], transactionType: 'Sales' });
-    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({ transactionType: 'Sales', taxType: { in: ['OUTPUT VAT'] } }),
-    }));
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ transactionType: 'Sales', taxType: { in: ['OUTPUT VAT'] } }),
+      }),
+    );
   });
 
   it('rejects unknown and ambiguous legacy codes', async () => {

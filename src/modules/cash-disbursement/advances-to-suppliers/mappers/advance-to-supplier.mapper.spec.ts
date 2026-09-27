@@ -14,7 +14,7 @@ describe('mapAdvanceToSupplier', () => {
         partyCodeSnapshot: '',
         partyNameSnapshot: '',
         party: { partyCodeNo: 'SUP-001', partyName: 'Office Supplier' },
-        expenseType: { name: 'Advances to Suppliers' },
+        disbursementType: { name: 'Advances to Suppliers' },
         expenseAccount: { accountCode: '1100', accountTitle: 'Advances to Suppliers' },
         accountCodeSnapshot: '',
         accountTitleSnapshot: '',

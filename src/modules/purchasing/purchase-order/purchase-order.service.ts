@@ -607,7 +607,7 @@ export class PurchaseOrderService {
       poByReference.set(formatPurchaseOrderReference(transactionNo), transactionNo);
     }
 
-    const rows = await this.prisma.advanceToSupplier.groupBy({
+    const rows = await this.prisma.advancesToSupplier.groupBy({
       by: ['poReference'],
       where: {
         companyId,

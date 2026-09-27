@@ -694,7 +694,7 @@ export class ApprovalManagementService {
 
   private async findPendingAdvancesToSuppliers(companyId: number) {
     const db = this.approvalDb(this.prisma);
-    const advances = (await db.advanceToSupplier.findMany({
+    const advances = (await db.advancesToSupplier.findMany({
       where: {
         companyId,
         deletedAt: null,
@@ -1440,7 +1440,7 @@ export class ApprovalManagementService {
           }
         : null;
     } else if (directSource?.referenceType === AdvancesToSuppliersReferenceType) {
-      const advance = (await db.advanceToSupplier.findMany({
+      const advance = (await db.advancesToSupplier.findMany({
         where: {
           companyId,
           deletedAt: null,
@@ -1499,10 +1499,21 @@ export class ApprovalManagementService {
       if (!source) {
         const legacyDetail = await db.cashAdvanceDetail.findFirst({
           where: { companyId, id: directSource.referenceId, cashAdvance: { deletedAt: null } },
-          select: { cashAdvance: { select: {
-            amount: true, branchUnitId: true, companyId: true, createdAt: true,
-            documentDate: true, id: true, remarks: true, status: true, transactionNo: true,
-          } } },
+          select: {
+            cashAdvance: {
+              select: {
+                amount: true,
+                branchUnitId: true,
+                companyId: true,
+                createdAt: true,
+                documentDate: true,
+                id: true,
+                remarks: true,
+                status: true,
+                transactionNo: true,
+              },
+            },
+          },
         });
         source = legacyDetail?.cashAdvance as CashAdvanceApprovalSource | undefined;
       }
@@ -1784,7 +1795,7 @@ const ApprovalTransactionInclude = {
 type ApprovalManagementPrismaClient = {
   accountsPayableVoucher: QueryableSourceDelegate;
   acknowledgementReceipt: SourceDelegate;
-  advanceToSupplier: QueryableSourceDelegate;
+  advancesToSupplier: QueryableSourceDelegate;
   approvalRule: {
     create: (args: Record<string, unknown>) => Promise<unknown>;
     deleteMany: (args: Record<string, unknown>) => Promise<unknown>;
@@ -2404,7 +2415,7 @@ async function updateSourceTransaction(db: ApprovalManagementPrismaClient, heade
         data,
       });
     case 'ATS':
-      return db.advanceToSupplier.updateMany({
+      return db.advancesToSupplier.updateMany({
         where: {
           companyId: header.companyId,
           id: header.referenceId,
@@ -2424,10 +2435,12 @@ async function updateSourceTransaction(db: ApprovalManagementPrismaClient, heade
 
       const batchNo = source?.transactionNo ? getBatchTransNo(source.transactionNo) : null;
 
-      const legacyDetail = !batchNo ? await db.cashAdvanceDetail.findFirst({
-        where: { companyId: header.companyId, id: header.referenceId },
-        select: { cashAdvance: { select: { transactionNo: true } } },
-      }) : null;
+      const legacyDetail = !batchNo
+        ? await db.cashAdvanceDetail.findFirst({
+            where: { companyId: header.companyId, id: header.referenceId },
+            select: { cashAdvance: { select: { transactionNo: true } } },
+          })
+        : null;
       const resolvedBatchNo = batchNo ?? (legacyDetail?.cashAdvance as { transactionNo?: string } | undefined)?.transactionNo;
 
       return db.cashAdvance.updateMany({

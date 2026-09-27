@@ -32,14 +32,14 @@ export class CashVoucherDetailResponseDto {
   @ApiProperty({ description: 'Gross Amount', example: 5000.0 })
   grossAmount: number;
 
-  @ApiProperty({ description: 'Net Amount', example: 4464.29 })
-  netAmount: number;
+  @ApiProperty({ description: 'Net of VAT Amount', example: 4464.29 })
+  netOfVatAmount: number;
 
   @ApiPropertyOptional({ description: 'Input VAT Tax ID' })
   vatTypeId?: number | null;
 
-  @ApiPropertyOptional({ description: 'EWT/CWT Tax ID' })
-  ewtId?: number | null;
+  @ApiPropertyOptional({ description: 'ATC Tax ID' })
+  atcId?: number | null;
 
   @ApiPropertyOptional({ description: 'VAT Type / Label', example: 'VAT Inclusive' })
   vatType?: string | null;
@@ -53,17 +53,17 @@ export class CashVoucherDetailResponseDto {
   @ApiProperty({ description: 'VAT Amount', example: 535.71 })
   vatAmount: number;
 
-  @ApiPropertyOptional({ description: 'EWT Code', example: 'WI158' })
-  ewtCode?: string | null;
+  @ApiPropertyOptional({ description: 'ATC Code', example: 'WI158' })
+  atcCode?: string | null;
 
-  @ApiProperty({ description: 'EWT Percent', example: 1.0 })
-  ewtPercent: number;
+  @ApiProperty({ description: 'ATC Rate', example: 1.0 })
+  atcRate: number;
 
-  @ApiProperty({ description: 'EWT Amount', example: 44.64 })
-  ewtAmount: number;
+  @ApiProperty({ description: 'ATC Amount', example: 44.64 })
+  atcAmount: number;
 
-  @ApiProperty({ description: 'Disburse Amount', example: 4955.36 })
-  disburseAmount: number;
+  @ApiProperty({ description: 'Net Payable Amount', example: 4955.36 })
+  netPayableAmount: number;
 
   @ApiPropertyOptional({ description: 'Party ID', example: '1' })
   partyId?: string | null;
@@ -80,8 +80,8 @@ export class CashVoucherDetailResponseDto {
   @ApiPropertyOptional({ description: 'Responsibility Center Name / Snapshot', example: 'Admin Dept' })
   responsibilityCenter?: string | null;
 
-  @ApiPropertyOptional({ description: 'Reference ID / No', example: 'REF-001' })
-  refId?: string | null;
+  @ApiPropertyOptional({ description: 'ID of the source transaction record copied into this voucher', example: '123' })
+  referenceId?: string | null;
 
   @ApiPropertyOptional({ description: 'Check Date (YYYY-MM-DD)', example: '2026-06-11' })
   checkDate?: string | null;
@@ -102,14 +102,18 @@ export class CashVoucherRecordResponseDto {
 
   @ApiProperty({ description: 'Voucher Sequence Number', example: 'CV-2026-000001' })
   voucherNo: string;
+  temporaryTransactionNo?: string | null;
 
-  @ApiProperty({ description: 'Voucher Date (YYYY-MM-DD)', example: '2026-06-11' })
-  voucherDate: string;
+  @ApiProperty({ description: 'Document Date (YYYY-MM-DD)', example: '2026-06-11' })
+  documentDate: string;
 
   @ApiPropertyOptional({ description: 'Payment Due Date (YYYY-MM-DD)', example: '2026-06-11' })
   paymentDueDate?: string | null;
 
-  @ApiPropertyOptional({ description: 'Reference No', example: 'REF-001' })
+  @ApiPropertyOptional({ description: 'Reference ID', example: '123' })
+  referenceId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Reference No Snapshot', example: 'REF-001' })
   referenceNo?: string | null;
 
   @ApiPropertyOptional({ description: 'Source Reference Module', example: 'Accounts Payable Voucher' })
@@ -124,9 +128,6 @@ export class CashVoucherRecordResponseDto {
   @ApiProperty({ description: 'Payment Method', example: 'Cash' })
   paymentMethod: string;
 
-  @ApiPropertyOptional({ description: 'Disbursement Type', example: 'Vendor Payment' })
-  disbursementType?: string | null;
-
   @ApiPropertyOptional({ description: 'Party Primary Key ID', example: '1' })
   partyId?: string | null;
 
@@ -138,6 +139,15 @@ export class CashVoucherRecordResponseDto {
 
   @ApiPropertyOptional({ description: 'Credit Chart Account ID', example: '1' })
   creditAccountId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Project ID', example: '1' })
+  projectId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Project Code Snapshot', example: 'PRJ-01' })
+  projectCodeSnapshot?: string | null;
+
+  @ApiPropertyOptional({ description: 'Project Name Snapshot', example: 'Main Office Expansion' })
+  projectNameSnapshot?: string | null;
 
   @ApiPropertyOptional({ description: 'Cost Center / Project Code', example: 'CC-01' })
   costCenter?: string | null;
@@ -161,7 +171,7 @@ export class CashVoucherRecordResponseDto {
   amount: number;
 
   @ApiPropertyOptional({ description: 'Disbursed Amount', example: 4900.0 })
-  disburseAmount?: number;
+  netPayableAmount?: number;
 
   @ApiPropertyOptional({ description: 'Gross Amount', example: 5000.0 })
   grossAmount?: number;

@@ -9,6 +9,7 @@ export class PettyCashReplenishmentMapper {
       companyId: record.companyId,
       branchUnitId: record.branchUnitId,
       transactionNo: record.transactionNo,
+      temporaryTransactionNo: record.temporaryTransactionNo,
       documentDate: record.documentDate.toISOString().slice(0, 10),
       partyId: record.partyId?.toString() ?? null,
       partyCodeSnapshot: record.partyCodeSnapshot,

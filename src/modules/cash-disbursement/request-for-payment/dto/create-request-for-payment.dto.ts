@@ -99,6 +99,11 @@ export class CreateRequestForPaymentDto {
   @MaxLength(80)
   projectCode?: string;
 
+  @ApiPropertyOptional({ example: '1' })
+  @IsOptional()
+  @IsString()
+  projectId?: string;
+
   @ApiPropertyOptional({ example: 'Office Expansion', maxLength: 255 })
   @IsOptional()
   @IsString()

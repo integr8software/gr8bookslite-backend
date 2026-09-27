@@ -334,6 +334,9 @@ export class CashAdvanceRecordResponseDto {
   @ApiProperty({ example: 'CA-2026-000001' })
   transactionNo: string;
 
+  @ApiPropertyOptional({ example: 'CA-TMP-000001' })
+  temporaryTransactionNo?: string | null;
+
   @ApiPropertyOptional({ description: 'Project ID' })
   projectId?: string | null;
 

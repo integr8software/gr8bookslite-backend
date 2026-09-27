@@ -48,11 +48,13 @@ type ValidateCopiedDetailsInput = {
   currencyCode: string;
   details?: Array<{
     amount?: number | Prisma.Decimal | null;
-    disburseAmount?: number | Prisma.Decimal | null;
+    netPayableAmount?: number | Prisma.Decimal | null;
     grossAmount?: number | Prisma.Decimal | null;
-    netAmount?: number | Prisma.Decimal | null;
-    referenceNo?: string | null;
+    disburseAmount?: number | Prisma.Decimal | null;
+    netOfVatAmount?: number | Prisma.Decimal | null;
     refId?: string | null;
+    referenceNo?: string | null;
+    referenceId?: string | null;
     totalAmountDue?: number | Prisma.Decimal | null;
     totalReceived?: number | Prisma.Decimal | null;
   }>;
@@ -234,7 +236,7 @@ export class JournalVoucherCopySourceService {
     const totals = new Map<string, number>();
 
     for (const detail of details ?? []) {
-      const reference = cleanOptional(detail.refId) ?? cleanOptional(detail.referenceNo);
+      const reference = cleanOptional(detail.referenceId) ?? cleanOptional(detail.refId) ?? cleanOptional(detail.referenceNo);
       if (!reference?.startsWith('JV:')) {
         continue;
       }
@@ -255,7 +257,9 @@ export class JournalVoucherCopySourceService {
       return roundMoney(Number(detail.totalReceived ?? detail.grossAmount ?? detail.amount ?? 0));
     }
 
-    return roundMoney(Number(detail.disburseAmount ?? detail.totalAmountDue ?? detail.netAmount ?? detail.grossAmount ?? detail.amount ?? 0));
+    return roundMoney(
+      Number(detail.netPayableAmount ?? detail.disburseAmount ?? detail.totalAmountDue ?? detail.netOfVatAmount ?? detail.grossAmount ?? detail.amount ?? 0),
+    );
   }
 
   private async getConsumedAmounts(
@@ -324,10 +328,10 @@ export class JournalVoucherCopySourceService {
 
     if (target === 'cash-voucher') {
       const rows = await tx.cashVoucherDetail.groupBy({
-        by: ['refId'],
+        by: ['referenceId'],
         where: {
           companyId,
-          refId: { in: uniqueReferences },
+          referenceId: { in: uniqueReferences },
           voucher: {
             deletedAt: null,
             referenceModule: JournalVoucherCopySourceLabel,
@@ -335,17 +339,17 @@ export class JournalVoucherCopySourceService {
             ...(currentTargetId ? { id: { not: currentTargetId } } : {}),
           },
         },
-        _sum: { disburseAmount: true },
+        _sum: { netPayableAmount: true },
       });
-      for (const row of rows) consumed.set(row.refId ?? '', roundMoney(Number(row._sum.disburseAmount ?? 0)));
+      for (const row of rows) consumed.set(row.referenceId ?? '', roundMoney(Number(row._sum.netPayableAmount ?? 0)));
     }
 
     if (target === 'disbursement-voucher') {
       const rows = await tx.disbursementVoucherDetail.groupBy({
-        by: ['refId'],
+        by: ['referenceId'],
         where: {
           companyId,
-          refId: { in: uniqueReferences },
+          referenceId: { in: uniqueReferences },
           voucher: {
             deletedAt: null,
             referenceModule: JournalVoucherCopySourceLabel,
@@ -353,9 +357,9 @@ export class JournalVoucherCopySourceService {
             ...(currentTargetId ? { id: { not: currentTargetId } } : {}),
           },
         },
-        _sum: { disburseAmount: true },
+        _sum: { netPayableAmount: true },
       });
-      for (const row of rows) consumed.set(row.refId ?? '', roundMoney(Number(row._sum.disburseAmount ?? 0)));
+      for (const row of rows) consumed.set(row.referenceId ?? '', roundMoney(Number(row._sum.netPayableAmount ?? 0)));
     }
 
     return consumed;

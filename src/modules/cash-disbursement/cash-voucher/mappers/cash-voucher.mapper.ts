@@ -8,7 +8,7 @@ export function mapCashVoucher(voucher: CashVoucherWithDetails, userNames: Map<n
   const creditAccountTitle = voucher.creditAccount?.accountTitle || '';
   const sourceDetails = (voucher.details || []).filter((detail) => !isGeneratedCashVoucherDetail(detail));
   const grossAmount = sourceDetails.reduce((sum, detail) => sum + getCashVoucherDetailGrossAmount(detail), 0);
-  const disburseAmount = sourceDetails.reduce((sum, detail) => sum + getCashVoucherDetailDisburseAmount(detail), 0);
+  const netPayableAmount = sourceDetails.reduce((sum, detail) => sum + getCashVoucherDetailDisburseAmount(detail), 0);
 
   return {
     id: voucher.id.toString(),
@@ -16,33 +16,35 @@ export function mapCashVoucher(voucher: CashVoucherWithDetails, userNames: Map<n
     branchUnitId: voucher.branchUnitId,
     transactionNo: voucher.transactionNo,
     voucherNo: voucher.transactionNo,
-    documentDate: toDateValue(voucher.voucherDate),
-    voucherDate: toDateValue(voucher.voucherDate),
-    dueDate: voucher.paymentDueDate ? toDateValue(voucher.paymentDueDate) : toDateValue(voucher.voucherDate),
-    paymentDueDate: voucher.paymentDueDate ? toDateValue(voucher.paymentDueDate) : toDateValue(voucher.voucherDate),
-    referenceNo: voucher.referenceNo ?? null,
+    temporaryTransactionNo: voucher.temporaryTransactionNo,
+    documentDate: toDateValue(voucher.documentDate),
+    paymentDueDate: voucher.paymentDueDate ? toDateValue(voucher.paymentDueDate) : toDateValue(voucher.documentDate),
+    referenceId: voucher.referenceId?.toString() ?? null,
+    referenceNo: voucher.referenceNoSnapshot ?? null,
     referenceModule: voucher.referenceModule ?? null,
-    voucherReferenceNo: voucher.voucherReferenceNo ?? null,
-    invoiceReferenceNo: voucher.invoiceReferenceNo ?? null,
+    voucherReferenceNo: voucher.voucherReferenceNoSnapshot ?? null,
+    invoiceReferenceNo: voucher.invoiceReferenceNoSnapshot ?? null,
     paymentMethod: voucher.paymentMethod,
-    disbursementType: voucher.disbursementType ?? 'Vendor Payment',
     partyId: voucher.partyId?.toString() ?? null,
     partyCode,
     partyName,
     creditAccountId: voucher.creditAccountId?.toString() ?? null,
     creditAccountCode,
     creditAccountTitle,
-    costCenter: voucher.projectCode ?? null,
-    department: voucher.projectCode ?? null,
-    projectCode: voucher.projectCode ?? null,
-    projectName: voucher.projectName ?? null,
+    projectId: voucher.projectId?.toString() ?? null,
+    projectCodeSnapshot: voucher.projectCodeSnapshot ?? null,
+    projectNameSnapshot: voucher.projectNameSnapshot ?? null,
+    costCenter: voucher.projectCodeSnapshot ?? null,
+    department: voucher.projectCodeSnapshot ?? null,
+    projectCode: voucher.project?.projectCode ?? voucher.projectCodeSnapshot ?? null,
+    projectName: voucher.project?.projectName ?? voucher.projectNameSnapshot ?? null,
     preparedBy: voucher.preparedBy ?? null,
     requestedBy: voucher.preparedBy ?? null,
     currency: voucher.currencyCode,
     currencyCode: voucher.currencyCode,
     exchangeRate: Number(voucher.exchangeRate),
-    amount: roundCashVoucherAmount(disburseAmount || Number(voucher.amount)),
-    disburseAmount: roundCashVoucherAmount(disburseAmount || Number(voucher.amount)),
+    amount: roundCashVoucherAmount(netPayableAmount || Number(voucher.amount)),
+    netPayableAmount: roundCashVoucherAmount(netPayableAmount || Number(voucher.amount)),
     grossAmount: roundCashVoucherAmount(grossAmount || Number(voucher.amount)),
     remarks: voucher.remarks ?? null,
     purpose: voucher.remarks ?? null,
@@ -54,28 +56,30 @@ export function mapCashVoucher(voucher: CashVoucherWithDetails, userNames: Map<n
       accountCode: detail.accountCodeSnapshot || detail.account?.accountCode || '',
       accountTitle: detail.accountTitleSnapshot || detail.account?.accountTitle || '',
       accountName: detail.accountTitleSnapshot || detail.account?.accountTitle || '',
+      disbursementTypeId: detail.disbursementTypeId?.toString() ?? null,
+      disbursementTypeSnapshot: detail.disbursementTypeSnapshot ?? null,
+      disbursementType: detail.disbursementType?.name ?? detail.disbursementTypeSnapshot ?? null,
       particulars: detail.particulars ?? null,
-      remarks: detail.remarks ?? null,
       debit: Number(detail.debit),
       credit: Number(detail.credit),
       grossAmount: Number(detail.grossAmount),
-      netAmount: Number(detail.netAmount),
+      netOfVatAmount: Number(detail.netOfVatAmount),
       vatTypeId: detail.vatTypeId ?? null,
-      ewtId: detail.ewtId ?? null,
+      atcId: detail.atcId ?? null,
       vatType: detail.vatTypeTax?.taxCode ?? null,
       vatCode: detail.vatTypeTax?.taxCode ?? null,
       vatPercent: Number(detail.vatPercent),
       vatAmount: Number(detail.vatAmount),
-      ewtCode: detail.ewtTax?.officialAtcCode ?? detail.ewtTax?.taxCode ?? null,
-      ewtPercent: Number(detail.ewtPercent),
-      ewtAmount: Number(detail.ewtAmount),
-      disburseAmount: Number(detail.disburseAmount),
+      atcCode: detail.atcTax?.officialAtcCode ?? detail.atcTax?.taxCode ?? null,
+      atcRate: Number(detail.atcRate),
+      atcAmount: Number(detail.atcAmount),
+      netPayableAmount: Number(detail.netPayableAmount),
       partyId: detail.partyId?.toString() ?? null,
       partyCode: detail.partyCodeSnapshot || detail.party?.partyCodeNo || null,
       partyName: detail.partyNameSnapshot || detail.party?.partyName || null,
       responsibilityCenterId: detail.responsibilityCenterId?.toString() ?? null,
       responsibilityCenter: detail.responsibilityCenterSnapshot || detail.responsibilityCenter?.name || null,
-      refId: detail.refId ?? null,
+      referenceId: detail.referenceId ?? null,
       checkDate: detail.checkDate ? toDateValue(detail.checkDate) : null,
       checkNo: detail.checkNo ?? null,
       checkStatus: detail.checkStatus ?? null,
@@ -90,11 +94,10 @@ export function mapCashVoucher(voucher: CashVoucherWithDetails, userNames: Map<n
       partyCode: detail.partyCodeSnapshot || detail.party?.partyCodeNo || undefined,
       partyName: detail.partyNameSnapshot || detail.party?.partyName || undefined,
       responsibilityCenter: detail.responsibilityCenterSnapshot || detail.responsibilityCenter?.name || undefined,
-      refId: detail.refId ?? undefined,
+      referenceId: detail.referenceId ?? undefined,
       vatType: detail.vatTypeTax?.taxCode ?? undefined,
-      ewtCode: detail.ewtTax?.officialAtcCode ?? detail.ewtTax?.taxCode ?? undefined,
+      atcCode: detail.atcTax?.officialAtcCode ?? detail.atcTax?.taxCode ?? undefined,
       particulars: detail.particulars ?? '',
-      remarks: detail.remarks ?? undefined,
       debit: Number(detail.debit),
       credit: Number(detail.credit),
       taxRate: '',
@@ -102,17 +105,17 @@ export function mapCashVoucher(voucher: CashVoucherWithDetails, userNames: Map<n
         code: detail.vatTypeTax?.taxCode ?? '',
         name: detail.vatTypeTax?.taxCode ?? '',
         responsibilityCenter: detail.responsibilityCenterSnapshot || detail.responsibilityCenter?.name || '',
-        refId: detail.refId ?? '',
+        referenceId: detail.referenceId ?? '',
         vatType: detail.vatTypeTax?.taxCode ?? '',
         grossAmount: Number(detail.grossAmount),
-        netAmount: Number(detail.netAmount),
+        netOfVatAmount: Number(detail.netOfVatAmount),
         vatCode: detail.vatTypeTax?.taxCode ?? '',
         vatPercent: Number(detail.vatPercent),
         vatAmount: Number(detail.vatAmount),
-        ewtCode: detail.ewtTax?.officialAtcCode ?? detail.ewtTax?.taxCode ?? '',
-        ewtPercent: Number(detail.ewtPercent),
-        ewtAmount: Number(detail.ewtAmount),
-        amount: Number(detail.disburseAmount || detail.debit),
+        atcCode: detail.atcTax?.officialAtcCode ?? detail.atcTax?.taxCode ?? '',
+        atcRate: Number(detail.atcRate),
+        atcAmount: Number(detail.atcAmount),
+        amount: Number(detail.netPayableAmount || detail.debit),
       },
       status: Number(detail.debit) === Number(detail.credit) ? 'Balanced' : 'Pending',
     })),
@@ -166,13 +169,13 @@ function getCashVoucherDetailGrossAmount(detail: CashVoucherWithDetails['details
 
 function getCashVoucherDetailDisburseAmount(detail: CashVoucherWithDetails['details'][number]) {
   const grossAmount = getCashVoucherDetailGrossAmount(detail);
-  const ewtPercent = Number(detail.ewtPercent);
+  const atcRate = Number(detail.atcRate);
 
-  if (grossAmount > 0 && ewtPercent > 0) {
-    return grossAmount - grossAmount * (ewtPercent / 100);
+  if (grossAmount > 0 && atcRate > 0) {
+    return grossAmount - grossAmount * (atcRate / 100);
   }
 
-  return Number(detail.disburseAmount) || grossAmount;
+  return Number(detail.netPayableAmount) || grossAmount;
 }
 
 function isGeneratedCashVoucherDetail(detail: CashVoucherWithDetails['details'][number]) {

@@ -3,7 +3,6 @@ import { Type } from 'class-transformer';
 import { IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, Min } from 'class-validator';
 
 export const CashVoucherSortFields = [
-  'voucherDate',
   'documentDate',
   'transactionNo',
   'voucherNo',
@@ -86,7 +85,7 @@ export class GetCashVoucherListQueryDto {
   @IsOptional()
   amountTo?: number;
 
-  @ApiPropertyOptional({ description: 'Field to sort by', enum: CashVoucherSortFields, default: 'voucherDate' })
+  @ApiPropertyOptional({ description: 'Field to sort by', enum: CashVoucherSortFields, default: 'documentDate' })
   @IsIn(CashVoucherSortFields)
   @IsOptional()
   sortBy?: CashVoucherSortField;

@@ -100,16 +100,18 @@ describe('AdvancesToSuppliersService', () => {
     };
     const update = jest.fn().mockResolvedValue(existing);
     const prisma = {
-      advanceToSupplier: { findFirst: jest.fn().mockResolvedValue(existing) },
-      $transaction: jest.fn((callback) => callback({ advanceToSupplier: { update } })),
+      advancesToSupplier: { findFirst: jest.fn().mockResolvedValue(existing) },
+      $transaction: jest.fn((callback) => callback({ advancesToSupplier: { update } })),
     };
     const writeService = new AdvancesToSuppliersService(prisma as unknown as PrismaService);
     await writeService.update({ companyId: 1, id: 7 } as AuthUser, '11', { advancePaymentAmount: '300.00' });
 
-    expect(update).toHaveBeenCalledWith(expect.objectContaining({
-      data: expect.objectContaining({
-        amount: new Prisma.Decimal('300.00'),
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          amount: new Prisma.Decimal('300.00'),
+        }),
       }),
-    }));
+    );
   });
 });

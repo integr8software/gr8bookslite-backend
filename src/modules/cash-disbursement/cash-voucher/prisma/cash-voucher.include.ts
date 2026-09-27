@@ -5,13 +5,15 @@ export const CashVoucherInclude = {
   branchUnit: true,
   party: true,
   creditAccount: true,
+  project: true,
   details: {
     include: {
       account: true,
+      disbursementType: true,
       party: true,
       responsibilityCenter: true,
       vatTypeTax: true,
-      ewtTax: true,
+      atcTax: true,
     },
     orderBy: {
       lineNumber: 'asc' as const,

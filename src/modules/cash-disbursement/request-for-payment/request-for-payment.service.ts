@@ -9,8 +9,10 @@ import { ensureModuleAction } from '../../../common/utils/module-permissions.uti
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { PrismaService } from '../../../prisma/prisma.service';
 import {
+  generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
   suggestTransactionNumberForCompanyBranch,
+  suggestTemporaryTransactionNumberForCompanyBranch,
 } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateRequestForPaymentDto } from './dto/create-request-for-payment.dto';
 import { GetRequestForPaymentListQueryDto } from './dto/get-request-for-payment-list-query.dto';
@@ -38,7 +40,16 @@ export class RequestForPaymentService {
       companyId,
       moduleCode: RequestForPaymentModuleCode,
     });
-    return { branchUnitId: resolvedBranchId, inputMode: suggestion.inputMode, transactionNo: suggestion.transactionNumber };
+    return {
+      branchUnitId: resolvedBranchId,
+      inputMode: suggestion.inputMode,
+      transactionNo: suggestion.transactionNumber,
+      temporaryTransactionNo: await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
+        branchUnitId: resolvedBranchId,
+        companyId,
+        moduleCode: RequestForPaymentModuleCode,
+      }),
+    };
   }
 
   async findAll(user: AuthUser, query: GetRequestForPaymentListQueryDto) {
@@ -74,19 +85,34 @@ export class RequestForPaymentService {
     const companyId = await this.authorize(user, PermissionAction.CREATE);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     return this.prisma.$transaction(async (tx) => {
-      const transactionNo = await resolveTransactionNumberForCompanyBranch(tx, {
-        branchUnitId,
-        companyId,
-        moduleCode: RequestForPaymentModuleCode,
-        requestedTransactionNumber: cleanOptional(dto.transactionNo),
-      });
+      const status = dto.status ?? RequestForPaymentStatus.DRAFT;
+      const temporaryTransactionNo =
+        status === RequestForPaymentStatus.DRAFT
+          ? await generateTemporaryTransactionNumberForCompanyBranch(tx, { branchUnitId, companyId, moduleCode: RequestForPaymentModuleCode })
+          : null;
+      const transactionNo =
+        temporaryTransactionNo ??
+        (await resolveTransactionNumberForCompanyBranch(tx, {
+          branchUnitId,
+          companyId,
+          moduleCode: RequestForPaymentModuleCode,
+          requestedTransactionNumber: cleanOptional(dto.transactionNo),
+        }));
       const duplicate = await tx.requestForPayment.findFirst({ where: { companyId, transactionNo, deletedAt: null } });
       if (duplicate) throw new ConflictException(`Request for Payment number "${transactionNo}" already exists.`);
 
       const amount = this.calculateAmount(dto.details);
-      const status = dto.status ?? RequestForPaymentStatus.DRAFT;
+      const projectId = dto.projectId ? parsePositiveBigIntId(dto.projectId, 'Project ID') : null;
+      const project = projectId ? await tx.projectMaintenance.findFirst({ where: { id: projectId, companyId, deletedAt: null } }) : null;
+      if (projectId && !project) throw new BadRequestException('Project does not belong to this company.');
       const created = await tx.requestForPayment.create({
-        data: this.createData(companyId, branchUnitId, transactionNo, dto, amount, status, user.id),
+        data: {
+          ...this.createData(companyId, branchUnitId, transactionNo, dto, amount, status, user.id),
+          projectId: project?.id ?? null,
+          projectCodeSnapshot: project?.projectCode ?? cleanOptional(dto.projectCode),
+          projectNameSnapshot: project?.projectName ?? cleanOptional(dto.projectName),
+          temporaryTransactionNo,
+        },
       });
       await this.replaceDetails(tx, companyId, branchUnitId, created.id, dto.details ?? []);
       const reloaded = await tx.requestForPayment.findUniqueOrThrow({ where: { id: created.id }, include: RequestForPaymentInclude });
@@ -109,9 +135,29 @@ export class RequestForPaymentService {
     const status = dto.status ?? existing.status;
     const amount = dto.details === undefined ? Number(existing.amount) : this.calculateAmount(dto.details);
     return this.prisma.$transaction(async (tx) => {
+      const finalizedTransactionNo =
+        status !== RequestForPaymentStatus.DRAFT && existing.temporaryTransactionNo
+          ? await resolveTransactionNumberForCompanyBranch(tx, {
+              branchUnitId: branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
+              companyId,
+              moduleCode: RequestForPaymentModuleCode,
+              requestedTransactionNumber: null,
+            })
+          : undefined;
+      if (dto.projectId) {
+        const project = await tx.projectMaintenance.findFirst({
+          where: { id: parsePositiveBigIntId(dto.projectId, 'Project ID'), companyId, deletedAt: null },
+          select: { id: true, projectCode: true, projectName: true },
+        });
+        if (!project) throw new BadRequestException('Project does not belong to this company.');
+      }
       await tx.requestForPayment.update({
         where: { id: existing.id },
-        data: this.updateData(dto, branchUnitId, amount, status, user.id),
+        data: {
+          ...this.updateData(dto, branchUnitId, amount, status, user.id),
+          ...(finalizedTransactionNo ? { transactionNo: finalizedTransactionNo } : {}),
+          temporaryTransactionNo: status === RequestForPaymentStatus.DRAFT ? existing.temporaryTransactionNo : null,
+        },
       });
       if (dto.details !== undefined) await this.replaceDetails(tx, companyId, branchUnitId, existing.id, dto.details);
       const reloaded = await tx.requestForPayment.findUniqueOrThrow({ where: { id: existing.id }, include: RequestForPaymentInclude });
@@ -126,6 +172,15 @@ export class RequestForPaymentService {
     if (this.isSubmittedStatus(dto.status)) this.assertReady(existing);
     const now = new Date();
     const data: Prisma.RequestForPaymentUncheckedUpdateInput = { status: dto.status, updatedByUserId: user.id };
+    if (dto.status !== RequestForPaymentStatus.DRAFT && existing.temporaryTransactionNo) {
+      data.transactionNo = await resolveTransactionNumberForCompanyBranch(this.prisma, {
+        branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
+        companyId,
+        moduleCode: RequestForPaymentModuleCode,
+        requestedTransactionNumber: null,
+      });
+      data.temporaryTransactionNo = null;
+    }
     if (dto.status === RequestForPaymentStatus.APPROVED) {
       data.approvedByUserId = user.id;
       data.approvedAt = now;
@@ -200,8 +255,8 @@ export class RequestForPaymentService {
       responsibilityCenterId: dto.responsibilityCenterId ? parsePositiveBigIntId(dto.responsibilityCenterId, 'Responsibility Center ID') : null,
       responsibilityCenterCodeSnapshot: cleanOptional(dto.responsibilityCenterCode),
       responsibilityCenterSnapshot: cleanOptional(dto.responsibilityCenter),
-      projectCode: cleanOptional(dto.projectCode),
-      projectName: cleanOptional(dto.projectName),
+      projectCodeSnapshot: cleanOptional(dto.projectCode),
+      projectNameSnapshot: cleanOptional(dto.projectName),
       currencyCode: cleanCurrencyCode(dto.currencyCode ?? 'PHP') ?? 'PHP',
       exchangeRate: dto.exchangeRate ?? 1,
       amount,
@@ -235,8 +290,9 @@ export class RequestForPaymentService {
       data.responsibilityCenterId = dto.responsibilityCenterId ? parsePositiveBigIntId(dto.responsibilityCenterId, 'Responsibility Center ID') : null;
     if (dto.responsibilityCenterCode !== undefined) data.responsibilityCenterCodeSnapshot = cleanOptional(dto.responsibilityCenterCode);
     if (dto.responsibilityCenter !== undefined) data.responsibilityCenterSnapshot = cleanOptional(dto.responsibilityCenter);
-    if (dto.projectCode !== undefined) data.projectCode = cleanOptional(dto.projectCode);
-    if (dto.projectName !== undefined) data.projectName = cleanOptional(dto.projectName);
+    if (dto.projectId !== undefined) data.projectId = dto.projectId ? parsePositiveBigIntId(dto.projectId, 'Project ID') : null;
+    if (dto.projectCode !== undefined) data.projectCodeSnapshot = cleanOptional(dto.projectCode);
+    if (dto.projectName !== undefined) data.projectNameSnapshot = cleanOptional(dto.projectName);
     if (dto.currencyCode !== undefined) data.currencyCode = cleanCurrencyCode(dto.currencyCode) ?? 'PHP';
     if (dto.exchangeRate !== undefined) data.exchangeRate = dto.exchangeRate;
     if (dto.remarks !== undefined) data.remarks = cleanOptional(dto.remarks);
@@ -311,6 +367,7 @@ export class RequestForPaymentService {
       companyId: record.companyId,
       branchUnitId: record.branchUnitId,
       transactionNo: record.transactionNo,
+      temporaryTransactionNo: record.temporaryTransactionNo,
       documentDate: record.documentDate.toISOString().slice(0, 10),
       dateNeeded: record.dateNeeded.toISOString().slice(0, 10),
       partyId: record.partyId?.toString() ?? null,
@@ -325,8 +382,9 @@ export class RequestForPaymentService {
       responsibilityCenterId: record.responsibilityCenterId?.toString() ?? null,
       responsibilityCenterCode: record.responsibilityCenterCodeSnapshot,
       responsibilityCenter: record.responsibilityCenterSnapshot,
-      projectCode: record.projectCode,
-      projectName: record.projectName,
+      projectId: record.projectId?.toString() ?? null,
+      projectCode: record.projectCodeSnapshot,
+      projectName: record.projectNameSnapshot,
       currencyCode: record.currencyCode,
       exchangeRate: Number(record.exchangeRate),
       amount: Number(record.amount),

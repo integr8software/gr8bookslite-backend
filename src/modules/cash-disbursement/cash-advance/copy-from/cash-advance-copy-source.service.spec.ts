@@ -65,11 +65,13 @@ describe('CashAdvanceCopySourceService', () => {
     const service = new CashAdvanceCopySourceService(prisma as unknown as PrismaService);
     const result = await service.findCandidates(authUser, { target: 'cash-voucher' });
 
-    expect(result.records[0]).toEqual(expect.objectContaining({
-      id: '10',
-      transactionNo: 'CA-000001',
-      details: [expect.objectContaining({ id: '10', referenceNo: 'CA:CA-000001' })],
-    }));
+    expect(result.records[0]).toEqual(
+      expect.objectContaining({
+        id: '10',
+        transactionNo: 'CA-000001',
+        details: [expect.objectContaining({ id: '10', referenceNo: 'CA:CA-000001' })],
+      }),
+    );
   });
 
   it('does not restrict candidates by party when Party Name is empty', async () => {

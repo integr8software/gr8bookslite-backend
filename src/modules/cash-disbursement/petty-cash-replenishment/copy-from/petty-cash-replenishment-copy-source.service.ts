@@ -34,9 +34,11 @@ export type CopiedVoucherDetailInput = {
   credit?: number | Prisma.Decimal;
   debit?: number | Prisma.Decimal;
   disburseAmount?: number | Prisma.Decimal;
+  netPayableAmount?: number | Prisma.Decimal;
   grossAmount?: number | Prisma.Decimal;
-  id?: string | null;
+  id?: string | bigint | null;
   refId?: string | null;
+  referenceId?: string | null;
 };
 
 export type ValidateCopiedVoucherDetailsInput = {
@@ -124,9 +126,9 @@ export class PettyCashReplenishmentCopySourceService {
         const detailDisburseAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.netPayableAmount || detail.amount || 0), 0));
         const headerAmount = roundMoney(Number(record.amount));
         const amount = detailAmount > 0 ? detailAmount : headerAmount;
-        const disburseAmount = detailDisburseAmount > 0 ? detailDisburseAmount : headerAmount;
+        const netPayableAmount = detailDisburseAmount > 0 ? detailDisburseAmount : headerAmount;
         const availableGrossAmount = roundMoney(amount - consumedGrossAmount);
-        const availableAmount = roundMoney(disburseAmount - consumedAmount);
+        const availableAmount = roundMoney(netPayableAmount - consumedAmount);
 
         return {
           amount,
@@ -251,18 +253,18 @@ export class PettyCashReplenishmentCopySourceService {
       throw new BadRequestException('One or more Petty Cash Replenishments were not found.');
     }
 
-    const resolvedAllocations = new Map<string, { grossAmount: number; disburseAmount: number; record: (typeof records)[number] }>();
+    const resolvedAllocations = new Map<string, { grossAmount: number; netPayableAmount: number; record: (typeof records)[number] }>();
     for (const allocation of allocations) {
       const record = recordsByReference.get(allocation.reference);
       if (!record) {
         throw new BadRequestException('One or more Petty Cash Replenishments were not found.');
       }
       const sourceId = record.id.toString();
-      const current = resolvedAllocations.get(sourceId) ?? { grossAmount: 0, disburseAmount: 0, record };
+      const current = resolvedAllocations.get(sourceId) ?? { grossAmount: 0, netPayableAmount: 0, record };
       resolvedAllocations.set(sourceId, {
         record,
         grossAmount: roundMoney(current.grossAmount + allocation.grossAmount),
-        disburseAmount: roundMoney(current.disburseAmount + allocation.disburseAmount),
+        netPayableAmount: roundMoney(current.netPayableAmount + allocation.netPayableAmount),
       });
     }
 
@@ -305,30 +307,36 @@ export class PettyCashReplenishmentCopySourceService {
       if (allocation.grossAmount > availableGrossAmount) {
         throw new BadRequestException(`PCR ${record.transactionNo} only has ${availableGrossAmount.toFixed(2)} gross amount remaining.`);
       }
-      if (allocation.disburseAmount > availableAmount) {
+      if (allocation.netPayableAmount > availableAmount) {
         throw new BadRequestException(`PCR ${record.transactionNo} only has ${availableAmount.toFixed(2)} disburse amount remaining.`);
       }
     }
   }
 
   getCopiedVoucherDetailAmounts(details: CopiedVoucherDetailInput[] = []) {
-    const amountsByReference = new Map<string, { grossAmount: number; disburseAmount: number }>();
+    const amountsByReference = new Map<string, { grossAmount: number; netPayableAmount: number }>();
     for (const detail of details) {
       if (isGeneratedTargetDetailRow(detail)) {
         continue;
       }
-      const reference = cleanOptional(detail.refId);
+      const reference = cleanOptional(detail.referenceId) ?? cleanOptional(detail.refId);
       if (!reference) {
         continue;
       }
 
       const normalizedReference = /^\d+$/.test(reference)
-        ? parsePositiveBigIntId(reference, 'detail refId').toString()
+        ? parsePositiveBigIntId(reference, 'detail referenceId').toString()
         : formatPettyCashReplenishmentReference(parsePettyCashReplenishmentReference(reference));
-      const current = amountsByReference.get(normalizedReference) ?? { grossAmount: 0, disburseAmount: 0 };
+      const current = amountsByReference.get(normalizedReference) ?? { grossAmount: 0, netPayableAmount: 0 };
       amountsByReference.set(normalizedReference, {
         grossAmount: roundMoney(current.grossAmount + getCopiedDetailAmount(detail)),
-        disburseAmount: roundMoney(current.disburseAmount + getCopiedDetailPayableAmount(detail)),
+        netPayableAmount: roundMoney(
+          current.netPayableAmount +
+            getCopiedDetailPayableAmount({
+              ...detail,
+              disburseAmount: detail.disburseAmount ?? detail.netPayableAmount,
+            }),
+        ),
       });
     }
 
@@ -360,7 +368,7 @@ export class PettyCashReplenishmentCopySourceService {
       tx.cashVoucherDetail.findMany({
         where: {
           companyId,
-          refId: { in: references },
+          referenceId: { in: references },
           voucher: {
             deletedAt: null,
             referenceModule: PettyCashReplenishmentCopySourceLabel,
@@ -368,12 +376,12 @@ export class PettyCashReplenishmentCopySourceService {
             ...(target === 'cash-voucher' && currentTargetId ? { id: { not: currentTargetId } } : {}),
           },
         },
-        select: { accountTitleSnapshot: true, credit: true, debit: true, disburseAmount: true, grossAmount: true, refId: true },
+        select: { accountTitleSnapshot: true, credit: true, debit: true, netPayableAmount: true, grossAmount: true, referenceId: true },
       }),
       tx.disbursementVoucherDetail.findMany({
         where: {
           companyId,
-          refId: { in: references },
+          referenceId: { in: references },
           voucher: {
             deletedAt: null,
             referenceModule: PettyCashReplenishmentCopySourceLabel,
@@ -381,7 +389,7 @@ export class PettyCashReplenishmentCopySourceService {
             ...(target === 'disbursement-voucher' && currentTargetId ? { id: { not: currentTargetId } } : {}),
           },
         },
-        select: { accountTitleSnapshot: true, credit: true, debit: true, disburseAmount: true, grossAmount: true, refId: true },
+        select: { accountTitleSnapshot: true, credit: true, debit: true, netPayableAmount: true, grossAmount: true, referenceId: true },
       }),
     ]);
 
@@ -389,11 +397,11 @@ export class PettyCashReplenishmentCopySourceService {
       if (isGeneratedTargetDetailRow({ ...detail, accountTitle: detail.accountTitleSnapshot })) {
         continue;
       }
-      const refId = cleanOptional(detail.refId);
-      if (!refId) {
+      const referenceId = cleanOptional(detail.referenceId);
+      if (!referenceId) {
         continue;
       }
-      const sourceId = sourceIdByReference.get(refId);
+      const sourceId = sourceIdByReference.get(referenceId);
       if (!sourceId) {
         continue;
       }
@@ -427,7 +435,9 @@ export function parsePettyCashReplenishmentReference(reference: string) {
 }
 
 function isGeneratedTargetDetailRow(detail: CopiedVoucherDetailInput): boolean {
-  const generatedId = detail.id?.trim().toLowerCase() ?? '';
+  const generatedId = String(detail.id ?? '')
+    .trim()
+    .toLowerCase();
   const accountTitle = (detail.accountTitle ?? detail.accountName ?? '').trim().toLowerCase();
   const debit = Number(detail.debit || 0);
   const credit = Number(detail.credit || 0);

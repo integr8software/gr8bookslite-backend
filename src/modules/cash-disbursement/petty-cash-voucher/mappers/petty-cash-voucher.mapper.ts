@@ -11,6 +11,7 @@ export class PettyCashVoucherMapper {
       companyId: record.companyId,
       branchUnitId: record.branchUnitId,
       transactionNo: record.transactionNo,
+      temporaryTransactionNo: record.temporaryTransactionNo,
       documentDate: record.documentDate.toISOString().slice(0, 10),
       partyId: record.partyId?.toString() ?? null,
       partyCodeSnapshot: record.partyCodeSnapshot,
@@ -33,7 +34,7 @@ export class PettyCashVoucherMapper {
       amount: Number(record.amount),
       grossAmount: roundMoney(totals.grossAmount),
       vatAmount: roundMoney(totals.vatAmount),
-      ewtAmount: roundMoney(totals.ewtAmount),
+      atcAmount: roundMoney(totals.atcAmount),
       cashReleased: roundMoney(totals.cashReleased),
       remarks: record.remarks,
       status: record.status,
@@ -55,22 +56,22 @@ export class PettyCashVoucherMapper {
       supplierName: detail.party?.partyName ?? detail.partyNameSnapshot ?? undefined,
       particulars: detail.particulars ?? undefined,
       grossAmount: Number(detail.grossAmount),
-      netAmount: Number(detail.netAmount),
+      netOfVatAmount: Number(detail.netOfVatAmount),
       netPayableAmount: Number(detail.netPayableAmount),
       vatTypeId: detail.vatTypeId ?? null,
-      ewtId: detail.ewtId ?? null,
+      atcId: detail.atcId ?? null,
       vatType: detail.vatTypeTax?.taxCode ?? undefined,
       vatPercent: Number(detail.vatPercent),
       vatAmount: Number(detail.vatAmount),
-      ewtCode: detail.ewtTax?.officialAtcCode ?? detail.ewtTax?.taxCode ?? undefined,
-      ewtPercent: Number(detail.ewtPercent),
-      ewtAmount: Number(detail.ewtAmount),
-      expenseTypeId: detail.expenseTypeId?.toString() ?? undefined,
-      expenseTypeSnapshot: detail.expenseTypeSnapshot ?? undefined,
+      atcCode: detail.atcTax?.officialAtcCode ?? detail.atcTax?.taxCode ?? undefined,
+      atcRate: Number(detail.atcRate),
+      atcAmount: Number(detail.atcAmount),
+      disbursementTypeId: detail.disbursementTypeId?.toString() ?? undefined,
+      disbursementTypeSnapshot: detail.disbursementTypeSnapshot ?? undefined,
       expenseAccountId: detail.expenseAccountId?.toString() ?? undefined,
       accountCodeSnapshot: detail.accountCodeSnapshot ?? undefined,
       accountTitleSnapshot: detail.accountTitleSnapshot ?? undefined,
-      expenseType: detail.expenseType?.name ?? detail.expenseTypeSnapshot ?? undefined,
+      disbursementType: detail.disbursementType?.name ?? detail.disbursementTypeSnapshot ?? undefined,
       responsibilityCenterId: detail.responsibilityCenterId?.toString() ?? undefined,
       responsibilityCenterCodeSnapshot: detail.responsibilityCenterCodeSnapshot ?? undefined,
       responsibilityCenterSnapshot: detail.responsibilityCenterSnapshot ?? undefined,
@@ -81,22 +82,22 @@ export class PettyCashVoucherMapper {
 }
 
 export function calculatePettyCashVoucherAggregates(
-  details: Array<Pick<PettyCashVoucherDetailWithRelations, 'grossAmount' | 'vatAmount' | 'ewtAmount' | 'netPayableAmount'>>,
+  details: Array<Pick<PettyCashVoucherDetailWithRelations, 'grossAmount' | 'vatAmount' | 'atcAmount' | 'netPayableAmount'>>,
 ) {
   const totals = details.reduce(
     (result, detail) => ({
       grossAmount: result.grossAmount + Number(detail.grossAmount),
       vatAmount: result.vatAmount + Number(detail.vatAmount),
-      ewtAmount: result.ewtAmount + Number(detail.ewtAmount),
+      atcAmount: result.atcAmount + Number(detail.atcAmount),
       cashReleased: result.cashReleased + Number(detail.netPayableAmount),
     }),
-    { grossAmount: 0, vatAmount: 0, ewtAmount: 0, cashReleased: 0 },
+    { grossAmount: 0, vatAmount: 0, atcAmount: 0, cashReleased: 0 },
   );
 
   return {
     grossAmount: roundMoney(totals.grossAmount),
     vatAmount: roundMoney(totals.vatAmount),
-    ewtAmount: roundMoney(totals.ewtAmount),
+    atcAmount: roundMoney(totals.atcAmount),
     cashReleased: roundMoney(totals.cashReleased),
   };
 }

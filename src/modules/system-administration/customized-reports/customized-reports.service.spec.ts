@@ -100,7 +100,7 @@ describe('CustomizedReportsService', () => {
           grossAmount: new Prisma.Decimal(1000),
           discountAmount: new Prisma.Decimal(100),
           vatAmount: new Prisma.Decimal(108),
-          netAmount: new Prisma.Decimal(1008),
+          netOfVatAmount: new Prisma.Decimal(1008),
           prNoSnapshot: 'PR-0001',
           canvassNoSnapshot: 'CF-0001',
           responsibilityCenterName: null,

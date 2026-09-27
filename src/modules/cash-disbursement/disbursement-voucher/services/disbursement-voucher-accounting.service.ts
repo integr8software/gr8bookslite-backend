@@ -37,7 +37,7 @@ export class DisbursementVoucherAccountingService {
     // the user-entered expense rows. Those rows are accounting counterparts,
     // not additional voucher detail amounts, so exclude them from this check.
     const detailTotals = getDisbursementVoucherDetailTotals(details.filter(isSourceDetailRow));
-    const expectedAmount = detailTotals.disburseAmount > 0 ? detailTotals.disburseAmount : detailTotals.grossAmount;
+    const expectedAmount = detailTotals.netPayableAmount > 0 ? detailTotals.netPayableAmount : detailTotals.grossAmount;
 
     if (expectedAmount > 0 && !amountsMatch(expectedAmount, voucherAmount)) {
       throw new BadRequestException('Detail total amount must match voucher amount.');
@@ -45,7 +45,7 @@ export class DisbursementVoucherAccountingService {
 
     return {
       detailGrossAmount: detailTotals.grossAmount,
-      detailDisburseAmount: detailTotals.disburseAmount,
+      detailDisburseAmount: detailTotals.netPayableAmount,
       totalCredit: journalEntries ? getJournalEntryTotals(journalEntries).credit : 0,
       totalDebit: journalEntries ? getJournalEntryTotals(journalEntries).debit : 0,
     };
@@ -81,7 +81,7 @@ export class DisbursementVoucherAccountingService {
 
       const debit = Number(detail.debit);
       const gross = Number(detail.grossAmount);
-      const disburse = Number(detail.disburseAmount);
+      const disburse = Number(detail.netPayableAmount);
 
       if (Math.abs(debit) <= 0 && Math.abs(gross) <= 0 && Math.abs(disburse) <= 0) {
         throw new BadRequestException('Detail row amount must be non-zero before approval.');
@@ -135,7 +135,7 @@ export class DisbursementVoucherAccountingService {
         throw new BadRequestException(`Detail line ${detail.lineNumber} account title is required.`);
       }
 
-      const amountVal = Number(detail.debit ?? detail.grossAmount ?? detail.disburseAmount ?? 0);
+      const amountVal = Number(detail.debit ?? detail.grossAmount ?? detail.netPayableAmount ?? 0);
       if (Math.abs(amountVal) <= 0) {
         throw new BadRequestException(`Detail line ${detail.lineNumber} amount must be non-zero.`);
       }

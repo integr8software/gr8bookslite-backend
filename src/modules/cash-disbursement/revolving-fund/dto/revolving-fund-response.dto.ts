@@ -15,6 +15,9 @@ export class RevolvingFundResponseDto {
   @ApiProperty({ description: 'Transaction Number', example: 'RF-2026-000001' })
   transactionNo: string;
 
+  @ApiPropertyOptional({ example: 'RF-TMP-000001' })
+  temporaryTransactionNo?: string | null;
+
   @ApiProperty({ description: 'Document Date', example: '2026-05-21' })
   documentDate: string;
 

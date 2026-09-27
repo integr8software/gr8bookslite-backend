@@ -9,6 +9,9 @@ export class AdvanceToSupplierResponseDto {
   @ApiProperty({ example: 'ATS-2026-000001' })
   transactionNo: string;
 
+  @ApiPropertyOptional({ example: 'ATS-TMP-000001' })
+  temporaryTransactionNo?: string | null;
+
   @ApiProperty({ example: '2026-08-17' })
   documentDate: string;
 
@@ -22,7 +25,7 @@ export class AdvanceToSupplierResponseDto {
   partyName: string;
 
   @ApiPropertyOptional({ example: '1' })
-  expenseTypeId?: string | null;
+  disbursementTypeId?: string | null;
 
   @ApiPropertyOptional({ example: 'Advances to Suppliers' })
   expenseType?: string | null;

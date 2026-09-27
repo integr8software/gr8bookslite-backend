@@ -15,6 +15,9 @@ export class PettyCashReplenishmentResponseDto {
   @ApiProperty({ description: 'Transaction Number', example: 'PCR-2026-000001' })
   transactionNo: string;
 
+  @ApiPropertyOptional({ example: 'PCR-TMP-000001' })
+  temporaryTransactionNo?: string | null;
+
   @ApiProperty({ description: 'Document Date', example: '2026-05-21' })
   documentDate: string;
 

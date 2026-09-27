@@ -2423,6 +2423,50 @@
         ]
       }
     },
+    "/api/v1/workspace/companies/temporary-logo": {
+      "post": {
+        "operationId": "WorkspaceCompaniesController_uploadTemporaryLogo[0]_v1",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceCompanyTemporaryLogoResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Upload temporary company logo",
+        "tags": [
+          "Workspace Companies"
+        ]
+      }
+    },
+    "/api/v1/workspace/companies/logo/temporary": {
+      "post": {
+        "operationId": "WorkspaceCompaniesController_uploadTemporaryLogo[1]_v1",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceCompanyTemporaryLogoResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Upload temporary company logo",
+        "tags": [
+          "Workspace Companies"
+        ]
+      }
+    },
     "/api/v1/workspace/companies/{companyId}/logo": {
       "post": {
         "operationId": "WorkspaceCompaniesController_uploadLogo_v1",
@@ -6548,6 +6592,16 @@
         "operationId": "BankMasterfileController_findAll_v1",
         "parameters": [
           {
+            "name": "includeInactive",
+            "required": false,
+            "in": "query",
+            "description": "Include inactive bank accounts in the results.",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
             "name": "search",
             "required": false,
             "in": "query",
@@ -6688,6 +6742,16 @@
       "get": {
         "operationId": "BankMasterfileController_findOptions_v1",
         "parameters": [
+          {
+            "name": "includeInactive",
+            "required": false,
+            "in": "query",
+            "description": "Include inactive bank accounts in the results.",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
           {
             "name": "search",
             "required": false,
@@ -10879,6 +10943,43 @@
           }
         ],
         "summary": "List approval transactions",
+        "tags": [
+          "Approval Management"
+        ]
+      }
+    },
+    "/api/v1/system-administration/approval-management/transactions/{moduleId}/{referenceId}/history": {
+      "get": {
+        "operationId": "ApprovalManagementController_findTransactionHistory_v1",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "referenceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Approval action history retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get approval action history for a transaction module record",
         "tags": [
           "Approval Management"
         ]
@@ -19578,7 +19679,7 @@
         ],
         "summary": "Get paginated cash advance records",
         "tags": [
-          "Cash Advance"
+          "Cash Advances"
         ]
       },
       "post": {
@@ -19606,7 +19707,7 @@
         ],
         "summary": "Create a cash advance batch",
         "tags": [
-          "Cash Advance"
+          "Cash Advances"
         ]
       }
     },
@@ -19642,7 +19743,7 @@
         ],
         "summary": "Suggest a cash advance transaction number",
         "tags": [
-          "Cash Advance"
+          "Cash Advances"
         ]
       }
     },
@@ -19764,7 +19865,7 @@
         ],
         "summary": "Get available Employee Advances for voucher Copy From",
         "tags": [
-          "Cash Advance"
+          "Cash Advances"
         ]
       }
     },
@@ -19800,7 +19901,7 @@
         ],
         "summary": "Get one cash advance batch",
         "tags": [
-          "Cash Advance"
+          "Cash Advances"
         ]
       },
       "put": {
@@ -19837,7 +19938,7 @@
         ],
         "summary": "Update a draft cash advance batch",
         "tags": [
-          "Cash Advance"
+          "Cash Advances"
         ]
       },
       "delete": {
@@ -19864,7 +19965,7 @@
         ],
         "summary": "Cancel a cash advance batch",
         "tags": [
-          "Cash Advance"
+          "Cash Advances"
         ]
       }
     },
@@ -19903,7 +20004,7 @@
         ],
         "summary": "Update a cash advance batch status",
         "tags": [
-          "Cash Advance"
+          "Cash Advances"
         ]
       }
     },
@@ -19932,7 +20033,7 @@
         ],
         "summary": "Submit cash advance record for approval",
         "tags": [
-          "Cash Advance"
+          "Cash Advances"
         ]
       }
     },
@@ -20058,10 +20159,9 @@
             "in": "query",
             "description": "Field to sort by",
             "schema": {
-              "default": "voucherDate",
+              "default": "documentDate",
               "type": "string",
               "enum": [
-                "voucherDate",
                 "documentDate",
                 "transactionNo",
                 "voucherNo",
@@ -20284,10 +20384,9 @@
             "in": "query",
             "description": "Field to sort by",
             "schema": {
-              "default": "voucherDate",
+              "default": "documentDate",
               "type": "string",
               "enum": [
-                "voucherDate",
                 "documentDate",
                 "transactionNo",
                 "voucherNo",
@@ -20510,10 +20609,9 @@
             "in": "query",
             "description": "Field to sort by",
             "schema": {
-              "default": "voucherDate",
+              "default": "documentDate",
               "type": "string",
               "enum": [
-                "voucherDate",
                 "documentDate",
                 "transactionNo",
                 "voucherNo",
@@ -20875,10 +20973,9 @@
             "in": "query",
             "description": "Field to sort by",
             "schema": {
-              "default": "voucherDate",
+              "default": "documentDate",
               "type": "string",
               "enum": [
-                "voucherDate",
                 "documentDate",
                 "transactionNo",
                 "voucherNo",
@@ -21101,10 +21198,9 @@
             "in": "query",
             "description": "Field to sort by",
             "schema": {
-              "default": "voucherDate",
+              "default": "documentDate",
               "type": "string",
               "enum": [
-                "voucherDate",
                 "documentDate",
                 "transactionNo",
                 "voucherNo",
@@ -21300,10 +21396,9 @@
             "in": "query",
             "description": "Field to sort by",
             "schema": {
-              "default": "voucherDate",
+              "default": "documentDate",
               "type": "string",
               "enum": [
-                "voucherDate",
                 "documentDate",
                 "transactionNo",
                 "voucherNo",
@@ -21853,14 +21948,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Available Petty Cash Vouchers for Copy From.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PettyCashVoucherCopyFromCandidatesResponseDto"
-                }
-              }
-            }
+            "description": "Petty Cash Voucher source data for frontend Copy From calculations."
           }
         },
         "security": [
@@ -21976,6 +22064,35 @@
           }
         ],
         "summary": "Soft delete a Petty Cash Voucher",
+        "tags": [
+          "Petty Cash Voucher"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/petty-cash-voucher/{id}/audit-trail": {
+      "get": {
+        "operationId": "PettyCashVoucherController_findAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Petty Cash Voucher audit events retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Petty Cash Voucher audit trail",
         "tags": [
           "Petty Cash Voucher"
         ]
@@ -22485,6 +22602,35 @@
           }
         ],
         "summary": "Soft delete a Petty Cash Replenishment",
+        "tags": [
+          "Petty Cash Replenishment"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/petty-cash-replenishment/{id}/audit-trail": {
+      "get": {
+        "operationId": "PettyCashReplenishmentController_findAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Petty Cash Replenishment audit events retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Petty Cash Replenishment audit trail",
         "tags": [
           "Petty Cash Replenishment"
         ]
@@ -24119,6 +24265,35 @@
           }
         ],
         "summary": "Update purchase request status",
+        "tags": [
+          "Purchase Request"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-request/{id}/draft": {
+      "delete": {
+        "operationId": "PurchaseRequestController_deleteDraft_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Draft purchase request deleted."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Permanently delete a draft purchase request",
         "tags": [
           "Purchase Request"
         ]
@@ -27291,7 +27466,9 @@
             "enum": [
               "ONBOARDING",
               "ADDITIONAL_COMPANY",
-              "RENEWAL"
+              "RENEWAL",
+              "ADDITIONAL_USER",
+              "ADDITIONAL_BRANCH"
             ],
             "type": "string"
           },
@@ -27378,7 +27555,9 @@
             "enum": [
               "ONBOARDING",
               "RENEWAL",
-              "ADDITIONAL_COMPANY"
+              "ADDITIONAL_COMPANY",
+              "ADDITIONAL_USER",
+              "ADDITIONAL_BRANCH"
             ],
             "type": "string"
           },
@@ -28580,6 +28759,22 @@
             "type": "string"
           }
         }
+      },
+      "WorkspaceCompanyTemporaryLogoResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "logo": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "message",
+          "logo"
+        ]
       },
       "WorkspaceCompanyLogoUploadResponseDto": {
         "type": "object",
@@ -30205,6 +30400,13 @@
           "downpayment": {
             "type": "number"
           },
+          "downpaymentType": {
+            "enum": [
+              "PERCENTAGE",
+              "AMOUNT"
+            ],
+            "type": "string"
+          },
           "status": {
             "enum": [
               "ACTIVE",
@@ -30237,6 +30439,7 @@
           "dateMode",
           "period",
           "downpayment",
+          "downpaymentType",
           "status",
           "createdBy",
           "createdAt",
@@ -30392,6 +30595,16 @@
           "period": {
             "type": "number"
           },
+          "downpayment": {
+            "type": "number"
+          },
+          "downpaymentType": {
+            "enum": [
+              "PERCENTAGE",
+              "AMOUNT"
+            ],
+            "type": "string"
+          },
           "status": {
             "enum": [
               "ACTIVE",
@@ -30406,6 +30619,8 @@
           "termType",
           "dateMode",
           "period",
+          "downpayment",
+          "downpaymentType",
           "status"
         ]
       },
@@ -30468,11 +30683,19 @@
             "type": "number",
             "minimum": 0
           },
+          "downpaymentType": {
+            "enum": [
+              "PERCENTAGE",
+              "AMOUNT"
+            ],
+            "type": "string",
+            "default": "PERCENTAGE"
+          },
           "downpayment": {
             "type": "number",
             "minimum": 0,
             "maximum": 100,
-            "description": "Downpayment percentage."
+            "description": "Downpayment percentage or exact amount, based on downpaymentType."
           },
           "status": {
             "enum": [
@@ -30567,11 +30790,19 @@
             "type": "number",
             "minimum": 0
           },
+          "downpaymentType": {
+            "enum": [
+              "PERCENTAGE",
+              "AMOUNT"
+            ],
+            "type": "string",
+            "default": "PERCENTAGE"
+          },
           "downpayment": {
             "type": "number",
             "minimum": 0,
             "maximum": 100,
-            "description": "Downpayment percentage."
+            "description": "Downpayment percentage or exact amount, based on downpaymentType."
           },
           "status": {
             "enum": [
@@ -32818,6 +33049,9 @@
           "defaultPaymentTypeName": {
             "type": "string"
           },
+          "defaultBankAccountId": {
+            "type": "string"
+          },
           "defaultBank": {
             "type": "string"
           },
@@ -32914,6 +33148,7 @@
           "defaultResponsibilityCenterName",
           "defaultPaymentTypeId",
           "defaultPaymentTypeName",
+          "defaultBankAccountId",
           "defaultBank",
           "defaultBankAccountNo",
           "tin",
@@ -33356,6 +33591,9 @@
           "defaultPaymentTypeName": {
             "type": "string"
           },
+          "defaultBankAccountId": {
+            "type": "string"
+          },
           "defaultBank": {
             "type": "string"
           },
@@ -33681,15 +33919,9 @@
             "type": "string",
             "nullable": true
           },
-          "defaultBank": {
+          "defaultBankAccountId": {
             "type": "string",
-            "nullable": true,
-            "maxLength": 150
-          },
-          "defaultBankAccountNo": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 100
+            "nullable": true
           },
           "tin": {
             "type": "string",
@@ -33981,15 +34213,9 @@
             "type": "string",
             "nullable": true
           },
-          "defaultBank": {
+          "defaultBankAccountId": {
             "type": "string",
-            "nullable": true,
-            "maxLength": 150
-          },
-          "defaultBankAccountNo": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 100
+            "nullable": true
           },
           "tin": {
             "type": "string",
@@ -39588,6 +39814,46 @@
             "type": "string",
             "example": "418",
             "description": "Accounts Payable Voucher ID. Required when moduleCode is APV."
+          },
+          "cashVoucherId": {
+            "type": "string",
+            "example": "421",
+            "description": "Cash Voucher ID. Required when moduleCode is CV."
+          },
+          "cashAdvanceId": {
+            "type": "string",
+            "example": "422",
+            "description": "Cash Advance ID. Required when moduleCode is CA."
+          },
+          "pettyCashVoucherId": {
+            "type": "string",
+            "example": "419",
+            "description": "Petty Cash Voucher ID. Required when moduleCode is PCV."
+          },
+          "pettyCashReplenishmentId": {
+            "type": "string",
+            "example": "420",
+            "description": "Petty Cash Replenishment ID. Required when moduleCode is PCR."
+          },
+          "revolvingFundId": {
+            "type": "string",
+            "example": "423",
+            "description": "Revolving Fund ID. Required when moduleCode is RF."
+          },
+          "revolvingFundReplenishmentId": {
+            "type": "string",
+            "example": "424",
+            "description": "Revolving Fund Replenishment ID. Required when moduleCode is RFR."
+          },
+          "requestForPaymentId": {
+            "type": "string",
+            "example": "425",
+            "description": "Request For Payment ID. Required when moduleCode is RFP."
+          },
+          "advancesToSuppliersId": {
+            "type": "string",
+            "example": "426",
+            "description": "Advances To Suppliers ID. Required when moduleCode is ATS."
           },
           "branchUnitId": {
             "type": "number",
@@ -50574,6 +50840,11 @@
             "type": "string",
             "example": "ATS-2026-000001"
           },
+          "temporaryTransactionNo": {
+            "type": "string",
+            "nullable": true,
+            "example": "ATS-TMP-000001"
+          },
           "documentDate": {
             "type": "string",
             "example": "2026-08-17"
@@ -50590,6 +50861,31 @@
           "partyName": {
             "type": "string",
             "example": "Pacific Office Solutions, Inc."
+          },
+          "disbursementTypeId": {
+            "type": "string",
+            "nullable": true,
+            "example": "1"
+          },
+          "expenseType": {
+            "type": "string",
+            "nullable": true,
+            "example": "Advances to Suppliers"
+          },
+          "disbursementType": {
+            "type": "string",
+            "nullable": true,
+            "example": "Advances to Suppliers"
+          },
+          "expenseAccountId": {
+            "type": "string",
+            "nullable": true,
+            "example": "1"
+          },
+          "creditAccountId": {
+            "type": "string",
+            "nullable": true,
+            "example": "1"
           },
           "accountCode": {
             "type": "string",
@@ -50989,9 +51285,29 @@
             "description": "Supplier party name",
             "example": "Pacific Office Solutions, Inc."
           },
+          "disbursementTypeId": {
+            "type": "string",
+            "description": "Default expense type ID",
+            "example": "1"
+          },
+          "expenseType": {
+            "type": "string",
+            "description": "Expense type name snapshot",
+            "example": "Advances to Suppliers"
+          },
+          "disbursementType": {
+            "type": "string",
+            "description": "Disbursement type alias",
+            "example": "Advances to Suppliers"
+          },
+          "expenseAccountId": {
+            "type": "string",
+            "description": "Linked chart account ID",
+            "example": "1"
+          },
           "creditAccountId": {
             "type": "string",
-            "description": "Chart account primary key ID",
+            "description": "Legacy credit account ID alias",
             "example": "1"
           },
           "accountCode": {
@@ -51014,6 +51330,10 @@
             "description": "Responsibility center code",
             "example": "RC-PUR"
           },
+          "responsibilityCenterId": {
+            "type": "string",
+            "description": "Responsibility center ID"
+          },
           "projectName": {
             "type": "string",
             "description": "Project name",
@@ -51023,6 +51343,10 @@
             "type": "string",
             "description": "Project code",
             "example": "PRJ-002"
+          },
+          "projectId": {
+            "type": "string",
+            "description": "Project ID"
           },
           "currency": {
             "type": "string",
@@ -51071,6 +51395,10 @@
             "type": "string",
             "description": "Custom ATS transaction number",
             "example": "ATS-2026-000001"
+          },
+          "transNo": {
+            "type": "string",
+            "description": "Legacy alias for transactionNo"
           },
           "remarks": {
             "type": "string",
@@ -51118,9 +51446,29 @@
             "description": "Supplier party name",
             "example": "Pacific Office Solutions, Inc."
           },
+          "disbursementTypeId": {
+            "type": "string",
+            "description": "Default expense type ID",
+            "example": "1"
+          },
+          "expenseType": {
+            "type": "string",
+            "description": "Expense type name snapshot",
+            "example": "Advances to Suppliers"
+          },
+          "disbursementType": {
+            "type": "string",
+            "description": "Disbursement type alias",
+            "example": "Advances to Suppliers"
+          },
+          "expenseAccountId": {
+            "type": "string",
+            "description": "Linked chart account ID",
+            "example": "1"
+          },
           "creditAccountId": {
             "type": "string",
-            "description": "Chart account primary key ID",
+            "description": "Legacy credit account ID alias",
             "example": "1"
           },
           "accountCode": {
@@ -51143,6 +51491,10 @@
             "description": "Responsibility center code",
             "example": "RC-PUR"
           },
+          "responsibilityCenterId": {
+            "type": "string",
+            "description": "Responsibility center ID"
+          },
           "projectName": {
             "type": "string",
             "description": "Project name",
@@ -51152,6 +51504,10 @@
             "type": "string",
             "description": "Project code",
             "example": "PRJ-002"
+          },
+          "projectId": {
+            "type": "string",
+            "description": "Project ID"
           },
           "currency": {
             "type": "string",
@@ -51200,6 +51556,10 @@
             "type": "string",
             "description": "Custom ATS transaction number",
             "example": "ATS-2026-000001"
+          },
+          "transNo": {
+            "type": "string",
+            "description": "Legacy alias for transactionNo"
           },
           "remarks": {
             "type": "string",
@@ -51275,6 +51635,10 @@
             "type": "string",
             "example": "Operations"
           },
+          "responsibilityCenterId": {
+            "type": "string",
+            "description": "Responsibility center ID"
+          },
           "amount": {
             "type": "string",
             "example": "12500.00"
@@ -51335,6 +51699,31 @@
             "description": "Branch Unit ID",
             "example": 1
           },
+          "expenseTypeId": {
+            "type": "string",
+            "description": "Default expense type ID",
+            "example": "1"
+          },
+          "expenseType": {
+            "type": "string",
+            "description": "Expense type name snapshot",
+            "example": "Cash Advance"
+          },
+          "disbursementType": {
+            "type": "string",
+            "description": "Disbursement type alias",
+            "example": "Cash Advance"
+          },
+          "expenseAccountId": {
+            "type": "string",
+            "description": "Linked chart account ID",
+            "example": "2"
+          },
+          "creditAccountId": {
+            "type": "string",
+            "description": "Legacy credit account ID alias",
+            "example": "2"
+          },
           "accountCode": {
             "type": "string",
             "example": "1010103000"
@@ -51355,9 +51744,13 @@
             "type": "string",
             "example": "2026-08-28"
           },
-          "transNo": {
+          "transactionNo": {
             "type": "string",
             "example": "CA-2026-000001"
+          },
+          "transNo": {
+            "type": "string",
+            "description": "Legacy alias for transactionNo"
           },
           "partyCode": {
             "type": "string",
@@ -51374,6 +51767,22 @@
           "projectCode": {
             "type": "string",
             "example": "IMPL-PROJ"
+          },
+          "projectId": {
+            "type": "string",
+            "description": "Project ID"
+          },
+          "responsibilityCenterId": {
+            "type": "string",
+            "description": "Responsibility center ID"
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "description": "Responsibility center name"
+          },
+          "responsibilityCenterCode": {
+            "type": "string",
+            "description": "Responsibility center code"
           },
           "projectRef": {
             "type": "string",
@@ -51424,9 +51833,24 @@
             "type": "string",
             "example": "CA-2026-000001"
           },
-          "transNo": {
+          "transactionNo": {
             "type": "string",
             "example": "CA-2026-000001"
+          },
+          "temporaryTransactionNo": {
+            "type": "string",
+            "nullable": true,
+            "example": "CA-TMP-000001"
+          },
+          "projectId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Project ID"
+          },
+          "responsibilityCenterId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Responsibility center ID"
           },
           "documentDate": {
             "type": "string",
@@ -51451,6 +51875,36 @@
           "projectRef": {
             "type": "string",
             "example": "Implementation Projects"
+          },
+          "expenseTypeId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Default expense type ID"
+          },
+          "expenseTypeSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expense type name snapshot"
+          },
+          "expenseType": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expense type name"
+          },
+          "disbursementType": {
+            "type": "string",
+            "nullable": true,
+            "description": "Disbursement type name"
+          },
+          "expenseAccountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Linked chart account ID"
+          },
+          "creditAccountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Legacy credit account ID alias"
           },
           "accountCode": {
             "type": "string",
@@ -51510,7 +51964,7 @@
         },
         "required": [
           "id",
-          "transNo",
+          "transactionNo",
           "documentDate",
           "partyCode",
           "partyName",
@@ -51781,6 +52235,31 @@
             "description": "Branch Unit ID",
             "example": 1
           },
+          "expenseTypeId": {
+            "type": "string",
+            "description": "Default expense type ID",
+            "example": "1"
+          },
+          "expenseType": {
+            "type": "string",
+            "description": "Expense type name snapshot",
+            "example": "Cash Advance"
+          },
+          "disbursementType": {
+            "type": "string",
+            "description": "Disbursement type alias",
+            "example": "Cash Advance"
+          },
+          "expenseAccountId": {
+            "type": "string",
+            "description": "Linked chart account ID",
+            "example": "2"
+          },
+          "creditAccountId": {
+            "type": "string",
+            "description": "Legacy credit account ID alias",
+            "example": "2"
+          },
           "accountCode": {
             "type": "string",
             "example": "1010103000"
@@ -51801,9 +52280,13 @@
             "type": "string",
             "example": "2026-08-28"
           },
-          "transNo": {
+          "transactionNo": {
             "type": "string",
             "example": "CA-2026-000001"
+          },
+          "transNo": {
+            "type": "string",
+            "description": "Legacy alias for transactionNo"
           },
           "partyCode": {
             "type": "string",
@@ -51820,6 +52303,22 @@
           "projectCode": {
             "type": "string",
             "example": "IMPL-PROJ"
+          },
+          "projectId": {
+            "type": "string",
+            "description": "Project ID"
+          },
+          "responsibilityCenterId": {
+            "type": "string",
+            "description": "Responsibility center ID"
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "description": "Responsibility center name"
+          },
+          "responsibilityCenterCode": {
+            "type": "string",
+            "description": "Responsibility center code"
           },
           "projectRef": {
             "type": "string",
@@ -51939,10 +52438,20 @@
             "description": "Gross Amount",
             "example": 5000
           },
-          "netAmount": {
+          "netOfVatAmount": {
             "type": "number",
-            "description": "Net Amount",
+            "description": "Net of VAT Amount",
             "example": 4464.29
+          },
+          "vatTypeId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Input VAT Tax ID"
+          },
+          "atcId": {
+            "type": "number",
+            "nullable": true,
+            "description": "ATC Tax ID"
           },
           "vatType": {
             "type": "string",
@@ -51966,25 +52475,25 @@
             "description": "VAT Amount",
             "example": 535.71
           },
-          "ewtCode": {
+          "atcCode": {
             "type": "string",
             "nullable": true,
-            "description": "EWT Code",
+            "description": "ATC Code",
             "example": "WI158"
           },
-          "ewtPercent": {
+          "atcRate": {
             "type": "number",
-            "description": "EWT Percent",
+            "description": "ATC Rate",
             "example": 1
           },
-          "ewtAmount": {
+          "atcAmount": {
             "type": "number",
-            "description": "EWT Amount",
+            "description": "ATC Amount",
             "example": 44.64
           },
-          "disburseAmount": {
+          "netPayableAmount": {
             "type": "number",
-            "description": "Disburse Amount",
+            "description": "Net Payable Amount",
             "example": 4955.36
           },
           "partyId": {
@@ -52017,11 +52526,11 @@
             "description": "Responsibility Center Name / Snapshot",
             "example": "Admin Dept"
           },
-          "refId": {
+          "referenceId": {
             "type": "string",
             "nullable": true,
-            "description": "Reference ID / No",
-            "example": "REF-001"
+            "description": "ID of the source transaction record copied into this voucher",
+            "example": "123"
           },
           "checkDate": {
             "type": "string",
@@ -52050,12 +52559,12 @@
           "debit",
           "credit",
           "grossAmount",
-          "netAmount",
+          "netOfVatAmount",
           "vatPercent",
           "vatAmount",
-          "ewtPercent",
-          "ewtAmount",
-          "disburseAmount"
+          "atcRate",
+          "atcAmount",
+          "netPayableAmount"
         ]
       },
       "CashVoucherRecordResponseDto": {
@@ -52077,9 +52586,9 @@
             "description": "Voucher Sequence Number",
             "example": "CV-2026-000001"
           },
-          "voucherDate": {
+          "documentDate": {
             "type": "string",
-            "description": "Voucher Date (YYYY-MM-DD)",
+            "description": "Document Date (YYYY-MM-DD)",
             "example": "2026-06-11"
           },
           "paymentDueDate": {
@@ -52088,10 +52597,16 @@
             "description": "Payment Due Date (YYYY-MM-DD)",
             "example": "2026-06-11"
           },
+          "referenceId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Reference ID",
+            "example": "123"
+          },
           "referenceNo": {
             "type": "string",
             "nullable": true,
-            "description": "Reference No",
+            "description": "Reference No Snapshot",
             "example": "REF-001"
           },
           "referenceModule": {
@@ -52117,12 +52632,6 @@
             "description": "Payment Method",
             "example": "Cash"
           },
-          "disbursementType": {
-            "type": "string",
-            "nullable": true,
-            "description": "Disbursement Type",
-            "example": "Vendor Payment"
-          },
           "partyId": {
             "type": "string",
             "nullable": true,
@@ -52144,6 +52653,24 @@
             "nullable": true,
             "description": "Credit Chart Account ID",
             "example": "1"
+          },
+          "projectId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Project ID",
+            "example": "1"
+          },
+          "projectCodeSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Project Code Snapshot",
+            "example": "PRJ-01"
+          },
+          "projectNameSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Project Name Snapshot",
+            "example": "Main Office Expansion"
           },
           "costCenter": {
             "type": "string",
@@ -52184,7 +52711,7 @@
             "description": "Total Voucher Amount (Disbursed)",
             "example": 4900
           },
-          "disburseAmount": {
+          "netPayableAmount": {
             "type": "number",
             "description": "Disbursed Amount",
             "example": 4900
@@ -52242,12 +52769,16 @@
             "nullable": true,
             "description": "Updated Timestamp",
             "example": "2026-06-11T08:30:00.000Z"
+          },
+          "temporaryTransactionNo": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
           "id",
           "voucherNo",
-          "voucherDate",
+          "documentDate",
           "paymentMethod",
           "partyCode",
           "partyName",
@@ -52444,6 +52975,19 @@
             "description": "Line Number (1-indexed)",
             "example": 1
           },
+          "disbursementTypeId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Disbursement Type ID",
+            "example": "1"
+          },
+          "disbursementTypeSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 250,
+            "description": "Disbursement Type Snapshot",
+            "example": "Vendor Payment"
+          },
           "accountId": {
             "type": "string",
             "nullable": true,
@@ -52471,13 +53015,6 @@
             "description": "Particulars",
             "example": "Office supplies for HQ"
           },
-          "remarks": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 500,
-            "description": "Remarks",
-            "example": "Monthly supplies replenishment"
-          },
           "debit": {
             "type": "number",
             "description": "Debit Amount",
@@ -52493,13 +53030,13 @@
             "description": "Gross Amount",
             "example": 5000
           },
-          "netAmount": {
+          "netOfVatAmount": {
             "type": "number",
-            "description": "Net Amount",
+            "description": "Net of VAT Amount",
             "example": 4464.29
           },
-          "vatType": {
-            "type": "string",
+          "vatTypeId": {
+            "type": "number",
             "nullable": true,
             "maxLength": 80,
             "description": "VAT Type / Label",
@@ -52522,26 +53059,26 @@
             "description": "VAT Amount",
             "example": 535.71
           },
-          "ewtCode": {
-            "type": "string",
+          "atcId": {
+            "type": "number",
             "nullable": true,
             "maxLength": 80,
-            "description": "EWT Code",
+            "description": "ATC Code",
             "example": "WI158"
           },
-          "ewtPercent": {
+          "atcRate": {
             "type": "number",
-            "description": "EWT Percent",
+            "description": "ATC Rate",
             "example": 1
           },
-          "ewtAmount": {
+          "atcAmount": {
             "type": "number",
-            "description": "EWT Amount",
+            "description": "ATC Amount",
             "example": 44.64
           },
-          "disburseAmount": {
+          "netPayableAmount": {
             "type": "number",
-            "description": "Disburse Amount",
+            "description": "Net Payable Amount",
             "example": 4955.36
           },
           "partyId": {
@@ -52577,12 +53114,12 @@
             "description": "Responsibility Center Name / Snapshot",
             "example": "Admin Dept"
           },
-          "refId": {
+          "referenceId": {
             "type": "string",
             "nullable": true,
             "maxLength": 120,
-            "description": "Reference ID / No",
-            "example": "REF-001"
+            "description": "ID of the source transaction record copied into this voucher",
+            "example": "123"
           },
           "checkDate": {
             "type": "string",
@@ -52603,6 +53140,14 @@
             "maxLength": 50,
             "description": "Check Status",
             "example": "Cleared"
+          },
+          "vatType": {
+            "type": "string",
+            "nullable": true
+          },
+          "atcCode": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -52637,19 +53182,9 @@
             "description": "Document Date in YYYY-MM-DD format",
             "example": "2026-06-11"
           },
-          "voucherDate": {
-            "type": "string",
-            "description": "Voucher Date (alias for documentDate)",
-            "example": "2026-06-11"
-          },
-          "dueDate": {
-            "type": "string",
-            "description": "Payment Due Date in YYYY-MM-DD format",
-            "example": "2026-06-11"
-          },
           "paymentDueDate": {
             "type": "string",
-            "description": "Payment Due Date (alias for dueDate)",
+            "description": "Payment Due Date in YYYY-MM-DD format",
             "example": "2026-06-11"
           },
           "partyId": {
@@ -52713,11 +53248,25 @@
             "description": "Credit Account Title",
             "example": "Cash on Hand"
           },
+          "referenceNoSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120,
+            "description": "Reference No Snapshot",
+            "example": "REF-001"
+          },
+          "referenceId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Source Reference ID",
+            "example": "123"
+          },
           "referenceNo": {
             "type": "string",
             "nullable": true,
             "maxLength": 120,
-            "description": "Reference No",
+            "description": "Reference No (legacy snapshot alias)",
             "example": "REF-001"
           },
           "referenceModule": {
@@ -52749,12 +53298,26 @@
             "example": "Cash",
             "default": "Cash"
           },
-          "disbursementType": {
+          "projectId": {
             "type": "string",
             "nullable": true,
-            "maxLength": 100,
-            "description": "Disbursement Type",
-            "example": "Vendor Payment"
+            "maxLength": 40,
+            "description": "Project ID",
+            "example": "1"
+          },
+          "projectCodeSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "Project Code Snapshot",
+            "example": "PRJ-01"
+          },
+          "projectNameSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255,
+            "description": "Project Name Snapshot",
+            "example": "Main Office Expansion"
           },
           "costCenter": {
             "type": "string",
@@ -52875,19 +53438,9 @@
             "description": "Document Date in YYYY-MM-DD format",
             "example": "2026-06-11"
           },
-          "voucherDate": {
-            "type": "string",
-            "description": "Voucher Date (alias for documentDate)",
-            "example": "2026-06-11"
-          },
-          "dueDate": {
-            "type": "string",
-            "description": "Payment Due Date in YYYY-MM-DD format",
-            "example": "2026-06-11"
-          },
           "paymentDueDate": {
             "type": "string",
-            "description": "Payment Due Date (alias for dueDate)",
+            "description": "Payment Due Date in YYYY-MM-DD format",
             "example": "2026-06-11"
           },
           "partyId": {
@@ -52951,11 +53504,25 @@
             "description": "Credit Account Title",
             "example": "Cash on Hand"
           },
+          "referenceNoSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120,
+            "description": "Reference No Snapshot",
+            "example": "REF-001"
+          },
+          "referenceId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Source Reference ID",
+            "example": "123"
+          },
           "referenceNo": {
             "type": "string",
             "nullable": true,
             "maxLength": 120,
-            "description": "Reference No",
+            "description": "Reference No (legacy snapshot alias)",
             "example": "REF-001"
           },
           "referenceModule": {
@@ -52987,12 +53554,26 @@
             "example": "Cash",
             "default": "Cash"
           },
-          "disbursementType": {
+          "projectId": {
             "type": "string",
             "nullable": true,
-            "maxLength": 100,
-            "description": "Disbursement Type",
-            "example": "Vendor Payment"
+            "maxLength": 40,
+            "description": "Project ID",
+            "example": "1"
+          },
+          "projectCodeSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "Project Code Snapshot",
+            "example": "PRJ-01"
+          },
+          "projectNameSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255,
+            "description": "Project Name Snapshot",
+            "example": "Main Office Expansion"
           },
           "costCenter": {
             "type": "string",
@@ -53154,10 +53735,20 @@
             "description": "Gross Amount",
             "example": 5000
           },
-          "netAmount": {
+          "netOfVatAmount": {
             "type": "number",
-            "description": "Net Amount",
+            "description": "Net of VAT Amount",
             "example": 4464.29
+          },
+          "vatTypeId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Input VAT Tax ID"
+          },
+          "atcId": {
+            "type": "number",
+            "nullable": true,
+            "description": "ATC Tax ID"
           },
           "vatType": {
             "type": "string",
@@ -53181,25 +53772,25 @@
             "description": "VAT Amount",
             "example": 535.71
           },
-          "ewtCode": {
+          "atcCode": {
             "type": "string",
             "nullable": true,
-            "description": "EWT Code",
+            "description": "ATC Code",
             "example": "WI158"
           },
-          "ewtPercent": {
+          "atcRate": {
             "type": "number",
-            "description": "EWT Percent",
+            "description": "ATC Rate",
             "example": 1
           },
-          "ewtAmount": {
+          "atcAmount": {
             "type": "number",
-            "description": "EWT Amount",
+            "description": "ATC Amount",
             "example": 44.64
           },
-          "disburseAmount": {
+          "netPayableAmount": {
             "type": "number",
-            "description": "Disburse Amount",
+            "description": "Net Payable Amount",
             "example": 4955.36
           },
           "partyId": {
@@ -53232,11 +53823,11 @@
             "description": "Responsibility Center Name / Snapshot",
             "example": "Admin Dept"
           },
-          "refId": {
+          "referenceId": {
             "type": "string",
             "nullable": true,
-            "description": "Reference ID / No",
-            "example": "REF-001"
+            "description": "ID of the source transaction record copied into this voucher",
+            "example": "123"
           },
           "checkDate": {
             "type": "string",
@@ -53265,12 +53856,12 @@
           "debit",
           "credit",
           "grossAmount",
-          "netAmount",
+          "netOfVatAmount",
           "vatPercent",
           "vatAmount",
-          "ewtPercent",
-          "ewtAmount",
-          "disburseAmount"
+          "atcRate",
+          "atcAmount",
+          "netPayableAmount"
         ]
       },
       "DisbursementVoucherRecordResponseDto": {
@@ -53292,14 +53883,14 @@
             "description": "Voucher Sequence Number",
             "example": "DV-2026-000001"
           },
-          "temporaryId": {
+          "temporaryTransactionNo": {
             "type": "string",
             "nullable": true,
             "description": "Temporary identifier used until approval"
           },
-          "voucherDate": {
+          "documentDate": {
             "type": "string",
-            "description": "Voucher Date (YYYY-MM-DD)",
+            "description": "Document Date (YYYY-MM-DD)",
             "example": "2026-06-11"
           },
           "paymentDueDate": {
@@ -53308,10 +53899,16 @@
             "description": "Payment Due Date (YYYY-MM-DD)",
             "example": "2026-06-11"
           },
+          "referenceId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Reference ID",
+            "example": "123"
+          },
           "referenceNo": {
             "type": "string",
             "nullable": true,
-            "description": "Reference No",
+            "description": "Reference No Snapshot",
             "example": "REF-001"
           },
           "referenceModule": {
@@ -53336,12 +53933,6 @@
             "type": "string",
             "description": "Payment Method",
             "example": "Check"
-          },
-          "disbursementType": {
-            "type": "string",
-            "nullable": true,
-            "description": "Disbursement Type",
-            "example": "Vendor Payment"
           },
           "paymentDetails": {
             "type": "object",
@@ -53378,6 +53969,24 @@
             "nullable": true,
             "description": "Credit Chart Account ID",
             "example": "1"
+          },
+          "projectId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Project ID",
+            "example": "1"
+          },
+          "projectCodeSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Project Code Snapshot",
+            "example": "PRJ-01"
+          },
+          "projectNameSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Project Name Snapshot",
+            "example": "Main Office Expansion"
           },
           "costCenter": {
             "type": "string",
@@ -53418,7 +54027,7 @@
             "description": "Total Voucher Amount (Disbursed)",
             "example": 4900
           },
-          "disburseAmount": {
+          "netPayableAmount": {
             "type": "number",
             "description": "Disbursed Amount",
             "example": 4900
@@ -53481,7 +54090,7 @@
         "required": [
           "id",
           "voucherNo",
-          "voucherDate",
+          "documentDate",
           "paymentMethod",
           "partyCode",
           "partyName",
@@ -53629,6 +54238,19 @@
             "description": "Line Number (1-indexed)",
             "example": 1
           },
+          "disbursementTypeId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Disbursement Type ID",
+            "example": "1"
+          },
+          "disbursementTypeSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 250,
+            "description": "Disbursement Type Snapshot",
+            "example": "Vendor Payment"
+          },
           "accountId": {
             "type": "string",
             "nullable": true,
@@ -53656,13 +54278,6 @@
             "description": "Particulars",
             "example": "Office supplies for HQ"
           },
-          "remarks": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 500,
-            "description": "Remarks",
-            "example": "Monthly supplies replenishment"
-          },
           "debit": {
             "type": "number",
             "description": "Debit Amount",
@@ -53678,13 +54293,13 @@
             "description": "Gross Amount",
             "example": 5000
           },
-          "netAmount": {
+          "netOfVatAmount": {
             "type": "number",
-            "description": "Net Amount",
+            "description": "Net of VAT Amount",
             "example": 4464.29
           },
-          "vatType": {
-            "type": "string",
+          "vatTypeId": {
+            "type": "number",
             "nullable": true,
             "maxLength": 80,
             "description": "VAT Type / Label",
@@ -53707,26 +54322,26 @@
             "description": "VAT Amount",
             "example": 535.71
           },
-          "ewtCode": {
-            "type": "string",
+          "atcId": {
+            "type": "number",
             "nullable": true,
             "maxLength": 80,
-            "description": "EWT Code",
+            "description": "ATC Code",
             "example": "WI158"
           },
-          "ewtPercent": {
+          "atcRate": {
             "type": "number",
-            "description": "EWT Percent",
+            "description": "ATC Rate",
             "example": 1
           },
-          "ewtAmount": {
+          "atcAmount": {
             "type": "number",
-            "description": "EWT Amount",
+            "description": "ATC Amount",
             "example": 44.64
           },
-          "disburseAmount": {
+          "netPayableAmount": {
             "type": "number",
-            "description": "Disburse Amount",
+            "description": "Net Payable Amount",
             "example": 4955.36
           },
           "partyId": {
@@ -53762,12 +54377,12 @@
             "description": "Responsibility Center Name / Snapshot",
             "example": "Admin Dept"
           },
-          "refId": {
+          "referenceId": {
             "type": "string",
             "nullable": true,
             "maxLength": 120,
-            "description": "Reference ID / No",
-            "example": "REF-001"
+            "description": "ID of the source transaction record copied into this voucher",
+            "example": "123"
           },
           "checkDate": {
             "type": "string",
@@ -53788,6 +54403,14 @@
             "maxLength": 50,
             "description": "Check Status",
             "example": "Cleared"
+          },
+          "vatType": {
+            "type": "string",
+            "nullable": true
+          },
+          "atcCode": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -53822,19 +54445,9 @@
             "description": "Document Date in YYYY-MM-DD format",
             "example": "2026-06-11"
           },
-          "voucherDate": {
-            "type": "string",
-            "description": "Voucher Date (alias for documentDate)",
-            "example": "2026-06-11"
-          },
-          "dueDate": {
-            "type": "string",
-            "description": "Payment Due Date in YYYY-MM-DD format",
-            "example": "2026-06-11"
-          },
           "paymentDueDate": {
             "type": "string",
-            "description": "Payment Due Date (alias for dueDate)",
+            "description": "Payment Due Date in YYYY-MM-DD format",
             "example": "2026-06-11"
           },
           "partyId": {
@@ -53898,11 +54511,25 @@
             "description": "Credit Account Title",
             "example": "Cash on Hand"
           },
+          "referenceNoSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120,
+            "description": "Reference No Snapshot",
+            "example": "REF-001"
+          },
+          "referenceId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Source Reference ID",
+            "example": "123"
+          },
           "referenceNo": {
             "type": "string",
             "nullable": true,
             "maxLength": 120,
-            "description": "Reference No",
+            "description": "Reference No (legacy snapshot alias)",
             "example": "REF-001"
           },
           "referenceModule": {
@@ -53947,12 +54574,26 @@
               "type": "object"
             }
           },
-          "disbursementType": {
+          "projectId": {
             "type": "string",
             "nullable": true,
-            "maxLength": 100,
-            "description": "Disbursement Type",
-            "example": "Vendor Payment"
+            "maxLength": 40,
+            "description": "Project ID",
+            "example": "1"
+          },
+          "projectCodeSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "Project Code Snapshot",
+            "example": "PRJ-01"
+          },
+          "projectNameSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255,
+            "description": "Project Name Snapshot",
+            "example": "Main Office Expansion"
           },
           "costCenter": {
             "type": "string",
@@ -54073,19 +54714,9 @@
             "description": "Document Date in YYYY-MM-DD format",
             "example": "2026-06-11"
           },
-          "voucherDate": {
-            "type": "string",
-            "description": "Voucher Date (alias for documentDate)",
-            "example": "2026-06-11"
-          },
-          "dueDate": {
-            "type": "string",
-            "description": "Payment Due Date in YYYY-MM-DD format",
-            "example": "2026-06-11"
-          },
           "paymentDueDate": {
             "type": "string",
-            "description": "Payment Due Date (alias for dueDate)",
+            "description": "Payment Due Date in YYYY-MM-DD format",
             "example": "2026-06-11"
           },
           "partyId": {
@@ -54149,11 +54780,25 @@
             "description": "Credit Account Title",
             "example": "Cash on Hand"
           },
+          "referenceNoSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120,
+            "description": "Reference No Snapshot",
+            "example": "REF-001"
+          },
+          "referenceId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Source Reference ID",
+            "example": "123"
+          },
           "referenceNo": {
             "type": "string",
             "nullable": true,
             "maxLength": 120,
-            "description": "Reference No",
+            "description": "Reference No (legacy snapshot alias)",
             "example": "REF-001"
           },
           "referenceModule": {
@@ -54198,12 +54843,26 @@
               "type": "object"
             }
           },
-          "disbursementType": {
+          "projectId": {
             "type": "string",
             "nullable": true,
-            "maxLength": 100,
-            "description": "Disbursement Type",
-            "example": "Vendor Payment"
+            "maxLength": 40,
+            "description": "Project ID",
+            "example": "1"
+          },
+          "projectCodeSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "Project Code Snapshot",
+            "example": "PRJ-01"
+          },
+          "projectNameSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255,
+            "description": "Project Name Snapshot",
+            "example": "Main Office Expansion"
           },
           "costCenter": {
             "type": "string",
@@ -54373,8 +55032,9 @@
             "description": "Gross Amount",
             "example": 1200
           },
-          "vatType": {
-            "type": "string",
+          "vatTypeId": {
+            "type": "number",
+            "nullable": true,
             "maxLength": 80,
             "description": "VAT Type",
             "example": "VAT Inclusive"
@@ -54389,38 +55049,39 @@
             "description": "VAT Amount",
             "example": 128.57
           },
-          "netAmount": {
+          "netOfVatAmount": {
             "type": "number",
             "description": "Amount excluding VAT (gross amount less VAT)",
             "example": 1071.43
           },
-          "ewtCode": {
-            "type": "string",
+          "atcId": {
+            "type": "number",
+            "nullable": true,
             "maxLength": 80,
-            "description": "EWT Code",
+            "description": "ATC Code",
             "example": "WC100"
           },
-          "ewtPercent": {
+          "atcRate": {
             "type": "number",
-            "description": "EWT Percent",
+            "description": "ATC Percent",
             "example": 2
           },
-          "ewtAmount": {
+          "atcAmount": {
             "type": "number",
-            "description": "EWT Amount",
+            "description": "ATC Amount",
             "example": 21.43
           },
           "netPayableAmount": {
             "type": "number",
-            "description": "Net Amount Payable (gross amount less EWT/CWT)",
+            "description": "Net Amount Payable (gross amount less ATC/CWT)",
             "example": 1178.57
           },
-          "expenseTypeId": {
+          "disbursementTypeId": {
             "type": "string",
             "description": "Default expense type ID",
             "example": "1"
           },
-          "expenseTypeSnapshot": {
+          "disbursementTypeSnapshot": {
             "type": "string",
             "description": "Expense type name snapshot",
             "example": "Office Supplies"
@@ -54440,7 +55101,7 @@
             "description": "Account title snapshot",
             "example": "Office Expenses"
           },
-          "expenseType": {
+          "disbursementType": {
             "type": "string",
             "maxLength": 250,
             "description": "Expense type display name",
@@ -54474,6 +55135,12 @@
             "maxLength": 150,
             "description": "Responsibility Center Name alias",
             "example": "Operations"
+          },
+          "vatType": {
+            "type": "string"
+          },
+          "atcCode": {
+            "type": "string"
           }
         }
       },
@@ -54500,6 +55167,12 @@
             "type": "string",
             "description": "Transaction Number",
             "example": "PCV-2026-000001"
+          },
+          "temporaryTransactionNo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Temporary transaction number while in draft",
+            "example": "PCV-2026-TMP-000001"
           },
           "documentDate": {
             "type": "string",
@@ -54622,14 +55295,14 @@
             "description": "Total VAT Amount from voucher detail lines",
             "example": 1071.43
           },
-          "ewtAmount": {
+          "atcAmount": {
             "type": "number",
-            "description": "Total EWT Amount from voucher detail lines",
+            "description": "Total ATC Amount from voucher detail lines",
             "example": 21.43
           },
           "cashReleased": {
             "type": "number",
-            "description": "Cash Released: total gross amount less total EWT amount",
+            "description": "Cash Released: total gross amount less total ATC amount",
             "example": 9978.57
           },
           "remarks": {
@@ -54681,7 +55354,7 @@
           "amount",
           "grossAmount",
           "vatAmount",
-          "ewtAmount",
+          "atcAmount",
           "cashReleased",
           "status",
           "createdAt",
@@ -54747,370 +55420,6 @@
         "required": [
           "items",
           "meta"
-        ]
-      },
-      "PettyCashVoucherCopyFromCandidateDetailDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "Petty Cash Voucher detail line ID",
-            "example": "1"
-          },
-          "lineNumber": {
-            "type": "number",
-            "description": "Source line number",
-            "example": 1
-          },
-          "date": {
-            "type": "string",
-            "nullable": true,
-            "description": "Petty cash line date",
-            "example": "2026-09-07"
-          },
-          "supplierCode": {
-            "type": "string",
-            "nullable": true,
-            "description": "Supplier code snapshot",
-            "example": "SUP-001"
-          },
-          "supplierPartyId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Supplier Party ID",
-            "example": "1"
-          },
-          "supplierName": {
-            "type": "string",
-            "nullable": true,
-            "description": "Supplier name snapshot",
-            "example": "Anna Supplies"
-          },
-          "grossAmount": {
-            "type": "number",
-            "description": "Gross amount",
-            "example": 5000
-          },
-          "consumedGrossAmount": {
-            "type": "number",
-            "description": "Gross amount already copied to active Petty Cash Replenishments for this detail line",
-            "example": 3000
-          },
-          "availableGrossAmount": {
-            "type": "number",
-            "description": "Remaining gross amount available to copy for this detail line",
-            "example": 2000
-          },
-          "netAmount": {
-            "type": "number",
-            "description": "Net amount",
-            "example": 4400
-          },
-          "vatType": {
-            "type": "string",
-            "nullable": true,
-            "description": "VAT type/code",
-            "example": "Input VAT"
-          },
-          "vatPercent": {
-            "type": "number",
-            "description": "VAT percent",
-            "example": 12
-          },
-          "vatAmount": {
-            "type": "number",
-            "description": "VAT amount",
-            "example": 600
-          },
-          "ewtCode": {
-            "type": "string",
-            "nullable": true,
-            "description": "EWT code",
-            "example": "WC100"
-          },
-          "ewtPercent": {
-            "type": "number",
-            "description": "EWT percent",
-            "example": 2
-          },
-          "ewtAmount": {
-            "type": "number",
-            "description": "EWT amount",
-            "example": 100
-          },
-          "disburseAmount": {
-            "type": "number",
-            "description": "Disburse amount",
-            "example": 4900
-          },
-          "consumedAmount": {
-            "type": "number",
-            "description": "Disburse amount already copied to active Petty Cash Replenishments for this detail line",
-            "example": 2850
-          },
-          "availableAmount": {
-            "type": "number",
-            "description": "Remaining disburse amount available to copy for this detail line",
-            "example": 2050
-          },
-          "particulars": {
-            "type": "string",
-            "nullable": true,
-            "description": "Particulars",
-            "example": "Office supplies"
-          },
-          "responsibilityCenterId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Responsibility center ID",
-            "example": "1"
-          },
-          "responsibilityCenterCode": {
-            "type": "string",
-            "nullable": true,
-            "description": "Responsibility center code",
-            "example": "RC-001"
-          },
-          "responsibilityCenter": {
-            "type": "string",
-            "nullable": true,
-            "description": "Responsibility center name",
-            "example": "Admin Dept"
-          },
-          "disbursementType": {
-            "type": "string",
-            "nullable": true,
-            "description": "Disbursement type name",
-            "example": "Office Supplies"
-          },
-          "expenseType": {
-            "type": "string",
-            "nullable": true,
-            "description": "Expense type name alias",
-            "example": "Office Supplies"
-          },
-          "expenseTypeId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Expense Type ID",
-            "example": "1"
-          },
-          "expenseAccountId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Expense Account ID",
-            "example": "2"
-          }
-        },
-        "required": [
-          "id",
-          "lineNumber",
-          "grossAmount",
-          "consumedGrossAmount",
-          "availableGrossAmount",
-          "netAmount",
-          "vatPercent",
-          "vatAmount",
-          "ewtPercent",
-          "ewtAmount",
-          "disburseAmount",
-          "consumedAmount",
-          "availableAmount"
-        ]
-      },
-      "PettyCashVoucherCopyFromCandidateDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "Petty Cash Voucher ID",
-            "example": "1"
-          },
-          "transactionNo": {
-            "type": "string",
-            "description": "Petty Cash Voucher transaction number",
-            "example": "PCV-2026-000001"
-          },
-          "documentDate": {
-            "type": "string",
-            "description": "Document date in YYYY-MM-DD format",
-            "example": "2026-09-07"
-          },
-          "partyId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Party primary key ID",
-            "example": "1"
-          },
-          "partyCode": {
-            "type": "string",
-            "description": "Party code snapshot",
-            "example": "EMP-001"
-          },
-          "partyName": {
-            "type": "string",
-            "description": "Party name snapshot",
-            "example": "John Doe"
-          },
-          "currency": {
-            "type": "string",
-            "description": "Currency code",
-            "example": "PHP"
-          },
-          "exchangeRate": {
-            "type": "number",
-            "description": "Exchange rate",
-            "example": 1
-          },
-          "amount": {
-            "type": "number",
-            "description": "Original gross amount",
-            "example": 5000
-          },
-          "grossAmount": {
-            "type": "number",
-            "description": "Gross amount for display",
-            "example": 5000
-          },
-          "ewtAmount": {
-            "type": "number",
-            "description": "EWT amount from the source PCV",
-            "example": 100
-          },
-          "cashReleased": {
-            "type": "number",
-            "description": "Cash released by the source PCV",
-            "example": 4900
-          },
-          "consumedGrossAmount": {
-            "type": "number",
-            "description": "Gross amount already copied to active Petty Cash Replenishments",
-            "example": 3000
-          },
-          "availableGrossAmount": {
-            "type": "number",
-            "description": "Remaining gross amount available to copy",
-            "example": 2000
-          },
-          "disburseAmount": {
-            "type": "number",
-            "description": "Original disburse amount",
-            "example": 4850
-          },
-          "consumedAmount": {
-            "type": "number",
-            "description": "Disburse amount already copied to active Petty Cash Replenishments",
-            "example": 2910
-          },
-          "availableAmount": {
-            "type": "number",
-            "description": "Remaining disburse amount available to copy",
-            "example": 1940
-          },
-          "responsibilityCenterId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Responsibility center ID",
-            "example": "1"
-          },
-          "responsibilityCenterCode": {
-            "type": "string",
-            "nullable": true,
-            "description": "Responsibility center code",
-            "example": "RC-001"
-          },
-          "responsibilityCenter": {
-            "type": "string",
-            "nullable": true,
-            "description": "Responsibility center name",
-            "example": "Admin Dept"
-          },
-          "projectCode": {
-            "type": "string",
-            "nullable": true,
-            "description": "Project code",
-            "example": "PRJ-01"
-          },
-          "projectId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Project ID",
-            "example": "1"
-          },
-          "projectName": {
-            "type": "string",
-            "nullable": true,
-            "description": "Project name",
-            "example": "Main Office Expansion"
-          },
-          "remarks": {
-            "type": "string",
-            "nullable": true,
-            "description": "Remarks",
-            "example": "Initial fund"
-          },
-          "details": {
-            "description": "PCV detail lines to copy into Petty Cash Replenishment",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PettyCashVoucherCopyFromCandidateDetailDto"
-            }
-          },
-          "source": {
-            "type": "string",
-            "description": "Source module display name",
-            "example": "Petty Cash Voucher"
-          },
-          "sourceNo": {
-            "type": "string",
-            "description": "Source transaction number",
-            "example": "PCV-2026-000001"
-          }
-        },
-        "required": [
-          "id",
-          "transactionNo",
-          "documentDate",
-          "partyCode",
-          "partyName",
-          "currency",
-          "exchangeRate",
-          "amount",
-          "grossAmount",
-          "ewtAmount",
-          "cashReleased",
-          "consumedGrossAmount",
-          "availableGrossAmount",
-          "disburseAmount",
-          "consumedAmount",
-          "availableAmount",
-          "details",
-          "source",
-          "sourceNo"
-        ]
-      },
-      "PettyCashVoucherCopyFromCandidatesResponseDto": {
-        "type": "object",
-        "properties": {
-          "records": {
-            "description": "Available PCV records",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PettyCashVoucherCopyFromCandidateDto"
-            }
-          },
-          "pagination": {
-            "description": "Pagination metadata",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/PaginationMetaDto"
-              }
-            ]
-          }
-        },
-        "required": [
-          "records",
-          "pagination"
         ]
       },
       "CreatePettyCashVoucherDto": {
@@ -55523,8 +55832,9 @@
             "description": "Net of VAT",
             "example": 2232.14
           },
-          "vatType": {
-            "type": "string",
+          "vatTypeId": {
+            "type": "number",
+            "nullable": true,
             "maxLength": 80,
             "description": "VAT Type",
             "example": "VAT Inclusive"
@@ -55539,8 +55849,9 @@
             "description": "VAT Amount",
             "example": 267.86
           },
-          "ewtCode": {
-            "type": "string",
+          "ewtId": {
+            "type": "number",
+            "nullable": true,
             "maxLength": 80,
             "description": "EWT Code",
             "example": "WC100"
@@ -55588,6 +55899,12 @@
             "maxLength": 150,
             "description": "Responsibility Center Name alias",
             "example": "Operations"
+          },
+          "vatType": {
+            "type": "string"
+          },
+          "ewtCode": {
+            "type": "string"
           }
         }
       },
@@ -55614,6 +55931,11 @@
             "type": "string",
             "description": "Transaction Number",
             "example": "PCR-2026-000001"
+          },
+          "temporaryTransactionNo": {
+            "type": "string",
+            "nullable": true,
+            "example": "PCR-TMP-000001"
           },
           "documentDate": {
             "type": "string",
@@ -56508,8 +56830,9 @@
             "description": "Net Amount",
             "example": 1339.29
           },
-          "vatType": {
-            "type": "string",
+          "vatTypeId": {
+            "type": "number",
+            "nullable": true,
             "maxLength": 80,
             "description": "VAT Type",
             "example": "VAT Inclusive"
@@ -56524,8 +56847,9 @@
             "description": "VAT Amount",
             "example": 160.71
           },
-          "ewtCode": {
-            "type": "string",
+          "ewtId": {
+            "type": "number",
+            "nullable": true,
             "maxLength": 80,
             "description": "EWT Code",
             "example": "WC100"
@@ -56568,6 +56892,12 @@
             "maxLength": 150,
             "description": "Responsibility Center Name alias",
             "example": "Operations"
+          },
+          "vatType": {
+            "type": "string"
+          },
+          "ewtCode": {
+            "type": "string"
           }
         }
       },
@@ -56594,6 +56924,11 @@
             "type": "string",
             "description": "Transaction Number",
             "example": "RF-2026-000001"
+          },
+          "temporaryTransactionNo": {
+            "type": "string",
+            "nullable": true,
+            "example": "RF-TMP-000001"
           },
           "documentDate": {
             "type": "string",
@@ -57560,8 +57895,9 @@
             "description": "Net Payable Amount",
             "example": 3437.5
           },
-          "vatType": {
-            "type": "string",
+          "vatTypeId": {
+            "type": "number",
+            "nullable": true,
             "maxLength": 80,
             "description": "VAT Type",
             "example": "VAT Inclusive"
@@ -57576,8 +57912,9 @@
             "description": "VAT Amount",
             "example": 375
           },
-          "ewtCode": {
-            "type": "string",
+          "ewtId": {
+            "type": "number",
+            "nullable": true,
             "maxLength": 80,
             "description": "EWT Code",
             "example": "WC100"
@@ -57620,6 +57957,12 @@
             "maxLength": 150,
             "description": "Responsibility Center Name alias",
             "example": "Operations"
+          },
+          "vatType": {
+            "type": "string"
+          },
+          "ewtCode": {
+            "type": "string"
           }
         }
       },
@@ -57646,6 +57989,11 @@
             "type": "string",
             "description": "Transaction Number",
             "example": "RFR-2026-000001"
+          },
+          "temporaryTransactionNo": {
+            "type": "string",
+            "nullable": true,
+            "example": "RFR-TMP-000001"
           },
           "documentDate": {
             "type": "string",
@@ -58509,6 +58857,11 @@
             "description": "Transaction Number",
             "example": "RFP-2026-000001"
           },
+          "temporaryTransactionNo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Temporary Transaction Number"
+          },
           "documentDate": {
             "type": "string",
             "description": "Document Date",
@@ -58769,6 +59122,10 @@
             "maxLength": 80,
             "example": "PRJ-001"
           },
+          "projectId": {
+            "type": "string",
+            "example": "1"
+          },
           "projectName": {
             "type": "string",
             "maxLength": 255,
@@ -58897,6 +59254,10 @@
             "type": "string",
             "maxLength": 80,
             "example": "PRJ-001"
+          },
+          "projectId": {
+            "type": "string",
+            "example": "1"
           },
           "projectName": {
             "type": "string",
@@ -59274,6 +59635,10 @@
       "CreatePurchaseRequestDto": {
         "type": "object",
         "properties": {
+          "saveAsDraft": {
+            "type": "boolean",
+            "description": "Keep the purchase request in Draft status."
+          },
           "branchUnitId": {
             "type": "number",
             "minimum": 1
@@ -59366,6 +59731,10 @@
       "UpdatePurchaseRequestDto": {
         "type": "object",
         "properties": {
+          "saveAsDraft": {
+            "type": "boolean",
+            "description": "Keep the purchase request in Draft status."
+          },
           "branchUnitId": {
             "type": "number",
             "minimum": 1

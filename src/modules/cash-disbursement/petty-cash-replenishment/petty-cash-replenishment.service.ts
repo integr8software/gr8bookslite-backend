@@ -23,10 +23,11 @@ import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-n
 import { roundMoney } from '../../../common/utils/money.util';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { resolveTaxId } from '../../../common/utils/tax.util';
-import { formatPettyCashVoucherReference } from '../petty-cash-voucher/petty-cash-voucher.service';
 import {
+  generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
   suggestTransactionNumberForCompanyBranch,
+  suggestTemporaryTransactionNumberForCompanyBranch,
 } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreatePettyCashReplenishmentDto } from './dto/create-petty-cash-replenishment.dto';
 import { GetPettyCashReplenishmentListQueryDto } from './dto/get-petty-cash-replenishment-list-query.dto';
@@ -179,6 +180,11 @@ export class PettyCashReplenishmentService {
       branchUnitId: resolvedBranchId,
       inputMode: suggestion.inputMode,
       transactionNo: suggestion.transactionNumber,
+      temporaryTransactionNo: await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
+        branchUnitId: resolvedBranchId,
+        companyId,
+        moduleCode: PettyCashReplenishmentModuleCode,
+      }),
     };
   }
 
@@ -198,12 +204,19 @@ export class PettyCashReplenishmentService {
 
     return this.prisma.$transaction(async (tx) => {
       const inputNo = cleanOptional(dto.transactionNo);
-      const assignedNo = await resolveTransactionNumberForCompanyBranch(tx, {
-        branchUnitId,
-        companyId,
-        moduleCode: PettyCashReplenishmentModuleCode,
-        requestedTransactionNumber: inputNo,
-      });
+      const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? PettyCashReplenishmentStatus.DRAFT);
+      const temporaryTransactionNo =
+        targetStatus === PettyCashReplenishmentStatus.DRAFT
+          ? await generateTemporaryTransactionNumberForCompanyBranch(tx, { branchUnitId, companyId, moduleCode: PettyCashReplenishmentModuleCode })
+          : null;
+      const assignedNo =
+        temporaryTransactionNo ??
+        (await resolveTransactionNumberForCompanyBranch(tx, {
+          branchUnitId,
+          companyId,
+          moduleCode: PettyCashReplenishmentModuleCode,
+          requestedTransactionNumber: inputNo,
+        }));
 
       const existing = await tx.pettyCashReplenishment.findFirst({
         where: { companyId, transactionNo: assignedNo, deletedAt: null },
@@ -218,7 +231,6 @@ export class PettyCashReplenishmentService {
       if (dto.details && dto.details.length > 0) {
         calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.netPayableAmount ?? detail.amount ?? 0), 0);
       }
-      const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? PettyCashReplenishmentStatus.DRAFT);
       this.assertUniquePettyCashVoucherNumbers(dto.details);
       await this.validatePettyCashSourceDetails(tx, {
         branchUnitId,
@@ -232,6 +244,7 @@ export class PettyCashReplenishmentService {
           companyId,
           branchUnitId,
           transactionNo: assignedNo,
+          temporaryTransactionNo,
           documentDate: new Date(dto.documentDate),
           partyId: resolvedReferences.party?.id ?? null,
           partyCodeSnapshot: resolvedReferences.party?.partyCodeNo ?? dto.partyCode ?? '',
@@ -315,6 +328,17 @@ export class PettyCashReplenishmentService {
         calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.netPayableAmount ?? detail.amount ?? 0), 0);
       }
       const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? existing.status);
+      const assignedTransactionNo =
+        targetStatus === PettyCashReplenishmentStatus.DRAFT
+          ? (existing.temporaryTransactionNo ?? existing.transactionNo)
+          : existing.temporaryTransactionNo
+            ? await resolveTransactionNumberForCompanyBranch(tx, {
+                branchUnitId: branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
+                companyId,
+                moduleCode: PettyCashReplenishmentModuleCode,
+                requestedTransactionNumber: null,
+              })
+            : (cleanOptional(dto.transactionNo) ?? existing.transactionNo);
       this.assertUniquePettyCashVoucherNumbers(dto.details);
       await this.validatePettyCashSourceDetails(tx, {
         branchUnitId,
@@ -328,7 +352,8 @@ export class PettyCashReplenishmentService {
         where: { id: recordId },
         data: {
           branchUnitId,
-          transactionNo: dto.transactionNo ? (cleanOptional(dto.transactionNo) ?? undefined) : existing.transactionNo,
+          transactionNo: assignedTransactionNo,
+          temporaryTransactionNo: targetStatus === PettyCashReplenishmentStatus.DRAFT ? existing.temporaryTransactionNo : null,
           documentDate: dto.documentDate ? new Date(dto.documentDate) : existing.documentDate,
           partyId: resolvedReferences.party ? resolvedReferences.party.id : existing.partyId,
           partyCodeSnapshot: resolvedReferences.party?.partyCodeNo ?? dto.partyCode ?? existing.partyCodeSnapshot,
@@ -412,6 +437,15 @@ export class PettyCashReplenishmentService {
       status: targetStatus,
       updatedByUserId: user.id,
     };
+    if (targetStatus !== PettyCashReplenishmentStatus.DRAFT && existing.temporaryTransactionNo) {
+      statusData.transactionNo = await resolveTransactionNumberForCompanyBranch(this.prisma, {
+        branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
+        companyId,
+        moduleCode: PettyCashReplenishmentModuleCode,
+        requestedTransactionNumber: null,
+      });
+      statusData.temporaryTransactionNo = null;
+    }
 
     if (targetStatus === PettyCashReplenishmentStatus.SAVED) {
       statusData.approvedByUserId = user.id;
@@ -559,6 +593,7 @@ export class PettyCashReplenishmentService {
             transactionNo: { in: pettyCashNumbers },
           },
           select: {
+            id: true,
             transactionNo: true,
             partyId: true,
             partyCodeSnapshot: true,
@@ -570,8 +605,9 @@ export class PettyCashReplenishmentService {
       sourceVouchers.map((voucher) => [
         voucher.transactionNo,
         {
+          voucherId: voucher.id,
           code: voucher.partyCodeSnapshot,
-          id: voucher.partyId,
+          partyId: voucher.partyId,
           name: voucher.partyNameSnapshot,
         },
       ]),
@@ -589,7 +625,7 @@ export class PettyCashReplenishmentService {
       const netPayableAmount = line.netPayableAmount ?? amount - ewtAmount;
       const custodianCode = sourceCustodian?.code ?? cleanOptional(line.custodianCodeSnapshot ?? line.custodianCode);
       const supplierCode = cleanOptional(line.supplierCodeSnapshot ?? line.supplierCode);
-      const custodianPartyId = line.custodianPartyId ? parsePositiveBigIntId(line.custodianPartyId, 'Custodian Party ID') : sourceCustodian?.id;
+      const custodianPartyId = line.custodianPartyId ? parsePositiveBigIntId(line.custodianPartyId, 'Custodian Party ID') : sourceCustodian?.partyId;
       const supplierPartyId = line.supplierPartyId ? parsePositiveBigIntId(line.supplierPartyId, 'Supplier Party ID') : undefined;
       const custodianParty = custodianPartyId
         ? await tx.party.findFirst({ where: { id: custodianPartyId, companyId, deletedAt: null } })
@@ -632,6 +668,7 @@ export class PettyCashReplenishmentService {
           lineNumber,
           pettyCashDate: line.pettyCashDate ? new Date(line.pettyCashDate) : line.date ? new Date(line.date) : null,
           pettyCashNo: pettyCashNo ?? undefined,
+          pettyCashVoucherId: sourceCustodian?.voucherId ?? null,
           custodianPartyId: custodianParty?.id ?? null,
           custodianCodeSnapshot: custodianParty?.partyCodeNo ?? custodianCode ?? undefined,
           custodianNameSnapshot:
@@ -703,7 +740,7 @@ export class PettyCashReplenishmentService {
     const consumedAmounts = await this.getPettyCashReplenishmentConsumedAmounts(
       tx,
       input.companyId,
-      pcvs.map((record) => ({ source: 'PCV' as const, transactionNo: record.transactionNo })),
+      pcvs.map((record) => ({ id: record.id, source: 'PCV' as const, transactionNo: record.transactionNo })),
       input.currentTargetId,
     );
 
@@ -713,7 +750,7 @@ export class PettyCashReplenishmentService {
         ? {
             branchUnitId: record.branchUnitId,
             currencyCode: record.currencyCode,
-            disburseAmount: roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.netPayableAmount), 0)),
+            netPayableAmount: roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.netPayableAmount), 0)),
             grossAmount: roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.grossAmount), 0)),
             isAvailable: record.status === PettyCashVoucherStatus.SAVED || (record.status as string) === 'POSTED',
             partyCodeSnapshot: record.partyCodeSnapshot,
@@ -731,15 +768,15 @@ export class PettyCashReplenishmentService {
       }
 
       const sourceGrossAmount = sourceSummary.grossAmount;
-      const sourceDisburseAmount = sourceSummary.disburseAmount;
-      const consumed = consumedAmounts.get(`${allocation.source}:${allocation.transactionNo}`) ?? { grossAmount: 0, disburseAmount: 0 };
+      const sourceDisburseAmount = sourceSummary.netPayableAmount;
+      const consumed = consumedAmounts.get(`${allocation.source}:${allocation.transactionNo}`) ?? { grossAmount: 0, netPayableAmount: 0 };
       const availableGrossAmount = roundMoney(sourceGrossAmount - consumed.grossAmount);
-      const availableAmount = roundMoney(sourceDisburseAmount - consumed.disburseAmount);
+      const availableAmount = roundMoney(sourceDisburseAmount - consumed.netPayableAmount);
 
       if (allocation.grossAmount > availableGrossAmount) {
         throw new BadRequestException(`${allocation.source} ${allocation.transactionNo} only has ${availableGrossAmount.toFixed(2)} gross amount remaining.`);
       }
-      if (allocation.disburseAmount > availableAmount) {
+      if (allocation.netPayableAmount > availableAmount) {
         throw new BadRequestException(`${allocation.source} ${allocation.transactionNo} only has ${availableAmount.toFixed(2)} disburse amount remaining.`);
       }
       if (!sourceSummary.isAvailable) {
@@ -749,7 +786,7 @@ export class PettyCashReplenishmentService {
   }
 
   private getPettyCashSourceDetailAmounts(details: PettyCashReplenishmentDetailDto[] = []) {
-    const amountsByReference = new Map<string, { disburseAmount: number; grossAmount: number; source: 'PCV'; transactionNo: string }>();
+    const amountsByReference = new Map<string, { netPayableAmount: number; grossAmount: number; source: 'PCV'; transactionNo: string }>();
     for (const detail of details) {
       const reference = cleanOptional(detail.pettyCashNo ?? detail.voucherNo);
       if (!reference || !reference.toUpperCase().startsWith('PCV:')) {
@@ -763,11 +800,11 @@ export class PettyCashReplenishmentService {
       }
 
       const key = `${source}:${transactionNo}`;
-      const current = amountsByReference.get(key) ?? { disburseAmount: 0, grossAmount: 0, source, transactionNo };
+      const current = amountsByReference.get(key) ?? { netPayableAmount: 0, grossAmount: 0, source, transactionNo };
       amountsByReference.set(key, {
         ...current,
         grossAmount: roundMoney(current.grossAmount + Number(detail.amount || 0)),
-        disburseAmount: roundMoney(current.disburseAmount + Number(detail.netPayableAmount || detail.amount || 0)),
+        netPayableAmount: roundMoney(current.netPayableAmount + Number(detail.netPayableAmount || detail.amount || 0)),
       });
     }
 
@@ -777,47 +814,45 @@ export class PettyCashReplenishmentService {
   private async getPettyCashReplenishmentConsumedAmounts(
     tx: PrismaWriteClient,
     companyId: number,
-    sources: Array<{ source: 'PCV'; transactionNo: string }>,
+    sources: Array<{ id: bigint; source: 'PCV'; transactionNo: string }>,
     currentTargetId?: bigint,
   ) {
-    const consumed = new Map<string, { disburseAmount: number; grossAmount: number }>();
+    const consumed = new Map<string, { netPayableAmount: number; grossAmount: number }>();
     if (sources.length === 0) {
       return consumed;
     }
 
     const sourceKeyByReference = new Map<string, string>();
     for (const source of sources) {
-      const reference = formatPettyCashVoucherReference(source.transactionNo);
-      sourceKeyByReference.set(reference, `${source.source}:${source.transactionNo}`);
-      sourceKeyByReference.set(source.transactionNo, `${source.source}:${source.transactionNo}`);
+      sourceKeyByReference.set(source.id.toString(), `${source.source}:${source.transactionNo}`);
     }
 
     const details = await tx.pettyCashReplenishmentDetail.findMany({
       where: {
         companyId,
-        pettyCashNo: { in: [...sourceKeyByReference.keys()] },
+        pettyCashVoucherId: { in: sources.map((source) => source.id) },
         replenishment: {
           deletedAt: null,
           status: { in: ActivePettyCashReplenishmentStatuses },
           ...(currentTargetId ? { id: { not: currentTargetId } } : {}),
         },
       },
-      select: { amount: true, netPayableAmount: true, pettyCashNo: true },
+      select: { amount: true, netPayableAmount: true, pettyCashVoucherId: true },
     });
 
     for (const detail of details) {
-      const reference = cleanOptional(detail.pettyCashNo);
-      if (!reference) {
+      const sourceId = detail.pettyCashVoucherId?.toString();
+      if (!sourceId) {
         continue;
       }
-      const sourceKey = sourceKeyByReference.get(reference);
+      const sourceKey = sourceKeyByReference.get(sourceId);
       if (!sourceKey) {
         continue;
       }
-      const current = consumed.get(sourceKey) ?? { grossAmount: 0, disburseAmount: 0 };
+      const current = consumed.get(sourceKey) ?? { grossAmount: 0, netPayableAmount: 0 };
       consumed.set(sourceKey, {
         grossAmount: roundMoney(current.grossAmount + Number(detail.amount || 0)),
-        disburseAmount: roundMoney(current.disburseAmount + Number(detail.netPayableAmount || detail.amount || 0)),
+        netPayableAmount: roundMoney(current.netPayableAmount + Number(detail.netPayableAmount || detail.amount || 0)),
       });
     }
 
@@ -834,7 +869,7 @@ export class PettyCashReplenishmentService {
       this.prisma.cashVoucherDetail.findFirst({
         where: {
           companyId,
-          refId: { in: references },
+          referenceId: { in: references },
           voucher: {
             deletedAt: null,
             referenceModule: PettyCashReplenishmentCopySourceLabel,
@@ -846,7 +881,7 @@ export class PettyCashReplenishmentService {
       this.prisma.disbursementVoucherDetail.findFirst({
         where: {
           companyId,
-          refId: { in: references },
+          referenceId: { in: references },
           voucher: {
             deletedAt: null,
             referenceModule: PettyCashReplenishmentCopySourceLabel,

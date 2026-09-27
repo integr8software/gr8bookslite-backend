@@ -3,29 +3,29 @@ import { calculatePettyCashVoucherAggregates, PettyCashVoucherMapper } from './p
 import type { PettyCashVoucherWithDetails } from '../types/petty-cash-voucher-with-details.type';
 
 describe('PettyCashVoucherMapper', () => {
-  it('keeps gross, EWT, and cash released as distinct aggregates', () => {
+  it('keeps gross, ATC, and cash released as distinct aggregates', () => {
     expect(
       calculatePettyCashVoucherAggregates([
         {
           grossAmount: new Prisma.Decimal('300.00'),
           vatAmount: new Prisma.Decimal('0'),
-          ewtAmount: new Prisma.Decimal('0'),
+          atcAmount: new Prisma.Decimal('0'),
           netPayableAmount: new Prisma.Decimal('300.00'),
         },
         {
           grossAmount: new Prisma.Decimal('1000.00'),
           vatAmount: new Prisma.Decimal('0'),
-          ewtAmount: new Prisma.Decimal('0'),
+          atcAmount: new Prisma.Decimal('0'),
           netPayableAmount: new Prisma.Decimal('1000.00'),
         },
         {
           grossAmount: new Prisma.Decimal('100.00'),
           vatAmount: new Prisma.Decimal('0'),
-          ewtAmount: new Prisma.Decimal('2.68'),
+          atcAmount: new Prisma.Decimal('2.68'),
           netPayableAmount: new Prisma.Decimal('97.32'),
         },
       ]),
-    ).toEqual({ grossAmount: 1400, vatAmount: 0, ewtAmount: 2.68, cashReleased: 1397.32 });
+    ).toEqual({ grossAmount: 1400, vatAmount: 0, atcAmount: 2.68, cashReleased: 1397.32 });
   });
 
   it('maps fund header and detail relation fallbacks for API responses', () => {
@@ -63,17 +63,17 @@ describe('PettyCashVoucherMapper', () => {
           party: { partyCodeNo: 'SUP-001', partyName: 'Supplier Name' },
           particulars: 'Meal',
           grossAmount: new Prisma.Decimal('56'),
-          netAmount: new Prisma.Decimal('50'),
+          netOfVatAmount: new Prisma.Decimal('50'),
           netPayableAmount: new Prisma.Decimal('55'),
           vatType: 'VAT Inclusive',
           vatPercent: new Prisma.Decimal('12'),
           vatAmount: new Prisma.Decimal('6'),
-          ewtCode: 'EWT',
-          ewtPercent: new Prisma.Decimal('2'),
-          ewtAmount: new Prisma.Decimal('1'),
-          expenseTypeId: 71n,
-          expenseTypeSnapshot: 'Meals',
-          expenseType: { name: 'Staff Meals' },
+          atcCode: 'ATC',
+          atcRate: new Prisma.Decimal('2'),
+          atcAmount: new Prisma.Decimal('1'),
+          disbursementTypeId: 71n,
+          disbursementTypeSnapshot: 'Meals',
+          disbursementType: { name: 'Staff Meals' },
           expenseAccountId: 72n,
           expenseAccount: { accountCode: '5201', accountTitle: 'Meal Expenses' },
           accountCodeSnapshot: '5200',
@@ -101,9 +101,9 @@ describe('PettyCashVoucherMapper', () => {
         responsibilityCenter: 'Finance',
         grossAmount: 56,
         netPayableAmount: 55,
-        expenseTypeId: '71',
-        expenseType: 'Staff Meals',
-        expenseTypeSnapshot: 'Meals',
+        disbursementTypeId: '71',
+        disbursementType: 'Staff Meals',
+        disbursementTypeSnapshot: 'Meals',
         accountCodeSnapshot: '5200',
         accountTitleSnapshot: 'Travel Expenses',
       }),

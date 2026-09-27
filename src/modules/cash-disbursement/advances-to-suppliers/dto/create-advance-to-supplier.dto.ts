@@ -30,7 +30,7 @@ export class CreateAdvanceToSupplierDto {
   @ApiPropertyOptional({ description: 'Default expense type ID', example: '1' })
   @IsString()
   @IsOptional()
-  expenseTypeId?: string;
+  disbursementTypeId?: string;
 
   @ApiPropertyOptional({ description: 'Expense type name snapshot', example: 'Advances to Suppliers' })
   @IsString()

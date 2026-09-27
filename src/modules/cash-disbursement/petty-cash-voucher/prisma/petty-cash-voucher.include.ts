@@ -10,11 +10,11 @@ export const PettyCashVoucherInclude = {
     orderBy: { lineNumber: 'asc' },
     include: {
       party: true,
-      expenseType: true,
+      disbursementType: true,
       expenseAccount: true,
       responsibilityCenter: true,
       vatTypeTax: true,
-      ewtTax: true,
+      atcTax: true,
     },
   },
 } satisfies Prisma.PettyCashVoucherInclude;

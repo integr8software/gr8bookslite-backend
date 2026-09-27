@@ -99,11 +99,7 @@ export class ApprovalManagementController {
   @ApiParam({ name: 'moduleId', type: String })
   @ApiParam({ name: 'referenceId', type: String })
   @ApiOkResponse({ description: 'Approval action history retrieved.' })
-  findTransactionHistory(
-    @CurrentUser() user: AuthUser,
-    @Param('moduleId') moduleId: string,
-    @Param('referenceId') referenceId: string,
-  ) {
+  findTransactionHistory(@CurrentUser() user: AuthUser, @Param('moduleId') moduleId: string, @Param('referenceId') referenceId: string) {
     return this.approvalManagement.findTransactionHistory(user, moduleId, referenceId);
   }
 

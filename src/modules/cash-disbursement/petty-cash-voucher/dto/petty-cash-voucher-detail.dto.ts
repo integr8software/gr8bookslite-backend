@@ -94,33 +94,33 @@ export class PettyCashVoucherDetailDto {
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
-  netAmount?: number;
+  netOfVatAmount?: number;
 
-  @ApiPropertyOptional({ description: 'EWT Code', example: 'WC100' })
+  @ApiPropertyOptional({ description: 'ATC Code', example: 'WC100' })
   @IsOptional()
   @IsString()
   @MaxLength(80)
-  @ApiPropertyOptional({ description: 'Tax ID for EWT/CWT' })
+  @ApiPropertyOptional({ description: 'Tax ID for ATC/CWT' })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
-  ewtId?: number | null;
+  atcId?: number | null;
 
-  ewtCode?: string;
+  atcCode?: string;
 
-  @ApiPropertyOptional({ description: 'EWT Percent', example: 2.0 })
+  @ApiPropertyOptional({ description: 'ATC Percent', example: 2.0 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
-  ewtPercent?: number;
+  atcRate?: number;
 
-  @ApiPropertyOptional({ description: 'EWT Amount', example: 21.43 })
+  @ApiPropertyOptional({ description: 'ATC Amount', example: 21.43 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
-  ewtAmount?: number;
+  atcAmount?: number;
 
-  @ApiPropertyOptional({ description: 'Net Amount Payable (gross amount less EWT/CWT)', example: 1178.57 })
+  @ApiPropertyOptional({ description: 'Net Amount Payable (gross amount less ATC/CWT)', example: 1178.57 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
@@ -129,12 +129,12 @@ export class PettyCashVoucherDetailDto {
   @ApiPropertyOptional({ description: 'Default expense type ID', example: '1' })
   @IsOptional()
   @IsString()
-  expenseTypeId?: string;
+  disbursementTypeId?: string;
 
   @ApiPropertyOptional({ description: 'Expense type name snapshot', example: 'Office Supplies' })
   @IsOptional()
   @IsString()
-  expenseTypeSnapshot?: string;
+  disbursementTypeSnapshot?: string;
 
   @ApiPropertyOptional({ description: 'Linked chart account ID', example: '2' })
   @IsOptional()
@@ -155,7 +155,7 @@ export class PettyCashVoucherDetailDto {
   @IsOptional()
   @IsString()
   @MaxLength(250)
-  expenseType?: string;
+  disbursementType?: string;
 
   @ApiPropertyOptional({ description: 'Responsibility Center ID', example: '1' })
   @IsOptional()

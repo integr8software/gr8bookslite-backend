@@ -29,10 +29,10 @@ export type CopiedVoucherDetailInput = {
   amount?: number | Prisma.Decimal;
   credit?: number | Prisma.Decimal;
   debit?: number | Prisma.Decimal;
-  disburseAmount?: number | Prisma.Decimal;
+  netPayableAmount?: number | Prisma.Decimal;
   grossAmount?: number | Prisma.Decimal;
-  id?: string | null;
-  refId?: string | null;
+  id?: string | bigint | null;
+  referenceId?: string | null;
 };
 
 export type ValidateAdvanceToSupplierCopiedDetailsInput = {
@@ -62,7 +62,7 @@ export class AdvanceToSupplierCopySourceService {
     const partyId = query.partyId ? parsePositiveBigIntId(query.partyId, 'partyId') : null;
     const partyCode = cleanOptional(query.partyCode);
     const partyName = cleanOptional(query.partyName);
-    const where: Prisma.AdvanceToSupplierWhereInput = {
+    const where: Prisma.AdvancesToSupplierWhereInput = {
       companyId,
       deletedAt: null,
       status: { in: CopyableAdvanceToSupplierStatuses },
@@ -90,14 +90,14 @@ export class AdvanceToSupplierCopySourceService {
     };
 
     const [records, total] = await Promise.all([
-      this.prisma.advanceToSupplier.findMany({
+      this.prisma.advancesToSupplier.findMany({
         where,
         include: AdvanceToSupplierInclude,
         orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
         skip,
         take: limit,
       }),
-      this.prisma.advanceToSupplier.count({ where }),
+      this.prisma.advancesToSupplier.count({ where }),
     ]);
 
     const consumedAmounts = await this.getVoucherConsumedAmounts(
@@ -184,7 +184,7 @@ export class AdvanceToSupplierCopySourceService {
     const transactionNos = allocations
       .filter((allocation) => !/^\d+$/.test(allocation.reference))
       .map((allocation) => parseAdvanceToSupplierReference(allocation.reference));
-    const sources = await tx.advanceToSupplier.findMany({
+    const sources = await tx.advancesToSupplier.findMany({
       where: {
         companyId: input.companyId,
         deletedAt: null,
@@ -299,7 +299,7 @@ export class AdvanceToSupplierCopySourceService {
       tx.cashVoucherDetail.findMany({
         where: {
           companyId,
-          refId: { in: references },
+          referenceId: { in: references },
           voucher: {
             deletedAt: null,
             referenceModule: AdvanceToSupplierCopySourceLabel,
@@ -311,15 +311,15 @@ export class AdvanceToSupplierCopySourceService {
           accountTitleSnapshot: true,
           credit: true,
           debit: true,
-          disburseAmount: true,
+          netPayableAmount: true,
           grossAmount: true,
-          refId: true,
+          referenceId: true,
         },
       }),
       tx.disbursementVoucherDetail.findMany({
         where: {
           companyId,
-          refId: { in: references },
+          referenceId: { in: references },
           voucher: {
             deletedAt: null,
             referenceModule: AdvanceToSupplierCopySourceLabel,
@@ -331,9 +331,9 @@ export class AdvanceToSupplierCopySourceService {
           accountTitleSnapshot: true,
           credit: true,
           debit: true,
-          disburseAmount: true,
+          netPayableAmount: true,
           grossAmount: true,
-          refId: true,
+          referenceId: true,
         },
       }),
     ]);
@@ -343,12 +343,12 @@ export class AdvanceToSupplierCopySourceService {
         continue;
       }
 
-      const refId = cleanOptional(detail.refId);
-      if (!refId) {
+      const referenceId = cleanOptional(detail.referenceId);
+      if (!referenceId) {
         continue;
       }
 
-      const sourceId = idByReference.get(refId);
+      const sourceId = idByReference.get(referenceId);
       if (!sourceId) {
         continue;
       }
@@ -385,13 +385,13 @@ export function getAdvanceToSupplierCopiedDetailAmounts(details: CopiedVoucherDe
       continue;
     }
 
-    const reference = cleanOptional(detail.refId);
+    const reference = cleanOptional(detail.referenceId);
     if (!reference) {
       continue;
     }
 
     const normalizedReference = /^\d+$/.test(reference)
-      ? parsePositiveBigIntId(reference, 'detail refId').toString()
+      ? parsePositiveBigIntId(reference, 'detail referenceId').toString()
       : formatAdvanceToSupplierReference(parseAdvanceToSupplierReference(reference));
     const grossAmount = getCopiedDetailAmount(detail);
     const payableAmount = getCopiedDetailPayableAmount(detail);
@@ -410,7 +410,9 @@ export function getAdvanceToSupplierCopiedDetailAmounts(details: CopiedVoucherDe
 }
 
 function isGeneratedTargetDetailRow(detail: CopiedVoucherDetailInput): boolean {
-  const generatedId = detail.id?.trim().toLowerCase() ?? '';
+  const generatedId = String(detail.id ?? '')
+    .trim()
+    .toLowerCase();
   const accountTitle = (detail.accountTitle ?? detail.accountName ?? '').trim().toLowerCase();
   const debit = Number(detail.debit || 0);
   const credit = Number(detail.credit || 0);

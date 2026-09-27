@@ -55,7 +55,7 @@ export class CustomizedReportsService {
     if (!layout) {
       throw new NotFoundException(`No customized report layout exists for module '${normalizedModuleCode}'.`);
     }
-    
+
     return { report: this.mapLayout(layout) };
   }
 
@@ -133,7 +133,7 @@ export class CustomizedReportsService {
       where: { id: voucherId, companyId, deletedAt: null },
       include: {
         company: true,
-        details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, ewtTax: true } },
+        details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, atcTax: true } },
       },
     });
 
@@ -198,7 +198,7 @@ export class CustomizedReportsService {
       where: { id: voucherId, companyId, deletedAt: null },
       include: {
         company: true,
-        details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, ewtTax: true } },
+        details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, atcTax: true } },
       },
     });
 
@@ -364,7 +364,7 @@ export class CustomizedReportsService {
 
   private async getAdvancesToSuppliersPreview(companyId: number, moduleCode: string, dto: PreviewCustomizedReportDto) {
     const advanceId = this.parseTransactionId(dto.advancesToSuppliersId, 'advancesToSuppliersId');
-    const advance = await this.prisma.advanceToSupplier.findFirst({
+    const advance = await this.prisma.advancesToSupplier.findFirst({
       where: { id: advanceId, companyId, deletedAt: null },
       include: { company: true },
     });
@@ -600,35 +600,37 @@ export class CustomizedReportsService {
     };
   }
 
-  private mapCashVoucherData(record: Prisma.CashVoucherGetPayload<{
-    include: { company: true; details: { orderBy: { lineNumber: 'asc' } } };
-  }>) {
+  private mapCashVoucherData(
+    record: Prisma.CashVoucherGetPayload<{
+      include: { company: true; details: { orderBy: { lineNumber: 'asc' } } };
+    }>,
+  ) {
     const items = record.details.map((detail) => ({
       lineNo: detail.lineNumber,
       account: detail.accountCodeSnapshot,
       accountTitle: detail.accountTitleSnapshot,
       payee: detail.partyNameSnapshot ?? record.partyNameSnapshot,
-      particulars: detail.particulars ?? detail.remarks ?? '',
+      particulars: detail.particulars ?? '',
       costCenter: detail.responsibilityCenterSnapshot ?? '',
       debit: Number(detail.debit),
       credit: Number(detail.credit),
-      amount: Number(detail.disburseAmount),
+      amount: Number(detail.netPayableAmount),
       grossAmount: Number(detail.grossAmount),
-      netAmount: Number(detail.netAmount),
+      netOfVatAmount: Number(detail.netOfVatAmount),
       vatAmount: Number(detail.vatAmount),
-      ewtAmount: Number(detail.ewtAmount),
+      atcAmount: Number(detail.atcAmount),
     }));
     return {
       ...this.mapPreviewCompany(record.company),
       reportTitle: 'CASH VOUCHER',
       documentNo: record.transactionNo,
-      documentDate: record.voucherDate.toISOString().slice(0, 10),
-      checkVoucherDate: record.voucherDate.toISOString().slice(0, 10),
+      documentDate: record.documentDate.toISOString().slice(0, 10),
+      checkVoucherDate: record.documentDate.toISOString().slice(0, 10),
       checkDmNo: '',
-      refNo: record.referenceNo ?? '',
+      refNo: record.referenceNoSnapshot ?? '',
       partyName: record.partyNameSnapshot,
-      projectCode: record.projectCode ?? '',
-      projectName: record.projectName ?? '',
+      projectCode: record.projectCodeSnapshot ?? '',
+      projectName: record.projectNameSnapshot ?? '',
       purpose: record.remarks ?? '',
       remarks: record.remarks ?? '',
       status: record.status,
@@ -674,9 +676,11 @@ export class CustomizedReportsService {
     };
   }
 
-  private mapPettyCashVoucherData(record: Prisma.PettyCashVoucherGetPayload<{
-    include: { company: true; details: { orderBy: { lineNumber: 'asc' }; include: { vatTypeTax: true; ewtTax: true } } };
-  }>) {
+  private mapPettyCashVoucherData(
+    record: Prisma.PettyCashVoucherGetPayload<{
+      include: { company: true; details: { orderBy: { lineNumber: 'asc' }; include: { vatTypeTax: true; atcTax: true } } };
+    }>,
+  ) {
     const items = record.details.map((detail) => ({
       lineNo: detail.lineNumber,
       date: detail.date?.toISOString().slice(0, 10) ?? '',
@@ -689,17 +693,17 @@ export class CustomizedReportsService {
       vatType: detail.vatTypeTax?.taxCode ?? '',
       vatRate: Number(detail.vatPercent),
       vatAmount: Number(detail.vatAmount),
-      ewtCode: detail.ewtTax?.officialAtcCode ?? detail.ewtTax?.taxCode ?? '',
-      ewtRate: Number(detail.ewtPercent),
-      ewtAmount: Number(detail.ewtAmount),
-      netAmount: Number(detail.netAmount),
+      atcCode: detail.atcTax?.officialAtcCode ?? detail.atcTax?.taxCode ?? '',
+      atcRate: Number(detail.atcRate),
+      atcAmount: Number(detail.atcAmount),
+      netOfVatAmount: Number(detail.netOfVatAmount),
       cashReleased: Number(detail.netPayableAmount),
       costCenter: detail.responsibilityCenterSnapshot ?? '',
     }));
     const totalGrossAmount = items.reduce((sum, item) => sum + item.grossAmount, 0);
     const totalVatAmount = items.reduce((sum, item) => sum + item.vatAmount, 0);
-    const totalEwtAmount = items.reduce((sum, item) => sum + item.ewtAmount, 0);
-    const totalNetAmount = items.reduce((sum, item) => sum + item.netAmount, 0);
+    const totalAtcAmount = items.reduce((sum, item) => sum + item.atcAmount, 0);
+    const totalNetOfVatAmount = items.reduce((sum, item) => sum + item.netOfVatAmount, 0);
     const cashReleased = items.reduce((sum, item) => sum + item.cashReleased, 0);
 
     return {
@@ -727,17 +731,19 @@ export class CustomizedReportsService {
       approvedBy: '',
       totalAmount: totalGrossAmount,
       totalGrossAmount,
-      totalNetAmount,
+      totalNetOfVatAmount,
       totalVatAmount,
-      totalEwtAmount,
+      totalAtcAmount,
       cashReleased,
       items,
     };
   }
 
-  private mapPettyCashReplenishmentData(record: Prisma.PettyCashReplenishmentGetPayload<{
-    include: { company: true; details: { orderBy: { lineNumber: 'asc' } } };
-  }>) {
+  private mapPettyCashReplenishmentData(
+    record: Prisma.PettyCashReplenishmentGetPayload<{
+      include: { company: true; details: { orderBy: { lineNumber: 'asc' } } };
+    }>,
+  ) {
     const items = record.details.map((detail) => ({
       date: detail.pettyCashDate?.toISOString().slice(0, 10) ?? '',
       pettyCashNo: detail.pettyCashNo ?? '',
@@ -786,10 +792,12 @@ export class CustomizedReportsService {
       items,
     };
   }
-  
-  private mapRevolvingFundData(record: Prisma.RevolvingFundGetPayload<{
-    include: { company: true; details: { orderBy: { lineNumber: 'asc' }; include: { vatTypeTax: true; ewtTax: true } } };
-  }>) {
+
+  private mapRevolvingFundData(
+    record: Prisma.RevolvingFundGetPayload<{
+      include: { company: true; details: { orderBy: { lineNumber: 'asc' }; include: { vatTypeTax: true; ewtTax: true } } };
+    }>,
+  ) {
     const items = record.details.map((detail) => ({
       lineNo: detail.lineNumber,
       date: detail.date?.toISOString().slice(0, 10) ?? '',
@@ -831,9 +839,11 @@ export class CustomizedReportsService {
     };
   }
 
-  private mapRevolvingFundReplenishmentData(record: Prisma.RevolvingFundReplenishmentGetPayload<{
-    include: { company: true; details: { orderBy: { lineNumber: 'asc' } } };
-  }>) {
+  private mapRevolvingFundReplenishmentData(
+    record: Prisma.RevolvingFundReplenishmentGetPayload<{
+      include: { company: true; details: { orderBy: { lineNumber: 'asc' } } };
+    }>,
+  ) {
     const items = record.details.map((detail) => ({
       date: detail.revolvingFundDate?.toISOString().slice(0, 10) ?? '',
       pettyCashNo: detail.revolvingFundNo ?? '',
@@ -867,9 +877,11 @@ export class CustomizedReportsService {
     };
   }
 
-  private mapRequestForPaymentData(record: Prisma.RequestForPaymentGetPayload<{
-    include: { company: true; details: { orderBy: { lineNumber: 'asc' } } };
-  }>) {
+  private mapRequestForPaymentData(
+    record: Prisma.RequestForPaymentGetPayload<{
+      include: { company: true; details: { orderBy: { lineNumber: 'asc' } } };
+    }>,
+  ) {
     const items = record.details.map((detail) => ({
       lineNo: detail.lineNumber,
       date: detail.date?.toISOString().slice(0, 10) ?? '',
@@ -892,7 +904,7 @@ export class CustomizedReportsService {
       partyTin: record.partyTinSnapshot ?? '',
       partyAddress: record.partyAddressSnapshot ?? '',
       paymentMethod: record.paymentMethod,
-      projectName: record.projectName ?? '',
+      projectName: record.projectNameSnapshot ?? '',
       remarks: record.remarks ?? '',
       currency: record.currencyCode,
       totalAmount: items.reduce((sum, item) => sum + item.amount, 0),
@@ -903,7 +915,7 @@ export class CustomizedReportsService {
     };
   }
 
-  private mapAdvancesToSuppliersData(record: Prisma.AdvanceToSupplierGetPayload<{ include: { company: true } }>) {
+  private mapAdvancesToSuppliersData(record: Prisma.AdvancesToSupplierGetPayload<{ include: { company: true } }>) {
     return {
       ...this.mapPreviewCompany(record.company),
       reportTitle: 'ADVANCES TO SUPPLIERS',
@@ -929,13 +941,7 @@ export class CustomizedReportsService {
     };
   }
 
-  private mapPreviewCompany(company: {
-    name: string;
-    address: string | null;
-    tin: string | null;
-    contactNumber: string | null;
-    logoPublicUrl: string | null;
-  }) {
+  private mapPreviewCompany(company: { name: string; address: string | null; tin: string | null; contactNumber: string | null; logoPublicUrl: string | null }) {
     return {
       companyName: company.name,
       companyAddress: company.address ?? '',
@@ -1172,7 +1178,7 @@ export class CustomizedReportsService {
       grossAmount: Prisma.Decimal;
       discountAmount: Prisma.Decimal;
       vatAmount: Prisma.Decimal;
-      netAmount: Prisma.Decimal;
+      netOfVatAmount: Prisma.Decimal;
       prNoSnapshot: string | null;
       canvassNoSnapshot: string | null;
       responsibilityCenterName: string | null;
@@ -1184,7 +1190,7 @@ export class CustomizedReportsService {
       const unitCost = Number(entry.price);
       const grossAmount = Number(entry.grossAmount);
       const vatAmount = Number(entry.vatAmount);
-      const amount = Number(entry.netAmount);
+      const amount = Number(entry.netOfVatAmount);
       const description = entry.description;
       const costCenter = entry.responsibilityCenter?.name ?? entry.responsibilityCenterName ?? '';
 
@@ -1206,7 +1212,7 @@ export class CustomizedReportsService {
         grossAmount,
         discountAmount: Number(entry.discountAmount),
         vatAmount,
-        netAmount: amount,
+        netOfVatAmount: amount,
         amount,
         prNo: entry.prNoSnapshot ?? record.purchaseRequest?.transNo ?? '',
         canvassNo: entry.canvassNoSnapshot ?? '',

@@ -10,7 +10,7 @@ type PettyCashVoucherServiceInternals = {
     tx: Prisma.TransactionClient,
     companyId: number,
     branchUnitId: number | null,
-    voucherId: bigint,
+    pcvId: bigint,
     details: PettyCashVoucherDetailDto[],
   ) => Promise<void>;
   isSubmittedStatus: (status: PettyCashVoucherStatus) => boolean;
@@ -65,13 +65,13 @@ describe('PettyCashVoucherService', () => {
     });
     const tx = { defaultAccount: { findFirst }, pettyCashVoucherDetail: { create } } as unknown as Prisma.TransactionClient;
 
-    await service.createDetails(tx, 1, null, 10n, [{ expenseTypeId: '17', grossAmount: 100, ewtAmount: 2 }]);
+    await service.createDetails(tx, 1, null, 10n, [{ disbursementTypeId: '17', grossAmount: 100, atcAmount: 2 }]);
 
     expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: 17n, companyId: 1, type: 'EXPENSE' }) }));
     expect(create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        expenseTypeId: 17n,
-        expenseTypeSnapshot: 'Staff Meals',
+        disbursementTypeId: 17n,
+        disbursementTypeSnapshot: 'Staff Meals',
         expenseAccountId: 29n,
         accountCodeSnapshot: '5201',
         accountTitleSnapshot: 'Employee Welfare Expense',

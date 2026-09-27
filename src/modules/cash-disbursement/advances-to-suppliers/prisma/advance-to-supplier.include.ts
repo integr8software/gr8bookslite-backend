@@ -11,7 +11,7 @@ export const AdvanceToSupplierInclude = {
       lastName: true,
     },
   },
-  expenseType: {
+  disbursementType: {
     select: {
       id: true,
       name: true,
@@ -30,8 +30,8 @@ export const AdvanceToSupplierInclude = {
       name: true,
     },
   },
-} satisfies Prisma.AdvanceToSupplierInclude;
+} satisfies Prisma.AdvancesToSupplierInclude;
 
-export type AdvanceToSupplierWithPayload = Prisma.AdvanceToSupplierGetPayload<{
+export type AdvanceToSupplierWithPayload = Prisma.AdvancesToSupplierGetPayload<{
   include: typeof AdvanceToSupplierInclude;
 }>;

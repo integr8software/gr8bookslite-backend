@@ -15,6 +15,9 @@ export class PettyCashVoucherResponseDto {
   @ApiProperty({ description: 'Transaction Number', example: 'PCV-2026-000001' })
   transactionNo: string;
 
+  @ApiPropertyOptional({ description: 'Temporary transaction number while in draft', example: 'PCV-2026-TMP-000001' })
+  temporaryTransactionNo?: string | null;
+
   @ApiProperty({ description: 'Document Date', example: '2026-05-21' })
   documentDate: string;
 
@@ -81,10 +84,10 @@ export class PettyCashVoucherResponseDto {
   @ApiProperty({ description: 'Total VAT Amount from voucher detail lines', example: 1071.43 })
   vatAmount: number;
 
-  @ApiProperty({ description: 'Total EWT Amount from voucher detail lines', example: 21.43 })
-  ewtAmount: number;
+  @ApiProperty({ description: 'Total ATC Amount from voucher detail lines', example: 21.43 })
+  atcAmount: number;
 
-  @ApiProperty({ description: 'Cash Released: total gross amount less total EWT amount', example: 9978.57 })
+  @ApiProperty({ description: 'Cash Released: total gross amount less total ATC amount', example: 9978.57 })
   cashReleased: number;
 
   @ApiPropertyOptional({ description: 'Remarks', example: 'Petty cash fund establishment' })
