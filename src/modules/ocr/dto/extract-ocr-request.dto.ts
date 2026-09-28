@@ -13,6 +13,7 @@ export class ExtractOcrRequestDto {
 export class ExtractOcrUploadDto {
   @ApiProperty({ type: 'string', format: 'binary', description: 'Document file (PDF, JPEG, or PNG)' })
   @IsNotEmpty()
+  /** Swagger multipart schema only; runtime file data is typed at @UploadedFile(). */
   file!: unknown;
 
   @ApiProperty({ description: 'Document module code (e.g. APV, GR, PCV, RFP, SI)', example: 'APV' })
