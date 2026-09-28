@@ -1,5 +1,4 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { randomUUID } from 'node:crypto';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { ensureActiveCompanyAccess, ensureActiveCompanyAdminAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
@@ -9,6 +8,7 @@ import { SystemDefaultOcrModuleConfigs } from './defaults/ocr-maintenance.defaul
 import type { OcrModuleConfigContainerResponseDto, OcrModuleConfigListResponseDto, OcrModuleConfigResponseDto } from './dto/ocr-module-config-response.dto';
 import type { SaveOcrModuleConfigDto } from './dto/save-ocr-module-config.dto';
 import type { UpdateOcrStatusDto } from './dto/update-ocr-status.dto';
+import { toPrismaOcrFieldRules } from './ocr-field-rules.prisma';
 import { mapOcrModuleConfig } from './mappers/ocr-maintenance.mapper';
 
 @Injectable()
@@ -101,7 +101,7 @@ export class OcrMaintenanceService {
               defaultConfidenceThreshold: defaultCfg.defaultConfidenceThreshold,
               extractLineItems: defaultCfg.extractLineItems,
               status: defaultCfg.status,
-              fieldRules: defaultCfg.fieldRules as unknown as Prisma.InputJsonValue,
+              fieldRules: toPrismaOcrFieldRules(defaultCfg.fieldRules),
             },
           });
         }
@@ -133,7 +133,7 @@ export class OcrMaintenanceService {
           defaultConfidenceThreshold: dto.defaultConfidenceThreshold,
           extractLineItems: dto.extractLineItems,
           status: dto.status,
-          fieldRules: dto.fieldRules as unknown as Prisma.InputJsonValue,
+          fieldRules: toPrismaOcrFieldRules(dto.fieldRules),
           createdByUserId: user.id,
           updatedByUserId: user.id,
         },
@@ -166,7 +166,7 @@ export class OcrMaintenanceService {
           defaultConfidenceThreshold: dto.defaultConfidenceThreshold,
           extractLineItems: dto.extractLineItems,
           status: dto.status,
-          fieldRules: dto.fieldRules as unknown as Prisma.InputJsonValue,
+          fieldRules: toPrismaOcrFieldRules(dto.fieldRules),
           updatedByUserId: user.id,
         },
       });
@@ -250,7 +250,7 @@ export class OcrMaintenanceService {
       defaultConfidenceThreshold: cfg.defaultConfidenceThreshold,
       extractLineItems: cfg.extractLineItems,
       status: cfg.status,
-      fieldRules: cfg.fieldRules as unknown as Prisma.InputJsonValue,
+      fieldRules: toPrismaOcrFieldRules(cfg.fieldRules),
       createdByUserId: userId ?? null,
       updatedByUserId: userId ?? null,
     }));

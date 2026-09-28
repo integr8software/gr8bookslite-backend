@@ -178,6 +178,17 @@ describe('OcrMaintenanceService', () => {
     await expect(service.create(adminUser, validDto)).rejects.toBeInstanceOf(ConflictException);
   });
 
+  it('creates configuration with valid field rules through the Prisma JSON serializer', async () => {
+    const result = await service.create(adminUser, validDto);
+
+    expect(prisma.ocrModuleConfig.create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ fieldRules: validDto.fieldRules }),
+      }),
+    );
+    expect(result.record.fieldRules).toEqual(validDto.fieldRules);
+  });
+
   it('updates configuration and preserves company scoping', async () => {
     const result = await service.update(adminUser, mockRecord.id, {
       ...validDto,
