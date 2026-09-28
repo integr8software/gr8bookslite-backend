@@ -196,7 +196,7 @@ describe('ApprovalManagementService', () => {
             createdAt: new Date('2026-09-04T08:00:00.000Z'),
             id: 8n,
             remarks: 'Disbursement',
-            voucherDate: new Date('2026-09-04T00:00:00.000Z'),
+            documentDate: new Date('2026-09-04T00:00:00.000Z'),
             transactionNo: 'DV-000004',
           },
         ]),

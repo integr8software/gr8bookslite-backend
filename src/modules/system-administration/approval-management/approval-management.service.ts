@@ -381,16 +381,18 @@ export class ApprovalManagementService {
       if (willComplete) {
         await this.syncApprovedSourceTransaction(tx, context.header, user.id, now);
       }
-      await tx.auditLog.create({
-        data: {
-          actorUserId: user.id,
-          companyId,
-          action: 'APPROVED',
-          entityType: `Transaction:${context.header.referenceType}`,
-          entityId: context.header.referenceId.toString(),
-          metadata: { label: 'Approved', moduleId: context.header.referenceType, referenceNo: context.displayReferenceNo, remarks },
-        },
-      });
+      if (context.header.referenceType !== 'PCV') {
+        await tx.auditLog.create({
+          data: {
+            actorUserId: user.id,
+            companyId,
+            action: 'APPROVED',
+            entityType: `Transaction:${context.header.referenceType}`,
+            entityId: context.header.referenceId.toString(),
+            metadata: { label: 'Approved', moduleId: context.header.referenceType, referenceNo: context.displayReferenceNo, remarks },
+          },
+        });
+      }
     });
 
     return this.mapUpdatedApprovalTransaction(context, user.id);
@@ -441,16 +443,18 @@ export class ApprovalManagementService {
       });
 
       await this.syncDisapprovedSourceTransaction(tx, context.header, user.id, now);
-      await tx.auditLog.create({
-        data: {
-          actorUserId: user.id,
-          companyId,
-          action: 'DISAPPROVED',
-          entityType: `Transaction:${context.header.referenceType}`,
-          entityId: context.header.referenceId.toString(),
-          metadata: { label: 'Disapproved', moduleId: context.header.referenceType, referenceNo: context.displayReferenceNo, remarks },
-        },
-      });
+      if (context.header.referenceType !== 'PCV') {
+        await tx.auditLog.create({
+          data: {
+            actorUserId: user.id,
+            companyId,
+            action: 'DISAPPROVED',
+            entityType: `Transaction:${context.header.referenceType}`,
+            entityId: context.header.referenceId.toString(),
+            metadata: { label: 'Disapproved', moduleId: context.header.referenceType, referenceNo: context.displayReferenceNo, remarks },
+          },
+        });
+      }
     });
 
     return this.mapUpdatedApprovalTransaction(context, user.id);
@@ -879,10 +883,10 @@ export class ApprovalManagementService {
         createdAt: true,
         id: true,
         remarks: true,
-        voucherDate: true,
+        documentDate: true,
         transactionNo: true,
       },
-      orderBy: [{ voucherDate: 'desc' }, { id: 'desc' }],
+      orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
     })) as DisbursementVoucherApprovalSource[];
 
     return vouchers.map(
@@ -900,7 +904,7 @@ export class ApprovalManagementService {
           referenceType: DisbursementVoucherReferenceType,
           status: ApprovalStatusForApproval,
           totalDebit: voucher.amount,
-          transactionDate: voucher.voucherDate,
+          transactionDate: voucher.documentDate,
         }) satisfies JournalEntryHeaderPayload,
     );
   }
@@ -1602,7 +1606,7 @@ export class ApprovalManagementService {
     const db = this.approvalDb(client);
     let data: Record<string, unknown> = getApprovedSourceTransactionData(header.referenceType, userId, now);
 
-    if (['PR', 'PO', 'APV', 'DV'].includes(header.referenceType)) {
+    if (['PR', 'PO', 'APV', 'DV', 'PCV', 'PCR'].includes(header.referenceType)) {
       const branchUnitId = header.branchUnitId ?? (await findApprovalSourceBranchUnitId(db, header));
       if (!branchUnitId) {
         throw new BadRequestException(`Cannot assign an official ${header.referenceType} number without a branch.`);
@@ -1617,12 +1621,11 @@ export class ApprovalManagementService {
       });
       data = {
         ...data,
-        ...(header.referenceType === 'DV'
+        ...(['DV', 'APV', 'PCV', 'PCR'].includes(header.referenceType)
           ? { transactionNo: officialNumber }
-          : header.referenceType === 'APV'
-            ? { transactionNo: officialNumber }
-            : { transNo: officialNumber }),
-        temporaryId: null,
+          : { transNo: officialNumber }),
+        ...(['PCV', 'PCR'].includes(header.referenceType) ? { temporaryTransactionNo: null } : {}),
+        ...(['PCV', 'PCR'].includes(header.referenceType) ? {} : { temporaryId: null }),
       };
     }
 
@@ -1979,7 +1982,7 @@ type DisbursementVoucherApprovalSource = {
   createdAt: Date;
   id: bigint;
   remarks: string | null;
-  voucherDate: Date;
+  documentDate: Date;
   transactionNo: string;
 };
 
@@ -2331,9 +2334,13 @@ async function isApprovalSourceNumberIssued(
       ? await db.purchaseRequest.findFirst({ where: { companyId, ...branchFilter, transNo: transactionNumber }, select: { id: true } })
       : moduleCode === 'PO'
         ? await db.purchaseOrder.findFirst({ where: { companyId, ...branchFilter, transNo: transactionNumber }, select: { id: true } })
-        : moduleCode === 'APV'
-          ? await db.accountsPayableVoucher.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { apvId: true } })
-          : await db.disbursementVoucher.findFirst({ where: { companyId, transactionNo: transactionNumber }, select: { id: true } });
+      : moduleCode === 'APV'
+        ? await db.accountsPayableVoucher.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { apvId: true } })
+        : moduleCode === 'PCV'
+          ? await db.pettyCashVoucher.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
+          : moduleCode === 'PCR'
+            ? await db.pettyCashReplenishment.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
+            : await db.disbursementVoucher.findFirst({ where: { companyId, transactionNo: transactionNumber }, select: { id: true } });
 
   return Boolean(source);
 }

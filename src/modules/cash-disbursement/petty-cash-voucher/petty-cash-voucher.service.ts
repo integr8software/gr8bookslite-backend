@@ -49,7 +49,6 @@ const ProtectedPettyCashVoucherStatuses: PettyCashVoucherStatus[] = [
 ];
 
 type PartyWithAddresses = Party & { addresses: PartyAddress[] };
-type PrismaWriteClient = PrismaService | Prisma.TransactionClient;
 
 @Injectable()
 export class PettyCashVoucherService {
@@ -127,24 +126,30 @@ export class PettyCashVoucherService {
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
     ensureModuleAction(user, companyId, PettyCashVoucherModuleCode, PermissionAction.VIEW, 'You do not have permission to view PettyCashVoucher records.');
     const recordId = parsePositiveBigIntId(id, 'PettyCashVoucher ID');
-    const record = await this.prisma.pettyCashVoucher.findFirst({ where: { id: recordId, companyId }, select: { id: true } });
+    const record = await this.prisma.pettyCashVoucher.findFirst({ where: { id: recordId, companyId }, select: { id: true, transactionNo: true } });
     if (!record) throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
 
     const logs = await this.prisma.auditLog.findMany({
-      where: { companyId, entityType: 'Transaction:PCV', entityId: recordId.toString() },
+      where: { companyId, entityType: { in: ['PettyCashVoucher', 'Transaction:PCV'] }, entityId: recordId.toString() },
       include: { actorUser: { select: { name: true } } },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
-    return logs.map((log) => ({
-      action: log.action,
-      label:
-        typeof log.metadata === 'object' && log.metadata !== null && 'label' in log.metadata ? stringifyAuditMetadataValue(log.metadata.label) : log.action,
-      referenceNo:
-        typeof log.metadata === 'object' && log.metadata !== null && 'referenceNo' in log.metadata ? stringifyAuditMetadataValue(log.metadata.referenceNo) : '',
-      actor: log.actorUser?.name || 'System',
-      createdAt: log.createdAt,
-      remarks: typeof log.metadata === 'object' && log.metadata !== null && 'remarks' in log.metadata ? stringifyAuditMetadataValue(log.metadata.remarks) : '',
-    }));
+    return logs.map((log) => {
+      const metadata = typeof log.metadata === 'object' && log.metadata !== null ? log.metadata : {};
+      const actionLabels: Record<string, string> = { CREATE: 'Created', UPDATE: 'Updated', DELETE: 'Deleted' };
+      return {
+        action: log.action,
+        label: 'label' in metadata ? stringifyAuditMetadataValue(metadata.label) : (actionLabels[log.action] ?? log.action),
+        referenceNo: 'referenceNo' in metadata ? stringifyAuditMetadataValue(metadata.referenceNo) : record.transactionNo,
+        actor: log.actorUser?.name || 'System',
+        createdAt: log.createdAt,
+        remarks: 'remarks' in metadata
+          ? stringifyAuditMetadataValue(metadata.remarks)
+          : 'description' in metadata
+            ? stringifyAuditMetadataValue(metadata.description)
+            : '',
+      };
+    });
   }
 
   async suggestTransactionNumber(user: AuthUser, branchUnitId?: number) {
@@ -359,17 +364,6 @@ export class PettyCashVoucherService {
           ...postedAuditData,
         },
       });
-      await this.recordTransactionEvent(tx, { actorUserId: user.id, companyId, entityId: created.id.toString(), label: 'Created', referenceNo: assignedNo });
-      if (targetStatus !== PettyCashVoucherStatus.DRAFT) {
-        await this.recordTransactionEvent(tx, {
-          actorUserId: user.id,
-          companyId,
-          entityId: created.id.toString(),
-          label: targetStatus === PettyCashVoucherStatus.SAVED ? 'Approved' : 'Submitted for Approval',
-          referenceNo: assignedNo,
-        });
-      }
-
       if (dto.details && dto.details.length > 0) {
         await this.createDetails(tx, companyId, branchUnitId, created.id, dto.details);
       }
@@ -403,6 +397,9 @@ export class PettyCashVoucherService {
     }
 
     if (existing.status === PettyCashVoucherStatus.CANCELLED) {
+      throw new BadRequestException(`Cannot update a PettyCashVoucher in ${existing.status} status.`);
+    }
+    if (existing.status === PettyCashVoucherStatus.SAVED || existing.status === PettyCashVoucherStatus.DISAPPROVED) {
       throw new BadRequestException(`Cannot update a PettyCashVoucher in ${existing.status} status.`);
     }
 
@@ -481,23 +478,6 @@ export class PettyCashVoucherService {
           ...postedAuditData,
         },
       });
-      await this.recordTransactionEvent(tx, {
-        actorUserId: user.id,
-        companyId,
-        entityId: recordId.toString(),
-        label: `Modified (${getPettyCashVoucherEditState(existing.status)})`,
-        referenceNo: existing.transactionNo,
-      });
-      if (targetStatus !== existing.status) {
-        await this.recordTransactionEvent(tx, {
-          actorUserId: user.id,
-          companyId,
-          entityId: recordId.toString(),
-          label: getPettyCashVoucherActionLabel(existing.status, targetStatus),
-          referenceNo: existing.transactionNo,
-        });
-      }
-
       if (dto.details !== undefined) {
         await tx.pettyCashVoucherDetail.deleteMany({ where: { pcvId: recordId } });
         if (dto.details.length > 0) {
@@ -534,6 +514,8 @@ export class PettyCashVoucherService {
       throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
     }
 
+    this.assertStatusTransitionAllowed(existing.status, targetStatus);
+
     if (targetStatus !== existing.status) {
       await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
     }
@@ -567,15 +549,6 @@ export class PettyCashVoucherService {
         data: statusData,
         include: PettyCashVoucherInclude,
       });
-      if (targetStatus !== existing.status) {
-        await this.recordTransactionEvent(tx, {
-          actorUserId: user.id,
-          companyId,
-          entityId: recordId.toString(),
-          label: getPettyCashVoucherActionLabel(existing.status, targetStatus),
-          referenceNo: existing.transactionNo,
-        });
-      }
       return result;
     });
 
@@ -612,13 +585,6 @@ export class PettyCashVoucherService {
       await tx.pettyCashVoucher.update({
         where: { id: recordId },
         data: { deletedAt: new Date(), updatedByUserId: user.id },
-      });
-      await this.recordTransactionEvent(tx, {
-        actorUserId: user.id,
-        companyId,
-        entityId: recordId.toString(),
-        label: 'Cancel',
-        referenceNo: existing.transactionNo,
       });
     });
 
@@ -692,7 +658,7 @@ export class PettyCashVoucherService {
           vatTypeId: await resolveTaxId(tx, line.vatTypeId, line.vatType, { taxTypes: ['INPUT VAT'], label: 'VAT' }),
           vatPercent: line.vatPercent ?? 0,
           vatAmount,
-          atcId: await resolveTaxId(tx, line.atcId, line.atcCode, { taxTypes: ['ATC', 'CWT'], label: 'ATC' }),
+          atcId: await resolveTaxId(tx, line.atcId, line.atcCode, { taxTypes: ['EWT', 'CWT'], label: 'ATC' }),
           atcRate: line.atcRate ?? 0,
           atcAmount,
           responsibilityCenterId: detailRcId,
@@ -701,22 +667,6 @@ export class PettyCashVoucherService {
         },
       });
     }
-  }
-
-  private async recordTransactionEvent(
-    db: PrismaWriteClient,
-    event: { actorUserId: number; companyId: number; entityId: string; label: string; referenceNo: string; remarks?: string },
-  ) {
-    await db.auditLog.create({
-      data: {
-        actorUserId: event.actorUserId,
-        companyId: event.companyId,
-        action: event.label.toUpperCase(),
-        entityType: 'Transaction:PCV',
-        entityId: event.entityId,
-        metadata: { label: event.label, referenceNo: event.referenceNo, remarks: event.remarks ?? '' },
-      },
-    });
   }
 
   private async getReplenishmentConsumedAmounts(sources: Array<{ id: string; transactionNo: string }>, companyId: number) {
@@ -779,6 +729,18 @@ export class PettyCashVoucherService {
 
   private isSubmittedStatus(status: PettyCashVoucherStatus) {
     return status === PettyCashVoucherStatus.FOR_APPROVAL || status === PettyCashVoucherStatus.SAVED;
+  }
+
+  private assertStatusTransitionAllowed(currentStatus: PettyCashVoucherStatus, targetStatus: PettyCashVoucherStatus) {
+    if (currentStatus === targetStatus) return;
+
+    if (currentStatus === PettyCashVoucherStatus.SAVED) {
+      throw new BadRequestException('A saved PettyCashVoucher cannot be moved to another status.');
+    }
+
+    if (currentStatus === PettyCashVoucherStatus.DISAPPROVED && targetStatus !== PettyCashVoucherStatus.CANCELLED) {
+      throw new BadRequestException('A disapproved PettyCashVoucher cannot be undone.');
+    }
   }
 
   private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: PettyCashVoucherStatus) {
@@ -981,22 +943,4 @@ export class PettyCashVoucherService {
 
 export function formatPettyCashVoucherReference(transactionNo: string) {
   return `PCV:${transactionNo.trim()}`;
-}
-
-function getPettyCashVoucherActionLabel(previous: PettyCashVoucherStatus, next: PettyCashVoucherStatus) {
-  if (next === PettyCashVoucherStatus.SAVED) return previous === PettyCashVoucherStatus.DISAPPROVED ? 'Undo Disapproved' : 'Approved';
-  if (next === PettyCashVoucherStatus.DISAPPROVED) return previous === PettyCashVoucherStatus.SAVED ? 'Undo Approved' : 'Disapproved';
-  if (next === PettyCashVoucherStatus.CANCELLED) return 'Cancel';
-  if (previous === PettyCashVoucherStatus.CANCELLED) return 'Uncancel';
-  if (previous === PettyCashVoucherStatus.DISAPPROVED) return 'Undo Disapproved';
-  if (previous === PettyCashVoucherStatus.SAVED) return 'Undo Approved';
-  if (next === PettyCashVoucherStatus.DRAFT) return 'Return to Draft';
-  if (next === PettyCashVoucherStatus.FOR_APPROVAL) return 'Submitted for Approval';
-  return `Status changed to ${next}`;
-}
-
-function getPettyCashVoucherEditState(status: PettyCashVoucherStatus) {
-  if (status === PettyCashVoucherStatus.DRAFT || status === PettyCashVoucherStatus.FOR_APPROVAL) return 'Draft';
-  if (status === PettyCashVoucherStatus.SAVED) return 'Saved';
-  return 'Posted';
 }

@@ -66,16 +66,16 @@ export class PettyCashVoucherDetailDto {
   @IsNumber()
   grossAmount?: number;
 
-  @ApiPropertyOptional({ description: 'VAT Type', example: 'VAT Inclusive' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(80)
   @ApiPropertyOptional({ description: 'Tax ID for input VAT' })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
   vatTypeId?: number | null;
 
+  @ApiPropertyOptional({ description: 'VAT Type', example: 'VAT Inclusive' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
   vatType?: string;
 
   @ApiPropertyOptional({ description: 'VAT Percent', example: 12.0 })
@@ -96,16 +96,16 @@ export class PettyCashVoucherDetailDto {
   @IsNumber()
   netOfVatAmount?: number;
 
-  @ApiPropertyOptional({ description: 'ATC Code', example: 'WC100' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(80)
   @ApiPropertyOptional({ description: 'Tax ID for ATC/CWT' })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
   atcId?: number | null;
 
+  @ApiPropertyOptional({ description: 'ATC Code', example: 'WC100' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
   atcCode?: string;
 
   @ApiPropertyOptional({ description: 'ATC Percent', example: 2.0 })

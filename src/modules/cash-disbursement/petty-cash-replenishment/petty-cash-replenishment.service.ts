@@ -206,17 +206,18 @@ export class PettyCashReplenishmentService {
       const inputNo = cleanOptional(dto.transactionNo);
       const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? PettyCashReplenishmentStatus.DRAFT);
       const temporaryTransactionNo =
-        targetStatus === PettyCashReplenishmentStatus.DRAFT
+        targetStatus !== PettyCashReplenishmentStatus.SAVED
           ? await generateTemporaryTransactionNumberForCompanyBranch(tx, { branchUnitId, companyId, moduleCode: PettyCashReplenishmentModuleCode })
           : null;
       const assignedNo =
-        temporaryTransactionNo ??
-        (await resolveTransactionNumberForCompanyBranch(tx, {
-          branchUnitId,
-          companyId,
-          moduleCode: PettyCashReplenishmentModuleCode,
-          requestedTransactionNumber: inputNo,
-        }));
+        targetStatus === PettyCashReplenishmentStatus.SAVED
+          ? await resolveTransactionNumberForCompanyBranch(tx, {
+              branchUnitId,
+              companyId,
+              moduleCode: PettyCashReplenishmentModuleCode,
+              requestedTransactionNumber: inputNo,
+            })
+          : temporaryTransactionNo!;
 
       const existing = await tx.pettyCashReplenishment.findFirst({
         where: { companyId, transactionNo: assignedNo, deletedAt: null },
@@ -328,17 +329,26 @@ export class PettyCashReplenishmentService {
         calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.netPayableAmount ?? detail.amount ?? 0), 0);
       }
       const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? existing.status);
+      const temporaryTransactionNo =
+        targetStatus !== PettyCashReplenishmentStatus.SAVED
+          ? (existing.temporaryTransactionNo ??
+            (await generateTemporaryTransactionNumberForCompanyBranch(tx, {
+              branchUnitId: branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
+              companyId,
+              moduleCode: PettyCashReplenishmentModuleCode,
+            })))
+          : null;
       const assignedTransactionNo =
-        targetStatus === PettyCashReplenishmentStatus.DRAFT
-          ? (existing.temporaryTransactionNo ?? existing.transactionNo)
-          : existing.temporaryTransactionNo
-            ? await resolveTransactionNumberForCompanyBranch(tx, {
-                branchUnitId: branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
-                companyId,
-                moduleCode: PettyCashReplenishmentModuleCode,
-                requestedTransactionNumber: null,
-              })
-            : (cleanOptional(dto.transactionNo) ?? existing.transactionNo);
+        targetStatus === PettyCashReplenishmentStatus.SAVED && existing.temporaryTransactionNo
+          ? await resolveTransactionNumberForCompanyBranch(tx, {
+              branchUnitId: branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
+              companyId,
+              moduleCode: PettyCashReplenishmentModuleCode,
+              requestedTransactionNumber: null,
+            })
+          : targetStatus === PettyCashReplenishmentStatus.SAVED
+            ? existing.transactionNo
+            : temporaryTransactionNo!;
       this.assertUniquePettyCashVoucherNumbers(dto.details);
       await this.validatePettyCashSourceDetails(tx, {
         branchUnitId,
@@ -353,7 +363,7 @@ export class PettyCashReplenishmentService {
         data: {
           branchUnitId,
           transactionNo: assignedTransactionNo,
-          temporaryTransactionNo: targetStatus === PettyCashReplenishmentStatus.DRAFT ? existing.temporaryTransactionNo : null,
+          temporaryTransactionNo,
           documentDate: dto.documentDate ? new Date(dto.documentDate) : existing.documentDate,
           partyId: resolvedReferences.party ? resolvedReferences.party.id : existing.partyId,
           partyCodeSnapshot: resolvedReferences.party?.partyCodeNo ?? dto.partyCode ?? existing.partyCodeSnapshot,
@@ -437,16 +447,6 @@ export class PettyCashReplenishmentService {
       status: targetStatus,
       updatedByUserId: user.id,
     };
-    if (targetStatus !== PettyCashReplenishmentStatus.DRAFT && existing.temporaryTransactionNo) {
-      statusData.transactionNo = await resolveTransactionNumberForCompanyBranch(this.prisma, {
-        branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
-        companyId,
-        moduleCode: PettyCashReplenishmentModuleCode,
-        requestedTransactionNumber: null,
-      });
-      statusData.temporaryTransactionNo = null;
-    }
-
     if (targetStatus === PettyCashReplenishmentStatus.SAVED) {
       statusData.approvedByUserId = user.id;
       statusData.approvedAt = now;
@@ -460,10 +460,30 @@ export class PettyCashReplenishmentService {
       statusData.cancelledAt = now;
     }
 
-    const updated = await this.prisma.pettyCashReplenishment.update({
-      where: { id: recordId },
-      data: statusData,
-      include: PettyCashReplenishmentInclude,
+    const updated = await this.prisma.$transaction(async (tx) => {
+      if (targetStatus === PettyCashReplenishmentStatus.SAVED && existing.temporaryTransactionNo) {
+        statusData.transactionNo = await resolveTransactionNumberForCompanyBranch(tx, {
+          branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
+          companyId,
+          moduleCode: PettyCashReplenishmentModuleCode,
+          requestedTransactionNumber: null,
+        });
+        statusData.temporaryTransactionNo = null;
+      } else if (targetStatus !== PettyCashReplenishmentStatus.SAVED && !existing.temporaryTransactionNo) {
+        const temporaryTransactionNo = await generateTemporaryTransactionNumberForCompanyBranch(tx, {
+          branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
+          companyId,
+          moduleCode: PettyCashReplenishmentModuleCode,
+        });
+        statusData.transactionNo = temporaryTransactionNo;
+        statusData.temporaryTransactionNo = temporaryTransactionNo;
+      }
+
+      return tx.pettyCashReplenishment.update({
+        where: { id: recordId },
+        data: statusData,
+        include: PettyCashReplenishmentInclude,
+      });
     });
 
     return PettyCashReplenishmentMapper.toResponseDto(updated);
