@@ -34,6 +34,27 @@ export class PurchaseRequestController {
     return this.purchaseRequestService.findPurchaseTypes(user);
   }
 
+  @Get(':id/approval-history')
+  @ApiOperation({ summary: 'Get approval history for a purchase request' })
+  @ApiOkResponse({ description: 'Purchase request approval history retrieved.' })
+  getApprovalHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.purchaseRequestService.getApprovalHistory(user, id);
+  }
+
+  @Get(':id/audit-trail')
+  @ApiOperation({ summary: 'Get audit trail for a purchase request' })
+  @ApiOkResponse({ description: 'Purchase request audit trail retrieved.' })
+  getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('all') all?: string) {
+    return this.purchaseRequestService.getAuditTrail(user, id, all === 'true');
+  }
+
+  @Post(':id/view')
+  @ApiOperation({ summary: 'Record a purchase request view' })
+  @ApiOkResponse({ description: 'Purchase request view recorded.' })
+  recordView(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('mode') mode?: string) {
+    return this.purchaseRequestService.recordView(user, id, mode);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get a purchase request' })
   @ApiOkResponse({ description: 'Purchase request retrieved.', type: PurchaseRequestContainerResponseDto })

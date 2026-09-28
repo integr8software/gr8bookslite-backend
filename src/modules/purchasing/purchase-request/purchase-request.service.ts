@@ -79,6 +79,41 @@ export class PurchaseRequestService {
     return { purchaseRequest: this.map(record) };
   }
 
+  async getApprovalHistory(user: AuthUser, id: string) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const record = await this.findRecordOrThrow(companyId, parsePositiveBigIntId(id));
+    const approval = await this.prisma.approvalTransaction.findFirst({
+      where: { companyId, moduleScope: 'PR', referenceNo: record.transNo },
+      include: {
+        approvers: {
+          include: { user: { select: { name: true } } },
+          orderBy: { sequence: 'asc' },
+        },
+      },
+    });
+
+    return {
+      history: {
+        createdAt: record.createdAt.toISOString(),
+        submittedAt:
+          approval?.createdAt.toISOString() ??
+          (record.status === PurchaseRequestStatus.DRAFT ? null : (record.updatedAt?.toISOString() ?? record.createdAt.toISOString())),
+        status: record.status,
+        postedAt: record.postedAt?.toISOString() ?? null,
+        disapprovedAt: record.disapprovedAt?.toISOString() ?? null,
+        approvers:
+          approval?.approvers.map((approver) => ({
+            name: approver.user.name,
+            sequence: approver.sequence,
+            status: approver.status,
+            approvedAt: approver.approvedAt?.toISOString() ?? null,
+            remarks: approver.remarks,
+          })) ?? [],
+      },
+    };
+  }
+
   async findPurchaseTypes(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
@@ -102,14 +137,28 @@ export class PurchaseRequestService {
 
     await this.ensureTransactionNoAvailable(companyId, branchUnitId, dto.transNo);
 
-    const record = await this.prisma.purchaseRequest.create({
-      data: {
-        ...this.buildHeaderData(companyId, branchUnitId, { ...dto, transNo: temporaryId ?? dto.transNo }, references, user.id, status, temporaryId),
-        entries: {
-          create: await this.buildItemData(companyId, branchUnitId, dto.items, references.purchaseType, dto.saveAsDraft === true),
+    const record = await this.prisma.$transaction(async (tx) => {
+      const created = await tx.purchaseRequest.create({
+        data: {
+          ...this.buildHeaderData(companyId, branchUnitId, { ...dto, transNo: temporaryId ?? dto.transNo }, references, user.id, status, temporaryId),
+          entries: {
+            create: await this.buildItemData(companyId, branchUnitId, dto.items, references.purchaseType, dto.saveAsDraft === true),
+          },
         },
-      },
-      include: this.include(),
+        include: this.include(),
+      });
+
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        created.id,
+        created.transNo,
+        'CREATE',
+        `Purchase Request ${created.transNo} was created${dto.saveAsDraft ? ' as a draft' : ' and submitted'}.`,
+        { status: created.status },
+        tx,
+      );
+      return created;
     });
 
     return { purchaseRequest: this.map(record) };
@@ -166,7 +215,7 @@ export class PurchaseRequestService {
     const updated = await this.prisma.$transaction(async (tx) => {
       await tx.purchaseRequestEntry.deleteMany({ where: { purchaseRequestId: recordId } });
 
-      return tx.purchaseRequest.update({
+      const saved = await tx.purchaseRequest.update({
         where: { id: recordId },
         data: {
           ...this.buildHeaderData(companyId, branchUnitId, { ...merged, transNo: temporaryId ?? merged.transNo }, references, user.id, status, temporaryId),
@@ -176,6 +225,18 @@ export class PurchaseRequestService {
         },
         include: this.include(),
       });
+
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        saved.id,
+        saved.transNo,
+        'UPDATE',
+        `Purchase Request ${saved.transNo} was saved.`,
+        { fromStatus: existing.status, saveAsDraft: dto.saveAsDraft === true, status: saved.status },
+        tx,
+      );
+      return saved;
     });
 
     return { purchaseRequest: this.map(updated) };
@@ -188,17 +249,31 @@ export class PurchaseRequestService {
     const now = new Date();
     const userId = user.id;
 
-    const updated = await this.prisma.purchaseRequest.update({
-      where: { id: record.id },
-      data: {
-        status: dto.status,
-        updatedByUserId: userId,
-        updatedAt: now,
-        ...(dto.status === PurchaseRequestStatus.POSTED ? { postedByUserId: userId, postedAt: now } : {}),
-        ...(dto.status === PurchaseRequestStatus.DISAPPROVED ? { disapprovedByUserId: userId, disapprovedAt: now } : {}),
-        ...(dto.status === PurchaseRequestStatus.CANCELLED ? { cancelledByUserId: userId, cancelledAt: now } : {}),
-      },
-      include: this.include(),
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.purchaseRequest.update({
+        where: { id: record.id },
+        data: {
+          status: dto.status,
+          updatedByUserId: userId,
+          updatedAt: now,
+          ...(dto.status === PurchaseRequestStatus.POSTED ? { postedByUserId: userId, postedAt: now } : {}),
+          ...(dto.status === PurchaseRequestStatus.DISAPPROVED ? { disapprovedByUserId: userId, disapprovedAt: now } : {}),
+          ...(dto.status === PurchaseRequestStatus.CANCELLED ? { cancelledByUserId: userId, cancelledAt: now } : {}),
+        },
+        include: this.include(),
+      });
+
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        saved.id,
+        saved.transNo,
+        'STATUS_CHANGE',
+        `Purchase Request ${saved.transNo} status changed from ${record.status} to ${saved.status}.`,
+        { fromStatus: record.status, status: saved.status },
+        tx,
+      );
+      return saved;
     });
 
     return { purchaseRequest: this.map(updated) };
@@ -215,13 +290,25 @@ export class PurchaseRequestService {
     }
 
     try {
-      const deleted = await this.prisma.purchaseRequest.deleteMany({
-        where: { id: recordId, companyId, status: PurchaseRequestStatus.DRAFT, deletedAt: null },
-      });
+      await this.prisma.$transaction(async (tx) => {
+        const deleted = await tx.purchaseRequest.deleteMany({
+          where: { id: recordId, companyId, status: PurchaseRequestStatus.DRAFT, deletedAt: null },
+        });
 
-      if (deleted.count === 0) {
-        throw new BadRequestException('This purchase request is no longer a draft. Refresh and try again.');
-      }
+        if (deleted.count === 0) {
+          throw new BadRequestException('This purchase request is no longer a draft. Refresh and try again.');
+        }
+        await this.writeAuditEvent(
+          user,
+          companyId,
+          existing.id,
+          existing.transNo,
+          'DELETE',
+          `Draft Purchase Request ${existing.transNo} was deleted.`,
+          { status: existing.status },
+          tx,
+        );
+      });
     } catch (error) {
       if (error instanceof BadRequestException) throw error;
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2003') {
@@ -231,6 +318,78 @@ export class PurchaseRequestService {
     }
 
     return { message: 'Draft purchase request deleted.' };
+  }
+
+  async recordView(user: AuthUser, id: string, mode?: string) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const record = await this.findRecordOrThrow(companyId, parsePositiveBigIntId(id));
+    await this.writeAuditEvent(
+      user,
+      companyId,
+      record.id,
+      record.transNo,
+      'VIEW',
+      `Purchase Request ${record.transNo} was ${mode === 'edit' ? 'opened for editing' : 'viewed'}.`,
+      { mode: mode === 'edit' ? 'edit' : 'view', status: record.status },
+    );
+
+    return { message: 'Purchase request view recorded.' };
+  }
+
+  async getAuditTrail(user: AuthUser, id: string, includeAll = false) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const recordId = parsePositiveBigIntId(id);
+    await this.findRecordOrThrow(companyId, recordId);
+    const where = { companyId, entityType: 'PurchaseRequest', entityId: recordId.toString() };
+    const [events, total] = await Promise.all([
+      this.prisma.auditLog.findMany({
+        where,
+        include: { actorUser: { select: { name: true } } },
+        orderBy: { createdAt: 'desc' },
+        ...(includeAll ? {} : { take: 6 }),
+      }),
+      this.prisma.auditLog.count({ where }),
+    ]);
+
+    return {
+      events: events.map((event) => {
+        const metadata = event.metadata && typeof event.metadata === 'object' && !Array.isArray(event.metadata) ? event.metadata : {};
+        const description = 'description' in metadata && typeof metadata.description === 'string' ? metadata.description : event.action;
+
+        return {
+          id: event.id.toString(),
+          action: event.action,
+          actorName: event.actorUser?.name ?? 'Unknown user',
+          description,
+          createdAt: event.createdAt.toISOString(),
+        };
+      }),
+      total,
+    };
+  }
+
+  private async writeAuditEvent(
+    user: AuthUser,
+    companyId: number,
+    recordId: bigint,
+    transNo: string,
+    action: string,
+    description: string,
+    details: Record<string, string | number | boolean | null>,
+    client: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
+    await client.auditLog.create({
+      data: {
+        actorUserId: user.id,
+        companyId,
+        action,
+        entityType: 'PurchaseRequest',
+        entityId: recordId.toString(),
+        metadata: { description, module: 'Purchase Request', referenceNo: transNo, ...details },
+      },
+    });
   }
 
   private async resolveReferences(companyId: number, dto: CreatePurchaseRequestDto) {
