@@ -27,17 +27,17 @@ export class CreateAdvanceToSupplierDto {
   @IsOptional()
   partyName?: string;
 
-  @ApiPropertyOptional({ description: 'Default expense type ID', example: '1' })
+  @ApiPropertyOptional({ description: 'Disbursement type ID', example: '1' })
   @IsString()
   @IsOptional()
   disbursementTypeId?: string;
 
-  @ApiPropertyOptional({ description: 'Expense type name snapshot', example: 'Advances to Suppliers' })
+  @ApiPropertyOptional({ description: 'Legacy expense type name alias', example: 'Advances to Suppliers' })
   @IsString()
   @IsOptional()
   expenseType?: string;
 
-  @ApiPropertyOptional({ description: 'Disbursement type alias', example: 'Advances to Suppliers' })
+  @ApiPropertyOptional({ description: 'Disbursement type name snapshot', example: 'Advances to Suppliers' })
   @IsString()
   @IsOptional()
   disbursementType?: string;

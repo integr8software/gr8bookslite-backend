@@ -56,6 +56,13 @@ export class AdvancesToSuppliersController {
     return this.service.findOne(user, id);
   }
 
+  @Get(':id/audit-trail')
+  @ApiOperation({ summary: 'Get Advances to Suppliers audit trail' })
+  @ApiOkResponse({ description: 'Advances to Suppliers audit events retrieved.' })
+  findAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.service.findAuditTrail(user, id);
+  }
+
   @Post()
   @ApiOperation({ summary: 'Create a new Advances to Suppliers record' })
   @ApiCreatedResponse({ type: AdvanceToSupplierResponseDto })

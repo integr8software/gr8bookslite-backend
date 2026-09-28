@@ -3,6 +3,7 @@ import { AdvanceToSupplierPaymentType, AdvanceToSupplierStatus, CompanyUnitType,
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { resolveAuditUserNames } from '../../../common/utils/audit-user.util';
+import { stringifyAuditMetadataValue } from '../../../common/utils/audit-metadata.util';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { roundMoney } from '../../../common/utils/money.util';
 import { cleanOptional } from '../../../common/utils/string-normalization.util';
@@ -37,6 +38,37 @@ type PrismaWriteClient = PrismaService | Prisma.TransactionClient;
 @Injectable()
 export class AdvancesToSuppliersService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async findAuditTrail(user: AuthUser, id: string) {
+    const companyId = this.getActiveCompanyId(user);
+    const recordId = parsePositiveBigIntId(id, 'Advances to Suppliers ID');
+    const record = await this.prisma.advancesToSupplier.findFirst({
+      where: { id: recordId, companyId, deletedAt: null },
+      select: { transactionNo: true },
+    });
+    if (!record) throw new NotFoundException('Advances to Suppliers record not found.');
+    const logs = await this.prisma.auditLog.findMany({
+      where: { companyId, entityType: { in: ['AdvancesToSupplier', 'Transaction:ATS'] }, entityId: recordId.toString() },
+      include: { actorUser: { select: { name: true } } },
+      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    });
+    return logs.map((log) => {
+      const metadata = typeof log.metadata === 'object' && log.metadata !== null ? log.metadata : {};
+      const actionLabels: Record<string, string> = { CREATE: 'Created', UPDATE: 'Updated', DELETE: 'Deleted' };
+      return {
+        action: log.action,
+        label: 'label' in metadata ? stringifyAuditMetadataValue(metadata.label) : (actionLabels[log.action] ?? log.action),
+        referenceNo: 'referenceNo' in metadata ? stringifyAuditMetadataValue(metadata.referenceNo) : record.transactionNo,
+        actor: log.actorUser?.name || 'System',
+        createdAt: log.createdAt,
+        remarks: 'remarks' in metadata
+          ? stringifyAuditMetadataValue(metadata.remarks)
+          : 'description' in metadata
+            ? stringifyAuditMetadataValue(metadata.description)
+            : '',
+      };
+    });
+  }
 
   async findAll(user: AuthUser, query: GetAdvanceToSupplierListQueryDto) {
     const companyId = this.getActiveCompanyId(user);
