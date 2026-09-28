@@ -187,13 +187,24 @@ export class PurchaseOrderService {
                 requestedTransactionNumber: dto.transNo,
                 isIssued: (number, context) => this.isNumberIssued(tx, companyId, branchUnitId, number, context.scope),
               }));
-            return tx.purchaseOrder.create({
+            const created = await tx.purchaseOrder.create({
               data: {
                 ...this.header(companyId, branchUnitId, { ...dto, transNo }, refs, user.id, status, temporaryId),
                 entries: { create: entries },
               },
               include: this.include(),
             });
+            await this.writeAuditEvent(
+              tx,
+              user.id,
+              companyId,
+              created.id,
+              created.transNo,
+              'CREATE',
+              `Purchase Order ${created.transNo} was created.`,
+              created.status,
+            );
+            return created;
           },
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
         );
@@ -300,7 +311,7 @@ export class PurchaseOrderService {
         : null;
     const updated = await this.prisma.$transaction(async (tx) => {
       await tx.purchaseOrderEntry.deleteMany({ where: { purchaseOrderId: recordId } });
-      return tx.purchaseOrder.update({
+      const saved = await tx.purchaseOrder.update({
         where: { id: recordId },
         data: {
           ...this.header(companyId, branchUnitId, { ...merged, transNo: temporaryId ?? merged.transNo }, refs, user.id, status, temporaryId),
@@ -308,6 +319,8 @@ export class PurchaseOrderService {
         },
         include: this.include(),
       });
+      await this.writeAuditEvent(tx, user.id, companyId, saved.id, saved.transNo, 'UPDATE', `Purchase Order ${saved.transNo} was updated.`, saved.status);
+      return saved;
     });
     return { purchaseOrder: this.map(updated) };
   }
@@ -317,6 +330,7 @@ export class PurchaseOrderService {
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
     const old = await this.findOrThrow(companyId, parsePositiveBigIntId(id));
     const record = await this.prisma.$transaction(async (tx) => {
+      await this.writeAuditEvent(tx, user.id, companyId, old.id, old.transNo, 'DELETE', `Purchase Order ${old.transNo} was deleted.`, old.status);
       await tx.purchaseOrderEntry.deleteMany({ where: { purchaseOrderId: old.id } });
       return tx.purchaseOrder.delete({
         where: { id: old.id },
@@ -324,6 +338,28 @@ export class PurchaseOrderService {
       });
     });
     return { purchaseOrder: this.map(record) };
+  }
+
+  private async writeAuditEvent(
+    client: Prisma.TransactionClient | PrismaService,
+    actorUserId: number,
+    companyId: number,
+    recordId: bigint,
+    referenceNo: string,
+    action: string,
+    description: string,
+    status: PurchaseOrderStatus,
+  ) {
+    await client.auditLog.create({
+      data: {
+        actorUserId,
+        companyId,
+        action,
+        entityType: 'PurchaseOrder',
+        entityId: recordId.toString(),
+        metadata: { description, module: 'Purchase Order', referenceNo, status },
+      },
+    });
   }
 
   private async resolveReferences(companyId: number, dto: CreatePurchaseOrderDto) {
