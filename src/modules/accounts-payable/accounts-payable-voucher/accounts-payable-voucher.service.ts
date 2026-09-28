@@ -239,6 +239,17 @@ export class AccountsPayableVoucherService {
           include: AccountsPayableVoucherInclude,
         });
 
+        await this.writeAuditEvent(
+          tx,
+          user.id,
+          companyId,
+          saved.apvId,
+          saved.transactionNo,
+          'CREATE',
+          `Accounts Payable Voucher ${saved.transactionNo} was created.`,
+          saved.status,
+        );
+
         return (await this.attachJournalEntries([saved], tx))[0];
       });
 
@@ -349,6 +360,17 @@ export class AccountsPayableVoucherService {
           include: AccountsPayableVoucherInclude,
         });
 
+        await this.writeAuditEvent(
+          tx,
+          user.id,
+          companyId,
+          saved.apvId,
+          saved.transactionNo,
+          'UPDATE',
+          `Accounts Payable Voucher ${saved.transactionNo} was updated.`,
+          saved.status,
+        );
+
         return (await this.attachJournalEntries([saved], tx))[0];
       });
 
@@ -391,14 +413,28 @@ export class AccountsPayableVoucherService {
       });
     }
 
-    const voucher = await this.prisma.accountsPayableVoucher.update({
-      where: { apvId },
-      data: {
-        ...this.getStatusAuditData(targetStatus, user.id),
-        status: targetStatus,
-        updatedByUserId: user.id,
-      },
-      include: AccountsPayableVoucherInclude,
+    const voucher = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.accountsPayableVoucher.update({
+        where: { apvId },
+        data: {
+          ...this.getStatusAuditData(targetStatus, user.id),
+          status: targetStatus,
+          updatedByUserId: user.id,
+        },
+        include: AccountsPayableVoucherInclude,
+      });
+      const action = targetStatus === AccountsPayableVoucherStatus.CANCELLED ? 'CANCEL' : 'UPDATE';
+      await this.writeAuditEvent(
+        tx,
+        user.id,
+        companyId,
+        saved.apvId,
+        saved.transactionNo,
+        action,
+        `Accounts Payable Voucher ${saved.transactionNo} status changed from ${current.status} to ${saved.status}.`,
+        saved.status,
+      );
+      return saved;
     });
     const saved = (await this.attachJournalEntries([voucher]))[0];
 
@@ -407,6 +443,28 @@ export class AccountsPayableVoucherService {
       voucher: (await this.mapVouchersWithAuditUsers([saved]))[0],
       permissions: this.getPermissions(user, companyId),
     };
+  }
+
+  private async writeAuditEvent(
+    client: PrismaWriteClient,
+    actorUserId: number,
+    companyId: number,
+    recordId: bigint,
+    referenceNo: string,
+    action: string,
+    description: string,
+    status: AccountsPayableVoucherStatus,
+  ) {
+    await client.auditLog.create({
+      data: {
+        actorUserId,
+        companyId,
+        action,
+        entityType: 'AccountsPayableVoucher',
+        entityId: recordId.toString(),
+        metadata: { description, module: 'Accounts Payable Voucher', referenceNo, status },
+      },
+    });
   }
 
   private buildListWhere(companyId: number, branchUnitId: number, query: GetAccountsPayableVoucherListQueryDto): Prisma.AccountsPayableVoucherWhereInput {
