@@ -106,6 +106,12 @@ Frontend verification:
 
 The OCR mapper test runner command was executed once for each file under `app/src/services/ocr/OcrMapperUtils.test.ts` and the APV, CV, PR, and PO `*OcrMapper.test.ts` files with `TS_NODE_PROJECT=tsconfig.json`, `TS_NODE_TRANSPILE_ONLY=true`, CommonJS module options, and the backend `tsconfig-paths/register` hook. No AWS calls were made.
 
+## QA follow-up
+
+The later full-suite QA run exposed that the default `npm test` script did not enable Node's VM modules, which is required by Jest in this repository to load the ESM-only `file-type` detector through `load-esm`. The backend `test` script now launches Jest with `node --experimental-vm-modules`, avoiding reliance on CI-provided `NODE_OPTIONS` and remaining shell-portable. Plain `npm test` passed **178 suites and 788 tests** (also confirmed with `--runInBand`).
+
+The frontend QA repeated-date warning was also resolved locally in `AccountsPayableVoucherOcrMapper.test.ts` with a test-local ISO-date constant; the APV mapper suite remains **11/11 passing**, and its ESLint check passed. These follow-up changes add no dependencies and do not alter OCR runtime behavior.
+
 ## Known limitations and deferred work
 
 Validation is applied when stored OCR configuration is read into the domain; it does not automatically repair or migrate invalid persisted rows. The legacy string representation remains accepted if valid. The generic label-based fallback is not yet represented in the typed provider-field registry because it is label semantics rather than a Textract field-key mapping.
