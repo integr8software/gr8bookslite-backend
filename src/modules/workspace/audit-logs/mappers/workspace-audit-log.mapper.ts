@@ -74,6 +74,7 @@ function createDescription(action: string, moduleName: string, recordId: string 
   const subject = recordId ? `${moduleName} record ${recordId}` : moduleName;
   const pastTense: Record<string, string> = {
     Approve: 'approved',
+    Cancel: 'cancelled',
     Create: 'created',
     Delete: 'deleted',
     Export: 'exported',
