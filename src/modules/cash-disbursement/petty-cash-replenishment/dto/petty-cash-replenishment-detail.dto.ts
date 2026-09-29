@@ -31,6 +31,11 @@ export class PettyCashReplenishmentDetailDto {
   @MaxLength(80)
   pettyCashNo?: string;
 
+  @ApiPropertyOptional({ description: 'Source Petty Cash Voucher ID', example: '1' })
+  @IsOptional()
+  @IsString()
+  pettyCashVoucherId?: string;
+
   @ApiPropertyOptional({ description: 'Petty Cash Number alias', example: 'PCV-2026-000001' })
   @IsOptional()
   @IsString()

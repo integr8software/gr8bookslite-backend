@@ -59,6 +59,7 @@ export class PettyCashReplenishmentMapper {
       pettyCashDate: detail.pettyCashDate ? detail.pettyCashDate.toISOString().slice(0, 10) : undefined,
       date: detail.pettyCashDate ? detail.pettyCashDate.toISOString().slice(0, 10) : undefined,
       pettyCashNo: detail.pettyCashNo ?? undefined,
+      pettyCashVoucherId: detail.pettyCashVoucherId?.toString() ?? undefined,
       voucherNo: detail.pettyCashNo ?? undefined,
       custodianPartyId: detail.custodianPartyId?.toString() ?? undefined,
       custodianCodeSnapshot: detail.custodianCodeSnapshot ?? undefined,

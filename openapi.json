@@ -19494,6 +19494,35 @@
         ]
       }
     },
+    "/api/v1/cash-disbursement/advances-to-suppliers/{id}/audit-trail": {
+      "get": {
+        "operationId": "AdvancesToSuppliersController_findAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Advances to Suppliers audit events retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Advances to Suppliers audit trail",
+        "tags": [
+          "Advances To Suppliers"
+        ]
+      }
+    },
     "/api/v1/cash-disbursement/advances-to-suppliers/{id}/status": {
       "patch": {
         "operationId": "AdvancesToSuppliersController_updateStatus_v1",
@@ -24139,6 +24168,109 @@
           }
         ],
         "summary": "List supported purchase request types",
+        "tags": [
+          "Purchase Request"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-request/{id}/approval-history": {
+      "get": {
+        "operationId": "PurchaseRequestController_getApprovalHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Purchase request approval history retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get approval history for a purchase request",
+        "tags": [
+          "Purchase Request"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-request/{id}/audit-trail": {
+      "get": {
+        "operationId": "PurchaseRequestController_getAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "all",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Purchase request audit trail retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get audit trail for a purchase request",
+        "tags": [
+          "Purchase Request"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-request/{id}/view": {
+      "post": {
+        "operationId": "PurchaseRequestController_recordView_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Purchase request view recorded."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record a purchase request view",
         "tags": [
           "Purchase Request"
         ]
@@ -51287,17 +51419,17 @@
           },
           "disbursementTypeId": {
             "type": "string",
-            "description": "Default expense type ID",
+            "description": "Disbursement type ID",
             "example": "1"
           },
           "expenseType": {
             "type": "string",
-            "description": "Expense type name snapshot",
+            "description": "Legacy expense type name alias",
             "example": "Advances to Suppliers"
           },
           "disbursementType": {
             "type": "string",
-            "description": "Disbursement type alias",
+            "description": "Disbursement type name snapshot",
             "example": "Advances to Suppliers"
           },
           "expenseAccountId": {
@@ -51448,17 +51580,17 @@
           },
           "disbursementTypeId": {
             "type": "string",
-            "description": "Default expense type ID",
+            "description": "Disbursement type ID",
             "example": "1"
           },
           "expenseType": {
             "type": "string",
-            "description": "Expense type name snapshot",
+            "description": "Legacy expense type name alias",
             "example": "Advances to Suppliers"
           },
           "disbursementType": {
             "type": "string",
-            "description": "Disbursement type alias",
+            "description": "Disbursement type name snapshot",
             "example": "Advances to Suppliers"
           },
           "expenseAccountId": {
@@ -55035,6 +55167,10 @@
           "vatTypeId": {
             "type": "number",
             "nullable": true,
+            "description": "Tax ID for input VAT"
+          },
+          "vatType": {
+            "type": "string",
             "maxLength": 80,
             "description": "VAT Type",
             "example": "VAT Inclusive"
@@ -55057,6 +55193,10 @@
           "atcId": {
             "type": "number",
             "nullable": true,
+            "description": "Tax ID for ATC/CWT"
+          },
+          "atcCode": {
+            "type": "string",
             "maxLength": 80,
             "description": "ATC Code",
             "example": "WC100"
@@ -55135,12 +55275,6 @@
             "maxLength": 150,
             "description": "Responsibility Center Name alias",
             "example": "Operations"
-          },
-          "vatType": {
-            "type": "string"
-          },
-          "atcCode": {
-            "type": "string"
           }
         }
       },
@@ -55726,6 +55860,11 @@
             "description": "Petty Cash Voucher Number",
             "example": "PCV-2026-000001"
           },
+          "pettyCashVoucherId": {
+            "type": "string",
+            "description": "Source Petty Cash Voucher ID",
+            "example": "1"
+          },
           "voucherNo": {
             "type": "string",
             "maxLength": 80,
@@ -55835,6 +55974,10 @@
           "vatTypeId": {
             "type": "number",
             "nullable": true,
+            "description": "Tax ID for input VAT"
+          },
+          "vatType": {
+            "type": "string",
             "maxLength": 80,
             "description": "VAT Type",
             "example": "VAT Inclusive"
@@ -55852,6 +55995,10 @@
           "ewtId": {
             "type": "number",
             "nullable": true,
+            "description": "Tax ID for EWT/CWT"
+          },
+          "ewtCode": {
+            "type": "string",
             "maxLength": 80,
             "description": "EWT Code",
             "example": "WC100"
@@ -55899,12 +56046,6 @@
             "maxLength": 150,
             "description": "Responsibility Center Name alias",
             "example": "Operations"
-          },
-          "vatType": {
-            "type": "string"
-          },
-          "ewtCode": {
-            "type": "string"
           }
         }
       },
@@ -56833,6 +56974,10 @@
           "vatTypeId": {
             "type": "number",
             "nullable": true,
+            "description": "Tax ID for input VAT"
+          },
+          "vatType": {
+            "type": "string",
             "maxLength": 80,
             "description": "VAT Type",
             "example": "VAT Inclusive"
@@ -56850,6 +56995,10 @@
           "ewtId": {
             "type": "number",
             "nullable": true,
+            "description": "Tax ID for EWT/CWT"
+          },
+          "ewtCode": {
+            "type": "string",
             "maxLength": 80,
             "description": "EWT Code",
             "example": "WC100"
@@ -56892,12 +57041,6 @@
             "maxLength": 150,
             "description": "Responsibility Center Name alias",
             "example": "Operations"
-          },
-          "vatType": {
-            "type": "string"
-          },
-          "ewtCode": {
-            "type": "string"
           }
         }
       },
