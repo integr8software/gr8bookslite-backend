@@ -59,6 +59,7 @@ function toTitleCaseAction(action: string) {
   if (normalized === 'CREATE') return 'Create';
   if (normalized === 'UPDATE') return 'Update';
   if (normalized === 'DELETE' || normalized === 'DEACTIVATE') return 'Delete';
+  if (normalized === 'CANCEL') return 'Cancel';
   if (normalized === 'APPROVE') return 'Approve';
   if (normalized === 'REJECT') return 'Reject';
   if (normalized === 'EXPORT') return 'Export';

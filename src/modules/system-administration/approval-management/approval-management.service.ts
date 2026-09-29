@@ -393,6 +393,24 @@ export class ApprovalManagementService {
           },
         });
       }
+      if (context.header.referenceType === PurchaseRequestReferenceType) {
+        await tx.auditLog.create({
+          data: {
+            actorUserId: user.id,
+            companyId,
+            action: 'APPROVE',
+            entityType: 'PurchaseRequest',
+            entityId: context.header.referenceId.toString(),
+            metadata: {
+              description: `Approval recorded for Purchase Request ${context.displayReferenceNo}.`,
+              module: 'Purchase Request',
+              referenceNo: context.displayReferenceNo,
+              remarks: remarks ?? null,
+              approvalComplete: willComplete,
+            },
+          },
+        });
+      }
     });
 
     return this.mapUpdatedApprovalTransaction(context, user.id);
@@ -452,6 +470,23 @@ export class ApprovalManagementService {
             entityType: `Transaction:${context.header.referenceType}`,
             entityId: context.header.referenceId.toString(),
             metadata: { label: 'Disapproved', moduleId: context.header.referenceType, referenceNo: context.displayReferenceNo, remarks },
+          },
+        });
+      }
+      if (context.header.referenceType === PurchaseRequestReferenceType) {
+        await tx.auditLog.create({
+          data: {
+            actorUserId: user.id,
+            companyId,
+            action: 'DISAPPROVE',
+            entityType: 'PurchaseRequest',
+            entityId: context.header.referenceId.toString(),
+            metadata: {
+              description: `Purchase Request ${context.displayReferenceNo} was disapproved.`,
+              module: 'Purchase Request',
+              referenceNo: context.displayReferenceNo,
+              remarks: remarks ?? null,
+            },
           },
         });
       }

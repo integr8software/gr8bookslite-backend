@@ -1,13 +1,16 @@
+import { InternalServerErrorException } from '@nestjs/common';
 import type { OcrModuleConfig } from '@prisma/client';
 import type { OcrModuleConfigResponseDto } from '../dto/ocr-module-config-response.dto';
-import type { OcrFieldRuleDto, OcrSupportedReviewPolicy } from '../dto/save-ocr-module-config.dto';
+import { OcrSupportedReviewPolicies } from '../dto/save-ocr-module-config.dto';
+import { parseOcrFieldRules } from '../ocr-field-rules.validation';
 
 export function mapOcrModuleConfig(record: OcrModuleConfig, actorName?: string | null): OcrModuleConfigResponseDto {
-  const fieldRules = Array.isArray(record.fieldRules)
-    ? (record.fieldRules as unknown as OcrFieldRuleDto[])
-    : typeof record.fieldRules === 'string'
-      ? (JSON.parse(record.fieldRules) as OcrFieldRuleDto[])
-      : [];
+  const fieldRules = parseOcrFieldRules(record.fieldRules);
+  const reviewPolicy = OcrSupportedReviewPolicies.find((policy) => policy === record.reviewPolicy);
+
+  if (!reviewPolicy) {
+    throw new InternalServerErrorException('Stored OCR configuration is invalid. Contact an administrator.');
+  }
 
   return {
     id: record.id,
@@ -17,7 +20,7 @@ export function mapOcrModuleConfig(record: OcrModuleConfig, actorName?: string |
     documentType: record.documentType,
     category: record.category,
     ocrEnabled: record.ocrEnabled,
-    reviewPolicy: record.reviewPolicy as OcrSupportedReviewPolicy,
+    reviewPolicy,
     defaultConfidenceThreshold: record.defaultConfidenceThreshold,
     extractLineItems: record.extractLineItems,
     status: record.status,

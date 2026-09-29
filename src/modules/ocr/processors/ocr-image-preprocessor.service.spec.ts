@@ -1,4 +1,6 @@
 import sharp from 'sharp';
+import { BadRequestException } from '@nestjs/common';
+import { OCR_UPLOAD_CONFIG } from '../ocr-upload.config';
 import { OcrImagePreprocessorService } from './ocr-image-preprocessor.service';
 
 describe('OcrImagePreprocessorService', () => {
@@ -20,6 +22,13 @@ describe('OcrImagePreprocessorService', () => {
     });
 
     return format === 'png' ? s.png().toBuffer() : s.jpeg().toBuffer();
+  };
+
+  const withPngDimensions = (buffer: Buffer, width: number, height: number): Buffer => {
+    const resizedHeader = Buffer.from(buffer);
+    resizedHeader.writeUInt32BE(width, 16);
+    resizedHeader.writeUInt32BE(height, 20);
+    return resizedHeader;
   };
 
   it('should accept and preprocess JPEG images with expected operations', async () => {
@@ -67,13 +76,9 @@ describe('OcrImagePreprocessorService', () => {
     expect(result.mimeType).toBe('application/pdf');
   });
 
-  it('should bypass preprocessing for other unsupported MIME types', async () => {
+  it('rejects unsupported content types at the processor boundary', async () => {
     const fakeBuffer = Buffer.from('plain text data');
-    const result = await service.preprocess(fakeBuffer, 'text/plain');
-
-    expect(result.preprocessingApplied).toBe(false);
-    expect(result.operations).toHaveLength(0);
-    expect(result.buffer).toBe(fakeBuffer);
+    await expect(service.preprocess(fakeBuffer, 'text/plain')).rejects.toThrow(BadRequestException);
   });
 
   it('should strictly never mutate the original input buffer', async () => {
@@ -95,7 +100,7 @@ describe('OcrImagePreprocessorService', () => {
     expect(result.metadata.originalHeight).toBe(5);
   });
 
-  it('should handle large dimension images without errors', async () => {
+  it('accepts ordinary receipt dimensions', async () => {
     const largeBuffer = await createTestImage(1500, 1200, 'jpeg');
     const result = await service.preprocess(largeBuffer, 'image/jpeg');
 
@@ -104,12 +109,38 @@ describe('OcrImagePreprocessorService', () => {
     expect(result.metadata.originalHeight).toBe(1200);
   });
 
-  it('should gracefully fall back to original buffer when image data is corrupted', async () => {
+  it('rejects corrupted images instead of falling back to Textract', async () => {
     const corruptedBuffer = Buffer.from([0xff, 0xd8, 0xff, 0x00, 0x12, 0x34, 0x56]); // Invalid JPEG header
-    const result = await service.preprocess(corruptedBuffer, 'image/jpeg');
+    await expect(service.preprocess(corruptedBuffer, 'image/jpeg')).rejects.toThrow(BadRequestException);
+  });
 
-    expect(result.preprocessingApplied).toBe(false);
-    expect(result.operations).toEqual([]);
-    expect(result.buffer).toEqual(corruptedBuffer);
+  it.each([
+    ['width', 10_001, 8],
+    ['height', 8, 10_001],
+    ['total pixel count', 8_000, 6_000],
+  ])('rejects images exceeding the %s safety limit before transformation', async (_case, width, height) => {
+    const smallPng = await createTestImage(8, 8, 'png');
+    const oversizedHeader = withPngDimensions(smallPng, width, height);
+
+    await expect(service.preprocess(oversizedHeader, 'image/png')).rejects.toThrow(BadRequestException);
+    expect(width * height > OCR_UPLOAD_CONFIG.maxImagePixels || width > OCR_UPLOAD_CONFIG.maxImageWidth || height > OCR_UPLOAD_CONFIG.maxImageHeight).toBe(
+      true,
+    );
+  });
+
+  it('falls back to the unchanged safe source image if enhancement fails', async () => {
+    const original = await createTestImage(80, 60, 'jpeg');
+    const originalCopy = Buffer.from(original);
+    const toBuffer = jest.spyOn(sharp.prototype, 'toBuffer').mockRejectedValueOnce(new Error('simulated enhancement failure'));
+
+    try {
+      const result = await service.preprocess(original, 'image/jpeg');
+      expect(result.preprocessingApplied).toBe(false);
+      expect(result.operations).toEqual([]);
+      expect(result.buffer).toBe(original);
+      expect(original.equals(originalCopy)).toBe(true);
+    } finally {
+      toBuffer.mockRestore();
+    }
   });
 });
