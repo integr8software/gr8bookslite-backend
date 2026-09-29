@@ -518,7 +518,6 @@ export class PurchaseOrderService {
   private include() {
     return {
       branchUnit: true,
-      party: true,
       project: true,
       term: true,
       purchaseRequest: true,
