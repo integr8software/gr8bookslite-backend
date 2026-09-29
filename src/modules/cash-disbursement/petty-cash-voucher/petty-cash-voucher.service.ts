@@ -143,11 +143,12 @@ export class PettyCashVoucherService {
         referenceNo: 'referenceNo' in metadata ? stringifyAuditMetadataValue(metadata.referenceNo) : record.transactionNo,
         actor: log.actorUser?.name || 'System',
         createdAt: log.createdAt,
-        remarks: 'remarks' in metadata
-          ? stringifyAuditMetadataValue(metadata.remarks)
-          : 'description' in metadata
-            ? stringifyAuditMetadataValue(metadata.description)
-            : '',
+        remarks:
+          'remarks' in metadata
+            ? stringifyAuditMetadataValue(metadata.remarks)
+            : 'description' in metadata
+              ? stringifyAuditMetadataValue(metadata.description)
+              : '',
       };
     });
   }

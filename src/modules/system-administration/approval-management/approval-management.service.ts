@@ -1656,9 +1656,7 @@ export class ApprovalManagementService {
       });
       data = {
         ...data,
-        ...(['DV', 'APV', 'PCV', 'PCR'].includes(header.referenceType)
-          ? { transactionNo: officialNumber }
-          : { transNo: officialNumber }),
+        ...(['DV', 'APV', 'PCV', 'PCR'].includes(header.referenceType) ? { transactionNo: officialNumber } : { transNo: officialNumber }),
         ...(['PCV', 'PCR'].includes(header.referenceType) ? { temporaryTransactionNo: null } : {}),
         ...(['PCV', 'PCR'].includes(header.referenceType) ? {} : { temporaryId: null }),
       };
@@ -2369,13 +2367,13 @@ async function isApprovalSourceNumberIssued(
       ? await db.purchaseRequest.findFirst({ where: { companyId, ...branchFilter, transNo: transactionNumber }, select: { id: true } })
       : moduleCode === 'PO'
         ? await db.purchaseOrder.findFirst({ where: { companyId, ...branchFilter, transNo: transactionNumber }, select: { id: true } })
-      : moduleCode === 'APV'
-        ? await db.accountsPayableVoucher.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { apvId: true } })
-        : moduleCode === 'PCV'
-          ? await db.pettyCashVoucher.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
-          : moduleCode === 'PCR'
-            ? await db.pettyCashReplenishment.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
-            : await db.disbursementVoucher.findFirst({ where: { companyId, transactionNo: transactionNumber }, select: { id: true } });
+        : moduleCode === 'APV'
+          ? await db.accountsPayableVoucher.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { apvId: true } })
+          : moduleCode === 'PCV'
+            ? await db.pettyCashVoucher.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
+            : moduleCode === 'PCR'
+              ? await db.pettyCashReplenishment.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
+              : await db.disbursementVoucher.findFirst({ where: { companyId, transactionNo: transactionNumber }, select: { id: true } });
 
   return Boolean(source);
 }
