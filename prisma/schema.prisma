@@ -2794,8 +2794,11 @@ model RequestForPayment {
   partyTinSnapshot     String? @map("party_tin_snapshot") @db.VarChar(80)
   partyAddressSnapshot String? @map("party_address_snapshot") @db.VarChar(500)
 
-  paymentMethod         String  @map("payment_method") @db.VarChar(40)
-  bankId                BigInt? @map("bank_id")
+  termId                  BigInt? @map("term_id")
+  termNameSnapshot        String? @map("term_name_snapshot") @db.VarChar(255)
+  paymentTypeId           BigInt? @map("payment_type_id")
+  paymentTypeNameSnapshot String? @map("payment_type_name_snapshot") @db.VarChar(255)
+  bankId                  BigInt? @map("bank_id")
   bankAccountNoSnapshot String? @map("bank_account_no_snapshot") @db.VarChar(80)
   bankNameSnapshot      String? @map("bank_name_snapshot") @db.VarChar(255)
 

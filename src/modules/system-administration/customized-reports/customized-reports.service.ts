@@ -903,7 +903,7 @@ export class CustomizedReportsService {
       partyName: record.partyNameSnapshot,
       partyTin: record.partyTinSnapshot ?? '',
       partyAddress: record.partyAddressSnapshot ?? '',
-      paymentMethod: record.paymentMethod,
+      paymentType: record.paymentTypeNameSnapshot ?? '',
       projectName: record.projectNameSnapshot ?? '',
       remarks: record.remarks ?? '',
       currency: record.currencyCode,

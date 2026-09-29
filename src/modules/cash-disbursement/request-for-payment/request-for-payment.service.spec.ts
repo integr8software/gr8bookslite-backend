@@ -8,6 +8,7 @@ type RequestForPaymentServiceInternals = {
   assertReady: (record: {
     partyCodeSnapshot: string;
     partyNameSnapshot: string;
+    paymentTypeNameSnapshot: string | null;
     documentDate: Date;
     dateNeeded: Date;
     amount: Prisma.Decimal;
@@ -28,6 +29,7 @@ describe('RequestForPaymentService', () => {
       service.assertReady({
         partyCodeSnapshot: 'SUP-001',
         partyNameSnapshot: 'Acme Supplies',
+        paymentTypeNameSnapshot: 'Check Payment',
         documentDate: new Date('2026-09-14'),
         dateNeeded: new Date('2026-09-21'),
         amount: new Prisma.Decimal(5000),
@@ -40,6 +42,7 @@ describe('RequestForPaymentService', () => {
       service.assertReady({
         partyCodeSnapshot: '',
         partyNameSnapshot: '',
+        paymentTypeNameSnapshot: null,
         documentDate: new Date('2026-09-14'),
         dateNeeded: new Date('2026-09-21'),
         amount: new Prisma.Decimal(0),

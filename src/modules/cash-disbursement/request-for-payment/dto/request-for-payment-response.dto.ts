@@ -40,8 +40,17 @@ export class RequestForPaymentResponseDto {
   @ApiPropertyOptional({ description: 'Party Address Snapshot', example: 'Makati City' })
   partyAddress?: string | null;
 
-  @ApiProperty({ description: 'Payment Method', example: 'Check' })
-  paymentMethod: string;
+  @ApiPropertyOptional({ description: 'Terms ID', example: '1' })
+  termId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Terms Name Snapshot', example: 'Net 30' })
+  termName?: string | null;
+
+  @ApiPropertyOptional({ description: 'Payment Type ID', example: '1' })
+  paymentTypeId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Payment Type Name Snapshot', example: 'Check Payment' })
+  paymentTypeName?: string | null;
 
   @ApiPropertyOptional({ description: 'Bank ID', example: '1' })
   bankId?: string | null;

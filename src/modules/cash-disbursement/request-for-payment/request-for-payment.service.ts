@@ -248,7 +248,10 @@ export class RequestForPaymentService {
       partyNameSnapshot: dto.partyName ?? '',
       partyTinSnapshot: cleanOptional(dto.partyTin),
       partyAddressSnapshot: cleanOptional(dto.partyAddress),
-      paymentMethod: dto.paymentMethod,
+      termId: dto.termId ? parsePositiveBigIntId(dto.termId, 'Terms ID') : null,
+      termNameSnapshot: cleanOptional(dto.termName),
+      paymentTypeId: dto.paymentTypeId ? parsePositiveBigIntId(dto.paymentTypeId, 'Payment Type ID') : null,
+      paymentTypeNameSnapshot: cleanOptional(dto.paymentTypeName),
       bankId: dto.bankId ? parsePositiveBigIntId(dto.bankId, 'Bank ID') : null,
       bankAccountNoSnapshot: cleanOptional(dto.bankAccountNo),
       bankNameSnapshot: cleanOptional(dto.bankName),
@@ -282,7 +285,10 @@ export class RequestForPaymentService {
     if (dto.partyName !== undefined) data.partyNameSnapshot = dto.partyName;
     if (dto.partyTin !== undefined) data.partyTinSnapshot = cleanOptional(dto.partyTin);
     if (dto.partyAddress !== undefined) data.partyAddressSnapshot = cleanOptional(dto.partyAddress);
-    if (dto.paymentMethod !== undefined) data.paymentMethod = dto.paymentMethod;
+    if (dto.termId !== undefined) data.termId = dto.termId ? parsePositiveBigIntId(dto.termId, 'Terms ID') : null;
+    if (dto.termName !== undefined) data.termNameSnapshot = cleanOptional(dto.termName);
+    if (dto.paymentTypeId !== undefined) data.paymentTypeId = dto.paymentTypeId ? parsePositiveBigIntId(dto.paymentTypeId, 'Payment Type ID') : null;
+    if (dto.paymentTypeName !== undefined) data.paymentTypeNameSnapshot = cleanOptional(dto.paymentTypeName);
     if (dto.bankId !== undefined) data.bankId = dto.bankId ? parsePositiveBigIntId(dto.bankId, 'Bank ID') : null;
     if (dto.bankAccountNo !== undefined) data.bankAccountNoSnapshot = cleanOptional(dto.bankAccountNo);
     if (dto.bankName !== undefined) data.bankNameSnapshot = cleanOptional(dto.bankName);
@@ -338,6 +344,8 @@ export class RequestForPaymentService {
   private assertReady(record: RequestForPaymentWithDetails) {
     if (!record.partyCodeSnapshot.trim() || !record.partyNameSnapshot.trim())
       throw new BadRequestException('Select a payee before submitting this Request for Payment.');
+    if (!record.paymentTypeNameSnapshot?.trim())
+      throw new BadRequestException('Select a Payment Type before submitting this Request for Payment.');
     if (record.dateNeeded < record.documentDate) throw new BadRequestException('Date Needed cannot be earlier than the RFP Date.');
     if (Number(record.amount) <= 0 || !record.details.some((detail) => Number(detail.amount) > 0 && detail.particulars?.trim())) {
       throw new BadRequestException('Add at least one request detail with particulars and an amount greater than zero.');
@@ -354,7 +362,7 @@ export class RequestForPaymentService {
       where.amount = { ...(query.amountFrom !== undefined ? { gte: query.amountFrom } : {}), ...(query.amountTo !== undefined ? { lte: query.amountTo } : {}) };
     if (query.search?.trim()) {
       const search = query.search.trim();
-      where.OR = ['transactionNo', 'partyCodeSnapshot', 'partyNameSnapshot', 'paymentMethod', 'responsibilityCenterSnapshot', 'remarks'].map((field) => ({
+      where.OR = ['transactionNo', 'partyCodeSnapshot', 'partyNameSnapshot', 'paymentTypeNameSnapshot', 'responsibilityCenterSnapshot', 'remarks'].map((field) => ({
         [field]: { contains: search, mode: 'insensitive' },
       }));
     }
@@ -375,7 +383,10 @@ export class RequestForPaymentService {
       partyName: record.partyNameSnapshot,
       partyTin: record.partyTinSnapshot,
       partyAddress: record.partyAddressSnapshot,
-      paymentMethod: record.paymentMethod,
+      termId: record.termId?.toString() ?? null,
+      termName: record.termNameSnapshot,
+      paymentTypeId: record.paymentTypeId?.toString() ?? null,
+      paymentTypeName: record.paymentTypeNameSnapshot,
       bankId: record.bankId?.toString() ?? null,
       bankAccountNo: record.bankAccountNoSnapshot,
       bankName: record.bankNameSnapshot,

@@ -54,10 +54,27 @@ export class CreateRequestForPaymentDto {
   @MaxLength(500)
   partyAddress?: string;
 
-  @ApiProperty({ example: 'Check', maxLength: 40 })
+  @ApiPropertyOptional({ example: '1' })
+  @IsOptional()
   @IsString()
-  @MaxLength(40)
-  paymentMethod: string;
+  termId?: string;
+
+  @ApiPropertyOptional({ example: 'Net 30', maxLength: 255 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  termName?: string;
+
+  @ApiPropertyOptional({ example: '1' })
+  @IsOptional()
+  @IsString()
+  paymentTypeId?: string;
+
+  @ApiPropertyOptional({ example: 'Check Payment', maxLength: 255 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  paymentTypeName?: string;
 
   @ApiPropertyOptional({ example: '1' })
   @IsOptional()

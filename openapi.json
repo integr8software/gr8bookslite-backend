@@ -59043,16 +59043,35 @@
             "description": "Party Address Snapshot",
             "example": "Makati City"
           },
-          "paymentMethod": {
-            "type": "string",
-            "description": "Payment Method",
-            "example": "Check"
-          },
           "bankId": {
             "type": "string",
             "nullable": true,
             "description": "Bank ID",
             "example": "1"
+          },
+          "termId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Terms ID",
+            "example": "1"
+          },
+          "termName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Terms Name Snapshot",
+            "example": "Net 30"
+          },
+          "paymentTypeId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Payment Type ID",
+            "example": "1"
+          },
+          "paymentTypeName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Payment Type Name Snapshot",
+            "example": "Check Payment"
           },
           "bankAccountNo": {
             "type": "string",
@@ -59156,7 +59175,6 @@
           "dateNeeded",
           "partyCode",
           "partyName",
-          "paymentMethod",
           "currencyCode",
           "exchangeRate",
           "amount",
@@ -59227,10 +59245,23 @@
             "maxLength": 500,
             "example": "Makati City"
           },
-          "paymentMethod": {
+          "termId": {
             "type": "string",
-            "maxLength": 40,
-            "example": "Check"
+            "example": "1"
+          },
+          "termName": {
+            "type": "string",
+            "maxLength": 255,
+            "example": "Net 30"
+          },
+          "paymentTypeId": {
+            "type": "string",
+            "example": "1"
+          },
+          "paymentTypeName": {
+            "type": "string",
+            "maxLength": 255,
+            "example": "Check Payment"
           },
           "bankId": {
             "type": "string",
@@ -59312,8 +59343,7 @@
         },
         "required": [
           "documentDate",
-          "dateNeeded",
-          "paymentMethod"
+          "dateNeeded"
         ]
       },
       "UpdateRequestForPaymentDto": {
@@ -59360,10 +59390,23 @@
             "maxLength": 500,
             "example": "Makati City"
           },
-          "paymentMethod": {
+          "termId": {
             "type": "string",
-            "maxLength": 40,
-            "example": "Check"
+            "example": "1"
+          },
+          "termName": {
+            "type": "string",
+            "maxLength": 255,
+            "example": "Net 30"
+          },
+          "paymentTypeId": {
+            "type": "string",
+            "example": "1"
+          },
+          "paymentTypeName": {
+            "type": "string",
+            "maxLength": 255,
+            "example": "Check Payment"
           },
           "bankId": {
             "type": "string",
