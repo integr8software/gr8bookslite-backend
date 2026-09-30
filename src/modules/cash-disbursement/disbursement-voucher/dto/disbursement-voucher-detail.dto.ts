@@ -76,13 +76,13 @@ export class DisbursementVoucherDetailDto {
   @IsString()
   @IsOptional()
   @MaxLength(80)
+  vatType?: string | null;
+
   @ApiPropertyOptional({ description: 'Tax ID for input VAT' })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
   vatTypeId?: number | null;
-
-  vatType?: string | null;
 
   @ApiPropertyOptional({ description: 'VAT Code', example: 'VAT-IN' })
   @IsString()
@@ -106,13 +106,13 @@ export class DisbursementVoucherDetailDto {
   @IsString()
   @IsOptional()
   @MaxLength(80)
+  atcCode?: string | null;
+
   @ApiPropertyOptional({ description: 'Tax ID for EWT/CWT' })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
   atcId?: number | null;
-
-  atcCode?: string | null;
 
   @ApiPropertyOptional({ description: 'ATC Rate', example: 1.0 })
   @IsOptional()

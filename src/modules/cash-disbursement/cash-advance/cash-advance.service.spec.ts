@@ -45,6 +45,33 @@ describe('CashAdvanceService', () => {
     expect(getBatchTransNo('CAME-2026-000001-L002')).toBe('CAME-2026-000001');
   });
 
+  it('returns a stable row ID separately from the displayed CA number', async () => {
+    const mappingService = new CashAdvanceService({} as PrismaService) as unknown as {
+      mapGroups: (rows: unknown[]) => Promise<Array<{ id: string; transactionNo: string }>>;
+    };
+    const records = await mappingService.mapGroups([
+      {
+        id: 91n,
+        transactionNo: 'CA-000001',
+        details: [],
+        amount: 100,
+        documentDate: new Date('2026-09-30'),
+        currencyCode: 'PHP',
+        exchangeRate: 1,
+        partyCodeSnapshot: 'EMP-001',
+        partyNameSnapshot: 'Employee',
+        accountCodeSnapshot: '1300',
+        status: CashAdvanceStatus.DRAFT,
+        createdByUserId: null,
+        updatedByUserId: null,
+        createdAt: new Date('2026-09-30'),
+        updatedAt: new Date('2026-09-30'),
+      },
+    ]);
+
+    expect(records[0]).toMatchObject({ id: '91', transactionNo: 'CA-000001' });
+  });
+
   it('resolves approval-aware submission status based on active workflow presence', async () => {
     const serviceWithWorkflow = new CashAdvanceService({
       approvalRule: {

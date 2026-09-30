@@ -539,7 +539,7 @@ export class CashAdvanceService {
       }));
 
       return {
-        id: batchNo,
+        id: first.id.toString(),
         transactionNo: batchNo,
         temporaryTransactionNo: first.temporaryTransactionNo,
         documentDate: first.documentDate.toISOString().slice(0, 10),
