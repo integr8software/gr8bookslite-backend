@@ -120,12 +120,12 @@ export class CreatePartyDto {
   @IsDateString()
   memberRegistrationDate?: string | null;
 
-  @ApiProperty({ type: [CreatePartyAddressDto], minItems: 1 })
+  @ApiPropertyOptional({ type: [CreatePartyAddressDto] })
+  @IsOptional()
   @IsArray()
-  @ArrayMinSize(1)
   @ValidateNested({ each: true })
   @Type(() => CreatePartyAddressDto)
-  addresses!: CreatePartyAddressDto[];
+  addresses?: CreatePartyAddressDto[];
 
   @ApiPropertyOptional({ maxLength: 80, nullable: true })
   @IsOptional()

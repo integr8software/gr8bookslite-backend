@@ -462,7 +462,7 @@ export class PartyMaintenanceService {
       email: this.normalizeOptionalString(dto.email),
       contactNo: this.normalizeOptionalString(dto.contactNo),
       landline: this.normalizeOptionalString(dto.landline),
-      addresses: dto.addresses.map((address) => this.normalizeAddress(address)),
+      addresses: (dto.addresses ?? []).map((address) => this.normalizeAddress(address)),
     };
 
     if (options.resolveAddressNames) {
@@ -581,116 +581,6 @@ export class PartyMaintenanceService {
 
     if (dto.classification === PartyClassification.NON_INDIVIDUAL && !dto.partyEntityTypeId) {
       throw new BadRequestException('Select a party entity type.');
-    }
-
-    this.validateAccountingAccounts(dto);
-    this.validateAddresses(dto);
-  }
-
-  private validateAccountingAccounts(dto: CreatePartyDto) {
-    const requiredFields = [
-      {
-        enabled: dto.partyTypes.includes(PartyType.CUSTOMER),
-        value: dto.defaultReceivableAccount,
-        message: 'Default receivable account is required.',
-      },
-      {
-        enabled: dto.partyTypes.includes(PartyType.CUSTOMER),
-        value: dto.customerAdvanceAccount,
-        message: 'Default customer advance account is required.',
-      },
-      {
-        enabled: dto.partyTypes.includes(PartyType.VENDOR),
-        value: dto.defaultPayableAccount,
-        message: 'Default payable account is required.',
-      },
-      {
-        enabled: dto.partyTypes.includes(PartyType.VENDOR),
-        value: dto.vendorAdvanceAccount,
-        message: 'Default vendor advance account is required.',
-      },
-      {
-        enabled: dto.partyTypes.includes(PartyType.EMPLOYEE),
-        value: dto.employeeAdvanceAccount,
-        message: 'Default employee advance account is required.',
-      },
-      {
-        enabled: dto.partyTypes.includes(PartyType.EMPLOYEE),
-        value: dto.employeePayableAccount,
-        message: 'Default employee payable account is required.',
-      },
-    ];
-
-    for (const field of requiredFields) {
-      if (field.enabled && !field.value) {
-        throw new BadRequestException(field.message);
-      }
-    }
-  }
-
-  private validateAddresses(dto: CreatePartyDto) {
-    if (dto.addresses.length === 0) {
-      throw new BadRequestException('Add at least one address.');
-    }
-
-    const defaultCount = dto.addresses.filter((address) => address.isDefault).length;
-
-    if (defaultCount !== 1) {
-      throw new BadRequestException('Set exactly one default address.');
-    }
-
-    const roleChecks = [
-      {
-        enabled: dto.partyTypes.includes(PartyType.CUSTOMER) || dto.partyTypes.includes(PartyType.VENDOR),
-        count: dto.addresses.filter((address) => address.isBilling).length,
-        label: 'billing',
-      },
-      {
-        enabled: dto.partyTypes.includes(PartyType.CUSTOMER),
-        count: dto.addresses.filter((address) => address.isDelivery).length,
-        label: 'delivery',
-      },
-      {
-        enabled: dto.partyTypes.includes(PartyType.EMPLOYEE) || dto.partyTypes.includes(PartyType.MEMBER),
-        count: dto.addresses.filter((address) => address.isHome).length,
-        label: 'home',
-      },
-    ];
-
-    for (const role of roleChecks) {
-      if (role.count > 1) {
-        throw new BadRequestException(`Select only one ${role.label} address.`);
-      }
-
-      if (role.enabled && role.count === 0) {
-        throw new BadRequestException(`Complete the ${role.label} address.`);
-      }
-
-      if (!role.enabled && role.count > 0) {
-        throw new BadRequestException(`Remove the ${role.label} address role for this party type.`);
-      }
-    }
-
-    for (const address of dto.addresses) {
-      if (address.isForeign) {
-        if (!address.addressLine1.trim()) {
-          throw new BadRequestException('Enter the complete foreign address.');
-        }
-        continue;
-      }
-
-      if (!address.regionCode) {
-        throw new BadRequestException('Select a region.');
-      }
-      if (!address.provinceCode) {
-        throw new BadRequestException('Select a province.');
-      }
-      if (!address.cityMunicipalityCode) {
-        throw new BadRequestException('Select a city or municipality.');
-      }
-      if (!address.barangayCode) {
-        throw new BadRequestException('Select a barangay.');
-      }
     }
   }
 
@@ -1213,7 +1103,8 @@ export class PartyMaintenanceService {
   }
 }
 
-type NormalizedPartyDto = CreatePartyDto & {
+type NormalizedPartyDto = Omit<CreatePartyDto, 'addresses'> & {
+  addresses: CreatePartyAddressDto[];
   partyEntityTypeId: bigint | null;
   partyEntityTypeIsGovernment: boolean;
 };
