@@ -66,7 +66,7 @@ Party option responses are richer than simple selectors because transaction form
 
 ### Create And Update
 
-The service normalizes party input, validates required fields, optionally resolves address names, enforces party code rules, validates accounting accounts, and writes party details.
+The service normalizes party input, validates the required basic party fields, optionally resolves address names, enforces party code rules, validates accounting accounts when supplied, and writes party details. Contact, address, bank, tax, and accounting details are optional during party creation.
 
 ### Import
 
@@ -77,8 +77,8 @@ Import supports bulk party creation while applying duplicate checks, address/acc
 - Party data is company-scoped.
 - Party code behavior can be required depending on options.
 - Party names/codes must avoid duplicates according to service rules.
-- Accounting accounts must be valid posting descendants of expected parent accounts.
-- Address names may be resolved through the address module.
+- Supplied accounting accounts must be valid posting descendants of expected parent accounts; account mappings are optional during party creation.
+- Addresses and address roles are optional. Address names may be resolved through the address module when address data is supplied.
 
 ## Permissions And Security
 
