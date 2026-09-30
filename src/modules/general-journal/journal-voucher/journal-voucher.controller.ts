@@ -45,6 +45,12 @@ export class JournalVoucherController {
     return this.journalVoucherLookupService.findOptions(user);
   }
 
+  @Get('maintenance-types')
+  @ApiOkResponse({ description: 'Combined active service, collection, and disbursement maintenance types.' })
+  findMaintenanceTypes(@CurrentUser() user: AuthUser) {
+    return this.journalVoucherLookupService.findMaintenanceTypes(user);
+  }
+
   @Get('copy-from/candidates')
   @ApiOperation({ summary: 'List available Journal Voucher lines for Copy From' })
   @ApiOkResponse({ description: 'Available Journal Voucher lines for Copy From.', type: JournalVoucherCopyFromCandidatesResponseDto })

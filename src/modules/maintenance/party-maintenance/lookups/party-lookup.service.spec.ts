@@ -164,12 +164,16 @@ describe('PartyLookupService', () => {
         defaultPayableAccountId: null,
         vendorAdvanceAccountId: null,
         employeeAdvanceAccountId: null,
+        employeeAdvanceDisbursementTypeId: 901n,
         employeePayableAccountId: null,
         defaultReceivableAccount: null,
         customerAdvanceAccount: null,
         defaultPayableAccount: null,
         vendorAdvanceAccount: null,
         employeeAdvanceAccount: null,
+        employeeAdvanceDisbursementType: {
+          expenseCoa: { id: 801n, accountCode: '1010103004', accountTitle: 'Advances to Employees' },
+        },
         employeePayableAccount: null,
         termId: null,
         term: null,
@@ -204,6 +208,10 @@ describe('PartyLookupService', () => {
       expect.objectContaining({
         cashAdvanceLimit: '1500.5',
         cashAdvanceBalance: '1500.5',
+        employeeAdvanceAccount: '901',
+        accountingAccounts: expect.objectContaining({
+          employeeAdvanceAccount: { id: '801', accountCode: '1010103004', accountTitle: 'Advances to Employees' },
+        }),
         defaultResponsibilityCenterId: '101',
         defaultResponsibilityCenterName: 'IT Department',
         defaultPaymentTypeId: '202',

@@ -26,6 +26,7 @@ export function mapJournalVoucher(voucher: JournalVoucherWithEntries, userNames:
     transactionNo: voucher.transactionNo,
     documentDate: toDateValue(voucher.documentDate),
     remarks: voucher.remarks ?? null,
+    sourceDetails: voucher.sourceDetails,
     currencyCode: voucher.currencyCode,
     exchangeRate: Number(voucher.exchangeRate),
     totalDebit: Number(voucher.totalDebit),

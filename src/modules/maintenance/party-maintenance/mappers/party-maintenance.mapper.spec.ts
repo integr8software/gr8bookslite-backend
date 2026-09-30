@@ -33,6 +33,7 @@ describe('party-maintenance.mapper', () => {
     vendorAdvanceAccountId: 202n,
     purchaseType: ['Goods', 'Services'],
     employeeAdvanceAccountId: null,
+    employeeAdvanceDisbursementTypeId: null,
     employeePayableAccountId: null,
     cashAdvanceLimit: null,
     tin: '123-456-789-000',
@@ -118,6 +119,7 @@ describe('party-maintenance.mapper', () => {
       accountTitle: 'Advances to Suppliers',
     } as unknown as PartyWithDetails['vendorAdvanceAccount'],
     employeeAdvanceAccount: null,
+    employeeAdvanceDisbursementType: null,
     employeePayableAccount: null,
     addresses: [
       {

@@ -69,7 +69,7 @@ export class JournalVoucherCopySourceService {
   async findCandidates(user: AuthUser, query: GetJournalVoucherCopyFromCandidatesQueryDto) {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
-    this.ensureCanRead(user, companyId);
+    this.ensureCanRead(user, companyId, query.target);
 
     const page = query.page ?? DefaultPage;
     const limit = query.limit ?? DefaultLimit;
@@ -366,7 +366,7 @@ export class JournalVoucherCopySourceService {
   }
 
   private getTargetSide(target: JournalVoucherCopyFromTarget): 'debit' | 'credit' {
-    return target === 'official-receipt' || target === 'acknowledgement-receipt' ? 'debit' : 'credit';
+    return target === 'official-receipt' || target === 'acknowledgement-receipt' || target === 'accounts-payable-voucher' ? 'debit' : 'credit';
   }
 
   private formatReference(transactionNo: string | null | undefined, lineNumber: number) {
@@ -390,8 +390,15 @@ export class JournalVoucherCopySourceService {
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${lockKey})`;
   }
 
-  private ensureCanRead(user: AuthUser, companyId: number) {
-    if (canAccessModuleAction(user, companyId, JournalVoucherModuleCode, PermissionAction.VIEW)) {
+  private ensureCanRead(user: AuthUser, companyId: number, target: JournalVoucherCopyFromTarget) {
+    const targetModuleCode = target === 'accounts-payable-voucher' ? 'APV' : target === 'cash-voucher' ? 'CV' : target === 'disbursement-voucher' ? 'DV' : null;
+    if (
+      canAccessModuleAction(user, companyId, JournalVoucherModuleCode, PermissionAction.VIEW) ||
+      (targetModuleCode !== null &&
+        [PermissionAction.VIEW, PermissionAction.CREATE, PermissionAction.UPDATE].some((action) =>
+          canAccessModuleAction(user, companyId, targetModuleCode, action),
+        ))
+    ) {
       return;
     }
 

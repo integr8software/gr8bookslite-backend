@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { ChartAccountStatus, PartyClassification, PartyStatus, PartyType, TransactionNumberInputMode, Prisma } from '@prisma/client';
+import { ChartAccountStatus, DefaultAccountTemplateType, PartyClassification, PartyStatus, PartyType, TransactionNumberInputMode, Prisma } from '@prisma/client';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -518,7 +518,7 @@ export class PartyMaintenanceService {
       defaultPayableAccount: dto.defaultPayableAccount ?? current.defaultPayableAccountId?.toString() ?? '',
       vendorAdvanceAccount: dto.vendorAdvanceAccount ?? current.vendorAdvanceAccountId?.toString() ?? '',
       purchaseType: dto.purchaseType !== undefined ? (dto.purchaseType ?? []) : normalizePartyPurchaseTypes(current.purchaseType),
-      employeeAdvanceAccount: dto.employeeAdvanceAccount ?? current.employeeAdvanceAccountId?.toString() ?? '',
+      employeeAdvanceAccount: dto.employeeAdvanceAccount ?? current.employeeAdvanceDisbursementTypeId?.toString() ?? '',
       employeePayableAccount: dto.employeePayableAccount ?? current.employeePayableAccountId?.toString() ?? '',
       cashAdvanceLimit: dto.cashAdvanceLimit ?? current.cashAdvanceLimit?.toNumber() ?? null,
       termId: dto.termId ?? current.termId?.toString() ?? '',
@@ -878,15 +878,10 @@ export class PartyMaintenanceService {
       dto.partyTypes.includes(PartyType.CUSTOMER) ? dto.customerAdvanceAccount : null,
       dto.partyTypes.includes(PartyType.VENDOR) ? dto.defaultPayableAccount : null,
       dto.partyTypes.includes(PartyType.VENDOR) ? dto.vendorAdvanceAccount : null,
-      dto.partyTypes.includes(PartyType.EMPLOYEE) ? dto.employeeAdvanceAccount : null,
       dto.partyTypes.includes(PartyType.EMPLOYEE) ? dto.employeePayableAccount : null,
     ]
       .map((value) => parseOptionalPositiveBigIntId(value))
       .filter((value): value is bigint => value !== null);
-
-    if (requiredAccountIds.length === 0) {
-      return;
-    }
 
     const uniqueAccountIds = [...new Set(requiredAccountIds)];
     const accounts = await this.prisma.chartAccount.findMany({
@@ -902,6 +897,23 @@ export class PartyMaintenanceService {
 
     if (accounts.length !== uniqueAccountIds.length) {
       throw new BadRequestException('Select active posting accounts from this company.');
+    }
+
+    if (dto.partyTypes.includes(PartyType.EMPLOYEE) && dto.employeeAdvanceAccount) {
+      const disbursementType = await this.prisma.defaultAccount.findFirst({
+        where: {
+          id: parsePositiveBigIntId(dto.employeeAdvanceAccount),
+          companyId,
+          type: DefaultAccountTemplateType.EXPENSE,
+          status: ChartAccountStatus.ACTIVE,
+          deletedAt: null,
+          expenseCoa: { status: ChartAccountStatus.ACTIVE, deletedAt: null, isPostingAccount: true },
+        },
+        select: { id: true },
+      });
+      if (!disbursementType) {
+        throw new BadRequestException('Select an active Disbursement Type from this company.');
+      }
     }
   }
 
@@ -1104,7 +1116,8 @@ export class PartyMaintenanceService {
       defaultPayableAccountId: dto.partyTypes.includes(PartyType.VENDOR) ? parseOptionalPositiveBigIntId(dto.defaultPayableAccount) : null,
       vendorAdvanceAccountId: dto.partyTypes.includes(PartyType.VENDOR) ? parseOptionalPositiveBigIntId(dto.vendorAdvanceAccount) : null,
       purchaseType: dto.partyTypes.includes(PartyType.VENDOR) ? (dto.purchaseType ?? []) : [],
-      employeeAdvanceAccountId: dto.partyTypes.includes(PartyType.EMPLOYEE) ? parseOptionalPositiveBigIntId(dto.employeeAdvanceAccount) : null,
+      employeeAdvanceAccountId: null,
+      employeeAdvanceDisbursementTypeId: dto.partyTypes.includes(PartyType.EMPLOYEE) ? parseOptionalPositiveBigIntId(dto.employeeAdvanceAccount) : null,
       employeePayableAccountId: dto.partyTypes.includes(PartyType.EMPLOYEE) ? parseOptionalPositiveBigIntId(dto.employeePayableAccount) : null,
       cashAdvanceLimit: dto.partyTypes.includes(PartyType.EMPLOYEE) ? dto.cashAdvanceLimit : null,
       tin: dto.tin,

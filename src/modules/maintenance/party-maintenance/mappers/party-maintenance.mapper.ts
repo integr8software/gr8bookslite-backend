@@ -31,7 +31,7 @@ export function mapParty(party: PartyWithDetails, userNames: Map<number, string>
     defaultPayableAccount: party.defaultPayableAccountId?.toString() ?? '',
     vendorAdvanceAccount: party.vendorAdvanceAccountId?.toString() ?? '',
     purchaseType: normalizePartyPurchaseTypes(party.purchaseType),
-    employeeAdvanceAccount: party.employeeAdvanceAccountId?.toString() ?? '',
+    employeeAdvanceAccount: party.employeeAdvanceDisbursementTypeId?.toString() ?? '',
     employeePayableAccount: party.employeePayableAccountId?.toString() ?? '',
     cashAdvanceLimit: party.cashAdvanceLimit?.toString() ?? '',
     accountingAccounts: {
@@ -39,7 +39,7 @@ export function mapParty(party: PartyWithDetails, userNames: Map<number, string>
       customerAdvanceAccount: mapChartAccountSummary(party.customerAdvanceAccount),
       defaultPayableAccount: mapChartAccountSummary(party.defaultPayableAccount),
       vendorAdvanceAccount: mapChartAccountSummary(party.vendorAdvanceAccount),
-      employeeAdvanceAccount: mapChartAccountSummary(party.employeeAdvanceAccount),
+      employeeAdvanceAccount: mapChartAccountSummary(party.employeeAdvanceDisbursementType?.expenseCoa ?? null),
       employeePayableAccount: mapChartAccountSummary(party.employeePayableAccount),
     },
     termId: party.termId?.toString() ?? '',

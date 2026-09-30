@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { CashAdvanceStatus, ChartAccountStatus, PartyClassification, PartyStatus, PartyType, Prisma } from '@prisma/client';
+import { CashAdvanceStatus, ChartAccountStatus, DefaultAccountTemplateType, PartyClassification, PartyStatus, PartyType, Prisma } from '@prisma/client';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../../common/utils/module-access.util';
@@ -76,16 +76,38 @@ export class PartyLookupService {
   }
 
   async findAccountingOptions({ companyId }: { companyId: number }) {
-    const accounts = await this.prisma.chartAccount.findMany({
-      where: {
-        companyId,
-        status: ChartAccountStatus.ACTIVE,
-        deletedAt: null,
-      },
-      orderBy: [{ accountCode: 'asc' }, { orderNo: 'asc' }, { accountTitle: 'asc' }],
-    });
+    const [accounts, employeeAdvanceDisbursementTypes] = await Promise.all([
+      this.prisma.chartAccount.findMany({
+        where: {
+          companyId,
+          status: ChartAccountStatus.ACTIVE,
+          deletedAt: null,
+        },
+        orderBy: [{ accountCode: 'asc' }, { orderNo: 'asc' }, { accountTitle: 'asc' }],
+      }),
+      this.prisma.defaultAccount.findMany({
+        where: {
+          companyId,
+          type: DefaultAccountTemplateType.EXPENSE,
+          status: ChartAccountStatus.ACTIVE,
+          deletedAt: null,
+          expenseCoaId: { not: null },
+          expenseCoa: {
+            status: ChartAccountStatus.ACTIVE,
+            deletedAt: null,
+          },
+        },
+        select: {
+          id: true,
+          name: true,
+          description: true,
+          expenseCoa: true,
+        },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      }),
+    ]);
 
-    return buildPartyAccountingAccountOptions(accounts);
+    return buildPartyAccountingAccountOptions(accounts, employeeAdvanceDisbursementTypes);
   }
 
   private parsePartyType(value: string) {
@@ -211,7 +233,7 @@ export class PartyLookupService {
       customerAdvanceAccount: party.customerAdvanceAccountId?.toString() ?? '',
       defaultPayableAccount: party.defaultPayableAccountId?.toString() ?? '',
       vendorAdvanceAccount: party.vendorAdvanceAccountId?.toString() ?? '',
-      employeeAdvanceAccount: party.employeeAdvanceAccountId?.toString() ?? '',
+      employeeAdvanceAccount: party.employeeAdvanceDisbursementTypeId?.toString() ?? '',
       employeePayableAccount: party.employeePayableAccountId?.toString() ?? '',
       cashAdvanceLimit: basicOption.cashAdvanceLimit,
       cashAdvanceBalance: basicOption.cashAdvanceBalance,
@@ -220,7 +242,7 @@ export class PartyLookupService {
         customerAdvanceAccount: this.mapChartAccountSummary(party.customerAdvanceAccount),
         defaultPayableAccount: this.mapChartAccountSummary(party.defaultPayableAccount),
         vendorAdvanceAccount: this.mapChartAccountSummary(party.vendorAdvanceAccount),
-        employeeAdvanceAccount: this.mapChartAccountSummary(party.employeeAdvanceAccount),
+        employeeAdvanceAccount: this.mapChartAccountSummary(party.employeeAdvanceDisbursementType?.expenseCoa ?? null),
         employeePayableAccount: this.mapChartAccountSummary(party.employeePayableAccount),
       },
       termId: party.termId?.toString() ?? '',

@@ -1294,11 +1294,24 @@ export class CashVoucherService {
         const disbursementType =
           disbursementTypeId || disbursementTypeName
             ? await tx.defaultAccount.findFirst({
-                where: { companyId, type: 'EXPENSE', deletedAt: null, ...(disbursementTypeId ? { id: disbursementTypeId } : { name: disbursementTypeName! }) },
+                where: {
+                  companyId,
+                  type: { in: ['EXPENSE', 'COLLECTION'] },
+                  deletedAt: null,
+                  status: 'ACTIVE',
+                  ...(disbursementTypeId ? { id: disbursementTypeId } : { name: disbursementTypeName! }),
+                  OR: [{ expenseCoa: { accountCode: account?.accountCode } }, { revenueCoa: { accountCode: account?.accountCode } }],
+                },
               })
             : null;
-        if ((line.disbursementTypeId || disbursementTypeName) && !disbursementType)
-          throw new BadRequestException(`Detail line ${line.lineNumber} disbursement type was not found.`);
+        const serviceType =
+          !disbursementType && !disbursementTypeId && disbursementTypeName
+            ? await tx.serviceMaintenance.findFirst({
+                where: { companyId, serviceName: disbursementTypeName, deletedAt: null, status: 'ACTIVE', revenueCoa: { accountCode: account?.accountCode } },
+              })
+            : null;
+        if ((line.disbursementTypeId || disbursementTypeName) && !disbursementType && !serviceType)
+          throw new BadRequestException(`Detail line ${line.lineNumber} maintenance type was not found.`);
 
         details.push({
           account,

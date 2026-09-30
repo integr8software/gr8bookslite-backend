@@ -4,9 +4,17 @@ import { accountGroupHasTag, SystemAccountGroupTags } from '../../chart-of-accou
 import type {
   PartyAccountingAccountField,
   PartyAccountingAccountIds,
+  PartyAccountingAccountOption,
   PartyAccountingAccountOptions,
   PartyAccountingAccountRole,
 } from '../types/party-accounting-account.type';
+
+type EmployeeAdvanceDisbursementType = {
+  id: bigint;
+  name: string;
+  description: string | null;
+  expenseCoa: ChartAccount | null;
+};
 
 export const PartyAccountingAccountFields = [
   'defaultReceivableAccount',
@@ -62,7 +70,10 @@ const PartyAccountingAccountRoleTags = {
   VENDOR_ADVANCE_ACCOUNT: SystemAccountGroupTags.partyVendorAdvanceAccount,
 } as const satisfies Record<PartyAccountingAccountRole, string>;
 
-export function buildPartyAccountingAccountOptions(accounts: ChartAccount[]): {
+export function buildPartyAccountingAccountOptions(
+  accounts: ChartAccount[],
+  employeeAdvanceDisbursementTypes: EmployeeAdvanceDisbursementType[] = [],
+): {
   defaultAccounts: PartyAccountingAccountIds;
   accountOptions: PartyAccountingAccountOptions;
 } {
@@ -81,6 +92,25 @@ export function buildPartyAccountingAccountOptions(accounts: ChartAccount[]): {
       return [field, options.map(mapPartyAccountingAccountOption)];
     }),
   ) as PartyAccountingAccountOptions;
+
+  if (employeeAdvanceDisbursementTypes.length > 0) {
+    defaultAccounts.employeeAdvanceAccount =
+      employeeAdvanceDisbursementTypes.find((type) => type.name === 'Advances To Employees')?.id.toString() ?? '';
+    accountOptions.employeeAdvanceAccount = employeeAdvanceDisbursementTypes.flatMap((disbursementType) => {
+      if (!disbursementType.expenseCoa) {
+        return [];
+      }
+
+      return [
+        {
+          ...mapPartyAccountingAccountOption(disbursementType.expenseCoa),
+          id: disbursementType.id.toString(),
+          accountName: disbursementType.name,
+          description: disbursementType.description ?? disbursementType.expenseCoa.accountTitle,
+        },
+      ];
+    });
+  }
 
   return {
     defaultAccounts,
@@ -128,7 +158,7 @@ function findPostingDescendants(accounts: ChartAccount[], parentId: bigint) {
   return descendants;
 }
 
-function mapPartyAccountingAccountOption(account: ChartAccount) {
+function mapPartyAccountingAccountOption(account: ChartAccount): PartyAccountingAccountOption {
   return {
     id: account.id.toString(),
     accountNumber: account.accountCode,
