@@ -31,6 +31,11 @@ export class RevolvingFundReplenishmentDetailDto {
   @MaxLength(80)
   revolvingFundNo?: string;
 
+  @ApiPropertyOptional({ description: 'Source Revolving Fund ID', example: '1' })
+  @IsOptional()
+  @IsString()
+  revolvingFundId?: string;
+
   @ApiPropertyOptional({ description: 'Revolving Fund Number alias', example: 'RF-2026-000001' })
   @IsOptional()
   @IsString()

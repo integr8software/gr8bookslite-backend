@@ -59,6 +59,7 @@ export class RevolvingFundReplenishmentMapper {
       revolvingFundDate: detail.revolvingFundDate ? detail.revolvingFundDate.toISOString().slice(0, 10) : undefined,
       date: detail.revolvingFundDate ? detail.revolvingFundDate.toISOString().slice(0, 10) : undefined,
       revolvingFundNo: detail.revolvingFundNo ?? undefined,
+      revolvingFundId: detail.revolvingFundId?.toString() ?? undefined,
       voucherNo: detail.revolvingFundNo ?? undefined,
       custodianPartyId: detail.custodianPartyId?.toString() ?? undefined,
       custodianCodeSnapshot: detail.custodianCodeSnapshot ?? undefined,
