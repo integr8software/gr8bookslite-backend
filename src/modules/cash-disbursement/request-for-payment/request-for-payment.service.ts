@@ -344,8 +344,7 @@ export class RequestForPaymentService {
   private assertReady(record: RequestForPaymentWithDetails) {
     if (!record.partyCodeSnapshot.trim() || !record.partyNameSnapshot.trim())
       throw new BadRequestException('Select a payee before submitting this Request for Payment.');
-    if (!record.paymentTypeNameSnapshot?.trim())
-      throw new BadRequestException('Select a Payment Type before submitting this Request for Payment.');
+    if (!record.paymentTypeNameSnapshot?.trim()) throw new BadRequestException('Select a Payment Type before submitting this Request for Payment.');
     if (record.dateNeeded < record.documentDate) throw new BadRequestException('Date Needed cannot be earlier than the RFP Date.');
     if (Number(record.amount) <= 0 || !record.details.some((detail) => Number(detail.amount) > 0 && detail.particulars?.trim())) {
       throw new BadRequestException('Add at least one request detail with particulars and an amount greater than zero.');
@@ -362,9 +361,11 @@ export class RequestForPaymentService {
       where.amount = { ...(query.amountFrom !== undefined ? { gte: query.amountFrom } : {}), ...(query.amountTo !== undefined ? { lte: query.amountTo } : {}) };
     if (query.search?.trim()) {
       const search = query.search.trim();
-      where.OR = ['transactionNo', 'partyCodeSnapshot', 'partyNameSnapshot', 'paymentTypeNameSnapshot', 'responsibilityCenterSnapshot', 'remarks'].map((field) => ({
-        [field]: { contains: search, mode: 'insensitive' },
-      }));
+      where.OR = ['transactionNo', 'partyCodeSnapshot', 'partyNameSnapshot', 'paymentTypeNameSnapshot', 'responsibilityCenterSnapshot', 'remarks'].map(
+        (field) => ({
+          [field]: { contains: search, mode: 'insensitive' },
+        }),
+      );
     }
     return where;
   }

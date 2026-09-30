@@ -12,9 +12,7 @@ describe('buildPartyAccountingAccountOptions', () => {
       status: 'ACTIVE',
     } as ChartAccount;
 
-    const result = buildPartyAccountingAccountOptions([account], [
-      { id: 901n, name: 'Advances To Employees', description: null, expenseCoa: account },
-    ]);
+    const result = buildPartyAccountingAccountOptions([account], [{ id: 901n, name: 'Advances To Employees', description: null, expenseCoa: account }]);
 
     expect(result.defaultAccounts.employeeAdvanceAccount).toBe('901');
     expect(result.accountOptions.employeeAdvanceAccount).toEqual([

@@ -1,8 +1,14 @@
 import { Prisma } from '@prisma/client';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { resolveTransactionNumberForCompanyBranch } from '../transaction-number-sequences/transaction-number-sequence.helper';
 import { ApprovalRulePayload } from './mappers/approval-workflow.mapper';
 import { ApprovalManagementService } from './approval-management.service';
+
+jest.mock('../transaction-number-sequences/transaction-number-sequence.helper', () => ({
+  ...jest.requireActual('../transaction-number-sequences/transaction-number-sequence.helper'),
+  resolveTransactionNumberForCompanyBranch: jest.fn(),
+}));
 
 type ApprovalTransactionApproverCreateInput = {
   sequence: number;
@@ -309,6 +315,7 @@ describe('ApprovalManagementService', () => {
   });
 
   it('approves a direct petty cash voucher without updating a journal entry header', async () => {
+    jest.mocked(resolveTransactionNumberForCompanyBranch).mockResolvedValueOnce('PCV-000045');
     const rule = createApprovalRule({
       id: 'rule-pcv',
       moduleName: 'Petty Cash Voucher',
@@ -324,6 +331,7 @@ describe('ApprovalManagementService', () => {
     });
     const source = {
       amount: new Prisma.Decimal('825.50'),
+      branchUnitId: null,
       companyId: 7,
       createdAt: new Date('2026-09-14T08:00:00.000Z'),
       documentDate: new Date('2026-09-14T00:00:00.000Z'),
@@ -373,6 +381,7 @@ describe('ApprovalManagementService', () => {
       approvalTransactionApprover: { update: jest.fn().mockResolvedValue(undefined) },
       journalEntryHeader: { update: journalEntryUpdate },
       pettyCashVoucher: {
+        findFirst: jest.fn().mockResolvedValue({ branchUnitId: 2 }),
         findMany: jest.fn().mockResolvedValue([source]),
         updateMany: pettyCashVoucherUpdate,
       },
@@ -385,6 +394,10 @@ describe('ApprovalManagementService', () => {
     expect(updateArgs?.where).toEqual({ companyId: 7, id: 45n });
     expect(updateArgs?.data.status).toBe('SAVED');
     expect(updateArgs?.data.postedByUserId).toBe(22);
+    expect(updateArgs?.data.transactionNo).toBe('PCV-000045');
+    expect(updateArgs?.data.temporaryTransactionNo).toBeNull();
+    expect(prisma.pettyCashVoucher.findFirst).toHaveBeenCalledWith({ where: { companyId: 7, id: 45n }, select: { branchUnitId: true } });
+    expect(resolveTransactionNumberForCompanyBranch).toHaveBeenCalledWith(prisma, expect.objectContaining({ branchUnitId: 2, companyId: 7, moduleCode: 'PCV' }));
     expect(journalEntryUpdate).not.toHaveBeenCalled();
     expect(result).toEqual(expect.objectContaining({ id: 'PCV:45', status: 'Approved' }));
   });
@@ -465,6 +478,7 @@ describe('ApprovalManagementService', () => {
   });
 
   it('approves a direct petty cash replenishment without updating a journal entry header', async () => {
+    jest.mocked(resolveTransactionNumberForCompanyBranch).mockResolvedValueOnce('PCR-000088');
     const rule = createApprovalRule({
       id: 'rule-pcr',
       moduleName: 'Petty Cash Replenishment',
@@ -480,6 +494,7 @@ describe('ApprovalManagementService', () => {
     });
     const source = {
       amount: new Prisma.Decimal('1500.00'),
+      branchUnitId: null,
       companyId: 7,
       createdAt: new Date('2026-09-14T08:00:00.000Z'),
       documentDate: new Date('2026-09-14T00:00:00.000Z'),
@@ -529,6 +544,7 @@ describe('ApprovalManagementService', () => {
       approvalTransactionApprover: { update: jest.fn().mockResolvedValue(undefined) },
       journalEntryHeader: { update: journalEntryUpdate },
       pettyCashReplenishment: {
+        findFirst: jest.fn().mockResolvedValue({ branchUnitId: 2 }),
         findMany: jest.fn().mockResolvedValue([source]),
         updateMany: pettyCashReplenishmentUpdate,
       },
@@ -542,6 +558,10 @@ describe('ApprovalManagementService', () => {
     expect(updateArgs?.data.status).toBe('SAVED');
     expect(updateArgs?.data.postedByUserId).toBe(22);
     expect(updateArgs?.data.approvedByUserId).toBe(22);
+    expect(updateArgs?.data.transactionNo).toBe('PCR-000088');
+    expect(updateArgs?.data.temporaryTransactionNo).toBeNull();
+    expect(prisma.pettyCashReplenishment.findFirst).toHaveBeenCalledWith({ where: { companyId: 7, id: 88n }, select: { branchUnitId: true } });
+    expect(resolveTransactionNumberForCompanyBranch).toHaveBeenCalledWith(prisma, expect.objectContaining({ branchUnitId: 2, companyId: 7, moduleCode: 'PCR' }));
     expect(journalEntryUpdate).not.toHaveBeenCalled();
     expect(result).toEqual(expect.objectContaining({ id: 'PCR:88', status: 'Approved' }));
   });

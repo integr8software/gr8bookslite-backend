@@ -94,8 +94,7 @@ export function buildPartyAccountingAccountOptions(
   ) as PartyAccountingAccountOptions;
 
   if (employeeAdvanceDisbursementTypes.length > 0) {
-    defaultAccounts.employeeAdvanceAccount =
-      employeeAdvanceDisbursementTypes.find((type) => type.name === 'Advances To Employees')?.id.toString() ?? '';
+    defaultAccounts.employeeAdvanceAccount = employeeAdvanceDisbursementTypes.find((type) => type.name === 'Advances To Employees')?.id.toString() ?? '';
     accountOptions.employeeAdvanceAccount = employeeAdvanceDisbursementTypes.flatMap((disbursementType) => {
       if (!disbursementType.expenseCoa) {
         return [];

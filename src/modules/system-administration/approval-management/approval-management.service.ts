@@ -593,7 +593,7 @@ export class ApprovalManagementService {
 
     return vouchers.map(
       (voucher): JournalEntryHeaderPayload => ({
-        branchUnitId: null,
+        branchUnitId: voucher.branchUnitId ?? null,
         companyId: voucher.companyId,
         createdAt: voucher.createdAt,
         id: voucher.id,
@@ -634,7 +634,7 @@ export class ApprovalManagementService {
 
     return replenishments.map(
       (replenishment): JournalEntryHeaderPayload => ({
-        branchUnitId: null,
+        branchUnitId: replenishment.branchUnitId ?? null,
         companyId: replenishment.companyId,
         createdAt: replenishment.createdAt,
         id: replenishment.id,
@@ -1921,6 +1921,7 @@ type JournalEntryHeaderPayload = {
 
 type PettyCashVoucherApprovalSource = {
   amount: Prisma.Decimal;
+  branchUnitId: number | null;
   companyId: number;
   createdAt: Date;
   documentDate: Date;
@@ -1932,6 +1933,7 @@ type PettyCashVoucherApprovalSource = {
 
 type PettyCashReplenishmentApprovalSource = {
   amount: Prisma.Decimal;
+  branchUnitId: number | null;
   companyId: number;
   createdAt: Date;
   documentDate: Date;
@@ -2348,7 +2350,11 @@ async function findApprovalSourceBranchUnitId(db: ApprovalManagementPrismaClient
         ? await db.purchaseOrder.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
         : header.referenceType === 'APV'
           ? await db.accountsPayableVoucher.findFirst({ where: { companyId: header.companyId, apvId: header.referenceId }, select: { branchUnitId: true } })
-          : await db.disbursementVoucher.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } });
+          : header.referenceType === 'PCV'
+            ? await db.pettyCashVoucher.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
+            : header.referenceType === 'PCR'
+              ? await db.pettyCashReplenishment.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
+              : await db.disbursementVoucher.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } });
 
   return (source as { branchUnitId?: number | null } | null)?.branchUnitId ?? null;
 }
