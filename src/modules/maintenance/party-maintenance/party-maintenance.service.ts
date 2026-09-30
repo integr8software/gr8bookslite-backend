@@ -573,7 +573,6 @@ export class PartyMaintenanceService {
     if (dto.classification === PartyClassification.NON_INDIVIDUAL && !dto.partyEntityTypeId) {
       throw new BadRequestException('Select a party entity type.');
     }
-
   }
 
   private async ensureIdentityAvailable(
