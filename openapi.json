@@ -58033,6 +58033,11 @@
             "description": "Gross Amount",
             "example": 3500
           },
+          "amount": {
+            "type": "number",
+            "description": "Amount alias",
+            "example": 3500
+          },
           "netPayableAmount": {
             "type": "number",
             "description": "Net Payable Amount",
@@ -58041,6 +58046,10 @@
           "vatTypeId": {
             "type": "number",
             "nullable": true,
+            "description": "Tax ID for input VAT"
+          },
+          "vatType": {
+            "type": "string",
             "maxLength": 80,
             "description": "VAT Type",
             "example": "VAT Inclusive"
@@ -58058,6 +58067,10 @@
           "ewtId": {
             "type": "number",
             "nullable": true,
+            "description": "Tax ID for EWT/CWT"
+          },
+          "ewtCode": {
+            "type": "string",
             "maxLength": 80,
             "description": "EWT Code",
             "example": "WC100"
@@ -58100,12 +58113,6 @@
             "maxLength": 150,
             "description": "Responsibility Center Name alias",
             "example": "Operations"
-          },
-          "vatType": {
-            "type": "string"
-          },
-          "ewtCode": {
-            "type": "string"
           }
         }
       },
