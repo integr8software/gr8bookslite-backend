@@ -102,6 +102,8 @@ export class CashVoucherRecordResponseDto {
 
   @ApiProperty({ description: 'Voucher Sequence Number', example: 'CV-2026-000001' })
   voucherNo: string;
+
+  @ApiPropertyOptional({ description: 'Temporary Transaction Number', example: 'TMP-CV-2026-000001' })
   temporaryTransactionNo?: string | null;
 
   @ApiProperty({ description: 'Document Date (YYYY-MM-DD)', example: '2026-06-11' })

@@ -46,6 +46,7 @@ export class JournalVoucherController {
   }
 
   @Get('maintenance-types')
+  @ApiOperation({ summary: 'List combined active service, collection, and disbursement maintenance types' })
   @ApiOkResponse({ description: 'Combined active service, collection, and disbursement maintenance types.' })
   findMaintenanceTypes(@CurrentUser() user: AuthUser) {
     return this.journalVoucherLookupService.findMaintenanceTypes(user);

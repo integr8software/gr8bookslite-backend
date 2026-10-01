@@ -1,8 +1,13 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ArrayMinSize, IsArray, IsDateString, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 import { JournalVoucherLineDto } from './journal-voucher-line.dto';
 
 export class CreateJournalVoucherDto {
+  @ApiPropertyOptional({
+    description: 'Source details for journal voucher lines generated from maintenance types',
+    type: () => [JournalVoucherSourceDetailDto],
+  })
   @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
@@ -44,14 +49,56 @@ export class CreateJournalVoucherDto {
 }
 
 export class JournalVoucherSourceDetailDto {
-  @IsString() @MaxLength(30) source!: string;
-  @IsString() @MaxLength(80) voucherNo!: string;
-  @IsString() @MaxLength(250) maintenanceTypeName!: string;
-  @IsOptional() @IsString() @MaxLength(30) maintenanceTypeSource?: string;
-  @IsOptional() @IsString() @MaxLength(30) maintenanceTypeId?: string;
-  @IsString() @MaxLength(80) accountCode!: string;
-  @IsString() @MaxLength(250) accountTitle!: string;
-  @IsOptional() @IsString() @MaxLength(500) particulars?: string;
-  @IsNumber() @Type(() => Number) debit!: number;
-  @IsNumber() @Type(() => Number) credit!: number;
+  @ApiProperty({ description: 'Source maintenance category (e.g. SERVICE, COLLECTION, DISBURSEMENT)', example: 'SERVICE' })
+  @IsString()
+  @MaxLength(30)
+  source!: string;
+
+  @ApiProperty({ description: 'Source voucher number', example: 'JV-2026-0001' })
+  @IsString()
+  @MaxLength(80)
+  voucherNo!: string;
+
+  @ApiProperty({ description: 'Maintenance type name', example: 'Consulting Services' })
+  @IsString()
+  @MaxLength(250)
+  maintenanceTypeName!: string;
+
+  @ApiPropertyOptional({ description: 'Maintenance type source', example: 'SERVICE' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  maintenanceTypeSource?: string;
+
+  @ApiPropertyOptional({ description: 'Maintenance type ID', example: '1' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  maintenanceTypeId?: string;
+
+  @ApiProperty({ description: 'Account code', example: '40101' })
+  @IsString()
+  @MaxLength(80)
+  accountCode!: string;
+
+  @ApiProperty({ description: 'Account title', example: 'Service Revenue' })
+  @IsString()
+  @MaxLength(250)
+  accountTitle!: string;
+
+  @ApiPropertyOptional({ description: 'Particulars', example: 'Consulting fee for project' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  particulars?: string;
+
+  @ApiProperty({ description: 'Debit amount', example: 1500.0 })
+  @IsNumber()
+  @Type(() => Number)
+  debit!: number;
+
+  @ApiProperty({ description: 'Credit amount', example: 0.0 })
+  @IsNumber()
+  @Type(() => Number)
+  credit!: number;
 }

@@ -397,7 +397,10 @@ describe('ApprovalManagementService', () => {
     expect(updateArgs?.data.transactionNo).toBe('PCV-000045');
     expect(updateArgs?.data.temporaryTransactionNo).toBeNull();
     expect(prisma.pettyCashVoucher.findFirst).toHaveBeenCalledWith({ where: { companyId: 7, id: 45n }, select: { branchUnitId: true } });
-    expect(resolveTransactionNumberForCompanyBranch).toHaveBeenCalledWith(prisma, expect.objectContaining({ branchUnitId: 2, companyId: 7, moduleCode: 'PCV' }));
+    expect(resolveTransactionNumberForCompanyBranch).toHaveBeenCalledWith(
+      prisma,
+      expect.objectContaining({ branchUnitId: 2, companyId: 7, moduleCode: 'PCV' }),
+    );
     expect(journalEntryUpdate).not.toHaveBeenCalled();
     expect(result).toEqual(expect.objectContaining({ id: 'PCV:45', status: 'Approved' }));
   });
@@ -561,7 +564,10 @@ describe('ApprovalManagementService', () => {
     expect(updateArgs?.data.transactionNo).toBe('PCR-000088');
     expect(updateArgs?.data.temporaryTransactionNo).toBeNull();
     expect(prisma.pettyCashReplenishment.findFirst).toHaveBeenCalledWith({ where: { companyId: 7, id: 88n }, select: { branchUnitId: true } });
-    expect(resolveTransactionNumberForCompanyBranch).toHaveBeenCalledWith(prisma, expect.objectContaining({ branchUnitId: 2, companyId: 7, moduleCode: 'PCR' }));
+    expect(resolveTransactionNumberForCompanyBranch).toHaveBeenCalledWith(
+      prisma,
+      expect.objectContaining({ branchUnitId: 2, companyId: 7, moduleCode: 'PCR' }),
+    );
     expect(journalEntryUpdate).not.toHaveBeenCalled();
     expect(result).toEqual(expect.objectContaining({ id: 'PCR:88', status: 'Approved' }));
   });

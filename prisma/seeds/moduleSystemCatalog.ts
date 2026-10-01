@@ -71,6 +71,7 @@ export const AccountingSidebarTemplate = [
       link('financial-maintenance-discount-maintenance', 'DSM', 'promotion'),
       link('financial-maintenance-terms-maintenance', 'TM', 'calendar'),
       link('financial-maintenance-responsibility-center', 'RC', 'target'),
+      link('cash-disbursement-recurring-transactions', 'RT', 'cashOut'),
     ],
   },
   {
@@ -102,7 +103,6 @@ export const AccountingSidebarTemplate = [
       link('cash-disbursement-revolving-fund-replenishment', 'RFR', 'cashOut'),
       link('cash-disbursement-request-for-payment', 'RFP', 'cashOut'),
       link('cash-disbursement-advances-to-suppliers', 'ATS', 'cashOut'),
-      link('cash-disbursement-recurring-transactions', 'RT', 'cashOut'),
     ],
   },
   {
