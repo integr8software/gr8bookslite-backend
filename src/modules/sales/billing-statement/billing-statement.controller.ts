@@ -42,6 +42,16 @@ export class BillingStatementController {
     return this.billingStatementService.findOne(user, id, query.branchUnitId);
   }
 
+  @Get(':id/approval-history')
+  getApprovalHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.billingStatementService.getApprovalHistory(user, id);
+  }
+
+  @Get(':id/audit-trail')
+  getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.billingStatementService.getAuditTrail(user, id);
+  }
+
   @Post()
   @ApiCreatedResponse({ description: 'Billing statement created.', type: SaveBillingStatementResponseDto })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateBillingStatementDto) {

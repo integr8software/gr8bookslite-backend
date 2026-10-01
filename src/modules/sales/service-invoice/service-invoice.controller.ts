@@ -42,6 +42,16 @@ export class ServiceInvoiceController {
     return this.serviceInvoiceService.findOne(user, id, query.branchUnitId);
   }
 
+  @Get(':id/approval-history')
+  getApprovalHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.serviceInvoiceService.getApprovalHistory(user, id);
+  }
+
+  @Get(':id/audit-trail')
+  getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.serviceInvoiceService.getAuditTrail(user, id);
+  }
+
   @Post()
   @ApiCreatedResponse({ description: 'Service invoice created.', type: SaveServiceInvoiceResponseDto })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateServiceInvoiceDto) {

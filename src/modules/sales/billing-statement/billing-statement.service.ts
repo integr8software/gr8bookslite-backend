@@ -115,6 +115,22 @@ export class BillingStatementService {
     };
   }
 
+  async getApprovalHistory(user: AuthUser, id: string) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    const record = await this.findInvoiceOrThrow(companyId, parsePositiveBigIntId(id));
+    const approval = await this.prisma.approvalTransaction.findFirst({ where: { companyId, moduleScope: BillingStatementModuleCode, referenceNo: record.transactionNo }, include: { approvers: { include: { user: { select: { name: true } } }, orderBy: { sequence: 'asc' } } } });
+    return { history: { createdAt: record.createdAt.toISOString(), submittedAt: approval?.createdAt.toISOString() ?? null, status: record.status, postedAt: record.postedAt?.toISOString() ?? null, disapprovedAt: record.disapprovedAt?.toISOString() ?? null, approvers: approval?.approvers.map((item) => ({ name: item.user.name, sequence: item.sequence, status: item.status, approvedAt: item.approvedAt?.toISOString() ?? null, remarks: item.remarks })) ?? [] } };
+  }
+
+  async getAuditTrail(user: AuthUser, id: string) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    const record = await this.findInvoiceOrThrow(companyId, parsePositiveBigIntId(id));
+    const events = await this.prisma.auditLog.findMany({ where: { companyId, entityType: 'BillingStatement', entityId: record.id.toString() }, include: { actorUser: { select: { name: true } } }, orderBy: { createdAt: 'desc' } });
+    return { events: events.map((event) => ({ action: event.action, description: event.metadata && typeof event.metadata === 'object' && !Array.isArray(event.metadata) && 'description' in event.metadata ? event.metadata.description : event.action, actorName: event.actorUser?.name ?? 'System', timestamp: event.createdAt.toISOString() })) };
+  }
+
   async suggestTransactionNumber(user: AuthUser, requestedBranchUnitId?: number) {
     const companyId = this.getActiveCompanyId(user);
     await this.ensureCompanyAccess(user, companyId);
@@ -191,6 +207,7 @@ export class BillingStatementService {
             receivableAccountId: references.receivableAccount?.id ?? null,
             referenceNo: cleanOptional(dto.referenceNo),
             remarks: cleanOptional(dto.remarks),
+            attachments: (dto.attachments ?? []) as Prisma.InputJsonValue,
             salesAssociate: cleanOptional(dto.salesAssociate),
             status: BillingStatementStatus.DRAFT,
             teamAssigned: cleanOptional(dto.teamAssigned),
@@ -209,6 +226,7 @@ export class BillingStatementService {
         return (await this.attachJournalEntries([saved], tx))[0];
       });
 
+      await this.writeDocumentAudit(user, companyId, invoice.id, invoice.transactionNo, 'CREATE', `Billing Statement ${invoice.transactionNo} was created.`, invoice.status);
       return {
         invoice: (await this.mapInvoicesWithAuditUsers([invoice]))[0],
         message: 'billingStatement created successfully.',
@@ -289,6 +307,7 @@ export class BillingStatementService {
             receivableAccountId: references.receivableAccount?.id ?? null,
             referenceNo: cleanOptional(fullDto.referenceNo),
             remarks: cleanOptional(fullDto.remarks),
+            attachments: (fullDto.attachments ?? current.attachments) as Prisma.InputJsonValue,
             salesAssociate: cleanOptional(fullDto.salesAssociate),
             teamAssigned: cleanOptional(fullDto.teamAssigned),
             termId: references.term?.id ?? null,
@@ -314,6 +333,7 @@ export class BillingStatementService {
         return (await this.attachJournalEntries([saved], tx))[0];
       });
 
+      await this.writeDocumentAudit(user, companyId, invoice.id, invoice.transactionNo, 'UPDATE', `Billing Statement ${invoice.transactionNo} was updated.`, invoice.status);
       return {
         invoice: (await this.mapInvoicesWithAuditUsers([invoice]))[0],
         message: 'billingStatement updated successfully.',
@@ -363,6 +383,7 @@ export class BillingStatementService {
       include: BillingStatementInclude,
     });
     const saved = (await this.attachJournalEntries([invoice]))[0];
+    await this.writeDocumentAudit(user, companyId, saved.id, saved.transactionNo, 'STATUS_CHANGE', `Billing Statement ${saved.transactionNo} status changed from ${current.status} to ${saved.status}.`, saved.status);
 
     return {
       invoice: (await this.mapInvoicesWithAuditUsers([saved]))[0],
@@ -1047,6 +1068,10 @@ export class BillingStatementService {
       .map(cleanOptional)
       .filter(Boolean)
       .join(', ');
+  }
+
+  private async writeDocumentAudit(user: AuthUser, companyId: number, id: bigint, referenceNo: string, action: string, description: string, status: string) {
+    await this.prisma.auditLog.create({ data: { actorUserId: user.id, companyId, action, entityType: 'BillingStatement', entityId: id.toString(), metadata: { description, module: 'Billing Statement', referenceNo, status } } });
   }
 
   private getActiveCompanyId(user: AuthUser) {

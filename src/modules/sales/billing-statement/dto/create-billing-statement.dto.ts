@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsDateString, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMinSize, IsArray, IsDateString, IsInt, IsNumber, IsObject, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 import { BillingStatementDetailDto } from './billing-statement-detail.dto';
 import { BillingStatementJournalEntryDto } from './billing-statement-journal-entry.dto';
 
@@ -154,6 +154,11 @@ export class CreateBillingStatementDto {
   @IsString()
   @MaxLength(500)
   remarks?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @IsObject({ each: true })
+  attachments?: Record<string, unknown>[];
 
   @IsArray()
   @ArrayMinSize(1)

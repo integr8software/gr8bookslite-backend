@@ -375,6 +375,26 @@ export class ApprovalManagementService {
           },
         });
       }
+
+      const salesAuditTarget = getSalesApprovalAuditTarget(context.header.referenceType);
+      if (salesAuditTarget) {
+        await tx.auditLog.create({
+          data: {
+            actorUserId: user.id,
+            companyId,
+            action: 'APPROVE',
+            entityType: salesAuditTarget.entityType,
+            entityId: context.header.referenceId.toString(),
+            metadata: {
+              description: `${salesAuditTarget.label} approval recorded for ${context.displayReferenceNo}.`,
+              module: salesAuditTarget.label,
+              referenceNo: context.displayReferenceNo,
+              remarks: remarks ?? null,
+              approvalComplete: willComplete,
+            },
+          },
+        });
+      }
     });
 
     return this.mapUpdatedApprovalTransaction(context, user.id);
@@ -437,6 +457,25 @@ export class ApprovalManagementService {
             metadata: {
               description: `Purchase Request ${context.displayReferenceNo} was disapproved.`,
               module: 'Purchase Request',
+              referenceNo: context.displayReferenceNo,
+              remarks: remarks ?? null,
+            },
+          },
+        });
+      }
+
+      const salesAuditTarget = getSalesApprovalAuditTarget(context.header.referenceType);
+      if (salesAuditTarget) {
+        await tx.auditLog.create({
+          data: {
+            actorUserId: user.id,
+            companyId,
+            action: 'DISAPPROVE',
+            entityType: salesAuditTarget.entityType,
+            entityId: context.header.referenceId.toString(),
+            metadata: {
+              description: `${salesAuditTarget.label} ${context.displayReferenceNo} was disapproved.`,
+              module: salesAuditTarget.label,
               referenceNo: context.displayReferenceNo,
               remarks: remarks ?? null,
             },
@@ -1698,6 +1737,23 @@ const ApprovalStatusForApproval = 'For Approval';
 const ApprovalStatusPending = 'Pending';
 const ApprovalActionRemarksMaxLength = 500;
 
+function getSalesApprovalAuditTarget(referenceType: string) {
+  switch (referenceType) {
+    case 'SI':
+      return { entityType: 'ServiceInvoice', label: 'Service Invoice' };
+    case 'BI':
+      return { entityType: 'BillingInvoice', label: 'Billing Invoice' };
+    case 'BILL':
+      return { entityType: 'Billing', label: 'Billing' };
+    case 'BS':
+      return { entityType: 'BillingStatement', label: 'Billing Statement' };
+    case 'SALE':
+      return { entityType: 'SalesInvoice', label: 'Sales Invoice' };
+    default:
+      return null;
+  }
+}
+
 const SupportedApprovalSourceScopes = [
   'APV',
   'CV',
@@ -1712,6 +1768,7 @@ const SupportedApprovalSourceScopes = [
   'ATS',
   'CA',
   'SI',
+  'SALE',
   'OR',
   'CR',
   'AR',
@@ -1829,6 +1886,7 @@ type ApprovalManagementPrismaClient = {
   revolvingFund: QueryableSourceDelegate;
   revolvingFundReplenishment: QueryableSourceDelegate;
   serviceInvoice: SourceDelegate;
+  salesInvoice: SourceDelegate & QueryableSourceDelegate;
 };
 
 type SourceDelegate = {
@@ -2220,6 +2278,8 @@ function getPostedSourceStatus(referenceType: string) {
       return CashAdvanceStatus.POSTED;
     case 'SI':
       return ServiceInvoiceStatus.POSTED;
+    case 'SALE':
+      return 'Approved';
     case 'OR':
       return OfficialReceiptStatus.POSTED;
     case 'CR':
@@ -2265,6 +2325,8 @@ function getDisapprovedSourceStatus(referenceType: string) {
       return CashAdvanceStatus.DISAPPROVED;
     case 'SI':
       return ServiceInvoiceStatus.DISAPPROVED;
+    case 'SALE':
+      return 'Disapproved';
     case 'OR':
       return OfficialReceiptStatus.DISAPPROVED;
     case 'CR':
@@ -2292,7 +2354,9 @@ async function findApprovalSourceBranchUnitId(db: ApprovalManagementPrismaClient
         ? await db.purchaseOrder.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
         : header.referenceType === 'APV'
           ? await db.accountsPayableVoucher.findFirst({ where: { companyId: header.companyId, apvId: header.referenceId }, select: { branchUnitId: true } })
-          : await db.disbursementVoucher.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } });
+          : header.referenceType === 'SALE'
+            ? await db.salesInvoice.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
+            : await db.disbursementVoucher.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } });
 
   return (source as { branchUnitId?: number | null } | null)?.branchUnitId ?? null;
 }
@@ -2431,6 +2495,8 @@ async function updateSourceTransaction(db: ApprovalManagementPrismaClient, heade
         },
         data,
       });
+    case 'SALE':
+      return db.salesInvoice.updateMany({ where: { companyId: header.companyId, id: header.referenceId }, data });
     case 'OR':
       return db.officialReceipt.updateMany({
         where: {
