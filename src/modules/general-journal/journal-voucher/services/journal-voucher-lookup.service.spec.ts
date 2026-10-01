@@ -52,12 +52,7 @@ describe('JournalVoucherLookupService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    service = new JournalVoucherLookupService(
-      prisma,
-      chartOfAccountsLookupService,
-      partyLookupService,
-      responsibilityCenterLookupService,
-    );
+    service = new JournalVoucherLookupService(prisma, chartOfAccountsLookupService, partyLookupService, responsibilityCenterLookupService);
     (prisma.membership.findUnique as jest.Mock).mockResolvedValue({ status: MembershipStatus.ACTIVE });
   });
 

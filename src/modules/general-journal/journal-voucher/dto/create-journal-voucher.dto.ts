@@ -4,10 +4,7 @@ import { ArrayMinSize, IsArray, IsDateString, IsInt, IsNumber, IsOptional, IsStr
 import { JournalVoucherLineDto } from './journal-voucher-line.dto';
 
 export class CreateJournalVoucherDto {
-  @ApiPropertyOptional({
-    description: 'Source details for journal voucher lines generated from maintenance types',
-    type: () => [JournalVoucherSourceDetailDto],
-  })
+  @ApiPropertyOptional({ description: 'Source details for voucher lines', type: () => [JournalVoucherSourceDetailDto] })
   @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })
