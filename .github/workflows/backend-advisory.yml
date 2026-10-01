@@ -38,7 +38,7 @@ jobs:
       - name: Checkout QA automation
         uses: actions/checkout@v5
         with:
-          repository: Giirruuuu/gr8booksneo-automation
+          repository: qa-integr8/gr8booksneo-automation
           ref: develop
           path: qa-automation
           fetch-depth: 1

@@ -28,7 +28,7 @@ jobs:
       - name: Checkout staging health script
         uses: actions/checkout@v5
         with:
-          repository: Giirruuuu/gr8booksneo-automation
+          repository: qa-integr8/gr8booksneo-automation
           ref: develop
           path: qa-automation
           token: ${{ secrets.QA_AUTOMATION_TOKEN }}
