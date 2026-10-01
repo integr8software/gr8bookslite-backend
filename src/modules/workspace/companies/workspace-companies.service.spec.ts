@@ -25,10 +25,23 @@ describe('WorkspaceCompaniesService', () => {
     Object.assign(membership, prismaOverrides.membership);
 
     const prisma = { company, companyUnit, membership };
+    const logoStorageService = {
+      uploadTemporaryLogo: jest.fn(),
+      moveLogo: jest.fn(),
+      uploadLogo: jest.fn(),
+    };
     const auditLogsService = { record: jest.fn().mockResolvedValue(undefined) };
-    const service = new WorkspaceCompaniesService(prisma as never, {} as never, {} as never, {} as never, {} as never, {} as never, auditLogsService as never);
+    const service = new WorkspaceCompaniesService(
+      prisma as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      {} as never,
+      logoStorageService as never,
+      auditLogsService as never,
+    );
 
-    return { auditLogsService, prisma, service };
+    return { auditLogsService, logoStorageService, prisma, service };
   }
 
   it('applies unit access filters and propagates head-office TIN to satellites', async () => {
@@ -151,5 +164,35 @@ describe('WorkspaceCompaniesService', () => {
       },
     });
     expect(auditLogsService.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'CREATE', entityType: 'CompanyUnit', entityId: 31 }));
+  });
+
+  it('uploads a temporary company logo for a workspace manager', async () => {
+    const { logoStorageService, service } = createService();
+    logoStorageService.uploadTemporaryLogo.mockResolvedValue({
+      fileName: 'staged-logo.png',
+      mimeType: 'image/png',
+      storagePath: 'company-logos/workspace-user-5/staged-logo.png',
+      publicUrl: 'http://localhost:3000/storage/company-logos/workspace-user-5/staged-logo.png',
+    });
+
+    const file = {
+      buffer: Buffer.from('fake image content'),
+      mimetype: 'image/png',
+      originalname: 'staged-logo.png',
+      size: 1024,
+    };
+
+    const result = await service.uploadTemporaryLogo({ id: 5, role: AppRole.SUPER_ADMIN } as AuthUser, file);
+
+    expect(logoStorageService.uploadTemporaryLogo).toHaveBeenCalledWith({
+      userId: 5,
+      fileBuffer: file.buffer,
+      fileName: 'staged-logo.png',
+      mimeType: 'image/png',
+    });
+    expect(result).toEqual({
+      message: 'Company logo uploaded successfully.',
+      logo: expect.objectContaining({ fileName: 'staged-logo.png' }),
+    });
   });
 });

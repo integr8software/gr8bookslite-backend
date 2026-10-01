@@ -2,6 +2,7 @@ import type { AnalyzeExpenseCommandOutput, ExpenseField, LineItemFields } from '
 import { Injectable } from '@nestjs/common';
 import type { OcrModuleConfigResponseDto } from '../../system-administration/ocr-maintenance/dto/ocr-module-config-response.dto';
 import type { ExtractedLineItemDto } from '../dto/ocr-result.dto';
+import { isTextractSummaryFieldType, resolveModuleSummaryFieldKey } from './ocr-normalizer-field-mappings';
 
 export interface NormalizedFieldCandidate {
   fieldKey: string;
@@ -91,73 +92,20 @@ export class OcrNormalizer {
     const typeText = field.Type?.Text?.toUpperCase() ?? '';
     const labelText = field.LabelDetection?.Text?.toLowerCase().trim() ?? '';
 
-    // Direct type matching
-    switch (typeText) {
-      case 'INVOICE_RECEIPT_ID':
-        if (moduleCode === 'APV' || moduleCode === 'SI') return 'invoiceNumber';
-        if (moduleCode === 'PCV' || moduleCode === 'CV') return 'receiptNumber';
-        if (moduleCode === 'GR') return 'drNumber';
-        if (moduleCode === 'RFP') return 'statementNumber';
-        return null;
+    // Generic provider semantics remain independent of transaction module.
+    if (typeText === 'TAX_PAYER_ID' || typeText === 'VENDOR_VAT_NUMBER' || typeText === 'TAX_ID') {
+      return 'tin';
+    }
 
-      case 'INVOICE_RECEIPT_DATE':
-        if (moduleCode === 'APV' || moduleCode === 'SI') return 'invoiceDate';
-        if (moduleCode === 'PCV' || moduleCode === 'CV') return 'receiptDate';
-        if (moduleCode === 'GR') return 'deliveryDate';
-        if (moduleCode === 'RFP') return 'statementDate';
-        return null;
+    // Preserve NAME's existing label qualification except for SI, where NAME
+    // has always represented the customer name directly.
+    if (typeText === 'NAME' && moduleCode !== 'SI') {
+      const isPartyLabel = ['vendor', 'supplier', 'payee', 'merchant'].some((term) => labelText.includes(term));
+      if (!isPartyLabel) return null;
+    }
 
-      case 'DUE_DATE':
-        if (moduleCode === 'RFP') return 'dueDate';
-        return null;
-
-      case 'TAX_PAYER_ID':
-      case 'VENDOR_VAT_NUMBER':
-      case 'TAX_ID':
-        return 'tin';
-
-      case 'VENDOR_NAME':
-        if (moduleCode === 'APV' || moduleCode === 'GR') return 'supplierName';
-        if (moduleCode === 'PCV' || moduleCode === 'CV') return 'merchantName';
-        if (moduleCode === 'RFP') return 'payeeName';
-        return null;
-
-      case 'RECEIVER_NAME':
-      case 'CUSTOMER_NAME':
-        if (moduleCode === 'SI') return 'customerName';
-        if (moduleCode === 'GR') return 'receivedBy';
-        return null;
-
-      case 'NAME':
-        if (moduleCode === 'SI') return 'customerName';
-        if (labelText.includes('vendor') || labelText.includes('supplier') || labelText.includes('payee') || labelText.includes('merchant')) {
-          if (moduleCode === 'APV' || moduleCode === 'GR') return 'supplierName';
-          if (moduleCode === 'PCV' || moduleCode === 'CV') return 'merchantName';
-          if (moduleCode === 'RFP') return 'payeeName';
-        }
-        return null;
-
-      case 'SUBTOTAL':
-        if (moduleCode === 'APV') return 'subtotal';
-        return null;
-
-      case 'TAX':
-      case 'VAT':
-        if (moduleCode === 'APV') return 'vatAmount';
-        return null;
-
-      case 'DISCOUNT':
-        if (moduleCode === 'APV') return 'discount';
-        return null;
-
-      case 'TOTAL':
-        if (moduleCode === 'APV' || moduleCode === 'PCV' || moduleCode === 'CV' || moduleCode === 'SI') return 'totalAmount';
-        if (moduleCode === 'RFP') return 'amountDue';
-        return null;
-
-      case 'PO_NUMBER':
-        if (moduleCode === 'GR') return 'poNumber';
-        return null;
+    if (isTextractSummaryFieldType(typeText)) {
+      return resolveModuleSummaryFieldKey(moduleCode, typeText);
     }
 
     // Fallback: LabelDetection matching when Type is OTHER or unrecognized
@@ -174,8 +122,8 @@ export class OcrNormalizer {
       if (labelText.includes('received by') || labelText.includes('received:')) {
         if (moduleCode === 'GR') return 'receivedBy';
       }
-      if (labelText.includes('remarks') || labelText.includes('notes')) {
-        if (moduleCode === 'APV') return 'remarks';
+      if (labelText.includes('remarks') || labelText.includes('notes') || labelText.includes('instruction')) {
+        if (moduleCode === 'APV' || moduleCode === 'PR' || moduleCode === 'PO') return 'remarks';
       }
       if (labelText.includes('particulars')) {
         if (moduleCode === 'RFP') return 'particulars';

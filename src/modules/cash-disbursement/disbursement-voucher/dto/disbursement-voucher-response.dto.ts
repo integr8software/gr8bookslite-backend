@@ -97,6 +97,9 @@ export class DisbursementVoucherRecordResponseDto {
   @ApiProperty({ description: 'Voucher Sequence Number', example: 'DV-2026-000001' })
   voucherNo: string;
 
+  @ApiPropertyOptional({ description: 'Temporary identifier used until approval', nullable: true })
+  temporaryId?: string | null;
+
   @ApiProperty({ description: 'Voucher Date (YYYY-MM-DD)', example: '2026-06-11' })
   voucherDate: string;
 

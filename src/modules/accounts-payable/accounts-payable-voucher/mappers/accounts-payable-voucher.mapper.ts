@@ -5,6 +5,7 @@ export function mapAccountsPayableVoucher(voucher: AccountsPayableVoucherWithDet
   return {
     id: voucher.apvId.toString(),
     transactionNo: voucher.transactionNo,
+    temporaryId: voucher.temporaryId,
     documentDate: toDateValue(voucher.documentDate),
     partyId: voucher.partyId?.toString() ?? null,
     partyCode: voucher.partyCodeSnapshot,

@@ -44,6 +44,8 @@ describe('TermsLookupService', () => {
         termType: TermType.CREDIT,
         dateMode: TermDateMode.DAY,
         period: 30,
+        downpayment: 125.5,
+        downpaymentType: 'AMOUNT',
         status: TermStatus.ACTIVE,
         description: 'hidden from lookup',
         createdAt: new Date(),
@@ -70,7 +72,6 @@ describe('TermsLookupService', () => {
     });
     expect(prisma.term.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- Jest asymmetric matchers are typed as any.
         where: expect.objectContaining({
           companyId: user.companyId,
           deletedAt: null,
@@ -88,6 +89,7 @@ describe('TermsLookupService', () => {
           dateMode: true,
           period: true,
           downpayment: true,
+          downpaymentType: true,
           status: true,
         },
       }),
@@ -100,7 +102,8 @@ describe('TermsLookupService', () => {
           termType: TermType.CREDIT,
           dateMode: TermDateMode.DAY,
           period: 30,
-          downpayment: 0,
+          downpayment: 125.5,
+          downpaymentType: 'AMOUNT',
           status: TermStatus.ACTIVE,
         },
       ],
@@ -123,7 +126,6 @@ describe('TermsLookupService', () => {
 
     expect(prisma.term.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        // eslint-disable-next-line @typescript-eslint/no-unsafe-assignment -- Jest asymmetric matchers are typed as any.
         where: expect.objectContaining({
           companyId: user.companyId,
           deletedAt: null,

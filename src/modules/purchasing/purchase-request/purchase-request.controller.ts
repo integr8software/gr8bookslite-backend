@@ -1,4 +1,4 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -60,5 +60,12 @@ export class PurchaseRequestController {
   @ApiOkResponse({ description: 'Purchase request status updated.', type: PurchaseRequestContainerResponseDto })
   updateStatus(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdatePurchaseRequestStatusDto) {
     return this.purchaseRequestService.updateStatus(user, id, dto);
+  }
+
+  @Delete(':id/draft')
+  @ApiOperation({ summary: 'Permanently delete a draft purchase request' })
+  @ApiOkResponse({ description: 'Draft purchase request deleted.' })
+  deleteDraft(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.purchaseRequestService.deleteDraft(user, id);
   }
 }

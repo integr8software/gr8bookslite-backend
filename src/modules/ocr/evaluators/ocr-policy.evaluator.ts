@@ -3,6 +3,7 @@ import type { OcrModuleConfigResponseDto } from '../../system-administration/ocr
 import type { OcrSupportedReviewPolicy } from '../../system-administration/ocr-maintenance/dto/save-ocr-module-config.dto';
 import type { ExtractedFieldDto, OcrExtractionMetadataDto, OcrExtractionResultDto } from '../dto/ocr-result.dto';
 import type { NormalizedOcrData } from '../normalizers/ocr.normalizer';
+import { OCR_EXTRACTION_STATUS, type OcrExtractionStatus } from '../ocr-domain.constants';
 
 export interface FileMetadataInput {
   fileName: string;
@@ -132,12 +133,12 @@ export class OcrPolicyEvaluator {
     const reviewRequired = this.determineReviewRequired(config.reviewPolicy, lowConfidenceCount, missingRequiredCount);
 
     // Determine overall status
-    let status: 'SUCCESS' | 'WARNING' | 'FAILED' = 'SUCCESS';
+    let status: OcrExtractionStatus = OCR_EXTRACTION_STATUS.SUCCESS;
     if (extractedActiveCount === 0) {
-      status = 'FAILED';
+      status = OCR_EXTRACTION_STATUS.FAILED;
       warnings.unshift('No recognizable data fields were extracted from this document.');
     } else if (lowConfidenceCount > 0 || missingRequiredCount > 0 || warnings.length > 0) {
-      status = 'WARNING';
+      status = OCR_EXTRACTION_STATUS.WARNING;
     }
 
     const metadata: OcrExtractionMetadataDto = {

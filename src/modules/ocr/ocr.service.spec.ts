@@ -1,5 +1,7 @@
 import 'reflect-metadata';
 import { BadRequestException } from '@nestjs/common';
+import sharp from 'sharp';
+import { OcrImagePreprocessorService } from './processors/ocr-image-preprocessor.service';
 import { AppRole } from '../../common/enums/app-role.enum';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
 import type { PrismaService } from '../../prisma/prisma.service';
@@ -8,7 +10,6 @@ import type { OcrMaintenanceService } from '../system-administration/ocr-mainten
 import type { OcrPolicyEvaluator } from './evaluators/ocr-policy.evaluator';
 import type { OcrNormalizer } from './normalizers/ocr.normalizer';
 import { OcrService } from './ocr.service';
-import type { OcrImagePreprocessorService } from './processors/ocr-image-preprocessor.service';
 import type { AwsTextractService } from './providers/aws-textract.service';
 import type { UploadedOcrDocumentFile } from './types/uploaded-ocr-document-file.type';
 import type { OcrResultValidator } from './validators/ocr-result.validator';
@@ -136,7 +137,7 @@ describe('OcrService', () => {
       originalname: 'huge.pdf',
       mimetype: 'application/pdf',
       size: 11 * 1024 * 1024,
-      buffer: Buffer.alloc(100),
+      buffer: Buffer.alloc(11 * 1024 * 1024),
     };
 
     await expect(service.extractDocument(authUser, hugeFile, { moduleCode: 'APV' })).rejects.toThrow('exceeds the maximum allowed size of 10MB');
@@ -153,6 +154,115 @@ describe('OcrService', () => {
     await expect(service.extractDocument(authUser, invalidFile, { moduleCode: 'APV' })).rejects.toThrow('Only PDF, JPEG, and PNG files are supported');
   });
 
+  it.each([
+    ['JPEG', 'image/jpeg'],
+    ['PNG', 'image/png'],
+    ['PDF', 'application/pdf'],
+  ])('accepts valid %s content when declared MIME matches', async (_label, expectedMime) => {
+    let buffer: Buffer;
+    if (expectedMime === 'application/pdf') {
+      buffer = Buffer.from('%PDF-1.7\nvalid test PDF bytes');
+    } else {
+      const image = sharp({ create: { width: 32, height: 24, channels: 3, background: '#fff' } });
+      buffer = await (expectedMime === 'image/png' ? image.png() : image.jpeg()).toBuffer();
+    }
+    const declaredMime = expectedMime;
+    const file: UploadedOcrDocumentFile = {
+      originalname: 'invoice.bin',
+      mimetype: declaredMime,
+      size: buffer.length,
+      buffer,
+    };
+
+    await expect(service.extractDocument(authUser, file, { moduleCode: 'APV' })).resolves.toBeDefined();
+    expect(mockTextractService.analyzeExpense).toHaveBeenCalledWith(expect.any(Buffer));
+  });
+
+  it.each([
+    ['fake JPEG MIME with random bytes', 'image/jpeg', Buffer.from('random executable-like content')],
+    ['unsupported content', 'image/jpeg', Buffer.from('not an image')],
+  ])('rejects %s before Textract', async (_label, mimetype, buffer) => {
+    const file: UploadedOcrDocumentFile = {
+      originalname: 'invoice.jpg',
+      mimetype,
+      size: buffer.length,
+      buffer,
+    };
+
+    await expect(service.extractDocument(authUser, file, { moduleCode: 'APV' })).rejects.toThrow(BadRequestException);
+    expect(mockTextractService.analyzeExpense).not.toHaveBeenCalled();
+  });
+
+  it('rejects PNG content declared as PDF before Textract', async () => {
+    const buffer = await sharp({ create: { width: 12, height: 12, channels: 3, background: '#fff' } })
+      .png()
+      .toBuffer();
+    const file: UploadedOcrDocumentFile = { originalname: 'invoice.pdf', mimetype: 'application/pdf', size: buffer.length, buffer };
+    await expect(service.extractDocument(authUser, file, { moduleCode: 'APV' })).rejects.toThrow(BadRequestException);
+    expect(mockTextractService.analyzeExpense).not.toHaveBeenCalled();
+  });
+
+  it('rejects an unsafe image before Textract', async () => {
+    const png = await sharp({ create: { width: 8, height: 8, channels: 3, background: '#fff' } })
+      .png()
+      .toBuffer();
+    const unsafePng = Buffer.from(png);
+    unsafePng.writeUInt32BE(10_001, 16);
+    unsafePng.writeUInt32BE(8, 20);
+    const actualPreprocessor = new OcrImagePreprocessorService();
+    service = new OcrService(
+      mockPrisma as PrismaService,
+      mockOcrMaintenance as OcrMaintenanceService,
+      mockTextractService as AwsTextractService,
+      mockNormalizer as OcrNormalizer,
+      mockPolicyEvaluator as OcrPolicyEvaluator,
+      actualPreprocessor,
+      mockValidator as OcrResultValidator,
+    );
+
+    await expect(
+      service.extractDocument(
+        authUser,
+        {
+          originalname: 'oversized.png',
+          mimetype: 'image/png',
+          size: unsafePng.length,
+          buffer: unsafePng,
+        },
+        { moduleCode: 'APV' },
+      ),
+    ).rejects.toThrow(BadRequestException);
+    expect(mockTextractService.analyzeExpense).not.toHaveBeenCalled();
+  });
+
+  it('does not send a recognized but corrupted JPEG to Textract', async () => {
+    const actualPreprocessor = new OcrImagePreprocessorService();
+    service = new OcrService(
+      mockPrisma as PrismaService,
+      mockOcrMaintenance as OcrMaintenanceService,
+      mockTextractService as AwsTextractService,
+      mockNormalizer as OcrNormalizer,
+      mockPolicyEvaluator as OcrPolicyEvaluator,
+      actualPreprocessor,
+      mockValidator as OcrResultValidator,
+    );
+    const buffer = Buffer.from([0xff, 0xd8, 0xff, 0x00, 0x12, 0x34, 0x56]);
+
+    await expect(
+      service.extractDocument(
+        authUser,
+        {
+          originalname: 'damaged.jpg',
+          mimetype: 'image/jpeg',
+          size: buffer.length,
+          buffer,
+        },
+        { moduleCode: 'APV' },
+      ),
+    ).rejects.toThrow(BadRequestException);
+    expect(mockTextractService.analyzeExpense).not.toHaveBeenCalled();
+  });
+
   it('should throw BadRequestException if module OCR is disabled or inactive', async () => {
     (mockOcrMaintenance.findConfigByModuleCode as jest.Mock).mockResolvedValueOnce({
       ...activeApvConfig,
@@ -160,6 +270,15 @@ describe('OcrService', () => {
     });
 
     await expect(service.extractDocument(authUser, validFile, { moduleCode: 'APV' })).rejects.toThrow('OCR extraction is currently disabled');
+  });
+
+  it('does not normalize or evaluate OCR data when persisted module configuration validation fails', async () => {
+    (mockOcrMaintenance.findConfigByModuleCode as jest.Mock).mockRejectedValueOnce(new Error('Stored OCR configuration is invalid. Contact an administrator.'));
+
+    await expect(service.extractDocument(authUser, validFile, { moduleCode: 'APV' })).rejects.toThrow('Stored OCR configuration is invalid');
+    expect(mockTextractService.analyzeExpense).not.toHaveBeenCalled();
+    expect(mockNormalizer.normalize).not.toHaveBeenCalled();
+    expect(mockPolicyEvaluator.evaluate).not.toHaveBeenCalled();
   });
 
   it('should execute end-to-end extraction when file and configuration are valid', async () => {
@@ -206,11 +325,14 @@ describe('OcrService', () => {
       metadata: { originalSizeBytes: 500, processedSizeBytes: 450, processingDurationMs: 12 },
     });
 
+    const imageBuffer = await sharp({ create: { width: 24, height: 16, channels: 3, background: '#fff' } })
+      .jpeg()
+      .toBuffer();
     const imageFile: UploadedOcrDocumentFile = {
       originalname: 'receipt.jpg',
       mimetype: 'image/jpeg',
-      size: 500,
-      buffer: Buffer.from('original-bytes'),
+      size: imageBuffer.length,
+      buffer: imageBuffer,
     };
 
     await service.extractDocument(authUser, imageFile, { moduleCode: 'APV' });

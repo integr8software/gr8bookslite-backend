@@ -1,4 +1,3 @@
-/* eslint-disable @typescript-eslint/no-unsafe-assignment -- Jest asymmetric matchers are typed as any. */
 import { AccessScopeLevel, MembershipStatus, UserStatus } from '@prisma/client';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { WarehouseAccessService } from './warehouse-access.service';

@@ -14,7 +14,6 @@ import {
   ResponsibilityCenter,
   ResponsibilityCenterStatus,
   ProvisionalReceiptStatus,
-  TermStatus,
   TransactionNumberInputMode,
 } from '@prisma/client';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';

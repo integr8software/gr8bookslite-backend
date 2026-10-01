@@ -23,6 +23,9 @@ export class TermResponseDto {
   @ApiProperty()
   downpayment!: number;
 
+  @ApiProperty({ enum: ['PERCENTAGE', 'AMOUNT'] })
+  downpaymentType!: 'PERCENTAGE' | 'AMOUNT';
+
   @ApiProperty({ enum: TermStatus })
   status!: TermStatus;
 
@@ -54,6 +57,12 @@ export class TermLookupOptionResponseDto {
 
   @ApiProperty()
   period!: number;
+
+  @ApiProperty()
+  downpayment!: number;
+
+  @ApiProperty({ enum: ['PERCENTAGE', 'AMOUNT'] })
+  downpaymentType!: 'PERCENTAGE' | 'AMOUNT';
 
   @ApiProperty({ enum: TermStatus })
   status!: TermStatus;

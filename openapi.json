@@ -2423,6 +2423,50 @@
         ]
       }
     },
+    "/api/v1/workspace/companies/temporary-logo": {
+      "post": {
+        "operationId": "WorkspaceCompaniesController_uploadTemporaryLogo[0]_v1",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceCompanyTemporaryLogoResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Upload temporary company logo",
+        "tags": [
+          "Workspace Companies"
+        ]
+      }
+    },
+    "/api/v1/workspace/companies/logo/temporary": {
+      "post": {
+        "operationId": "WorkspaceCompaniesController_uploadTemporaryLogo[1]_v1",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceCompanyTemporaryLogoResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Upload temporary company logo",
+        "tags": [
+          "Workspace Companies"
+        ]
+      }
+    },
     "/api/v1/workspace/companies/{companyId}/logo": {
       "post": {
         "operationId": "WorkspaceCompaniesController_uploadLogo_v1",
@@ -6548,6 +6592,16 @@
         "operationId": "BankMasterfileController_findAll_v1",
         "parameters": [
           {
+            "name": "includeInactive",
+            "required": false,
+            "in": "query",
+            "description": "Include inactive bank accounts in the results.",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
+          {
             "name": "search",
             "required": false,
             "in": "query",
@@ -6688,6 +6742,16 @@
       "get": {
         "operationId": "BankMasterfileController_findOptions_v1",
         "parameters": [
+          {
+            "name": "includeInactive",
+            "required": false,
+            "in": "query",
+            "description": "Include inactive bank accounts in the results.",
+            "schema": {
+              "default": false,
+              "type": "boolean"
+            }
+          },
           {
             "name": "search",
             "required": false,
@@ -11274,6 +11338,82 @@
             }
           }
         },
+        "summary": "Update transaction number setup",
+        "tags": [
+          "Transaction Number Sequences"
+        ]
+      }
+    },
+    "/api/v1/system-administration/transaction-number-sequences/{moduleId}/reset": {
+      "post": {
+        "operationId": "TransactionNumberSequencesController_reset_v1",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ResetTransactionNumberSequenceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveTransactionNumberSequenceResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Reset transaction number sequence",
+        "tags": [
+          "Transaction Number Sequences"
+        ]
+      }
+    },
+    "/api/v1/system-administration/transaction-number-sequences/{moduleId}/validate-starting-number": {
+      "post": {
+        "operationId": "TransactionNumberSequencesController_validateStartingNumber_v1",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateTransactionNumberSequenceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Validate transaction number starting value",
         "tags": [
           "Transaction Number Sequences"
         ]
@@ -11596,6 +11736,143 @@
         "summary": "Reset all OCR module configurations to system defaults",
         "tags": [
           "OCR Maintenance"
+        ]
+      }
+    },
+    "/api/v1/system-administration/customized-reports/{moduleCode}": {
+      "get": {
+        "operationId": "CustomizedReportsController_findLayout_v1",
+        "parameters": [
+          {
+            "name": "moduleCode",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "description": "Optional branch used to select the layout.",
+            "schema": {
+              "minimum": 1,
+              "example": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomizedReportLayoutContainerResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a customized report layout for the active company and branch",
+        "tags": [
+          "Customized Reports"
+        ]
+      },
+      "put": {
+        "operationId": "CustomizedReportsController_saveLayout_v1",
+        "parameters": [
+          {
+            "name": "moduleCode",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCustomizedReportLayoutDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomizedReportLayoutContainerResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save a customized report layout",
+        "tags": [
+          "Customized Reports"
+        ]
+      }
+    },
+    "/api/v1/system-administration/customized-reports/{moduleCode}/preview": {
+      "post": {
+        "operationId": "CustomizedReportsController_preview_v1",
+        "parameters": [
+          {
+            "name": "moduleCode",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PreviewCustomizedReportDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CustomizedReportPreviewResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Build a customized report preview payload from live transaction data",
+        "tags": [
+          "Customized Reports"
         ]
       }
     },
@@ -17074,6 +17351,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "List collection receipts",
         "tags": [
           "Collection Receipt"
@@ -17104,7 +17386,115 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Create a collection receipt",
+        "tags": [
+          "Collection Receipt"
+        ]
+      }
+    },
+    "/api/v1/cash-receipt/collection-receipt/copy-from/candidates": {
+      "get": {
+        "operationId": "CollectionReceiptController_findCopyFromCandidates_v1",
+        "parameters": [
+          {
+            "name": "source",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "billing",
+              "type": "string",
+              "enum": [
+                "billing",
+                "billing-invoice",
+                "billing-statement"
+              ]
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "partyId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 40,
+              "example": "1",
+              "type": "string"
+            }
+          },
+          {
+            "name": "partyCode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 80,
+              "example": "CUST-001",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 120,
+              "example": "Contoso",
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "example": 100,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Available billing source records for Copy From.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CollectionReceiptCopyFromCandidatesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List available billing sources for Collection Receipt Copy From",
         "tags": [
           "Collection Receipt"
         ]
@@ -17240,6 +17630,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Suggest a collection receipt transaction number",
         "tags": [
           "Collection Receipt"
@@ -17384,6 +17779,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Get a collection receipt",
         "tags": [
           "Collection Receipt"
@@ -17423,6 +17823,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Update a collection receipt",
         "tags": [
           "Collection Receipt"
@@ -17464,6 +17869,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Update a collection receipt status",
         "tags": [
           "Collection Receipt"
@@ -23778,6 +24188,35 @@
         ]
       }
     },
+    "/api/v1/purchasing/purchase-request/{id}/draft": {
+      "delete": {
+        "operationId": "PurchaseRequestController_deleteDraft_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Draft purchase request deleted."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Permanently delete a draft purchase request",
+        "tags": [
+          "Purchase Request"
+        ]
+      }
+    },
     "/api/v1/purchasing/purchase-order/copy-from/candidates": {
       "get": {
         "operationId": "PurchaseOrderController_findCopyFromCandidates_v1",
@@ -26945,7 +27384,9 @@
             "enum": [
               "ONBOARDING",
               "ADDITIONAL_COMPANY",
-              "RENEWAL"
+              "RENEWAL",
+              "ADDITIONAL_USER",
+              "ADDITIONAL_BRANCH"
             ],
             "type": "string"
           },
@@ -27032,7 +27473,9 @@
             "enum": [
               "ONBOARDING",
               "RENEWAL",
-              "ADDITIONAL_COMPANY"
+              "ADDITIONAL_COMPANY",
+              "ADDITIONAL_USER",
+              "ADDITIONAL_BRANCH"
             ],
             "type": "string"
           },
@@ -28234,6 +28677,22 @@
             "type": "string"
           }
         }
+      },
+      "WorkspaceCompanyTemporaryLogoResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "logo": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "message",
+          "logo"
+        ]
       },
       "WorkspaceCompanyLogoUploadResponseDto": {
         "type": "object",
@@ -29859,6 +30318,13 @@
           "downpayment": {
             "type": "number"
           },
+          "downpaymentType": {
+            "enum": [
+              "PERCENTAGE",
+              "AMOUNT"
+            ],
+            "type": "string"
+          },
           "status": {
             "enum": [
               "ACTIVE",
@@ -29891,6 +30357,7 @@
           "dateMode",
           "period",
           "downpayment",
+          "downpaymentType",
           "status",
           "createdBy",
           "createdAt",
@@ -30046,6 +30513,16 @@
           "period": {
             "type": "number"
           },
+          "downpayment": {
+            "type": "number"
+          },
+          "downpaymentType": {
+            "enum": [
+              "PERCENTAGE",
+              "AMOUNT"
+            ],
+            "type": "string"
+          },
           "status": {
             "enum": [
               "ACTIVE",
@@ -30060,6 +30537,8 @@
           "termType",
           "dateMode",
           "period",
+          "downpayment",
+          "downpaymentType",
           "status"
         ]
       },
@@ -30122,11 +30601,19 @@
             "type": "number",
             "minimum": 0
           },
+          "downpaymentType": {
+            "enum": [
+              "PERCENTAGE",
+              "AMOUNT"
+            ],
+            "type": "string",
+            "default": "PERCENTAGE"
+          },
           "downpayment": {
             "type": "number",
             "minimum": 0,
             "maximum": 100,
-            "description": "Downpayment percentage."
+            "description": "Downpayment percentage or exact amount, based on downpaymentType."
           },
           "status": {
             "enum": [
@@ -30221,11 +30708,19 @@
             "type": "number",
             "minimum": 0
           },
+          "downpaymentType": {
+            "enum": [
+              "PERCENTAGE",
+              "AMOUNT"
+            ],
+            "type": "string",
+            "default": "PERCENTAGE"
+          },
           "downpayment": {
             "type": "number",
             "minimum": 0,
             "maximum": 100,
-            "description": "Downpayment percentage."
+            "description": "Downpayment percentage or exact amount, based on downpaymentType."
           },
           "status": {
             "enum": [
@@ -38812,6 +39307,18 @@
           "sequence"
         ]
       },
+      "ResetTransactionNumberSequenceDto": {
+        "type": "object",
+        "properties": {
+          "startingNumber": {
+            "type": "number",
+            "minimum": 0
+          }
+        },
+        "required": [
+          "startingNumber"
+        ]
+      },
       "UpdateModuleFieldDto": {
         "type": "object",
         "properties": {
@@ -39143,6 +39650,122 @@
           "status"
         ]
       },
+      "CustomizedReportLayoutResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "companyId": {
+            "type": "number"
+          },
+          "branchUnitId": {
+            "type": "number"
+          },
+          "moduleCode": {
+            "type": "string"
+          },
+          "layout": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "version": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "companyId",
+          "branchUnitId",
+          "moduleCode",
+          "layout",
+          "version",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CustomizedReportLayoutContainerResponseDto": {
+        "type": "object",
+        "properties": {
+          "report": {
+            "$ref": "#/components/schemas/CustomizedReportLayoutResponseDto"
+          }
+        },
+        "required": [
+          "report"
+        ]
+      },
+      "SaveCustomizedReportLayoutDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1,
+            "example": 1,
+            "description": "Branch where this report layout applies."
+          },
+          "layout": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "branchUnitId",
+          "layout"
+        ]
+      },
+      "PreviewCustomizedReportDto": {
+        "type": "object",
+        "properties": {
+          "purchaseRequestId": {
+            "type": "string",
+            "example": "294",
+            "description": "Purchase Request ID. Required when moduleCode is PR."
+          },
+          "purchaseOrderId": {
+            "type": "string",
+            "example": "315",
+            "description": "Purchase Order ID. Required when moduleCode is PO."
+          },
+          "accountsPayableVoucherId": {
+            "type": "string",
+            "example": "418",
+            "description": "Accounts Payable Voucher ID. Required when moduleCode is APV."
+          },
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1,
+            "example": 1
+          }
+        }
+      },
+      "CustomizedReportPreviewResponseDto": {
+        "type": "object",
+        "properties": {
+          "moduleCode": {
+            "type": "string"
+          },
+          "layout": {
+            "$ref": "#/components/schemas/CustomizedReportLayoutResponseDto"
+          },
+          "data": {
+            "type": "object",
+            "additionalProperties": true,
+            "description": "Server-generated transaction data for the report renderer."
+          }
+        },
+        "required": [
+          "moduleCode",
+          "layout",
+          "data"
+        ]
+      },
       "AlternateCandidateDto": {
         "type": "object",
         "properties": {
@@ -39320,6 +39943,24 @@
             "type": "number",
             "description": "Number of mandatory fields not found in the document",
             "example": 0
+          },
+          "preprocessingApplied": {
+            "type": "boolean",
+            "description": "Whether image preprocessing was applied prior to OCR",
+            "example": true
+          },
+          "preprocessingOperations": {
+            "description": "List of image preprocessing operations executed",
+            "example": [
+              "auto-rotate",
+              "grayscale",
+              "normalize",
+              "sharpen"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -47379,6 +48020,206 @@
           "permissions"
         ]
       },
+      "CollectionReceiptCopyFromCandidateDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "101"
+          },
+          "lineNumber": {
+            "type": "number",
+            "example": 1
+          },
+          "description": {
+            "type": "string",
+            "example": "Consulting services"
+          },
+          "particulars": {
+            "type": "string",
+            "nullable": true,
+            "example": "Monthly service fee"
+          },
+          "amount": {
+            "type": "number",
+            "example": 5000
+          },
+          "grossAmount": {
+            "type": "number",
+            "example": 5000
+          },
+          "netAmount": {
+            "type": "number",
+            "example": 4464.29
+          },
+          "vatAmount": {
+            "type": "number",
+            "example": 535.71
+          },
+          "ewtAmount": {
+            "type": "number",
+            "example": 0
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "nullable": true,
+            "example": "Sales"
+          }
+        },
+        "required": [
+          "id",
+          "lineNumber",
+          "description",
+          "amount",
+          "grossAmount",
+          "netAmount",
+          "vatAmount",
+          "ewtAmount"
+        ]
+      },
+      "CollectionReceiptCopyFromCandidateDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "125"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "Billing",
+              "Billing Invoice",
+              "Billing Statement"
+            ],
+            "example": "Billing"
+          },
+          "sourceNo": {
+            "type": "string",
+            "example": "B-00001"
+          },
+          "transactionNo": {
+            "type": "string",
+            "example": "B-00001"
+          },
+          "invoiceNo": {
+            "type": "string",
+            "nullable": true,
+            "example": "INV-00001"
+          },
+          "documentDate": {
+            "type": "string",
+            "example": "2026-09-23"
+          },
+          "branchUnitId": {
+            "type": "number",
+            "example": 1
+          },
+          "partyId": {
+            "type": "string",
+            "nullable": true,
+            "example": "1"
+          },
+          "partyCode": {
+            "type": "string",
+            "example": "CUST-001"
+          },
+          "partyName": {
+            "type": "string",
+            "example": "Contoso Ltd."
+          },
+          "currency": {
+            "type": "string",
+            "example": "PHP"
+          },
+          "exchangeRate": {
+            "type": "number",
+            "example": 1
+          },
+          "amount": {
+            "type": "number",
+            "example": 10000
+          },
+          "grossAmount": {
+            "type": "number",
+            "example": 10000
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "example": "Payment for September services"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionReceiptCopyFromCandidateDetailDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "sourceNo",
+          "transactionNo",
+          "documentDate",
+          "branchUnitId",
+          "partyCode",
+          "partyName",
+          "currency",
+          "exchangeRate",
+          "amount",
+          "grossAmount",
+          "details"
+        ]
+      },
+      "PaginationMetaDto": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "number",
+            "example": 1,
+            "minimum": 1
+          },
+          "limit": {
+            "type": "number",
+            "example": 10,
+            "minimum": 1
+          },
+          "total": {
+            "type": "number",
+            "example": 1,
+            "minimum": 0
+          },
+          "totalPages": {
+            "type": "number",
+            "example": 1,
+            "minimum": 0
+          }
+        },
+        "required": [
+          "page",
+          "limit",
+          "total",
+          "totalPages"
+        ]
+      },
+      "CollectionReceiptCopyFromCandidatesResponseDto": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionReceiptCopyFromCandidateDto"
+            }
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PaginationMetaDto"
+          }
+        },
+        "required": [
+          "records",
+          "pagination"
+        ]
+      },
       "CollectionReceiptNumberSuggestionResponseDto": {
         "type": "object",
         "properties": {
@@ -50250,37 +51091,6 @@
           "details"
         ]
       },
-      "PaginationMetaDto": {
-        "type": "object",
-        "properties": {
-          "page": {
-            "type": "number",
-            "example": 1,
-            "minimum": 1
-          },
-          "limit": {
-            "type": "number",
-            "example": 10,
-            "minimum": 1
-          },
-          "total": {
-            "type": "number",
-            "example": 1,
-            "minimum": 0
-          },
-          "totalPages": {
-            "type": "number",
-            "example": 1,
-            "minimum": 0
-          }
-        },
-        "required": [
-          "page",
-          "limit",
-          "total",
-          "totalPages"
-        ]
-      },
       "AdvanceToSupplierCopyFromCandidatesResponseDto": {
         "type": "object",
         "properties": {
@@ -52631,6 +53441,11 @@
             "description": "Voucher Sequence Number",
             "example": "DV-2026-000001"
           },
+          "temporaryId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Temporary identifier used until approval"
+          },
           "voucherDate": {
             "type": "string",
             "description": "Voucher Date (YYYY-MM-DD)",
@@ -53945,8 +54760,28 @@
           },
           "amount": {
             "type": "number",
-            "description": "Amount",
+            "description": "Cash Released (legacy amount field)",
             "example": 10000
+          },
+          "grossAmount": {
+            "type": "number",
+            "description": "Total Gross Amount from voucher detail lines",
+            "example": 10000
+          },
+          "vatAmount": {
+            "type": "number",
+            "description": "Total VAT Amount from voucher detail lines",
+            "example": 1071.43
+          },
+          "ewtAmount": {
+            "type": "number",
+            "description": "Total EWT Amount from voucher detail lines",
+            "example": 21.43
+          },
+          "cashReleased": {
+            "type": "number",
+            "description": "Cash Released: total gross amount less total EWT amount",
+            "example": 9978.57
           },
           "remarks": {
             "type": "string",
@@ -53996,6 +54831,10 @@
           "currencyCode",
           "exchangeRate",
           "amount",
+          "grossAmount",
+          "vatAmount",
+          "ewtAmount",
+          "cashReleased",
           "status",
           "createdAt",
           "updatedAt"
@@ -54268,6 +55107,21 @@
             "description": "Original gross amount",
             "example": 5000
           },
+          "grossAmount": {
+            "type": "number",
+            "description": "Gross amount for display",
+            "example": 5000
+          },
+          "ewtAmount": {
+            "type": "number",
+            "description": "EWT amount from the source PCV",
+            "example": 100
+          },
+          "cashReleased": {
+            "type": "number",
+            "description": "Cash released by the source PCV",
+            "example": 4900
+          },
           "consumedGrossAmount": {
             "type": "number",
             "description": "Gross amount already copied to active Petty Cash Replenishments",
@@ -54362,6 +55216,9 @@
           "currency",
           "exchangeRate",
           "amount",
+          "grossAmount",
+          "ewtAmount",
+          "cashReleased",
           "consumedGrossAmount",
           "availableGrossAmount",
           "disburseAmount",
@@ -54500,7 +55357,7 @@
           },
           "amount": {
             "type": "number",
-            "description": "Total Amount",
+            "description": "Cash Released (legacy amount field)",
             "default": 0,
             "example": 10000
           },
@@ -54639,7 +55496,7 @@
           },
           "amount": {
             "type": "number",
-            "description": "Total Amount",
+            "description": "Cash Released (legacy amount field)",
             "default": 0,
             "example": 10000
           },
@@ -54728,6 +55585,30 @@
             "description": "Petty Cash Number alias",
             "example": "PCV-2026-000001"
           },
+          "custodianCodeSnapshot": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "PCV Custodian Code Snapshot",
+            "example": "EMP-001"
+          },
+          "custodianNameSnapshot": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "PCV Custodian Name Snapshot",
+            "example": "Juan Dela Cruz"
+          },
+          "custodianCode": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "PCV Custodian Code alias",
+            "example": "EMP-001"
+          },
+          "custodianName": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "PCV Custodian Name alias",
+            "example": "Juan Dela Cruz"
+          },
           "partyId": {
             "type": "string",
             "description": "Supplier / Party ID",
@@ -54782,7 +55663,7 @@
           },
           "netAmount": {
             "type": "number",
-            "description": "Net Amount",
+            "description": "Net of VAT",
             "example": 2232.14
           },
           "vatType": {
@@ -55520,7 +56401,7 @@
           },
           "amount": {
             "type": "number",
-            "description": "Total Amount",
+            "description": "Replenishment amount (sum of cash released from linked PCVs)",
             "default": 0,
             "example": 5000
           },
@@ -55665,7 +56546,7 @@
           },
           "amount": {
             "type": "number",
-            "description": "Total Amount",
+            "description": "Replenishment amount (sum of cash released from linked PCVs)",
             "default": 0,
             "example": 5000
           },
@@ -56282,6 +57163,18 @@
             "nullable": true,
             "description": "Responsibility center name",
             "example": "Admin Dept"
+          },
+          "disbursementType": {
+            "type": "string",
+            "nullable": true,
+            "description": "Disbursement type name",
+            "example": "Office Supplies"
+          },
+          "expenseType": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expense type name alias",
+            "example": "Office Supplies"
           }
         },
         "required": [
@@ -58413,6 +59306,10 @@
           "transNo": {
             "type": "string"
           },
+          "temporaryId": {
+            "type": "string",
+            "nullable": true
+          },
           "prDate": {
             "type": "string"
           },
@@ -58653,6 +59550,10 @@
       "CreatePurchaseRequestDto": {
         "type": "object",
         "properties": {
+          "saveAsDraft": {
+            "type": "boolean",
+            "description": "Keep the purchase request in Draft status."
+          },
           "branchUnitId": {
             "type": "number",
             "minimum": 1
@@ -58745,6 +59646,10 @@
       "UpdatePurchaseRequestDto": {
         "type": "object",
         "properties": {
+          "saveAsDraft": {
+            "type": "boolean",
+            "description": "Keep the purchase request in Draft status."
+          },
           "branchUnitId": {
             "type": "number",
             "minimum": 1
@@ -59228,6 +60133,10 @@
           },
           "transNo": {
             "type": "string"
+          },
+          "temporaryId": {
+            "type": "string",
+            "nullable": true
           },
           "poDate": {
             "type": "string"

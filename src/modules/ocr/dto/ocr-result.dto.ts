@@ -1,4 +1,5 @@
 import { ApiExtraModels, ApiProperty, ApiPropertyOptional, getSchemaPath } from '@nestjs/swagger';
+import { OCR_EXTRACTION_STATUS, type OcrExtractionStatus } from '../ocr-domain.constants';
 
 export class AlternateCandidateDto {
   @ApiProperty({
@@ -127,8 +128,8 @@ export class OcrExtractionResultDto {
   @ApiProperty({ description: 'Review policy applied', example: 'Always Require Review' })
   reviewPolicy!: string;
 
-  @ApiProperty({ description: 'Document extraction status', enum: ['SUCCESS', 'WARNING', 'FAILED'], example: 'SUCCESS' })
-  status!: 'SUCCESS' | 'WARNING' | 'FAILED';
+  @ApiProperty({ description: 'Document extraction status', enum: Object.values(OCR_EXTRACTION_STATUS), example: OCR_EXTRACTION_STATUS.SUCCESS })
+  status!: OcrExtractionStatus;
 
   @ApiProperty({
     description: 'Extracted fields keyed by fieldKey',

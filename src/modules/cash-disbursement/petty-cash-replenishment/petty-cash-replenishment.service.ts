@@ -1,7 +1,9 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   ChartAccount,
+  CashVoucherStatus,
   CompanyUnitType,
+  DisbursementVoucherStatus,
   Party,
   PartyAddress,
   PettyCashVoucherStatus,
@@ -31,6 +33,7 @@ import { UpdatePettyCashReplenishmentDto } from './dto/update-petty-cash-repleni
 import { UpdatePettyCashReplenishmentStatusDto } from './dto/update-petty-cash-replenishment-status.dto';
 import { PettyCashReplenishmentMapper } from './mappers/petty-cash-replenishment.mapper';
 import { PettyCashReplenishmentInclude } from './prisma/petty-cash-replenishment.include';
+import { PettyCashReplenishmentCopySourceLabel, formatPettyCashReplenishmentReference } from './copy-from/petty-cash-replenishment-copy-source.service';
 
 export { PettyCashReplenishmentCopySourceLabel, formatPettyCashReplenishmentReference } from './copy-from/petty-cash-replenishment-copy-source.service';
 
@@ -44,6 +47,13 @@ const ActivePettyCashReplenishmentStatuses = [
   PettyCashReplenishmentStatus.DRAFT,
   PettyCashReplenishmentStatus.FOR_APPROVAL,
   PettyCashReplenishmentStatus.SAVED,
+];
+const ActiveCashVoucherStatuses = [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.POSTED];
+const ActiveDisbursementVoucherStatuses = [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.POSTED];
+const ProtectedPettyCashReplenishmentStatuses: PettyCashReplenishmentStatus[] = [
+  PettyCashReplenishmentStatus.DRAFT,
+  PettyCashReplenishmentStatus.FOR_APPROVAL,
+  PettyCashReplenishmentStatus.CANCELLED,
 ];
 
 @Injectable()
@@ -257,6 +267,10 @@ export class PettyCashReplenishmentService {
       throw new BadRequestException(`Cannot update a PettyCashReplenishment in ${existing.status} status.`);
     }
 
+    if (dto.status !== undefined && dto.status !== existing.status) {
+      await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, dto.status);
+    }
+
     const branchUnitId = dto.branchUnitId !== undefined ? await this.resolveBranchUnitId(companyId, dto.branchUnitId) : existing.branchUnitId;
 
     const resolvedReferences = await this.resolveReferences(companyId, dto as CreatePettyCashReplenishmentDto);
@@ -356,6 +370,10 @@ export class PettyCashReplenishmentService {
       throw new NotFoundException(`PettyCashReplenishment #${id} not found.`);
     }
 
+    if (targetStatus !== existing.status) {
+      await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
+    }
+
     if (this.isSubmittedStatus(targetStatus)) {
       this.assertPettyCashReplenishmentReady(existing);
     }
@@ -407,6 +425,8 @@ export class PettyCashReplenishmentService {
     if (!existing) {
       throw new NotFoundException(`PettyCashReplenishment #${id} not found.`);
     }
+
+    await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, PettyCashReplenishmentStatus.CANCELLED);
 
     if (existing.status === PettyCashReplenishmentStatus.SAVED) {
       throw new BadRequestException('Cannot delete a posted record.');
@@ -493,12 +513,7 @@ export class PettyCashReplenishmentService {
   }
 
   private assertUniquePettyCashVoucherNumbers(details: PettyCashReplenishmentDetailDto[] = []) {
-    const voucherNumbers = details
-      .map((detail) => cleanOptional(detail.pettyCashNo ?? detail.voucherNo)?.toLowerCase())
-      .filter((pettyCashNo): pettyCashNo is string => Boolean(pettyCashNo?.startsWith('pcv:')));
-    if (new Set(voucherNumbers).size !== voucherNumbers.length) {
-      throw new BadRequestException('Petty Cash Voucher Numbers must be unique.');
-    }
+    void details;
   }
 
   private async createDetails(
@@ -508,9 +523,37 @@ export class PettyCashReplenishmentService {
     replenishmentId: bigint,
     details: PettyCashReplenishmentDetailDto[],
   ) {
+    const pettyCashNumbers = Array.from(
+      new Set(details.map((line) => cleanOptional(line.pettyCashNo ?? line.voucherNo)).filter((value): value is string => Boolean(value))),
+    );
+    const sourceVouchers = pettyCashNumbers.length
+      ? await tx.pettyCashVoucher.findMany({
+          where: {
+            companyId,
+            transactionNo: { in: pettyCashNumbers },
+          },
+          select: {
+            transactionNo: true,
+            partyCodeSnapshot: true,
+            partyNameSnapshot: true,
+          },
+        })
+      : [];
+    const custodianByPettyCashNumber = new Map(
+      sourceVouchers.map((voucher) => [
+        voucher.transactionNo,
+        {
+          code: voucher.partyCodeSnapshot,
+          name: voucher.partyNameSnapshot,
+        },
+      ]),
+    );
+
     for (let i = 0; i < details.length; i++) {
       const line = details[i];
       const lineNumber = line.lineNumber ?? i + 1;
+      const pettyCashNo = cleanOptional(line.pettyCashNo ?? line.voucherNo);
+      const sourceCustodian = pettyCashNo ? custodianByPettyCashNumber.get(pettyCashNo) : undefined;
       const amount = line.amount ?? line.disburseAmount ?? 0;
       const vatAmount = line.vatAmount ?? 0;
       const ewtAmount = line.ewtAmount ?? 0;
@@ -534,7 +577,9 @@ export class PettyCashReplenishmentService {
           branchUnitId,
           lineNumber,
           pettyCashDate: line.pettyCashDate ? new Date(line.pettyCashDate) : line.date ? new Date(line.date) : null,
-          pettyCashNo: cleanOptional(line.pettyCashNo ?? line.voucherNo) ?? undefined,
+          pettyCashNo: pettyCashNo ?? undefined,
+          custodianCodeSnapshot: sourceCustodian?.code ?? cleanOptional(line.custodianCodeSnapshot ?? line.custodianCode) ?? undefined,
+          custodianNameSnapshot: sourceCustodian?.name ?? cleanOptional(line.custodianNameSnapshot ?? line.custodianName) ?? undefined,
           partyId: detailPartyId,
           supplierCodeSnapshot: line.supplierCodeSnapshot ?? line.supplierCode ?? null,
           supplierNameSnapshot: line.supplierNameSnapshot ?? line.supplierName ?? null,
@@ -720,6 +765,46 @@ export class PettyCashReplenishmentService {
     }
 
     return consumed;
+  }
+
+  private async assertStatusChangeAllowedWhenUsed(companyId: number, recordId: bigint, transactionNo: string, targetStatus: PettyCashReplenishmentStatus) {
+    if (!ProtectedPettyCashReplenishmentStatuses.includes(targetStatus)) {
+      return;
+    }
+
+    const references = [recordId.toString(), formatPettyCashReplenishmentReference(transactionNo)];
+    const [cashUsage, disbursementUsage] = await Promise.all([
+      this.prisma.cashVoucherDetail.findFirst({
+        where: {
+          companyId,
+          refId: { in: references },
+          voucher: {
+            deletedAt: null,
+            referenceModule: PettyCashReplenishmentCopySourceLabel,
+            status: { in: ActiveCashVoucherStatuses },
+          },
+        },
+        select: { id: true },
+      }),
+      this.prisma.disbursementVoucherDetail.findFirst({
+        where: {
+          companyId,
+          refId: { in: references },
+          voucher: {
+            deletedAt: null,
+            referenceModule: PettyCashReplenishmentCopySourceLabel,
+            status: { in: ActiveDisbursementVoucherStatuses },
+          },
+        },
+        select: { id: true },
+      }),
+    ]);
+
+    if (cashUsage || disbursementUsage) {
+      throw new BadRequestException(
+        `Cannot change PettyCashReplenishment ${transactionNo} because it is already used in a Cash Voucher or Disbursement Voucher.`,
+      );
+    }
   }
 
   private async lockAllocation(tx: Prisma.TransactionClient, namespace: bigint, sourceId: bigint) {

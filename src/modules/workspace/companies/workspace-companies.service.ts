@@ -251,6 +251,27 @@ export class WorkspaceCompaniesService {
       await this.markAdditionalCompanyPaymentAttemptUsed(dto.billing.paymentAttemptId, company.id);
     }
 
+    if (dto.logoStoragePath && dto.logoStoragePath.includes('workspace-user-')) {
+      try {
+        const fileName = dto.logoStoragePath.split('/').pop() || 'logo';
+        const destinationPath = `company-logos/company-${company.id}/${fileName}`;
+        const promotedLogo = await this.logoStorageService.moveLogo({
+          sourcePath: dto.logoStoragePath,
+          destinationPath,
+        });
+
+        await this.prisma.company.update({
+          where: { id: company.id },
+          data: {
+            logoStoragePath: promotedLogo.storagePath,
+            logoPublicUrl: promotedLogo.publicUrl,
+          },
+        });
+      } catch (error) {
+        this.logger.warn(`Unable to promote temporary company logo for company ${company.id}: ${error instanceof Error ? error.message : 'Unknown error'}`);
+      }
+    }
+
     const updatedCompany = await this.prisma.company.findUniqueOrThrow({
       where: { id: company.id },
       include: WorkspaceCompanyDetailsInclude,
@@ -263,6 +284,33 @@ export class WorkspaceCompaniesService {
           billingSetup,
         }
       : mappedCompany;
+  }
+
+  async uploadTemporaryLogo(user: AuthUser, file: UploadedCompanyLogoFile | undefined) {
+    await this.ensureCanManageWorkspace(user);
+    const validatedFile = validateCompanyLogoFile(file);
+
+    try {
+      const upload = await this.logoStorageService.uploadTemporaryLogo({
+        userId: user.id,
+        fileBuffer: validatedFile.buffer,
+        fileName: validatedFile.originalname,
+        mimeType: validatedFile.mimetype,
+      });
+
+      return {
+        message: 'Company logo uploaded successfully.',
+        logo: upload,
+      };
+    } catch (error) {
+      this.logger.error(
+        `Temporary logo upload failed for user ${user.id} (${validatedFile.originalname}, ${validatedFile.mimetype}): ${
+          error instanceof Error ? error.message : 'Unknown error'
+        }`,
+        error instanceof Error ? error.stack : undefined,
+      );
+      throw error;
+    }
   }
 
   async uploadLogo(user: AuthUser, companyId: number, file: UploadedCompanyLogoFile | undefined) {
@@ -796,7 +844,7 @@ export class WorkspaceCompaniesService {
       return false;
     }
 
-    const attempt = await this.prisma.billingPaymentAttempt.findUnique({
+    let attempt = await this.prisma.billingPaymentAttempt.findUnique({
       where: {
         id: paymentAttemptId,
       },
@@ -813,6 +861,29 @@ export class WorkspaceCompaniesService {
         },
       },
     });
+
+    if (attempt && attempt.status !== BillingPaymentAttemptStatus.PAID) {
+      const synced = await this.billingService.syncManualPaymentAttemptWithProvider(paymentAttemptId);
+      if (synced?.status === BillingPaymentAttemptStatus.PAID) {
+        attempt = await this.prisma.billingPaymentAttempt.findUnique({
+          where: {
+            id: paymentAttemptId,
+          },
+          select: {
+            ownerUserId: true,
+            purpose: true,
+            status: true,
+            applicationStatus: true,
+            metadata: true,
+            subscriptionPlan: {
+              select: {
+                code: true,
+              },
+            },
+          },
+        });
+      }
+    }
 
     if (
       !attempt ||
@@ -868,6 +939,19 @@ export class WorkspaceCompaniesService {
       let companySubscriptionId = attempt?.companySubscriptionId ?? null;
 
       if (companySubscriptionId) {
+        const existingSub = await tx.companySubscription.findUnique({
+          where: { id: companySubscriptionId },
+          select: { companyId: true },
+        });
+
+        // If the subscription was tied to a different company, do not steal it.
+        // Instead, create a dedicated subscription for this new company.
+        if (existingSub && existingSub.companyId !== companyId) {
+          companySubscriptionId = null;
+        }
+      }
+
+      if (companySubscriptionId) {
         await tx.companySubscription.update({
           where: {
             id: companySubscriptionId,
@@ -882,14 +966,14 @@ export class WorkspaceCompaniesService {
             companyId,
             subscriptionPlanId: attempt.subscriptionPlanId,
             subscriptionPlanPriceId: attempt.subscriptionPlanPriceId,
-            billingCycle: attempt.subscriptionInvoice.billingCycle ?? BillingCycle.MONTHLY,
+            billingCycle: attempt.subscriptionInvoice?.billingCycle ?? BillingCycle.MONTHLY,
             billingMode: BillingMode.MANUAL,
             autoRenew: false,
             status: SubscriptionStatus.ACTIVE,
-            startsAt: attempt.subscriptionInvoice.periodStartAt ?? new Date(),
-            currentPeriodStartAt: attempt.subscriptionInvoice.periodStartAt ?? null,
-            nextBillingAt: attempt.subscriptionInvoice.periodEndAt ?? null,
-            endsAt: attempt.subscriptionInvoice.periodEndAt ?? null,
+            startsAt: attempt.subscriptionInvoice?.periodStartAt ?? new Date(),
+            currentPeriodStartAt: attempt.subscriptionInvoice?.periodStartAt ?? null,
+            nextBillingAt: attempt.subscriptionInvoice?.periodEndAt ?? null,
+            endsAt: attempt.subscriptionInvoice?.periodEndAt ?? null,
             rawProviderPayload: {
               billingMode: BillingMode.MANUAL,
               createdBy: 'paid_additional_company_checkout',
@@ -931,11 +1015,30 @@ export class WorkspaceCompaniesService {
 
   private async cleanupProvisionedCompany(companyId: number, error: unknown) {
     try {
-      await this.prisma.company.delete({
-        where: {
-          id: companyId,
-        },
+      await this.prisma.$transaction(async (tx) => {
+        await tx.companySubscription.deleteMany({ where: { companyId } });
+        await tx.subscriptionInvoice.deleteMany({ where: { companyId } });
+        await tx.billingPaymentAttempt.deleteMany({ where: { companyId } });
+        await tx.billingCustomer.deleteMany({ where: { companyId } });
+        await tx.billingPaymentMethod.deleteMany({ where: { companyId } });
+        await tx.membership.deleteMany({ where: { companyId } });
+        await tx.companyUnit.deleteMany({ where: { companyId } });
+        await tx.defaultAccount.deleteMany({ where: { companyId } });
+        await tx.chartAccount.deleteMany({ where: { companyId } });
+        await tx.bankAccount.deleteMany({ where: { companyId } });
+        await tx.responsibilityCenter.deleteMany({ where: { companyId } });
+        await tx.warehouse.deleteMany({ where: { companyId } });
+        await tx.itemCategory.deleteMany({ where: { companyId } });
+        await tx.discount.deleteMany({ where: { companyId } });
+        await tx.creditDebitMaintenance.deleteMany({ where: { companyId } });
+        await tx.serviceMaintenance.deleteMany({ where: { companyId } });
+        await tx.paymentType.deleteMany({ where: { companyId } });
+        await tx.unitOfMeasurement.deleteMany({ where: { companyId } });
+        await tx.itemAttribute.deleteMany({ where: { companyId } });
+        await tx.term.deleteMany({ where: { companyId } });
+        await tx.company.delete({ where: { id: companyId } });
       });
+      this.logger.log(`Successfully cleaned up provisioned company ${companyId} after billing setup failed.`);
     } catch (cleanupError) {
       this.logger.warn(
         `Unable to clean up company ${companyId} after billing setup failed: ${cleanupError instanceof Error ? cleanupError.message : 'Unknown cleanup error'}`,

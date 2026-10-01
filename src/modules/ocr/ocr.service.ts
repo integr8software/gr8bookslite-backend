@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
+import { loadEsm } from 'load-esm';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../common/utils/module-access.util';
 import { PrismaService } from '../../prisma/prisma.service';
@@ -7,13 +8,13 @@ import type { ExtractOcrRequestDto } from './dto/extract-ocr-request.dto';
 import type { OcrExtractionResultDto } from './dto/ocr-result.dto';
 import { OcrPolicyEvaluator } from './evaluators/ocr-policy.evaluator';
 import { OcrNormalizer } from './normalizers/ocr.normalizer';
+import { declaredOcrMimeMatchesContent, isAllowedDeclaredOcrMimeType, OCR_UPLOAD_CONFIG } from './ocr-upload.config';
 import { OcrImagePreprocessorService } from './processors/ocr-image-preprocessor.service';
 import { AwsTextractService } from './providers/aws-textract.service';
 import type { UploadedOcrDocumentFile } from './types/uploaded-ocr-document-file.type';
 import { OcrResultValidator } from './validators/ocr-result.validator';
 
-export const MAX_OCR_FILE_SIZE_BYTES = 10 * 1024 * 1024; // 10MB
-export const ALLOWED_OCR_MIME_TYPES = new Set(['application/pdf', 'image/jpeg', 'image/jpg', 'image/png']);
+export const MAX_OCR_FILE_SIZE_BYTES = OCR_UPLOAD_CONFIG.maxFileSizeBytes;
 
 @Injectable()
 export class OcrService {
@@ -41,14 +42,19 @@ export class OcrService {
     }
 
     // 2. Validate file size
-    if (file.size > MAX_OCR_FILE_SIZE_BYTES) {
-      throw new BadRequestException(`Uploaded file (${Math.round((file.size / (1024 * 1024)) * 100) / 100}MB) exceeds the maximum allowed size of 10MB.`);
+    if (file.buffer.length > MAX_OCR_FILE_SIZE_BYTES) {
+      throw new BadRequestException('The uploaded document exceeds the maximum allowed size of 10MB.');
     }
 
-    // 3. Validate MIME type
+    // 3. Compare the declared type with the file content. MIME and filename are client-controlled.
     const mime = file.mimetype?.toLowerCase();
-    if (!mime || !ALLOWED_OCR_MIME_TYPES.has(mime)) {
-      throw new BadRequestException(`Unsupported file type '${file.mimetype}'. Only PDF, JPEG, and PNG files are supported for OCR extraction.`);
+    if (!mime || !isAllowedDeclaredOcrMimeType(mime)) {
+      throw new BadRequestException('Only PDF, JPEG, and PNG files are supported for OCR extraction.');
+    }
+    const { fileTypeFromBuffer } = await loadEsm<typeof import('file-type')>('file-type');
+    const detectedType = await fileTypeFromBuffer(file.buffer);
+    if (!detectedType || !OCR_UPLOAD_CONFIG.allowedContentTypes.has(detectedType.mime) || !declaredOcrMimeMatchesContent(mime, detectedType.mime)) {
+      throw new BadRequestException('The uploaded document content is invalid or does not match a supported file type.');
     }
 
     // 4. Resolve company exclusively from the authenticated user's active company
@@ -68,7 +74,7 @@ export class OcrService {
     this.logger.log(`Starting OCR extraction for company ${companyId}, module ${config.moduleCode}, file '${file.originalname}' (${file.size} bytes)`);
 
     // 7. Preprocess document in-memory (PDFs bypass automatically)
-    const preprocessResult = await this.ocrImagePreprocessor.preprocess(file.buffer, file.mimetype);
+    const preprocessResult = await this.ocrImagePreprocessor.preprocess(file.buffer, detectedType.mime);
     const textractBuffer = preprocessResult.buffer;
 
     // 8. Invoke AWS Textract AnalyzeExpenseCommand with document buffer

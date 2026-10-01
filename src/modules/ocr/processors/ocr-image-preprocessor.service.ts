@@ -1,5 +1,6 @@
-import { Injectable, Logger } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import sharp from 'sharp';
+import { OCR_UPLOAD_CONFIG } from '../ocr-upload.config';
 
 export interface PreprocessImageMetadata {
   originalWidth?: number;
@@ -31,17 +32,17 @@ export class OcrImagePreprocessorService {
    * STRICT SAFETY GUARANTEES:
    * 1. Never mutates the original uploaded buffer.
    * 2. PDFs bypass image preprocessing completely.
-   * 3. Unsupported MIME types bypass preprocessing.
-   * 4. Corrupted or unprocessable images gracefully fall back to original buffer without throwing.
+   * 3. PDFs bypass preprocessing; only previously content-validated JPEG/PNG images are processed.
+   * 4. Invalid/unsafe images are rejected; safe images may fall back if enhancement fails.
    */
   async preprocess(inputBuffer: Buffer, mimeType: string): Promise<PreprocessImageResult> {
     const startTime = Date.now();
     const normalizedMime = mimeType.toLowerCase();
     const originalSizeBytes = inputBuffer.length;
 
-    // 1. Check if MIME type is eligible for image preprocessing (PDFs and others bypass)
-    if (!SUPPORTED_PREPROCESSING_MIME_TYPES.has(normalizedMime)) {
-      this.logger.debug(`Bypassing image preprocessing for non-image MIME type '${mimeType}'.`);
+    // PDF has already passed content validation and intentionally bypasses image preprocessing.
+    if (normalizedMime === 'application/pdf') {
+      this.logger.debug('OCR PDF preprocessing bypassed.');
       return {
         buffer: inputBuffer,
         mimeType: normalizedMime,
@@ -55,12 +56,46 @@ export class OcrImagePreprocessorService {
       };
     }
 
-    try {
-      // 2. Inspect metadata (dimensions, format, orientation)
-      // Note: Sharp does not mutate the inputBuffer.
-      const imageInstance = sharp(inputBuffer, { failOn: 'none' });
-      const metadata = await imageInstance.metadata();
+    // 1. Only image types that the upload validator recognizes reach this processor.
+    if (!SUPPORTED_PREPROCESSING_MIME_TYPES.has(normalizedMime)) {
+      throw new BadRequestException('The uploaded document content is not a supported OCR image.');
+    }
 
+    let metadata: sharp.Metadata;
+    try {
+      // Parse strictly and enforce the decompression bound inside libvips.
+      const inspectedImage = sharp(inputBuffer, {
+        failOn: 'error',
+        limitInputPixels: OCR_UPLOAD_CONFIG.maxImagePixels,
+      });
+      metadata = await inspectedImage.metadata();
+
+      if (!metadata.width || !metadata.height) {
+        throw new Error('Image dimensions are missing.');
+      }
+      if (
+        metadata.width > OCR_UPLOAD_CONFIG.maxImageWidth ||
+        metadata.height > OCR_UPLOAD_CONFIG.maxImageHeight ||
+        metadata.width * metadata.height > OCR_UPLOAD_CONFIG.maxImagePixels
+      ) {
+        throw new BadRequestException('The uploaded image dimensions exceed the safe OCR processing limits.');
+      }
+
+      // Force a full decode before any optional enhancement, so corruption cannot take the fallback path.
+      await inspectedImage.stats();
+    } catch (error: unknown) {
+      if (error instanceof BadRequestException) throw error;
+      const errorCode = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : 'invalid-image';
+      this.logger.warn(JSON.stringify({ event: 'ocr.image_validation_rejected', errorCode }));
+      throw new BadRequestException('The uploaded image is invalid or cannot be processed safely.');
+    }
+
+    // Enhancement errors are safe to recover from because the source image was fully decoded above.
+    try {
+      const imageInstance = sharp(inputBuffer, {
+        failOn: 'error',
+        limitInputPixels: OCR_UPLOAD_CONFIG.maxImagePixels,
+      });
       const operations: string[] = [];
 
       // 3. Chain conservative preprocessing operations
@@ -120,8 +155,9 @@ export class OcrImagePreprocessorService {
         },
       };
     } catch (error: unknown) {
-      const errMsg = error instanceof Error ? error.message : String(error);
-      this.logger.warn(`Image preprocessing failed (${errMsg}). Falling back safely to original buffer.`);
+      const errorName = error instanceof Error ? error.name : 'UnknownError';
+      const errorCode = typeof error === 'object' && error !== null && 'code' in error ? String(error.code) : 'enhancement-failed';
+      this.logger.warn(JSON.stringify({ event: 'ocr.image_enhancement_fallback', errorName, errorCode }));
 
       return {
         buffer: inputBuffer,

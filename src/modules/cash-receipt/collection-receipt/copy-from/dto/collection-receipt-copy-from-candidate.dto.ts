@@ -1,0 +1,92 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { PaginationMetaDto } from '../../../../../common/dto/pagination-meta.dto';
+
+export class CollectionReceiptCopyFromCandidateDetailDto {
+  @ApiProperty({ example: '101' })
+  id: string;
+
+  @ApiProperty({ example: 1 })
+  lineNumber: number;
+
+  @ApiProperty({ example: 'Consulting services' })
+  description: string;
+
+  @ApiPropertyOptional({ example: 'Monthly service fee' })
+  particulars?: string | null;
+
+  @ApiProperty({ example: 5000 })
+  amount: number;
+
+  @ApiProperty({ example: 5000 })
+  grossAmount: number;
+
+  @ApiProperty({ example: 4464.29 })
+  netAmount: number;
+
+  @ApiProperty({ example: 535.71 })
+  vatAmount: number;
+
+  @ApiProperty({ example: 0 })
+  ewtAmount: number;
+
+  @ApiPropertyOptional({ example: 'Sales' })
+  responsibilityCenter?: string | null;
+}
+
+export class CollectionReceiptCopyFromCandidateDto {
+  @ApiProperty({ example: '125' })
+  id: string;
+
+  @ApiProperty({ enum: ['Billing', 'Billing Invoice', 'Billing Statement'], example: 'Billing' })
+  source: string;
+
+  @ApiProperty({ example: 'B-00001' })
+  sourceNo: string;
+
+  @ApiProperty({ example: 'B-00001' })
+  transactionNo: string;
+
+  @ApiPropertyOptional({ example: 'INV-00001' })
+  invoiceNo?: string | null;
+
+  @ApiProperty({ example: '2026-09-23' })
+  documentDate: string;
+
+  @ApiProperty({ example: 1 })
+  branchUnitId: number;
+
+  @ApiPropertyOptional({ example: '1' })
+  partyId?: string | null;
+
+  @ApiProperty({ example: 'CUST-001' })
+  partyCode: string;
+
+  @ApiProperty({ example: 'Contoso Ltd.' })
+  partyName: string;
+
+  @ApiProperty({ example: 'PHP' })
+  currency: string;
+
+  @ApiProperty({ example: 1 })
+  exchangeRate: number;
+
+  @ApiProperty({ example: 10000 })
+  amount: number;
+
+  @ApiProperty({ example: 10000 })
+  grossAmount: number;
+
+  @ApiPropertyOptional({ example: 'Payment for September services' })
+  remarks?: string | null;
+
+  @ApiProperty({ type: () => [CollectionReceiptCopyFromCandidateDetailDto] })
+  details: CollectionReceiptCopyFromCandidateDetailDto[];
+}
+
+export class CollectionReceiptCopyFromCandidatesResponseDto {
+  @ApiProperty({ type: () => [CollectionReceiptCopyFromCandidateDto] })
+  records: CollectionReceiptCopyFromCandidateDto[];
+
+  @ApiProperty({ type: () => PaginationMetaDto })
+  pagination: PaginationMetaDto;
+}
