@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { AdvanceToSupplierPaymentType, AdvanceToSupplierStatus } from '@prisma/client';
+import { AdvancesToSuppliersPaymentType, AdvancesToSuppliers } from '@prisma/client';
 import { NavigablePaginationMetaDto } from '../../../../common/dto/pagination-meta.dto';
 
 export class AdvanceToSupplierResponseDto {
@@ -28,13 +28,10 @@ export class AdvanceToSupplierResponseDto {
   disbursementTypeId?: string | null;
 
   @ApiPropertyOptional({ example: 'Advances to Suppliers' })
-  expenseType?: string | null;
-
-  @ApiPropertyOptional({ example: 'Advances to Suppliers' })
   disbursementType?: string | null;
 
   @ApiPropertyOptional({ example: '1' })
-  expenseAccountId?: string | null;
+  disbursementAccountId?: string | null;
 
   @ApiPropertyOptional({ example: '1' })
   creditAccountId?: string | null;
@@ -69,8 +66,8 @@ export class AdvanceToSupplierResponseDto {
   @ApiProperty({ example: 120000 })
   totalPoAmount: number;
 
-  @ApiProperty({ enum: AdvanceToSupplierPaymentType, example: AdvanceToSupplierPaymentType.PERCENTAGE })
-  advancePaymentType: AdvanceToSupplierPaymentType;
+  @ApiProperty({ enum: AdvancesToSuppliersPaymentType, example: AdvancesToSuppliersPaymentType.PERCENTAGE })
+  advancePaymentType: AdvancesToSuppliersPaymentType;
 
   @ApiProperty({ example: 30 })
   advancePaymentPercentage: number;
@@ -81,8 +78,8 @@ export class AdvanceToSupplierResponseDto {
   @ApiPropertyOptional({ example: 'Office equipment advance' })
   remarks?: string | null;
 
-  @ApiProperty({ enum: AdvanceToSupplierStatus, example: AdvanceToSupplierStatus.DRAFT })
-  status: AdvanceToSupplierStatus;
+  @ApiProperty({ enum: AdvancesToSuppliers, example: AdvancesToSuppliers.DRAFT })
+  status: AdvancesToSuppliers;
 
   @ApiPropertyOptional({ example: 'Maria Santos' })
   createdBy?: string | null;

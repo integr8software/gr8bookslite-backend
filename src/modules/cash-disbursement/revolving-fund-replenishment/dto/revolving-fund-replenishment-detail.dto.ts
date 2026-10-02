@@ -96,20 +96,20 @@ export class RevolvingFundReplenishmentDetailDto {
   @MaxLength(255)
   supplierName?: string;
 
-  @ApiPropertyOptional({ description: 'Expense Type ID', example: '1' })
+  @ApiPropertyOptional({ description: 'Disbursement Type ID', example: '1' })
   @IsOptional()
   @IsString()
-  expenseTypeId?: string;
+  disbursementTypeId?: string;
 
-  @ApiPropertyOptional({ description: 'Expense Type Snapshot' })
+  @ApiPropertyOptional({ description: 'Disbursement Type Snapshot' })
   @IsOptional()
   @IsString()
-  expenseTypeSnapshot?: string;
+  disbursementTypeSnapshot?: string;
 
-  @ApiPropertyOptional({ description: 'Expense Account ID', example: '2' })
+  @ApiPropertyOptional({ description: 'Disbursement Account ID', example: '2' })
   @IsOptional()
   @IsString()
-  expenseAccountId?: string;
+  disbursementAccountId?: string;
 
   @ApiPropertyOptional({ description: 'Account Code Snapshot' })
   @IsOptional()
@@ -121,10 +121,10 @@ export class RevolvingFundReplenishmentDetailDto {
   @IsString()
   accountTitleSnapshot?: string;
 
-  @ApiPropertyOptional({ description: 'Expense Type name alias' })
+  @ApiPropertyOptional({ description: 'Disbursement Type name alias' })
   @IsOptional()
   @IsString()
-  expenseType?: string;
+  disbursementType?: string;
 
   @ApiPropertyOptional({ description: 'Particulars', example: 'Revolving fund replenishment line' })
   @IsOptional()

@@ -1,7 +1,11 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
 import { CashAdvanceStatus, CompanyUnitType, Prisma } from '@prisma/client';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
+import { PermissionAction } from '../../../common/enums/permission-action.enum';
+import { ensureActiveCompanyAccess } from '../../../common/utils/module-access.util';
+import { ensureModuleAction } from '../../../common/utils/module-permissions.util';
 import { resolveAuditUserNames, SystemGeneratedAuditLabel } from '../../../common/utils/audit-user.util';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { cleanOptional } from '../../../common/utils/string-normalization.util';
@@ -28,13 +32,13 @@ export const CashAdvanceInclude = {
       cashAdvanceLimit: true,
     },
   },
-  expenseType: {
+  disbursementType: {
     select: {
       id: true,
       name: true,
     },
   },
-  expenseAccount: {
+  disbursementAccount: {
     select: {
       id: true,
       accountCode: true,
@@ -172,8 +176,8 @@ export class CashAdvanceService {
       throw new NotFoundException('Cash Advance record not found.');
     }
 
-    if (rows.some((row) => row.status !== CashAdvanceStatus.DRAFT && row.status !== CashAdvanceStatus.DISAPPROVED)) {
-      throw new BadRequestException('Only Draft and Disapproved Cash Advance records can be updated.');
+    if (rows.some((row) => row.status !== CashAdvanceStatus.DRAFT)) {
+      throw new BadRequestException('Only Draft Cash Advance records can be updated.');
     }
 
     const batchNo = getBatchTransNo(rows[0].transactionNo);
@@ -214,6 +218,8 @@ export class CashAdvanceService {
 
   async updateStatus(user: AuthUser, id: string, dto: UpdateCashAdvanceStatusDto) {
     const companyId = this.getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    ensureModuleAction(user, companyId, CashAdvanceModuleCode, dto.status === CashAdvanceStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE, 'You do not have permission to change this Cash Advance status.');
     const rows = await this.findBatchRows(companyId, id);
 
     if (rows.length === 0) {
@@ -229,6 +235,8 @@ export class CashAdvanceService {
     }
 
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status);
+    if (rows.every((row) => row.status === targetStatus)) return this.findOne(user, id);
+    rows.forEach((row) => assertTransactionStatusChange(row, targetStatus));
     if (this.isSubmittedStatus(targetStatus)) {
       this.assertCashAdvanceRowsReady(rows);
     }
@@ -269,25 +277,25 @@ export class CashAdvanceService {
 
   async remove(user: AuthUser, id: string) {
     const companyId = this.getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    ensureModuleAction(user, companyId, CashAdvanceModuleCode, PermissionAction.CANCEL, 'You do not have permission to delete this Cash Advance draft.');
     const rows = await this.findBatchRows(companyId, id);
 
     if (rows.length === 0) {
       throw new NotFoundException('Cash Advance record not found.');
     }
 
+    rows.forEach(assertDraftCanBeDeleted);
     const batchNo = getBatchTransNo(rows[0].transactionNo);
     await this.prisma.cashAdvance.updateMany({
       where: { companyId, transactionNo: batchNo, deletedAt: null },
       data: {
-        status: CashAdvanceStatus.CANCELLED,
         deletedAt: new Date(),
-        cancelledByUserId: user.id,
-        cancelledAt: new Date(),
         updatedByUserId: user.id,
       },
     });
 
-    return { message: 'Cash Advance record cancelled successfully.' };
+    return { message: 'Cash Advance draft deleted successfully.' };
   }
 
   private async createRows(
@@ -311,26 +319,26 @@ export class CashAdvanceService {
       throw new BadRequestException('Add at least one cash advance entry.');
     }
 
-    const selectedExpenseTypeId = dto.expenseTypeId ? parsePositiveBigIntId(dto.expenseTypeId, 'Expense Type ID') : null;
-    const expenseTypeName = cleanOptional(dto.expenseType) || cleanOptional(dto.disbursementType);
-    const expenseType = selectedExpenseTypeId
+    const selectedDisbursementTypeId = dto.disbursementTypeId ? parsePositiveBigIntId(dto.disbursementTypeId, 'Disbursement Type ID') : null;
+    const disbursementTypeName = cleanOptional(dto.disbursementType) || cleanOptional(dto.disbursementType);
+    const disbursementType = selectedDisbursementTypeId
       ? await tx.defaultAccount.findFirst({
-          where: { id: selectedExpenseTypeId, companyId, type: 'EXPENSE', deletedAt: null },
+          where: { id: selectedDisbursementTypeId, companyId, type: 'EXPENSE', deletedAt: null },
           include: { expenseCoa: true },
         })
-      : expenseTypeName
+      : disbursementTypeName
         ? await tx.defaultAccount.findFirst({
-            where: { name: expenseTypeName, companyId, type: 'EXPENSE', deletedAt: null },
+            where: { name: disbursementTypeName, companyId, type: 'EXPENSE', deletedAt: null },
             include: { expenseCoa: true },
           })
         : null;
 
-    const accountCode = dto.accountCode?.trim() || expenseType?.expenseCoa?.accountCode || '';
-    const expenseAccount = expenseType?.expenseCoa
-      ? expenseType.expenseCoa
-      : dto.expenseAccountId || dto.creditAccountId
+    const accountCode = dto.accountCode?.trim() || disbursementType?.expenseCoa?.accountCode || '';
+    const disbursementAccount = disbursementType?.expenseCoa
+      ? disbursementType.expenseCoa
+      : dto.disbursementAccountId || dto.creditAccountId
         ? await tx.chartAccount.findFirst({
-            where: { id: parsePositiveBigIntId((dto.expenseAccountId || dto.creditAccountId)!, 'Expense Account ID'), companyId, deletedAt: null },
+            where: { id: parsePositiveBigIntId((dto.disbursementAccountId || dto.creditAccountId)!, 'Disbursement Account ID'), companyId, deletedAt: null },
           })
         : accountCode
           ? await tx.chartAccount.findFirst({
@@ -407,9 +415,9 @@ export class CashAdvanceService {
       companyId,
       branchUnitId,
       partyId: first.partyId,
-      expenseTypeId: expenseType?.id ?? null,
-      expenseTypeSnapshot: expenseType?.name ?? cleanOptional(dto.expenseType) ?? cleanOptional(dto.disbursementType) ?? null,
-      expenseAccountId: expenseAccount?.id ?? null,
+      disbursementTypeId: disbursementType?.id ?? null,
+      disbursementTypeSnapshot: disbursementType?.name ?? cleanOptional(dto.disbursementType) ?? cleanOptional(dto.disbursementType) ?? null,
+      disbursementAccountId: disbursementAccount?.id ?? null,
       transactionNo: batchNo,
       temporaryTransactionNo: temporaryTransactionNo ?? null,
       documentDate: new Date(dto.documentDate),
@@ -417,7 +425,7 @@ export class CashAdvanceService {
       partyCodeSnapshot: first.partyCodeSnapshot,
       partyNameSnapshot: first.partyNameSnapshot,
       accountCodeSnapshot: accountCode,
-      accountTitleSnapshot: cleanOptional(dto.accountTitle) || expenseType?.name || expenseAccount?.accountTitle || null,
+      accountTitleSnapshot: cleanOptional(dto.accountTitle) || disbursementType?.name || disbursementAccount?.accountTitle || null,
       responsibilityCenterId: first.responsibilityCenterId,
       responsibilityCenterSnapshot: first.responsibilityCenterSnapshot,
       responsibilityCenterCodeSnapshot: first.responsibilityCenterCodeSnapshot,
@@ -528,7 +536,7 @@ export class CashAdvanceService {
       const accountingEntries = items.map((item, index) => ({
         id: `${batchNo}-accounting-${index + 1}`,
         accountCode: first.accountCodeSnapshot,
-        accountTitle: first.accountTitleSnapshot ?? first.expenseAccount?.accountTitle ?? '',
+        accountTitle: first.accountTitleSnapshot ?? first.disbursementAccount?.accountTitle ?? '',
         debit: item.amount,
         credit: '',
         partyCode: item.partyCode,
@@ -547,26 +555,24 @@ export class CashAdvanceService {
         partyName: first.partyNameSnapshot,
         projectCode: first.projectCodeSnapshot ?? '',
         projectName: first.projectNameSnapshot ?? '',
-        expenseTypeId: first.expenseTypeId?.toString() ?? null,
-        expenseTypeSnapshot: first.expenseTypeSnapshot ?? null,
-        expenseType: first.expenseType?.name ?? first.expenseTypeSnapshot ?? null,
-        disbursementType: first.expenseType?.name ?? first.expenseTypeSnapshot ?? null,
-        expenseAccountId: first.expenseAccountId?.toString() ?? null,
-        creditAccountId: first.expenseAccountId?.toString() ?? null,
+        disbursementTypeId: first.disbursementTypeId?.toString() ?? null,
+        disbursementTypeSnapshot: first.disbursementTypeSnapshot ?? null,
+        disbursementType: first.disbursementType?.name ?? first.disbursementTypeSnapshot ?? null,
+        disbursementAccountId: first.disbursementAccountId?.toString() ?? null,
+        creditAccountId: first.disbursementAccountId?.toString() ?? null,
         accountCode: first.accountCodeSnapshot,
-        accountTitle: first.accountTitleSnapshot ?? first.expenseAccount?.accountTitle ?? '',
+        accountTitle: first.accountTitleSnapshot ?? first.disbursementAccount?.accountTitle ?? '',
         costCenter: first.responsibilityCenterSnapshot ?? '',
         amount,
         remarks: first.remarks ?? '',
         status: first.status,
         formValues: {
-          expenseTypeId: first.expenseTypeId?.toString() ?? undefined,
-          expenseType: first.expenseType?.name ?? first.expenseTypeSnapshot ?? undefined,
-          disbursementType: first.expenseType?.name ?? first.expenseTypeSnapshot ?? undefined,
-          expenseAccountId: first.expenseAccountId?.toString() ?? undefined,
-          creditAccountId: first.expenseAccountId?.toString() ?? undefined,
+          disbursementTypeId: first.disbursementTypeId?.toString() ?? undefined,
+          disbursementType: first.disbursementType?.name ?? first.disbursementTypeSnapshot ?? undefined,
+          disbursementAccountId: first.disbursementAccountId?.toString() ?? undefined,
+          creditAccountId: first.disbursementAccountId?.toString() ?? undefined,
           accountCode: first.accountCodeSnapshot,
-          accountTitle: first.accountTitleSnapshot ?? first.expenseAccount?.accountTitle ?? '',
+          accountTitle: first.accountTitleSnapshot ?? first.disbursementAccount?.accountTitle ?? '',
           accountingEntries,
           attachments: [],
           contractNo: '',

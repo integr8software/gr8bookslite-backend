@@ -52,7 +52,7 @@ describe('RevolvingFundMapper', () => {
           ewtCode: 'EWT',
           ewtPercent: new Prisma.Decimal('2'),
           ewtAmount: new Prisma.Decimal('1'),
-          expenseTypeSnapshot: 'Supplies',
+          disbursementTypeSnapshot: 'Supplies',
           responsibilityCenterId: 48n,
           responsibilityCenterCodeSnapshot: '',
           responsibilityCenterSnapshot: '',

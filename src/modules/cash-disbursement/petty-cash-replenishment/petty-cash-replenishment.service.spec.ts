@@ -38,7 +38,7 @@ type PettyCashReplenishmentServiceInternals = {
 };
 
 describe('PettyCashReplenishmentService', () => {
-  it('stores the selected expense type ID and its separate account snapshots', async () => {
+  it('stores the selected disbursement type ID and its separate account snapshots', async () => {
     const create = jest.fn().mockResolvedValue({ id: 1n });
     const findFirst = jest.fn().mockResolvedValue({
       id: 91n,
@@ -51,15 +51,15 @@ describe('PettyCashReplenishmentService', () => {
       createDetails: (tx: unknown, companyId: number, branchUnitId: number | null, id: bigint, details: unknown[]) => Promise<void>;
     };
 
-    await writeService.createDetails(tx, 7, null, 11n, [{ expenseTypeId: '91', grossAmount: 100, amount: 100 }]);
+    await writeService.createDetails(tx, 7, null, 11n, [{ disbursementTypeId: '91', grossAmount: 100, amount: 100 }]);
 
     expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 91n, companyId: 7, type: 'EXPENSE', deletedAt: null } }));
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          expenseTypeId: 91n,
-          expenseTypeSnapshot: 'Fuel Expense',
-          expenseAccountId: 92n,
+          disbursementTypeId: 91n,
+          disbursementTypeSnapshot: 'Fuel Expense',
+          disbursementAccountId: 92n,
           accountCodeSnapshot: '5201',
           accountTitleSnapshot: 'Vehicle Fuel',
         }),

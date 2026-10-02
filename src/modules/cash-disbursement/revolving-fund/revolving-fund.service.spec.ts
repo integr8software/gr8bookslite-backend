@@ -76,7 +76,7 @@ describe('RevolvingFundService', () => {
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.DRAFT)).resolves.toBe(RevolvingFundStatus.DRAFT);
   });
 
-  it('includes the source expense type in replenishment Copy From details', async () => {
+  it('includes the source disbursement type in replenishment Copy From details', async () => {
     const prisma = {
       revolvingFund: {
         count: jest.fn().mockResolvedValue(1),
@@ -116,7 +116,7 @@ describe('RevolvingFundService', () => {
                 ewtCode: 'WC100',
                 ewtPercent: new Prisma.Decimal(2),
                 ewtAmount: new Prisma.Decimal(1.79),
-                expenseTypeSnapshot: 'Electricity',
+                disbursementTypeSnapshot: 'Electricity',
                 particulars: 'Electric bill',
                 remarks: null,
                 responsibilityCenterId: null,
@@ -135,6 +135,6 @@ describe('RevolvingFundService', () => {
 
     const result = await copyFromService.findCopyFromCandidates({ companyId: 7, id: 1, permissions: [], role: AppRole.SUPER_ADMIN } as never, {});
 
-    expect(result.records[0]?.details[0]).toEqual(expect.objectContaining({ disbursementType: 'Electricity', expenseType: 'Electricity' }));
+    expect(result.records[0]?.details[0]).toEqual(expect.objectContaining({ disbursementType: 'Electricity' }));
   });
 });

@@ -56,12 +56,12 @@ export class PettyCashReplenishmentCopyFromCandidateDetailDto {
   @ApiPropertyOptional({ description: 'Expense/disbursement type', example: 'Office Supplies Expense' })
   disbursementType?: string | null;
 
-  @ApiPropertyOptional({ description: 'Expense Type ID', example: '1' })
-  expenseTypeId?: string | null;
-  @ApiPropertyOptional({ description: 'Expense Type Snapshot' })
-  expenseTypeSnapshot?: string | null;
-  @ApiPropertyOptional({ description: 'Expense Account ID', example: '2' })
-  expenseAccountId?: string | null;
+  @ApiPropertyOptional({ description: 'Disbursement Type ID', example: '1' })
+  disbursementTypeId?: string | null;
+  @ApiPropertyOptional({ description: 'Disbursement Type Snapshot' })
+  disbursementTypeSnapshot?: string | null;
+  @ApiPropertyOptional({ description: 'Disbursement Account ID', example: '2' })
+  disbursementAccountId?: string | null;
   @ApiPropertyOptional({ description: 'Account Code Snapshot' })
   accountCodeSnapshot?: string | null;
   @ApiPropertyOptional({ description: 'Account Title Snapshot' })

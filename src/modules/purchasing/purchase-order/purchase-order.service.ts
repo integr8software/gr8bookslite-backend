@@ -4,7 +4,7 @@ import {
   suggestTransactionNumberForCompanyBranch,
 } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { AdvanceToSupplierStatus, Party, PartyStatus, Prisma, PurchaseOrderStatus, ProjectMaintenanceStatus } from '@prisma/client';
+import { AdvancesToSuppliers, Party, PartyStatus, Prisma, PurchaseOrderStatus, ProjectMaintenanceStatus } from '@prisma/client';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
@@ -27,7 +27,7 @@ export function normalizePurchaseOrderTypes(value: unknown): string[] {
   return [...new Set(result as string[])];
 }
 export const PurchaseOrderCopySourceLabel = 'Purchase Order';
-const ActiveAdvanceToSupplierStatuses = [AdvanceToSupplierStatus.DRAFT, AdvanceToSupplierStatus.FOR_APPROVAL, AdvanceToSupplierStatus.POSTED];
+const ActiveAdvanceToSupplierStatuses = [AdvancesToSuppliers.DRAFT, AdvancesToSuppliers.FOR_APPROVAL, AdvancesToSuppliers.POSTED];
 
 @Injectable()
 export class PurchaseOrderService {

@@ -32,7 +32,7 @@ function createPrismaMock() {
           responsibilityCenterSnapshot: null,
           cashAdvance: {
             branchUnitId: 2,
-            expenseAccount: { accountCode: '1130', accountTitle: 'Advances to Employees' },
+            disbursementAccount: { accountCode: '1130', accountTitle: 'Advances to Employees' },
             currencyCode: 'PHP',
             documentDate: new Date('2026-09-09T00:00:00.000Z'),
             exchangeRate: '1.000000',

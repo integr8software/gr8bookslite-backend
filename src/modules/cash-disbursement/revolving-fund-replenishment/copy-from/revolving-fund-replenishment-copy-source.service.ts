@@ -114,7 +114,7 @@ export class RevolvingFundReplenishmentCopySourceService {
       records.map((record) => ({ id: record.id.toString(), transactionNo: record.transactionNo })),
       query.target,
     );
-    const revolvingFundExpenseTypeByDetail = await this.getRevolvingFundExpenseTypeByDetail(companyId, records);
+    const revolvingFundDisbursementTypeByDetail = await this.getRevolvingFundDisbursementTypeByDetail(companyId, records);
 
     const candidates = records
       .map((record) => {
@@ -139,14 +139,14 @@ export class RevolvingFundReplenishmentCopySourceService {
           details: record.details.map((detail) => ({
             amount: Number(detail.grossAmount),
             disbursementType:
-              detail.expenseTypeSnapshot ??
-              revolvingFundExpenseTypeByDetail.get(
-                createRevolvingFundExpenseTypeKey(detail.revolvingFundNo, detail.supplierCodeSnapshot, detail.supplierNameSnapshot),
+              detail.disbursementTypeSnapshot ??
+              revolvingFundDisbursementTypeByDetail.get(
+                createRevolvingFundDisbursementTypeKey(detail.revolvingFundNo, detail.supplierCodeSnapshot, detail.supplierNameSnapshot),
               ) ??
               null,
-            expenseTypeId: detail.expenseTypeId?.toString() ?? null,
-            expenseTypeSnapshot: detail.expenseTypeSnapshot,
-            expenseAccountId: detail.expenseAccountId?.toString() ?? null,
+            disbursementTypeId: detail.disbursementTypeId?.toString() ?? null,
+            disbursementTypeSnapshot: detail.disbursementTypeSnapshot,
+            disbursementAccountId: detail.disbursementAccountId?.toString() ?? null,
             accountCodeSnapshot: detail.accountCodeSnapshot,
             accountTitleSnapshot: detail.accountTitleSnapshot,
             netPayableAmount: Number(detail.netPayableAmount || detail.grossAmount || 0),
@@ -197,7 +197,7 @@ export class RevolvingFundReplenishmentCopySourceService {
     };
   }
 
-  private async getRevolvingFundExpenseTypeByDetail(
+  private async getRevolvingFundDisbursementTypeByDetail(
     companyId: number,
     records: Array<{
       details: Array<{
@@ -232,7 +232,7 @@ export class RevolvingFundReplenishmentCopySourceService {
         details: {
           orderBy: { lineNumber: 'asc' },
           select: {
-            expenseTypeSnapshot: true,
+            disbursementTypeSnapshot: true,
             partyCodeSnapshot: true,
             partyNameSnapshot: true,
           },
@@ -240,21 +240,21 @@ export class RevolvingFundReplenishmentCopySourceService {
       },
     });
 
-    const expenseTypeByDetail = new Map<string, string>();
+    const disbursementTypeByDetail = new Map<string, string>();
     for (const fund of funds) {
       for (const detail of fund.details) {
-        const expenseType = cleanOptional(detail.expenseTypeSnapshot);
-        if (!expenseType) {
+        const disbursementType = cleanOptional(detail.disbursementTypeSnapshot);
+        if (!disbursementType) {
           continue;
         }
 
         [fund.transactionNo, formatRevolvingFundReference(fund.transactionNo)].forEach((reference) => {
-          expenseTypeByDetail.set(createRevolvingFundExpenseTypeKey(reference, detail.partyCodeSnapshot, detail.partyNameSnapshot), expenseType);
+          disbursementTypeByDetail.set(createRevolvingFundDisbursementTypeKey(reference, detail.partyCodeSnapshot, detail.partyNameSnapshot), disbursementType);
         });
       }
     }
 
-    return expenseTypeByDetail;
+    return disbursementTypeByDetail;
   }
 
   async validateCopiedDetails(tx: Prisma.TransactionClient, input: ValidateCopiedVoucherDetailsInput) {
@@ -490,7 +490,7 @@ function normalizeRevolvingFundReference(reference: string) {
   return trimmedReference.toUpperCase().startsWith('RF:') ? trimmedReference.slice(3).trim() : trimmedReference;
 }
 
-function createRevolvingFundExpenseTypeKey(
+function createRevolvingFundDisbursementTypeKey(
   reference: string | null | undefined,
   supplierCode: string | null | undefined,
   supplierName: string | null | undefined,

@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
 import {
   DisbursementVoucherStatus,
   ChartAccount,
@@ -374,8 +375,8 @@ export class DisbursementVoucherService {
     const voucherId = parsePositiveBigIntId(id);
     const current = await this.findVoucherOrThrow(companyId, voucherId);
 
-    if (current.status !== DisbursementVoucherStatus.DRAFT && current.status !== DisbursementVoucherStatus.FOR_APPROVAL) {
-      throw new BadRequestException('Only draft or for approval disbursement vouchers can be edited.');
+    if (current.status !== DisbursementVoucherStatus.DRAFT) {
+      throw new BadRequestException('Only draft disbursement vouchers can be edited.');
     }
 
     const branchUnitId = current.branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId));
@@ -387,6 +388,7 @@ export class DisbursementVoucherService {
       details: dto.details ?? [],
     });
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status || current.status);
+    assertTransactionStatusChange(current, targetStatus);
     const temporaryTransactionNo =
       targetStatus !== DisbursementVoucherStatus.DRAFT
         ? null
@@ -632,6 +634,7 @@ export class DisbursementVoucherService {
     this.ensureCan(user, companyId, requiredAction);
     const voucherId = parsePositiveBigIntId(id);
     const current = await this.findVoucherOrThrow(companyId, voucherId);
+    assertTransactionStatusChange(current, targetStatus);
 
     if (current.status === targetStatus) {
       const mapped = (await this.mapWithAuditUsers([current]))[0];
@@ -711,6 +714,7 @@ export class DisbursementVoucherService {
     if (!existing) {
       throw new NotFoundException('Disbursement Voucher record not found.');
     }
+    assertDraftCanBeDeleted(existing);
 
     const userId = user.id ? Number(user.id) : null;
     const now = new Date();
@@ -719,14 +723,11 @@ export class DisbursementVoucherService {
       where: { id: voucherId },
       data: {
         deletedAt: now,
-        status: DisbursementVoucherStatus.CANCELLED,
-        cancelledByUserId: userId,
-        cancelledAt: now,
         updatedByUserId: userId,
       },
     });
 
-    return { message: 'Disbursement Voucher record cancelled successfully.' };
+    return { message: 'Disbursement Voucher draft deleted successfully.' };
   }
 
   private buildListWhere(companyId: number, branchUnitId?: number, query: GetDisbursementVoucherListQueryDto = {}): Prisma.DisbursementVoucherWhereInput {

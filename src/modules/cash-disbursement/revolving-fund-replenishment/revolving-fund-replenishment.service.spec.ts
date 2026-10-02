@@ -19,7 +19,7 @@ type RevolvingFundReplenishmentServiceInternals = {
 };
 
 describe('RevolvingFundReplenishmentService', () => {
-  it('stores the selected expense type ID and its separate account snapshots', async () => {
+  it('stores the selected disbursement type ID and its separate account snapshots', async () => {
     const create = jest.fn().mockResolvedValue({ id: 1n });
     const findFirst = jest.fn().mockResolvedValue({
       id: 93n,
@@ -32,15 +32,15 @@ describe('RevolvingFundReplenishmentService', () => {
       createDetails: (tx: unknown, companyId: number, branchUnitId: number | null, id: bigint, details: unknown[]) => Promise<void>;
     };
 
-    await writeService.createDetails(tx, 7, null, 11n, [{ expenseTypeId: '93', grossAmount: 100 }]);
+    await writeService.createDetails(tx, 7, null, 11n, [{ disbursementTypeId: '93', grossAmount: 100 }]);
 
     expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 93n, companyId: 7, type: 'EXPENSE', deletedAt: null } }));
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.objectContaining({
-          expenseTypeId: 93n,
-          expenseTypeSnapshot: 'Office Supplies Expense',
-          expenseAccountId: 94n,
+          disbursementTypeId: 93n,
+          disbursementTypeSnapshot: 'Office Supplies Expense',
+          disbursementAccountId: 94n,
           accountCodeSnapshot: '5202',
           accountTitleSnapshot: 'Office Supplies',
         }),

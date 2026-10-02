@@ -1,12 +1,12 @@
 import { BadRequestException } from '@nestjs/common';
-import { AdvanceToSupplierStatus, Prisma } from '@prisma/client';
+import { AdvancesToSuppliers, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { AdvancesToSuppliersService } from './advances-to-suppliers.service';
 
 type AdvancesToSuppliersServiceInternals = {
-  isSubmittedStatus: (status: AdvanceToSupplierStatus) => boolean;
-  resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: AdvanceToSupplierStatus) => Promise<AdvanceToSupplierStatus>;
+  isSubmittedStatus: (status: AdvancesToSuppliers) => boolean;
+  resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: AdvancesToSuppliers) => Promise<AdvancesToSuppliers>;
   assertAdvanceToSupplierReady: (record: {
     partyCodeSnapshot: string | null;
     partyNameSnapshot: string | null;
@@ -20,10 +20,10 @@ describe('AdvancesToSuppliersService', () => {
   const service = new AdvancesToSuppliersService({} as PrismaService) as unknown as AdvancesToSuppliersServiceInternals;
 
   it('treats only submitted statuses as requiring complete data', () => {
-    expect(service.isSubmittedStatus(AdvanceToSupplierStatus.FOR_APPROVAL)).toBe(true);
-    expect(service.isSubmittedStatus(AdvanceToSupplierStatus.POSTED)).toBe(true);
-    expect(service.isSubmittedStatus(AdvanceToSupplierStatus.DRAFT)).toBe(false);
-    expect(service.isSubmittedStatus(AdvanceToSupplierStatus.CANCELLED)).toBe(false);
+    expect(service.isSubmittedStatus(AdvancesToSuppliers.FOR_APPROVAL)).toBe(true);
+    expect(service.isSubmittedStatus(AdvancesToSuppliers.POSTED)).toBe(true);
+    expect(service.isSubmittedStatus(AdvancesToSuppliers.DRAFT)).toBe(false);
+    expect(service.isSubmittedStatus(AdvancesToSuppliers.CANCELLED)).toBe(false);
   });
 
   it('requires supplier, account, and positive amounts before submission', () => {
@@ -63,13 +63,13 @@ describe('AdvancesToSuppliersService', () => {
     } as unknown as PrismaService;
     const serviceWithoutWorkflow = new AdvancesToSuppliersService(prismaWithoutWorkflow) as unknown as AdvancesToSuppliersServiceInternals;
 
-    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, AdvanceToSupplierStatus.FOR_APPROVAL)).resolves.toBe(
-      AdvanceToSupplierStatus.FOR_APPROVAL,
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, AdvancesToSuppliers.FOR_APPROVAL)).resolves.toBe(
+      AdvancesToSuppliers.FOR_APPROVAL,
     );
-    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, AdvanceToSupplierStatus.FOR_APPROVAL)).resolves.toBe(
-      AdvanceToSupplierStatus.POSTED,
+    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, AdvancesToSuppliers.FOR_APPROVAL)).resolves.toBe(
+      AdvancesToSuppliers.POSTED,
     );
-    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, AdvanceToSupplierStatus.DRAFT)).resolves.toBe(AdvanceToSupplierStatus.DRAFT);
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, AdvancesToSuppliers.DRAFT)).resolves.toBe(AdvancesToSuppliers.DRAFT);
   });
 
   it('updates the first supplier-advance detail together with its header', async () => {
@@ -94,7 +94,7 @@ describe('AdvancesToSuppliersService', () => {
       advancePaymentPercentage: new Prisma.Decimal('25'),
       amount: new Prisma.Decimal('250'),
       remarks: null,
-      status: AdvanceToSupplierStatus.DRAFT,
+      status: AdvancesToSuppliers.DRAFT,
       createdByUserId: null,
       updatedByUserId: null,
     };

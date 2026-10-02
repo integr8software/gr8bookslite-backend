@@ -126,12 +126,12 @@ export class PettyCashVoucherDetailDto {
   @IsNumber()
   netPayableAmount?: number;
 
-  @ApiPropertyOptional({ description: 'Default expense type ID', example: '1' })
+  @ApiPropertyOptional({ description: 'Default disbursement type ID', example: '1' })
   @IsOptional()
   @IsString()
   disbursementTypeId?: string;
 
-  @ApiPropertyOptional({ description: 'Expense type name snapshot', example: 'Office Supplies' })
+  @ApiPropertyOptional({ description: 'Disbursement type name snapshot', example: 'Office Supplies' })
   @IsOptional()
   @IsString()
   disbursementTypeSnapshot?: string;
@@ -139,7 +139,7 @@ export class PettyCashVoucherDetailDto {
   @ApiPropertyOptional({ description: 'Linked chart account ID', example: '2' })
   @IsOptional()
   @IsString()
-  expenseAccountId?: string;
+  disbursementAccountId?: string;
 
   @ApiPropertyOptional({ description: 'Account code snapshot', example: '500100' })
   @IsOptional()
@@ -151,7 +151,7 @@ export class PettyCashVoucherDetailDto {
   @IsString()
   accountTitleSnapshot?: string;
 
-  @ApiPropertyOptional({ description: 'Expense type display name', example: 'Office Supplies' })
+  @ApiPropertyOptional({ description: 'Disbursement type display name', example: 'Office Supplies' })
   @IsOptional()
   @IsString()
   @MaxLength(250)

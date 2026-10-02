@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
 
 import {
   CompanyUnitType,
@@ -351,13 +352,11 @@ export class RevolvingFundService {
 
             vatType: detail.vatTypeTax?.taxCode ?? null,
 
-            disbursementType: detail.expenseTypeSnapshot ?? null,
+            disbursementType: detail.disbursementTypeSnapshot ?? null,
 
-            expenseType: detail.expenseTypeSnapshot ?? null,
+            disbursementTypeId: detail.disbursementTypeId?.toString() ?? null,
 
-            expenseTypeId: detail.expenseTypeId?.toString() ?? null,
-
-            expenseAccountId: detail.expenseAccountId?.toString() ?? null,
+            disbursementAccountId: detail.disbursementAccountId?.toString() ?? null,
           };
         });
 
@@ -574,7 +573,7 @@ export class RevolvingFundService {
       throw new NotFoundException(`RevolvingFund #${id} not found.`);
     }
 
-    if (existing.status === RevolvingFundStatus.POSTED || existing.status === RevolvingFundStatus.CANCELLED) {
+    if (existing.status !== RevolvingFundStatus.DRAFT) {
       throw new BadRequestException(`Cannot update a RevolvingFund in ${existing.status} status.`);
     }
 
@@ -677,9 +676,8 @@ export class RevolvingFundService {
 
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
 
-    ensureModuleAction(user, companyId, RevolvingFundModuleCode, PermissionAction.UPDATE, 'You do not have permission to update RevolvingFund status.');
-
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status);
+    ensureModuleAction(user, companyId, RevolvingFundModuleCode, targetStatus === RevolvingFundStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE, 'You do not have permission to change RevolvingFund status.');
 
     const recordId = parsePositiveBigIntId(id, 'RevolvingFund ID');
 
@@ -693,6 +691,8 @@ export class RevolvingFundService {
       throw new NotFoundException(`RevolvingFund #${id} not found.`);
     }
 
+    if (existing.status === targetStatus) return RevolvingFundMapper.toResponseDto(existing);
+    assertTransactionStatusChange(existing, targetStatus);
     if (targetStatus !== existing.status) {
       await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
     }
@@ -763,6 +763,7 @@ export class RevolvingFundService {
       throw new NotFoundException(`RevolvingFund #${id} not found.`);
     }
 
+    assertDraftCanBeDeleted(existing);
     if (existing.status === RevolvingFundStatus.POSTED) {
       throw new BadRequestException('Cannot delete a posted record.');
     }
@@ -890,19 +891,19 @@ export class RevolvingFundService {
 
       if (detailPartyId && !detailParty) throw new BadRequestException('Detail Party ID does not belong to this company.');
 
-      const selectedExpenseTypeId = line.expenseTypeId ? parsePositiveBigIntId(line.expenseTypeId, 'Expense Type ID') : null;
+      const selectedDisbursementTypeId = line.disbursementTypeId ? parsePositiveBigIntId(line.disbursementTypeId, 'Disbursement Type ID') : null;
 
-      const expenseType = selectedExpenseTypeId
+      const disbursementType = selectedDisbursementTypeId
         ? await tx.defaultAccount.findFirst({
-            where: { id: selectedExpenseTypeId, companyId, type: 'EXPENSE', deletedAt: null },
+            where: { id: selectedDisbursementTypeId, companyId, type: 'EXPENSE', deletedAt: null },
 
             include: { expenseCoa: true },
           })
-        : line.expenseType
-          ? await tx.defaultAccount.findFirst({ where: { name: line.expenseType, companyId, type: 'EXPENSE', deletedAt: null }, include: { expenseCoa: true } })
+        : line.disbursementType
+          ? await tx.defaultAccount.findFirst({ where: { name: line.disbursementType, companyId, type: 'EXPENSE', deletedAt: null }, include: { expenseCoa: true } })
           : null;
 
-      if ((selectedExpenseTypeId || line.expenseType) && !expenseType) throw new BadRequestException('Expense Type does not belong to this company.');
+      if ((selectedDisbursementTypeId || line.disbursementType) && !disbursementType) throw new BadRequestException('Disbursement Type does not belong to this company.');
 
       let detailRcId: bigint | null = null;
 
@@ -948,15 +949,15 @@ export class RevolvingFundService {
 
           ewtAmount,
 
-          expenseTypeId: expenseType?.id ?? null,
+          disbursementTypeId: disbursementType?.id ?? null,
 
-          expenseTypeSnapshot: expenseType?.name ?? null,
+          disbursementTypeSnapshot: disbursementType?.name ?? null,
 
-          expenseAccountId: expenseType?.expenseCoaId ?? null,
+          disbursementAccountId: disbursementType?.expenseCoaId ?? null,
 
-          accountCodeSnapshot: expenseType?.expenseCoa?.accountCode ?? null,
+          accountCodeSnapshot: disbursementType?.expenseCoa?.accountCode ?? null,
 
-          accountTitleSnapshot: expenseType?.expenseCoa?.accountTitle ?? null,
+          accountTitleSnapshot: disbursementType?.expenseCoa?.accountTitle ?? null,
 
           responsibilityCenterId: detailRcId,
 

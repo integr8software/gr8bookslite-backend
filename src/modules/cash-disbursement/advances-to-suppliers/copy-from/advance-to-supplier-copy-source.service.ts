@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { AdvanceToSupplierStatus, CashVoucherStatus, DisbursementVoucherStatus, Prisma } from '@prisma/client';
+import { AdvancesToSuppliers, CashVoucherStatus, DisbursementVoucherStatus, Prisma } from '@prisma/client';
 import { DefaultLimit, DefaultPage } from '../../../../common/constants/pagination.constant';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { getCopiedDetailAmount, getCopiedDetailPayableAmount } from '../../../../common/utils/copy-from.util';
@@ -13,13 +13,11 @@ import type { AdvanceToSupplierCopyFromTarget } from './dto/get-advance-to-suppl
 import { GetAdvanceToSupplierCopyFromCandidatesQueryDto } from './dto/get-advance-to-supplier-copy-from-candidates-query.dto';
 
 export const AdvanceToSupplierCopySourceLabel = 'Advances to Suppliers';
-export const PurchaseOrderAllocationLockNamespace = 7092n;
+const AdvanceToSupplierAllocationLockNamespace = 7092n;
 
 const ActiveCashVoucherStatuses = [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.POSTED];
 
 const ActiveDisbursementVoucherStatuses = [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.POSTED];
-
-const CopyableAdvanceToSupplierStatuses: AdvanceToSupplierStatus[] = [AdvanceToSupplierStatus.POSTED];
 
 type PrismaWriteClient = PrismaService | Prisma.TransactionClient;
 
@@ -65,7 +63,7 @@ export class AdvanceToSupplierCopySourceService {
     const where: Prisma.AdvancesToSupplierWhereInput = {
       companyId,
       deletedAt: null,
-      status: { in: CopyableAdvanceToSupplierStatuses },
+      status: AdvancesToSuppliers.POSTED,
       ...(query.branchUnitId ? { branchUnitId: query.branchUnitId } : {}),
       ...(partyId
         ? { partyId }
@@ -201,10 +199,6 @@ export class AdvanceToSupplierCopySourceService {
       sources.flatMap((source) => [[source.id.toString(), source] as const, [formatAdvanceToSupplierReference(source.transactionNo), source] as const]),
     );
 
-    if (allocations.some((allocation) => !sourcesByReference.has(allocation.reference))) {
-      throw new BadRequestException('One or more Advances to Suppliers records were not found.');
-    }
-
     const resolvedAllocations = new Map<string, { source: (typeof sources)[number]; grossAmount: number; payableAmount: number }>();
     for (const allocation of allocations) {
       const source = sourcesByReference.get(allocation.reference);
@@ -231,7 +225,7 @@ export class AdvanceToSupplierCopySourceService {
 
     for (const allocation of resolvedAllocations.values()) {
       const { source } = allocation;
-      if (!CopyableAdvanceToSupplierStatuses.includes(source.status)) {
+      if (source.status !== AdvancesToSuppliers.POSTED) {
         throw new BadRequestException(`ATS ${source.transactionNo} is not available for voucher copying.`);
       }
 
@@ -265,7 +259,7 @@ export class AdvanceToSupplierCopySourceService {
   }
 
   async lockAdvanceToSupplierAllocation(tx: Prisma.TransactionClient, advanceToSupplierId: bigint) {
-    const lockKey = (PurchaseOrderAllocationLockNamespace << 31n) + advanceToSupplierId;
+    const lockKey = (AdvanceToSupplierAllocationLockNamespace << 31n) + advanceToSupplierId;
     await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(${lockKey})`);
   }
 

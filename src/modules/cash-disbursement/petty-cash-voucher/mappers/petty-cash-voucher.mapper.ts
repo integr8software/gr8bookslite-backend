@@ -68,7 +68,7 @@ export class PettyCashVoucherMapper {
       atcAmount: Number(detail.atcAmount),
       disbursementTypeId: detail.disbursementTypeId?.toString() ?? undefined,
       disbursementTypeSnapshot: detail.disbursementTypeSnapshot ?? undefined,
-      expenseAccountId: detail.expenseAccountId?.toString() ?? undefined,
+      disbursementAccountId: detail.disbursementAccountId?.toString() ?? undefined,
       accountCodeSnapshot: detail.accountCodeSnapshot ?? undefined,
       accountTitleSnapshot: detail.accountTitleSnapshot ?? undefined,
       disbursementType: detail.disbursementType?.name ?? detail.disbursementTypeSnapshot ?? undefined,

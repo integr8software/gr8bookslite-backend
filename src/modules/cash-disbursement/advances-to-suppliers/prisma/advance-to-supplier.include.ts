@@ -17,7 +17,7 @@ export const AdvanceToSupplierInclude = {
       name: true,
     },
   },
-  expenseAccount: {
+  disbursementAccount: {
     select: {
       id: true,
       accountCode: true,

@@ -10,8 +10,8 @@ export const RevolvingFundInclude = {
     orderBy: { lineNumber: 'asc' },
     include: {
       party: true,
-      expenseType: true,
-      expenseAccount: true,
+      disbursementType: true,
+      disbursementAccount: true,
       responsibilityCenter: true,
       vatTypeTax: true,
       ewtTax: true,

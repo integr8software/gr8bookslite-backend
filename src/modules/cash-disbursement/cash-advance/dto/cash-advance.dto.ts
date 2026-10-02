@@ -117,17 +117,12 @@ export class CreateCashAdvanceDto {
   @Min(1)
   branchUnitId?: number;
 
-  @ApiPropertyOptional({ description: 'Default expense type ID', example: '1' })
+  @ApiPropertyOptional({ description: 'Default disbursement type ID', example: '1' })
   @IsString()
   @IsOptional()
-  expenseTypeId?: string;
+  disbursementTypeId?: string;
 
-  @ApiPropertyOptional({ description: 'Expense type name snapshot', example: 'Cash Advance' })
-  @IsString()
-  @IsOptional()
-  expenseType?: string;
-
-  @ApiPropertyOptional({ description: 'Disbursement type alias', example: 'Cash Advance' })
+  @ApiPropertyOptional({ description: 'Disbursement type name snapshot', example: 'Cash Advance' })
   @IsString()
   @IsOptional()
   disbursementType?: string;
@@ -135,7 +130,7 @@ export class CreateCashAdvanceDto {
   @ApiPropertyOptional({ description: 'Linked chart account ID', example: '2' })
   @IsString()
   @IsOptional()
-  expenseAccountId?: string;
+  disbursementAccountId?: string;
 
   @ApiPropertyOptional({ description: 'Legacy credit account ID alias', example: '2' })
   @IsString()
@@ -361,20 +356,17 @@ export class CashAdvanceRecordResponseDto {
   @ApiPropertyOptional({ example: 'Implementation Projects' })
   projectRef?: string;
 
-  @ApiPropertyOptional({ description: 'Default expense type ID' })
-  expenseTypeId?: string | null;
+  @ApiPropertyOptional({ description: 'Default disbursement type ID' })
+  disbursementTypeId?: string | null;
 
-  @ApiPropertyOptional({ description: 'Expense type name snapshot' })
-  expenseTypeSnapshot?: string | null;
-
-  @ApiPropertyOptional({ description: 'Expense type name' })
-  expenseType?: string | null;
+  @ApiPropertyOptional({ description: 'Disbursement type name snapshot' })
+  disbursementTypeSnapshot?: string | null;
 
   @ApiPropertyOptional({ description: 'Disbursement type name' })
   disbursementType?: string | null;
 
   @ApiPropertyOptional({ description: 'Linked chart account ID' })
-  expenseAccountId?: string | null;
+  disbursementAccountId?: string | null;
 
   @ApiPropertyOptional({ description: 'Legacy credit account ID alias' })
   creditAccountId?: string | null;

@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
 import { CompanyUnitType, Prisma, RequestForPaymentStatus } from '@prisma/client';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
@@ -124,11 +125,7 @@ export class RequestForPaymentService {
   async update(user: AuthUser, id: string, dto: UpdateRequestForPaymentDto) {
     const companyId = await this.authorize(user, PermissionAction.UPDATE);
     const existing = await this.findRecord(companyId, id);
-    if (
-      existing.status === RequestForPaymentStatus.APPROVED ||
-      existing.status === RequestForPaymentStatus.CANCELLED ||
-      existing.status === RequestForPaymentStatus.CLOSED
-    ) {
+    if (existing.status !== RequestForPaymentStatus.DRAFT) {
       throw new BadRequestException(`Cannot update a Request for Payment in ${existing.status} status.`);
     }
     const branchUnitId = dto.branchUnitId === undefined ? existing.branchUnitId : await this.resolveBranchUnitId(companyId, dto.branchUnitId);
@@ -167,8 +164,10 @@ export class RequestForPaymentService {
   }
 
   async updateStatus(user: AuthUser, id: string, dto: UpdateRequestForPaymentStatusDto) {
-    const companyId = await this.authorize(user, PermissionAction.UPDATE);
+    const companyId = await this.authorize(user, dto.status === RequestForPaymentStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE);
     const existing = await this.findRecord(companyId, id);
+    if (existing.status === dto.status) return this.toResponse(existing);
+    assertTransactionStatusChange(existing, dto.status);
     if (this.isSubmittedStatus(dto.status)) this.assertReady(existing);
     const now = new Date();
     const data: Prisma.RequestForPaymentUncheckedUpdateInput = { status: dto.status, updatedByUserId: user.id };
@@ -198,9 +197,7 @@ export class RequestForPaymentService {
   async remove(user: AuthUser, id: string) {
     const companyId = await this.authorize(user, PermissionAction.CANCEL);
     const existing = await this.findRecord(companyId, id);
-    if (existing.status === RequestForPaymentStatus.APPROVED || existing.status === RequestForPaymentStatus.CLOSED) {
-      throw new BadRequestException('Cannot delete an approved or closed Request for Payment.');
-    }
+    assertDraftCanBeDeleted(existing);
     await this.prisma.requestForPayment.update({ where: { id: existing.id }, data: { deletedAt: new Date(), updatedByUserId: user.id } });
     return { success: true, message: `Request for Payment #${id} deleted successfully.` };
   }

@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
 import {
   CashVoucherStatus,
   CompanyUnitType,
@@ -308,7 +309,7 @@ export class PettyCashReplenishmentService {
       throw new NotFoundException(`PettyCashReplenishment #${id} not found.`);
     }
 
-    if (existing.status === PettyCashReplenishmentStatus.SAVED || existing.status === PettyCashReplenishmentStatus.CANCELLED) {
+    if (existing.status !== PettyCashReplenishmentStatus.DRAFT) {
       throw new BadRequestException(`Cannot update a PettyCashReplenishment in ${existing.status} status.`);
     }
 
@@ -415,15 +416,8 @@ export class PettyCashReplenishmentService {
   async updateStatus(user: AuthUser, id: string, dto: UpdatePettyCashReplenishmentStatusDto) {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
-    ensureModuleAction(
-      user,
-      companyId,
-      PettyCashReplenishmentModuleCode,
-      PermissionAction.UPDATE,
-      'You do not have permission to update PettyCashReplenishment status.',
-    );
-
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status);
+    ensureModuleAction(user, companyId, PettyCashReplenishmentModuleCode, targetStatus === PettyCashReplenishmentStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE, 'You do not have permission to change PettyCashReplenishment status.');
     const recordId = parsePositiveBigIntId(id, 'PettyCashReplenishment ID');
     const existing = await this.prisma.pettyCashReplenishment.findFirst({
       where: { id: recordId, companyId, deletedAt: null },
@@ -434,6 +428,8 @@ export class PettyCashReplenishmentService {
       throw new NotFoundException(`PettyCashReplenishment #${id} not found.`);
     }
 
+    if (existing.status === targetStatus) return PettyCashReplenishmentMapper.toResponseDto(existing);
+    assertTransactionStatusChange(existing, targetStatus);
     if (targetStatus !== existing.status) {
       await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
     }
@@ -509,6 +505,7 @@ export class PettyCashReplenishmentService {
       throw new NotFoundException(`PettyCashReplenishment #${id} not found.`);
     }
 
+    assertDraftCanBeDeleted(existing);
     await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, PettyCashReplenishmentStatus.CANCELLED);
 
     if (existing.status === PettyCashReplenishmentStatus.SAVED) {
@@ -660,19 +657,19 @@ export class PettyCashReplenishmentService {
       if (custodianPartyId && !custodianParty) throw new BadRequestException('Custodian Party ID does not belong to this company.');
       if (supplierPartyId && !supplierParty) throw new BadRequestException('Supplier Party ID does not belong to this company.');
 
-      const selectedExpenseTypeId = line.expenseTypeId ? parsePositiveBigIntId(line.expenseTypeId, 'Expense Type ID') : null;
-      const expenseTypeName = cleanOptional(line.expenseType ?? line.expenseTypeSnapshot);
-      const expenseType = selectedExpenseTypeId
+      const selectedDisbursementTypeId = line.disbursementTypeId ? parsePositiveBigIntId(line.disbursementTypeId, 'Disbursement Type ID') : null;
+      const disbursementTypeName = cleanOptional(line.disbursementType ?? line.disbursementTypeSnapshot);
+      const disbursementType = selectedDisbursementTypeId
         ? await tx.defaultAccount.findFirst({
-            where: { id: selectedExpenseTypeId, companyId, type: 'EXPENSE', deletedAt: null },
+            where: { id: selectedDisbursementTypeId, companyId, type: 'EXPENSE', deletedAt: null },
             include: { expenseCoa: true },
           })
-        : expenseTypeName
-          ? await tx.defaultAccount.findFirst({ where: { name: expenseTypeName, companyId, type: 'EXPENSE', deletedAt: null }, include: { expenseCoa: true } })
+        : disbursementTypeName
+          ? await tx.defaultAccount.findFirst({ where: { name: disbursementTypeName, companyId, type: 'EXPENSE', deletedAt: null }, include: { expenseCoa: true } })
           : null;
-      if ((selectedExpenseTypeId || expenseTypeName) && !expenseType) throw new BadRequestException('Expense Type does not belong to this company.');
-      if (line.expenseAccountId && expenseType?.expenseCoaId?.toString() !== line.expenseAccountId) {
-        throw new BadRequestException('Expense Account ID does not match the selected Expense Type.');
+      if ((selectedDisbursementTypeId || disbursementTypeName) && !disbursementType) throw new BadRequestException('Disbursement Type does not belong to this company.');
+      if (line.disbursementAccountId && disbursementType?.expenseCoaId?.toString() !== line.disbursementAccountId) {
+        throw new BadRequestException('Disbursement Account ID does not match the selected Disbursement Type.');
       }
 
       let detailRcId: bigint | null = null;
@@ -696,11 +693,11 @@ export class PettyCashReplenishmentService {
           supplierPartyId: supplierParty?.id ?? null,
           supplierCodeSnapshot: supplierParty?.partyCodeNo ?? supplierCode ?? null,
           supplierNameSnapshot: supplierParty?.partyName ?? cleanOptional(line.supplierNameSnapshot ?? line.supplierName) ?? null,
-          expenseTypeId: expenseType?.id ?? null,
-          expenseTypeSnapshot: expenseType?.name ?? null,
-          expenseAccountId: expenseType?.expenseCoaId ?? null,
-          accountCodeSnapshot: expenseType?.expenseCoa?.accountCode ?? null,
-          accountTitleSnapshot: expenseType?.expenseCoa?.accountTitle ?? null,
+          disbursementTypeId: disbursementType?.id ?? null,
+          disbursementTypeSnapshot: disbursementType?.name ?? null,
+          disbursementAccountId: disbursementType?.expenseCoaId ?? null,
+          accountCodeSnapshot: disbursementType?.expenseCoa?.accountCode ?? null,
+          accountTitleSnapshot: disbursementType?.expenseCoa?.accountTitle ?? null,
           particulars: cleanOptional(line.particulars) ?? undefined,
           amount,
           netAmount,

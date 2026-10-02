@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { AdvanceToSupplierPaymentType, AdvanceToSupplierStatus } from '@prisma/client';
+import { AdvancesToSuppliersPaymentType, AdvancesToSuppliers } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import { IsDateString, IsEnum, IsInt, IsNotEmpty, IsNumberString, IsOptional, IsString, Min } from 'class-validator';
 import { normalizeNumberStringInput } from '../../../../common/utils/dto-transform.util';
@@ -32,11 +32,6 @@ export class CreateAdvanceToSupplierDto {
   @IsOptional()
   disbursementTypeId?: string;
 
-  @ApiPropertyOptional({ description: 'Legacy expense type name alias', example: 'Advances to Suppliers' })
-  @IsString()
-  @IsOptional()
-  expenseType?: string;
-
   @ApiPropertyOptional({ description: 'Disbursement type name snapshot', example: 'Advances to Suppliers' })
   @IsString()
   @IsOptional()
@@ -45,7 +40,7 @@ export class CreateAdvanceToSupplierDto {
   @ApiPropertyOptional({ description: 'Linked chart account ID', example: '1' })
   @IsString()
   @IsOptional()
-  expenseAccountId?: string;
+  disbursementAccountId?: string;
 
   @ApiPropertyOptional({ description: 'Legacy credit account ID alias', example: '1' })
   @IsString()
@@ -113,10 +108,10 @@ export class CreateAdvanceToSupplierDto {
   @IsOptional()
   totalPoAmount?: string;
 
-  @ApiPropertyOptional({ enum: AdvanceToSupplierPaymentType, example: AdvanceToSupplierPaymentType.PERCENTAGE })
-  @IsEnum(AdvanceToSupplierPaymentType)
+  @ApiPropertyOptional({ enum: AdvancesToSuppliersPaymentType, example: AdvancesToSuppliersPaymentType.PERCENTAGE })
+  @IsEnum(AdvancesToSuppliersPaymentType)
   @IsOptional()
-  advancePaymentType?: AdvanceToSupplierPaymentType;
+  advancePaymentType?: AdvancesToSuppliersPaymentType;
 
   @ApiPropertyOptional({ description: 'Advance payment percentage', example: '30.00' })
   @Transform(({ value }) => normalizeNumberStringInput(value))
@@ -150,8 +145,8 @@ export class CreateAdvanceToSupplierDto {
   @IsOptional()
   remarks?: string;
 
-  @ApiPropertyOptional({ enum: AdvanceToSupplierStatus, example: AdvanceToSupplierStatus.DRAFT })
-  @IsEnum(AdvanceToSupplierStatus)
+  @ApiPropertyOptional({ enum: AdvancesToSuppliers, example: AdvancesToSuppliers.DRAFT })
+  @IsEnum(AdvancesToSuppliers)
   @IsOptional()
-  status?: AdvanceToSupplierStatus;
+  status?: AdvancesToSuppliers;
 }

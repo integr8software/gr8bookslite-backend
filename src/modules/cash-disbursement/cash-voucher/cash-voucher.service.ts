@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
 import {
   CashVoucherStatus,
   ChartAccount,
@@ -445,8 +446,8 @@ export class CashVoucherService {
     const voucherId = parsePositiveBigIntId(id);
     const current = await this.findVoucherOrThrow(companyId, voucherId);
 
-    if (current.status !== CashVoucherStatus.DRAFT && current.status !== CashVoucherStatus.FOR_APPROVAL) {
-      throw new BadRequestException('Only draft or for approval cash vouchers can be edited.');
+    if (current.status !== CashVoucherStatus.DRAFT) {
+      throw new BadRequestException('Only draft cash vouchers can be edited.');
     }
 
     const branchUnitId = current.branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId));
@@ -458,6 +459,7 @@ export class CashVoucherService {
       details: dto.details ?? [],
     });
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status || current.status);
+    assertTransactionStatusChange(current, targetStatus);
     const temporaryTransactionNo =
       targetStatus === CashVoucherStatus.DRAFT
         ? (current.temporaryTransactionNo ??
@@ -697,6 +699,7 @@ export class CashVoucherService {
     this.ensureCan(user, companyId, requiredAction);
     const voucherId = parsePositiveBigIntId(id);
     const current = await this.findVoucherOrThrow(companyId, voucherId);
+    assertTransactionStatusChange(current, targetStatus);
 
     if (current.status === targetStatus) {
       const mapped = (await this.mapWithAuditUsers([current]))[0];
@@ -776,6 +779,7 @@ export class CashVoucherService {
     if (!existing) {
       throw new NotFoundException('Cash Voucher record not found.');
     }
+    assertDraftCanBeDeleted(existing);
 
     const userId = user.id ? Number(user.id) : null;
     const now = new Date();
@@ -784,14 +788,11 @@ export class CashVoucherService {
       where: { id: voucherId },
       data: {
         deletedAt: now,
-        status: CashVoucherStatus.CANCELLED,
-        cancelledByUserId: userId,
-        cancelledAt: now,
         updatedByUserId: userId,
       },
     });
 
-    return { message: 'Cash Voucher record cancelled successfully.' };
+    return { message: 'Cash Voucher draft deleted successfully.' };
   }
 
   private buildListWhere(companyId: number, branchUnitId?: number, query: GetCashVoucherListQueryDto = {}): Prisma.CashVoucherWhereInput {

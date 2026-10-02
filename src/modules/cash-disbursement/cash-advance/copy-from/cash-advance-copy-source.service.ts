@@ -97,7 +97,7 @@ export class CashAdvanceCopySourceService {
     const [records, total] = await Promise.all([
       this.prisma.cashAdvanceDetail.findMany({
         where,
-        include: { cashAdvance: { include: { expenseAccount: true } } },
+        include: { cashAdvance: { include: { disbursementAccount: true } } },
         orderBy: [{ cashAdvance: { documentDate: 'desc' } }, { id: 'desc' }],
         skip,
         take: limit,
@@ -131,8 +131,8 @@ export class CashAdvanceCopySourceService {
           currency: header.currencyCode,
           details: [
             {
-              accountCode: header.accountCodeSnapshot || header.expenseAccount?.accountCode || null,
-              accountTitle: header.accountTitleSnapshot || header.expenseAccount?.accountTitle || null,
+              accountCode: header.accountCodeSnapshot || header.disbursementAccount?.accountCode || null,
+              accountTitle: header.accountTitleSnapshot || header.disbursementAccount?.accountTitle || null,
               amount,
               consumptionAmount: availableAmount,
               grossAmount: availableAmount,

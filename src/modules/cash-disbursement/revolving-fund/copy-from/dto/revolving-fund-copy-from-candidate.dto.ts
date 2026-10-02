@@ -77,14 +77,11 @@ export class RevolvingFundCopyFromCandidateDetailDto {
   @ApiPropertyOptional({ description: 'Disbursement type name', example: 'Office Supplies' })
   disbursementType?: string | null;
 
-  @ApiPropertyOptional({ description: 'Expense type name alias', example: 'Office Supplies' })
-  expenseType?: string | null;
+  @ApiPropertyOptional({ description: 'Disbursement Type ID', example: '1' })
+  disbursementTypeId?: string | null;
 
-  @ApiPropertyOptional({ description: 'Expense Type ID', example: '1' })
-  expenseTypeId?: string | null;
-
-  @ApiPropertyOptional({ description: 'Expense Account ID', example: '2' })
-  expenseAccountId?: string | null;
+  @ApiPropertyOptional({ description: 'Disbursement Account ID', example: '2' })
+  disbursementAccountId?: string | null;
 }
 
 export class RevolvingFundCopyFromCandidateDto {

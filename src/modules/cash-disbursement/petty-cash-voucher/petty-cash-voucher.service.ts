@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
 import {
   CompanyUnitType,
   Party,
@@ -278,7 +279,7 @@ export class PettyCashVoucherService {
           responsibilityCenter: detail.responsibilityCenterSnapshot,
           disbursementType: detail.disbursementTypeSnapshot ?? null,
           disbursementTypeId: detail.disbursementTypeId?.toString() ?? null,
-          expenseAccountId: detail.expenseAccountId?.toString() ?? null,
+          disbursementAccountId: detail.disbursementAccountId?.toString() ?? null,
         })),
       })),
       consumedDetails: consumedDetails.map((detail) => ({
@@ -397,10 +398,7 @@ export class PettyCashVoucherService {
       throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
     }
 
-    if (existing.status === PettyCashVoucherStatus.CANCELLED) {
-      throw new BadRequestException(`Cannot update a PettyCashVoucher in ${existing.status} status.`);
-    }
-    if (existing.status === PettyCashVoucherStatus.SAVED || existing.status === PettyCashVoucherStatus.DISAPPROVED) {
+    if (existing.status !== PettyCashVoucherStatus.DRAFT) {
       throw new BadRequestException(`Cannot update a PettyCashVoucher in ${existing.status} status.`);
     }
 
@@ -502,9 +500,8 @@ export class PettyCashVoucherService {
   async updateStatus(user: AuthUser, id: string, dto: UpdatePettyCashVoucherStatusDto) {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
-    ensureModuleAction(user, companyId, PettyCashVoucherModuleCode, PermissionAction.UPDATE, 'You do not have permission to update PettyCashVoucher status.');
-
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status);
+    ensureModuleAction(user, companyId, PettyCashVoucherModuleCode, targetStatus === PettyCashVoucherStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE, 'You do not have permission to change PettyCashVoucher status.');
     const recordId = parsePositiveBigIntId(id, 'PettyCashVoucher ID');
     const existing = await this.prisma.pettyCashVoucher.findFirst({
       where: { id: recordId, companyId, deletedAt: null },
@@ -515,7 +512,8 @@ export class PettyCashVoucherService {
       throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
     }
 
-    this.assertStatusTransitionAllowed(existing.status, targetStatus);
+    if (existing.status === targetStatus) return PettyCashVoucherMapper.toResponseDto(existing);
+    assertTransactionStatusChange(existing, targetStatus);
 
     if (targetStatus !== existing.status) {
       await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
@@ -576,6 +574,7 @@ export class PettyCashVoucherService {
       throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
     }
 
+    assertDraftCanBeDeleted(existing);
     await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, PettyCashVoucherStatus.CANCELLED);
 
     if (existing.status === PettyCashVoucherStatus.SAVED) {
@@ -650,7 +649,7 @@ export class PettyCashVoucherService {
           particulars: cleanOptional(line.particulars) ?? undefined,
           disbursementTypeId: disbursementType?.id ?? null,
           disbursementTypeSnapshot: disbursementType?.name ?? null,
-          expenseAccountId: disbursementType?.expenseCoaId ?? null,
+          disbursementAccountId: disbursementType?.expenseCoaId ?? null,
           accountCodeSnapshot: disbursementType?.expenseCoa?.accountCode ?? null,
           accountTitleSnapshot: disbursementType?.expenseCoa?.accountTitle ?? null,
           grossAmount,

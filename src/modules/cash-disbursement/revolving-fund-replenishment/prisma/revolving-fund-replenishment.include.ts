@@ -11,8 +11,8 @@ export const RevolvingFundReplenishmentInclude = {
     include: {
       custodianParty: true,
       supplierParty: true,
-      expenseType: true,
-      expenseAccount: true,
+      disbursementType: true,
+      disbursementAccount: true,
       responsibilityCenter: true,
       vatTypeTax: true,
       ewtTax: true,

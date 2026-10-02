@@ -11,7 +11,7 @@ export const PettyCashVoucherInclude = {
     include: {
       party: true,
       disbursementType: true,
-      expenseAccount: true,
+      disbursementAccount: true,
       responsibilityCenter: true,
       vatTypeTax: true,
       atcTax: true,

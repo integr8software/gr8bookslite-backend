@@ -55,7 +55,7 @@ describe('PettyCashVoucherService', () => {
     ).toThrow(BadRequestException);
   });
 
-  it('stores the selected expense type ID and separate linked account snapshots', async () => {
+  it('stores the selected disbursement type ID and separate linked account snapshots', async () => {
     const create = jest.fn();
     const findFirst = jest.fn().mockResolvedValue({
       id: 17n,
@@ -72,7 +72,7 @@ describe('PettyCashVoucherService', () => {
       data: expect.objectContaining({
         disbursementTypeId: 17n,
         disbursementTypeSnapshot: 'Staff Meals',
-        expenseAccountId: 29n,
+        disbursementAccountId: 29n,
         accountCodeSnapshot: '5201',
         accountTitleSnapshot: 'Employee Welfare Expense',
         netPayableAmount: 98,

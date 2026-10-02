@@ -2,7 +2,7 @@ import { BadRequestException, ForbiddenException, Injectable, NotFoundException 
 import {
   AccountsPayableVoucherStatus,
   AcknowledgementReceiptStatus,
-  AdvanceToSupplierStatus,
+  AdvancesToSuppliers,
   BillingInvoiceStatus,
   BillingStatementStatus,
   BillingStatus,
@@ -737,7 +737,7 @@ export class ApprovalManagementService {
       where: {
         companyId,
         deletedAt: null,
-        status: AdvanceToSupplierStatus.FOR_APPROVAL,
+        status: AdvancesToSuppliers.FOR_APPROVAL,
       },
       select: {
         amount: true,
@@ -1972,7 +1972,7 @@ type AdvanceToSupplierApprovalSource = {
   documentDate: Date;
   id: bigint;
   remarks: string | null;
-  status: AdvanceToSupplierStatus;
+  status: AdvancesToSuppliers;
   transactionNo: string;
 };
 
@@ -2273,7 +2273,7 @@ function getPostedSourceStatus(referenceType: string) {
     case 'RFR':
       return RevolvingFundReplenishmentStatus.POSTED;
     case 'ATS':
-      return AdvanceToSupplierStatus.POSTED;
+      return AdvancesToSuppliers.POSTED;
     case 'CA':
       return CashAdvanceStatus.POSTED;
     case 'SI':
@@ -2318,7 +2318,7 @@ function getDisapprovedSourceStatus(referenceType: string) {
     case 'RFR':
       return RevolvingFundReplenishmentStatus.DISAPPROVED;
     case 'ATS':
-      return AdvanceToSupplierStatus.DISAPPROVED;
+      return AdvancesToSuppliers.DISAPPROVED;
     case 'CA':
       return CashAdvanceStatus.DISAPPROVED;
     case 'SI':
