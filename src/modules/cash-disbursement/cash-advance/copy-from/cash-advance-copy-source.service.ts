@@ -446,8 +446,8 @@ function getCashAdvanceReferencePrefix(transactionNo?: string) {
   return transactionNo && transactionNo.startsWith('CAME-') ? 'CAME' : CashAdvanceModuleCode;
 }
 
-function formatCashAdvanceReference(transactionNo: string) {
-  return `${getCashAdvanceReferencePrefix()}:${transactionNo.trim()}`;
+export function formatCashAdvanceReference(transactionNo: string) {
+  return `${getCashAdvanceReferencePrefix(transactionNo)}:${transactionNo.trim()}`;
 }
 
 function parseCashAdvanceReference(reference: string) {

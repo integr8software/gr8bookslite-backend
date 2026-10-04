@@ -446,8 +446,6 @@ export class PettyCashReplenishmentService {
     if (targetStatus === PettyCashReplenishmentStatus.SAVED) {
       statusData.approvedByUserId = user.id;
       statusData.approvedAt = now;
-      statusData.postedByUserId = user.id;
-      statusData.postedAt = now;
     } else if (targetStatus === PettyCashReplenishmentStatus.DISAPPROVED) {
       statusData.disapprovedByUserId = user.id;
       statusData.disapprovedAt = now;
@@ -559,8 +557,6 @@ export class PettyCashReplenishmentService {
     return {
       approvedAt: now,
       approvedByUserId: userId,
-      postedAt: now,
-      postedByUserId: userId,
     };
   }
 
@@ -893,7 +889,7 @@ export class PettyCashReplenishmentService {
             status: { in: ActiveCashVoucherStatuses },
           },
         },
-        select: { id: true },
+        select: { id: true, voucher: { select: { transactionNo: true } } },
       }),
       this.prisma.disbursementVoucherDetail.findFirst({
         where: {
@@ -905,13 +901,21 @@ export class PettyCashReplenishmentService {
             status: { in: ActiveDisbursementVoucherStatuses },
           },
         },
-        select: { id: true },
+        select: { id: true, voucher: { select: { transactionNo: true } } },
       }),
     ]);
 
     if (cashUsage || disbursementUsage) {
+      const usedBy = cashUsage?.voucher?.transactionNo || disbursementUsage?.voucher?.transactionNo;
+      if (targetStatus === PettyCashReplenishmentStatus.CANCELLED) {
+        throw new BadRequestException(
+          usedBy ? `Cannot cancel: this transaction is used by ${usedBy}.` : `Cannot cancel: this transaction is used by a Cash Voucher or Disbursement Voucher.`,
+        );
+      }
       throw new BadRequestException(
-        `Cannot change PettyCashReplenishment ${transactionNo} because it is already used in a Cash Voucher or Disbursement Voucher.`,
+        usedBy
+          ? `Cannot change PettyCashReplenishment ${transactionNo} because it is already used in ${usedBy}.`
+          : `Cannot change PettyCashReplenishment ${transactionNo} because it is already used in a Cash Voucher or Disbursement Voucher.`,
       );
     }
   }

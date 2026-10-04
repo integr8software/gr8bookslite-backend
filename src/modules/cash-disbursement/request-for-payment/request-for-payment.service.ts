@@ -86,7 +86,8 @@ export class RequestForPaymentService {
     const companyId = await this.authorize(user, PermissionAction.CREATE);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     return this.prisma.$transaction(async (tx) => {
-      const status = dto.status ?? RequestForPaymentStatus.DRAFT;
+      const requestedStatus = dto.status ?? RequestForPaymentStatus.DRAFT;
+      const status = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus);
       const temporaryTransactionNo =
         status === RequestForPaymentStatus.DRAFT
           ? await generateTemporaryTransactionNumberForCompanyBranch(tx, { branchUnitId, companyId, moduleCode: RequestForPaymentModuleCode })
@@ -129,7 +130,8 @@ export class RequestForPaymentService {
       throw new BadRequestException(`Cannot update a Request for Payment in ${existing.status} status.`);
     }
     const branchUnitId = dto.branchUnitId === undefined ? existing.branchUnitId : await this.resolveBranchUnitId(companyId, dto.branchUnitId);
-    const status = dto.status ?? existing.status;
+    const requestedStatus = dto.status ?? existing.status;
+    const status = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus);
     const amount = dto.details === undefined ? Number(existing.amount) : this.calculateAmount(dto.details);
     return this.prisma.$transaction(async (tx) => {
       const finalizedTransactionNo =
@@ -166,12 +168,13 @@ export class RequestForPaymentService {
   async updateStatus(user: AuthUser, id: string, dto: UpdateRequestForPaymentStatusDto) {
     const companyId = await this.authorize(user, dto.status === RequestForPaymentStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE);
     const existing = await this.findRecord(companyId, id);
-    if (existing.status === dto.status) return this.toResponse(existing);
-    assertTransactionStatusChange(existing, dto.status);
-    if (this.isSubmittedStatus(dto.status)) this.assertReady(existing);
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status);
+    if (existing.status === targetStatus) return this.toResponse(existing);
+    assertTransactionStatusChange(existing, targetStatus);
+    if (this.isSubmittedStatus(targetStatus)) this.assertReady(existing);
     const now = new Date();
-    const data: Prisma.RequestForPaymentUncheckedUpdateInput = { status: dto.status, updatedByUserId: user.id };
-    if (dto.status !== RequestForPaymentStatus.DRAFT && existing.temporaryTransactionNo) {
+    const data: Prisma.RequestForPaymentUncheckedUpdateInput = { status: targetStatus, updatedByUserId: user.id };
+    if (targetStatus !== RequestForPaymentStatus.DRAFT && existing.temporaryTransactionNo) {
       data.transactionNo = await resolveTransactionNumberForCompanyBranch(this.prisma, {
         branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
         companyId,
@@ -180,13 +183,13 @@ export class RequestForPaymentService {
       });
       data.temporaryTransactionNo = null;
     }
-    if (dto.status === RequestForPaymentStatus.APPROVED) {
+    if (targetStatus === RequestForPaymentStatus.APPROVED) {
       data.approvedByUserId = user.id;
       data.approvedAt = now;
-    } else if (dto.status === RequestForPaymentStatus.DISAPPROVED) {
+    } else if (targetStatus === RequestForPaymentStatus.DISAPPROVED) {
       data.disapprovedByUserId = user.id;
       data.disapprovedAt = now;
-    } else if (dto.status === RequestForPaymentStatus.CANCELLED) {
+    } else if (targetStatus === RequestForPaymentStatus.CANCELLED) {
       data.cancelledByUserId = user.id;
       data.cancelledAt = now;
     }
@@ -429,5 +432,30 @@ export class RequestForPaymentService {
     });
     if (!unit) throw new BadRequestException('Select an active branch.');
     return unit.id;
+  }
+
+  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: RequestForPaymentStatus) {
+    if (requestedStatus !== RequestForPaymentStatus.FOR_APPROVAL) {
+      return requestedStatus;
+    }
+
+    const workflow = await this.prisma.approvalRule.findFirst({
+      where: {
+        companyId,
+        moduleScope: RequestForPaymentModuleCode,
+        status: 'Active',
+        approverSetup: {
+          status: 'Active',
+          approvers: {
+            some: {},
+          },
+        },
+      },
+      select: {
+        id: true,
+      },
+    });
+
+    return workflow ? RequestForPaymentStatus.FOR_APPROVAL : RequestForPaymentStatus.APPROVED;
   }
 }

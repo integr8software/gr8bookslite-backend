@@ -254,6 +254,11 @@ export class UpdateCashAdvanceStatusDto {
   @IsEnum(CashAdvanceStatus)
   @IsNotEmpty()
   status: CashAdvanceStatus;
+
+  @ApiPropertyOptional({ description: 'Reason for status transition' })
+  @IsOptional()
+  @IsString()
+  reason?: string;
 }
 
 export class GetCashAdvanceListQueryDto {

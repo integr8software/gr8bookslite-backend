@@ -1028,11 +1028,20 @@ export class RevolvingFundService {
         },
       },
 
-      select: { id: true },
+      select: {
+        id: true,
+        replenishment: {
+          select: { transactionNo: true },
+        },
+      },
     });
 
     if (usage) {
-      throw new BadRequestException(`Cannot change RevolvingFund ${transactionNo} because it is already used in a Revolving Fund Replenishment.`);
+      const usedBy = usage.replenishment?.transactionNo;
+      if (targetStatus === RevolvingFundStatus.CANCELLED) {
+        throw new BadRequestException(usedBy ? `Cannot cancel: this transaction is used by ${usedBy}.` : `Cannot cancel: this transaction is used by a Revolving Fund Replenishment.`);
+      }
+      throw new BadRequestException(usedBy ? `Cannot change RevolvingFund ${transactionNo} because it is already used in ${usedBy}.` : `Cannot change RevolvingFund ${transactionNo} because it is already used in a Revolving Fund Replenishment.`);
     }
   }
 

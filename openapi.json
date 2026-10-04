@@ -51726,6 +51726,10 @@
             ],
             "type": "string",
             "example": "FOR_APPROVAL"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Reason for status transition"
           }
         },
         "required": [
@@ -52508,6 +52512,10 @@
             ],
             "type": "string",
             "example": "FOR_APPROVAL"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Reason for status transition"
           }
         },
         "required": [
@@ -53805,6 +53813,10 @@
             "type": "string",
             "description": "New voucher status",
             "example": "For Approval"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Reason for status transition"
           }
         },
         "required": [
@@ -55094,6 +55106,10 @@
             "type": "string",
             "description": "New voucher status",
             "example": "For Approval"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Reason for status transition"
           }
         },
         "required": [
@@ -55824,6 +55840,10 @@
             "type": "string",
             "description": "Target Petty Cash Voucher status",
             "example": "SAVED"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Reason for status transition"
           }
         },
         "required": [
@@ -56865,6 +56885,10 @@
             "type": "string",
             "description": "Target Petty Cash Replenishment status",
             "example": "SAVED"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Reason for status transition"
           }
         },
         "required": [
@@ -57899,6 +57923,10 @@
             "type": "string",
             "description": "Target Revolving Fund status",
             "example": "POSTED"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Reason for status transition"
           }
         },
         "required": [
@@ -58920,6 +58948,10 @@
             "type": "string",
             "description": "Target Revolving Fund Replenishment status",
             "example": "POSTED"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Reason for status transition"
           }
         },
         "required": [
@@ -59508,6 +59540,10 @@
             ],
             "type": "string",
             "example": "APPROVED"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Reason for status transition"
           }
         },
         "required": [

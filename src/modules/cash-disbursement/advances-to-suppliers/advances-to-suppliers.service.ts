@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { AdvancesToSuppliersPaymentType, AdvancesToSuppliers, CompanyUnitType, Prisma, PurchaseOrderStatus } from '@prisma/client';
+import { AdvancesToSuppliersPaymentType, AdvancesToSuppliers, CashVoucherStatus, CompanyUnitType, DisbursementVoucherStatus, Prisma, PurchaseOrderStatus } from '@prisma/client';
+import { AdvanceToSupplierCopySourceLabel, formatAdvanceToSupplierReference } from './copy-from/advance-to-supplier-copy-source.service';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
@@ -377,6 +378,9 @@ export class AdvancesToSuppliersService {
     }
     if (existing.status === targetStatus) return this.findOne(user, id);
     assertTransactionStatusChange(existing, targetStatus);
+    if (targetStatus !== existing.status) {
+      await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
+    }
 
     if (this.isSubmittedStatus(targetStatus)) {
       this.assertAdvanceToSupplierReady(existing);
@@ -451,6 +455,7 @@ export class AdvancesToSuppliersService {
       throw new NotFoundException('Advances to Suppliers record not found.');
     }
     assertDraftCanBeDeleted(existing);
+    await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, AdvancesToSuppliers.CANCELLED);
 
     await this.prisma.advancesToSupplier.update({
       where: { id: recordId },
@@ -461,6 +466,55 @@ export class AdvancesToSuppliersService {
     });
 
     return { success: true, message: 'Advances to Suppliers draft deleted successfully.' };
+  }
+
+  private async assertStatusChangeAllowedWhenUsed(
+    companyId: number,
+    recordId: bigint,
+    transactionNo: string,
+    targetStatus: AdvancesToSuppliers,
+  ) {
+    const references = [recordId.toString(), transactionNo, formatAdvanceToSupplierReference(transactionNo)];
+    const [cashUsage, disbursementUsage] = await Promise.all([
+      this.prisma.cashVoucherDetail.findFirst({
+        where: {
+          companyId,
+          referenceId: { in: references },
+          voucher: {
+            deletedAt: null,
+            referenceModule: AdvanceToSupplierCopySourceLabel,
+            status: { in: [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.POSTED] },
+          },
+        },
+        select: { id: true, voucher: { select: { transactionNo: true } } },
+      }),
+      this.prisma.disbursementVoucherDetail.findFirst({
+        where: {
+          companyId,
+          referenceId: { in: references },
+          voucher: {
+            deletedAt: null,
+            referenceModule: AdvanceToSupplierCopySourceLabel,
+            status: { in: [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.POSTED] },
+          },
+        },
+        select: { id: true, voucher: { select: { transactionNo: true } } },
+      }),
+    ]);
+
+    if (cashUsage || disbursementUsage) {
+      const usedBy = cashUsage?.voucher?.transactionNo || disbursementUsage?.voucher?.transactionNo;
+      if (targetStatus === AdvancesToSuppliers.CANCELLED) {
+        throw new BadRequestException(
+          usedBy ? `Cannot cancel: this transaction is used by ${usedBy}.` : `Cannot cancel: this transaction is used by a Cash Voucher or Disbursement Voucher.`,
+        );
+      }
+      throw new BadRequestException(
+        usedBy
+          ? `Cannot change Advances to Suppliers ${transactionNo} because it is already used in ${usedBy}.`
+          : `Cannot change Advances to Suppliers ${transactionNo} because it is already used in a Cash Voucher or Disbursement Voucher.`,
+      );
+    }
   }
 
   private buildListWhere(companyId: number, query: GetAdvanceToSupplierListQueryDto): Prisma.AdvancesToSupplierWhereInput {

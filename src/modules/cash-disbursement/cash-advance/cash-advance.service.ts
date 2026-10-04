@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
-import { CashAdvanceStatus, CompanyUnitType, Prisma } from '@prisma/client';
+import { CashAdvanceStatus, CashVoucherStatus, CompanyUnitType, DisbursementVoucherStatus, Prisma } from '@prisma/client';
+import { CashAdvanceCopySourceLabel, formatCashAdvanceReference } from './copy-from/cash-advance-copy-source.service';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
@@ -226,17 +227,12 @@ export class CashAdvanceService {
       throw new NotFoundException('Cash Advance record not found.');
     }
 
-    if (
-      rows.some(
-        (row) => row.status !== CashAdvanceStatus.DRAFT && row.status !== CashAdvanceStatus.DISAPPROVED && row.status !== CashAdvanceStatus.FOR_APPROVAL,
-      )
-    ) {
-      throw new BadRequestException('Only Draft, For Approval, and Disapproved Cash Advance records can change status.');
-    }
-
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status);
     if (rows.every((row) => row.status === targetStatus)) return this.findOne(user, id);
     rows.forEach((row) => assertTransactionStatusChange(row, targetStatus));
+    if (targetStatus !== rows[0].status) {
+      await this.assertStatusChangeAllowedWhenUsed(companyId, rows, targetStatus);
+    }
     if (this.isSubmittedStatus(targetStatus)) {
       this.assertCashAdvanceRowsReady(rows);
     }
@@ -286,6 +282,7 @@ export class CashAdvanceService {
     }
 
     rows.forEach(assertDraftCanBeDeleted);
+    await this.assertStatusChangeAllowedWhenUsed(companyId, rows, CashAdvanceStatus.CANCELLED);
     const batchNo = getBatchTransNo(rows[0].transactionNo);
     await this.prisma.cashAdvance.updateMany({
       where: { companyId, transactionNo: batchNo, deletedAt: null },
@@ -296,6 +293,62 @@ export class CashAdvanceService {
     });
 
     return { message: 'Cash Advance draft deleted successfully.' };
+  }
+
+  private async assertStatusChangeAllowedWhenUsed(
+    companyId: number,
+    rows: Array<{ id: bigint; transactionNo: string; legacyId?: string | null }>,
+    targetStatus: CashAdvanceStatus,
+  ) {
+    const references = rows
+      .flatMap((row) => [
+        row.id.toString(),
+        row.transactionNo,
+        row.legacyId,
+        formatCashAdvanceReference(row.transactionNo),
+      ])
+      .filter(Boolean) as string[];
+
+    const [cashUsage, disbursementUsage] = await Promise.all([
+      this.prisma.cashVoucherDetail.findFirst({
+        where: {
+          companyId,
+          referenceId: { in: references },
+          voucher: {
+            deletedAt: null,
+            referenceModule: CashAdvanceCopySourceLabel,
+            status: { in: [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.POSTED] },
+          },
+        },
+        select: { id: true, voucher: { select: { transactionNo: true } } },
+      }),
+      this.prisma.disbursementVoucherDetail.findFirst({
+        where: {
+          companyId,
+          referenceId: { in: references },
+          voucher: {
+            deletedAt: null,
+            referenceModule: CashAdvanceCopySourceLabel,
+            status: { in: [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.POSTED] },
+          },
+        },
+        select: { id: true, voucher: { select: { transactionNo: true } } },
+      }),
+    ]);
+
+    if (cashUsage || disbursementUsage) {
+      const usedBy = cashUsage?.voucher?.transactionNo || disbursementUsage?.voucher?.transactionNo;
+      if (targetStatus === CashAdvanceStatus.CANCELLED) {
+        throw new BadRequestException(
+          usedBy ? `Cannot cancel: this transaction is used by ${usedBy}.` : `Cannot cancel: this transaction is used by a Cash Voucher or Disbursement Voucher.`,
+        );
+      }
+      throw new BadRequestException(
+        usedBy
+          ? `Cannot change Cash Advance ${rows[0].transactionNo} because it is already used in ${usedBy}.`
+          : `Cannot change Cash Advance ${rows[0].transactionNo} because it is already used in a Cash Voucher or Disbursement Voucher.`,
+      );
+    }
   }
 
   private async createRows(

@@ -19,8 +19,8 @@ const allowedTransitions: Record<TransactionStatus, readonly TransactionStatus[]
   DRAFT: ['FOR_APPROVAL', 'APPROVED', 'SAVED', 'POSTED'],
   FOR_APPROVAL: ['DRAFT', 'APPROVED', 'SAVED', 'POSTED', 'DISAPPROVED', 'CANCELLED'],
   APPROVED: ['FOR_APPROVAL', 'CANCELLED'],
-  SAVED: [],
-  POSTED: [],
+  SAVED: ['FOR_APPROVAL', 'CANCELLED'],
+  POSTED: ['CANCELLED'],
   DISAPPROVED: ['DRAFT', 'FOR_APPROVAL', 'CANCELLED'],
   CANCELLED: [],
   CLOSED: [],
@@ -28,10 +28,19 @@ const allowedTransitions: Record<TransactionStatus, readonly TransactionStatus[]
 
 export function assertTransactionStatusChange(record: StatusRecord, target: TransactionStatus): void {
   if (record.status === target) return;
-  if (record.postedAt || record.status === 'POSTED' || record.status === 'SAVED') {
+  if (target === 'CANCELLED' && record.status === 'DRAFT') {
+    throw new BadRequestException('Cannot cancel a draft. Use Delete Draft instead.');
+  }
+  if (target === 'CANCELLED') {
+    if (!allowedTransitions[record.status]?.includes('CANCELLED')) {
+      throw new BadRequestException('Cannot cancel: this transaction is already posted.');
+    }
+    return;
+  }
+  if (record.status === 'POSTED' || (record.postedAt && record.status !== 'SAVED')) {
     throw new BadRequestException('Cannot change status: this transaction is already posted.');
   }
-  if (!allowedTransitions[record.status].includes(target)) {
+  if (!allowedTransitions[record.status]?.includes(target)) {
     throw new BadRequestException(`Cannot change status from ${record.status} to ${target}.`);
   }
 }

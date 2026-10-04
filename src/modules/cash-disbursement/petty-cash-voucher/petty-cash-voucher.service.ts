@@ -532,8 +532,6 @@ export class PettyCashVoucherService {
     if (targetStatus === PettyCashVoucherStatus.SAVED) {
       statusData.approvedByUserId = user.id;
       statusData.approvedAt = now;
-      statusData.postedByUserId = user.id;
-      statusData.postedAt = now;
     } else if (targetStatus === PettyCashVoucherStatus.DISAPPROVED) {
       statusData.disapprovedByUserId = user.id;
       statusData.disapprovedAt = now;
@@ -719,11 +717,20 @@ export class PettyCashVoucherService {
           status: { in: ActivePettyCashReplenishmentStatuses },
         },
       },
-      select: { id: true },
+      select: {
+        id: true,
+        replenishment: {
+          select: { transactionNo: true },
+        },
+      },
     });
 
     if (usage) {
-      throw new BadRequestException(`Cannot change PettyCashVoucher ${transactionNo} because it is already used in a Petty Cash Replenishment.`);
+      const usedBy = usage.replenishment?.transactionNo;
+      if (targetStatus === PettyCashVoucherStatus.CANCELLED) {
+        throw new BadRequestException(usedBy ? `Cannot cancel: this transaction is used by ${usedBy}.` : `Cannot cancel: this transaction is used by a replenishment.`);
+      }
+      throw new BadRequestException(usedBy ? `Cannot change PettyCashVoucher ${transactionNo} because it is already used in ${usedBy}.` : `Cannot change PettyCashVoucher ${transactionNo} because it is already used in a Petty Cash Replenishment.`);
     }
   }
 
@@ -733,14 +740,6 @@ export class PettyCashVoucherService {
 
   private assertStatusTransitionAllowed(currentStatus: PettyCashVoucherStatus, targetStatus: PettyCashVoucherStatus) {
     if (currentStatus === targetStatus) return;
-
-    if (currentStatus === PettyCashVoucherStatus.SAVED) {
-      throw new BadRequestException('A saved PettyCashVoucher cannot be moved to another status.');
-    }
-
-    if (currentStatus === PettyCashVoucherStatus.DISAPPROVED && targetStatus !== PettyCashVoucherStatus.CANCELLED) {
-      throw new BadRequestException('A disapproved PettyCashVoucher cannot be undone.');
-    }
   }
 
   private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: PettyCashVoucherStatus) {
@@ -778,8 +777,6 @@ export class PettyCashVoucherService {
     return {
       approvedAt: now,
       approvedByUserId: userId,
-      postedAt: now,
-      postedByUserId: userId,
     };
   }
 
