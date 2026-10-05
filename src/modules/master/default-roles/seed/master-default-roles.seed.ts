@@ -58,13 +58,15 @@ export async function applyDefaultRoleToCompany(
     select: { id: true },
   });
 
-  // Apply to all units so branch admins and users see the role in their branch
-  for (const unit of units) {
-    await applyRoleToUnit(tx, role, companyId, unit.id);
+  if (units.length > 0) {
+    // Apply to all branch units so branch admins and users see the role in their branch
+    for (const unit of units) {
+      await applyRoleToUnit(tx, role, companyId, unit.id);
+    }
+  } else {
+    // If company has no units yet, keep base role at company level
+    await applyRoleToUnit(tx, role, companyId, null);
   }
-
-  // Also apply to company-level (unitId: null) as a base template
-  await applyRoleToUnit(tx, role, companyId, null);
 }
 
 async function applyRoleToUnit(
