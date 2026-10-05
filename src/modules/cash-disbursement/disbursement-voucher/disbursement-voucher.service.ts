@@ -177,15 +177,13 @@ export class DisbursementVoucherService {
     this.ensureCan(user, companyId, PermissionAction.CREATE);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const normalized = await this.normalizeVoucherInput(companyId, dto);
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status || DisbursementVoucherStatus.DRAFT);
-    const temporaryId =
-      targetStatus === DisbursementVoucherStatus.POSTED
-        ? null
-        : await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, {
-            branchUnitId,
-            companyId,
-            moduleCode: DisbursementVoucherModuleCode,
-          });
+    const requestedStatus = this.normalizeStatus(dto.status || DisbursementVoucherStatus.DRAFT);
+    const targetStatus = this.resolveCreationStatus(requestedStatus);
+    const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, {
+      branchUnitId,
+      companyId,
+      moduleCode: DisbursementVoucherModuleCode,
+    });
     const details = this.normalizeAccountsPayableVoucherCopiedDetails(dto.details ?? [], normalized.amount, dto.referenceModule, dto.voucherReferenceNo);
     const effectiveDto = { ...dto, details };
 
@@ -348,8 +346,12 @@ export class DisbursementVoucherService {
     const voucherId = parsePositiveBigIntId(id);
     const current = await this.findVoucherOrThrow(companyId, voucherId);
 
-    if (current.status !== DisbursementVoucherStatus.DRAFT && current.status !== DisbursementVoucherStatus.FOR_APPROVAL) {
-      throw new BadRequestException('Only draft or for approval disbursement vouchers can be edited.');
+    if (
+      current.status !== DisbursementVoucherStatus.DRAFT &&
+      current.status !== DisbursementVoucherStatus.FOR_APPROVAL &&
+      current.status !== DisbursementVoucherStatus.POSTED
+    ) {
+      throw new BadRequestException('Only draft, for approval, or posted disbursement vouchers can be edited.');
     }
 
     const branchUnitId = current.branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId));
@@ -360,16 +362,20 @@ export class DisbursementVoucherService {
       voucherDate: dto.voucherDate ?? dto.documentDate ?? current.voucherDate.toISOString(),
       details: dto.details ?? [],
     });
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status || current.status);
+    const requestedStatus = this.normalizeStatus(dto.status || current.status);
+    const targetStatus =
+      current.status === DisbursementVoucherStatus.POSTED ||
+      current.status === DisbursementVoucherStatus.FOR_APPROVAL ||
+      (requestedStatus as string) === 'POSTED'
+        ? DisbursementVoucherStatus.FOR_APPROVAL
+        : requestedStatus;
     const temporaryId =
-      targetStatus === DisbursementVoucherStatus.POSTED
-        ? null
-        : (current.temporaryId ??
-          (await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, {
-            branchUnitId,
-            companyId,
-            moduleCode: DisbursementVoucherModuleCode,
-          })));
+      current.temporaryId ??
+      (await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, {
+        branchUnitId,
+        companyId,
+        moduleCode: DisbursementVoucherModuleCode,
+      }));
     const referenceModule = dto.referenceModule ?? current.referenceModule;
     const details = this.normalizeAccountsPayableVoucherCopiedDetails(
       dto.details ?? [],
@@ -519,6 +525,14 @@ export class DisbursementVoucherService {
             status: targetStatus,
             temporaryId,
             updatedByUserId: user.id ? Number(user.id) : null,
+            ...(current.status === DisbursementVoucherStatus.POSTED
+              ? {
+                  approvedByUserId: null,
+                  approvedAt: null,
+                  postedByUserId: null,
+                  postedAt: null,
+                }
+              : {}),
           },
         });
         await this.applySubmissionAuditData(tx, voucherId, targetStatus, user.id ? Number(user.id) : null);
@@ -540,6 +554,8 @@ export class DisbursementVoucherService {
             targetStatus,
           );
         }
+
+        await this.updateJournalEntryHeaderStatus(tx, companyId, voucherId, targetStatus);
 
         const saved = await tx.disbursementVoucher.findUniqueOrThrow({
           where: { id: voucherId },
@@ -567,12 +583,20 @@ export class DisbursementVoucherService {
   async updateStatus(user: AuthUser, id: string, dto: UpdateDisbursementVoucherStatusDto) {
     const companyId = this.getActiveCompanyId(user);
     await this.ensureCompanyAccess(user, companyId);
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, this.normalizeStatus(dto.status));
+    const targetStatus = this.normalizeStatus(dto.status);
     const requiredAction = targetStatus === DisbursementVoucherStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE;
 
     this.ensureCan(user, companyId, requiredAction);
     const voucherId = parsePositiveBigIntId(id);
     const current = await this.findVoucherOrThrow(companyId, voucherId);
+
+    if (
+      (targetStatus as string) === 'POSTED' &&
+      current.status !== DisbursementVoucherStatus.FOR_APPROVAL &&
+      current.status !== DisbursementVoucherStatus.POSTED
+    ) {
+      throw new BadRequestException('Disbursement Voucher must be submitted for approval before it can be posted.');
+    }
 
     if (current.status === targetStatus) {
       const mapped = (await this.mapWithAuditUsers([current]))[0];
@@ -1368,39 +1392,12 @@ export class DisbursementVoucherService {
     return DisbursementVoucherStatus.DRAFT;
   }
 
+  private resolveCreationStatus(requestedStatus: DisbursementVoucherStatus) {
+    return requestedStatus === DisbursementVoucherStatus.POSTED ? DisbursementVoucherStatus.FOR_APPROVAL : requestedStatus;
+  }
+
   private requiresSubmissionValidation(status: DisbursementVoucherStatus) {
     return status !== DisbursementVoucherStatus.DRAFT && status !== DisbursementVoucherStatus.CANCELLED && status !== DisbursementVoucherStatus.DISAPPROVED;
-  }
-
-  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: DisbursementVoucherStatus) {
-    if (requestedStatus !== DisbursementVoucherStatus.FOR_APPROVAL) {
-      return requestedStatus;
-    }
-
-    const hasApprovalWorkflow = await this.hasActiveApprovalWorkflow(companyId);
-
-    return hasApprovalWorkflow ? DisbursementVoucherStatus.FOR_APPROVAL : DisbursementVoucherStatus.POSTED;
-  }
-
-  private async hasActiveApprovalWorkflow(companyId: number) {
-    const workflow = await this.prisma.approvalRule.findFirst({
-      where: {
-        companyId,
-        moduleScope: DisbursementVoucherModuleCode,
-        status: 'Active',
-        approverSetup: {
-          status: 'Active',
-          approvers: {
-            some: {},
-          },
-        },
-      },
-      select: {
-        id: true,
-      },
-    });
-
-    return Boolean(workflow);
   }
 
   private async applySubmissionAuditData(tx: Prisma.TransactionClient, voucherId: bigint, status: DisbursementVoucherStatus, userId: number | null) {
