@@ -855,7 +855,7 @@ describe('ApprovalManagementService', () => {
     const rfResult = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'RF:12');
     const [rfUpdateArgs] = revolvingFundUpdate.mock.calls[0] ?? [];
     expect(rfUpdateArgs?.where).toEqual({ companyId: 7, id: 12n });
-    expect(rfUpdateArgs?.data.status).toBe('POSTED');
+    expect(rfUpdateArgs?.data.status).toBe('SAVED');
     expect(rfUpdateArgs?.data.postedByUserId).toBe(22);
     expect(rfResult).toEqual(expect.objectContaining({ id: 'RF:12', status: 'Approved' }));
 

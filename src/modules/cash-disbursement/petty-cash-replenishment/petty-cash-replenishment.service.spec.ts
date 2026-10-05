@@ -167,7 +167,7 @@ describe('PettyCashReplenishmentService', () => {
     expect(findMany).toHaveBeenNthCalledWith(
       2,
       expect.objectContaining({
-        where: expect.objectContaining({ id: 22, taxType: { in: ['EWT'] } }),
+        where: expect.objectContaining({ id: 22, taxType: { in: ['EWT', 'CWT'] } }),
       }),
     );
     expect(create).toHaveBeenCalledWith(

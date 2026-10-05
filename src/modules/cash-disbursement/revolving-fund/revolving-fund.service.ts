@@ -727,7 +727,6 @@ export class RevolvingFundService {
       statusData.approvedByUserId = user.id;
 
       statusData.approvedAt = now;
-
     } else if (targetStatus === RevolvingFundStatus.DISAPPROVED) {
       statusData.disapprovedByUserId = user.id;
 
@@ -827,7 +826,6 @@ export class RevolvingFundService {
       approvedAt: now,
 
       approvedByUserId: userId,
-
     };
   }
 

@@ -22,9 +22,7 @@ export function assertTransactionStatusChange(record: StatusRecord, target: Tran
   if (record.status === target) return;
   if (record.status === 'POSTED' || record.postedAt) {
     throw new BadRequestException(
-      target === 'CANCELLED'
-        ? 'Cannot cancel: this transaction is already posted.'
-        : 'Cannot change status: this transaction is already posted.',
+      target === 'CANCELLED' ? 'Cannot cancel: this transaction is already posted.' : 'Cannot change status: this transaction is already posted.',
     );
   }
   if (target === 'CANCELLED' && record.status === 'DRAFT') {
