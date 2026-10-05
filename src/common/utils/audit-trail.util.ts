@@ -1,39 +1,73 @@
+import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
-import { stringifyAuditMetadataValue } from './audit-metadata.util';
 
-const AuditActionLabels: Record<string, string> = {
-  CREATE: 'Created',
-  UPDATE: 'Updated',
-  DELETE: 'Deleted',
+type AuditWriteClient = PrismaService | Prisma.TransactionClient;
+
+type WriteAuditEventInput = {
+  actorUserId: number;
+  companyId: number;
+  entityType: string;
+  entityId: bigint;
+  action: string;
+  module: string;
+  referenceNo: string;
+  description: string;
+  details?: Record<string, string | number | boolean | null>;
 };
 
-export async function findAuditTrailEvents(
-  prisma: PrismaService,
-  companyId: number,
-  recordId: bigint,
-  entityTypes: string[],
-  transactionNo: string,
-) {
-  const logs = await prisma.auditLog.findMany({
-    where: { companyId, entityType: { in: entityTypes }, entityId: recordId.toString() },
-    include: { actorUser: { select: { name: true } } },
-    orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
-  });
+type GetAuditTrailInput = {
+  companyId: number;
+  entityType: string | string[];
+  entityId: bigint;
+  take?: number;
+};
 
-  return logs.map((log) => {
-    const metadata = typeof log.metadata === 'object' && log.metadata !== null ? log.metadata : {};
-    return {
-      action: log.action,
-      label: 'label' in metadata ? stringifyAuditMetadataValue(metadata.label) : (AuditActionLabels[log.action] ?? log.action),
-      referenceNo: 'referenceNo' in metadata ? stringifyAuditMetadataValue(metadata.referenceNo) : transactionNo,
-      actor: log.actorUser?.name || 'System',
-      createdAt: log.createdAt,
-      remarks:
-        'remarks' in metadata
-          ? stringifyAuditMetadataValue(metadata.remarks)
-          : 'description' in metadata
-            ? stringifyAuditMetadataValue(metadata.description)
-            : '',
-    };
+export async function writeAuditEvent(client: AuditWriteClient, input: WriteAuditEventInput): Promise<void> {
+  await client.auditLog.create({
+    data: {
+      actorUserId: input.actorUserId,
+      companyId: input.companyId,
+      action: input.action,
+      entityType: input.entityType,
+      entityId: input.entityId.toString(),
+      metadata: {
+        description: input.description,
+        module: input.module,
+        referenceNo: input.referenceNo,
+        ...input.details,
+      },
+    },
   });
+}
+
+export async function getAuditTrail(prisma: PrismaService, input: GetAuditTrailInput) {
+  const where = {
+    companyId: input.companyId,
+    entityType: Array.isArray(input.entityType) ? { in: input.entityType } : input.entityType,
+    entityId: input.entityId.toString(),
+  };
+  const [events, total] = await Promise.all([
+    prisma.auditLog.findMany({
+      where,
+      include: { actorUser: { select: { name: true } } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      ...(input.take === undefined ? {} : { take: input.take }),
+    }),
+    prisma.auditLog.count({ where }),
+  ]);
+
+  return {
+    events: events.map((event) => {
+      const metadata = event.metadata && typeof event.metadata === 'object' && !Array.isArray(event.metadata) ? event.metadata : {};
+      const description = 'description' in metadata && typeof metadata.description === 'string' ? metadata.description : event.action;
+      return {
+        id: event.id.toString(),
+        action: event.action,
+        actorName: event.actorUser?.name ?? 'Unknown user',
+        description,
+        createdAt: event.createdAt.toISOString(),
+      };
+    }),
+    total,
+  };
 }

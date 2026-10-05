@@ -1,79 +1,58 @@
 import { PrismaService } from '../../prisma/prisma.service';
-import { findAuditTrailEvents } from './audit-trail.util';
+import { getAuditTrail, writeAuditEvent } from './audit-trail.util';
 
-describe('findAuditTrailEvents', () => {
-  const companyId = 12;
-  const recordId = 9007199254740993n;
-  const entityTypes = ['CashVoucher', 'Transaction:CV'];
-  const transactionNo = 'CV-000123';
+describe('reusable audit helpers', () => {
+  it('writes through the supplied client so callers can use a transaction', async () => {
+    const create = jest.fn().mockResolvedValue({});
+    const client = { auditLog: { create } } as unknown as PrismaService;
 
-  it('queries the company and record audit logs in a stable chronological order', async () => {
-    const findMany = jest.fn().mockResolvedValue([]);
-    const prisma = { auditLog: { findMany } } as unknown as PrismaService;
+    await writeAuditEvent(client, {
+      actorUserId: 7,
+      companyId: 12,
+      entityType: 'PurchaseRequest',
+      entityId: 9007199254740993n,
+      action: 'UPDATE',
+      module: 'Purchase Request',
+      referenceNo: 'PR-001',
+      description: 'Updated request.',
+      details: { status: 'DRAFT' },
+    });
 
-    await expect(findAuditTrailEvents(prisma, companyId, recordId, entityTypes, transactionNo)).resolves.toEqual([]);
-
-    expect(findMany).toHaveBeenCalledWith({
-      where: { companyId, entityType: { in: entityTypes }, entityId: '9007199254740993' },
-      include: { actorUser: { select: { name: true } } },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
+    expect(create).toHaveBeenCalledWith({
+      data: {
+        actorUserId: 7,
+        companyId: 12,
+        entityType: 'PurchaseRequest',
+        entityId: '9007199254740993',
+        action: 'UPDATE',
+        metadata: { description: 'Updated request.', module: 'Purchase Request', referenceNo: 'PR-001', status: 'DRAFT' },
+      },
     });
   });
 
-  it('uses metadata overrides and preserves the returned event order', async () => {
-    const firstCreatedAt = new Date('2026-10-05T01:00:00.000Z');
-    const secondCreatedAt = new Date('2026-10-05T02:00:00.000Z');
+  it('returns a counted audit page with stable newest-first ordering', async () => {
+    const createdAt = new Date('2026-10-05T01:00:00.000Z');
     const findMany = jest.fn().mockResolvedValue([
-      {
-        action: 'CREATE',
-        metadata: { label: 'Submitted', referenceNo: 42, remarks: { reason: 'Ready' }, description: 'Ignored' },
-        actorUser: { name: 'Jane Doe' },
-        createdAt: firstCreatedAt,
-      },
-      {
-        action: 'APPROVED',
-        metadata: { description: 'Approved for payment' },
-        actorUser: { name: 'John Doe' },
-        createdAt: secondCreatedAt,
-      },
+      { id: 11n, action: 'UPDATE', metadata: { description: 'Updated request.' }, actorUser: { name: 'Jane' }, createdAt },
+      { id: 10n, action: 'CREATE', metadata: null, actorUser: null, createdAt },
     ]);
-    const prisma = { auditLog: { findMany } } as unknown as PrismaService;
+    const count = jest.fn().mockResolvedValue(8);
+    const prisma = { auditLog: { findMany, count } } as unknown as PrismaService;
 
-    await expect(findAuditTrailEvents(prisma, companyId, recordId, entityTypes, transactionNo)).resolves.toEqual([
-      {
-        action: 'CREATE',
-        label: 'Submitted',
-        referenceNo: '42',
-        actor: 'Jane Doe',
-        createdAt: firstCreatedAt,
-        remarks: '{"reason":"Ready"}',
-      },
-      {
-        action: 'APPROVED',
-        label: 'APPROVED',
-        referenceNo: transactionNo,
-        actor: 'John Doe',
-        createdAt: secondCreatedAt,
-        remarks: 'Approved for payment',
-      },
-    ]);
-  });
-
-  it('falls back to action labels, the transaction number, and System for missing metadata and actors', async () => {
-    const createdAt = new Date('2026-10-05T03:00:00.000Z');
-    const findMany = jest.fn().mockResolvedValue([
-      { action: 'CREATE', metadata: null, actorUser: null, createdAt },
-      { action: 'UPDATE', metadata: 'legacy metadata', actorUser: { name: '' }, createdAt },
-      { action: 'DELETE', metadata: {}, actorUser: null, createdAt },
-    ]);
-    const prisma = { auditLog: { findMany } } as unknown as PrismaService;
-
-    const events = await findAuditTrailEvents(prisma, companyId, recordId, entityTypes, transactionNo);
-
-    expect(events).toEqual([
-      { action: 'CREATE', label: 'Created', referenceNo: transactionNo, actor: 'System', createdAt, remarks: '' },
-      { action: 'UPDATE', label: 'Updated', referenceNo: transactionNo, actor: 'System', createdAt, remarks: '' },
-      { action: 'DELETE', label: 'Deleted', referenceNo: transactionNo, actor: 'System', createdAt, remarks: '' },
-    ]);
+    await expect(getAuditTrail(prisma, { companyId: 12, entityType: 'PurchaseRequest', entityId: 42n, take: 6 })).resolves.toEqual({
+      events: [
+        { id: '11', action: 'UPDATE', actorName: 'Jane', description: 'Updated request.', createdAt: createdAt.toISOString() },
+        { id: '10', action: 'CREATE', actorName: 'Unknown user', description: 'CREATE', createdAt: createdAt.toISOString() },
+      ],
+      total: 8,
+    });
+    const where = { companyId: 12, entityType: 'PurchaseRequest', entityId: '42' };
+    expect(findMany).toHaveBeenCalledWith({
+      where,
+      include: { actorUser: { select: { name: true } } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 6,
+    });
+    expect(count).toHaveBeenCalledWith({ where });
   });
 });
