@@ -1,3 +1,5 @@
+import { ApiProperty } from '@nestjs/swagger';
+
 export class TransactionNumberBranchResponseDto {
   id!: number;
   code!: string | null;
@@ -15,6 +17,8 @@ export class TransactionNumberSequenceResponseDto {
   padding!: number;
   startingNumber!: number;
   currentNumber!: number;
+
+  @ApiProperty({ description: 'Current counter used to generate temporary transaction numbers.' })
   temporaryCurrentNumber!: number;
   scope!: 'all' | 'branch';
   branchUnitId!: number | null;

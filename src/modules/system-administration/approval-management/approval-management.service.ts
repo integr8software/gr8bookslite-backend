@@ -1639,17 +1639,16 @@ export class ApprovalManagementService {
         isIssued: (transactionNumber, context) =>
           isApprovalSourceNumberIssued(db, header.referenceType, header.companyId, branchUnitId, transactionNumber, context.scope),
       });
-      const sourcePurchaseOrder = header.referenceType === 'PO'
-        ? await db.purchaseOrder.findFirst({
-            where: { companyId: header.companyId, id: header.referenceId },
-            select: { temporaryId: true },
-          })
-        : null;
+      const sourcePurchaseOrder =
+        header.referenceType === 'PO'
+          ? await db.purchaseOrder.findFirst({
+              where: { companyId: header.companyId, id: header.referenceId },
+              select: { temporaryId: true },
+            })
+          : null;
       if (header.referenceType === 'PO') {
         approvedPurchaseOrderNumber = officialNumber;
-        temporaryPurchaseOrderNumber = typeof sourcePurchaseOrder?.temporaryId === 'string'
-          ? sourcePurchaseOrder.temporaryId
-          : undefined;
+        temporaryPurchaseOrderNumber = typeof sourcePurchaseOrder?.temporaryId === 'string' ? sourcePurchaseOrder.temporaryId : undefined;
       }
       data = {
         ...data,
@@ -1665,12 +1664,7 @@ export class ApprovalManagementService {
     const result = await updateSourceTransaction(db, header, data);
 
     if (temporaryPurchaseOrderNumber && approvedPurchaseOrderNumber) {
-      await this.replaceTemporaryPurchaseOrderReferences(
-        db,
-        header.companyId,
-        temporaryPurchaseOrderNumber,
-        approvedPurchaseOrderNumber,
-      );
+      await this.replaceTemporaryPurchaseOrderReferences(db, header.companyId, temporaryPurchaseOrderNumber, approvedPurchaseOrderNumber);
     }
 
     if (result.count === 0) {
@@ -1716,19 +1710,21 @@ export class ApprovalManagementService {
     temporaryNumber: string,
     officialNumber: string,
   ) {
-    const vouchers = await db.accountsPayableVoucher.findMany({
+    const vouchers = (await db.accountsPayableVoucher.findMany({
       where: { companyId, referenceNo: { contains: temporaryNumber } },
       select: { apvId: true, referenceNo: true },
-    }) as Array<{ apvId: bigint; referenceNo: string | null }>;
+    })) as Array<{ apvId: bigint; referenceNo: string | null }>;
 
     for (const voucher of vouchers) {
       const references = String(voucher.referenceNo ?? '').split(/([;,])/g);
       let changed = false;
-      const nextReferenceNo = references.map((reference) => {
-        if (reference.trim().toLowerCase() !== temporaryNumber.trim().toLowerCase()) return reference;
-        changed = true;
-        return reference.replace(reference.trim(), officialNumber);
-      }).join('');
+      const nextReferenceNo = references
+        .map((reference) => {
+          if (reference.trim().toLowerCase() !== temporaryNumber.trim().toLowerCase()) return reference;
+          changed = true;
+          return reference.replace(reference.trim(), officialNumber);
+        })
+        .join('');
 
       if (changed) {
         await db.accountsPayableVoucher.update({

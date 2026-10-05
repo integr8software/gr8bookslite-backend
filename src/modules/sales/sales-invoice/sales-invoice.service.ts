@@ -87,7 +87,16 @@ export class SalesInvoiceService {
     this.validateStatus(status);
     const saved = await this.prisma.$transaction(async (tx) => {
       const updated = await tx.salesInvoice.update({ where: { id: recordId }, data: { status, updatedByUserId: user.id } });
-      await this.writeAudit(tx, user, companyId, updated.id, updated.transactionNo, 'STATUS_CHANGE', `${updated.transactionNo} status changed from ${existing.status} to ${status}.`, status);
+      await this.writeAudit(
+        tx,
+        user,
+        companyId,
+        updated.id,
+        updated.transactionNo,
+        'STATUS_CHANGE',
+        `${updated.transactionNo} status changed from ${existing.status} to ${status}.`,
+        status,
+      );
       return updated;
     });
     return { invoice: this.map(saved), message: 'Sales invoice status updated.' };
@@ -107,7 +116,14 @@ export class SalesInvoiceService {
         status: record.status,
         postedAt: record.status === 'Approved' ? record.updatedAt.toISOString() : null,
         disapprovedAt: record.status === 'Disapproved' ? record.updatedAt.toISOString() : null,
-        approvers: approval?.approvers.map((item) => ({ name: item.user.name, sequence: item.sequence, status: item.status, approvedAt: item.approvedAt?.toISOString() ?? null, remarks: item.remarks })) ?? [],
+        approvers:
+          approval?.approvers.map((item) => ({
+            name: item.user.name,
+            sequence: item.sequence,
+            status: item.status,
+            approvedAt: item.approvedAt?.toISOString() ?? null,
+            remarks: item.remarks,
+          })) ?? [],
       },
     };
   }
@@ -152,7 +168,16 @@ export class SalesInvoiceService {
     if (!SalesInvoiceStatuses.has(status)) throw new BadRequestException('Select a valid sales invoice status.');
   }
 
-  private async writeAudit(tx: Prisma.TransactionClient, user: AuthUser, companyId: number, id: bigint, transactionNo: string, action: string, description: string, status: string) {
+  private async writeAudit(
+    tx: Prisma.TransactionClient,
+    user: AuthUser,
+    companyId: number,
+    id: bigint,
+    transactionNo: string,
+    action: string,
+    description: string,
+    status: string,
+  ) {
     await tx.auditLog.create({
       data: {
         actorUserId: user.id,
