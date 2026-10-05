@@ -40,10 +40,98 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  maintainer-runner-status:
+    name: Maintainer Runner Availability
+    if: github.event_name == 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Check qa-owner-pc runner
+        id: runner
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+
+          set +e
+          runner_name="$(gh api --paginate \
+            "/repos/${REPOSITORY}/actions/runners?per_page=100" \
+            --jq '.runners[] | select(any(.labels[]; .name == "qa-owner-pc")) | select(.status == "online") | .name' \
+            2>/dev/null | head -n 1)"
+          api_exit=$?
+          set -e
+
+          if [[ "$api_exit" -eq 0 && -n "$runner_name" ]]; then
+            online=true
+            message="Runner $runner_name is online."
+          elif [[ "$api_exit" -ne 0 ]]; then
+            online=false
+            message="GitHub could not verify the qa-owner-pc runner."
+          else
+            online=false
+            message="The qa-owner-pc runner is offline. The quality gate will remain queued until the maintainer PC reconnects."
+          fi
+
+          echo "online=$online" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Maintainer runner availability"
+            echo
+            echo "$message"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Update runner availability PR comment
+        if: always()
+        uses: actions/github-script@v8
+        env:
+          RUNNER_ONLINE: ${{ steps.runner.outputs.online || 'false' }}
+          RUNNER_LABEL: qa-owner-pc
+        with:
+          script: |
+            const marker = "<!-- gr8books-maintainer-runner-status -->";
+            const online = process.env.RUNNER_ONLINE === "true";
+            const body = `${marker}
+            ## ${online ? "🟡 Maintainer QA runner online" : "⏸️ Quality gate waiting for maintainer PC"}
+
+            ${online
+              ? `The **${process.env.RUNNER_LABEL}** runner is online. The backend quality gate can start or is already queued.`
+              : `The **${process.env.RUNNER_LABEL}** self-hosted runner is offline. The backend quality gate will not execute until the maintainer PC reconnects. Keep this PR open; queued work can continue when the runner returns.`}
+
+            _This status is updated automatically by the workflow._`;
+
+            const comments = await github.paginate(
+              github.rest.issues.listComments,
+              {
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                per_page: 100
+              }
+            );
+
+            const existing = comments.find(comment => comment.body?.includes(marker));
+            if (existing) {
+              await github.rest.issues.updateComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                comment_id: existing.id,
+                body
+              });
+            } else {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: context.issue.number,
+                body
+              });
+            }
+
   backend-pr-quality:
     name: Backend PR Quality
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    runs-on: ubuntu-latest
+    runs-on: [self-hosted, qa-owner-pc]
     timeout-minutes: 30
 
     steps:
