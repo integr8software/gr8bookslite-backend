@@ -12,6 +12,7 @@ on:
       - "**/npm-shrinkwrap.json"
       - "**/yarn.lock"
       - "**/pnpm-lock.yaml"
+      - "**/package.json"
 
 permissions:
   contents: read
