@@ -15,6 +15,7 @@ export class TransactionNumberSequenceResponseDto {
   padding!: number;
   startingNumber!: number;
   currentNumber!: number;
+  temporaryCurrentNumber!: number;
   scope!: 'all' | 'branch';
   branchUnitId!: number | null;
   branchUnitIds!: number[];

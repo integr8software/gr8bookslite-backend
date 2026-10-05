@@ -1098,6 +1098,7 @@ export class DisbursementVoucherService {
         const account = await this.resolvePostingAccount(tx, companyId, {
           accountCode: line.accountCode,
           accountId: line.accountId,
+          accountTitle: line.accountTitle,
           label: `Detail line ${line.lineNumber} account`,
           required: options.requireDetailAccounts,
         });
@@ -1198,7 +1199,13 @@ export class DisbursementVoucherService {
   private async resolvePostingAccount(
     tx: PrismaWriteClient,
     companyId: number,
-    { accountCode, accountId, label, required = false }: { accountCode?: string | null; accountId?: string | null; label: string; required?: boolean },
+    {
+      accountCode,
+      accountId,
+      accountTitle,
+      label,
+      required = false,
+    }: { accountCode?: string | null; accountId?: string | null; accountTitle?: string | null; label: string; required?: boolean },
   ): Promise<ChartAccount | null> {
     const parsedAccountId = parseOptionalPositiveBigIntId(accountId);
     const normalizedAccountCode = accountCode?.trim();
@@ -1218,7 +1225,10 @@ export class DisbursementVoucherService {
     });
 
     if (!account && required) {
-      throw new BadRequestException(`${label} was not found or is inactive.`);
+      const accountHint = [normalizedAccountCode && `code "${normalizedAccountCode}"`, accountTitle?.trim() && `title "${accountTitle.trim()}"`]
+        .filter(Boolean)
+        .join(', ');
+      throw new BadRequestException(`${label}${accountHint ? ` (${accountHint})` : ''} was not found or is inactive in the Chart of Accounts.`);
     }
 
     return account;

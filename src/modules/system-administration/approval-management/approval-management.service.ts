@@ -1623,6 +1623,8 @@ export class ApprovalManagementService {
   private async syncApprovedSourceTransaction(client: unknown, header: JournalEntryHeaderPayload, userId: number, now: Date) {
     const db = this.approvalDb(client);
     let data: Record<string, unknown> = getApprovedSourceTransactionData(header.referenceType, userId, now);
+    let approvedPurchaseOrderNumber: string | undefined;
+    let temporaryPurchaseOrderNumber: string | undefined;
 
     if (['PR', 'PO', 'APV', 'DV'].includes(header.referenceType)) {
       const branchUnitId = header.branchUnitId ?? (await findApprovalSourceBranchUnitId(db, header));
@@ -1637,6 +1639,18 @@ export class ApprovalManagementService {
         isIssued: (transactionNumber, context) =>
           isApprovalSourceNumberIssued(db, header.referenceType, header.companyId, branchUnitId, transactionNumber, context.scope),
       });
+      const sourcePurchaseOrder = header.referenceType === 'PO'
+        ? await db.purchaseOrder.findFirst({
+            where: { companyId: header.companyId, id: header.referenceId },
+            select: { temporaryId: true },
+          })
+        : null;
+      if (header.referenceType === 'PO') {
+        approvedPurchaseOrderNumber = officialNumber;
+        temporaryPurchaseOrderNumber = typeof sourcePurchaseOrder?.temporaryId === 'string'
+          ? sourcePurchaseOrder.temporaryId
+          : undefined;
+      }
       data = {
         ...data,
         ...(header.referenceType === 'DV'
@@ -1649,6 +1663,15 @@ export class ApprovalManagementService {
     }
 
     const result = await updateSourceTransaction(db, header, data);
+
+    if (temporaryPurchaseOrderNumber && approvedPurchaseOrderNumber) {
+      await this.replaceTemporaryPurchaseOrderReferences(
+        db,
+        header.companyId,
+        temporaryPurchaseOrderNumber,
+        approvedPurchaseOrderNumber,
+      );
+    }
 
     if (result.count === 0) {
       throw new NotFoundException('Source transaction not found.');
@@ -1684,6 +1707,35 @@ export class ApprovalManagementService {
           status: ApprovalStatusDisapproved,
         },
       });
+    }
+  }
+
+  private async replaceTemporaryPurchaseOrderReferences(
+    db: ApprovalManagementPrismaClient,
+    companyId: number,
+    temporaryNumber: string,
+    officialNumber: string,
+  ) {
+    const vouchers = await db.accountsPayableVoucher.findMany({
+      where: { companyId, referenceNo: { contains: temporaryNumber } },
+      select: { apvId: true, referenceNo: true },
+    }) as Array<{ apvId: bigint; referenceNo: string | null }>;
+
+    for (const voucher of vouchers) {
+      const references = String(voucher.referenceNo ?? '').split(/([;,])/g);
+      let changed = false;
+      const nextReferenceNo = references.map((reference) => {
+        if (reference.trim().toLowerCase() !== temporaryNumber.trim().toLowerCase()) return reference;
+        changed = true;
+        return reference.replace(reference.trim(), officialNumber);
+      }).join('');
+
+      if (changed) {
+        await db.accountsPayableVoucher.update({
+          where: { apvId: voucher.apvId },
+          data: { referenceNo: nextReferenceNo },
+        });
+      }
     }
   }
 
@@ -1896,6 +1948,7 @@ type SourceDelegate = {
 type QueryableSourceDelegate = SourceDelegate & {
   findFirst: (args: Record<string, unknown>) => Promise<Record<string, unknown> | null>;
   findMany: (args: Record<string, unknown>) => Promise<unknown[]>;
+  update: (args: Record<string, unknown>) => Promise<unknown>;
 };
 
 type ApproverSetupWithUsers = {
