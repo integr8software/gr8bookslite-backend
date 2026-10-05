@@ -1,12 +1,5 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
-import {
-  ChartAccountStatus,
-  DefaultAccountTemplateType,
-  PartyStatus,
-  PartyType,
-  ResponsibilityCenterStatus,
-  TermStatus,
-} from '@prisma/client';
+import { ChartAccountStatus, DefaultAccountTemplateType, PartyStatus, PartyType, ResponsibilityCenterStatus, TermStatus } from '@prisma/client';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { canAccessModuleAction } from '../../../../common/utils/module-permissions.util';
