@@ -65,7 +65,7 @@ const ActiveRevolvingFundReplenishmentStatuses = [
 
   RevolvingFundReplenishmentStatus.FOR_APPROVAL,
 
-  RevolvingFundReplenishmentStatus.POSTED,
+  RevolvingFundReplenishmentStatus.SAVED,
 ];
 
 const ProtectedRevolvingFundStatuses: RevolvingFundStatus[] = [RevolvingFundStatus.DRAFT, RevolvingFundStatus.FOR_APPROVAL, RevolvingFundStatus.CANCELLED];
@@ -238,7 +238,7 @@ export class RevolvingFundService {
 
       deletedAt: null,
 
-      status: RevolvingFundStatus.POSTED,
+      status: RevolvingFundStatus.SAVED,
 
       ...(branchUnitId ? { branchUnitId } : {}),
 
@@ -249,7 +249,7 @@ export class RevolvingFundService {
       this.prisma.revolvingFund.findMany({
         where,
 
-        include: { party: true, project: true, details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, ewtTax: true } } },
+        include: { party: true, project: true, details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, atcTax: true } } },
 
         orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
 
@@ -310,11 +310,11 @@ export class RevolvingFundService {
 
             availableAmount,
 
-            ewtAmount: Number(detail.ewtAmount),
+            ewtAmount: Number(detail.atcAmount),
 
-            ewtCode: detail.ewtTax?.officialAtcCode ?? detail.ewtTax?.taxCode ?? null,
+            ewtCode: detail.atcTax?.officialAtcCode ?? detail.atcTax?.taxCode ?? null,
 
-            ewtPercent: Number(detail.ewtPercent),
+            ewtPercent: Number(detail.atcRate),
 
             grossAmount: detailGrossAmount,
 
@@ -326,7 +326,7 @@ export class RevolvingFundService {
 
             lineNumber: detail.lineNumber,
 
-            netAmount: Number(detail.netAmount),
+            netAmount: Number(detail.netOfVatAmount),
 
             particulars: detail.particulars,
 
@@ -348,7 +348,7 @@ export class RevolvingFundService {
 
             vatTypeId: detail.vatTypeId,
 
-            ewtId: detail.ewtId,
+            ewtId: detail.atcId,
 
             vatType: detail.vatTypeTax?.taxCode ?? null,
 
@@ -723,14 +723,11 @@ export class RevolvingFundService {
       statusData.temporaryTransactionNo = null;
     }
 
-    if (targetStatus === RevolvingFundStatus.POSTED) {
+    if (targetStatus === RevolvingFundStatus.SAVED) {
       statusData.approvedByUserId = user.id;
 
       statusData.approvedAt = now;
 
-      statusData.postedByUserId = user.id;
-
-      statusData.postedAt = now;
     } else if (targetStatus === RevolvingFundStatus.DISAPPROVED) {
       statusData.disapprovedByUserId = user.id;
 
@@ -770,8 +767,8 @@ export class RevolvingFundService {
     }
 
     assertDraftCanBeDeleted(existing);
-    if (existing.status === RevolvingFundStatus.POSTED) {
-      throw new BadRequestException('Cannot delete a posted record.');
+    if (existing.status === RevolvingFundStatus.SAVED) {
+      throw new BadRequestException('Cannot delete a saved record.');
     }
 
     await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, RevolvingFundStatus.CANCELLED);
@@ -786,7 +783,7 @@ export class RevolvingFundService {
   }
 
   private isSubmittedStatus(status: RevolvingFundStatus) {
-    return status === RevolvingFundStatus.FOR_APPROVAL || status === RevolvingFundStatus.POSTED;
+    return status === RevolvingFundStatus.FOR_APPROVAL || status === RevolvingFundStatus.SAVED;
   }
 
   private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: RevolvingFundStatus) {
@@ -816,11 +813,11 @@ export class RevolvingFundService {
       },
     });
 
-    return workflow ? RevolvingFundStatus.FOR_APPROVAL : RevolvingFundStatus.POSTED;
+    return workflow ? RevolvingFundStatus.FOR_APPROVAL : RevolvingFundStatus.SAVED;
   }
 
   private getPostedAuditData(status: RevolvingFundStatus, userId: number) {
-    if (status !== RevolvingFundStatus.POSTED) {
+    if (status !== RevolvingFundStatus.SAVED) {
       return {};
     }
 
@@ -831,9 +828,6 @@ export class RevolvingFundService {
 
       approvedByUserId: userId,
 
-      postedAt: now,
-
-      postedByUserId: userId,
     };
   }
 
@@ -877,11 +871,11 @@ export class RevolvingFundService {
 
       const vatAmount = line.vatAmount ?? 0;
 
-      const ewtAmount = line.ewtAmount ?? 0;
+      const atcAmount = line.atcAmount ?? 0;
 
-      const netAmount = line.netAmount ?? grossAmount - vatAmount;
+      const netOfVatAmount = line.netOfVatAmount ?? grossAmount - vatAmount;
 
-      const netPayableAmount = line.netPayableAmount ?? grossAmount - ewtAmount;
+      const netPayableAmount = line.netPayableAmount ?? grossAmount - atcAmount;
 
       let detailPartyId: bigint | null = null;
 
@@ -943,7 +937,7 @@ export class RevolvingFundService {
 
           grossAmount,
 
-          netAmount,
+          netOfVatAmount,
 
           netPayableAmount,
 
@@ -953,11 +947,11 @@ export class RevolvingFundService {
 
           vatAmount,
 
-          ewtId: await resolveTaxId(tx, line.ewtId, line.ewtCode, { taxTypes: ['EWT', 'CWT'], label: 'EWT' }),
+          atcId: await resolveTaxId(tx, line.atcId, line.atcCode, { taxTypes: ['EWT', 'CWT'], label: 'ATC' }),
 
-          ewtPercent: line.ewtPercent ?? 0,
+          atcRate: line.atcRate ?? 0,
 
-          ewtAmount,
+          atcAmount,
 
           disbursementTypeId: disbursementType?.id ?? null,
 
@@ -1000,7 +994,7 @@ export class RevolvingFundService {
           deletedAt: null,
 
           status: {
-            in: [RevolvingFundReplenishmentStatus.DRAFT, RevolvingFundReplenishmentStatus.FOR_APPROVAL, RevolvingFundReplenishmentStatus.POSTED],
+            in: [RevolvingFundReplenishmentStatus.DRAFT, RevolvingFundReplenishmentStatus.FOR_APPROVAL, RevolvingFundReplenishmentStatus.SAVED],
           },
         },
       },
@@ -1088,7 +1082,7 @@ export class RevolvingFundService {
           deletedAt: null,
 
           status: {
-            in: [RevolvingFundReplenishmentStatus.DRAFT, RevolvingFundReplenishmentStatus.FOR_APPROVAL, RevolvingFundReplenishmentStatus.POSTED],
+            in: [RevolvingFundReplenishmentStatus.DRAFT, RevolvingFundReplenishmentStatus.FOR_APPROVAL, RevolvingFundReplenishmentStatus.SAVED],
           },
         },
       },

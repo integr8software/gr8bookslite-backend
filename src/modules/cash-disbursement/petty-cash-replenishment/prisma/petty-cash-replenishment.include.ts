@@ -15,7 +15,7 @@ export const PettyCashReplenishmentInclude = {
       disbursementAccount: true,
       responsibilityCenter: true,
       vatTypeTax: true,
-      ewtTax: true,
+      atcTax: true,
     },
   },
 } satisfies Prisma.PettyCashReplenishmentInclude;

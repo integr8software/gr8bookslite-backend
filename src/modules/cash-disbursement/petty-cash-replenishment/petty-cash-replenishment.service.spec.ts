@@ -21,7 +21,7 @@ type PettyCashReplenishmentServiceInternals = {
     amount: Prisma.Decimal;
     details?: Array<{
       supplierNameSnapshot: string | null;
-      amount: Prisma.Decimal;
+      grossAmount: Prisma.Decimal;
     }>;
   }) => void;
   validatePettyCashSourceDetails: (
@@ -51,7 +51,7 @@ describe('PettyCashReplenishmentService', () => {
       createDetails: (tx: unknown, companyId: number, branchUnitId: number | null, id: bigint, details: unknown[]) => Promise<void>;
     };
 
-    await writeService.createDetails(tx, 7, null, 11n, [{ disbursementTypeId: '91', grossAmount: 100, amount: 100 }]);
+    await writeService.createDetails(tx, 7, null, 11n, [{ disbursementTypeId: '91', grossAmount: 100 }]);
 
     expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 91n, companyId: 7, type: 'EXPENSE', deletedAt: null } }));
     expect(create).toHaveBeenCalledWith(
@@ -81,7 +81,7 @@ describe('PettyCashReplenishmentService', () => {
         partyCodeSnapshot: 'EMP-001',
         partyNameSnapshot: 'Employee',
         amount: new Prisma.Decimal('100'),
-        details: [{ supplierNameSnapshot: 'Supplier', amount: new Prisma.Decimal('50') }],
+        details: [{ supplierNameSnapshot: 'Supplier', grossAmount: new Prisma.Decimal('50') }],
       }),
     ).not.toThrow();
 
@@ -90,7 +90,7 @@ describe('PettyCashReplenishmentService', () => {
         partyCodeSnapshot: 'EMP-001',
         partyNameSnapshot: 'Employee',
         amount: new Prisma.Decimal('100'),
-        details: [{ supplierNameSnapshot: '', amount: new Prisma.Decimal('50') }],
+        details: [{ supplierNameSnapshot: '', grossAmount: new Prisma.Decimal('50') }],
       }),
     ).toThrow(BadRequestException);
   });
@@ -126,8 +126,8 @@ describe('PettyCashReplenishmentService', () => {
         pettyCashNo: 'PCV:PCV-1',
         supplierPartyId: '20',
         custodianPartyId: '10',
-        amount: 100,
-        ewtAmount: 2,
+        grossAmount: 100,
+        atcAmount: 2,
         netPayableAmount: 98,
         particulars: 'Supplies',
       },
@@ -156,7 +156,7 @@ describe('PettyCashReplenishmentService', () => {
       pettyCashReplenishmentDetail: { create },
     } as unknown as Prisma.TransactionClient;
 
-    await service.createDetails(tx, 1, null, 2n, [{ amount: 100, vatTypeId: 11, ewtId: 22 }]);
+    await service.createDetails(tx, 1, null, 2n, [{ grossAmount: 100, vatTypeId: 11, atcId: 22 }]);
 
     expect(findMany).toHaveBeenNthCalledWith(
       1,
@@ -172,7 +172,7 @@ describe('PettyCashReplenishmentService', () => {
     );
     expect(create).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ vatTypeId: 11, ewtId: 22 }),
+        data: expect.objectContaining({ vatTypeId: 11, atcId: 22 }),
       }),
     );
   });
@@ -215,8 +215,8 @@ describe('PettyCashReplenishmentService', () => {
         companyId: 1,
         currencyCode: 'PHP',
         details: [
-          { amount: 100, netPayableAmount: 100, pettyCashNo: 'PCV:PCV-000001' },
-          { amount: 200, netPayableAmount: 200, pettyCashNo: 'PCV:PCV-000002' },
+          { grossAmount: 100, netPayableAmount: 100, pettyCashNo: 'PCV:PCV-000001' },
+          { grossAmount: 200, netPayableAmount: 200, pettyCashNo: 'PCV:PCV-000002' },
         ],
       }),
     ).resolves.toBeUndefined();

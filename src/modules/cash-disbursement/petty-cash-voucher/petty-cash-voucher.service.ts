@@ -235,7 +235,7 @@ export class PettyCashVoucherService {
             },
             replenishment: { deletedAt: null, status: { in: ActivePettyCashReplenishmentStatuses } },
           },
-          select: { amount: true, netPayableAmount: true, pettyCashNo: true, supplierCodeSnapshot: true, supplierNameSnapshot: true },
+          select: { grossAmount: true, netPayableAmount: true, pettyCashNo: true, supplierCodeSnapshot: true, supplierNameSnapshot: true },
         })
       : [];
 
@@ -286,8 +286,8 @@ export class PettyCashVoucherService {
         pettyCashNo: detail.pettyCashNo,
         supplierCode: detail.supplierCodeSnapshot,
         supplierName: detail.supplierNameSnapshot,
-        grossAmount: Number(detail.amount),
-        netPayableAmount: Number(detail.netPayableAmount ?? detail.amount),
+        grossAmount: Number(detail.grossAmount),
+        netPayableAmount: Number(detail.netPayableAmount ?? detail.grossAmount),
       })),
       pagination: {
         page,
@@ -693,7 +693,7 @@ export class PettyCashVoucherService {
           },
         },
       },
-      select: { amount: true, netPayableAmount: true, pettyCashVoucherId: true },
+      select: { grossAmount: true, netPayableAmount: true, pettyCashVoucherId: true },
     });
 
     for (const detail of details) {
@@ -702,8 +702,8 @@ export class PettyCashVoucherService {
         continue;
       }
 
-      consumed.gross.set(sourceId, roundMoney((consumed.gross.get(sourceId) ?? 0) + Number(detail.amount || 0)));
-      consumed.disburse.set(sourceId, roundMoney((consumed.disburse.get(sourceId) ?? 0) + Number(detail.netPayableAmount || detail.amount || 0)));
+      consumed.gross.set(sourceId, roundMoney((consumed.gross.get(sourceId) ?? 0) + Number(detail.grossAmount || 0)));
+      consumed.disburse.set(sourceId, roundMoney((consumed.disburse.get(sourceId) ?? 0) + Number(detail.netPayableAmount || detail.grossAmount || 0)));
     }
 
     return consumed;

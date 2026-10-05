@@ -24,7 +24,7 @@ export class RevolvingFundReplenishmentCopyFromCandidateDetailDto {
   amount: number;
 
   @ApiProperty({ description: 'Net amount', example: 4400 })
-  netAmount: number;
+  netOfVatAmount: number;
 
   @ApiPropertyOptional({ description: 'VAT type/code', example: 'Input VAT' })
   vatType?: string | null;
@@ -36,13 +36,16 @@ export class RevolvingFundReplenishmentCopyFromCandidateDetailDto {
   vatAmount: number;
 
   @ApiPropertyOptional({ description: 'EWT code', example: 'WC100' })
-  ewtCode?: string | null;
+  atcCode?: string | null;
+
+  @ApiPropertyOptional({ description: 'ATC tax ID', example: 4 })
+  atcId?: number | null;
 
   @ApiProperty({ description: 'EWT percent', example: 2 })
-  ewtPercent: number;
+  atcRate: number;
 
   @ApiProperty({ description: 'EWT amount', example: 100 })
-  ewtAmount: number;
+  atcAmount: number;
 
   @ApiProperty({ description: 'Disburse amount for this line', example: 4900 })
   disburseAmount: number;

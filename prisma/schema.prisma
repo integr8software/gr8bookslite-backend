@@ -737,11 +737,11 @@ model Tax {
   pettyCashVoucherVatDetails           PettyCashVoucherDetail[]           @relation("PettyCashVoucherVatTax")
   pettyCashVoucherAtcDetails           PettyCashVoucherDetail[]           @relation("PettyCashVoucherAtcTax")
   pettyCashReplenishmentVatDetails     PettyCashReplenishmentDetail[]     @relation("PettyCashReplenishmentVatTax")
-  pettyCashReplenishmentEwtDetails     PettyCashReplenishmentDetail[]     @relation("PettyCashReplenishmentEwtTax")
+  pettyCashReplenishmentAtcDetails     PettyCashReplenishmentDetail[]     @relation("PettyCashReplenishmentAtcTax")
   revolvingFundVatDetails              RevolvingFundDetail[]              @relation("RevolvingFundVatTax")
-  revolvingFundEwtDetails              RevolvingFundDetail[]              @relation("RevolvingFundEwtTax")
+  revolvingFundAtcDetails              RevolvingFundDetail[]              @relation("RevolvingFundAtcTax")
   revolvingFundReplenishmentVatDetails RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentVatTax")
-  revolvingFundReplenishmentEwtDetails RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentEwtTax")
+  revolvingFundReplenishmentAtcDetails RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentAtcTax")
 
   @@index([transactionType])
   @@index([taxType])
@@ -2499,14 +2499,14 @@ model PettyCashReplenishmentDetail {
   accountTitleSnapshot     String? @map("account_title_snapshot") @db.VarChar(250)
   particulars              String? @db.VarChar(500)
 
-  amount           Decimal @default(0) @db.Decimal(18, 2)
-  netAmount        Decimal @default(0) @map("net_amount") @db.Decimal(18, 2)
+  grossAmount      Decimal @default(0) @map("gross_amount") @db.Decimal(18, 2)
   vatTypeId        Int?    @map("vat_type_id")
   vatPercent       Decimal @default(0) @map("vat_percent") @db.Decimal(8, 4)
   vatAmount        Decimal @default(0) @map("vat_amount") @db.Decimal(18, 2)
-  ewtId            Int?    @map("ewt_id")
-  ewtPercent       Decimal @default(0) @map("ewt_percent") @db.Decimal(8, 4)
-  ewtAmount        Decimal @default(0) @map("ewt_amount") @db.Decimal(18, 2)
+  netOfVatAmount   Decimal @default(0) @map("net_of_vat_amount") @db.Decimal(18, 2)
+  atcId            Int?    @map("atc_id")
+  atcRate          Decimal @default(0) @map("atc_rate") @db.Decimal(8, 4)
+  atcAmount        Decimal @default(0) @map("atc_amount") @db.Decimal(18, 2)
   netPayableAmount Decimal @default(0) @map("net_payable_amount") @db.Decimal(18, 2)
 
   responsibilityCenterId           BigInt? @map("responsibility_center_id")
@@ -2527,11 +2527,11 @@ model PettyCashReplenishmentDetail {
   responsibilityCenter ResponsibilityCenter?  @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
 
   vatTypeTax Tax? @relation("PettyCashReplenishmentVatTax", fields: [vatTypeId], references: [id], onDelete: SetNull)
-  ewtTax     Tax? @relation("PettyCashReplenishmentEwtTax", fields: [ewtId], references: [id], onDelete: SetNull)
+  atcTax     Tax? @relation("PettyCashReplenishmentAtcTax", fields: [atcId], references: [id], onDelete: SetNull)
 
   @@unique([replenishmentId, lineNumber], map: "petty_cash_replenishment_details_rep_line_key")
   @@index([vatTypeId])
-  @@index([ewtId])
+  @@index([atcId])
   @@index([companyId], map: "petty_cash_replenishment_details_company_idx")
   @@index([custodianPartyId], map: "petty_cash_replenishment_details_custodian_party_id_idx")
   @@index([supplierPartyId], map: "petty_cash_replenishment_details_supplier_party_id_idx")
@@ -2625,10 +2625,10 @@ model RevolvingFundDetail {
   vatTypeId        Int?     @map("vat_type_id")
   vatPercent       Decimal  @default(0) @map("vat_percent") @db.Decimal(8, 4)
   vatAmount        Decimal  @default(0) @map("vat_amount") @db.Decimal(18, 2)
-  netAmount        Decimal  @default(0) @map("net_amount") @db.Decimal(18, 2)
-  ewtId            Int?     @map("ewt_id")
-  ewtPercent       Decimal  @default(0) @map("ewt_percent") @db.Decimal(8, 4)
-  ewtAmount        Decimal  @default(0) @map("ewt_amount") @db.Decimal(18, 2)
+  netOfVatAmount   Decimal  @default(0) @map("net_of_vat_amount") @db.Decimal(18, 2)
+  atcId            Int?     @map("atc_id")
+  atcRate          Decimal  @default(0) @map("atc_rate") @db.Decimal(8, 4)
+  atcAmount        Decimal  @default(0) @map("atc_amount") @db.Decimal(18, 2)
   netPayableAmount Decimal  @default(0) @map("net_payable_amount") @db.Decimal(18, 2)
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
@@ -2644,11 +2644,11 @@ model RevolvingFundDetail {
   responsibilityCenter ResponsibilityCenter? @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
 
   vatTypeTax Tax? @relation("RevolvingFundVatTax", fields: [vatTypeId], references: [id], onDelete: SetNull)
-  ewtTax     Tax? @relation("RevolvingFundEwtTax", fields: [ewtId], references: [id], onDelete: SetNull)
+  atcTax     Tax? @relation("RevolvingFundAtcTax", fields: [atcId], references: [id], onDelete: SetNull)
 
   @@unique([fundId, lineNumber], map: "revolving_fund_details_fund_line_key")
   @@index([vatTypeId])
-  @@index([ewtId])
+  @@index([atcId])
   @@index([companyId], map: "revolving_fund_details_company_idx")
   @@index([partyId], map: "revolving_fund_details_party_id_idx")
   @@index([disbursementTypeId], map: "revolving_fund_details_disbursement_type_id_idx")
@@ -2746,10 +2746,10 @@ model RevolvingFundReplenishmentDetail {
   vatTypeId        Int?    @map("vat_type_id")
   vatPercent       Decimal @default(0) @map("vat_percent") @db.Decimal(8, 4)
   vatAmount        Decimal @default(0) @map("vat_amount") @db.Decimal(18, 2)
-  netAmount        Decimal @default(0) @map("net_amount") @db.Decimal(18, 2)
-  ewtId            Int?    @map("ewt_id")
-  ewtPercent       Decimal @default(0) @map("ewt_percent") @db.Decimal(8, 4)
-  ewtAmount        Decimal @default(0) @map("ewt_amount") @db.Decimal(18, 2)
+  netOfVatAmount   Decimal @default(0) @map("net_of_vat_amount") @db.Decimal(18, 2)
+  atcId            Int?    @map("atc_id")
+  atcRate          Decimal @default(0) @map("atc_rate") @db.Decimal(8, 4)
+  atcAmount        Decimal @default(0) @map("atc_amount") @db.Decimal(18, 2)
   netPayableAmount Decimal @default(0) @map("net_payable_amount") @db.Decimal(18, 2)
 
   particulars String? @db.VarChar(500)
@@ -2768,12 +2768,12 @@ model RevolvingFundReplenishmentDetail {
   responsibilityCenter ResponsibilityCenter?      @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
 
   vatTypeTax Tax? @relation("RevolvingFundReplenishmentVatTax", fields: [vatTypeId], references: [id], onDelete: SetNull)
-  ewtTax     Tax? @relation("RevolvingFundReplenishmentEwtTax", fields: [ewtId], references: [id], onDelete: SetNull)
+  atcTax     Tax? @relation("RevolvingFundReplenishmentAtcTax", fields: [atcId], references: [id], onDelete: SetNull)
 
   @@unique([replenishmentId, lineNumber], map: "revolving_fund_replenishment_details_rep_line_key")
   @@index([revolvingFundId], map: "revolving_fund_replenishment_details_rf_id_idx")
   @@index([vatTypeId])
-  @@index([ewtId])
+  @@index([atcId])
   @@index([companyId], map: "revolving_fund_replenishment_details_company_idx")
   @@index([custodianPartyId], map: "revolving_fund_replenishment_details_custodian_party_id_idx")
   @@index([supplierPartyId], map: "revolving_fund_replenishment_details_supplier_party_id_idx")
@@ -4421,7 +4421,7 @@ enum PettyCashReplenishmentStatus {
 enum RevolvingFundStatus {
   DRAFT
   FOR_APPROVAL
-  POSTED
+  SAVED
   DISAPPROVED
   CANCELLED
   CLOSED
@@ -4430,7 +4430,7 @@ enum RevolvingFundStatus {
 enum RevolvingFundReplenishmentStatus {
   DRAFT
   FOR_APPROVAL
-  POSTED
+  SAVED
   DISAPPROVED
   CANCELLED
   CLOSED

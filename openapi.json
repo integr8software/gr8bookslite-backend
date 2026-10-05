@@ -22815,7 +22815,7 @@
               "enum": [
                 "DRAFT",
                 "FOR_APPROVAL",
-                "POSTED",
+                "SAVED",
                 "DISAPPROVED",
                 "CANCELLED",
                 "CLOSED"
@@ -23299,7 +23299,7 @@
               "enum": [
                 "DRAFT",
                 "FOR_APPROVAL",
-                "POSTED",
+                "SAVED",
                 "DISAPPROVED",
                 "CANCELLED",
                 "CLOSED"
@@ -56064,12 +56064,12 @@
             "description": "Particulars",
             "example": "Stationery and supplies"
           },
-          "amount": {
+          "grossAmount": {
             "type": "number",
             "description": "Gross amount before EWT/CWT",
             "example": 2500
           },
-          "netAmount": {
+          "netOfVatAmount": {
             "type": "number",
             "description": "Net of VAT",
             "example": 2232.14
@@ -56096,26 +56096,26 @@
             "description": "VAT Amount",
             "example": 267.86
           },
-          "ewtId": {
+          "atcId": {
             "type": "number",
             "nullable": true,
-            "description": "Tax ID for EWT; stored as ewtId"
+            "description": "Tax ID for ATC; stored as atcId"
           },
-          "ewtCode": {
+          "atcCode": {
             "type": "string",
             "maxLength": 80,
-            "description": "Legacy withholding tax code fallback when ewtId is absent",
+            "description": "ATC code fallback when atcId is absent",
             "example": "WC100",
             "deprecated": true
           },
-          "ewtPercent": {
+          "atcRate": {
             "type": "number",
-            "description": "EWT Percent",
+            "description": "ATC rate",
             "example": 2
           },
-          "ewtAmount": {
+          "atcAmount": {
             "type": "number",
-            "description": "EWT Amount",
+            "description": "ATC amount",
             "example": 44.64
           },
           "netPayableAmount": {
@@ -56467,7 +56467,7 @@
             "description": "Gross amount",
             "example": 5000
           },
-          "netAmount": {
+          "netOfVatAmount": {
             "type": "number",
             "description": "Net amount",
             "example": 4400
@@ -56488,18 +56488,24 @@
             "description": "VAT amount",
             "example": 600
           },
-          "ewtCode": {
+          "atcCode": {
             "type": "string",
             "nullable": true,
             "description": "EWT code",
             "example": "WC100"
           },
-          "ewtPercent": {
+          "atcId": {
+            "type": "number",
+            "nullable": true,
+            "description": "ATC tax ID",
+            "example": 4
+          },
+          "atcRate": {
             "type": "number",
             "description": "EWT percent",
             "example": 2
           },
-          "ewtAmount": {
+          "atcAmount": {
             "type": "number",
             "description": "EWT amount",
             "example": 100
@@ -56565,11 +56571,11 @@
           "id",
           "lineNumber",
           "amount",
-          "netAmount",
+          "netOfVatAmount",
           "vatPercent",
           "vatAmount",
-          "ewtPercent",
-          "ewtAmount",
+          "atcRate",
+          "atcAmount",
           "netPayableAmount"
         ]
       },
@@ -57075,9 +57081,9 @@
             "description": "Net Payable Amount",
             "example": 1470
           },
-          "netAmount": {
+          "netOfVatAmount": {
             "type": "number",
-            "description": "Net Amount",
+            "description": "Amount excluding VAT (gross amount less VAT)",
             "example": 1339.29
           },
           "vatTypeId": {
@@ -57101,25 +57107,25 @@
             "description": "VAT Amount",
             "example": 160.71
           },
-          "ewtId": {
+          "atcId": {
             "type": "number",
             "nullable": true,
-            "description": "Tax ID for EWT/CWT"
+            "description": "Tax ID for ATC/CWT"
           },
-          "ewtCode": {
+          "atcCode": {
             "type": "string",
             "maxLength": 80,
-            "description": "EWT Code",
+            "description": "ATC Code",
             "example": "WC100"
           },
-          "ewtPercent": {
+          "atcRate": {
             "type": "number",
-            "description": "EWT Percent",
+            "description": "ATC Percent",
             "example": 2
           },
-          "ewtAmount": {
+          "atcAmount": {
             "type": "number",
-            "description": "EWT Amount",
+            "description": "ATC Amount",
             "example": 26.79
           },
           "responsibilityCenterId": {
@@ -57308,7 +57314,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -57475,6 +57481,11 @@
             "description": "VAT type/code",
             "example": "Input VAT"
           },
+          "vatTypeId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Input VAT tax ID"
+          },
           "vatPercent": {
             "type": "number",
             "description": "VAT percent",
@@ -57490,6 +57501,11 @@
             "nullable": true,
             "description": "EWT code",
             "example": "WC100"
+          },
+          "ewtId": {
+            "type": "number",
+            "nullable": true,
+            "description": "EWT tax ID"
           },
           "ewtPercent": {
             "type": "number",
@@ -57853,7 +57869,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -57969,7 +57985,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -57994,14 +58010,14 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
             ],
             "type": "string",
             "description": "Target Revolving Fund status",
-            "example": "POSTED"
+            "example": "SAVED"
           },
           "reason": {
             "type": "string",
@@ -58135,19 +58151,14 @@
             "description": "Particulars",
             "example": "Revolving fund replenishment line"
           },
-          "netAmount": {
+          "netOfVatAmount": {
             "type": "number",
-            "description": "Net Amount",
+            "description": "Net of VAT",
             "example": 3125
           },
           "grossAmount": {
             "type": "number",
             "description": "Gross Amount",
-            "example": 3500
-          },
-          "amount": {
-            "type": "number",
-            "description": "Amount alias",
             "example": 3500
           },
           "netPayableAmount": {
@@ -58176,25 +58187,25 @@
             "description": "VAT Amount",
             "example": 375
           },
-          "ewtId": {
+          "atcId": {
             "type": "number",
             "nullable": true,
-            "description": "Tax ID for EWT/CWT"
+            "description": "Tax ID for ATC"
           },
-          "ewtCode": {
+          "atcCode": {
             "type": "string",
             "maxLength": 80,
             "description": "EWT Code",
             "example": "WC100"
           },
-          "ewtPercent": {
+          "atcRate": {
             "type": "number",
-            "description": "EWT Percent",
+            "description": "ATC rate",
             "example": 2
           },
-          "ewtAmount": {
+          "atcAmount": {
             "type": "number",
-            "description": "EWT Amount",
+            "description": "ATC Amount",
             "example": 62.5
           },
           "responsibilityCenterId": {
@@ -58383,7 +58394,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -58529,7 +58540,7 @@
             "description": "Gross amount",
             "example": 5000
           },
-          "netAmount": {
+          "netOfVatAmount": {
             "type": "number",
             "description": "Net amount",
             "example": 4400
@@ -58550,18 +58561,24 @@
             "description": "VAT amount",
             "example": 600
           },
-          "ewtCode": {
+          "atcCode": {
             "type": "string",
             "nullable": true,
             "description": "EWT code",
             "example": "WC100"
           },
-          "ewtPercent": {
+          "atcId": {
+            "type": "number",
+            "nullable": true,
+            "description": "ATC tax ID",
+            "example": 4
+          },
+          "atcRate": {
             "type": "number",
             "description": "EWT percent",
             "example": 2
           },
-          "ewtAmount": {
+          "atcAmount": {
             "type": "number",
             "description": "EWT amount",
             "example": 100
@@ -58627,11 +58644,11 @@
           "id",
           "lineNumber",
           "amount",
-          "netAmount",
+          "netOfVatAmount",
           "vatPercent",
           "vatAmount",
-          "ewtPercent",
-          "ewtAmount",
+          "atcRate",
+          "atcAmount",
           "disburseAmount"
         ]
       },
@@ -58883,7 +58900,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -58999,7 +59016,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -59024,14 +59041,14 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "POSTED",
+              "SAVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
             ],
             "type": "string",
             "description": "Target Revolving Fund Replenishment status",
-            "example": "POSTED"
+            "example": "SAVED"
           },
           "reason": {
             "type": "string",

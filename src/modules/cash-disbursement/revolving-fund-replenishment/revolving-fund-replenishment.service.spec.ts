@@ -54,9 +54,24 @@ describe('RevolvingFundReplenishmentService', () => {
 
   it('treats only submitted statuses as requiring complete data', () => {
     expect(service.isSubmittedStatus(RevolvingFundReplenishmentStatus.FOR_APPROVAL)).toBe(true);
-    expect(service.isSubmittedStatus(RevolvingFundReplenishmentStatus.POSTED)).toBe(true);
+    expect(service.isSubmittedStatus(RevolvingFundReplenishmentStatus.SAVED)).toBe(true);
     expect(service.isSubmittedStatus(RevolvingFundReplenishmentStatus.DRAFT)).toBe(false);
     expect(service.isSubmittedStatus(RevolvingFundReplenishmentStatus.CANCELLED)).toBe(false);
+  });
+
+  it('stores selected input VAT and EWT tax IDs', async () => {
+    const create = jest.fn().mockResolvedValue({ id: 1n });
+    const findMany = jest.fn().mockImplementation(({ where }) => Promise.resolve([{ id: where.id }]));
+    const tx = { tax: { findMany }, revolvingFundReplenishmentDetail: { create } } as unknown as Prisma.TransactionClient;
+    const writeService = service as unknown as {
+      createDetails: (tx: Prisma.TransactionClient, companyId: number, branchUnitId: number | null, id: bigint, details: unknown[]) => Promise<void>;
+    };
+
+    await writeService.createDetails(tx, 7, null, 11n, [{ grossAmount: 100, vatTypeId: 11, atcId: 22 }]);
+
+    expect(findMany).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: expect.objectContaining({ id: 11, taxType: { in: ['INPUT VAT'] } }) }));
+    expect(findMany).toHaveBeenNthCalledWith(2, expect.objectContaining({ where: expect.objectContaining({ id: 22, taxType: { in: ['EWT', 'CWT'] } }) }));
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ grossAmount: 100, vatTypeId: 11, atcId: 22 }) }));
   });
 
   it('requires party, positive amount, and one valid detail before submission', () => {
@@ -104,7 +119,7 @@ describe('RevolvingFundReplenishmentService', () => {
       RevolvingFundReplenishmentStatus.FOR_APPROVAL,
     );
     await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundReplenishmentStatus.FOR_APPROVAL)).resolves.toBe(
-      RevolvingFundReplenishmentStatus.POSTED,
+      RevolvingFundReplenishmentStatus.SAVED,
     );
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundReplenishmentStatus.DRAFT)).resolves.toBe(
       RevolvingFundReplenishmentStatus.DRAFT,

@@ -140,13 +140,13 @@ export class PettyCashReplenishmentDetailDto {
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
-  amount?: number;
+  grossAmount?: number;
 
   @ApiPropertyOptional({ description: 'Net of VAT', example: 2232.14 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
-  netAmount?: number;
+  netOfVatAmount?: number;
 
   @ApiPropertyOptional({ description: 'Tax ID for INPUT VAT; stored as vatTypeId' })
   @IsOptional()
@@ -172,29 +172,29 @@ export class PettyCashReplenishmentDetailDto {
   @IsNumber()
   vatAmount?: number;
 
-  @ApiPropertyOptional({ description: 'Tax ID for EWT; stored as ewtId' })
+  @ApiPropertyOptional({ description: 'Tax ID for ATC; stored as atcId' })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
-  ewtId?: number | null;
+  atcId?: number | null;
 
-  @ApiPropertyOptional({ description: 'Legacy withholding tax code fallback when ewtId is absent', example: 'WC100', deprecated: true })
+  @ApiPropertyOptional({ description: 'ATC code fallback when atcId is absent', example: 'WC100', deprecated: true })
   @IsOptional()
   @IsString()
   @MaxLength(80)
-  ewtCode?: string;
+  atcCode?: string;
 
-  @ApiPropertyOptional({ description: 'EWT Percent', example: 2.0 })
+  @ApiPropertyOptional({ description: 'ATC rate', example: 2.0 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
-  ewtPercent?: number;
+  atcRate?: number;
 
-  @ApiPropertyOptional({ description: 'EWT Amount', example: 44.64 })
+  @ApiPropertyOptional({ description: 'ATC amount', example: 44.64 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
-  ewtAmount?: number;
+  atcAmount?: number;
 
   @ApiPropertyOptional({ description: 'Net Payable Amount (gross amount less EWT/CWT)', example: 2500.0 })
   @IsOptional()

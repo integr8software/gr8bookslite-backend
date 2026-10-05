@@ -7,6 +7,7 @@ import { RevolvingFundService } from './revolving-fund.service';
 
 type RevolvingFundServiceInternals = {
   isSubmittedStatus: (status: RevolvingFundStatus) => boolean;
+  getPostedAuditData: (status: RevolvingFundStatus, userId: number) => Record<string, unknown>;
   resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: RevolvingFundStatus) => Promise<RevolvingFundStatus>;
   assertRevolvingFundReady: (record: {
     partyCodeSnapshot: string | null;
@@ -27,9 +28,14 @@ describe('RevolvingFundService', () => {
 
   it('treats only submitted statuses as requiring complete data', () => {
     expect(service.isSubmittedStatus(RevolvingFundStatus.FOR_APPROVAL)).toBe(true);
-    expect(service.isSubmittedStatus(RevolvingFundStatus.POSTED)).toBe(true);
+    expect(service.isSubmittedStatus(RevolvingFundStatus.SAVED)).toBe(true);
     expect(service.isSubmittedStatus(RevolvingFundStatus.DRAFT)).toBe(false);
     expect(service.isSubmittedStatus(RevolvingFundStatus.CANCELLED)).toBe(false);
+  });
+
+  it('records approval without marking a saved fund as posted', () => {
+    expect(service.getPostedAuditData(RevolvingFundStatus.SAVED, 12)).toEqual(expect.objectContaining({ approvedByUserId: 12 }));
+    expect(service.getPostedAuditData(RevolvingFundStatus.SAVED, 12)).not.toHaveProperty('postedAt');
   });
 
   it('requires party, account, positive amount, and one valid detail before submission', () => {
@@ -72,7 +78,7 @@ describe('RevolvingFundService', () => {
     const serviceWithoutWorkflow = new RevolvingFundService(prismaWithoutWorkflow, {} as CompanyCurrencyService) as unknown as RevolvingFundServiceInternals;
 
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.FOR_APPROVAL)).resolves.toBe(RevolvingFundStatus.FOR_APPROVAL);
-    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.FOR_APPROVAL)).resolves.toBe(RevolvingFundStatus.POSTED);
+    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.FOR_APPROVAL)).resolves.toBe(RevolvingFundStatus.SAVED);
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.DRAFT)).resolves.toBe(RevolvingFundStatus.DRAFT);
   });
 
@@ -108,14 +114,14 @@ describe('RevolvingFundService', () => {
                 partyNameSnapshot: 'Supplier',
                 grossAmount: new Prisma.Decimal(100),
                 amount: new Prisma.Decimal(100),
-                netAmount: new Prisma.Decimal(89.29),
+                netOfVatAmount: new Prisma.Decimal(89.29),
                 disburseAmount: new Prisma.Decimal(98.21),
                 vatType: 'Input VAT',
                 vatPercent: new Prisma.Decimal(12),
                 vatAmount: new Prisma.Decimal(10.71),
                 ewtCode: 'WC100',
-                ewtPercent: new Prisma.Decimal(2),
-                ewtAmount: new Prisma.Decimal(1.79),
+                atcRate: new Prisma.Decimal(2),
+                atcAmount: new Prisma.Decimal(1.79),
                 disbursementTypeSnapshot: 'Electricity',
                 particulars: 'Electric bill',
                 remarks: null,
@@ -135,6 +141,9 @@ describe('RevolvingFundService', () => {
 
     const result = await copyFromService.findCopyFromCandidates({ companyId: 7, id: 1, permissions: [], role: AppRole.SUPER_ADMIN } as never, {});
 
+    expect((prisma as unknown as { revolvingFund: { findMany: jest.Mock } }).revolvingFund.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ status: RevolvingFundStatus.SAVED }) }),
+    );
     expect(result.records[0]?.details[0]).toEqual(expect.objectContaining({ disbursementType: 'Electricity' }));
   });
 });

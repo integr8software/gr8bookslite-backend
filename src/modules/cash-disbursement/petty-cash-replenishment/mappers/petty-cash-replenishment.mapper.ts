@@ -31,7 +31,7 @@ export class PettyCashReplenishmentMapper {
       amount: (() => {
         const details = record.details ?? [];
         if (details.length > 0) {
-          const disbursedSum = details.reduce((sum, d) => sum + (Number(d.netPayableAmount) || Number(d.amount) || 0), 0);
+          const disbursedSum = details.reduce((sum, d) => sum + (Number(d.netPayableAmount) || Number(d.grossAmount) || 0), 0);
           if (disbursedSum > 0) return disbursedSum;
         }
         return Number(record.amount);
@@ -39,7 +39,7 @@ export class PettyCashReplenishmentMapper {
       disburseAmount: (() => {
         const details = record.details ?? [];
         if (details.length > 0) {
-          const disbursedSum = details.reduce((sum, d) => sum + (Number(d.netPayableAmount) || Number(d.amount) || 0), 0);
+          const disbursedSum = details.reduce((sum, d) => sum + (Number(d.netPayableAmount) || Number(d.grossAmount) || 0), 0);
           if (disbursedSum > 0) return disbursedSum;
         }
         return Number(record.amount);
@@ -78,16 +78,16 @@ export class PettyCashReplenishmentMapper {
       accountCodeSnapshot: detail.accountCodeSnapshot ?? undefined,
       accountTitleSnapshot: detail.accountTitleSnapshot ?? undefined,
       particulars: detail.particulars ?? undefined,
-      amount: Number(detail.amount),
-      netAmount: Number(detail.netAmount),
+      grossAmount: Number(detail.grossAmount),
+      netOfVatAmount: Number(detail.netOfVatAmount),
       vatTypeId: detail.vatTypeId ?? null,
-      ewtId: detail.ewtId ?? null,
+      atcId: detail.atcId ?? null,
       vatType: detail.vatTypeTax?.taxCode ?? undefined,
       vatPercent: Number(detail.vatPercent),
       vatAmount: Number(detail.vatAmount),
-      ewtCode: detail.ewtTax?.officialAtcCode ?? detail.ewtTax?.taxCode ?? undefined,
-      ewtPercent: Number(detail.ewtPercent),
-      ewtAmount: Number(detail.ewtAmount),
+      atcCode: detail.atcTax?.officialAtcCode ?? detail.atcTax?.taxCode ?? undefined,
+      atcRate: Number(detail.atcRate),
+      atcAmount: Number(detail.atcAmount),
       netPayableAmount: Number(detail.netPayableAmount),
       responsibilityCenterId: detail.responsibilityCenterId?.toString() ?? undefined,
       responsibilityCenterCodeSnapshot: detail.responsibilityCenterCodeSnapshot ?? undefined,

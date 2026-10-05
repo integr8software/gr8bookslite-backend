@@ -51,7 +51,7 @@ const RevolvingFundSourceAllocationLockNamespace = 7095n;
 const ActiveRevolvingFundReplenishmentStatuses = [
   RevolvingFundReplenishmentStatus.DRAFT,
   RevolvingFundReplenishmentStatus.FOR_APPROVAL,
-  RevolvingFundReplenishmentStatus.POSTED,
+  RevolvingFundReplenishmentStatus.SAVED,
 ];
 const ActiveCashVoucherStatuses = [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.POSTED];
 const ActiveDisbursementVoucherStatuses = [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.POSTED];
@@ -367,7 +367,7 @@ export class RevolvingFundReplenishmentService {
       });
       statusData.temporaryTransactionNo = null;
     }
-    if (targetStatus === RevolvingFundReplenishmentStatus.POSTED) {
+    if (targetStatus === RevolvingFundReplenishmentStatus.SAVED) {
       statusData.approvedByUserId = user.id;
       statusData.approvedAt = now;
       statusData.postedByUserId = user.id;
@@ -404,7 +404,7 @@ export class RevolvingFundReplenishmentService {
       throw new NotFoundException(`RevolvingFundReplenishment #${id} not found.`);
     }
     assertDraftCanBeDeleted(existing);
-    if (existing.status === RevolvingFundReplenishmentStatus.POSTED) {
+    if (existing.status === RevolvingFundReplenishmentStatus.SAVED) {
       throw new BadRequestException('Cannot delete a posted record.');
     }
     await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, RevolvingFundReplenishmentStatus.CANCELLED);
@@ -415,7 +415,7 @@ export class RevolvingFundReplenishmentService {
     return { success: true, message: `RevolvingFundReplenishment #${id} deleted successfully.` };
   }
   private isSubmittedStatus(status: RevolvingFundReplenishmentStatus) {
-    return status === RevolvingFundReplenishmentStatus.FOR_APPROVAL || status === RevolvingFundReplenishmentStatus.POSTED;
+    return status === RevolvingFundReplenishmentStatus.FOR_APPROVAL || status === RevolvingFundReplenishmentStatus.SAVED;
   }
   private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: RevolvingFundReplenishmentStatus) {
     if (requestedStatus !== RevolvingFundReplenishmentStatus.FOR_APPROVAL) {
@@ -437,10 +437,10 @@ export class RevolvingFundReplenishmentService {
         id: true,
       },
     });
-    return workflow ? RevolvingFundReplenishmentStatus.FOR_APPROVAL : RevolvingFundReplenishmentStatus.POSTED;
+    return workflow ? RevolvingFundReplenishmentStatus.FOR_APPROVAL : RevolvingFundReplenishmentStatus.SAVED;
   }
   private getPostedAuditData(status: RevolvingFundReplenishmentStatus, userId: number) {
-    if (status !== RevolvingFundReplenishmentStatus.POSTED) {
+    if (status !== RevolvingFundReplenishmentStatus.SAVED) {
       return {};
     }
     const now = new Date();
@@ -494,9 +494,9 @@ export class RevolvingFundReplenishmentService {
       const lineNumber = line.lineNumber ?? i + 1;
       const grossAmount = line.grossAmount ?? 0;
       const vatAmount = line.vatAmount ?? 0;
-      const ewtAmount = line.ewtAmount ?? 0;
-      const netAmount = line.netAmount ?? grossAmount - vatAmount;
-      const netPayableAmount = line.netPayableAmount ?? grossAmount - ewtAmount;
+      const atcAmount = line.atcAmount ?? 0;
+      const netOfVatAmount = line.netOfVatAmount ?? grossAmount - vatAmount;
+      const netPayableAmount = line.netPayableAmount ?? grossAmount - atcAmount;
       const sourceNo = cleanOptional(line.revolvingFundNo ?? line.voucherNo)?.replace(/^RF:/i, '');
       const sourceFund = sourceNo
         ? await tx.revolvingFund.findFirst({ where: { companyId, transactionNo: sourceNo, deletedAt: null }, select: { id: true, partyId: true } })
@@ -561,13 +561,13 @@ export class RevolvingFundReplenishmentService {
           accountTitleSnapshot: disbursementType?.expenseCoa?.accountTitle ?? null,
           particulars: cleanOptional(line.particulars) ?? undefined,
           grossAmount,
-          netAmount,
+          netOfVatAmount,
           vatTypeId: await resolveTaxId(tx, line.vatTypeId, line.vatType, { taxTypes: ['INPUT VAT'], label: 'VAT' }),
           vatPercent: line.vatPercent ?? 0,
           vatAmount,
-          ewtId: await resolveTaxId(tx, line.ewtId, line.ewtCode, { taxTypes: ['EWT', 'CWT'], label: 'EWT' }),
-          ewtPercent: line.ewtPercent ?? 0,
-          ewtAmount,
+          atcId: await resolveTaxId(tx, line.atcId, line.atcCode, { taxTypes: ['EWT', 'CWT'], label: 'ATC' }),
+          atcRate: line.atcRate ?? 0,
+          atcAmount,
           netPayableAmount,
           responsibilityCenterId: detailRcId,
           responsibilityCenterCodeSnapshot: cleanOptional(line.responsibilityCenterCodeSnapshot ?? line.responsibilityCenterCode) ?? undefined,
@@ -647,7 +647,7 @@ export class RevolvingFundReplenishmentService {
       if (allocation.disburseAmount > availableAmount) {
         throw new BadRequestException(`RF ${allocation.transactionNo} only has ${availableAmount.toFixed(2)} disburse amount remaining.`);
       }
-      if (record.status !== RevolvingFundStatus.POSTED) {
+      if (record.status !== RevolvingFundStatus.SAVED) {
         throw new BadRequestException(`RF ${allocation.transactionNo} is not available for replenishment copying.`);
       }
     }

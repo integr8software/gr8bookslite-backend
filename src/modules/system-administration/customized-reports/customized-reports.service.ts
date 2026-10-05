@@ -266,7 +266,7 @@ export class CustomizedReportsService {
       where: { id: fundId, companyId, deletedAt: null },
       include: {
         company: true,
-        details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, ewtTax: true } },
+        details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, atcTax: true } },
       },
     });
 
@@ -752,11 +752,11 @@ export class CustomizedReportsService {
       disbursementType: detail.disbursementTypeSnapshot ?? '',
       particulars: detail.particulars ?? record.remarks ?? '',
       description: detail.disbursementTypeSnapshot ?? detail.particulars ?? '',
-      grossAmount: Number(detail.amount),
-      amount: Number(detail.amount),
-      netAmount: Number(detail.netAmount),
+      grossAmount: Number(detail.grossAmount),
+      amount: Number(detail.grossAmount),
+      netAmount: Number(detail.netOfVatAmount),
       vatAmount: Number(detail.vatAmount),
-      ewtAmount: Number(detail.ewtAmount),
+      ewtAmount: Number(detail.atcAmount),
       costCenter: detail.responsibilityCenterSnapshot ?? '',
     }));
     const totalGrossAmount = items.reduce((sum, item) => sum + item.grossAmount, 0);
@@ -795,7 +795,7 @@ export class CustomizedReportsService {
 
   private mapRevolvingFundData(
     record: Prisma.RevolvingFundGetPayload<{
-      include: { company: true; details: { orderBy: { lineNumber: 'asc' }; include: { vatTypeTax: true; ewtTax: true } } };
+      include: { company: true; details: { orderBy: { lineNumber: 'asc' }; include: { vatTypeTax: true; atcTax: true } } };
     }>,
   ) {
     const items = record.details.map((detail) => ({
@@ -807,9 +807,9 @@ export class CustomizedReportsService {
       grossAmount: Number(detail.grossAmount),
       vatType: detail.vatTypeTax?.taxCode ?? '',
       vatAmount: Number(detail.vatAmount),
-      ewtCode: detail.ewtTax?.officialAtcCode ?? detail.ewtTax?.taxCode ?? '',
-      ewtAmount: Number(detail.ewtAmount),
-      netAmount: Number(detail.netAmount),
+      ewtCode: detail.atcTax?.officialAtcCode ?? detail.atcTax?.taxCode ?? '',
+      ewtAmount: Number(detail.atcAmount),
+      netAmount: Number(detail.netOfVatAmount),
       cashReleased: Number(detail.netPayableAmount),
       costCenter: detail.responsibilityCenterSnapshot ?? '',
     }));
@@ -851,9 +851,9 @@ export class CustomizedReportsService {
       disbursementType: detail.disbursementTypeSnapshot ?? '',
       particulars: detail.particulars ?? record.remarks ?? '',
       grossAmount: Number(detail.grossAmount),
-      netAmount: Number(detail.netAmount),
+      netAmount: Number(detail.netOfVatAmount),
       vatAmount: Number(detail.vatAmount),
-      ewtAmount: Number(detail.ewtAmount),
+      ewtAmount: Number(detail.atcAmount),
     }));
     return {
       ...this.mapPreviewCompany(record.company),

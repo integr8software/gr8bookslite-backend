@@ -103,7 +103,7 @@ export class PettyCashReplenishmentCopySourceService {
     const [records, total] = await Promise.all([
       this.prisma.pettyCashReplenishment.findMany({
         where,
-        include: { project: true, details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, ewtTax: true } } },
+        include: { project: true, details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, atcTax: true } } },
         orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
         skip,
         take: limit,
@@ -122,8 +122,8 @@ export class PettyCashReplenishmentCopySourceService {
         const sourceId = record.id.toString();
         const consumedGrossAmount = consumedAmounts.gross.get(sourceId) ?? 0;
         const consumedAmount = consumedAmounts.disburse.get(sourceId) ?? 0;
-        const detailAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.amount), 0));
-        const detailDisburseAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.netPayableAmount || detail.amount || 0), 0));
+        const detailAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.grossAmount), 0));
+        const detailDisburseAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.netPayableAmount || detail.grossAmount || 0), 0));
         const headerAmount = roundMoney(Number(record.amount));
         const amount = detailAmount > 0 ? detailAmount : headerAmount;
         const netPayableAmount = detailDisburseAmount > 0 ? detailDisburseAmount : headerAmount;
@@ -138,16 +138,16 @@ export class PettyCashReplenishmentCopySourceService {
           consumedGrossAmount,
           currency: record.currencyCode,
           details: record.details.map((detail) => ({
-            amount: Number(detail.amount),
-            netPayableAmount: Number(detail.netPayableAmount || detail.amount || 0),
+            amount: Number(detail.grossAmount),
+            netPayableAmount: Number(detail.netPayableAmount || detail.grossAmount || 0),
             custodianPartyId: detail.custodianPartyId?.toString() ?? null,
             supplierPartyId: detail.supplierPartyId?.toString() ?? null,
-            ewtAmount: Number(detail.ewtAmount),
-            ewtCode: detail.ewtTax?.officialAtcCode ?? detail.ewtTax?.taxCode ?? null,
-            ewtPercent: Number(detail.ewtPercent),
+            atcAmount: Number(detail.atcAmount),
+            atcCode: detail.atcTax?.officialAtcCode ?? detail.atcTax?.taxCode ?? null,
+            atcRate: Number(detail.atcRate),
             id: detail.id.toString(),
             lineNumber: detail.lineNumber,
-            netAmount: Number(detail.netAmount),
+            netOfVatAmount: Number(detail.netOfVatAmount),
             disbursementType: detail.disbursementTypeSnapshot,
             disbursementTypeId: detail.disbursementTypeId?.toString() ?? null,
             disbursementTypeSnapshot: detail.disbursementTypeSnapshot,
@@ -164,7 +164,7 @@ export class PettyCashReplenishmentCopySourceService {
             vatAmount: Number(detail.vatAmount),
             vatPercent: Number(detail.vatPercent),
             vatTypeId: detail.vatTypeId,
-            ewtId: detail.ewtId,
+            atcId: detail.atcId,
             vatType: detail.vatTypeTax?.taxCode ?? null,
           })),
           documentDate: record.documentDate.toISOString().slice(0, 10),
@@ -237,7 +237,7 @@ export class PettyCashReplenishmentCopySourceService {
         amount: true,
         branchUnitId: true,
         currencyCode: true,
-        details: { select: { amount: true, netPayableAmount: true } },
+        details: { select: { grossAmount: true, netPayableAmount: true } },
         id: true,
         partyCodeSnapshot: true,
         partyId: true,
@@ -297,8 +297,8 @@ export class PettyCashReplenishmentCopySourceService {
       const sourceId = record.id.toString();
       const consumedGrossAmount = consumedAmounts.gross.get(sourceId) ?? 0;
       const consumedAmount = consumedAmounts.disburse.get(sourceId) ?? 0;
-      const detailGrossAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.amount), 0));
-      const detailDisburseAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.netPayableAmount || detail.amount || 0), 0));
+      const detailGrossAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.grossAmount), 0));
+      const detailDisburseAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.netPayableAmount || detail.grossAmount || 0), 0));
       const headerAmount = roundMoney(Number(record.amount));
       const sourceGrossAmount = detailGrossAmount > 0 ? detailGrossAmount : headerAmount;
       const sourceDisburseAmount = detailDisburseAmount > 0 ? detailDisburseAmount : headerAmount;

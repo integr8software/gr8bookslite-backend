@@ -132,23 +132,17 @@ export class RevolvingFundReplenishmentDetailDto {
   @MaxLength(500)
   particulars?: string;
 
-  @ApiPropertyOptional({ description: 'Net Amount', example: 3125.0 })
+  @ApiPropertyOptional({ description: 'Net of VAT', example: 3125.0 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
-  netAmount?: number;
+  netOfVatAmount?: number;
 
   @ApiPropertyOptional({ description: 'Gross Amount', example: 3500 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
   grossAmount?: number;
-
-  @ApiPropertyOptional({ description: 'Amount alias', example: 3500 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  amount?: number;
 
   @ApiPropertyOptional({ description: 'Net Payable Amount', example: 3437.5 })
   @IsOptional()
@@ -180,29 +174,29 @@ export class RevolvingFundReplenishmentDetailDto {
   @IsNumber()
   vatAmount?: number;
 
-  @ApiPropertyOptional({ description: 'Tax ID for EWT/CWT' })
+  @ApiPropertyOptional({ description: 'Tax ID for ATC' })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
-  ewtId?: number | null;
+  atcId?: number | null;
 
   @ApiPropertyOptional({ description: 'EWT Code', example: 'WC100' })
   @IsOptional()
   @IsString()
   @MaxLength(80)
-  ewtCode?: string;
+  atcCode?: string;
 
-  @ApiPropertyOptional({ description: 'EWT Percent', example: 2.0 })
+  @ApiPropertyOptional({ description: 'ATC rate', example: 2.0 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
-  ewtPercent?: number;
+  atcRate?: number;
 
-  @ApiPropertyOptional({ description: 'EWT Amount', example: 62.5 })
+  @ApiPropertyOptional({ description: 'ATC Amount', example: 62.5 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
-  ewtAmount?: number;
+  atcAmount?: number;
 
   @ApiPropertyOptional({ description: 'Responsibility Center ID', example: '1' })
   @IsOptional()

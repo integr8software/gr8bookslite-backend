@@ -35,6 +35,9 @@ export class RevolvingFundCopyFromCandidateDetailDto {
   @ApiPropertyOptional({ description: 'VAT type/code', example: 'Input VAT' })
   vatType?: string | null;
 
+  @ApiPropertyOptional({ description: 'Input VAT tax ID' })
+  vatTypeId?: number | null;
+
   @ApiProperty({ description: 'VAT percent', example: 12 })
   vatPercent: number;
 
@@ -43,6 +46,9 @@ export class RevolvingFundCopyFromCandidateDetailDto {
 
   @ApiPropertyOptional({ description: 'EWT code', example: 'WC100' })
   ewtCode?: string | null;
+
+  @ApiPropertyOptional({ description: 'EWT tax ID' })
+  ewtId?: number | null;
 
   @ApiProperty({ description: 'EWT percent', example: 2 })
   ewtPercent: number;

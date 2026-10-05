@@ -231,7 +231,7 @@ export class PettyCashReplenishmentService {
 
       let calculatedAmount = dto.amount ?? 0;
       if (dto.details && dto.details.length > 0) {
-        calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.netPayableAmount ?? detail.amount ?? 0), 0);
+        calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.netPayableAmount ?? detail.grossAmount ?? 0), 0);
       }
       this.assertUniquePettyCashVoucherNumbers(dto.details);
       await this.validatePettyCashSourceDetails(tx, {
@@ -327,7 +327,7 @@ export class PettyCashReplenishmentService {
 
       let calculatedAmount = dto.amount !== undefined ? dto.amount : Number(existing.amount);
       if (dto.details && dto.details.length > 0) {
-        calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.netPayableAmount ?? detail.amount ?? 0), 0);
+        calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.netPayableAmount ?? detail.grossAmount ?? 0), 0);
       }
       const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? existing.status);
       const temporaryTransactionNo =
@@ -572,7 +572,7 @@ export class PettyCashReplenishmentService {
     amount: Prisma.Decimal;
     details?: Array<{
       supplierNameSnapshot: string | null;
-      amount: Prisma.Decimal;
+      grossAmount: Prisma.Decimal;
     }>;
   }) {
     if (!record.partyCodeSnapshot?.trim() || !record.partyNameSnapshot?.trim()) {
@@ -583,7 +583,7 @@ export class PettyCashReplenishmentService {
     }
 
     const details = record.details ?? [];
-    const validDetails = details.filter((detail) => detail.supplierNameSnapshot?.trim() && Number(detail.amount) > 0);
+    const validDetails = details.filter((detail) => detail.supplierNameSnapshot?.trim() && Number(detail.grossAmount) > 0);
     if (validDetails.length === 0) {
       throw new BadRequestException('Add at least one detail row with an employee and non-zero gross amount before submitting this Petty Cash Replenishment.');
     }
@@ -637,11 +637,11 @@ export class PettyCashReplenishmentService {
       const lineNumber = line.lineNumber ?? i + 1;
       const pettyCashNo = cleanOptional(line.pettyCashNo ?? line.voucherNo);
       const sourceCustodian = pettyCashNo ? custodianByPettyCashNumber.get(pettyCashNo.replace(/^PCV:/i, '')) : undefined;
-      const amount = line.amount ?? line.netPayableAmount ?? 0;
+      const grossAmount = line.grossAmount ?? line.netPayableAmount ?? 0;
       const vatAmount = line.vatAmount ?? 0;
-      const ewtAmount = line.ewtAmount ?? 0;
-      const netAmount = line.netAmount ?? amount - vatAmount;
-      const netPayableAmount = line.netPayableAmount ?? amount - ewtAmount;
+      const atcAmount = line.atcAmount ?? 0;
+      const netOfVatAmount = line.netOfVatAmount ?? grossAmount - vatAmount;
+      const netPayableAmount = line.netPayableAmount ?? grossAmount - atcAmount;
       const custodianCode = sourceCustodian?.code ?? cleanOptional(line.custodianCodeSnapshot ?? line.custodianCode);
       const supplierCode = cleanOptional(line.supplierCodeSnapshot ?? line.supplierCode);
       const custodianPartyId = line.custodianPartyId ? parsePositiveBigIntId(line.custodianPartyId, 'Custodian Party ID') : sourceCustodian?.partyId;
@@ -705,14 +705,14 @@ export class PettyCashReplenishmentService {
           accountCodeSnapshot: disbursementType?.expenseCoa?.accountCode ?? null,
           accountTitleSnapshot: disbursementType?.expenseCoa?.accountTitle ?? null,
           particulars: cleanOptional(line.particulars) ?? undefined,
-          amount,
-          netAmount,
+          grossAmount,
+          netOfVatAmount,
           vatTypeId: await resolveTaxId(tx, line.vatTypeId, line.vatType, { taxTypes: ['INPUT VAT'], label: 'VAT' }),
           vatPercent: line.vatPercent ?? 0,
           vatAmount,
-          ewtId: await resolveTaxId(tx, line.ewtId, line.ewtCode, { taxTypes: ['EWT'], label: 'EWT' }),
-          ewtPercent: line.ewtPercent ?? 0,
-          ewtAmount,
+          atcId: await resolveTaxId(tx, line.atcId, line.atcCode, { taxTypes: ['EWT', 'CWT'], label: 'ATC' }),
+          atcRate: line.atcRate ?? 0,
+          atcAmount,
           netPayableAmount,
           responsibilityCenterId: detailRcId,
           responsibilityCenterCodeSnapshot: cleanOptional(line.responsibilityCenterCodeSnapshot ?? line.responsibilityCenterCode) ?? undefined,
@@ -826,8 +826,8 @@ export class PettyCashReplenishmentService {
       const current = amountsByReference.get(key) ?? { netPayableAmount: 0, grossAmount: 0, source, transactionNo };
       amountsByReference.set(key, {
         ...current,
-        grossAmount: roundMoney(current.grossAmount + Number(detail.amount || 0)),
-        netPayableAmount: roundMoney(current.netPayableAmount + Number(detail.netPayableAmount || detail.amount || 0)),
+        grossAmount: roundMoney(current.grossAmount + Number(detail.grossAmount || 0)),
+        netPayableAmount: roundMoney(current.netPayableAmount + Number(detail.netPayableAmount || detail.grossAmount || 0)),
       });
     }
 
@@ -860,7 +860,7 @@ export class PettyCashReplenishmentService {
           ...(currentTargetId ? { id: { not: currentTargetId } } : {}),
         },
       },
-      select: { amount: true, netPayableAmount: true, pettyCashVoucherId: true },
+      select: { grossAmount: true, netPayableAmount: true, pettyCashVoucherId: true },
     });
 
     for (const detail of details) {
@@ -874,8 +874,8 @@ export class PettyCashReplenishmentService {
       }
       const current = consumed.get(sourceKey) ?? { grossAmount: 0, netPayableAmount: 0 };
       consumed.set(sourceKey, {
-        grossAmount: roundMoney(current.grossAmount + Number(detail.amount || 0)),
-        netPayableAmount: roundMoney(current.netPayableAmount + Number(detail.netPayableAmount || detail.amount || 0)),
+        grossAmount: roundMoney(current.grossAmount + Number(detail.grossAmount || 0)),
+        netPayableAmount: roundMoney(current.netPayableAmount + Number(detail.netPayableAmount || detail.grossAmount || 0)),
       });
     }
 

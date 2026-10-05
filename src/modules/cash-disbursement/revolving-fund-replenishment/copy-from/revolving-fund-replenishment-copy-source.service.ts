@@ -77,7 +77,7 @@ export class RevolvingFundReplenishmentCopySourceService {
     const where: Prisma.RevolvingFundReplenishmentWhereInput = {
       companyId,
       deletedAt: null,
-      status: RevolvingFundReplenishmentStatus.POSTED,
+      status: RevolvingFundReplenishmentStatus.SAVED,
       ...(branchUnitId ? { branchUnitId } : {}),
       ...(partyId
         ? { partyId }
@@ -101,7 +101,7 @@ export class RevolvingFundReplenishmentCopySourceService {
     const [records, total] = await Promise.all([
       this.prisma.revolvingFundReplenishment.findMany({
         where,
-        include: { project: true, details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, ewtTax: true } } },
+        include: { project: true, details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, atcTax: true } } },
         orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
         skip,
         take: limit,
@@ -150,12 +150,12 @@ export class RevolvingFundReplenishmentCopySourceService {
             accountCodeSnapshot: detail.accountCodeSnapshot,
             accountTitleSnapshot: detail.accountTitleSnapshot,
             netPayableAmount: Number(detail.netPayableAmount || detail.grossAmount || 0),
-            ewtAmount: Number(detail.ewtAmount),
-            ewtCode: detail.ewtTax?.officialAtcCode ?? detail.ewtTax?.taxCode ?? null,
-            ewtPercent: Number(detail.ewtPercent),
+            atcAmount: Number(detail.atcAmount),
+            atcCode: detail.atcTax?.officialAtcCode ?? detail.atcTax?.taxCode ?? null,
+            atcRate: Number(detail.atcRate),
             id: detail.id.toString(),
             lineNumber: detail.lineNumber,
-            netAmount: Number(detail.netAmount),
+            netOfVatAmount: Number(detail.netOfVatAmount),
             particulars: detail.particulars,
             revolvingFundDate: detail.revolvingFundDate ? detail.revolvingFundDate.toISOString().slice(0, 10) : null,
             revolvingFundNo: detail.revolvingFundNo,
@@ -166,7 +166,7 @@ export class RevolvingFundReplenishmentCopySourceService {
             vatAmount: Number(detail.vatAmount),
             vatPercent: Number(detail.vatPercent),
             vatTypeId: detail.vatTypeId,
-            ewtId: detail.ewtId,
+            atcId: detail.atcId,
             vatType: detail.vatTypeTax?.taxCode ?? null,
           })),
           documentDate: record.documentDate.toISOString().slice(0, 10),
@@ -343,7 +343,7 @@ export class RevolvingFundReplenishmentCopySourceService {
 
     for (const allocation of resolvedAllocations.values()) {
       const { record } = allocation;
-      if (record.status !== RevolvingFundReplenishmentStatus.POSTED) {
+      if (record.status !== RevolvingFundReplenishmentStatus.SAVED) {
         throw new BadRequestException(`RFR ${record.transactionNo} is not available for voucher copying.`);
       }
       if (input.branchUnitId && record.branchUnitId !== input.branchUnitId) {

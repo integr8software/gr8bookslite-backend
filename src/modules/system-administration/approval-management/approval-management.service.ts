@@ -2269,9 +2269,9 @@ function getPostedSourceStatus(referenceType: string) {
     case 'PCR':
       return PettyCashReplenishmentStatus.SAVED;
     case 'RF':
-      return RevolvingFundStatus.POSTED;
+      return RevolvingFundStatus.SAVED;
     case 'RFR':
-      return RevolvingFundReplenishmentStatus.POSTED;
+      return RevolvingFundReplenishmentStatus.SAVED;
     case 'ATS':
       return AdvancesToSuppliers.POSTED;
     case 'CA':
