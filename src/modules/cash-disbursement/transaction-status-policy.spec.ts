@@ -6,6 +6,7 @@ describe('cash disbursement status policy', () => {
     const postedApproval = { status: 'APPROVED' as const, postedAt: new Date() };
     expect(() => assertTransactionStatusChange(postedApproval, 'CANCELLED')).toThrow(BadRequestException);
     expect(() => assertTransactionStatusChange(postedApproval, 'FOR_APPROVAL')).toThrow(BadRequestException);
+    expect(() => assertTransactionStatusChange({ status: 'SAVED', postedAt: new Date() }, 'CANCELLED')).toThrow(BadRequestException);
     expect(() => assertDraftCanBeDeleted(postedApproval)).toThrow(BadRequestException);
   });
 

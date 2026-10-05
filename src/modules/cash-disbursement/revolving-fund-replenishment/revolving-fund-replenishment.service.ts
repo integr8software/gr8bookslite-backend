@@ -330,7 +330,13 @@ export class RevolvingFundReplenishmentService {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status);
-    ensureModuleAction(user, companyId, RevolvingFundReplenishmentModuleCode, targetStatus === RevolvingFundReplenishmentStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE, 'You do not have permission to change RevolvingFundReplenishment status.');
+    ensureModuleAction(
+      user,
+      companyId,
+      RevolvingFundReplenishmentModuleCode,
+      targetStatus === RevolvingFundReplenishmentStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE,
+      'You do not have permission to change RevolvingFundReplenishment status.',
+    );
     const recordId = parsePositiveBigIntId(id, 'RevolvingFundReplenishment ID');
     const existing = await this.prisma.revolvingFundReplenishment.findFirst({
       where: { id: recordId, companyId, deletedAt: null },
@@ -519,9 +525,13 @@ export class RevolvingFundReplenishmentService {
             include: { expenseCoa: true },
           })
         : disbursementTypeName
-          ? await tx.defaultAccount.findFirst({ where: { name: disbursementTypeName, companyId, type: 'EXPENSE', deletedAt: null }, include: { expenseCoa: true } })
+          ? await tx.defaultAccount.findFirst({
+              where: { name: disbursementTypeName, companyId, type: 'EXPENSE', deletedAt: null },
+              include: { expenseCoa: true },
+            })
           : null;
-      if ((selectedDisbursementTypeId || disbursementTypeName) && !disbursementType) throw new BadRequestException('Disbursement Type does not belong to this company.');
+      if ((selectedDisbursementTypeId || disbursementTypeName) && !disbursementType)
+        throw new BadRequestException('Disbursement Type does not belong to this company.');
       if (line.disbursementAccountId && disbursementType?.expenseCoaId?.toString() !== line.disbursementAccountId) {
         throw new BadRequestException('Disbursement Account ID does not match the selected Disbursement Type.');
       }
@@ -745,7 +755,9 @@ export class RevolvingFundReplenishmentService {
       const usedBy = cashUsage?.voucher?.transactionNo || disbursementUsage?.voucher?.transactionNo;
       if (targetStatus === RevolvingFundReplenishmentStatus.CANCELLED) {
         throw new BadRequestException(
-          usedBy ? `Cannot cancel: this transaction is used by ${usedBy}.` : `Cannot cancel: this transaction is used by a Cash Voucher or Disbursement Voucher.`,
+          usedBy
+            ? `Cannot cancel: this transaction is used by ${usedBy}.`
+            : `Cannot cancel: this transaction is used by a Cash Voucher or Disbursement Voucher.`,
         );
       }
       throw new BadRequestException(

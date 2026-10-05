@@ -501,7 +501,13 @@ export class PettyCashVoucherService {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status);
-    ensureModuleAction(user, companyId, PettyCashVoucherModuleCode, targetStatus === PettyCashVoucherStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE, 'You do not have permission to change PettyCashVoucher status.');
+    ensureModuleAction(
+      user,
+      companyId,
+      PettyCashVoucherModuleCode,
+      targetStatus === PettyCashVoucherStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE,
+      'You do not have permission to change PettyCashVoucher status.',
+    );
     const recordId = parsePositiveBigIntId(id, 'PettyCashVoucher ID');
     const existing = await this.prisma.pettyCashVoucher.findFirst({
       where: { id: recordId, companyId, deletedAt: null },
@@ -728,9 +734,15 @@ export class PettyCashVoucherService {
     if (usage) {
       const usedBy = usage.replenishment?.transactionNo;
       if (targetStatus === PettyCashVoucherStatus.CANCELLED) {
-        throw new BadRequestException(usedBy ? `Cannot cancel: this transaction is used by ${usedBy}.` : `Cannot cancel: this transaction is used by a replenishment.`);
+        throw new BadRequestException(
+          usedBy ? `Cannot cancel: this transaction is used by ${usedBy}.` : `Cannot cancel: this transaction is used by a replenishment.`,
+        );
       }
-      throw new BadRequestException(usedBy ? `Cannot change PettyCashVoucher ${transactionNo} because it is already used in ${usedBy}.` : `Cannot change PettyCashVoucher ${transactionNo} because it is already used in a Petty Cash Replenishment.`);
+      throw new BadRequestException(
+        usedBy
+          ? `Cannot change PettyCashVoucher ${transactionNo} because it is already used in ${usedBy}.`
+          : `Cannot change PettyCashVoucher ${transactionNo} because it is already used in a Petty Cash Replenishment.`,
+      );
     }
   }
 

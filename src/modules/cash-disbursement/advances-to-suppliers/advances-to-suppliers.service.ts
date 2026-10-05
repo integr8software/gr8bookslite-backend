@@ -1,5 +1,13 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { AdvancesToSuppliersPaymentType, AdvancesToSuppliers, CashVoucherStatus, CompanyUnitType, DisbursementVoucherStatus, Prisma, PurchaseOrderStatus } from '@prisma/client';
+import {
+  AdvancesToSuppliersPaymentType,
+  AdvancesToSuppliers,
+  CashVoucherStatus,
+  CompanyUnitType,
+  DisbursementVoucherStatus,
+  Prisma,
+  PurchaseOrderStatus,
+} from '@prisma/client';
 import { AdvanceToSupplierCopySourceLabel, formatAdvanceToSupplierReference } from './copy-from/advance-to-supplier-copy-source.service';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -327,7 +335,9 @@ export class AdvancesToSuppliersService {
           ...(dto.documentDate ? { documentDate: new Date(dto.documentDate) } : {}),
           ...(dto.partyCode ? { partyCodeSnapshot: references.party?.partyCodeNo ?? dto.partyCode.trim() } : {}),
           ...(dto.partyName ? { partyNameSnapshot: references.party?.partyName ?? dto.partyName.trim() } : {}),
-          ...(dto.accountCode || references.disbursementAccount ? { accountCodeSnapshot: references.disbursementAccount?.accountCode ?? dto.accountCode?.trim() } : {}),
+          ...(dto.accountCode || references.disbursementAccount
+            ? { accountCodeSnapshot: references.disbursementAccount?.accountCode ?? dto.accountCode?.trim() }
+            : {}),
           ...(dto.accountTitle !== undefined || references.disbursementAccount
             ? { accountTitleSnapshot: references.disbursementAccount?.accountTitle ?? cleanOptional(dto.accountTitle) }
             : {}),
@@ -468,12 +478,7 @@ export class AdvancesToSuppliersService {
     return { success: true, message: 'Advances to Suppliers draft deleted successfully.' };
   }
 
-  private async assertStatusChangeAllowedWhenUsed(
-    companyId: number,
-    recordId: bigint,
-    transactionNo: string,
-    targetStatus: AdvancesToSuppliers,
-  ) {
+  private async assertStatusChangeAllowedWhenUsed(companyId: number, recordId: bigint, transactionNo: string, targetStatus: AdvancesToSuppliers) {
     const references = [recordId.toString(), transactionNo, formatAdvanceToSupplierReference(transactionNo)];
     const [cashUsage, disbursementUsage] = await Promise.all([
       this.prisma.cashVoucherDetail.findFirst({
@@ -506,7 +511,9 @@ export class AdvancesToSuppliersService {
       const usedBy = cashUsage?.voucher?.transactionNo || disbursementUsage?.voucher?.transactionNo;
       if (targetStatus === AdvancesToSuppliers.CANCELLED) {
         throw new BadRequestException(
-          usedBy ? `Cannot cancel: this transaction is used by ${usedBy}.` : `Cannot cancel: this transaction is used by a Cash Voucher or Disbursement Voucher.`,
+          usedBy
+            ? `Cannot cancel: this transaction is used by ${usedBy}.`
+            : `Cannot cancel: this transaction is used by a Cash Voucher or Disbursement Voucher.`,
         );
       }
       throw new BadRequestException(

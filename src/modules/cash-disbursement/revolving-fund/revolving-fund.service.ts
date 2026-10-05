@@ -677,7 +677,13 @@ export class RevolvingFundService {
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
 
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status);
-    ensureModuleAction(user, companyId, RevolvingFundModuleCode, targetStatus === RevolvingFundStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE, 'You do not have permission to change RevolvingFund status.');
+    ensureModuleAction(
+      user,
+      companyId,
+      RevolvingFundModuleCode,
+      targetStatus === RevolvingFundStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE,
+      'You do not have permission to change RevolvingFund status.',
+    );
 
     const recordId = parsePositiveBigIntId(id, 'RevolvingFund ID');
 
@@ -900,10 +906,14 @@ export class RevolvingFundService {
             include: { expenseCoa: true },
           })
         : line.disbursementType
-          ? await tx.defaultAccount.findFirst({ where: { name: line.disbursementType, companyId, type: 'EXPENSE', deletedAt: null }, include: { expenseCoa: true } })
+          ? await tx.defaultAccount.findFirst({
+              where: { name: line.disbursementType, companyId, type: 'EXPENSE', deletedAt: null },
+              include: { expenseCoa: true },
+            })
           : null;
 
-      if ((selectedDisbursementTypeId || line.disbursementType) && !disbursementType) throw new BadRequestException('Disbursement Type does not belong to this company.');
+      if ((selectedDisbursementTypeId || line.disbursementType) && !disbursementType)
+        throw new BadRequestException('Disbursement Type does not belong to this company.');
 
       let detailRcId: bigint | null = null;
 
@@ -1039,9 +1049,15 @@ export class RevolvingFundService {
     if (usage) {
       const usedBy = usage.replenishment?.transactionNo;
       if (targetStatus === RevolvingFundStatus.CANCELLED) {
-        throw new BadRequestException(usedBy ? `Cannot cancel: this transaction is used by ${usedBy}.` : `Cannot cancel: this transaction is used by a Revolving Fund Replenishment.`);
+        throw new BadRequestException(
+          usedBy ? `Cannot cancel: this transaction is used by ${usedBy}.` : `Cannot cancel: this transaction is used by a Revolving Fund Replenishment.`,
+        );
       }
-      throw new BadRequestException(usedBy ? `Cannot change RevolvingFund ${transactionNo} because it is already used in ${usedBy}.` : `Cannot change RevolvingFund ${transactionNo} because it is already used in a Revolving Fund Replenishment.`);
+      throw new BadRequestException(
+        usedBy
+          ? `Cannot change RevolvingFund ${transactionNo} because it is already used in ${usedBy}.`
+          : `Cannot change RevolvingFund ${transactionNo} because it is already used in a Revolving Fund Replenishment.`,
+      );
     }
   }
 

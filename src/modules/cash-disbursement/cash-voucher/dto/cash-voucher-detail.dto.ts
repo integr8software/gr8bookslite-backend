@@ -84,7 +84,11 @@ export class CashVoucherDetailDto {
   @IsNumber()
   vatTypeId?: number | null;
 
-  @ApiPropertyOptional({ description: 'Legacy VAT code fallback when vatTypeId is absent; resolved among Purchases INPUT VAT records', example: 'VAT-IN', deprecated: true })
+  @ApiPropertyOptional({
+    description: 'Legacy VAT code fallback when vatTypeId is absent; resolved among Purchases INPUT VAT records',
+    example: 'VAT-IN',
+    deprecated: true,
+  })
   @IsString()
   @IsOptional()
   @MaxLength(80)

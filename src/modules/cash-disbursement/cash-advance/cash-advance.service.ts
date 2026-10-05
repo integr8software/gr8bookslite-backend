@@ -220,7 +220,13 @@ export class CashAdvanceService {
   async updateStatus(user: AuthUser, id: string, dto: UpdateCashAdvanceStatusDto) {
     const companyId = this.getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
-    ensureModuleAction(user, companyId, CashAdvanceModuleCode, dto.status === CashAdvanceStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE, 'You do not have permission to change this Cash Advance status.');
+    ensureModuleAction(
+      user,
+      companyId,
+      CashAdvanceModuleCode,
+      dto.status === CashAdvanceStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE,
+      'You do not have permission to change this Cash Advance status.',
+    );
     const rows = await this.findBatchRows(companyId, id);
 
     if (rows.length === 0) {
@@ -301,12 +307,7 @@ export class CashAdvanceService {
     targetStatus: CashAdvanceStatus,
   ) {
     const references = rows
-      .flatMap((row) => [
-        row.id.toString(),
-        row.transactionNo,
-        row.legacyId,
-        formatCashAdvanceReference(row.transactionNo),
-      ])
+      .flatMap((row) => [row.id.toString(), row.transactionNo, row.legacyId, formatCashAdvanceReference(row.transactionNo)])
       .filter(Boolean) as string[];
 
     const [cashUsage, disbursementUsage] = await Promise.all([
@@ -340,7 +341,9 @@ export class CashAdvanceService {
       const usedBy = cashUsage?.voucher?.transactionNo || disbursementUsage?.voucher?.transactionNo;
       if (targetStatus === CashAdvanceStatus.CANCELLED) {
         throw new BadRequestException(
-          usedBy ? `Cannot cancel: this transaction is used by ${usedBy}.` : `Cannot cancel: this transaction is used by a Cash Voucher or Disbursement Voucher.`,
+          usedBy
+            ? `Cannot cancel: this transaction is used by ${usedBy}.`
+            : `Cannot cancel: this transaction is used by a Cash Voucher or Disbursement Voucher.`,
         );
       }
       throw new BadRequestException(

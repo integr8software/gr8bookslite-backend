@@ -33,13 +33,17 @@ describe('resolveTaxId', () => {
     findMany.mockResolvedValue([{ id: 7 }]);
     const options = { ...vatOptions, fallbackTransactionType: 'Purchases' };
     await resolveTaxId(db, null, 'VAT12', options);
-    expect(findMany).toHaveBeenLastCalledWith(expect.objectContaining({
-      where: expect.objectContaining({ transactionType: 'Purchases' }),
-    }));
+    expect(findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ transactionType: 'Purchases' }),
+      }),
+    );
     await resolveTaxId(db, 7, 'VAT12', options);
-    expect(findMany).toHaveBeenLastCalledWith(expect.objectContaining({
-      where: expect.not.objectContaining({ transactionType: 'Purchases' }),
-    }));
+    expect(findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: expect.not.objectContaining({ transactionType: 'Purchases' }),
+      }),
+    );
   });
 
   it('rejects unknown and ambiguous legacy codes', async () => {

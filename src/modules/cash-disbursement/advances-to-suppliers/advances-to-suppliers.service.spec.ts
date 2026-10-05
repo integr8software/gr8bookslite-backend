@@ -63,12 +63,8 @@ describe('AdvancesToSuppliersService', () => {
     } as unknown as PrismaService;
     const serviceWithoutWorkflow = new AdvancesToSuppliersService(prismaWithoutWorkflow) as unknown as AdvancesToSuppliersServiceInternals;
 
-    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, AdvancesToSuppliers.FOR_APPROVAL)).resolves.toBe(
-      AdvancesToSuppliers.FOR_APPROVAL,
-    );
-    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, AdvancesToSuppliers.FOR_APPROVAL)).resolves.toBe(
-      AdvancesToSuppliers.POSTED,
-    );
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, AdvancesToSuppliers.FOR_APPROVAL)).resolves.toBe(AdvancesToSuppliers.FOR_APPROVAL);
+    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, AdvancesToSuppliers.FOR_APPROVAL)).resolves.toBe(AdvancesToSuppliers.POSTED);
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, AdvancesToSuppliers.DRAFT)).resolves.toBe(AdvancesToSuppliers.DRAFT);
   });
 
