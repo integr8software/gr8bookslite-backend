@@ -34,6 +34,7 @@ import { seedCompanyItemCategoryDefaults } from '../../maintenance/item-category
 import { seedCompanyBankAccountDefaults } from '../../maintenance/bank-masterfile/seed/bank-masterfile.seed';
 import { seedCompanyResponsibilityCenterDefaults } from '../../maintenance/responsibility-center/seed/responsibility-center.seed';
 import { seedCompanyWarehouseMaintenanceDefaults } from '../../maintenance/warehouse-maintenance/seed/warehouse-maintenance.seed';
+import { seedCompanyDefaultRoles, seedUnitDefaultRoles } from '../../master/default-roles/seed/master-default-roles.seed';
 import { WorkspaceAuditLogsService } from '../audit-logs/workspace-audit-logs.service';
 import { WorkspaceUsersService } from '../users/workspace-users.service';
 import { CreateCompanyUnitDto } from './dto/create-company-unit.dto';
@@ -191,6 +192,7 @@ export class WorkspaceCompaniesService {
       await seedCompanyResponsibilityCenterDefaults(tx, createdCompany.id);
       await seedCompanyBankAccountDefaults(tx, createdCompany.id);
       await seedCompanyWarehouseMaintenanceDefaults(tx, createdCompany.id);
+      await seedCompanyDefaultRoles(tx, createdCompany.id);
       if (user.role !== AppRole.SUPER_ADMIN) {
         await tx.membership.upsert({
           where: {
@@ -538,6 +540,8 @@ export class WorkspaceCompaniesService {
         canHoldInventory: true,
       },
     });
+
+    await seedUnitDefaultRoles(this.prisma, companyId, unit.id);
 
     await this.auditLogsService.record({
       actorUserId: user.id,

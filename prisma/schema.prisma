@@ -4761,3 +4761,28 @@ model OcrModuleConfig {
   @@unique([companyId, moduleCode], map: "ocr_module_configs_company_id_module_code_key")
   @@map("ocr_module_configs")
 }
+
+enum MasterDefaultRoleApplicability {
+  ALL
+  NEW_ONLY
+  SELECTED
+
+  @@map("master_default_role_applicabilities")
+}
+
+model MasterDefaultRole {
+  id            Int                            @id @default(autoincrement())
+  code          String                         @unique @db.VarChar(100)
+  name          String                         @db.VarChar(150)
+  description   String?                        @db.VarChar(500)
+  applicability MasterDefaultRoleApplicability @default(ALL)
+  isActive      Boolean                        @default(true) @map("is_active")
+  systemCodes   Json                           @default("[]") @map("system_codes") @db.JsonB
+  permissions   Json                           @default("[]") @db.JsonB
+  companyIds    Json                           @default("[]") @map("company_ids") @db.JsonB
+  createdAt     DateTime                       @default(now()) @map("created_at")
+  updatedAt     DateTime                       @updatedAt @map("updated_at")
+
+  @@index([isActive])
+  @@map("master_default_roles")
+}
