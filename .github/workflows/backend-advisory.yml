@@ -168,7 +168,7 @@ jobs:
 
       - name: Resolve QA references
         id: refs
-        shell: pwsh
+        shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
 
