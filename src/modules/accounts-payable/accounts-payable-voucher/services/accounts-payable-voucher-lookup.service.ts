@@ -2,7 +2,6 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import {
   ChartAccountStatus,
   DefaultAccountTemplateType,
-  PartyClassification,
   PartyStatus,
   PartyType,
   ResponsibilityCenterStatus,
@@ -318,7 +317,6 @@ export class AccountsPayableVoucherLookupService {
   }
 
   private getPartyName(party: {
-    classification: PartyClassification;
     firstName: string | null;
     lastName: string | null;
     middleName: string | null;
@@ -326,16 +324,13 @@ export class AccountsPayableVoucherLookupService {
     suffixName: string | null;
     tradeName: string | null;
   }) {
-    if (party.classification === PartyClassification.NON_INDIVIDUAL) {
-      return party.tradeName?.trim() || party.partyName?.trim() || 'Unnamed Party';
-    }
-
     return (
+      party.partyName?.trim() ||
+      party.tradeName?.trim() ||
       [party.firstName, party.middleName, party.lastName, party.suffixName]
         .map((part) => part?.trim())
         .filter(Boolean)
         .join(' ') ||
-      party.partyName?.trim() ||
       'Unnamed Party'
     );
   }
