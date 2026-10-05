@@ -33,6 +33,7 @@ import { seedCompanyItemCategoryDefaults } from '../maintenance/item-category/se
 import { seedCompanyBankAccountDefaults } from '../maintenance/bank-masterfile/seed/bank-masterfile.seed';
 import { seedCompanyResponsibilityCenterDefaults } from '../maintenance/responsibility-center/seed/responsibility-center.seed';
 import { seedCompanyWarehouseMaintenanceDefaults } from '../maintenance/warehouse-maintenance/seed/warehouse-maintenance.seed';
+import { seedCompanyDefaultRoles } from '../master/default-roles/seed/master-default-roles.seed';
 import { SaveOnboardingBillingDto } from './dto/save-onboarding-billing.dto';
 import { SaveOnboardingCompanyDetailsDto } from './dto/save-onboarding-company-details.dto';
 import { SelectOnboardingPlanDto } from './dto/select-onboarding-plan.dto';
@@ -611,6 +612,7 @@ export class OnboardingService {
       await seedCompanyResponsibilityCenterDefaults(tx, provisionedCompany.id);
       await seedCompanyBankAccountDefaults(tx, provisionedCompany.id);
       await seedCompanyWarehouseMaintenanceDefaults(tx, provisionedCompany.id);
+      await seedCompanyDefaultRoles(tx, provisionedCompany.id);
 
       const updatedDraft = await tx.userOnboardingDraft.update({
         where: {
