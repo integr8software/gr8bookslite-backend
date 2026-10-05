@@ -13116,6 +13116,26 @@
         ]
       }
     },
+    "/api/v1/general-journal/journal-voucher/maintenance-types": {
+      "get": {
+        "operationId": "JournalVoucherController_findMaintenanceTypes_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Combined active service, collection, and disbursement maintenance types."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List combined active service, collection, and disbursement maintenance types",
+        "tags": [
+          "Journal Voucher"
+        ]
+      }
+    },
     "/api/v1/general-journal/journal-voucher/copy-from/candidates": {
       "get": {
         "operationId": "JournalVoucherController_findCopyFromCandidates_v1",
@@ -33985,7 +34005,6 @@
             "nullable": true
           },
           "addresses": {
-            "minItems": 1,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CreatePartyAddressDto"
@@ -34125,8 +34144,7 @@
         "required": [
           "partyCodeNo",
           "classification",
-          "partyTypes",
-          "addresses"
+          "partyTypes"
         ]
       },
       "SavePartyResponseDto": {
@@ -34279,7 +34297,6 @@
             "nullable": true
           },
           "addresses": {
-            "minItems": 1,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CreatePartyAddressDto"
@@ -41720,6 +41737,78 @@
           "pagination"
         ]
       },
+      "JournalVoucherSourceDetailDto": {
+        "type": "object",
+        "properties": {
+          "source": {
+            "type": "string",
+            "maxLength": 30,
+            "description": "Source maintenance category (e.g. SERVICE, COLLECTION, DISBURSEMENT)",
+            "example": "SERVICE"
+          },
+          "voucherNo": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Source voucher number",
+            "example": "JV-2026-0001"
+          },
+          "maintenanceTypeName": {
+            "type": "string",
+            "maxLength": 250,
+            "description": "Maintenance type name",
+            "example": "Consulting Services"
+          },
+          "maintenanceTypeSource": {
+            "type": "string",
+            "maxLength": 30,
+            "description": "Maintenance type source",
+            "example": "SERVICE"
+          },
+          "maintenanceTypeId": {
+            "type": "string",
+            "maxLength": 30,
+            "description": "Maintenance type ID",
+            "example": "1"
+          },
+          "accountCode": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Account code",
+            "example": "40101"
+          },
+          "accountTitle": {
+            "type": "string",
+            "maxLength": 250,
+            "description": "Account title",
+            "example": "Service Revenue"
+          },
+          "particulars": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Particulars",
+            "example": "Consulting fee for project"
+          },
+          "debit": {
+            "type": "number",
+            "description": "Debit amount",
+            "example": 1500
+          },
+          "credit": {
+            "type": "number",
+            "description": "Credit amount",
+            "example": 0
+          }
+        },
+        "required": [
+          "source",
+          "voucherNo",
+          "maintenanceTypeName",
+          "accountCode",
+          "accountTitle",
+          "debit",
+          "credit"
+        ]
+      },
       "JournalVoucherLineDto": {
         "type": "object",
         "properties": {
@@ -41805,6 +41894,13 @@
       "CreateJournalVoucherDto": {
         "type": "object",
         "properties": {
+          "sourceDetails": {
+            "description": "Source details for voucher lines",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JournalVoucherSourceDetailDto"
+            }
+          },
           "branchUnitId": {
             "type": "number",
             "minimum": 1
@@ -41848,6 +41944,13 @@
       "UpdateJournalVoucherDto": {
         "type": "object",
         "properties": {
+          "sourceDetails": {
+            "description": "Source details for voucher lines",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/JournalVoucherSourceDetailDto"
+            }
+          },
           "branchUnitId": {
             "type": "number",
             "minimum": 1
@@ -50999,17 +51102,12 @@
             "nullable": true,
             "example": "1"
           },
-          "expenseType": {
-            "type": "string",
-            "nullable": true,
-            "example": "Advances to Suppliers"
-          },
           "disbursementType": {
             "type": "string",
             "nullable": true,
             "example": "Advances to Suppliers"
           },
-          "expenseAccountId": {
+          "disbursementAccountId": {
             "type": "string",
             "nullable": true,
             "example": "1"
@@ -51422,17 +51520,12 @@
             "description": "Disbursement type ID",
             "example": "1"
           },
-          "expenseType": {
-            "type": "string",
-            "description": "Legacy expense type name alias",
-            "example": "Advances to Suppliers"
-          },
           "disbursementType": {
             "type": "string",
             "description": "Disbursement type name snapshot",
             "example": "Advances to Suppliers"
           },
-          "expenseAccountId": {
+          "disbursementAccountId": {
             "type": "string",
             "description": "Linked chart account ID",
             "example": "1"
@@ -51583,17 +51676,12 @@
             "description": "Disbursement type ID",
             "example": "1"
           },
-          "expenseType": {
-            "type": "string",
-            "description": "Legacy expense type name alias",
-            "example": "Advances to Suppliers"
-          },
           "disbursementType": {
             "type": "string",
             "description": "Disbursement type name snapshot",
             "example": "Advances to Suppliers"
           },
-          "expenseAccountId": {
+          "disbursementAccountId": {
             "type": "string",
             "description": "Linked chart account ID",
             "example": "1"
@@ -51835,22 +51923,17 @@
             "description": "Branch Unit ID",
             "example": 1
           },
-          "expenseTypeId": {
+          "disbursementTypeId": {
             "type": "string",
-            "description": "Default expense type ID",
+            "description": "Default disbursement type ID",
             "example": "1"
-          },
-          "expenseType": {
-            "type": "string",
-            "description": "Expense type name snapshot",
-            "example": "Cash Advance"
           },
           "disbursementType": {
             "type": "string",
-            "description": "Disbursement type alias",
+            "description": "Disbursement type name snapshot",
             "example": "Cash Advance"
           },
-          "expenseAccountId": {
+          "disbursementAccountId": {
             "type": "string",
             "description": "Linked chart account ID",
             "example": "2"
@@ -52012,27 +52095,22 @@
             "type": "string",
             "example": "Implementation Projects"
           },
-          "expenseTypeId": {
+          "disbursementTypeId": {
             "type": "string",
             "nullable": true,
-            "description": "Default expense type ID"
+            "description": "Default disbursement type ID"
           },
-          "expenseTypeSnapshot": {
+          "disbursementTypeSnapshot": {
             "type": "string",
             "nullable": true,
-            "description": "Expense type name snapshot"
-          },
-          "expenseType": {
-            "type": "string",
-            "nullable": true,
-            "description": "Expense type name"
+            "description": "Disbursement type name snapshot"
           },
           "disbursementType": {
             "type": "string",
             "nullable": true,
             "description": "Disbursement type name"
           },
-          "expenseAccountId": {
+          "disbursementAccountId": {
             "type": "string",
             "nullable": true,
             "description": "Linked chart account ID"
@@ -52371,22 +52449,17 @@
             "description": "Branch Unit ID",
             "example": 1
           },
-          "expenseTypeId": {
+          "disbursementTypeId": {
             "type": "string",
-            "description": "Default expense type ID",
+            "description": "Default disbursement type ID",
             "example": "1"
-          },
-          "expenseType": {
-            "type": "string",
-            "description": "Expense type name snapshot",
-            "example": "Cash Advance"
           },
           "disbursementType": {
             "type": "string",
-            "description": "Disbursement type alias",
+            "description": "Disbursement type name snapshot",
             "example": "Cash Advance"
           },
-          "expenseAccountId": {
+          "disbursementAccountId": {
             "type": "string",
             "description": "Linked chart account ID",
             "example": "2"
@@ -52726,6 +52799,12 @@
             "description": "Voucher Sequence Number",
             "example": "CV-2026-000001"
           },
+          "temporaryTransactionNo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Temporary Transaction Number",
+            "example": "TMP-CV-2026-000001"
+          },
           "documentDate": {
             "type": "string",
             "description": "Document Date (YYYY-MM-DD)",
@@ -52909,10 +52988,6 @@
             "nullable": true,
             "description": "Updated Timestamp",
             "example": "2026-06-11T08:30:00.000Z"
-          },
-          "temporaryTransactionNo": {
-            "type": "string",
-            "nullable": true
           }
         },
         "required": [
@@ -53175,19 +53250,26 @@
             "description": "Net of VAT Amount",
             "example": 4464.29
           },
-          "vatTypeId": {
-            "type": "number",
+          "vatType": {
+            "type": "string",
             "nullable": true,
             "maxLength": 80,
             "description": "VAT Type / Label",
             "example": "VAT Inclusive"
           },
+          "vatTypeId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Tax ID for INPUT VAT. Send the selected tax ID when VAT codes are shared by multiple tax records.",
+            "example": 1
+          },
           "vatCode": {
             "type": "string",
             "nullable": true,
             "maxLength": 80,
-            "description": "VAT Code",
-            "example": "VAT-IN"
+            "description": "Legacy VAT code fallback when vatTypeId is absent; resolved among Purchases INPUT VAT records",
+            "example": "VAT-IN",
+            "deprecated": true
           },
           "vatPercent": {
             "type": "number",
@@ -53199,12 +53281,17 @@
             "description": "VAT Amount",
             "example": 535.71
           },
-          "atcId": {
-            "type": "number",
+          "atcCode": {
+            "type": "string",
             "nullable": true,
             "maxLength": 80,
             "description": "ATC Code",
             "example": "WI158"
+          },
+          "atcId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Tax ID for EWT/CWT"
           },
           "atcRate": {
             "type": "number",
@@ -53280,14 +53367,6 @@
             "maxLength": 50,
             "description": "Check Status",
             "example": "Cleared"
-          },
-          "vatType": {
-            "type": "string",
-            "nullable": true
-          },
-          "atcCode": {
-            "type": "string",
-            "nullable": true
           }
         },
         "required": [
@@ -54442,19 +54521,26 @@
             "description": "Net of VAT Amount",
             "example": 4464.29
           },
-          "vatTypeId": {
-            "type": "number",
+          "vatType": {
+            "type": "string",
             "nullable": true,
             "maxLength": 80,
             "description": "VAT Type / Label",
             "example": "VAT Inclusive"
           },
+          "vatTypeId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Tax ID for INPUT VAT. Send the selected tax ID when VAT codes are shared by multiple tax records.",
+            "example": 1
+          },
           "vatCode": {
             "type": "string",
             "nullable": true,
             "maxLength": 80,
-            "description": "VAT Code",
-            "example": "VAT-IN"
+            "description": "Legacy VAT code fallback when vatTypeId is absent; resolved among Purchases INPUT VAT records",
+            "example": "VAT-IN",
+            "deprecated": true
           },
           "vatPercent": {
             "type": "number",
@@ -54466,12 +54552,17 @@
             "description": "VAT Amount",
             "example": 535.71
           },
-          "atcId": {
-            "type": "number",
+          "atcCode": {
+            "type": "string",
             "nullable": true,
             "maxLength": 80,
             "description": "ATC Code",
             "example": "WI158"
+          },
+          "atcId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Tax ID for EWT/CWT"
           },
           "atcRate": {
             "type": "number",
@@ -54547,14 +54638,6 @@
             "maxLength": 50,
             "description": "Check Status",
             "example": "Cleared"
-          },
-          "vatType": {
-            "type": "string",
-            "nullable": true
-          },
-          "atcCode": {
-            "type": "string",
-            "nullable": true
           }
         },
         "required": [
@@ -55234,15 +55317,15 @@
           },
           "disbursementTypeId": {
             "type": "string",
-            "description": "Default expense type ID",
+            "description": "Default disbursement type ID",
             "example": "1"
           },
           "disbursementTypeSnapshot": {
             "type": "string",
-            "description": "Expense type name snapshot",
+            "description": "Disbursement type name snapshot",
             "example": "Office Supplies"
           },
-          "expenseAccountId": {
+          "disbursementAccountId": {
             "type": "string",
             "description": "Linked chart account ID",
             "example": "2"
@@ -55260,7 +55343,7 @@
           "disbursementType": {
             "type": "string",
             "maxLength": 250,
-            "description": "Expense type display name",
+            "description": "Disbursement type display name",
             "example": "Office Supplies"
           },
           "responsibilityCenterId": {
@@ -55949,18 +56032,18 @@
             "description": "Supplier Name alias",
             "example": "Office Supplies Inc"
           },
-          "expenseTypeId": {
+          "disbursementTypeId": {
             "type": "string",
-            "description": "Expense Type ID",
+            "description": "Disbursement Type ID",
             "example": "1"
           },
-          "expenseTypeSnapshot": {
+          "disbursementTypeSnapshot": {
             "type": "string",
-            "description": "Expense Type Snapshot"
+            "description": "Disbursement Type Snapshot"
           },
-          "expenseAccountId": {
+          "disbursementAccountId": {
             "type": "string",
-            "description": "Expense Account ID",
+            "description": "Disbursement Account ID",
             "example": "2"
           },
           "accountCodeSnapshot": {
@@ -55971,9 +56054,9 @@
             "type": "string",
             "description": "Account Title Snapshot"
           },
-          "expenseType": {
+          "disbursementType": {
             "type": "string",
-            "description": "Expense Type name alias"
+            "description": "Disbursement Type name alias"
           },
           "particulars": {
             "type": "string",
@@ -55994,13 +56077,14 @@
           "vatTypeId": {
             "type": "number",
             "nullable": true,
-            "description": "Tax ID for input VAT"
+            "description": "Tax ID for INPUT VAT; stored as vatTypeId"
           },
           "vatType": {
             "type": "string",
             "maxLength": 80,
-            "description": "VAT Type",
-            "example": "VAT Inclusive"
+            "description": "Legacy VAT code fallback when vatTypeId is absent",
+            "example": "VAT Inclusive",
+            "deprecated": true
           },
           "vatPercent": {
             "type": "number",
@@ -56015,13 +56099,14 @@
           "ewtId": {
             "type": "number",
             "nullable": true,
-            "description": "Tax ID for EWT/CWT"
+            "description": "Tax ID for EWT; stored as ewtId"
           },
           "ewtCode": {
             "type": "string",
             "maxLength": 80,
-            "description": "EWT Code",
-            "example": "WC100"
+            "description": "Legacy withholding tax code fallback when ewtId is absent",
+            "example": "WC100",
+            "deprecated": true
           },
           "ewtPercent": {
             "type": "number",
@@ -56430,21 +56515,21 @@
             "description": "Expense/disbursement type",
             "example": "Office Supplies Expense"
           },
-          "expenseTypeId": {
+          "disbursementTypeId": {
             "type": "string",
             "nullable": true,
-            "description": "Expense Type ID",
+            "description": "Disbursement Type ID",
             "example": "1"
           },
-          "expenseTypeSnapshot": {
+          "disbursementTypeSnapshot": {
             "type": "string",
             "nullable": true,
-            "description": "Expense Type Snapshot"
+            "description": "Disbursement Type Snapshot"
           },
-          "expenseAccountId": {
+          "disbursementAccountId": {
             "type": "string",
             "nullable": true,
-            "description": "Expense Account ID",
+            "description": "Disbursement Account ID",
             "example": "2"
           },
           "accountCodeSnapshot": {
@@ -56948,19 +57033,19 @@
             "description": "Supplier Name alias",
             "example": "Office Supplies Inc"
           },
-          "expenseTypeId": {
+          "disbursementTypeId": {
             "type": "string",
-            "description": "Expense Type ID",
+            "description": "Disbursement Type ID",
             "example": "1"
           },
-          "expenseAccountId": {
+          "disbursementAccountId": {
             "type": "string",
-            "description": "Expense Account ID",
+            "description": "Disbursement Account ID",
             "example": "2"
           },
-          "expenseTypeSnapshot": {
+          "disbursementTypeSnapshot": {
             "type": "string",
-            "description": "Expense Type Snapshot"
+            "description": "Disbursement Type Snapshot"
           },
           "accountCodeSnapshot": {
             "type": "string",
@@ -56970,9 +57055,9 @@
             "type": "string",
             "description": "Account Title Snapshot"
           },
-          "expenseType": {
+          "disbursementType": {
             "type": "string",
-            "description": "Expense Type alias"
+            "description": "Disbursement Type alias"
           },
           "particulars": {
             "type": "string",
@@ -57467,22 +57552,16 @@
             "description": "Disbursement type name",
             "example": "Office Supplies"
           },
-          "expenseType": {
+          "disbursementTypeId": {
             "type": "string",
             "nullable": true,
-            "description": "Expense type name alias",
-            "example": "Office Supplies"
-          },
-          "expenseTypeId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Expense Type ID",
+            "description": "Disbursement Type ID",
             "example": "1"
           },
-          "expenseAccountId": {
+          "disbursementAccountId": {
             "type": "string",
             "nullable": true,
-            "description": "Expense Account ID",
+            "description": "Disbursement Account ID",
             "example": "2"
           }
         },
@@ -57963,6 +58042,11 @@
             "description": "Revolving Fund Number / Voucher Number",
             "example": "RF-2026-000001"
           },
+          "revolvingFundId": {
+            "type": "string",
+            "description": "Source Revolving Fund ID",
+            "example": "1"
+          },
           "voucherNo": {
             "type": "string",
             "maxLength": 80,
@@ -58019,18 +58103,18 @@
             "description": "Supplier Name alias",
             "example": "Office Supplies Inc"
           },
-          "expenseTypeId": {
+          "disbursementTypeId": {
             "type": "string",
-            "description": "Expense Type ID",
+            "description": "Disbursement Type ID",
             "example": "1"
           },
-          "expenseTypeSnapshot": {
+          "disbursementTypeSnapshot": {
             "type": "string",
-            "description": "Expense Type Snapshot"
+            "description": "Disbursement Type Snapshot"
           },
-          "expenseAccountId": {
+          "disbursementAccountId": {
             "type": "string",
-            "description": "Expense Account ID",
+            "description": "Disbursement Account ID",
             "example": "2"
           },
           "accountCodeSnapshot": {
@@ -58041,9 +58125,9 @@
             "type": "string",
             "description": "Account Title Snapshot"
           },
-          "expenseType": {
+          "disbursementType": {
             "type": "string",
-            "description": "Expense Type name alias"
+            "description": "Disbursement Type name alias"
           },
           "particulars": {
             "type": "string",
@@ -58493,21 +58577,21 @@
             "description": "Expense/disbursement type",
             "example": "Office Supplies Expense"
           },
-          "expenseTypeId": {
+          "disbursementTypeId": {
             "type": "string",
             "nullable": true,
-            "description": "Expense Type ID",
+            "description": "Disbursement Type ID",
             "example": "1"
           },
-          "expenseTypeSnapshot": {
+          "disbursementTypeSnapshot": {
             "type": "string",
             "nullable": true,
-            "description": "Expense Type Snapshot"
+            "description": "Disbursement Type Snapshot"
           },
-          "expenseAccountId": {
+          "disbursementAccountId": {
             "type": "string",
             "nullable": true,
-            "description": "Expense Account ID",
+            "description": "Disbursement Account ID",
             "example": "2"
           },
           "accountCodeSnapshot": {
@@ -59082,12 +59166,6 @@
             "description": "Party Address Snapshot",
             "example": "Makati City"
           },
-          "bankId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Bank ID",
-            "example": "1"
-          },
           "termId": {
             "type": "string",
             "nullable": true,
@@ -59111,6 +59189,12 @@
             "nullable": true,
             "description": "Payment Type Name Snapshot",
             "example": "Check Payment"
+          },
+          "bankId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Bank ID",
+            "example": "1"
           },
           "bankAccountNo": {
             "type": "string",

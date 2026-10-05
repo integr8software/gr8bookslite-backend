@@ -29,6 +29,19 @@ describe('resolveTaxId', () => {
     );
   });
 
+  it('limits legacy VAT codes to Purchases without restricting an explicit ID', async () => {
+    findMany.mockResolvedValue([{ id: 7 }]);
+    const options = { ...vatOptions, fallbackTransactionType: 'Purchases' };
+    await resolveTaxId(db, null, 'VAT12', options);
+    expect(findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ transactionType: 'Purchases' }),
+    }));
+    await resolveTaxId(db, 7, 'VAT12', options);
+    expect(findMany).toHaveBeenLastCalledWith(expect.objectContaining({
+      where: expect.not.objectContaining({ transactionType: 'Purchases' }),
+    }));
+  });
+
   it('rejects unknown and ambiguous legacy codes', async () => {
     findMany.mockResolvedValueOnce([]).mockResolvedValueOnce([{ id: 1 }, { id: 2 }]);
     await expect(resolveTaxId(db, null, 'WI158', { taxTypes: ['EWT', 'CWT'], label: 'EWT' })).rejects.toBeInstanceOf(BadRequestException);

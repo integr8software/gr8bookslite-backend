@@ -7,6 +7,7 @@ export type TaxResolutionOptions = {
   taxTypes: readonly string[];
   label?: string;
   transactionType?: string;
+  fallbackTransactionType?: string;
 };
 
 /**
@@ -34,7 +35,9 @@ export async function resolveTaxId(
     where: {
       status: TaxStatus.ACTIVE,
       taxType: { in: [...options.taxTypes] },
-      ...(options.transactionType ? { transactionType: options.transactionType } : {}),
+      ...(options.transactionType || (numericId === null && options.fallbackTransactionType)
+        ? { transactionType: options.transactionType ?? options.fallbackTransactionType }
+        : {}),
       ...(numericId !== null
         ? { id: numericId }
         : {

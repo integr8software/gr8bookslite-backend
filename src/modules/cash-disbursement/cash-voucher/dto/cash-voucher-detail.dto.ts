@@ -78,13 +78,13 @@ export class CashVoucherDetailDto {
   @MaxLength(80)
   vatType?: string | null;
 
-  @ApiPropertyOptional({ description: 'Tax ID for input VAT' })
+  @ApiPropertyOptional({ description: 'Tax ID for INPUT VAT. Send the selected tax ID when VAT codes are shared by multiple tax records.', example: 1 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
   vatTypeId?: number | null;
 
-  @ApiPropertyOptional({ description: 'VAT Code', example: 'VAT-IN' })
+  @ApiPropertyOptional({ description: 'Legacy VAT code fallback when vatTypeId is absent; resolved among Purchases INPUT VAT records', example: 'VAT-IN', deprecated: true })
   @IsString()
   @IsOptional()
   @MaxLength(80)

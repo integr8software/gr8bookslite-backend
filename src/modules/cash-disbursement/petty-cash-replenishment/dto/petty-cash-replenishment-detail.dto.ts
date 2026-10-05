@@ -148,13 +148,13 @@ export class PettyCashReplenishmentDetailDto {
   @IsNumber()
   netAmount?: number;
 
-  @ApiPropertyOptional({ description: 'Tax ID for input VAT' })
+  @ApiPropertyOptional({ description: 'Tax ID for INPUT VAT; stored as vatTypeId' })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
   vatTypeId?: number | null;
 
-  @ApiPropertyOptional({ description: 'VAT Type', example: 'VAT Inclusive' })
+  @ApiPropertyOptional({ description: 'Legacy VAT code fallback when vatTypeId is absent', example: 'VAT Inclusive', deprecated: true })
   @IsOptional()
   @IsString()
   @MaxLength(80)
@@ -172,13 +172,13 @@ export class PettyCashReplenishmentDetailDto {
   @IsNumber()
   vatAmount?: number;
 
-  @ApiPropertyOptional({ description: 'Tax ID for EWT/CWT' })
+  @ApiPropertyOptional({ description: 'Tax ID for EWT; stored as ewtId' })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
   ewtId?: number | null;
 
-  @ApiPropertyOptional({ description: 'EWT Code', example: 'WC100' })
+  @ApiPropertyOptional({ description: 'Legacy withholding tax code fallback when ewtId is absent', example: 'WC100', deprecated: true })
   @IsOptional()
   @IsString()
   @MaxLength(80)

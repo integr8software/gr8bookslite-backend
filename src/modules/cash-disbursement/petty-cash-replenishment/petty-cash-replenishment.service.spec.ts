@@ -148,6 +148,27 @@ describe('PettyCashReplenishmentService', () => {
     expect(create.mock.calls[0][0].data).not.toHaveProperty('remarks');
   });
 
+  it('stores selected VAT and withholding tax IDs from the allowed tax types', async () => {
+    const create = jest.fn().mockResolvedValue({ id: 1n });
+    const findMany = jest.fn().mockImplementation(({ where }) => Promise.resolve([{ id: where.id }]));
+    const tx = {
+      tax: { findMany },
+      pettyCashReplenishmentDetail: { create },
+    } as unknown as Prisma.TransactionClient;
+
+    await service.createDetails(tx, 1, null, 2n, [{ amount: 100, vatTypeId: 11, ewtId: 22 }]);
+
+    expect(findMany).toHaveBeenNthCalledWith(1, expect.objectContaining({
+      where: expect.objectContaining({ id: 11, taxType: { in: ['INPUT VAT'] } }),
+    }));
+    expect(findMany).toHaveBeenNthCalledWith(2, expect.objectContaining({
+      where: expect.objectContaining({ id: 22, taxType: { in: ['EWT'] } }),
+    }));
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ vatTypeId: 11, ewtId: 22 }),
+    }));
+  });
+
   it('allows copying Petty Cash Vouchers from different parties than the replenishment party', async () => {
     const mockTx = {
       pettyCashVoucher: {

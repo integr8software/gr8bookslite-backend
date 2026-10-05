@@ -952,7 +952,7 @@ export class DisbursementVoucherService {
           credit: new Prisma.Decimal(String(line.input.credit || 0)),
           grossAmount: new Prisma.Decimal(String(line.input.grossAmount || line.input.debit || 0)),
           netOfVatAmount: new Prisma.Decimal(String(line.input.netOfVatAmount || line.input.debit || 0)),
-          vatTypeId: await resolveTaxId(tx, line.input.vatTypeId, line.input.vatCode ?? line.input.vatType, { taxTypes: ['INPUT VAT'], label: 'VAT' }),
+          vatTypeId: await resolveTaxId(tx, line.input.vatTypeId, line.input.vatCode ?? line.input.vatType, { taxTypes: ['INPUT VAT'], label: 'VAT', fallbackTransactionType: 'Purchases' }),
           vatPercent: new Prisma.Decimal(String(line.input.vatPercent || 0)),
           vatAmount: new Prisma.Decimal(String(line.input.vatAmount || 0)),
           atcId: await resolveTaxId(tx, line.input.atcId, line.input.atcCode, { taxTypes: ['EWT', 'CWT'], label: 'ATC' }),
