@@ -4,6 +4,23 @@ on:
   pull_request:
     branches:
       - develop
+    paths:
+      - "src/**"
+      - "test/**"
+      - "prisma/**"
+      - "scripts/**"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig*.json"
+      - "nest-cli*.json"
+      - "eslint.config.*"
+      - "prisma.config.*"
+      - "ecosystem.config.*"
+      - "web.config"
+      - "openapi.json"
+      - ".env.example"
+      - "env*.example"
+      - ".github/workflows/**"
     types:
       - opened
       - synchronize
@@ -26,7 +43,7 @@ jobs:
   backend-pr-quality:
     name: Backend PR Quality
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
-    runs-on: windows-latest
+    runs-on: ubuntu-latest
     timeout-minutes: 30
 
     steps:
