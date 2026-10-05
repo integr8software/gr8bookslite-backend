@@ -1,13 +1,5 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
-import {
-  ChartAccountStatus,
-  DefaultAccountTemplateType,
-  PartyClassification,
-  PartyStatus,
-  PartyType,
-  ResponsibilityCenterStatus,
-  TermStatus,
-} from '@prisma/client';
+import { ChartAccountStatus, DefaultAccountTemplateType, PartyStatus, PartyType, ResponsibilityCenterStatus, TermStatus } from '@prisma/client';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { canAccessModuleAction } from '../../../../common/utils/module-permissions.util';
@@ -318,7 +310,6 @@ export class AccountsPayableVoucherLookupService {
   }
 
   private getPartyName(party: {
-    classification: PartyClassification;
     firstName: string | null;
     lastName: string | null;
     middleName: string | null;
@@ -326,16 +317,13 @@ export class AccountsPayableVoucherLookupService {
     suffixName: string | null;
     tradeName: string | null;
   }) {
-    if (party.classification === PartyClassification.NON_INDIVIDUAL) {
-      return party.tradeName?.trim() || party.partyName?.trim() || 'Unnamed Party';
-    }
-
     return (
+      party.partyName?.trim() ||
+      party.tradeName?.trim() ||
       [party.firstName, party.middleName, party.lastName, party.suffixName]
         .map((part) => part?.trim())
         .filter(Boolean)
         .join(' ') ||
-      party.partyName?.trim() ||
       'Unnamed Party'
     );
   }
