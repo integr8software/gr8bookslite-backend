@@ -9,6 +9,16 @@ import {
 } from './dto/master-default-role.dto';
 import { applyDefaultRoleToCompany } from './seed/master-default-roles.seed';
 
+export interface MasterRolePermissionJson {
+  moduleCode?: string;
+  canView?: boolean;
+  canCreate?: boolean;
+  canUpdate?: boolean;
+  canCancel?: boolean;
+  canUncancel?: boolean;
+  canExport?: boolean;
+}
+
 export type MasterDefaultRoleFormatted = {
   id: number;
   code: string;
@@ -50,9 +60,7 @@ export class MasterDefaultRolesService {
     });
     const systemNameMap = new Map(systems.map((s) => [s.code, s.name]));
 
-    const allCompanyIds = Array.from(
-      new Set(roles.flatMap((r) => this.extractNumberArray(r.companyIds))),
-    );
+    const allCompanyIds = Array.from(new Set(roles.flatMap((r) => this.extractNumberArray(r.companyIds))));
 
     const companies = allCompanyIds.length
       ? await this.prisma.company.findMany({
@@ -62,9 +70,7 @@ export class MasterDefaultRolesService {
       : [];
     const companyNameMap = new Map(companies.map((c) => [c.id, c.name]));
 
-    const formattedRoles = roles.map((role) =>
-      this.formatRole(role, systemNameMap, companyNameMap),
-    );
+    const formattedRoles = roles.map((role) => this.formatRole(role, systemNameMap, companyNameMap));
 
     const filtered = formattedRoles.filter((role) => {
       if (query?.status) {
@@ -194,7 +200,7 @@ export class MasterDefaultRolesService {
         isActive: dto.isActive ?? true,
         systemCodes: dto.systemCodes,
         permissions: dto.permissions as unknown as Prisma.InputJsonValue,
-        companyIds: (dto.companyIds ?? []) as unknown as Prisma.InputJsonValue,
+        companyIds: dto.companyIds ?? [],
       },
     });
 
@@ -223,7 +229,7 @@ export class MasterDefaultRolesService {
       data.permissions = dto.permissions as unknown as Prisma.InputJsonValue;
     }
     if (dto.companyIds !== undefined) {
-      data.companyIds = dto.companyIds as unknown as Prisma.InputJsonValue;
+      data.companyIds = dto.companyIds;
     }
 
     await this.prisma.masterDefaultRole.update({
@@ -306,21 +312,15 @@ export class MasterDefaultRolesService {
     };
   }
 
-  private formatRole(
-    role: MasterDefaultRole,
-    systemNameMap: Map<string, string>,
-    companyNameMap: Map<number, string>,
-  ): MasterDefaultRoleFormatted {
+  private formatRole(role: MasterDefaultRole, systemNameMap: Map<string, string>, companyNameMap: Map<number, string>): MasterDefaultRoleFormatted {
     const systemCodes = this.extractStringArray(role.systemCodes);
     const systemNames = systemCodes.map((code) => systemNameMap.get(code) || code);
 
     const companyIds = this.extractNumberArray(role.companyIds);
-    const selectedCompanyNames = companyIds.map(
-      (cid) => companyNameMap.get(cid) || `Company #${cid}`,
-    );
+    const selectedCompanyNames = companyIds.map((cid) => companyNameMap.get(cid) || `Company #${cid}`);
 
-    const rawPermissions = Array.isArray(role.permissions) ? role.permissions : [];
-    const formattedPermissions = rawPermissions.map((p: any) => {
+    const rawPermissions = Array.isArray(role.permissions) ? (role.permissions as unknown as MasterRolePermissionJson[]) : [];
+    const formattedPermissions = rawPermissions.map((p) => {
       const actions: string[] = [];
       if (p.canView) actions.push('view');
       if (p.canCreate) actions.push('create');
@@ -360,12 +360,12 @@ export class MasterDefaultRolesService {
     };
   }
 
-  private extractStringArray(value: any): string[] {
+  private extractStringArray(value: unknown): string[] {
     if (Array.isArray(value)) return value.map(String);
     return [];
   }
 
-  private extractNumberArray(value: any): number[] {
+  private extractNumberArray(value: unknown): number[] {
     if (Array.isArray(value)) {
       return value.map((v) => Number(v)).filter((v) => !isNaN(v));
     }

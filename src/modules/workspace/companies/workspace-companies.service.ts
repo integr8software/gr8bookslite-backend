@@ -34,10 +34,7 @@ import { seedCompanyItemCategoryDefaults } from '../../maintenance/item-category
 import { seedCompanyBankAccountDefaults } from '../../maintenance/bank-masterfile/seed/bank-masterfile.seed';
 import { seedCompanyResponsibilityCenterDefaults } from '../../maintenance/responsibility-center/seed/responsibility-center.seed';
 import { seedCompanyWarehouseMaintenanceDefaults } from '../../maintenance/warehouse-maintenance/seed/warehouse-maintenance.seed';
-import {
-  seedCompanyDefaultRoles,
-  seedUnitDefaultRoles,
-} from '../../master/default-roles/seed/master-default-roles.seed';
+import { seedCompanyDefaultRoles, seedUnitDefaultRoles } from '../../master/default-roles/seed/master-default-roles.seed';
 import { WorkspaceAuditLogsService } from '../audit-logs/workspace-audit-logs.service';
 import { WorkspaceUsersService } from '../users/workspace-users.service';
 import { CreateCompanyUnitDto } from './dto/create-company-unit.dto';

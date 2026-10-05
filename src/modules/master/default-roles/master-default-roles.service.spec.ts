@@ -47,17 +47,13 @@ describe('MasterDefaultRolesService', () => {
         applicability: 'ALL',
         isActive: true,
         systemCodes: ['ACCOUNTING'],
-        permissions: [
-          { moduleCode: 'COA', canView: true, canCreate: true, canUpdate: true, canCancel: false, canUncancel: false, canExport: true },
-        ],
+        permissions: [{ moduleCode: 'COA', canView: true, canCreate: true, canUpdate: true, canCancel: false, canUncancel: false, canExport: true }],
         companyIds: [],
         createdAt: new Date(),
         updatedAt: new Date(),
       },
     ]);
-    prisma.moduleSystem.findMany.mockResolvedValue([
-      { code: 'ACCOUNTING', name: 'Accounting' },
-    ]);
+    prisma.moduleSystem.findMany.mockResolvedValue([{ code: 'ACCOUNTING', name: 'Accounting' }]);
     prisma.company.findMany.mockResolvedValue([]);
 
     const result = await service.listDefaultRoles();
@@ -85,14 +81,12 @@ describe('MasterDefaultRolesService', () => {
     prisma.masterDefaultRole.create.mockResolvedValue({
       id: 2,
     });
-    prisma.moduleSystem.findMany.mockResolvedValue([
-      { code: 'OPERATIONS', name: 'Operations' },
-    ]);
+    prisma.moduleSystem.findMany.mockResolvedValue([{ code: 'OPERATIONS', name: 'Operations' }]);
     prisma.company.findMany.mockResolvedValue([]);
 
     const result = await service.createDefaultRole({
       name: 'Branch Manager',
-      applicability: 'ALL' as never,
+      applicability: 'ALL',
       systemCodes: ['OPERATIONS'],
       permissions: [],
     });

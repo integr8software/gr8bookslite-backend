@@ -1,16 +1,31 @@
 import { AccessScopeLevel, CompanyRoleType, Prisma } from '@prisma/client';
 
-export async function seedCompanyDefaultRoles(
-  tx: Prisma.TransactionClient,
-  companyId: number,
-) {
-  const defaultRoles = await tx.masterDefaultRole.findMany({
+export interface MasterRoleSeedPermissionItem {
+  moduleCode: string;
+  canView?: boolean;
+  canCreate?: boolean;
+  canUpdate?: boolean;
+  canCancel?: boolean;
+  canUncancel?: boolean;
+  canExport?: boolean;
+}
+
+export interface MasterRoleSeedInput {
+  code: string;
+  name: string;
+  description: string | null;
+  permissions?: Prisma.JsonValue | MasterRoleSeedPermissionItem[];
+  isActive?: boolean;
+}
+
+export async function seedCompanyDefaultRoles(tx: Prisma.TransactionClient, companyId: number) {
+  const client = tx as Partial<Prisma.TransactionClient>;
+  if (!client.masterDefaultRole?.findMany) return;
+
+  const defaultRoles = await client.masterDefaultRole.findMany({
     where: {
       isActive: true,
-      OR: [
-        { applicability: 'ALL' },
-        { applicability: 'NEW_ONLY' },
-      ],
+      OR: [{ applicability: 'ALL' }, { applicability: 'NEW_ONLY' }],
     },
     orderBy: { id: 'asc' },
   });
@@ -20,18 +35,14 @@ export async function seedCompanyDefaultRoles(
   }
 }
 
-export async function seedUnitDefaultRoles(
-  tx: Prisma.TransactionClient,
-  companyId: number,
-  unitId: number,
-) {
-  const defaultRoles = await tx.masterDefaultRole.findMany({
+export async function seedUnitDefaultRoles(tx: Prisma.TransactionClient, companyId: number, unitId: number) {
+  const client = tx as Partial<Prisma.TransactionClient>;
+  if (!client.masterDefaultRole?.findMany) return;
+
+  const defaultRoles = await client.masterDefaultRole.findMany({
     where: {
       isActive: true,
-      OR: [
-        { applicability: 'ALL' },
-        { applicability: 'NEW_ONLY' },
-      ],
+      OR: [{ applicability: 'ALL' }, { applicability: 'NEW_ONLY' }],
     },
     orderBy: { id: 'asc' },
   });
@@ -41,17 +52,7 @@ export async function seedUnitDefaultRoles(
   }
 }
 
-export async function applyDefaultRoleToCompany(
-  tx: Prisma.TransactionClient,
-  role: {
-    code: string;
-    name: string;
-    description: string | null;
-    permissions: any;
-    isActive?: boolean;
-  },
-  companyId: number,
-) {
+export async function applyDefaultRoleToCompany(tx: Prisma.TransactionClient, role: MasterRoleSeedInput, companyId: number) {
   // Find all units/branches of the company
   const units = await tx.companyUnit.findMany({
     where: { companyId },
@@ -69,18 +70,7 @@ export async function applyDefaultRoleToCompany(
   }
 }
 
-async function applyRoleToUnit(
-  tx: Prisma.TransactionClient,
-  role: {
-    code: string;
-    name: string;
-    description: string | null;
-    permissions: any;
-    isActive?: boolean;
-  },
-  companyId: number,
-  unitId: number | null,
-) {
+async function applyRoleToUnit(tx: Prisma.TransactionClient, role: MasterRoleSeedInput, companyId: number, unitId: number | null) {
   let companyRole = await tx.companyRole.findFirst({
     where: {
       companyId,
@@ -116,10 +106,10 @@ async function applyRoleToUnit(
     });
   }
 
-  const rawPermissions = Array.isArray(role.permissions) ? role.permissions : [];
+  const rawPermissions = Array.isArray(role.permissions) ? (role.permissions as unknown as MasterRoleSeedPermissionItem[]) : [];
   if (rawPermissions.length === 0) return companyRole;
 
-  const moduleCodes = rawPermissions.map((p: any) => String(p.moduleCode));
+  const moduleCodes = rawPermissions.map((p) => String(p.moduleCode));
   const permissions = await tx.permission.findMany({
     where: { code: { in: moduleCodes } },
     select: { id: true, code: true },
