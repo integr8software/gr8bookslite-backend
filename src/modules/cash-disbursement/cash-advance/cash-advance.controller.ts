@@ -55,6 +55,27 @@ export class CashAdvanceController {
     return this.cashAdvanceCopySourceService.findCandidates(user, query);
   }
 
+  @Get(':id/approval-history')
+  @ApiOperation({ summary: 'Get approval history for a cash advance' })
+  @ApiOkResponse({ description: 'Cash advance approval history retrieved.' })
+  getApprovalHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.cashAdvanceService.getApprovalHistory(user, id);
+  }
+
+  @Get(':id/audit-trail')
+  @ApiOperation({ summary: 'Get audit trail for a cash advance' })
+  @ApiOkResponse({ description: 'Cash advance audit trail retrieved.' })
+  getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('all') all?: string) {
+    return this.cashAdvanceService.getAuditTrail(user, id, all === 'true');
+  }
+
+  @Post(':id/view')
+  @ApiOperation({ summary: 'Record a cash advance view' })
+  @ApiOkResponse({ description: 'Cash advance view recorded.' })
+  recordView(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('mode') mode?: string) {
+    return this.cashAdvanceService.recordView(user, id, mode);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get one cash advance batch' })
   @ApiOkResponse({ description: 'Cash advance record.', type: CashAdvanceSingleResponseDto })

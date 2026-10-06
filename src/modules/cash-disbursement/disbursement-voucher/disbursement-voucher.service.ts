@@ -25,6 +25,7 @@ import { resolveAuditUserNames } from '../../../common/utils/audit-user.util';
 import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { toJsonInput } from '../../../common/utils/prisma-json.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
+import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { resolveTaxId } from '../../../common/utils/tax.util';
 import {
@@ -156,6 +157,48 @@ export class DisbursementVoucherService {
       voucher: mapped,
       permissions,
     };
+  }
+
+  async getApprovalHistory(user: AuthUser, id: string) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    const voucher = await this.findVoucherOrThrow(companyId, parsePositiveBigIntId(id));
+    return getApprovalHistory(this.prisma, {
+      companyId,
+      moduleScope: DisbursementVoucherModuleCode,
+      referenceNo: voucher.transactionNo,
+      record: voucher,
+    });
+  }
+
+  async getAuditTrail(user: AuthUser, id: string, includeAll = false) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    const voucherId = parsePositiveBigIntId(id);
+    await this.findVoucherOrThrow(companyId, voucherId);
+    return getAuditTrail(this.prisma, {
+      companyId,
+      entityType: 'DisbursementVoucher',
+      entityId: voucherId,
+      ...(includeAll ? {} : { take: 6 }),
+    });
+  }
+
+  async recordView(user: AuthUser, id: string, mode?: string) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    const voucher = await this.findVoucherOrThrow(companyId, parsePositiveBigIntId(id));
+    await this.writeAuditEvent(
+      user,
+      companyId,
+      voucher.id,
+      voucher.transactionNo,
+      'VIEW',
+      `Disbursement Voucher ${voucher.transactionNo} was ${mode === 'edit' ? 'opened for editing' : 'viewed'}.`,
+      { mode: mode === 'edit' ? 'edit' : 'view', status: voucher.status },
+    );
+
+    return { message: 'Disbursement voucher view recorded.' };
   }
 
   async suggestTransactionNumber(user: AuthUser, requestedBranchUnitId?: number) {
@@ -350,6 +393,17 @@ export class DisbursementVoucherService {
           where: { id: created.id },
           include: DisbursementVoucherInclude,
         });
+
+        await this.writeAuditEvent(
+          user,
+          companyId,
+          created.id,
+          created.transactionNo,
+          'CREATE',
+          `Disbursement Voucher ${created.transactionNo} was created${targetStatus === DisbursementVoucherStatus.DRAFT ? ' as a draft' : ' and submitted'}.`,
+          { status: created.status },
+          tx,
+        );
 
         return (await this.attachJournalEntries([saved], tx))[0];
       });
@@ -625,6 +679,17 @@ export class DisbursementVoucherService {
           include: DisbursementVoucherInclude,
         });
 
+        await this.writeAuditEvent(
+          user,
+          companyId,
+          saved.id,
+          saved.transactionNo,
+          'UPDATE',
+          `Disbursement Voucher ${saved.transactionNo} was saved.`,
+          { fromStatus: current.status, status: saved.status },
+          tx,
+        );
+
         return (await this.attachJournalEntries([saved], tx))[0];
       });
 
@@ -705,6 +770,17 @@ export class DisbursementVoucherService {
 
       await this.updateJournalEntryHeaderStatus(tx, companyId, voucherId, targetStatus);
 
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        updated.id,
+        updated.transactionNo,
+        'STATUS_CHANGE',
+        `Disbursement Voucher ${updated.transactionNo} status changed from ${current.status} to ${updated.status}.`,
+        { fromStatus: current.status, status: updated.status },
+        tx,
+      );
+
       return updated;
     });
 
@@ -737,12 +813,25 @@ export class DisbursementVoucherService {
     const userId = user.id ? Number(user.id) : null;
     const now = new Date();
 
-    await this.prisma.disbursementVoucher.update({
-      where: { id: voucherId },
-      data: {
-        deletedAt: now,
-        updatedByUserId: userId,
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.disbursementVoucher.update({
+        where: { id: voucherId },
+        data: {
+          deletedAt: now,
+          updatedByUserId: userId,
+        },
+      });
+
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        existing.id,
+        existing.transactionNo,
+        'DELETE',
+        `Draft Disbursement Voucher ${existing.transactionNo} was deleted.`,
+        { status: existing.status },
+        tx,
+      );
     });
 
     return { message: 'Disbursement Voucher draft deleted successfully.' };
@@ -1718,5 +1807,30 @@ export class DisbursementVoucherService {
         throw new ConflictException('A Disbursement Voucher with this transaction number already exists.');
       }
     }
+  }
+
+  private async writeAuditEvent(
+    inputOrUser: ServiceAuditInput | AuthUser,
+    companyId?: number,
+    recordId?: bigint | string | number,
+    transNo?: string,
+    action?: string,
+    description?: string,
+    details?: AuditLogDetails,
+    client: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
+    if ('user' in inputOrUser) {
+      return writeModuleAuditEvent(this.prisma, { module: 'Disbursement Voucher', entityType: 'DisbursementVoucher' }, inputOrUser);
+    }
+    return writeModuleAuditEvent(this.prisma, { module: 'Disbursement Voucher', entityType: 'DisbursementVoucher' }, {
+      user: inputOrUser,
+      companyId: companyId!,
+      recordId: recordId!,
+      transNo: transNo!,
+      action: action!,
+      description: description!,
+      details,
+      client,
+    });
   }
 }

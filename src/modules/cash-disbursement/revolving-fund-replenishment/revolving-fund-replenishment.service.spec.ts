@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma, RevolvingFundReplenishmentStatus } from '@prisma/client';
+import { AppRole } from '../../../common/enums/app-role.enum';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { RevolvingFundReplenishmentService } from './revolving-fund-replenishment.service';
@@ -124,5 +125,69 @@ describe('RevolvingFundReplenishmentService', () => {
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundReplenishmentStatus.DRAFT)).resolves.toBe(
       RevolvingFundReplenishmentStatus.DRAFT,
     );
+  });
+
+  it('loads approval history and audit trail for a revolving fund replenishment', async () => {
+    const now = new Date('2026-10-01T08:00:00.000Z');
+    const rfr = {
+      id: 701n,
+      companyId: 7,
+      transactionNo: 'RFR-2026-000001',
+      status: RevolvingFundReplenishmentStatus.FOR_APPROVAL,
+      createdAt: now,
+      updatedAt: now,
+      postedAt: null,
+      approvedAt: null,
+      disapprovedAt: null,
+    };
+    const approvalTransaction = {
+      id: 12n,
+      createdAt: now,
+      approvers: [
+        {
+          sequence: 1,
+          status: 'PENDING',
+          approvedAt: null,
+          remarks: 'Reviewing RFR',
+          user: { name: 'RFR Approver' },
+        },
+      ],
+    };
+    const auditLogs = [
+      {
+        id: 8n,
+        action: 'CREATE',
+        createdAt: now,
+        actorUser: { name: 'Custodian' },
+        metadata: { description: 'RFR created' },
+      },
+    ];
+    const prisma = {
+      revolvingFundReplenishment: {
+        findFirst: jest.fn().mockResolvedValue(rfr),
+      },
+      approvalTransaction: {
+        findFirst: jest.fn().mockResolvedValue(approvalTransaction),
+      },
+      auditLog: {
+        findMany: jest.fn().mockResolvedValue(auditLogs),
+        count: jest.fn().mockResolvedValue(1),
+      },
+    } as unknown as PrismaService;
+    const rfrService = new RevolvingFundReplenishmentService(prisma, {} as CompanyCurrencyService);
+
+    const historyResult = await rfrService.getApprovalHistory(
+      { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
+      '701',
+    );
+    expect(historyResult.history.approvers).toHaveLength(1);
+    expect(historyResult.history.approvers[0].name).toBe('RFR Approver');
+
+    const auditResult = await rfrService.getAuditTrail(
+      { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
+      '701',
+    );
+    expect(auditResult.events).toHaveLength(1);
+    expect(auditResult.events[0].actorName).toBe('Custodian');
   });
 });

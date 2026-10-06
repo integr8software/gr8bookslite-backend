@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { PettyCashReplenishmentStatus, Prisma } from '@prisma/client';
+import { AppRole } from '../../../common/enums/app-role.enum';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { PettyCashReplenishmentDetailDto } from './dto/petty-cash-replenishment-detail.dto';
@@ -252,5 +253,69 @@ describe('PettyCashReplenishmentService', () => {
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashReplenishmentStatus.DRAFT)).resolves.toBe(
       PettyCashReplenishmentStatus.DRAFT,
     );
+  });
+
+  it('loads approval history and audit trail for a petty cash replenishment', async () => {
+    const now = new Date('2026-10-01T08:00:00.000Z');
+    const pcr = {
+      id: 501n,
+      companyId: 7,
+      transactionNo: 'PCR-2026-000001',
+      status: PettyCashReplenishmentStatus.FOR_APPROVAL,
+      createdAt: now,
+      updatedAt: now,
+      postedAt: null,
+      approvedAt: null,
+      disapprovedAt: null,
+    };
+    const approvalTransaction = {
+      id: 10n,
+      createdAt: now,
+      approvers: [
+        {
+          sequence: 1,
+          status: 'PENDING',
+          approvedAt: null,
+          remarks: 'Awaiting PCR review',
+          user: { name: 'PCR Approver' },
+        },
+      ],
+    };
+    const auditLogs = [
+      {
+        id: 6n,
+        action: 'CREATE',
+        createdAt: now,
+        actorUser: { name: 'Custodian' },
+        metadata: { description: 'PCR created' },
+      },
+    ];
+    const prisma = {
+      pettyCashReplenishment: {
+        findFirst: jest.fn().mockResolvedValue(pcr),
+      },
+      approvalTransaction: {
+        findFirst: jest.fn().mockResolvedValue(approvalTransaction),
+      },
+      auditLog: {
+        findMany: jest.fn().mockResolvedValue(auditLogs),
+        count: jest.fn().mockResolvedValue(1),
+      },
+    } as unknown as PrismaService;
+    const pcrService = new PettyCashReplenishmentService(prisma, {} as CompanyCurrencyService);
+
+    const historyResult = await pcrService.getApprovalHistory(
+      { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
+      '501',
+    );
+    expect(historyResult.history.approvers).toHaveLength(1);
+    expect(historyResult.history.approvers[0].name).toBe('PCR Approver');
+
+    const auditResult = await pcrService.getAuditTrail(
+      { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
+      '501',
+    );
+    expect(auditResult.events).toHaveLength(1);
+    expect(auditResult.events[0].actorName).toBe('Custodian');
   });
 });

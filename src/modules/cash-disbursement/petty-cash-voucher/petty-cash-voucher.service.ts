@@ -20,6 +20,7 @@ import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/u
 import { ensureModuleAction } from '../../../common/utils/module-permissions.util';
 import { roundMoney } from '../../../common/utils/money.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
+import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { resolveTaxId } from '../../../common/utils/tax.util';
 import {
@@ -120,6 +121,58 @@ export class PettyCashVoucherService {
     }
 
     return PettyCashVoucherMapper.toResponseDto(record);
+  }
+
+  async getApprovalHistory(user: AuthUser, id: string) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const recordId = parsePositiveBigIntId(id, 'PettyCashVoucher ID');
+    const record = await this.prisma.pettyCashVoucher.findFirst({
+      where: { id: recordId, companyId, deletedAt: null },
+    });
+    if (!record) throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
+    return getApprovalHistory(this.prisma, {
+      companyId,
+      moduleScope: PettyCashVoucherModuleCode,
+      referenceNo: record.transactionNo,
+      record,
+    });
+  }
+
+  async getAuditTrail(user: AuthUser, id: string, includeAll = false) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const recordId = parsePositiveBigIntId(id, 'PettyCashVoucher ID');
+    const record = await this.prisma.pettyCashVoucher.findFirst({
+      where: { id: recordId, companyId, deletedAt: null },
+    });
+    if (!record) throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
+    return getAuditTrail(this.prisma, {
+      companyId,
+      entityType: ['PettyCashVoucher', 'Transaction:PCV'],
+      entityId: recordId,
+      ...(includeAll ? {} : { take: 6 }),
+    });
+  }
+
+  async recordView(user: AuthUser, id: string, mode?: string) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const recordId = parsePositiveBigIntId(id, 'PettyCashVoucher ID');
+    const record = await this.prisma.pettyCashVoucher.findFirst({
+      where: { id: recordId, companyId, deletedAt: null },
+    });
+    if (!record) throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
+    await this.writeAuditEvent(
+      user,
+      companyId,
+      record.id,
+      record.transactionNo,
+      'VIEW',
+      `Petty Cash Voucher ${record.transactionNo} was ${mode === 'edit' ? 'opened for editing' : 'viewed'}.`,
+      { mode: mode === 'edit' ? 'edit' : 'view', status: record.status },
+    );
+    return { message: 'Petty cash voucher view recorded.' };
   }
 
   async findAuditTrail(user: AuthUser, id: string) {
@@ -379,6 +432,17 @@ export class PettyCashVoucherService {
         this.assertPettyCashVoucherReady(reloaded);
       }
 
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        reloaded.id,
+        reloaded.transactionNo,
+        'CREATE',
+        `Petty Cash Voucher ${reloaded.transactionNo} was created${targetStatus === PettyCashVoucherStatus.DRAFT ? ' as a draft' : ' and submitted'}.`,
+        { status: reloaded.status },
+        tx,
+      );
+
       return PettyCashVoucherMapper.toResponseDto(reloaded);
     });
   }
@@ -493,6 +557,17 @@ export class PettyCashVoucherService {
         this.assertPettyCashVoucherReady(reloaded);
       }
 
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        reloaded.id,
+        reloaded.transactionNo,
+        'UPDATE',
+        `Petty Cash Voucher ${reloaded.transactionNo} was saved.`,
+        { fromStatus: existing.status, status: reloaded.status },
+        tx,
+      );
+
       return PettyCashVoucherMapper.toResponseDto(reloaded);
     });
   }
@@ -552,6 +627,18 @@ export class PettyCashVoucherService {
         data: statusData,
         include: PettyCashVoucherInclude,
       });
+
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        result.id,
+        result.transactionNo,
+        'STATUS_CHANGE',
+        `Petty Cash Voucher ${result.transactionNo} status changed from ${existing.status} to ${result.status}.`,
+        { fromStatus: existing.status, status: result.status },
+        tx,
+      );
+
       return result;
     });
 
@@ -590,6 +677,17 @@ export class PettyCashVoucherService {
         where: { id: recordId },
         data: { deletedAt: new Date(), updatedByUserId: user.id },
       });
+
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        existing.id,
+        existing.transactionNo,
+        'DELETE',
+        `Draft Petty Cash Voucher ${existing.transactionNo} was deleted.`,
+        { status: existing.status },
+        tx,
+      );
     });
 
     return { success: true, message: `PettyCashVoucher #${id} deleted successfully.` };
@@ -947,6 +1045,31 @@ export class PettyCashVoucherService {
     }
 
     return unit.id;
+  }
+
+  private async writeAuditEvent(
+    inputOrUser: ServiceAuditInput | AuthUser,
+    companyId?: number,
+    recordId?: bigint | string | number,
+    transNo?: string,
+    action?: string,
+    description?: string,
+    details?: AuditLogDetails,
+    client: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
+    if ('user' in inputOrUser) {
+      return writeModuleAuditEvent(this.prisma, { module: 'Petty Cash Voucher', entityType: 'PettyCashVoucher' }, inputOrUser);
+    }
+    return writeModuleAuditEvent(this.prisma, { module: 'Petty Cash Voucher', entityType: 'PettyCashVoucher' }, {
+      user: inputOrUser,
+      companyId: companyId!,
+      recordId: recordId!,
+      transNo: transNo!,
+      action: action!,
+      description: description!,
+      details,
+      client,
+    });
   }
 }
 

@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { AdvancesToSuppliers, Prisma } from '@prisma/client';
+import { AppRole } from '../../../common/enums/app-role.enum';
 import { PrismaService } from '../../../prisma/prisma.service';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { AdvancesToSuppliersService } from './advances-to-suppliers.service';

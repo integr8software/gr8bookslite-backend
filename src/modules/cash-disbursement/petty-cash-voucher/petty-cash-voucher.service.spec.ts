@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { PettyCashVoucherStatus, Prisma } from '@prisma/client';
+import { AppRole } from '../../../common/enums/app-role.enum';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { PettyCashVoucherService } from './petty-cash-voucher.service';
@@ -14,6 +15,7 @@ type PettyCashVoucherServiceInternals = {
     details: PettyCashVoucherDetailDto[],
   ) => Promise<void>;
   isSubmittedStatus: (status: PettyCashVoucherStatus) => boolean;
+  resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: PettyCashVoucherStatus) => Promise<PettyCashVoucherStatus>;
   assertPettyCashVoucherReady: (record: {
     partyCodeSnapshot: string | null;
     partyNameSnapshot: string | null;
@@ -78,5 +80,101 @@ describe('PettyCashVoucherService', () => {
         netPayableAmount: 98,
       }),
     });
+  });
+
+  it('keeps FOR_APPROVAL status only when an active approval workflow exists', async () => {
+    const prismaWithWorkflow = {
+      approvalRule: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'rule-pcv-1' }),
+      },
+    } as unknown as PrismaService;
+    const serviceWithWorkflow = new PettyCashVoucherService(
+      prismaWithWorkflow,
+      {} as CompanyCurrencyService,
+    ) as unknown as PettyCashVoucherServiceInternals;
+
+    const prismaWithoutWorkflow = {
+      approvalRule: {
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+    } as unknown as PrismaService;
+    const serviceWithoutWorkflow = new PettyCashVoucherService(
+      prismaWithoutWorkflow,
+      {} as CompanyCurrencyService,
+    ) as unknown as PettyCashVoucherServiceInternals;
+
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashVoucherStatus.FOR_APPROVAL)).resolves.toBe(
+      PettyCashVoucherStatus.FOR_APPROVAL,
+    );
+    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashVoucherStatus.FOR_APPROVAL)).resolves.toBe(
+      PettyCashVoucherStatus.SAVED,
+    );
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashVoucherStatus.DRAFT)).resolves.toBe(
+      PettyCashVoucherStatus.DRAFT,
+    );
+  });
+
+  it('loads approval history and audit trail for a petty cash voucher', async () => {
+    const now = new Date('2026-10-01T08:00:00.000Z');
+    const pcv = {
+      id: 301n,
+      companyId: 7,
+      transactionNo: 'PCV-2026-000001',
+      status: PettyCashVoucherStatus.FOR_APPROVAL,
+      createdAt: now,
+      updatedAt: now,
+      postedAt: null,
+      approvedAt: null,
+      disapprovedAt: null,
+    };
+    const approvalTransaction = {
+      id: 7n,
+      createdAt: now,
+      approvers: [
+        {
+          sequence: 1,
+          status: 'PENDING',
+          approvedAt: null,
+          remarks: 'Pending approval',
+          user: { name: 'PCV Approver' },
+        },
+      ],
+    };
+    const auditLogs = [
+      {
+        id: 3n,
+        action: 'CREATE',
+        createdAt: now,
+        actorUser: { name: 'Custodian' },
+        metadata: { description: 'PCV created' },
+      },
+    ];
+    const prisma = {
+      pettyCashVoucher: {
+        findFirst: jest.fn().mockResolvedValue(pcv),
+      },
+      approvalTransaction: {
+        findFirst: jest.fn().mockResolvedValue(approvalTransaction),
+      },
+      auditLog: {
+        findMany: jest.fn().mockResolvedValue(auditLogs),
+        count: jest.fn().mockResolvedValue(1),
+      },
+    } as unknown as PrismaService;
+    const pcvService = new PettyCashVoucherService(prisma, {} as CompanyCurrencyService);
+
+    const historyResult = await pcvService.getApprovalHistory(
+      { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
+      '301',
+    );
+    expect(historyResult.history.approvers).toHaveLength(1);
+    expect(historyResult.history.approvers[0].name).toBe('PCV Approver');
+
+    const auditResult = await pcvService.getAuditTrail(
+      { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
+      '301',
+    );
+    expect(auditResult.events).toHaveLength(1);
+    expect(auditResult.events[0].actorName).toBe('Custodian');
   });
 });

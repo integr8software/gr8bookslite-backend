@@ -8,6 +8,7 @@ import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction } from '../../../common/utils/module-permissions.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
+import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { PrismaService } from '../../../prisma/prisma.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
@@ -82,6 +83,43 @@ export class RequestForPaymentService {
     return this.toResponse(record);
   }
 
+  async getApprovalHistory(user: AuthUser, id: string) {
+    const companyId = await this.authorize(user, PermissionAction.VIEW);
+    const record = await this.findRecord(companyId, id);
+    return getApprovalHistory(this.prisma, {
+      companyId,
+      moduleScope: RequestForPaymentModuleCode,
+      referenceNo: record.transactionNo,
+      record,
+    });
+  }
+
+  async getAuditTrail(user: AuthUser, id: string, includeAll = false) {
+    const companyId = await this.authorize(user, PermissionAction.VIEW);
+    const record = await this.findRecord(companyId, id);
+    return getAuditTrail(this.prisma, {
+      companyId,
+      entityType: ['RequestForPayment', 'Transaction:RFP'],
+      entityId: record.id,
+      ...(includeAll ? {} : { take: 6 }),
+    });
+  }
+
+  async recordView(user: AuthUser, id: string, mode?: string) {
+    const companyId = await this.authorize(user, PermissionAction.VIEW);
+    const record = await this.findRecord(companyId, id);
+    await this.writeAuditEvent(
+      user,
+      companyId,
+      record.id,
+      record.transactionNo,
+      'VIEW',
+      `Request for Payment ${record.transactionNo} was ${mode === 'edit' ? 'opened for editing' : 'viewed'}.`,
+      { mode: mode === 'edit' ? 'edit' : 'view', status: record.status },
+    );
+    return { message: 'Request for Payment view recorded.' };
+  }
+
   async create(user: AuthUser, dto: CreateRequestForPaymentDto) {
     const companyId = await this.authorize(user, PermissionAction.CREATE);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
@@ -119,6 +157,16 @@ export class RequestForPaymentService {
       await this.replaceDetails(tx, companyId, branchUnitId, created.id, dto.details ?? []);
       const reloaded = await tx.requestForPayment.findUniqueOrThrow({ where: { id: created.id }, include: RequestForPaymentInclude });
       if (this.isSubmittedStatus(status)) this.assertReady(reloaded);
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        reloaded.id,
+        reloaded.transactionNo,
+        'CREATE',
+        `Request for Payment ${reloaded.transactionNo} was created${status === RequestForPaymentStatus.DRAFT ? ' as a draft' : ' and submitted'}.`,
+        { status: reloaded.status },
+        tx,
+      );
       return this.toResponse(reloaded);
     });
   }
@@ -161,6 +209,16 @@ export class RequestForPaymentService {
       if (dto.details !== undefined) await this.replaceDetails(tx, companyId, branchUnitId, existing.id, dto.details);
       const reloaded = await tx.requestForPayment.findUniqueOrThrow({ where: { id: existing.id }, include: RequestForPaymentInclude });
       if (this.isSubmittedStatus(status)) this.assertReady(reloaded);
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        reloaded.id,
+        reloaded.transactionNo,
+        'UPDATE',
+        `Request for Payment ${reloaded.transactionNo} was saved.`,
+        { fromStatus: existing.status, status: reloaded.status },
+        tx,
+      );
       return this.toResponse(reloaded);
     });
   }
@@ -194,6 +252,15 @@ export class RequestForPaymentService {
       data.cancelledAt = now;
     }
     const updated = await this.prisma.requestForPayment.update({ where: { id: existing.id }, data, include: RequestForPaymentInclude });
+    await this.writeAuditEvent(
+      user,
+      companyId,
+      updated.id,
+      updated.transactionNo,
+      'STATUS_CHANGE',
+      `Request for Payment ${updated.transactionNo} status changed from ${existing.status} to ${updated.status}.`,
+      { fromStatus: existing.status, status: updated.status },
+    );
     return this.toResponse(updated);
   }
 
@@ -201,7 +268,19 @@ export class RequestForPaymentService {
     const companyId = await this.authorize(user, PermissionAction.CANCEL);
     const existing = await this.findRecord(companyId, id);
     assertDraftCanBeDeleted(existing);
-    await this.prisma.requestForPayment.update({ where: { id: existing.id }, data: { deletedAt: new Date(), updatedByUserId: user.id } });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.requestForPayment.update({ where: { id: existing.id }, data: { deletedAt: new Date(), updatedByUserId: user.id } });
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        existing.id,
+        existing.transactionNo,
+        'DELETE',
+        `Draft Request for Payment ${existing.transactionNo} was deleted.`,
+        { status: existing.status },
+        tx,
+      );
+    });
     return { success: true, message: `Request for Payment #${id} deleted successfully.` };
   }
 
@@ -457,5 +536,30 @@ export class RequestForPaymentService {
     });
 
     return workflow ? RequestForPaymentStatus.FOR_APPROVAL : RequestForPaymentStatus.APPROVED;
+  }
+
+  private async writeAuditEvent(
+    inputOrUser: ServiceAuditInput | AuthUser,
+    companyId?: number,
+    recordId?: bigint | string | number,
+    transNo?: string,
+    action?: string,
+    description?: string,
+    details?: AuditLogDetails,
+    client: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
+    if ('user' in inputOrUser) {
+      return writeModuleAuditEvent(this.prisma, { module: 'Request for Payment', entityType: 'RequestForPayment' }, inputOrUser);
+    }
+    return writeModuleAuditEvent(this.prisma, { module: 'Request for Payment', entityType: 'RequestForPayment' }, {
+      user: inputOrUser,
+      companyId: companyId!,
+      recordId: recordId!,
+      transNo: transNo!,
+      action: action!,
+      description: description!,
+      details,
+      client,
+    });
   }
 }

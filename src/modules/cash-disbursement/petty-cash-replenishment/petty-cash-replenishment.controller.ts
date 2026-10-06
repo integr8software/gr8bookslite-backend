@@ -49,18 +49,32 @@ export class PettyCashReplenishmentController {
     return this.copySourceService.findCandidates(user, query);
   }
 
+  @Get(':id/approval-history')
+  @ApiOperation({ summary: 'Get approval history for a Petty Cash Replenishment' })
+  @ApiOkResponse({ description: 'Petty Cash Replenishment approval history retrieved.' })
+  getApprovalHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.service.getApprovalHistory(user, id);
+  }
+
+  @Get(':id/audit-trail')
+  @ApiOperation({ summary: 'Get Petty Cash Replenishment audit trail' })
+  @ApiOkResponse({ description: 'Petty Cash Replenishment audit trail retrieved.' })
+  getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('all') all?: string) {
+    return this.service.getAuditTrail(user, id, all === 'true');
+  }
+
+  @Post(':id/view')
+  @ApiOperation({ summary: 'Record a Petty Cash Replenishment view' })
+  @ApiOkResponse({ description: 'Petty Cash Replenishment view recorded.' })
+  recordView(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('mode') mode?: string) {
+    return this.service.recordView(user, id, mode);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get Petty Cash Replenishment details by ID' })
   @ApiOkResponse({ type: PettyCashReplenishmentResponseDto })
   findOne(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.service.findOne(user, id);
-  }
-
-  @Get(':id/audit-trail')
-  @ApiOperation({ summary: 'Get Petty Cash Replenishment audit trail' })
-  @ApiOkResponse({ description: 'Petty Cash Replenishment audit events retrieved.' })
-  findAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.findAuditTrail(user, id);
   }
 
   @Post()

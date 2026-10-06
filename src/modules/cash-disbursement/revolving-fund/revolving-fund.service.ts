@@ -31,7 +31,7 @@ import { roundMoney } from '../../../common/utils/money.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 
 import { PrismaService } from '../../../prisma/prisma.service';
-
+import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { resolveTaxId } from '../../../common/utils/tax.util';
 
 import {
@@ -160,6 +160,58 @@ export class RevolvingFundService {
     }
 
     return RevolvingFundMapper.toResponseDto(record);
+  }
+
+  async getApprovalHistory(user: AuthUser, id: string) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const recordId = parsePositiveBigIntId(id, 'Revolving Fund ID');
+    const record = await this.prisma.revolvingFund.findFirst({
+      where: { id: recordId, companyId, deletedAt: null },
+    });
+    if (!record) throw new NotFoundException('Revolving Fund record not found.');
+    return getApprovalHistory(this.prisma, {
+      companyId,
+      moduleScope: RevolvingFundModuleCode,
+      referenceNo: record.transactionNo,
+      record,
+    });
+  }
+
+  async getAuditTrail(user: AuthUser, id: string, includeAll = false) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const recordId = parsePositiveBigIntId(id, 'Revolving Fund ID');
+    const record = await this.prisma.revolvingFund.findFirst({
+      where: { id: recordId, companyId, deletedAt: null },
+    });
+    if (!record) throw new NotFoundException('Revolving Fund record not found.');
+    return getAuditTrail(this.prisma, {
+      companyId,
+      entityType: ['RevolvingFund', 'Transaction:RF'],
+      entityId: recordId,
+      ...(includeAll ? {} : { take: 6 }),
+    });
+  }
+
+  async recordView(user: AuthUser, id: string, mode?: string) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const recordId = parsePositiveBigIntId(id, 'Revolving Fund ID');
+    const record = await this.prisma.revolvingFund.findFirst({
+      where: { id: recordId, companyId, deletedAt: null },
+    });
+    if (!record) throw new NotFoundException('Revolving Fund record not found.');
+    await this.writeAuditEvent(
+      user,
+      companyId,
+      record.id,
+      record.transactionNo,
+      'VIEW',
+      `Revolving Fund ${record.transactionNo} was ${mode === 'edit' ? 'opened for editing' : 'viewed'}.`,
+      { mode: mode === 'edit' ? 'edit' : 'view', status: record.status },
+    );
+    return { message: 'Revolving Fund view recorded.' };
   }
 
   async suggestTransactionNumber(user: AuthUser, branchUnitId?: number) {
@@ -550,6 +602,17 @@ export class RevolvingFundService {
         this.assertRevolvingFundReady(reloaded);
       }
 
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        reloaded.id,
+        reloaded.transactionNo,
+        'CREATE',
+        `Revolving Fund ${reloaded.transactionNo} was created${targetStatus === RevolvingFundStatus.DRAFT ? ' as a draft' : ' and submitted'}.`,
+        { status: reloaded.status },
+        tx,
+      );
+
       return RevolvingFundMapper.toResponseDto(reloaded);
     });
   }
@@ -667,6 +730,17 @@ export class RevolvingFundService {
         this.assertRevolvingFundReady(reloaded);
       }
 
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        reloaded.id,
+        reloaded.transactionNo,
+        'UPDATE',
+        `Revolving Fund ${reloaded.transactionNo} was saved.`,
+        { fromStatus: existing.status, status: reloaded.status },
+        tx,
+      );
+
       return RevolvingFundMapper.toResponseDto(reloaded);
     });
   }
@@ -745,6 +819,16 @@ export class RevolvingFundService {
       include: RevolvingFundInclude,
     });
 
+    await this.writeAuditEvent(
+      user,
+      companyId,
+      updated.id,
+      updated.transactionNo,
+      'STATUS_CHANGE',
+      `Revolving Fund ${updated.transactionNo} status changed from ${existing.status} to ${updated.status}.`,
+      { fromStatus: existing.status, status: updated.status },
+    );
+
     return RevolvingFundMapper.toResponseDto(updated);
   }
 
@@ -772,10 +856,23 @@ export class RevolvingFundService {
 
     await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, RevolvingFundStatus.CANCELLED);
 
-    await this.prisma.revolvingFund.update({
-      where: { id: recordId },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.revolvingFund.update({
+        where: { id: recordId },
 
-      data: { deletedAt: new Date(), updatedByUserId: user.id },
+        data: { deletedAt: new Date(), updatedByUserId: user.id },
+      });
+
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        existing.id,
+        existing.transactionNo,
+        'DELETE',
+        `Draft Revolving Fund ${existing.transactionNo} was deleted.`,
+        { status: existing.status },
+        tx,
+      );
     });
 
     return { success: true, message: `RevolvingFund #${id} deleted successfully.` };
@@ -1283,6 +1380,31 @@ export class RevolvingFundService {
     }
 
     return unit.id;
+  }
+
+  private async writeAuditEvent(
+    inputOrUser: ServiceAuditInput | AuthUser,
+    companyId?: number,
+    recordId?: bigint | string | number,
+    transNo?: string,
+    action?: string,
+    description?: string,
+    details?: AuditLogDetails,
+    client: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
+    if ('user' in inputOrUser) {
+      return writeModuleAuditEvent(this.prisma, { module: 'Revolving Fund', entityType: 'RevolvingFund' }, inputOrUser);
+    }
+    return writeModuleAuditEvent(this.prisma, { module: 'Revolving Fund', entityType: 'RevolvingFund' }, {
+      user: inputOrUser,
+      companyId: companyId!,
+      recordId: recordId!,
+      transNo: transNo!,
+      action: action!,
+      description: description!,
+      details,
+      client,
+    });
   }
 }
 

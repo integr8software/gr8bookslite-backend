@@ -45,6 +45,27 @@ export class RevolvingFundController {
     return this.service.findCopyFromCandidates(user, query);
   }
 
+  @Get(':id/approval-history')
+  @ApiOperation({ summary: 'Get approval history for a Revolving Fund' })
+  @ApiOkResponse({ description: 'Revolving Fund approval history retrieved.' })
+  getApprovalHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.service.getApprovalHistory(user, id);
+  }
+
+  @Get(':id/audit-trail')
+  @ApiOperation({ summary: 'Get Revolving Fund audit trail' })
+  @ApiOkResponse({ description: 'Revolving Fund audit trail retrieved.' })
+  getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('all') all?: string) {
+    return this.service.getAuditTrail(user, id, all === 'true');
+  }
+
+  @Post(':id/view')
+  @ApiOperation({ summary: 'Record a Revolving Fund view' })
+  @ApiOkResponse({ description: 'Revolving Fund view recorded.' })
+  recordView(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('mode') mode?: string) {
+    return this.service.recordView(user, id, mode);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get Revolving Fund details by ID' })
   @ApiOkResponse({ type: RevolvingFundResponseDto })

@@ -146,4 +146,68 @@ describe('RevolvingFundService', () => {
     );
     expect(result.records[0]?.details[0]).toEqual(expect.objectContaining({ disbursementType: 'Electricity' }));
   });
+
+  it('loads approval history and audit trail for a revolving fund', async () => {
+    const now = new Date('2026-10-01T08:00:00.000Z');
+    const rf = {
+      id: 601n,
+      companyId: 7,
+      transactionNo: 'RF-2026-000001',
+      status: RevolvingFundStatus.FOR_APPROVAL,
+      createdAt: now,
+      updatedAt: now,
+      postedAt: null,
+      approvedAt: null,
+      disapprovedAt: null,
+    };
+    const approvalTransaction = {
+      id: 11n,
+      createdAt: now,
+      approvers: [
+        {
+          sequence: 1,
+          status: 'PENDING',
+          approvedAt: null,
+          remarks: 'Reviewing RF',
+          user: { name: 'Fund Approver' },
+        },
+      ],
+    };
+    const auditLogs = [
+      {
+        id: 7n,
+        action: 'CREATE',
+        createdAt: now,
+        actorUser: { name: 'Custodian' },
+        metadata: { description: 'Revolving Fund created' },
+      },
+    ];
+    const prisma = {
+      revolvingFund: {
+        findFirst: jest.fn().mockResolvedValue(rf),
+      },
+      approvalTransaction: {
+        findFirst: jest.fn().mockResolvedValue(approvalTransaction),
+      },
+      auditLog: {
+        findMany: jest.fn().mockResolvedValue(auditLogs),
+        count: jest.fn().mockResolvedValue(1),
+      },
+    } as unknown as PrismaService;
+    const rfService = new RevolvingFundService(prisma, {} as CompanyCurrencyService);
+
+    const historyResult = await rfService.getApprovalHistory(
+      { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
+      '601',
+    );
+    expect(historyResult.history.approvers).toHaveLength(1);
+    expect(historyResult.history.approvers[0].name).toBe('Fund Approver');
+
+    const auditResult = await rfService.getAuditTrail(
+      { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
+      '601',
+    );
+    expect(auditResult.events).toHaveLength(1);
+    expect(auditResult.events[0].actorName).toBe('Custodian');
+  });
 });

@@ -49,18 +49,32 @@ export class AdvancesToSuppliersController {
     return this.copySourceService.findCandidates(user, query);
   }
 
+  @Get(':id/approval-history')
+  @ApiOperation({ summary: 'Get approval history for an Advances to Suppliers record' })
+  @ApiOkResponse({ description: 'Advances to Suppliers approval history retrieved.' })
+  getApprovalHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.service.getApprovalHistory(user, id);
+  }
+
+  @Get(':id/audit-trail')
+  @ApiOperation({ summary: 'Get audit trail for an Advances to Suppliers record' })
+  @ApiOkResponse({ description: 'Advances to Suppliers audit trail retrieved.' })
+  getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('all') all?: string) {
+    return this.service.getAuditTrail(user, id, all === 'true');
+  }
+
+  @Post(':id/view')
+  @ApiOperation({ summary: 'Record an Advances to Suppliers view' })
+  @ApiOkResponse({ description: 'Advances to Suppliers view recorded.' })
+  recordView(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('mode') mode?: string) {
+    return this.service.recordView(user, id, mode);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get Advances to Suppliers details by ID' })
   @ApiOkResponse({ type: AdvanceToSupplierResponseDto })
   findOne(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.service.findOne(user, id);
-  }
-
-  @Get(':id/audit-trail')
-  @ApiOperation({ summary: 'Get Advances to Suppliers audit trail' })
-  @ApiOkResponse({ description: 'Advances to Suppliers audit events retrieved.' })
-  findAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.findAuditTrail(user, id);
   }
 
   @Post()

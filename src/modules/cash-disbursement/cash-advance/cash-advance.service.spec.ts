@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { CashAdvanceStatus } from '@prisma/client';
+import { AppRole } from '../../../common/enums/app-role.enum';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CreateCashAdvanceDto } from './dto/cash-advance.dto';
 import { CashAdvanceService, getBatchTransNo } from './cash-advance.service';
@@ -123,5 +124,70 @@ describe('CashAdvanceService', () => {
     expect(tx.cashAdvanceDetail.createMany).toHaveBeenCalledWith({
       data: [expect.objectContaining({ cashAdvanceId: 91n, lineNumber: 1 }), expect.objectContaining({ cashAdvanceId: 91n, lineNumber: 2 })],
     });
+  });
+
+  it('loads approval history and audit trail for a cash advance', async () => {
+    const now = new Date('2026-10-01T08:00:00.000Z');
+    const ca = {
+      id: 91n,
+      companyId: 7,
+      transactionNo: 'CA-000001',
+      status: CashAdvanceStatus.FOR_APPROVAL,
+      createdAt: now,
+      updatedAt: now,
+      postedAt: null,
+      approvedAt: null,
+      disapprovedAt: null,
+    };
+    const approvalTransaction = {
+      id: 9n,
+      createdAt: now,
+      approvers: [
+        {
+          sequence: 1,
+          status: 'PENDING',
+          approvedAt: null,
+          remarks: 'Awaiting approval',
+          user: { name: 'CA Approver' },
+        },
+      ],
+    };
+    const auditLogs = [
+      {
+        id: 5n,
+        action: 'CREATE',
+        createdAt: now,
+        actorUser: { name: 'Employee' },
+        metadata: { description: 'Cash advance created' },
+      },
+    ];
+    const prisma = {
+      cashAdvance: {
+        findMany: jest.fn().mockResolvedValue([ca]),
+        findFirst: jest.fn().mockResolvedValue(ca),
+      },
+      approvalTransaction: {
+        findFirst: jest.fn().mockResolvedValue(approvalTransaction),
+      },
+      auditLog: {
+        findMany: jest.fn().mockResolvedValue(auditLogs),
+        count: jest.fn().mockResolvedValue(1),
+      },
+    } as unknown as PrismaService;
+    const caService = new CashAdvanceService(prisma);
+
+    const historyResult = await caService.getApprovalHistory(
+      { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
+      'CA-000001',
+    );
+    expect(historyResult.history.approvers).toHaveLength(1);
+    expect(historyResult.history.approvers[0].name).toBe('CA Approver');
+
+    const auditResult = await caService.getAuditTrail(
+      { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
+      'CA-000001',
+    );
+    expect(auditResult.events).toHaveLength(1);
+    expect(auditResult.events[0].actorName).toBe('Employee');
   });
 });

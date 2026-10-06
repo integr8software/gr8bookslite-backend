@@ -10,6 +10,7 @@ import { ensureModuleAction } from '../../../common/utils/module-permissions.uti
 import { resolveAuditUserNames, SystemGeneratedAuditLabel } from '../../../common/utils/audit-user.util';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { cleanOptional } from '../../../common/utils/string-normalization.util';
+import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { PrismaService } from '../../../prisma/prisma.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
@@ -121,6 +122,83 @@ export class CashAdvanceService {
     };
   }
 
+  async getApprovalHistory(user: AuthUser, id: string) {
+    const companyId = this.getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const rows = await this.findBatchRows(companyId, id);
+    if (rows.length === 0) {
+      throw new NotFoundException('Cash Advance record not found.');
+    }
+    const first = rows[0];
+    const batchNo = getBatchTransNo(first.transactionNo);
+    return getApprovalHistory(this.prisma, {
+      companyId,
+      moduleScope: CashAdvanceModuleCode,
+      referenceNo: batchNo,
+      record: first,
+    });
+  }
+
+  async getAuditTrail(user: AuthUser, id: string, includeAll = false) {
+    const companyId = this.getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const rows = await this.findBatchRows(companyId, id);
+    if (rows.length === 0) {
+      throw new NotFoundException('Cash Advance record not found.');
+    }
+    const rowIds = rows.map((r) => r.id.toString());
+    const where = {
+      companyId,
+      entityType: { in: ['CashAdvance', 'Transaction:CA'] },
+      entityId: { in: rowIds },
+    };
+    const [events, total] = await Promise.all([
+      this.prisma.auditLog.findMany({
+        where,
+        include: { actorUser: { select: { name: true } } },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        ...(includeAll ? {} : { take: 6 }),
+      }),
+      this.prisma.auditLog.count({ where }),
+    ]);
+
+    return {
+      events: events.map((event) => {
+        const metadata = event.metadata && typeof event.metadata === 'object' && !Array.isArray(event.metadata) ? event.metadata : {};
+        const description = 'description' in metadata && typeof metadata.description === 'string' ? metadata.description : event.action;
+        return {
+          id: event.id.toString(),
+          action: event.action,
+          actorName: event.actorUser?.name ?? 'Unknown user',
+          description,
+          createdAt: event.createdAt.toISOString(),
+        };
+      }),
+      total,
+    };
+  }
+
+  async recordView(user: AuthUser, id: string, mode?: string) {
+    const companyId = this.getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const rows = await this.findBatchRows(companyId, id);
+    if (rows.length === 0) {
+      throw new NotFoundException('Cash Advance record not found.');
+    }
+    const first = rows[0];
+    const batchNo = getBatchTransNo(first.transactionNo);
+    await this.writeAuditEvent(
+      user,
+      companyId,
+      first.id,
+      batchNo,
+      'VIEW',
+      `Cash Advance ${batchNo} was ${mode === 'edit' ? 'opened for editing' : 'viewed'}.`,
+      { mode: mode === 'edit' ? 'edit' : 'view', status: first.status },
+    );
+    return { message: 'Cash Advance view recorded.' };
+  }
+
   async findOne(user: AuthUser, id: string) {
     const companyId = this.getActiveCompanyId(user);
     const rows = await this.findBatchRows(companyId, id);
@@ -163,9 +241,28 @@ export class CashAdvanceService {
       this.assertCashAdvanceDtoReady(dto);
     }
 
-    await this.prisma.$transaction((tx) =>
-      this.createRows(user, companyId, branchUnitId, transactionNo, { ...dto, status: targetStatus }, tx, undefined, temporaryTransactionNo),
-    );
+    await this.prisma.$transaction(async (tx) => {
+      const header = await this.createRows(
+        user,
+        companyId,
+        branchUnitId,
+        transactionNo,
+        { ...dto, status: targetStatus },
+        tx,
+        undefined,
+        temporaryTransactionNo,
+      );
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        header.id,
+        transactionNo,
+        'CREATE',
+        `Cash Advance ${transactionNo} was created${targetStatus === CashAdvanceStatus.DRAFT ? ' as a draft' : ' and submitted'}.`,
+        { status: header.status },
+        tx,
+      );
+    });
     return this.findOne(user, transactionNo);
   }
 
@@ -202,7 +299,7 @@ export class CashAdvanceService {
               isIssued: (value) => this.isBatchNoIssued(companyId, value),
             });
       resultingBatchNo = assignedBatchNo;
-      await this.createRows(
+      const header = await this.createRows(
         user,
         companyId,
         branchUnitId,
@@ -211,6 +308,16 @@ export class CashAdvanceService {
         tx,
         rows[0].id,
         targetStatus === CashAdvanceStatus.DRAFT ? rows[0].temporaryTransactionNo : null,
+      );
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        header.id,
+        assignedBatchNo,
+        'UPDATE',
+        `Cash Advance ${assignedBatchNo} was saved.`,
+        { fromStatus: rows[0].status, status: header.status },
+        tx,
       );
     });
 
@@ -255,19 +362,32 @@ export class CashAdvanceService {
           })
         : batchNo;
     const actionDate = new Date();
-    await this.prisma.cashAdvance.updateMany({
-      where: { companyId, transactionNo: batchNo, deletedAt: null },
-      data: {
-        transactionNo: finalBatchNo,
-        temporaryTransactionNo: null,
-        status: targetStatus,
-        updatedByUserId: user.id,
-        ...(targetStatus === CashAdvanceStatus.POSTED
-          ? { postedByUserId: user.id, postedAt: actionDate, approvedByUserId: user.id, approvedAt: actionDate }
-          : {}),
-        ...(targetStatus === CashAdvanceStatus.DISAPPROVED ? { disapprovedByUserId: user.id, disapprovedAt: actionDate } : {}),
-        ...(targetStatus === CashAdvanceStatus.CANCELLED ? { cancelledByUserId: user.id, cancelledAt: actionDate } : {}),
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.cashAdvance.updateMany({
+        where: { companyId, transactionNo: batchNo, deletedAt: null },
+        data: {
+          transactionNo: finalBatchNo,
+          temporaryTransactionNo: null,
+          status: targetStatus,
+          updatedByUserId: user.id,
+          ...(targetStatus === CashAdvanceStatus.POSTED
+            ? { postedByUserId: user.id, postedAt: actionDate, approvedByUserId: user.id, approvedAt: actionDate }
+            : {}),
+          ...(targetStatus === CashAdvanceStatus.DISAPPROVED ? { disapprovedByUserId: user.id, disapprovedAt: actionDate } : {}),
+          ...(targetStatus === CashAdvanceStatus.CANCELLED ? { cancelledByUserId: user.id, cancelledAt: actionDate } : {}),
+        },
+      });
+
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        rows[0].id,
+        finalBatchNo,
+        'STATUS_CHANGE',
+        `Cash Advance ${finalBatchNo} status changed from ${rows[0].status} to ${targetStatus}.`,
+        { fromStatus: rows[0].status, status: targetStatus },
+        tx,
+      );
     });
 
     return this.findOne(user, finalBatchNo);
@@ -290,12 +410,25 @@ export class CashAdvanceService {
     rows.forEach(assertDraftCanBeDeleted);
     await this.assertStatusChangeAllowedWhenUsed(companyId, rows, CashAdvanceStatus.CANCELLED);
     const batchNo = getBatchTransNo(rows[0].transactionNo);
-    await this.prisma.cashAdvance.updateMany({
-      where: { companyId, transactionNo: batchNo, deletedAt: null },
-      data: {
-        deletedAt: new Date(),
-        updatedByUserId: user.id,
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.cashAdvance.updateMany({
+        where: { companyId, transactionNo: batchNo, deletedAt: null },
+        data: {
+          deletedAt: new Date(),
+          updatedByUserId: user.id,
+        },
+      });
+
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        rows[0].id,
+        batchNo,
+        'DELETE',
+        `Draft Cash Advance ${batchNo} was deleted.`,
+        { status: rows[0].status },
+        tx,
+      );
     });
 
     return { message: 'Cash Advance draft deleted successfully.' };
@@ -499,6 +632,7 @@ export class CashAdvanceService {
       ? await tx.cashAdvance.update({ where: { id: existingHeaderId }, data: headerData })
       : await tx.cashAdvance.create({ data: { ...headerData, createdByUserId: user.id, ...this.getPostedAuditData(status, user.id) } });
     await tx.cashAdvanceDetail.createMany({ data: details.map((detail) => ({ ...detail, cashAdvanceId: header.id })) });
+    return header;
   }
 
   private async findBatchRows(companyId: number, id: string) {
@@ -766,6 +900,31 @@ export class CashAdvanceService {
       postedAt: now,
       postedByUserId: userId,
     };
+  }
+
+  private async writeAuditEvent(
+    inputOrUser: ServiceAuditInput | AuthUser,
+    companyId?: number,
+    recordId?: bigint | string | number,
+    transNo?: string,
+    action?: string,
+    description?: string,
+    details?: AuditLogDetails,
+    client: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
+    if ('user' in inputOrUser) {
+      return writeModuleAuditEvent(this.prisma, { module: 'Cash Advance', entityType: 'CashAdvance' }, inputOrUser);
+    }
+    return writeModuleAuditEvent(this.prisma, { module: 'Cash Advance', entityType: 'CashAdvance' }, {
+      user: inputOrUser,
+      companyId: companyId!,
+      recordId: recordId!,
+      transNo: transNo!,
+      action: action!,
+      description: description!,
+      details,
+      client,
+    });
   }
 }
 

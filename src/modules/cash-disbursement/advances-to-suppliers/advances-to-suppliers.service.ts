@@ -15,12 +15,11 @@ import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import { ensureActiveCompanyAccess } from '../../../common/utils/module-access.util';
 import { ensureModuleAction } from '../../../common/utils/module-permissions.util';
 import { resolveAuditUserNames } from '../../../common/utils/audit-user.util';
-import { stringifyAuditMetadataValue } from '../../../common/utils/audit-metadata.util';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { roundMoney } from '../../../common/utils/money.util';
 import { cleanOptional } from '../../../common/utils/string-normalization.util';
+import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { formatPurchaseOrderReference } from '../../purchasing/purchase-order/purchase-order.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
@@ -42,6 +41,58 @@ const ActiveAdvanceToSupplierStatuses = [AdvancesToSuppliers.DRAFT, AdvancesToSu
 @Injectable()
 export class AdvancesToSuppliersService {
   constructor(private readonly prisma: PrismaService) {}
+
+  async getApprovalHistory(user: AuthUser, id: string) {
+    const companyId = this.getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const recordId = parsePositiveBigIntId(id, 'Advances to Suppliers ID');
+    const record = await this.prisma.advancesToSupplier.findFirst({
+      where: { id: recordId, companyId, deletedAt: null },
+    });
+    if (!record) throw new NotFoundException('Advances to Suppliers record not found.');
+    return getApprovalHistory(this.prisma, {
+      companyId,
+      moduleScope: AdvancesToSuppliersModuleCode,
+      referenceNo: record.transactionNo,
+      record,
+    });
+  }
+
+  async getAuditTrail(user: AuthUser, id: string, includeAll = false) {
+    const companyId = this.getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const recordId = parsePositiveBigIntId(id, 'Advances to Suppliers ID');
+    const record = await this.prisma.advancesToSupplier.findFirst({
+      where: { id: recordId, companyId, deletedAt: null },
+    });
+    if (!record) throw new NotFoundException('Advances to Suppliers record not found.');
+    return getAuditTrail(this.prisma, {
+      companyId,
+      entityType: ['AdvancesToSupplier', 'Transaction:ATS'],
+      entityId: recordId,
+      ...(includeAll ? {} : { take: 6 }),
+    });
+  }
+
+  async recordView(user: AuthUser, id: string, mode?: string) {
+    const companyId = this.getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const recordId = parsePositiveBigIntId(id, 'Advances to Suppliers ID');
+    const record = await this.prisma.advancesToSupplier.findFirst({
+      where: { id: recordId, companyId, deletedAt: null },
+    });
+    if (!record) throw new NotFoundException('Advances to Suppliers record not found.');
+    await this.writeAuditEvent(
+      user,
+      companyId,
+      record.id,
+      record.transactionNo,
+      'VIEW',
+      `Advances to Supplier ${record.transactionNo} was ${mode === 'edit' ? 'opened for editing' : 'viewed'}.`,
+      { mode: mode === 'edit' ? 'edit' : 'view', status: record.status },
+    );
+    return { message: 'Advances to Supplier view recorded.' };
+  }
 
   async findAuditTrail(user: AuthUser, id: string) {
     const companyId = this.getActiveCompanyId(user);
@@ -123,6 +174,65 @@ export class AdvancesToSuppliersService {
 
     const mapped = (await this.mapWithAuditUsers([record]))[0];
     return mapped;
+  }
+
+  async getApprovalHistory(user: AuthUser, id: string) {
+    const companyId = this.getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const recordId = parsePositiveBigIntId(id, 'Advances to Suppliers ID');
+    const record = await this.prisma.advancesToSupplier.findFirst({
+      where: { id: recordId, companyId, deletedAt: null },
+    });
+    if (!record) {
+      throw new NotFoundException('Advances to Suppliers record not found.');
+    }
+    return getApprovalHistory(this.prisma, {
+      companyId,
+      entityType: 'AdvancesToSupplier',
+      entityId: recordId,
+      referenceNo: record.transactionNo,
+    });
+  }
+
+  async getAuditTrail(user: AuthUser, id: string, includeAll = false) {
+    const companyId = this.getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const recordId = parsePositiveBigIntId(id, 'Advances to Suppliers ID');
+    const record = await this.prisma.advancesToSupplier.findFirst({
+      where: { id: recordId, companyId, deletedAt: null },
+    });
+    if (!record) {
+      throw new NotFoundException('Advances to Suppliers record not found.');
+    }
+    return getAuditTrail(this.prisma, {
+      companyId,
+      entityType: 'AdvancesToSupplier',
+      entityId: recordId,
+      referenceNo: record.transactionNo,
+      includeAll,
+    });
+  }
+
+  async recordView(user: AuthUser, id: string, mode?: string) {
+    const companyId = this.getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const recordId = parsePositiveBigIntId(id, 'Advances to Suppliers ID');
+    const record = await this.prisma.advancesToSupplier.findFirst({
+      where: { id: recordId, companyId, deletedAt: null },
+    });
+    if (!record) {
+      throw new NotFoundException('Advances to Suppliers record not found.');
+    }
+    await this.writeAuditEvent(
+      user,
+      companyId,
+      record.id,
+      record.transactionNo,
+      'VIEW',
+      `Advances to Supplier ${record.transactionNo} was ${mode === 'edit' ? 'opened for editing' : 'viewed'}.`,
+      { mode: mode === 'edit' ? 'edit' : 'view', status: record.status },
+    );
+    return { message: 'Advances to Suppliers view recorded.' };
   }
 
   async suggestTransactionNumber(user: AuthUser, requestedBranchUnitId?: number | string) {
@@ -267,6 +377,19 @@ export class AdvancesToSuppliersService {
         },
         include: AdvanceToSupplierInclude,
       });
+
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        created.id,
+        created.transactionNo,
+        'CREATE',
+        `Advances to Supplier ${created.transactionNo} was created${targetStatus === AdvancesToSuppliers.DRAFT ? ' as a draft' : ' and submitted'}.`,
+        { status: created.status },
+        tx,
+      );
+
+      return created;
     });
 
     const mapped = (await this.mapWithAuditUsers([created]))[0];
@@ -361,6 +484,19 @@ export class AdvancesToSuppliersService {
         },
         include: AdvanceToSupplierInclude,
       });
+
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        updated.id,
+        updated.transactionNo,
+        'UPDATE',
+        `Advances to Supplier ${updated.transactionNo} was saved.`,
+        { fromStatus: existing.status, status: updated.status },
+        tx,
+      );
+
+      return updated;
     });
 
     const mapped = (await this.mapWithAuditUsers([updated]))[0];
@@ -436,6 +572,19 @@ export class AdvancesToSuppliersService {
         },
         include: AdvanceToSupplierInclude,
       });
+
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        updated.id,
+        updated.transactionNo,
+        'STATUS_CHANGE',
+        `Advances to Supplier ${updated.transactionNo} status changed from ${existing.status} to ${updated.status}.`,
+        { fromStatus: existing.status, status: updated.status },
+        tx,
+      );
+
+      return updated;
     });
 
     const mapped = (await this.mapWithAuditUsers([updated]))[0];
@@ -467,12 +616,25 @@ export class AdvancesToSuppliersService {
     assertDraftCanBeDeleted(existing);
     await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, AdvancesToSuppliers.CANCELLED);
 
-    await this.prisma.advancesToSupplier.update({
-      where: { id: recordId },
-      data: {
-        deletedAt: new Date(),
-        updatedByUserId: user.id,
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.advancesToSupplier.update({
+        where: { id: recordId },
+        data: {
+          deletedAt: new Date(),
+          updatedByUserId: user.id,
+        },
+      });
+
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        existing.id,
+        existing.transactionNo,
+        'DELETE',
+        `Draft Advances to Supplier ${existing.transactionNo} was deleted.`,
+        { status: existing.status },
+        tx,
+      );
     });
 
     return { success: true, message: 'Advances to Suppliers draft deleted successfully.' };
@@ -823,6 +985,31 @@ export class AdvancesToSuppliersService {
 
     const userNames = await resolveAuditUserNames(this.prisma, [...userIds]);
     return records.map((record) => mapAdvanceToSupplier(record, userNames));
+  }
+
+  private async writeAuditEvent(
+    inputOrUser: ServiceAuditInput | AuthUser,
+    companyId?: number,
+    recordId?: bigint | string | number,
+    transNo?: string,
+    action?: string,
+    description?: string,
+    details?: AuditLogDetails,
+    client: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
+    if ('user' in inputOrUser) {
+      return writeModuleAuditEvent(this.prisma, { module: 'Advances to Supplier', entityType: 'AdvancesToSupplier' }, inputOrUser);
+    }
+    return writeModuleAuditEvent(this.prisma, { module: 'Advances to Supplier', entityType: 'AdvancesToSupplier' }, {
+      user: inputOrUser,
+      companyId: companyId!,
+      recordId: recordId!,
+      transNo: transNo!,
+      action: action!,
+      description: description!,
+      details,
+      client,
+    });
   }
 }
 

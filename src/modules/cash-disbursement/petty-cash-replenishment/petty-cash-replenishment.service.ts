@@ -21,6 +21,7 @@ import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction } from '../../../common/utils/module-permissions.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
+import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { roundMoney } from '../../../common/utils/money.util';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { resolveTaxId } from '../../../common/utils/tax.util';
@@ -133,6 +134,58 @@ export class PettyCashReplenishmentService {
     }
 
     return PettyCashReplenishmentMapper.toResponseDto(record);
+  }
+
+  async getApprovalHistory(user: AuthUser, id: string) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const recordId = parsePositiveBigIntId(id, 'PettyCashReplenishment ID');
+    const record = await this.prisma.pettyCashReplenishment.findFirst({
+      where: { id: recordId, companyId, deletedAt: null },
+    });
+    if (!record) throw new NotFoundException(`PettyCashReplenishment #${id} not found.`);
+    return getApprovalHistory(this.prisma, {
+      companyId,
+      moduleScope: PettyCashReplenishmentModuleCode,
+      referenceNo: record.transactionNo,
+      record,
+    });
+  }
+
+  async getAuditTrail(user: AuthUser, id: string, includeAll = false) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const recordId = parsePositiveBigIntId(id, 'PettyCashReplenishment ID');
+    const record = await this.prisma.pettyCashReplenishment.findFirst({
+      where: { id: recordId, companyId, deletedAt: null },
+    });
+    if (!record) throw new NotFoundException(`PettyCashReplenishment #${id} not found.`);
+    return getAuditTrail(this.prisma, {
+      companyId,
+      entityType: ['PettyCashReplenishment', 'Transaction:PCR'],
+      entityId: recordId,
+      ...(includeAll ? {} : { take: 6 }),
+    });
+  }
+
+  async recordView(user: AuthUser, id: string, mode?: string) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const recordId = parsePositiveBigIntId(id, 'PettyCashReplenishment ID');
+    const record = await this.prisma.pettyCashReplenishment.findFirst({
+      where: { id: recordId, companyId, deletedAt: null },
+    });
+    if (!record) throw new NotFoundException(`PettyCashReplenishment #${id} not found.`);
+    await this.writeAuditEvent(
+      user,
+      companyId,
+      record.id,
+      record.transactionNo,
+      'VIEW',
+      `Petty Cash Replenishment ${record.transactionNo} was ${mode === 'edit' ? 'opened for editing' : 'viewed'}.`,
+      { mode: mode === 'edit' ? 'edit' : 'view', status: record.status },
+    );
+    return { message: 'Petty cash replenishment view recorded.' };
   }
 
   async findAuditTrail(user: AuthUser, id: string) {
@@ -284,6 +337,17 @@ export class PettyCashReplenishmentService {
         this.assertPettyCashReplenishmentReady(reloaded);
       }
 
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        reloaded.id,
+        reloaded.transactionNo,
+        'CREATE',
+        `Petty Cash Replenishment ${reloaded.transactionNo} was created${targetStatus === PettyCashReplenishmentStatus.DRAFT ? ' as a draft' : ' and submitted'}.`,
+        { status: reloaded.status },
+        tx,
+      );
+
       return PettyCashReplenishmentMapper.toResponseDto(reloaded);
     });
   }
@@ -409,6 +473,17 @@ export class PettyCashReplenishmentService {
         this.assertPettyCashReplenishmentReady(reloaded);
       }
 
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        reloaded.id,
+        reloaded.transactionNo,
+        'UPDATE',
+        `Petty Cash Replenishment ${reloaded.transactionNo} was saved.`,
+        { fromStatus: existing.status, status: reloaded.status },
+        tx,
+      );
+
       return PettyCashReplenishmentMapper.toResponseDto(reloaded);
     });
   }
@@ -479,11 +554,24 @@ export class PettyCashReplenishmentService {
         statusData.temporaryTransactionNo = temporaryTransactionNo;
       }
 
-      return tx.pettyCashReplenishment.update({
+      const updatedRecord = await tx.pettyCashReplenishment.update({
         where: { id: recordId },
         data: statusData,
         include: PettyCashReplenishmentInclude,
       });
+
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        updatedRecord.id,
+        updatedRecord.transactionNo,
+        'STATUS_CHANGE',
+        `Petty Cash Replenishment ${updatedRecord.transactionNo} status changed from ${existing.status} to ${updatedRecord.status}.`,
+        { fromStatus: existing.status, status: updatedRecord.status },
+        tx,
+      );
+
+      return updatedRecord;
     });
 
     return PettyCashReplenishmentMapper.toResponseDto(updated);
@@ -516,9 +604,22 @@ export class PettyCashReplenishmentService {
       throw new BadRequestException('Cannot delete a posted record.');
     }
 
-    await this.prisma.pettyCashReplenishment.update({
-      where: { id: recordId },
-      data: { deletedAt: new Date(), updatedByUserId: user.id },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.pettyCashReplenishment.update({
+        where: { id: recordId },
+        data: { deletedAt: new Date(), updatedByUserId: user.id },
+      });
+
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        existing.id,
+        existing.transactionNo,
+        'DELETE',
+        `Draft Petty Cash Replenishment ${existing.transactionNo} was deleted.`,
+        { status: existing.status },
+        tx,
+      );
     });
 
     return { success: true, message: `PettyCashReplenishment #${id} deleted successfully.` };
@@ -1068,5 +1169,30 @@ export class PettyCashReplenishmentService {
     }
 
     return unit.id;
+  }
+
+  private async writeAuditEvent(
+    inputOrUser: ServiceAuditInput | AuthUser,
+    companyId?: number,
+    recordId?: bigint | string | number,
+    transNo?: string,
+    action?: string,
+    description?: string,
+    details?: AuditLogDetails,
+    client: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
+    if ('user' in inputOrUser) {
+      return writeModuleAuditEvent(this.prisma, { module: 'Petty Cash Replenishment', entityType: 'PettyCashReplenishment' }, inputOrUser);
+    }
+    return writeModuleAuditEvent(this.prisma, { module: 'Petty Cash Replenishment', entityType: 'PettyCashReplenishment' }, {
+      user: inputOrUser,
+      companyId: companyId!,
+      recordId: recordId!,
+      transNo: transNo!,
+      action: action!,
+      description: description!,
+      details,
+      client,
+    });
   }
 }

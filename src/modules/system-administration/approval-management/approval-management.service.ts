@@ -391,37 +391,18 @@ export class ApprovalManagementService {
           metadata: { label: 'Approved', moduleId: context.header.referenceType, referenceNo: context.displayReferenceNo, remarks },
         },
       });
-      if (context.header.referenceType === PurchaseRequestReferenceType) {
+      const auditTarget = getApprovalAuditTarget(context.header.referenceType);
+      if (auditTarget) {
         await tx.auditLog.create({
           data: {
             actorUserId: user.id,
             companyId,
             action: 'APPROVE',
-            entityType: 'PurchaseRequest',
+            entityType: auditTarget.entityType,
             entityId: context.header.referenceId.toString(),
             metadata: {
-              description: `Approval recorded for Purchase Request ${context.displayReferenceNo}.`,
-              module: 'Purchase Request',
-              referenceNo: context.displayReferenceNo,
-              remarks: remarks ?? null,
-              approvalComplete: willComplete,
-            },
-          },
-        });
-      }
-
-      const salesAuditTarget = getSalesApprovalAuditTarget(context.header.referenceType);
-      if (salesAuditTarget) {
-        await tx.auditLog.create({
-          data: {
-            actorUserId: user.id,
-            companyId,
-            action: 'APPROVE',
-            entityType: salesAuditTarget.entityType,
-            entityId: context.header.referenceId.toString(),
-            metadata: {
-              description: `${salesAuditTarget.label} approval recorded for ${context.displayReferenceNo}.`,
-              module: salesAuditTarget.label,
+              description: `Approval recorded for ${auditTarget.module} ${context.displayReferenceNo}.`,
+              module: auditTarget.module,
               referenceNo: context.displayReferenceNo,
               remarks: remarks ?? null,
               approvalComplete: willComplete,
@@ -489,36 +470,18 @@ export class ApprovalManagementService {
           metadata: { label: 'Disapproved', moduleId: context.header.referenceType, referenceNo: context.displayReferenceNo, remarks },
         },
       });
-      if (context.header.referenceType === PurchaseRequestReferenceType) {
+      const auditTarget = getApprovalAuditTarget(context.header.referenceType);
+      if (auditTarget) {
         await tx.auditLog.create({
           data: {
             actorUserId: user.id,
             companyId,
             action: 'DISAPPROVE',
-            entityType: 'PurchaseRequest',
+            entityType: auditTarget.entityType,
             entityId: context.header.referenceId.toString(),
             metadata: {
-              description: `Purchase Request ${context.displayReferenceNo} was disapproved.`,
-              module: 'Purchase Request',
-              referenceNo: context.displayReferenceNo,
-              remarks: remarks ?? null,
-            },
-          },
-        });
-      }
-
-      const salesAuditTarget = getSalesApprovalAuditTarget(context.header.referenceType);
-      if (salesAuditTarget) {
-        await tx.auditLog.create({
-          data: {
-            actorUserId: user.id,
-            companyId,
-            action: 'DISAPPROVE',
-            entityType: salesAuditTarget.entityType,
-            entityId: context.header.referenceId.toString(),
-            metadata: {
-              description: `${salesAuditTarget.label} ${context.displayReferenceNo} was disapproved.`,
-              module: salesAuditTarget.label,
+              description: `${auditTarget.module} ${context.displayReferenceNo} was disapproved.`,
+              module: auditTarget.module,
               referenceNo: context.displayReferenceNo,
               remarks: remarks ?? null,
             },
@@ -1833,6 +1796,44 @@ const ApprovalStatusDisapproved = 'Disapproved';
 const ApprovalStatusForApproval = 'For Approval';
 const ApprovalStatusPending = 'Pending';
 const ApprovalActionRemarksMaxLength = 500;
+
+function getApprovalAuditTarget(referenceType: string): { entityType: string; module: string } | null {
+  switch (referenceType) {
+    case PurchaseRequestReferenceType:
+      return { entityType: 'PurchaseRequest', module: 'Purchase Request' };
+    case PurchaseOrderReferenceType:
+      return { entityType: 'PurchaseOrder', module: 'Purchase Order' };
+    case AccountsPayableVoucherReferenceType:
+      return { entityType: 'AccountsPayableVoucher', module: 'Accounts Payable Voucher' };
+    case DisbursementVoucherReferenceType:
+      return { entityType: 'DisbursementVoucher', module: 'Disbursement Voucher' };
+    case AdvancesToSuppliersReferenceType:
+      return { entityType: 'AdvancesToSupplier', module: 'Advances to Supplier' };
+    case CashAdvanceReferenceType:
+      return { entityType: 'CashAdvance', module: 'Cash Advance' };
+    case CashVoucherReferenceType:
+      return { entityType: 'CashVoucher', module: 'Cash Voucher' };
+    case PettyCashVoucherReferenceType:
+      return { entityType: 'PettyCashVoucher', module: 'Petty Cash Voucher' };
+    case PettyCashReplenishmentReferenceType:
+      return { entityType: 'PettyCashReplenishment', module: 'Petty Cash Replenishment' };
+    case RevolvingFundReferenceType:
+      return { entityType: 'RevolvingFund', module: 'Revolving Fund' };
+    case RevolvingFundReplenishmentReferenceType:
+      return { entityType: 'RevolvingFundReplenishment', module: 'Revolving Fund Replenishment' };
+    case 'RFP':
+      return { entityType: 'RequestForPayment', module: 'Request for Payment' };
+    case JournalVoucherReferenceType:
+      return { entityType: 'JournalVoucher', module: 'Journal Voucher' };
+    default: {
+      const salesTarget = getSalesApprovalAuditTarget(referenceType);
+      if (salesTarget) {
+        return { entityType: salesTarget.entityType, module: salesTarget.label };
+      }
+      return null;
+    }
+  }
+}
 
 function getSalesApprovalAuditTarget(referenceType: string) {
   switch (referenceType) {

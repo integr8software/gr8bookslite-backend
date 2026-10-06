@@ -22,6 +22,7 @@ import { ensureModuleAction } from '../../../common/utils/module-permissions.uti
 import { roundMoney } from '../../../common/utils/money.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { resolveTaxId } from '../../../common/utils/tax.util';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
@@ -125,6 +126,59 @@ export class RevolvingFundReplenishmentService {
     }
     return RevolvingFundReplenishmentMapper.toResponseDto(record);
   }
+
+  async getApprovalHistory(user: AuthUser, id: string) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const recordId = parsePositiveBigIntId(id, 'Revolving Fund Replenishment ID');
+    const record = await this.prisma.revolvingFundReplenishment.findFirst({
+      where: { id: recordId, companyId, deletedAt: null },
+    });
+    if (!record) throw new NotFoundException('Revolving Fund Replenishment record not found.');
+    return getApprovalHistory(this.prisma, {
+      companyId,
+      moduleScope: RevolvingFundReplenishmentModuleCode,
+      referenceNo: record.transactionNo,
+      record,
+    });
+  }
+
+  async getAuditTrail(user: AuthUser, id: string, includeAll = false) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const recordId = parsePositiveBigIntId(id, 'Revolving Fund Replenishment ID');
+    const record = await this.prisma.revolvingFundReplenishment.findFirst({
+      where: { id: recordId, companyId, deletedAt: null },
+    });
+    if (!record) throw new NotFoundException('Revolving Fund Replenishment record not found.');
+    return getAuditTrail(this.prisma, {
+      companyId,
+      entityType: ['RevolvingFundReplenishment', 'Transaction:RFR'],
+      entityId: recordId,
+      ...(includeAll ? {} : { take: 6 }),
+    });
+  }
+
+  async recordView(user: AuthUser, id: string, mode?: string) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const recordId = parsePositiveBigIntId(id, 'Revolving Fund Replenishment ID');
+    const record = await this.prisma.revolvingFundReplenishment.findFirst({
+      where: { id: recordId, companyId, deletedAt: null },
+    });
+    if (!record) throw new NotFoundException('Revolving Fund Replenishment record not found.');
+    await this.writeAuditEvent(
+      user,
+      companyId,
+      record.id,
+      record.transactionNo,
+      'VIEW',
+      `Revolving Fund Replenishment ${record.transactionNo} was ${mode === 'edit' ? 'opened for editing' : 'viewed'}.`,
+      { mode: mode === 'edit' ? 'edit' : 'view', status: record.status },
+    );
+    return { message: 'Revolving Fund Replenishment view recorded.' };
+  }
+
   async suggestTransactionNumber(user: AuthUser, branchUnitId?: number) {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
@@ -231,6 +285,16 @@ export class RevolvingFundReplenishmentService {
       if (this.isSubmittedStatus(targetStatus)) {
         this.assertRevolvingFundReplenishmentReady(reloaded);
       }
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        reloaded.id,
+        reloaded.transactionNo,
+        'CREATE',
+        `Revolving Fund Replenishment ${reloaded.transactionNo} was created${targetStatus === RevolvingFundReplenishmentStatus.DRAFT ? ' as a draft' : ' and submitted'}.`,
+        { status: reloaded.status },
+        tx,
+      );
       return RevolvingFundReplenishmentMapper.toResponseDto(reloaded);
     });
   }
@@ -323,6 +387,16 @@ export class RevolvingFundReplenishmentService {
       if (this.isSubmittedStatus(targetStatus)) {
         this.assertRevolvingFundReplenishmentReady(reloaded);
       }
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        reloaded.id,
+        reloaded.transactionNo,
+        'UPDATE',
+        `Revolving Fund Replenishment ${reloaded.transactionNo} was saved.`,
+        { fromStatus: existing.status, status: reloaded.status },
+        tx,
+      );
       return RevolvingFundReplenishmentMapper.toResponseDto(reloaded);
     });
   }
@@ -384,6 +458,15 @@ export class RevolvingFundReplenishmentService {
       data: statusData,
       include: RevolvingFundReplenishmentInclude,
     });
+    await this.writeAuditEvent(
+      user,
+      companyId,
+      updated.id,
+      updated.transactionNo,
+      'STATUS_CHANGE',
+      `Revolving Fund Replenishment ${updated.transactionNo} status changed from ${existing.status} to ${updated.status}.`,
+      { fromStatus: existing.status, status: updated.status },
+    );
     return RevolvingFundReplenishmentMapper.toResponseDto(updated);
   }
   async remove(user: AuthUser, id: string) {
@@ -408,9 +491,21 @@ export class RevolvingFundReplenishmentService {
       throw new BadRequestException('Cannot delete a posted record.');
     }
     await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, RevolvingFundReplenishmentStatus.CANCELLED);
-    await this.prisma.revolvingFundReplenishment.update({
-      where: { id: recordId },
-      data: { deletedAt: new Date(), updatedByUserId: user.id },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.revolvingFundReplenishment.update({
+        where: { id: recordId },
+        data: { deletedAt: new Date(), updatedByUserId: user.id },
+      });
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        existing.id,
+        existing.transactionNo,
+        'DELETE',
+        `Draft Revolving Fund Replenishment ${existing.transactionNo} was deleted.`,
+        { status: existing.status },
+        tx,
+      );
     });
     return { success: true, message: `RevolvingFundReplenishment #${id} deleted successfully.` };
   }
@@ -882,5 +977,30 @@ export class RevolvingFundReplenishmentService {
       throw new BadRequestException('Select an active branch.');
     }
     return unit.id;
+  }
+
+  private async writeAuditEvent(
+    inputOrUser: ServiceAuditInput | AuthUser,
+    companyId?: number,
+    recordId?: bigint | string | number,
+    transNo?: string,
+    action?: string,
+    description?: string,
+    details?: AuditLogDetails,
+    client: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
+    if ('user' in inputOrUser) {
+      return writeModuleAuditEvent(this.prisma, { module: 'Revolving Fund Replenishment', entityType: 'RevolvingFundReplenishment' }, inputOrUser);
+    }
+    return writeModuleAuditEvent(this.prisma, { module: 'Revolving Fund Replenishment', entityType: 'RevolvingFundReplenishment' }, {
+      user: inputOrUser,
+      companyId: companyId!,
+      recordId: recordId!,
+      transNo: transNo!,
+      action: action!,
+      description: description!,
+      details,
+      client,
+    });
   }
 }

@@ -24,6 +24,7 @@ import { CompanyCurrencyService } from '../../../common/currency/company-currenc
 import { resolveAuditUserNames } from '../../../common/utils/audit-user.util';
 import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
+import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { resolveTaxId } from '../../../common/utils/tax.util';
 import {
@@ -155,6 +156,48 @@ export class CashVoucherService {
       voucher: mapped,
       permissions,
     };
+  }
+
+  async getApprovalHistory(user: AuthUser, id: string) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    const voucher = await this.findVoucherOrThrow(companyId, parsePositiveBigIntId(id));
+    return getApprovalHistory(this.prisma, {
+      companyId,
+      moduleScope: CashVoucherModuleCode,
+      referenceNo: voucher.transactionNo,
+      record: voucher,
+    });
+  }
+
+  async getAuditTrail(user: AuthUser, id: string, includeAll = false) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    const voucherId = parsePositiveBigIntId(id);
+    await this.findVoucherOrThrow(companyId, voucherId);
+    return getAuditTrail(this.prisma, {
+      companyId,
+      entityType: 'CashVoucher',
+      entityId: voucherId,
+      ...(includeAll ? {} : { take: 6 }),
+    });
+  }
+
+  async recordView(user: AuthUser, id: string, mode?: string) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    const voucher = await this.findVoucherOrThrow(companyId, parsePositiveBigIntId(id));
+    await this.writeAuditEvent(
+      user,
+      companyId,
+      voucher.id,
+      voucher.transactionNo,
+      'VIEW',
+      `Cash Voucher ${voucher.transactionNo} was ${mode === 'edit' ? 'opened for editing' : 'viewed'}.`,
+      { mode: mode === 'edit' ? 'edit' : 'view', status: voucher.status },
+    );
+
+    return { message: 'Cash voucher view recorded.' };
   }
 
   async suggestTransactionNumber(user: AuthUser, requestedBranchUnitId?: number) {
@@ -421,6 +464,17 @@ export class CashVoucherService {
           include: CashVoucherInclude,
         });
 
+        await this.writeAuditEvent(
+          user,
+          companyId,
+          created.id,
+          created.transactionNo,
+          'CREATE',
+          `Cash Voucher ${created.transactionNo} was created${targetStatus === CashVoucherStatus.DRAFT ? ' as a draft' : ' and submitted'}.`,
+          { status: created.status },
+          tx,
+        );
+
         return (await this.attachJournalEntries([saved], tx))[0];
       });
 
@@ -672,6 +726,17 @@ export class CashVoucherService {
           include: CashVoucherInclude,
         });
 
+        await this.writeAuditEvent(
+          user,
+          companyId,
+          saved.id,
+          saved.transactionNo,
+          'UPDATE',
+          `Cash Voucher ${saved.transactionNo} was saved.`,
+          { fromStatus: current.status, status: saved.status },
+          tx,
+        );
+
         return (await this.attachJournalEntries([saved], tx))[0];
       });
 
@@ -752,6 +817,17 @@ export class CashVoucherService {
 
       await this.updateJournalEntryHeaderStatus(tx, companyId, voucherId, targetStatus);
 
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        updated.id,
+        updated.transactionNo,
+        'STATUS_CHANGE',
+        `Cash Voucher ${updated.transactionNo} status changed from ${current.status} to ${updated.status}.`,
+        { fromStatus: current.status, status: updated.status },
+        tx,
+      );
+
       return updated;
     });
 
@@ -784,12 +860,25 @@ export class CashVoucherService {
     const userId = user.id ? Number(user.id) : null;
     const now = new Date();
 
-    await this.prisma.cashVoucher.update({
-      where: { id: voucherId },
-      data: {
-        deletedAt: now,
-        updatedByUserId: userId,
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.cashVoucher.update({
+        where: { id: voucherId },
+        data: {
+          deletedAt: now,
+          updatedByUserId: userId,
+        },
+      });
+
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        existing.id,
+        existing.transactionNo,
+        'DELETE',
+        `Draft Cash Voucher ${existing.transactionNo} was deleted.`,
+        { status: existing.status },
+        tx,
+      );
     });
 
     return { message: 'Cash Voucher draft deleted successfully.' };
@@ -1757,5 +1846,30 @@ export class CashVoucherService {
         throw new ConflictException('A Cash Voucher with this transaction number already exists.');
       }
     }
+  }
+
+  private async writeAuditEvent(
+    inputOrUser: ServiceAuditInput | AuthUser,
+    companyId?: number,
+    recordId?: bigint | string | number,
+    transNo?: string,
+    action?: string,
+    description?: string,
+    details?: AuditLogDetails,
+    client: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
+    if ('user' in inputOrUser) {
+      return writeModuleAuditEvent(this.prisma, { module: 'Cash Voucher', entityType: 'CashVoucher' }, inputOrUser);
+    }
+    return writeModuleAuditEvent(this.prisma, { module: 'Cash Voucher', entityType: 'CashVoucher' }, {
+      user: inputOrUser,
+      companyId: companyId!,
+      recordId: recordId!,
+      transNo: transNo!,
+      action: action!,
+      description: description!,
+      details,
+      client,
+    });
   }
 }
