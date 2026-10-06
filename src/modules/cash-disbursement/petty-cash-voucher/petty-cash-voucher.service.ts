@@ -1060,16 +1060,20 @@ export class PettyCashVoucherService {
     if ('user' in inputOrUser) {
       return writeModuleAuditEvent(this.prisma, { module: 'Petty Cash Voucher', entityType: 'PettyCashVoucher' }, inputOrUser);
     }
-    return writeModuleAuditEvent(this.prisma, { module: 'Petty Cash Voucher', entityType: 'PettyCashVoucher' }, {
-      user: inputOrUser,
-      companyId: companyId!,
-      recordId: recordId!,
-      transNo: transNo!,
-      action: action!,
-      description: description!,
-      details,
-      client,
-    });
+    return writeModuleAuditEvent(
+      this.prisma,
+      { module: 'Petty Cash Voucher', entityType: 'PettyCashVoucher' },
+      {
+        user: inputOrUser,
+        companyId: companyId!,
+        recordId: recordId!,
+        transNo: transNo!,
+        action: action!,
+        description: description!,
+        details,
+        client,
+      },
+    );
   }
 }
 

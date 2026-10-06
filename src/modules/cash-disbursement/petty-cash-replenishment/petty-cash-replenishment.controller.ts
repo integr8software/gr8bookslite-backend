@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { TransactionNumberSuggestionResponseDto } from '../../../common/dto/transaction-number-suggestion-response.dto';
@@ -82,6 +82,13 @@ export class PettyCashReplenishmentController {
   @ApiCreatedResponse({ type: PettyCashReplenishmentResponseDto })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreatePettyCashReplenishmentDto) {
     return this.service.create(user, dto);
+  }
+
+  @Put(':id')
+  @ApiOperation({ summary: 'Update existing petty cash replenishment record' })
+  @ApiOkResponse({ type: PettyCashReplenishmentResponseDto })
+  updatePut(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdatePettyCashReplenishmentDto) {
+    return this.service.update(user, id, dto);
   }
 
   @Patch(':id')

@@ -992,15 +992,19 @@ export class RevolvingFundReplenishmentService {
     if ('user' in inputOrUser) {
       return writeModuleAuditEvent(this.prisma, { module: 'Revolving Fund Replenishment', entityType: 'RevolvingFundReplenishment' }, inputOrUser);
     }
-    return writeModuleAuditEvent(this.prisma, { module: 'Revolving Fund Replenishment', entityType: 'RevolvingFundReplenishment' }, {
-      user: inputOrUser,
-      companyId: companyId!,
-      recordId: recordId!,
-      transNo: transNo!,
-      action: action!,
-      description: description!,
-      details,
-      client,
-    });
+    return writeModuleAuditEvent(
+      this.prisma,
+      { module: 'Revolving Fund Replenishment', entityType: 'RevolvingFundReplenishment' },
+      {
+        user: inputOrUser,
+        companyId: companyId!,
+        recordId: recordId!,
+        transNo: transNo!,
+        action: action!,
+        description: description!,
+        details,
+        client,
+      },
+    );
   }
 }

@@ -1822,15 +1822,19 @@ export class DisbursementVoucherService {
     if ('user' in inputOrUser) {
       return writeModuleAuditEvent(this.prisma, { module: 'Disbursement Voucher', entityType: 'DisbursementVoucher' }, inputOrUser);
     }
-    return writeModuleAuditEvent(this.prisma, { module: 'Disbursement Voucher', entityType: 'DisbursementVoucher' }, {
-      user: inputOrUser,
-      companyId: companyId!,
-      recordId: recordId!,
-      transNo: transNo!,
-      action: action!,
-      description: description!,
-      details,
-      client,
-    });
+    return writeModuleAuditEvent(
+      this.prisma,
+      { module: 'Disbursement Voucher', entityType: 'DisbursementVoucher' },
+      {
+        user: inputOrUser,
+        companyId: companyId!,
+        recordId: recordId!,
+        transNo: transNo!,
+        action: action!,
+        description: description!,
+        details,
+        client,
+      },
+    );
   }
 }

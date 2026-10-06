@@ -1,6 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
 import { AdvancesToSuppliers, Prisma } from '@prisma/client';
-import { AppRole } from '../../../common/enums/app-role.enum';
 import { PrismaService } from '../../../prisma/prisma.service';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { AdvancesToSuppliersService } from './advances-to-suppliers.service';
@@ -98,7 +97,12 @@ describe('AdvancesToSuppliersService', () => {
     const update = jest.fn().mockResolvedValue(existing);
     const prisma = {
       advancesToSupplier: { findFirst: jest.fn().mockResolvedValue(existing) },
-      $transaction: jest.fn((callback) => callback({ advancesToSupplier: { update } })),
+      $transaction: jest.fn((callback) =>
+        callback({
+          advancesToSupplier: { update },
+          auditLog: { create: jest.fn().mockResolvedValue({}) },
+        }),
+      ),
     };
     const writeService = new AdvancesToSuppliersService(prisma as unknown as PrismaService);
     await writeService.update({ companyId: 1, id: 7 } as AuthUser, '11', { advancePaymentAmount: '300.00' });

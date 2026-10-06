@@ -551,15 +551,19 @@ export class RequestForPaymentService {
     if ('user' in inputOrUser) {
       return writeModuleAuditEvent(this.prisma, { module: 'Request for Payment', entityType: 'RequestForPayment' }, inputOrUser);
     }
-    return writeModuleAuditEvent(this.prisma, { module: 'Request for Payment', entityType: 'RequestForPayment' }, {
-      user: inputOrUser,
-      companyId: companyId!,
-      recordId: recordId!,
-      transNo: transNo!,
-      action: action!,
-      description: description!,
-      details,
-      client,
-    });
+    return writeModuleAuditEvent(
+      this.prisma,
+      { module: 'Request for Payment', entityType: 'RequestForPayment' },
+      {
+        user: inputOrUser,
+        companyId: companyId!,
+        recordId: recordId!,
+        transNo: transNo!,
+        action: action!,
+        description: description!,
+        details,
+        client,
+      },
+    );
   }
 }

@@ -304,17 +304,11 @@ describe('PettyCashReplenishmentService', () => {
     } as unknown as PrismaService;
     const pcrService = new PettyCashReplenishmentService(prisma, {} as CompanyCurrencyService);
 
-    const historyResult = await pcrService.getApprovalHistory(
-      { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
-      '501',
-    );
+    const historyResult = await pcrService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '501');
     expect(historyResult.history.approvers).toHaveLength(1);
     expect(historyResult.history.approvers[0].name).toBe('PCR Approver');
 
-    const auditResult = await pcrService.getAuditTrail(
-      { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
-      '501',
-    );
+    const auditResult = await pcrService.getAuditTrail({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '501');
     expect(auditResult.events).toHaveLength(1);
     expect(auditResult.events[0].actorName).toBe('Custodian');
   });

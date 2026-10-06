@@ -10,7 +10,7 @@ import { ensureModuleAction } from '../../../common/utils/module-permissions.uti
 import { resolveAuditUserNames, SystemGeneratedAuditLabel } from '../../../common/utils/audit-user.util';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { cleanOptional } from '../../../common/utils/string-normalization.util';
-import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
+import { AuditLogDetails, getApprovalHistory, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { PrismaService } from '../../../prisma/prisma.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
@@ -419,16 +419,7 @@ export class CashAdvanceService {
         },
       });
 
-      await this.writeAuditEvent(
-        user,
-        companyId,
-        rows[0].id,
-        batchNo,
-        'DELETE',
-        `Draft Cash Advance ${batchNo} was deleted.`,
-        { status: rows[0].status },
-        tx,
-      );
+      await this.writeAuditEvent(user, companyId, rows[0].id, batchNo, 'DELETE', `Draft Cash Advance ${batchNo} was deleted.`, { status: rows[0].status }, tx);
     });
 
     return { message: 'Cash Advance draft deleted successfully.' };
@@ -915,16 +906,20 @@ export class CashAdvanceService {
     if ('user' in inputOrUser) {
       return writeModuleAuditEvent(this.prisma, { module: 'Cash Advance', entityType: 'CashAdvance' }, inputOrUser);
     }
-    return writeModuleAuditEvent(this.prisma, { module: 'Cash Advance', entityType: 'CashAdvance' }, {
-      user: inputOrUser,
-      companyId: companyId!,
-      recordId: recordId!,
-      transNo: transNo!,
-      action: action!,
-      description: description!,
-      details,
-      client,
-    });
+    return writeModuleAuditEvent(
+      this.prisma,
+      { module: 'Cash Advance', entityType: 'CashAdvance' },
+      {
+        user: inputOrUser,
+        companyId: companyId!,
+        recordId: recordId!,
+        transNo: transNo!,
+        action: action!,
+        description: description!,
+        details,
+        client,
+      },
+    );
   }
 }
 

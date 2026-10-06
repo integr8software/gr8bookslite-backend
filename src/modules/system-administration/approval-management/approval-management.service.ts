@@ -2462,9 +2462,9 @@ async function findApprovalSourceBranchUnitId(db: ApprovalManagementPrismaClient
             ? await db.pettyCashVoucher.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
             : header.referenceType === 'PCR'
               ? await db.pettyCashReplenishment.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
-            : header.referenceType === 'SALE'
-              ? await db.salesInvoice.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
-              : await db.disbursementVoucher.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } });
+              : header.referenceType === 'SALE'
+                ? await db.salesInvoice.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
+                : await db.disbursementVoucher.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } });
 
   return (source as { branchUnitId?: number | null } | null)?.branchUnitId ?? null;
 }

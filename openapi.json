@@ -20232,6 +20232,109 @@
         ]
       }
     },
+    "/api/v1/cash-disbursement/advances-to-suppliers/{id}/approval-history": {
+      "get": {
+        "operationId": "AdvancesToSuppliersController_getApprovalHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Advances to Suppliers approval history retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get approval history for an Advances to Suppliers record",
+        "tags": [
+          "Advances To Suppliers"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/advances-to-suppliers/{id}/audit-trail": {
+      "get": {
+        "operationId": "AdvancesToSuppliersController_getAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "all",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Advances to Suppliers audit trail retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get audit trail for an Advances to Suppliers record",
+        "tags": [
+          "Advances To Suppliers"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/advances-to-suppliers/{id}/view": {
+      "post": {
+        "operationId": "AdvancesToSuppliersController_recordView_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Advances to Suppliers view recorded."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record an Advances to Suppliers view",
+        "tags": [
+          "Advances To Suppliers"
+        ]
+      }
+    },
     "/api/v1/cash-disbursement/advances-to-suppliers/{id}": {
       "get": {
         "operationId": "AdvancesToSuppliersController_findOne_v1",
@@ -20263,6 +20366,50 @@
           }
         ],
         "summary": "Get Advances to Suppliers details by ID",
+        "tags": [
+          "Advances To Suppliers"
+        ]
+      },
+      "put": {
+        "operationId": "AdvancesToSuppliersController_updatePut_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAdvanceToSupplierDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvanceToSupplierResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update an Advances to Suppliers record",
         "tags": [
           "Advances To Suppliers"
         ]
@@ -20339,35 +20486,6 @@
         ]
       }
     },
-    "/api/v1/cash-disbursement/advances-to-suppliers/{id}/audit-trail": {
-      "get": {
-        "operationId": "AdvancesToSuppliersController_findAuditTrail_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Advances to Suppliers audit events retrieved."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get Advances to Suppliers audit trail",
-        "tags": [
-          "Advances To Suppliers"
-        ]
-      }
-    },
     "/api/v1/cash-disbursement/advances-to-suppliers/{id}/status": {
       "patch": {
         "operationId": "AdvancesToSuppliersController_updateStatus_v1",
@@ -20409,42 +20527,6 @@
           }
         ],
         "summary": "Update Advances to Suppliers status",
-        "tags": [
-          "Advances To Suppliers"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/advances-to-suppliers/{id}/submit-approval": {
-      "post": {
-        "operationId": "AdvancesToSuppliersController_submitApproval_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdvanceToSupplierResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Submit Advances to Suppliers for approval",
         "tags": [
           "Advances To Suppliers"
         ]
@@ -20738,6 +20820,109 @@
           }
         ],
         "summary": "Get available Employee Advances for voucher Copy From",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/{id}/approval-history": {
+      "get": {
+        "operationId": "CashAdvanceController_getApprovalHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cash advance approval history retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get approval history for a cash advance",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/{id}/audit-trail": {
+      "get": {
+        "operationId": "CashAdvanceController_getAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "all",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cash advance audit trail retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get audit trail for a cash advance",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/{id}/view": {
+      "post": {
+        "operationId": "CashAdvanceController_recordView_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cash advance view recorded."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record a cash advance view",
         "tags": [
           "Cash Advances"
         ]
@@ -21348,6 +21533,109 @@
           }
         ],
         "summary": "Get default accounts for cash voucher (Cash on Hand)",
+        "tags": [
+          "Cash Voucher"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-voucher/{id}/approval-history": {
+      "get": {
+        "operationId": "CashVoucherController_getApprovalHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cash voucher approval history retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get approval history for a cash voucher",
+        "tags": [
+          "Cash Voucher"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-voucher/{id}/audit-trail": {
+      "get": {
+        "operationId": "CashVoucherController_getAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "all",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cash voucher audit trail retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get audit trail for a cash voucher",
+        "tags": [
+          "Cash Voucher"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-voucher/{id}/view": {
+      "post": {
+        "operationId": "CashVoucherController_recordView_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cash voucher view recorded."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record a cash voucher view",
         "tags": [
           "Cash Voucher"
         ]
@@ -22140,6 +22428,109 @@
         ]
       }
     },
+    "/api/v1/cash-disbursement/disbursement-voucher/{id}/approval-history": {
+      "get": {
+        "operationId": "DisbursementVoucherController_getApprovalHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Disbursement voucher approval history retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get approval history for a disbursement voucher",
+        "tags": [
+          "Disbursement Voucher"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/disbursement-voucher/{id}/audit-trail": {
+      "get": {
+        "operationId": "DisbursementVoucherController_getAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "all",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Disbursement voucher audit trail retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get audit trail for a disbursement voucher",
+        "tags": [
+          "Disbursement Voucher"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/disbursement-voucher/{id}/view": {
+      "post": {
+        "operationId": "DisbursementVoucherController_recordView_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Disbursement voucher view recorded."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record a disbursement voucher view",
+        "tags": [
+          "Disbursement Voucher"
+        ]
+      }
+    },
     "/api/v1/cash-disbursement/disbursement-voucher/{id}": {
       "get": {
         "operationId": "DisbursementVoucherController_findOne_v1",
@@ -22836,6 +23227,109 @@
         ]
       }
     },
+    "/api/v1/cash-disbursement/petty-cash-voucher/{id}/approval-history": {
+      "get": {
+        "operationId": "PettyCashVoucherController_getApprovalHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Petty Cash Voucher approval history retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get approval history for a Petty Cash Voucher",
+        "tags": [
+          "Petty Cash Voucher"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/petty-cash-voucher/{id}/audit-trail": {
+      "get": {
+        "operationId": "PettyCashVoucherController_getAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "all",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Petty Cash Voucher audit trail retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Petty Cash Voucher audit trail",
+        "tags": [
+          "Petty Cash Voucher"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/petty-cash-voucher/{id}/view": {
+      "post": {
+        "operationId": "PettyCashVoucherController_recordView_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Petty Cash Voucher view recorded."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record a Petty Cash Voucher view",
+        "tags": [
+          "Petty Cash Voucher"
+        ]
+      }
+    },
     "/api/v1/cash-disbursement/petty-cash-voucher/{id}": {
       "get": {
         "operationId": "PettyCashVoucherController_findOne_v1",
@@ -22867,6 +23361,50 @@
           }
         ],
         "summary": "Get Petty Cash Voucher details by ID",
+        "tags": [
+          "Petty Cash Voucher"
+        ]
+      },
+      "put": {
+        "operationId": "PettyCashVoucherController_updatePut_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePettyCashVoucherDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PettyCashVoucherResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update existing petty cash voucher record",
         "tags": [
           "Petty Cash Voucher"
         ]
@@ -22938,35 +23476,6 @@
           }
         ],
         "summary": "Soft delete a Petty Cash Voucher",
-        "tags": [
-          "Petty Cash Voucher"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/petty-cash-voucher/{id}/audit-trail": {
-      "get": {
-        "operationId": "PettyCashVoucherController_findAuditTrail_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Petty Cash Voucher audit events retrieved."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get Petty Cash Voucher audit trail",
         "tags": [
           "Petty Cash Voucher"
         ]
@@ -23374,6 +23883,109 @@
         ]
       }
     },
+    "/api/v1/cash-disbursement/petty-cash-replenishment/{id}/approval-history": {
+      "get": {
+        "operationId": "PettyCashReplenishmentController_getApprovalHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Petty Cash Replenishment approval history retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get approval history for a Petty Cash Replenishment",
+        "tags": [
+          "Petty Cash Replenishment"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/petty-cash-replenishment/{id}/audit-trail": {
+      "get": {
+        "operationId": "PettyCashReplenishmentController_getAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "all",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Petty Cash Replenishment audit trail retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Petty Cash Replenishment audit trail",
+        "tags": [
+          "Petty Cash Replenishment"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/petty-cash-replenishment/{id}/view": {
+      "post": {
+        "operationId": "PettyCashReplenishmentController_recordView_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Petty Cash Replenishment view recorded."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record a Petty Cash Replenishment view",
+        "tags": [
+          "Petty Cash Replenishment"
+        ]
+      }
+    },
     "/api/v1/cash-disbursement/petty-cash-replenishment/{id}": {
       "get": {
         "operationId": "PettyCashReplenishmentController_findOne_v1",
@@ -23405,6 +24017,50 @@
           }
         ],
         "summary": "Get Petty Cash Replenishment details by ID",
+        "tags": [
+          "Petty Cash Replenishment"
+        ]
+      },
+      "put": {
+        "operationId": "PettyCashReplenishmentController_updatePut_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePettyCashReplenishmentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PettyCashReplenishmentResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update existing petty cash replenishment record",
         "tags": [
           "Petty Cash Replenishment"
         ]
@@ -23476,35 +24132,6 @@
           }
         ],
         "summary": "Soft delete a Petty Cash Replenishment",
-        "tags": [
-          "Petty Cash Replenishment"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/petty-cash-replenishment/{id}/audit-trail": {
-      "get": {
-        "operationId": "PettyCashReplenishmentController_findAuditTrail_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Petty Cash Replenishment audit events retrieved."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get Petty Cash Replenishment audit trail",
         "tags": [
           "Petty Cash Replenishment"
         ]
@@ -23887,6 +24514,109 @@
         ]
       }
     },
+    "/api/v1/cash-disbursement/revolving-fund/{id}/approval-history": {
+      "get": {
+        "operationId": "RevolvingFundController_getApprovalHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Revolving Fund approval history retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get approval history for a Revolving Fund",
+        "tags": [
+          "Revolving Fund"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/revolving-fund/{id}/audit-trail": {
+      "get": {
+        "operationId": "RevolvingFundController_getAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "all",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Revolving Fund audit trail retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Revolving Fund audit trail",
+        "tags": [
+          "Revolving Fund"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/revolving-fund/{id}/view": {
+      "post": {
+        "operationId": "RevolvingFundController_recordView_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Revolving Fund view recorded."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record a Revolving Fund view",
+        "tags": [
+          "Revolving Fund"
+        ]
+      }
+    },
     "/api/v1/cash-disbursement/revolving-fund/{id}": {
       "get": {
         "operationId": "RevolvingFundController_findOne_v1",
@@ -23918,6 +24648,50 @@
           }
         ],
         "summary": "Get Revolving Fund details by ID",
+        "tags": [
+          "Revolving Fund"
+        ]
+      },
+      "put": {
+        "operationId": "RevolvingFundController_updatePut_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRevolvingFundDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevolvingFundResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update existing revolving fund record",
         "tags": [
           "Revolving Fund"
         ]
@@ -24396,6 +25170,109 @@
         ]
       }
     },
+    "/api/v1/cash-disbursement/revolving-fund-replenishment/{id}/approval-history": {
+      "get": {
+        "operationId": "RevolvingFundReplenishmentController_getApprovalHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Revolving Fund Replenishment approval history retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get approval history for a Revolving Fund Replenishment",
+        "tags": [
+          "Revolving Fund Replenishment"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/revolving-fund-replenishment/{id}/audit-trail": {
+      "get": {
+        "operationId": "RevolvingFundReplenishmentController_getAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "all",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Revolving Fund Replenishment audit trail retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Revolving Fund Replenishment audit trail",
+        "tags": [
+          "Revolving Fund Replenishment"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/revolving-fund-replenishment/{id}/view": {
+      "post": {
+        "operationId": "RevolvingFundReplenishmentController_recordView_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Revolving Fund Replenishment view recorded."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record a Revolving Fund Replenishment view",
+        "tags": [
+          "Revolving Fund Replenishment"
+        ]
+      }
+    },
     "/api/v1/cash-disbursement/revolving-fund-replenishment/{id}": {
       "get": {
         "operationId": "RevolvingFundReplenishmentController_findOne_v1",
@@ -24427,6 +25304,50 @@
           }
         ],
         "summary": "Get Revolving Fund Replenishment details by ID",
+        "tags": [
+          "Revolving Fund Replenishment"
+        ]
+      },
+      "put": {
+        "operationId": "RevolvingFundReplenishmentController_updatePut_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRevolvingFundReplenishmentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevolvingFundReplenishmentResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update existing revolving fund replenishment record",
         "tags": [
           "Revolving Fund Replenishment"
         ]
@@ -24740,6 +25661,109 @@
         ]
       }
     },
+    "/api/v1/cash-disbursement/request-for-payment/{id}/approval-history": {
+      "get": {
+        "operationId": "RequestForPaymentController_getApprovalHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Request for Payment approval history retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get approval history for a Request for Payment",
+        "tags": [
+          "Request for Payment"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/request-for-payment/{id}/audit-trail": {
+      "get": {
+        "operationId": "RequestForPaymentController_getAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "all",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Request for Payment audit trail retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Request for Payment audit trail",
+        "tags": [
+          "Request for Payment"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/request-for-payment/{id}/view": {
+      "post": {
+        "operationId": "RequestForPaymentController_recordView_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Request for Payment view recorded."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record a Request for Payment view",
+        "tags": [
+          "Request for Payment"
+        ]
+      }
+    },
     "/api/v1/cash-disbursement/request-for-payment/{id}": {
       "get": {
         "operationId": "RequestForPaymentController_findOne_v1",
@@ -24771,6 +25795,50 @@
           }
         ],
         "summary": "Get Request for Payment details by ID",
+        "tags": [
+          "Request for Payment"
+        ]
+      },
+      "put": {
+        "operationId": "RequestForPaymentController_updatePut_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateRequestForPaymentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestForPaymentResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update existing request for payment record",
         "tags": [
           "Request for Payment"
         ]
@@ -43130,6 +44198,59 @@
             "maxLength": 500,
             "description": "Particulars",
             "example": "Consulting fee for project"
+          },
+          "grossAmount": {
+            "type": "number",
+            "description": "Gross amount copied from the source voucher"
+          },
+          "partyName": {
+            "type": "string",
+            "maxLength": 250,
+            "description": "Party name"
+          },
+          "vatType": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "VAT type"
+          },
+          "vatPercent": {
+            "type": "number",
+            "description": "VAT percentage"
+          },
+          "netOfVat": {
+            "type": "number",
+            "description": "Net amount before VAT"
+          },
+          "vatAmount": {
+            "type": "number",
+            "description": "VAT amount"
+          },
+          "atc": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "ATC code"
+          },
+          "atcPercent": {
+            "type": "number",
+            "description": "ATC percentage"
+          },
+          "atcAmount": {
+            "type": "number",
+            "description": "ATC amount"
+          },
+          "netPayableAmount": {
+            "type": "number",
+            "description": "Net payable amount"
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "maxLength": 250,
+            "description": "Responsibility center"
+          },
+          "referenceNo": {
+            "type": "string",
+            "maxLength": 250,
+            "description": "Reference number"
           },
           "debit": {
             "type": "number",
