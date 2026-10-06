@@ -227,6 +227,7 @@ model Company {
   journalVouchers                   JournalVoucher[]
   officialReceipts                  OfficialReceipt[]
   serviceInvoices                   ServiceInvoice[]
+  salesInvoices                     SalesInvoice[]
   collectionReceipts                CollectionReceipt[]
   billingInvoices                   BillingInvoice[]
   officialReceiptDetails            OfficialReceiptDetails[]
@@ -311,6 +312,7 @@ model CompanyUnit {
   journalVouchers                   JournalVoucher[]
   officialReceipts                  OfficialReceipt[]
   serviceInvoices                   ServiceInvoice[]
+  salesInvoices                     SalesInvoice[]
   collectionReceipts                CollectionReceipt[]
   billingInvoices                   BillingInvoice[]
   officialReceiptDetails            OfficialReceiptDetails[]
@@ -2987,6 +2989,7 @@ model ServiceInvoice {
   discountAmount        Decimal                 @default(0) @map("discount_amount") @db.Decimal(18, 2)
   grossAmount           Decimal                 @default(0) @map("gross_amount") @db.Decimal(18, 2)
   remarks               String?                 @db.VarChar(500)
+  attachments           Json                    @default("[]")
   status                ServiceInvoiceStatus    @default(DRAFT)
   createdByUserId       Int?                    @map("created_by_user_id")
   updatedByUserId       Int?                    @map("updated_by_user_id")
@@ -3436,6 +3439,7 @@ model BillingInvoice {
   discountAmount        Decimal                 @default(0) @map("discount_amount") @db.Decimal(18, 2)
   grossAmount           Decimal                 @default(0) @map("gross_amount") @db.Decimal(18, 2)
   remarks               String?                 @db.VarChar(500)
+  attachments           Json                    @default("[]")
   status                BillingInvoiceStatus    @default(DRAFT)
   createdByUserId       Int?                    @map("created_by_user_id")
   updatedByUserId       Int?                    @map("updated_by_user_id")
@@ -3535,6 +3539,7 @@ model Billing {
   discountAmount        Decimal          @default(0) @map("discount_amount") @db.Decimal(18, 2)
   grossAmount           Decimal          @default(0) @map("gross_amount") @db.Decimal(18, 2)
   remarks               String?          @db.VarChar(500)
+  attachments           Json             @default("[]")
   status                BillingStatus    @default(DRAFT)
   createdByUserId       Int?             @map("created_by_user_id")
   updatedByUserId       Int?             @map("updated_by_user_id")
@@ -3634,6 +3639,7 @@ model BillingStatement {
   discountAmount        Decimal                   @default(0) @map("discount_amount") @db.Decimal(18, 2)
   grossAmount           Decimal                   @default(0) @map("gross_amount") @db.Decimal(18, 2)
   remarks               String?                   @db.VarChar(500)
+  attachments           Json                      @default("[]")
   status                BillingStatementStatus    @default(DRAFT)
   createdByUserId       Int?                      @map("created_by_user_id")
   updatedByUserId       Int?                      @map("updated_by_user_id")
@@ -5075,4 +5081,30 @@ model MasterDefaultRole {
 
   @@index([isActive])
   @@map("master_default_roles")
+}
+
+model SalesInvoice {
+  id              BigInt      @id @default(autoincrement())
+  companyId       Int         @map("company_id")
+  branchUnitId    Int         @map("branch_unit_id")
+  transactionNo   String      @map("transaction_no") @db.VarChar(80)
+  customerName    String      @map("customer_name") @db.VarChar(255)
+  invoiceDate     DateTime    @map("invoice_date") @db.Date
+  dueDate         DateTime    @map("due_date") @db.Date
+  grossAmount     Decimal     @default(0) @map("gross_amount") @db.Decimal(18, 2)
+  status          String      @default("Draft") @db.VarChar(40)
+  formValues      Json        @map("form_values")
+  attachments     Json        @default("[]")
+  createdByUserId Int?        @map("created_by_user_id")
+  updatedByUserId Int?        @map("updated_by_user_id")
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+  deletedAt       DateTime?   @map("deleted_at")
+  company         Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branchUnit      CompanyUnit @relation(fields: [branchUnitId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, branchUnitId, transactionNo], map: "sales_invoices_company_branch_transaction_no_key")
+  @@index([companyId, branchUnitId, status], map: "sales_invoices_company_branch_status_idx")
+  @@index([companyId, invoiceDate], map: "sales_invoices_company_invoice_date_idx")
+  @@map("sales_invoices")
 }

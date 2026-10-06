@@ -189,7 +189,8 @@ export class DisbursementVoucherService {
     this.ensureCan(user, companyId, PermissionAction.CREATE);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const normalized = await this.normalizeVoucherInput(companyId, dto);
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status || DisbursementVoucherStatus.DRAFT);
+    const requestedStatus = this.normalizeStatus(dto.status || DisbursementVoucherStatus.DRAFT);
+    const targetStatus = this.resolveCreationStatus(requestedStatus);
     const temporaryTransactionNo =
       targetStatus !== DisbursementVoucherStatus.DRAFT
         ? null
@@ -375,8 +376,12 @@ export class DisbursementVoucherService {
     const voucherId = parsePositiveBigIntId(id);
     const current = await this.findVoucherOrThrow(companyId, voucherId);
 
-    if (current.status !== DisbursementVoucherStatus.DRAFT) {
-      throw new BadRequestException('Only draft disbursement vouchers can be edited.');
+    if (
+      current.status !== DisbursementVoucherStatus.DRAFT &&
+      current.status !== DisbursementVoucherStatus.FOR_APPROVAL &&
+      current.status !== DisbursementVoucherStatus.POSTED
+    ) {
+      throw new BadRequestException('Only draft, for approval, or posted disbursement vouchers can be edited.');
     }
 
     const branchUnitId = current.branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId));
@@ -387,8 +392,13 @@ export class DisbursementVoucherService {
       documentDate: dto.documentDate ?? current.documentDate.toISOString(),
       details: dto.details ?? [],
     });
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status || current.status);
-    assertTransactionStatusChange(current, targetStatus);
+    const requestedStatus = this.normalizeStatus(dto.status || current.status);
+    const targetStatus =
+      current.status === DisbursementVoucherStatus.POSTED ||
+      current.status === DisbursementVoucherStatus.FOR_APPROVAL ||
+      requestedStatus === DisbursementVoucherStatus.POSTED
+        ? DisbursementVoucherStatus.FOR_APPROVAL
+        : requestedStatus;
     const temporaryTransactionNo =
       targetStatus !== DisbursementVoucherStatus.DRAFT
         ? null
@@ -566,6 +576,14 @@ export class DisbursementVoucherService {
             status: targetStatus,
             temporaryTransactionNo,
             updatedByUserId: user.id ? Number(user.id) : null,
+            ...(current.status === DisbursementVoucherStatus.POSTED
+              ? {
+                  approvedByUserId: null,
+                  approvedAt: null,
+                  postedByUserId: null,
+                  postedAt: null,
+                }
+              : {}),
           },
         });
         await this.applySubmissionAuditData(tx, voucherId, targetStatus, user.id ? Number(user.id) : null);
@@ -1498,6 +1516,10 @@ export class DisbursementVoucherService {
     if (normalized === 'DISAPPROVED') return DisbursementVoucherStatus.DISAPPROVED;
     if (normalized === 'CANCELLED' || normalized === 'CANCELED') return DisbursementVoucherStatus.CANCELLED;
     return DisbursementVoucherStatus.DRAFT;
+  }
+
+  private resolveCreationStatus(requestedStatus: DisbursementVoucherStatus) {
+    return requestedStatus === DisbursementVoucherStatus.POSTED ? DisbursementVoucherStatus.FOR_APPROVAL : requestedStatus;
   }
 
   private requiresSubmissionValidation(status: DisbursementVoucherStatus) {

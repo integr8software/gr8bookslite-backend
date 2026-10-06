@@ -36,6 +36,7 @@ export function mapBillingStatement(invoice: BillingStatementWithDetails, userNa
     receivableAccountCode: invoice.receivableAccount?.accountCode ?? invoice.journalEntries[0]?.accountCodeSnapshot ?? '',
     receivableAccountTitle: invoice.receivableAccount?.accountTitle ?? invoice.journalEntries[0]?.accountTitleSnapshot ?? '',
     remarks: invoice.remarks ?? null,
+    attachments: invoice.attachments,
     status: invoice.status,
     details: invoice.details.map((detail) => ({
       id: detail.id.toString(),

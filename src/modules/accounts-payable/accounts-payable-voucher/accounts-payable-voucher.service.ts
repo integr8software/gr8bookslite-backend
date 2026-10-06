@@ -12,6 +12,7 @@ import {
   PartyStatus,
   PartyType,
   Prisma,
+  PurchaseOrderStatus,
   ResponsibilityCenter,
   ResponsibilityCenterFinancialType,
   ResponsibilityCenterStatus,
@@ -655,6 +656,23 @@ export class AccountsPayableVoucherService {
   }
 
   private async resolveVoucherReferences(tx: PrismaWriteClient, companyId: number, dto: CreateAccountsPayableVoucherDto): Promise<ResolvedVoucherReferences> {
+    const referencedPurchaseOrderNumbers = (dto.referenceNo ?? '')
+      .split(/[;,]/)
+      .map((reference) => reference.trim())
+      .filter(Boolean);
+    if (referencedPurchaseOrderNumbers.length > 0) {
+      const referencedPurchaseOrders = await tx.purchaseOrder.findMany({
+        where: {
+          companyId,
+          OR: referencedPurchaseOrderNumbers.map((transNo) => ({ transNo: { equals: transNo, mode: 'insensitive' as const } })),
+        },
+        select: { status: true },
+      });
+      if (referencedPurchaseOrders.some((order) => order.status !== PurchaseOrderStatus.POSTED)) {
+        throw new BadRequestException('Approve the purchase order before copying it to an AP voucher.');
+      }
+    }
+
     const [party, term, creditAccount, responsibilityCenter] = await Promise.all([
       this.resolveParty(tx, companyId, { partyCode: dto.partyCode, partyId: dto.partyId, required: true }),
       this.resolveTerm(tx, companyId, dto.termId),

@@ -15479,6 +15479,68 @@
         ]
       }
     },
+    "/api/v1/sales/service-invoice/{id}/approval-history": {
+      "get": {
+        "operationId": "ServiceInvoiceController_getApprovalHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Service invoice approval history retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesApprovalHistoryResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get service invoice approval history",
+        "tags": [
+          "Service Invoice"
+        ]
+      }
+    },
+    "/api/v1/sales/service-invoice/{id}/audit-trail": {
+      "get": {
+        "operationId": "ServiceInvoiceController_getAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Service invoice audit trail retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesAuditTrailResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get service invoice audit trail",
+        "tags": [
+          "Service Invoice"
+        ]
+      }
+    },
     "/api/v1/sales/service-invoice/{id}/status": {
       "patch": {
         "operationId": "ServiceInvoiceController_updateStatus_v1",
@@ -15994,6 +16056,68 @@
             }
           }
         },
+        "tags": [
+          "Billing Invoice"
+        ]
+      }
+    },
+    "/api/v1/sales/billing-invoice/{id}/approval-history": {
+      "get": {
+        "operationId": "BillingInvoiceController_getApprovalHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Billing invoice approval history retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesApprovalHistoryResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get billing invoice approval history",
+        "tags": [
+          "Billing Invoice"
+        ]
+      }
+    },
+    "/api/v1/sales/billing-invoice/{id}/audit-trail": {
+      "get": {
+        "operationId": "BillingInvoiceController_getAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Billing invoice audit trail retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesAuditTrailResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get billing invoice audit trail",
         "tags": [
           "Billing Invoice"
         ]
@@ -16519,6 +16643,68 @@
         ]
       }
     },
+    "/api/v1/sales/billing-statement/{id}/approval-history": {
+      "get": {
+        "operationId": "BillingStatementController_getApprovalHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Billing statement approval history retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesApprovalHistoryResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get billing statement approval history",
+        "tags": [
+          "Billing Statement"
+        ]
+      }
+    },
+    "/api/v1/sales/billing-statement/{id}/audit-trail": {
+      "get": {
+        "operationId": "BillingStatementController_getAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Billing statement audit trail retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesAuditTrailResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get billing statement audit trail",
+        "tags": [
+          "Billing Statement"
+        ]
+      }
+    },
     "/api/v1/sales/billing-statement/{id}/status": {
       "patch": {
         "operationId": "BillingStatementController_updateStatus_v1",
@@ -17039,6 +17225,68 @@
         ]
       }
     },
+    "/api/v1/sales/billing/{id}/approval-history": {
+      "get": {
+        "operationId": "BillingController_getApprovalHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Billing approval history retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesApprovalHistoryResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get billing approval history",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/v1/sales/billing/{id}/audit-trail": {
+      "get": {
+        "operationId": "BillingController_getAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Billing audit trail retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesAuditTrailResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "summary": "Get billing audit trail",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
     "/api/v1/sales/billing/{id}/status": {
       "patch": {
         "operationId": "BillingController_updateStatus_v1",
@@ -17076,6 +17324,256 @@
         },
         "tags": [
           "Billing"
+        ]
+      }
+    },
+    "/api/v1/sales/sales-invoice": {
+      "get": {
+        "operationId": "SalesInvoiceController_findAll_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sales invoices retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesInvoiceListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List sales invoices for the active company",
+        "tags": [
+          "Sales Invoice"
+        ]
+      },
+      "post": {
+        "operationId": "SalesInvoiceController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveSalesInvoiceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Sales invoice created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveSalesInvoiceResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a sales invoice",
+        "tags": [
+          "Sales Invoice"
+        ]
+      }
+    },
+    "/api/v1/sales/sales-invoice/{id}": {
+      "get": {
+        "operationId": "SalesInvoiceController_findOne_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sales invoice retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesInvoiceContainerResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a sales invoice by ID",
+        "tags": [
+          "Sales Invoice"
+        ]
+      },
+      "patch": {
+        "operationId": "SalesInvoiceController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveSalesInvoiceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sales invoice updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveSalesInvoiceResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a sales invoice",
+        "tags": [
+          "Sales Invoice"
+        ]
+      }
+    },
+    "/api/v1/sales/sales-invoice/{id}/approval-history": {
+      "get": {
+        "operationId": "SalesInvoiceController_getApprovalHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sales invoice approval history retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesApprovalHistoryResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get sales invoice approval history",
+        "tags": [
+          "Sales Invoice"
+        ]
+      }
+    },
+    "/api/v1/sales/sales-invoice/{id}/audit-trail": {
+      "get": {
+        "operationId": "SalesInvoiceController_getAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sales invoice audit trail retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesAuditTrailResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get sales invoice audit trail",
+        "tags": [
+          "Sales Invoice"
+        ]
+      }
+    },
+    "/api/v1/sales/sales-invoice/{id}/status": {
+      "patch": {
+        "operationId": "SalesInvoiceController_updateStatus_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sales invoice status updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveSalesInvoiceResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a sales invoice status",
+        "tags": [
+          "Sales Invoice"
         ]
       }
     },
@@ -40183,6 +40681,10 @@
       "TransactionNumberSequenceResponseDto": {
         "type": "object",
         "properties": {
+          "temporaryCurrentNumber": {
+            "type": "number",
+            "description": "Current counter used to generate temporary transaction numbers."
+          },
           "id": {
             "type": "number"
           },
@@ -40243,6 +40745,7 @@
           }
         },
         "required": [
+          "temporaryCurrentNumber",
           "id",
           "moduleId",
           "moduleCode",
@@ -43796,6 +44299,13 @@
             "type": "string",
             "nullable": true
           },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
           "status": {
             "enum": [
               "DRAFT",
@@ -43851,6 +44361,7 @@
           "receivableAccountId",
           "receivableAccountCode",
           "receivableAccountTitle",
+          "attachments",
           "status",
           "details",
           "journalEntries",
@@ -44009,6 +44520,121 @@
         "required": [
           "invoice",
           "permissions"
+        ]
+      },
+      "SalesApprovalHistoryApproverDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string"
+          },
+          "sequence": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string"
+          },
+          "approvedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "name",
+          "sequence",
+          "status"
+        ]
+      },
+      "SalesApprovalHistoryDetailsDto": {
+        "type": "object",
+        "properties": {
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "submittedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "status": {
+            "type": "string"
+          },
+          "postedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "disapprovedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "approvers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesApprovalHistoryApproverDto"
+            }
+          }
+        },
+        "required": [
+          "createdAt",
+          "status",
+          "approvers"
+        ]
+      },
+      "SalesApprovalHistoryResponseDto": {
+        "type": "object",
+        "properties": {
+          "history": {
+            "$ref": "#/components/schemas/SalesApprovalHistoryDetailsDto"
+          }
+        },
+        "required": [
+          "history"
+        ]
+      },
+      "SalesAuditTrailEventDto": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "actorName": {
+            "type": "string"
+          },
+          "timestamp": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "action",
+          "description",
+          "actorName",
+          "timestamp"
+        ]
+      },
+      "SalesAuditTrailResponseDto": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesAuditTrailEventDto"
+            }
+          }
+        },
+        "required": [
+          "events"
         ]
       },
       "ServiceInvoiceDetailDto": {
@@ -44208,6 +44834,13 @@
       "CreateServiceInvoiceDto": {
         "type": "object",
         "properties": {
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
           "branchUnitId": {
             "type": "number",
             "minimum": 1
@@ -44406,6 +45039,13 @@
       "UpdateServiceInvoiceDto": {
         "type": "object",
         "properties": {
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
           "branchUnitId": {
             "type": "number",
             "minimum": 1
@@ -44883,6 +45523,13 @@
             "type": "string",
             "nullable": true
           },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
           "status": {
             "enum": [
               "DRAFT",
@@ -44938,6 +45585,7 @@
           "receivableAccountId",
           "receivableAccountCode",
           "receivableAccountTitle",
+          "attachments",
           "status",
           "details",
           "journalEntries",
@@ -45295,6 +45943,13 @@
       "CreateBillingInvoiceDto": {
         "type": "object",
         "properties": {
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
           "branchUnitId": {
             "type": "number",
             "minimum": 1
@@ -45493,6 +46148,13 @@
       "UpdateBillingInvoiceDto": {
         "type": "object",
         "properties": {
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
           "branchUnitId": {
             "type": "number",
             "minimum": 1
@@ -45970,6 +46632,13 @@
             "type": "string",
             "nullable": true
           },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
           "status": {
             "enum": [
               "DRAFT",
@@ -46025,6 +46694,7 @@
           "receivableAccountId",
           "receivableAccountCode",
           "receivableAccountTitle",
+          "attachments",
           "status",
           "details",
           "journalEntries",
@@ -46382,6 +47052,13 @@
       "CreateBillingStatementDto": {
         "type": "object",
         "properties": {
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
           "branchUnitId": {
             "type": "number",
             "minimum": 1
@@ -46580,6 +47257,13 @@
       "UpdateBillingStatementDto": {
         "type": "object",
         "properties": {
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
           "branchUnitId": {
             "type": "number",
             "minimum": 1
@@ -47057,6 +47741,13 @@
             "type": "string",
             "nullable": true
           },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
           "status": {
             "enum": [
               "DRAFT",
@@ -47112,6 +47803,7 @@
           "receivableAccountId",
           "receivableAccountCode",
           "receivableAccountTitle",
+          "attachments",
           "status",
           "details",
           "journalEntries",
@@ -47469,6 +48161,13 @@
       "CreateBillingDto": {
         "type": "object",
         "properties": {
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
           "branchUnitId": {
             "type": "number",
             "minimum": 1
@@ -47667,6 +48366,13 @@
       "UpdateBillingDto": {
         "type": "object",
         "properties": {
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          },
           "branchUnitId": {
             "type": "number",
             "minimum": 1
@@ -47846,6 +48552,150 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "SalesInvoiceRecordResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "transactionNo": {
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "invoiceDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "grossAmount": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string"
+          },
+          "formValues": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "id",
+          "transactionNo",
+          "customerName",
+          "invoiceDate",
+          "dueDate",
+          "grossAmount",
+          "status",
+          "formValues",
+          "attachments"
+        ]
+      },
+      "SalesInvoiceListResponseDto": {
+        "type": "object",
+        "properties": {
+          "invoices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesInvoiceRecordResponseDto"
+            }
+          }
+        },
+        "required": [
+          "invoices"
+        ]
+      },
+      "SalesInvoiceContainerResponseDto": {
+        "type": "object",
+        "properties": {
+          "invoice": {
+            "$ref": "#/components/schemas/SalesInvoiceRecordResponseDto"
+          }
+        },
+        "required": [
+          "invoice"
+        ]
+      },
+      "SaveSalesInvoiceDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "transactionNo": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "customerName": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "invoiceDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "dueDate": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "grossAmount": {
+            "type": "number",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "formValues": {
+            "type": "object",
+            "additionalProperties": true
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "additionalProperties": true
+            }
+          }
+        },
+        "required": [
+          "branchUnitId",
+          "transactionNo",
+          "customerName",
+          "invoiceDate",
+          "dueDate",
+          "grossAmount",
+          "status",
+          "formValues"
+        ]
+      },
+      "SaveSalesInvoiceResponseDto": {
+        "type": "object",
+        "properties": {
+          "invoice": {
+            "$ref": "#/components/schemas/SalesInvoiceRecordResponseDto"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "invoice",
+          "message"
         ]
       },
       "OfficialReceiptDetailResponseDto": {
