@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
+import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { CustomizedReportsService } from './customized-reports.service';
 
 type CustomizedReportsServiceInternals = {
@@ -18,7 +19,103 @@ describe('CustomizedReportsService', () => {
     expect(service.normalizeModuleCode(' po ')).toBe('PO');
     expect(service.normalizeModuleCode(' apv ')).toBe('APV');
     expect(service.normalizeModuleCode(' cv ')).toBe('CV');
-    expect(() => service.normalizeModuleCode('DV')).toThrow(BadRequestException);
+    expect(service.normalizeModuleCode(' dv ')).toBe('DV');
+    expect(() => service.normalizeModuleCode('unsupported')).toThrow(BadRequestException);
+  });
+
+  it('upserts a DV layout under the active company and selected branch', async () => {
+    const upsert = jest.fn().mockResolvedValue({
+      id: 12n,
+      companyId: 7,
+      branchUnitId: 3,
+      moduleCode: 'DV',
+      layout: { fields: [], lines: [] },
+      version: 1,
+      createdAt: new Date('2026-10-05T00:00:00.000Z'),
+      updatedAt: new Date('2026-10-05T00:00:00.000Z'),
+    });
+    const reportService = new CustomizedReportsService({ customizedReportLayout: { upsert } } as unknown as PrismaService);
+    const internals = reportService as unknown as { authorizeWrite: jest.Mock; resolveBranchUnitId: jest.Mock };
+    internals.authorizeWrite = jest.fn().mockResolvedValue(7);
+    internals.resolveBranchUnitId = jest.fn().mockResolvedValue(3);
+    const layout = { fields: [], lines: [] };
+
+    const result = await reportService.saveLayout({} as AuthUser, ' dv ', { branchUnitId: 3, layout });
+
+    expect(upsert).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { companyId_branchUnitId_moduleCode: { companyId: 7, branchUnitId: 3, moduleCode: 'DV' } },
+        create: expect.objectContaining({ companyId: 7, branchUnitId: 3, moduleCode: 'DV', layout }),
+        update: { layout, version: { increment: 1 } },
+      }),
+    );
+    expect(result.report).toEqual(expect.objectContaining({ moduleCode: 'DV', branchUnitId: 3, layout }));
+  });
+
+  it('loads a DV preview from the voucher and its branch-specific saved layout', async () => {
+    const findVoucher = jest.fn().mockResolvedValue({
+      id: 42n,
+      companyId: 7,
+      branchUnitId: 3,
+      company: { name: 'Test Company', address: null, tin: null, contactNumber: null, website: null, logoPublicUrl: null },
+      party: { classification: 'NON_INDIVIDUAL', partyName: 'Party YEY!', tradeName: null },
+      details: [
+        {
+          lineNumber: 1,
+          accountCodeSnapshot: '100',
+          accountTitleSnapshot: 'Cash',
+          particulars: 'Payment',
+          remarks: null,
+          responsibilityCenterSnapshot: null,
+          partyNameSnapshot: null,
+          debit: new Prisma.Decimal(150),
+          credit: new Prisma.Decimal(0),
+        },
+      ],
+      paymentDetails: { checkNo: 'CHK-1', bankName: 'Test Bank' },
+      voucherNo: 'DV-42',
+      voucherDate: new Date('2026-10-05T00:00:00.000Z'),
+      status: 'DRAFT',
+      partyNameSnapshot: 'testing lang',
+      referenceModule: null,
+      voucherReferenceNo: null,
+      invoiceReferenceNo: null,
+      paymentMethod: 'CHECK',
+      currencyCode: 'PHP',
+      exchangeRate: new Prisma.Decimal(1),
+      projectName: null,
+      disbursementType: 'Supplier Payment',
+      preparedBy: 'Test User',
+      remarks: null,
+    });
+    const findLayout = jest.fn().mockResolvedValue({
+      id: 12n,
+      companyId: 7,
+      branchUnitId: 3,
+      moduleCode: 'DV',
+      layout: { fields: [], lines: [] },
+      version: 1,
+      createdAt: new Date('2026-10-05T00:00:00.000Z'),
+      updatedAt: new Date('2026-10-05T00:00:00.000Z'),
+    });
+    const reportService = new CustomizedReportsService({
+      disbursementVoucher: { findFirst: findVoucher },
+      customizedReportLayout: { findUnique: findLayout },
+    } as unknown as PrismaService);
+    const internals = reportService as unknown as { authorizeRead: jest.Mock; resolveBranchUnitId: jest.Mock };
+    internals.authorizeRead = jest.fn().mockResolvedValue(7);
+    internals.resolveBranchUnitId = jest.fn().mockResolvedValue(3);
+
+    const result = await reportService.getPreview({} as AuthUser, 'dv', { disbursementVoucherId: '42', branchUnitId: 3 });
+
+    expect(findVoucher).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 42n, companyId: 7, deletedAt: null } }));
+    expect(findLayout).toHaveBeenCalledWith({ where: { companyId_branchUnitId_moduleCode: { companyId: 7, branchUnitId: 3, moduleCode: 'DV' } } });
+    expect(result).toEqual(
+      expect.objectContaining({
+        moduleCode: 'DV',
+        data: expect.objectContaining({ documentNo: 'DV-42', partyName: 'Party YEY!', totalDebit: '150.00', checkDmNo: 'CHK-1' }),
+      }),
+    );
   });
 
   it('requires the layout fields needed to render a customized report', () => {
