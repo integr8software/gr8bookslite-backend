@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CustomizedReportsService } from './customized-reports.service';
@@ -8,16 +8,100 @@ type CustomizedReportsServiceInternals = {
   validateLayout: (layout: Record<string, unknown>) => void;
   mapPurchaseRequestData: (record: Parameters<CustomizedReportsService['mapPurchaseRequestData']>[0]) => Record<string, unknown>;
   mapPurchaseOrderData: (record: Parameters<CustomizedReportsService['mapPurchaseOrderData']>[0]) => Record<string, unknown>;
+  getPettyCashReplenishmentPreview: (
+    companyId: number,
+    moduleCode: string,
+    dto: { pettyCashReplenishmentId: string; branchUnitId: number },
+  ) => Promise<{ data: Record<string, unknown> }>;
 };
 
 describe('CustomizedReportsService', () => {
   const service = new CustomizedReportsService({} as PrismaService) as unknown as CustomizedReportsServiceInternals;
 
-  it('normalizes the supported purchasing module codes and rejects unsupported modules', () => {
+  it('normalizes supported report module codes and rejects unsupported modules', () => {
     expect(service.normalizeModuleCode(' pr ')).toBe('PR');
     expect(service.normalizeModuleCode(' po ')).toBe('PO');
     expect(service.normalizeModuleCode(' apv ')).toBe('APV');
+    expect(service.normalizeModuleCode(' pcr ')).toBe('PCR');
     expect(() => service.normalizeModuleCode('CV')).toThrow(BadRequestException);
+  });
+
+  it('returns an empty PCR layout on first load while preserving missing-layout errors for existing modules', async () => {
+    const prisma = { customizedReportLayout: { findUnique: jest.fn().mockResolvedValue(null) } };
+    const lookupService = new CustomizedReportsService(prisma as unknown as PrismaService) as unknown as {
+      findLayout: CustomizedReportsService['findLayout'];
+      authorizeRead: jest.Mock;
+      resolveBranchUnitId: jest.Mock;
+    };
+    lookupService.authorizeRead = jest.fn().mockResolvedValue(2);
+    lookupService.resolveBranchUnitId = jest.fn().mockResolvedValue(3);
+    const user = {} as Parameters<CustomizedReportsService['findLayout']>[0];
+
+    await expect(lookupService.findLayout(user, 'PCR', 3)).resolves.toEqual({ report: null });
+    await expect(lookupService.findLayout(user, 'PR', 3)).rejects.toThrow(NotFoundException);
+  });
+
+  it('builds a PCR preview from its saved branch layout and voucher detail amounts', async () => {
+    const prisma = {
+      pettyCashReplenishment: {
+        findFirst: jest.fn().mockResolvedValue({
+          id: 12n,
+          branchUnitId: 3,
+          transactionNo: 'PCR-12',
+          documentDate: new Date('2026-10-01T00:00:00.000Z'),
+          partyNameSnapshot: 'Custodian',
+          accountTitleSnapshot: 'Petty Cash Fund',
+          remarks: null,
+          status: 'SAVED',
+          currencyCode: 'PHP',
+          company: { name: 'Company', address: null, tin: null, contactNumber: null, email: null, logoPublicUrl: null },
+          details: [
+            {
+              pettyCashDate: new Date('2026-09-30T00:00:00.000Z'),
+              pettyCashNo: 'PCV-7',
+              supplierNameSnapshot: 'Supplier',
+              disbursementType: 'Transport',
+              particulars: 'Delivery',
+              amount: new Prisma.Decimal(112),
+              netAmount: new Prisma.Decimal(100),
+              vatAmount: new Prisma.Decimal(12),
+              ewtAmount: new Prisma.Decimal(2),
+              disburseAmount: new Prisma.Decimal(110),
+            },
+          ],
+        }),
+      },
+      customizedReportLayout: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 4n,
+          companyId: 2,
+          branchUnitId: 3,
+          moduleCode: 'PCR',
+          layout: { fields: [], lines: [] },
+          version: 1,
+          createdAt: new Date('2026-10-01T00:00:00.000Z'),
+          updatedAt: new Date('2026-10-01T00:00:00.000Z'),
+        }),
+      },
+    };
+    const pcrService = new CustomizedReportsService(prisma as unknown as PrismaService) as unknown as CustomizedReportsServiceInternals;
+    const result = await pcrService.getPettyCashReplenishmentPreview(2, 'PCR', { pettyCashReplenishmentId: '12', branchUnitId: 3 });
+
+    expect(prisma.customizedReportLayout.findUnique).toHaveBeenCalledWith({
+      where: { companyId_branchUnitId_moduleCode: { companyId: 2, branchUnitId: 3, moduleCode: 'PCR' } },
+    });
+    expect(result.data).toEqual(
+      expect.objectContaining({
+        documentNo: 'PCR-12',
+        custodianName: 'Custodian',
+        grossAmount: 112,
+        netAmount: 100,
+        vatAmount: 12,
+        ewtAmount: 2,
+        replenishmentAmount: 110,
+      }),
+    );
+    expect(result.data.items).toEqual([expect.objectContaining({ pcvNo: 'PCV-7', particulars: 'Delivery', grossAmount: 112 })]);
   });
 
   it('requires the layout fields needed to render a customized report', () => {

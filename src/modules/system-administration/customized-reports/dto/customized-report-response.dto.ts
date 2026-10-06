@@ -27,8 +27,8 @@ export class CustomizedReportLayoutResponseDto {
 }
 
 export class CustomizedReportLayoutContainerResponseDto {
-  @ApiProperty({ type: CustomizedReportLayoutResponseDto })
-  report!: CustomizedReportLayoutResponseDto;
+  @ApiProperty({ type: CustomizedReportLayoutResponseDto, nullable: true })
+  report!: CustomizedReportLayoutResponseDto | null;
 }
 
 export class CustomizedReportPreviewResponseDto {
