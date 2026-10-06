@@ -89,6 +89,78 @@ export class JournalVoucherSourceDetailDto {
   @MaxLength(500)
   particulars?: string;
 
+  @ApiPropertyOptional({ description: 'Gross amount copied from the source voucher' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  grossAmount?: number;
+
+  @ApiPropertyOptional({ description: 'Party name' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(250)
+  partyName?: string;
+
+  @ApiPropertyOptional({ description: 'VAT type' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  vatType?: string;
+
+  @ApiPropertyOptional({ description: 'VAT percentage' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  vatPercent?: number;
+
+  @ApiPropertyOptional({ description: 'Net amount before VAT' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  netOfVat?: number;
+
+  @ApiPropertyOptional({ description: 'VAT amount' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  vatAmount?: number;
+
+  @ApiPropertyOptional({ description: 'ATC code' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  atc?: string;
+
+  @ApiPropertyOptional({ description: 'ATC percentage' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  atcPercent?: number;
+
+  @ApiPropertyOptional({ description: 'ATC amount' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  atcAmount?: number;
+
+  @ApiPropertyOptional({ description: 'Net payable amount' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  netPayableAmount?: number;
+
+  @ApiPropertyOptional({ description: 'Responsibility center' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(250)
+  responsibilityCenter?: string;
+
+  @ApiPropertyOptional({ description: 'Reference number' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(250)
+  referenceNo?: string;
+
   @ApiProperty({ description: 'Debit amount', example: 1500.0 })
   @IsNumber()
   @Type(() => Number)
