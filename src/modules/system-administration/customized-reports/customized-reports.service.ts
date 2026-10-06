@@ -382,7 +382,7 @@ export class CustomizedReportsService {
   private async authorizeWrite(user: AuthUser) {
     const companyId = await this.authorizeRead(user);
     await ensureActiveCompanyAdminAccess(this.prisma, user, companyId, 'You do not have permission to manage customized reports.');
-    return cohttps://github.com/integr8software/gr8bookslite-backend/pull/259/conflict?name=src%252Fmodules%252Fsystem-administration%252Fcustomized-reports%252Fcustomized-reports.service.spec.ts&ancestor_oid=327e5d1a2e3f26c83dffd6452741869a7ae0a884&base_oid=43e6aeca85a0ef3a97ba5b90f21bc4ded864071c&head_oid=809daf5c9e16fc92ef00d66ac8bd7fa2ab2cbde2mpanyId;
+    return companyId;
   }
 
   private normalizeModuleCode(moduleCode: string) {
