@@ -1861,15 +1861,19 @@ export class CashVoucherService {
     if ('user' in inputOrUser) {
       return writeModuleAuditEvent(this.prisma, { module: 'Cash Voucher', entityType: 'CashVoucher' }, inputOrUser);
     }
-    return writeModuleAuditEvent(this.prisma, { module: 'Cash Voucher', entityType: 'CashVoucher' }, {
-      user: inputOrUser,
-      companyId: companyId!,
-      recordId: recordId!,
-      transNo: transNo!,
-      action: action!,
-      description: description!,
-      details,
-      client,
-    });
+    return writeModuleAuditEvent(
+      this.prisma,
+      { module: 'Cash Voucher', entityType: 'CashVoucher' },
+      {
+        user: inputOrUser,
+        companyId: companyId!,
+        recordId: recordId!,
+        transNo: transNo!,
+        action: action!,
+        description: description!,
+        details,
+        client,
+      },
+    );
   }
 }

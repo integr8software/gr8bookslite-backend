@@ -78,11 +78,7 @@ export async function writeAuditEvent(client: AuditWriteClient, input: WriteAudi
   });
 }
 
-export async function writeModuleAuditEvent(
-  defaultClient: AuditWriteClient,
-  config: ModuleAuditConfig,
-  input: ServiceAuditInput,
-): Promise<void> {
+export async function writeModuleAuditEvent(defaultClient: AuditWriteClient, config: ModuleAuditConfig, input: ServiceAuditInput): Promise<void> {
   await writeAuditEvent(input.client ?? defaultClient, {
     user: input.user,
     companyId: input.companyId,
@@ -161,4 +157,3 @@ export async function getApprovalHistory(prisma: PrismaService, input: GetApprov
     },
   };
 }
-

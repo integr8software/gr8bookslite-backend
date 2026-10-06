@@ -1184,15 +1184,19 @@ export class PettyCashReplenishmentService {
     if ('user' in inputOrUser) {
       return writeModuleAuditEvent(this.prisma, { module: 'Petty Cash Replenishment', entityType: 'PettyCashReplenishment' }, inputOrUser);
     }
-    return writeModuleAuditEvent(this.prisma, { module: 'Petty Cash Replenishment', entityType: 'PettyCashReplenishment' }, {
-      user: inputOrUser,
-      companyId: companyId!,
-      recordId: recordId!,
-      transNo: transNo!,
-      action: action!,
-      description: description!,
-      details,
-      client,
-    });
+    return writeModuleAuditEvent(
+      this.prisma,
+      { module: 'Petty Cash Replenishment', entityType: 'PettyCashReplenishment' },
+      {
+        user: inputOrUser,
+        companyId: companyId!,
+        recordId: recordId!,
+        transNo: transNo!,
+        action: action!,
+        description: description!,
+        details,
+        client,
+      },
+    );
   }
 }

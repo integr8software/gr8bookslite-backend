@@ -1,11 +1,6 @@
 import { PrismaService } from '../../prisma/prisma.service';
 import type { AuthUser } from '../interfaces/auth-user.interface';
-import {
-  getApprovalHistory,
-  getAuditTrail,
-  writeAuditEvent,
-  writeModuleAuditEvent,
-} from './audit-trail.util';
+import { getApprovalHistory, getAuditTrail, writeAuditEvent, writeModuleAuditEvent } from './audit-trail.util';
 
 describe('reusable audit helpers', () => {
   const mockUser = { id: 7 } as unknown as AuthUser;

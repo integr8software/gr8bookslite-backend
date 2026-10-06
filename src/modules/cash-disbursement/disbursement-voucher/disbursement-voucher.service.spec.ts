@@ -72,9 +72,7 @@ describe('DisbursementVoucherService', () => {
       resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: DisbursementVoucherStatus) => Promise<DisbursementVoucherStatus>;
     };
 
-    await expect(serviceInternals.resolveApprovalAwareSubmissionStatus(17, DisbursementVoucherStatus.DRAFT)).resolves.toBe(
-      DisbursementVoucherStatus.DRAFT,
-    );
+    await expect(serviceInternals.resolveApprovalAwareSubmissionStatus(17, DisbursementVoucherStatus.DRAFT)).resolves.toBe(DisbursementVoucherStatus.DRAFT);
     expect(approvalRuleFindFirst).not.toHaveBeenCalled();
   });
 
@@ -170,15 +168,15 @@ describe('DisbursementVoucherService', () => {
       disbursementVoucher: {
         findFirst: jest.fn().mockResolvedValue(voucher),
       },
+      journalEntryHeader: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
       approvalTransaction: {
         findFirst: jest.fn().mockResolvedValue(approvalTransaction),
       },
     });
 
-    const result = await service.getApprovalHistory(
-      { id: 1, companyId: 17, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
-      '101',
-    );
+    const result = await service.getApprovalHistory({ id: 1, companyId: 17, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '101');
 
     expect(result.history).toEqual(
       expect.objectContaining({
@@ -209,16 +207,16 @@ describe('DisbursementVoucherService', () => {
       disbursementVoucher: {
         findFirst: jest.fn().mockResolvedValue(voucher),
       },
+      journalEntryHeader: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
       auditLog: {
         findMany: jest.fn().mockResolvedValue(auditLogs),
         count: jest.fn().mockResolvedValue(1),
       },
     });
 
-    const result = await service.getAuditTrail(
-      { id: 1, companyId: 17, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
-      '101',
-    );
+    const result = await service.getAuditTrail({ id: 1, companyId: 17, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '101');
 
     expect(result.events).toHaveLength(1);
     expect(result.events[0]).toMatchObject({

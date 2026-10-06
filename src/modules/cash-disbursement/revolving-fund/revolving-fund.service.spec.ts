@@ -196,17 +196,11 @@ describe('RevolvingFundService', () => {
     } as unknown as PrismaService;
     const rfService = new RevolvingFundService(prisma, {} as CompanyCurrencyService);
 
-    const historyResult = await rfService.getApprovalHistory(
-      { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
-      '601',
-    );
+    const historyResult = await rfService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '601');
     expect(historyResult.history.approvers).toHaveLength(1);
     expect(historyResult.history.approvers[0].name).toBe('Fund Approver');
 
-    const auditResult = await rfService.getAuditTrail(
-      { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
-      '601',
-    );
+    const auditResult = await rfService.getAuditTrail({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '601');
     expect(auditResult.events).toHaveLength(1);
     expect(auditResult.events[0].actorName).toBe('Custodian');
   });

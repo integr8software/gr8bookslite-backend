@@ -176,17 +176,11 @@ describe('CashAdvanceService', () => {
     } as unknown as PrismaService;
     const caService = new CashAdvanceService(prisma);
 
-    const historyResult = await caService.getApprovalHistory(
-      { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
-      'CA-000001',
-    );
+    const historyResult = await caService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, 'CA-000001');
     expect(historyResult.history.approvers).toHaveLength(1);
     expect(historyResult.history.approvers[0].name).toBe('CA Approver');
 
-    const auditResult = await caService.getAuditTrail(
-      { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
-      'CA-000001',
-    );
+    const auditResult = await caService.getAuditTrail({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, 'CA-000001');
     expect(auditResult.events).toHaveLength(1);
     expect(auditResult.events[0].actorName).toBe('Employee');
   });

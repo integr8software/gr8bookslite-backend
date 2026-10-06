@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -84,6 +84,13 @@ export class AdvancesToSuppliersController {
     return this.service.create(user, dto);
   }
 
+  @Put(':id')
+  @ApiOperation({ summary: 'Update an Advances to Suppliers record' })
+  @ApiOkResponse({ type: AdvanceToSupplierResponseDto })
+  updatePut(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateAdvanceToSupplierDto) {
+    return this.service.update(user, id, dto);
+  }
+
   @Patch(':id')
   @ApiOperation({ summary: 'Update an existing Advances to Suppliers record' })
   @ApiOkResponse({ type: AdvanceToSupplierResponseDto })
@@ -96,13 +103,6 @@ export class AdvancesToSuppliersController {
   @ApiOkResponse({ type: AdvanceToSupplierResponseDto })
   updateStatus(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateAdvanceToSupplierStatusDto) {
     return this.service.updateStatus(user, id, dto);
-  }
-
-  @Post(':id/submit-approval')
-  @ApiOperation({ summary: 'Submit Advances to Suppliers for approval' })
-  @ApiOkResponse({ type: AdvanceToSupplierResponseDto })
-  submitApproval(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.service.submitApproval(user, id);
   }
 
   @Delete(':id')

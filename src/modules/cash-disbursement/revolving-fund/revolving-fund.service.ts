@@ -1395,16 +1395,20 @@ export class RevolvingFundService {
     if ('user' in inputOrUser) {
       return writeModuleAuditEvent(this.prisma, { module: 'Revolving Fund', entityType: 'RevolvingFund' }, inputOrUser);
     }
-    return writeModuleAuditEvent(this.prisma, { module: 'Revolving Fund', entityType: 'RevolvingFund' }, {
-      user: inputOrUser,
-      companyId: companyId!,
-      recordId: recordId!,
-      transNo: transNo!,
-      action: action!,
-      description: description!,
-      details,
-      client,
-    });
+    return writeModuleAuditEvent(
+      this.prisma,
+      { module: 'Revolving Fund', entityType: 'RevolvingFund' },
+      {
+        user: inputOrUser,
+        companyId: companyId!,
+        recordId: recordId!,
+        transNo: transNo!,
+        action: action!,
+        description: description!,
+        details,
+        client,
+      },
+    );
   }
 }
 

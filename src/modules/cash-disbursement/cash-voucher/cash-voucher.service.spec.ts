@@ -145,15 +145,15 @@ describe('CashVoucherService', () => {
       cashVoucher: {
         findFirst: jest.fn().mockResolvedValue(voucher),
       },
+      journalEntryHeader: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
       approvalTransaction: {
         findFirst: jest.fn().mockResolvedValue(approvalTransaction),
       },
     });
 
-    const result = await service.getApprovalHistory(
-      { id: 1, companyId: 17, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
-      '201',
-    );
+    const result = await service.getApprovalHistory({ id: 1, companyId: 17, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '201');
 
     expect(result.history).toEqual(
       expect.objectContaining({
@@ -184,16 +184,16 @@ describe('CashVoucherService', () => {
       cashVoucher: {
         findFirst: jest.fn().mockResolvedValue(voucher),
       },
+      journalEntryHeader: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
       auditLog: {
         findMany: jest.fn().mockResolvedValue(auditLogs),
         count: jest.fn().mockResolvedValue(1),
       },
     });
 
-    const result = await service.getAuditTrail(
-      { id: 1, companyId: 17, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
-      '201',
-    );
+    const result = await service.getAuditTrail({ id: 1, companyId: 17, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '201');
 
     expect(result.events).toHaveLength(1);
     expect(result.events[0]).toMatchObject({

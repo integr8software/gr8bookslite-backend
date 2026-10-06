@@ -69,18 +69,14 @@ describe('RequestForPaymentService', () => {
         findFirst: jest.fn().mockResolvedValue({ id: 'rule-rfp-1' }),
       },
     } as unknown as PrismaService;
-    const serviceWithWorkflow = new RequestForPaymentService(
-      prismaWithWorkflow,
-    ) as unknown as RequestForPaymentServiceInternals;
+    const serviceWithWorkflow = new RequestForPaymentService(prismaWithWorkflow) as unknown as RequestForPaymentServiceInternals;
 
     const prismaWithoutWorkflow = {
       approvalRule: {
         findFirst: jest.fn().mockResolvedValue(null),
       },
     } as unknown as PrismaService;
-    const serviceWithoutWorkflow = new RequestForPaymentService(
-      prismaWithoutWorkflow,
-    ) as unknown as RequestForPaymentServiceInternals;
+    const serviceWithoutWorkflow = new RequestForPaymentService(prismaWithoutWorkflow) as unknown as RequestForPaymentServiceInternals;
 
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RequestForPaymentStatus.FOR_APPROVAL)).resolves.toBe(
       RequestForPaymentStatus.FOR_APPROVAL,
@@ -88,9 +84,7 @@ describe('RequestForPaymentService', () => {
     await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, RequestForPaymentStatus.FOR_APPROVAL)).resolves.toBe(
       RequestForPaymentStatus.APPROVED,
     );
-    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RequestForPaymentStatus.DRAFT)).resolves.toBe(
-      RequestForPaymentStatus.DRAFT,
-    );
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RequestForPaymentStatus.DRAFT)).resolves.toBe(RequestForPaymentStatus.DRAFT);
   });
 
   it('loads approval history and audit trail for a request for payment', async () => {
@@ -142,17 +136,11 @@ describe('RequestForPaymentService', () => {
     } as unknown as PrismaService;
     const paymentService = new RequestForPaymentService(prisma);
 
-    const historyResult = await paymentService.getApprovalHistory(
-      { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
-      '401',
-    );
+    const historyResult = await paymentService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '401');
     expect(historyResult.history.approvers).toHaveLength(1);
     expect(historyResult.history.approvers[0].name).toBe('Finance Lead');
 
-    const auditResult = await paymentService.getAuditTrail(
-      { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
-      '401',
-    );
+    const auditResult = await paymentService.getAuditTrail({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '401');
     expect(auditResult.events).toHaveLength(1);
     expect(auditResult.events[0].actorName).toBe('Requestor');
   });

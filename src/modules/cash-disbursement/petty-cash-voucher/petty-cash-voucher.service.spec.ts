@@ -88,10 +88,7 @@ describe('PettyCashVoucherService', () => {
         findFirst: jest.fn().mockResolvedValue({ id: 'rule-pcv-1' }),
       },
     } as unknown as PrismaService;
-    const serviceWithWorkflow = new PettyCashVoucherService(
-      prismaWithWorkflow,
-      {} as CompanyCurrencyService,
-    ) as unknown as PettyCashVoucherServiceInternals;
+    const serviceWithWorkflow = new PettyCashVoucherService(prismaWithWorkflow, {} as CompanyCurrencyService) as unknown as PettyCashVoucherServiceInternals;
 
     const prismaWithoutWorkflow = {
       approvalRule: {
@@ -109,9 +106,7 @@ describe('PettyCashVoucherService', () => {
     await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashVoucherStatus.FOR_APPROVAL)).resolves.toBe(
       PettyCashVoucherStatus.SAVED,
     );
-    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashVoucherStatus.DRAFT)).resolves.toBe(
-      PettyCashVoucherStatus.DRAFT,
-    );
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashVoucherStatus.DRAFT)).resolves.toBe(PettyCashVoucherStatus.DRAFT);
   });
 
   it('loads approval history and audit trail for a petty cash voucher', async () => {
@@ -163,17 +158,11 @@ describe('PettyCashVoucherService', () => {
     } as unknown as PrismaService;
     const pcvService = new PettyCashVoucherService(prisma, {} as CompanyCurrencyService);
 
-    const historyResult = await pcvService.getApprovalHistory(
-      { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
-      '301',
-    );
+    const historyResult = await pcvService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '301');
     expect(historyResult.history.approvers).toHaveLength(1);
     expect(historyResult.history.approvers[0].name).toBe('PCV Approver');
 
-    const auditResult = await pcvService.getAuditTrail(
-      { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
-      '301',
-    );
+    const auditResult = await pcvService.getAuditTrail({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '301');
     expect(auditResult.events).toHaveLength(1);
     expect(auditResult.events[0].actorName).toBe('Custodian');
   });
