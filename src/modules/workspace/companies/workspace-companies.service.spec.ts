@@ -10,6 +10,7 @@ describe('WorkspaceCompaniesService', () => {
       company?: Record<string, unknown>;
       companyUnit?: Record<string, unknown>;
       membership?: Record<string, unknown>;
+      masterDefaultRole?: Record<string, unknown>;
     } = {},
   ) {
     const company = { findUnique: jest.fn() };
@@ -19,12 +20,18 @@ describe('WorkspaceCompaniesService', () => {
       create: jest.fn(),
     };
     const membership = { findUnique: jest.fn() };
+    const masterDefaultRole = {
+      findMany: jest.fn().mockResolvedValue([]),
+    };
 
     Object.assign(company, prismaOverrides.company);
     Object.assign(companyUnit, prismaOverrides.companyUnit);
     Object.assign(membership, prismaOverrides.membership);
+    if (prismaOverrides.masterDefaultRole) {
+      Object.assign(masterDefaultRole, prismaOverrides.masterDefaultRole);
+    }
 
-    const prisma = { company, companyUnit, membership };
+    const prisma = { company, companyUnit, membership, masterDefaultRole };
     const logoStorageService = {
       uploadTemporaryLogo: jest.fn(),
       moveLogo: jest.fn(),
