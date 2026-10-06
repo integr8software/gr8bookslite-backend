@@ -54,6 +54,9 @@ export class CustomizedReportsService {
     });
 
     if (!layout) {
+      if (normalizedModuleCode === PettyCashReplenishmentReportModuleCode) {
+        return { report: null };
+      }
       throw new NotFoundException(`No customized report layout exists for module '${normalizedModuleCode}'.`);
     }
 
@@ -243,15 +246,13 @@ export class CustomizedReportsService {
     if (!replenishment) {
       throw new NotFoundException('Petty cash replenishment not found.');
     }
-    if (!replenishment.branchUnitId) {
-      throw new BadRequestException('The petty cash replenishment has no branch assigned.');
-    }
-    if (dto.branchUnitId && dto.branchUnitId !== replenishment.branchUnitId) {
+    const branchUnitId = replenishment.branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId));
+    if (dto.branchUnitId && dto.branchUnitId !== branchUnitId) {
       throw new BadRequestException('The selected branch does not match the petty cash replenishment.');
     }
 
     const layout = await this.prisma.customizedReportLayout.findUnique({
-      where: { companyId_branchUnitId_moduleCode: { companyId, branchUnitId: replenishment.branchUnitId, moduleCode } },
+      where: { companyId_branchUnitId_moduleCode: { companyId, branchUnitId, moduleCode } },
     });
     if (!layout) {
       throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
@@ -839,6 +840,8 @@ export class CustomizedReportsService {
     const items = record.details.map((detail) => ({
       date: detail.pettyCashDate?.toISOString().slice(0, 10) ?? '',
       pettyCashNo: detail.pettyCashNo ?? '',
+      pcvDate: detail.pettyCashDate?.toISOString().slice(0, 10) ?? '',
+      pcvNo: detail.pettyCashNo ?? '',
       supplierName: detail.supplierNameSnapshot ?? detail.custodianNameSnapshot ?? '',
       payee: detail.supplierNameSnapshot ?? detail.custodianNameSnapshot ?? '',
       disbursementType: detail.disbursementTypeSnapshot ?? '',
@@ -862,25 +865,44 @@ export class CustomizedReportsService {
       companyAddress: record.company.address ?? '',
       telephoneNo: record.company.contactNumber ?? '',
       vatRegTin: record.company.tin ?? '',
+      companyTinLine: record.company.tin ? `VAT REG TIN: ${record.company.tin}` : '',
+      companyContactLine: [record.company.contactNumber, record.company.email].filter(Boolean).join(' | '),
       logoUrl: record.company.logoPublicUrl ?? '',
+      logoImageUrl: record.company.logoPublicUrl ?? '',
+      companySlogan: '',
       reportTitle: 'PETTY CASH REPLENISHMENT REPORT',
       documentNo: record.transactionNo,
       documentDate: record.documentDate.toISOString().slice(0, 10),
       status: record.status,
       partyName: record.partyNameSnapshot,
       custodianName: record.partyNameSnapshot,
-      pettyCashFund: '',
+      pettyCashFund: record.details.find((detail) => detail.accountTitleSnapshot)?.accountTitleSnapshot ?? '',
       remarks: record.remarks ?? '',
       purpose: record.remarks ?? '',
       currency: record.currencyCode,
       preparedBy: '',
+      preparedSignature: '',
+      preparedPosition: '',
+      checkedBy: '',
+      checkedSignature: '',
+      checkedPosition: '',
       verifiedBy: '',
       approvedBy: '',
+      approvedSignature: '',
+      approvedPosition: '',
+      notes: '',
+      amountInWords: '',
+      generatedAt: new Date().toISOString(),
       totalAmount,
       totalGrossAmount,
       totalNetAmount,
       totalVatAmount,
       totalEwtAmount,
+      grossAmount: totalGrossAmount,
+      netAmount: totalNetAmount,
+      vatAmount: totalVatAmount,
+      ewtAmount: totalEwtAmount,
+      replenishmentAmount: totalAmount,
       items,
     };
   }
