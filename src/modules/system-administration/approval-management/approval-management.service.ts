@@ -381,18 +381,16 @@ export class ApprovalManagementService {
       if (willComplete) {
         await this.syncApprovedSourceTransaction(tx, context.header, user.id, now);
       }
-      if (context.header.referenceType !== 'PCV') {
-        await tx.auditLog.create({
-          data: {
-            actorUserId: user.id,
-            companyId,
-            action: 'APPROVED',
-            entityType: `Transaction:${context.header.referenceType}`,
-            entityId: context.header.referenceId.toString(),
-            metadata: { label: 'Approved', moduleId: context.header.referenceType, referenceNo: context.displayReferenceNo, remarks },
-          },
-        });
-      }
+      await tx.auditLog.create({
+        data: {
+          actorUserId: user.id,
+          companyId,
+          action: 'APPROVED',
+          entityType: `Transaction:${context.header.referenceType}`,
+          entityId: context.header.referenceId.toString(),
+          metadata: { label: 'Approved', moduleId: context.header.referenceType, referenceNo: context.displayReferenceNo, remarks },
+        },
+      });
       if (context.header.referenceType === PurchaseRequestReferenceType) {
         await tx.auditLog.create({
           data: {
@@ -481,18 +479,16 @@ export class ApprovalManagementService {
       });
 
       await this.syncDisapprovedSourceTransaction(tx, context.header, user.id, now);
-      if (context.header.referenceType !== 'PCV') {
-        await tx.auditLog.create({
-          data: {
-            actorUserId: user.id,
-            companyId,
-            action: 'DISAPPROVED',
-            entityType: `Transaction:${context.header.referenceType}`,
-            entityId: context.header.referenceId.toString(),
-            metadata: { label: 'Disapproved', moduleId: context.header.referenceType, referenceNo: context.displayReferenceNo, remarks },
-          },
-        });
-      }
+      await tx.auditLog.create({
+        data: {
+          actorUserId: user.id,
+          companyId,
+          action: 'DISAPPROVED',
+          entityType: `Transaction:${context.header.referenceType}`,
+          entityId: context.header.referenceId.toString(),
+          metadata: { label: 'Disapproved', moduleId: context.header.referenceType, referenceNo: context.displayReferenceNo, remarks },
+        },
+      });
       if (context.header.referenceType === PurchaseRequestReferenceType) {
         await tx.auditLog.create({
           data: {
