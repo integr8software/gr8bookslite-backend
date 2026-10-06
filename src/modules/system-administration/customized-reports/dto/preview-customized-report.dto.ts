@@ -26,6 +26,12 @@ export class PreviewCustomizedReportDto {
   @IsNotEmpty()
   accountsPayableVoucherId?: string;
 
+  @ApiPropertyOptional({ description: 'Petty Cash Replenishment ID. Required when moduleCode is PCR.' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  pettyCashReplenishmentId?: string;
+
   @ApiPropertyOptional({ example: 1 })
   @IsOptional()
   @IsInt()
