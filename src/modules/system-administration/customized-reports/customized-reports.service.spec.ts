@@ -24,6 +24,7 @@ describe('CustomizedReportsService', () => {
     expect(service.normalizeModuleCode(' po ')).toBe('PO');
     expect(service.normalizeModuleCode(' apv ')).toBe('APV');
     expect(service.normalizeModuleCode(' pcr ')).toBe('PCR');
+    expect(service.normalizeModuleCode(' pcv ')).toBe('PCV');
     expect(() => service.normalizeModuleCode('CV')).toThrow(BadRequestException);
   });
 
@@ -39,6 +40,7 @@ describe('CustomizedReportsService', () => {
     const user = {} as Parameters<CustomizedReportsService['findLayout']>[0];
 
     await expect(lookupService.findLayout(user, 'PCR', 3)).resolves.toEqual({ report: null });
+    await expect(lookupService.findLayout(user, 'PCV', 3)).resolves.toEqual({ report: null });
     await expect(lookupService.findLayout(user, 'PR', 3)).rejects.toThrow(NotFoundException);
   });
 
@@ -105,6 +107,77 @@ describe('CustomizedReportsService', () => {
     expect(result.data.items).toEqual([expect.objectContaining({ pcvNo: 'PCV-7', particulars: 'Delivery', grossAmount: 112 })]);
     expect(service.normalizeModuleCode(' dv ')).toBe('DV');
     expect(() => service.normalizeModuleCode('CV')).toThrow(BadRequestException);
+  });
+
+  it('loads PCV preview rows from the voucher and its branch layout', async () => {
+    const findVoucher = jest.fn().mockResolvedValue({
+      id: 9n,
+      branchUnitId: 3,
+      transactionNo: 'PCV-9',
+      documentDate: new Date('2026-10-01T00:00:00.000Z'),
+      status: 'SAVED',
+      projectName: 'Project',
+      projectCode: null,
+      partyNameSnapshot: 'Claimant',
+      responsibilityCenterSnapshot: 'Finance',
+      accountCodeSnapshot: '101',
+      creditAccount: { accountTitle: 'Petty Cash Fund' },
+      currencyCode: 'PHP',
+      exchangeRate: new Prisma.Decimal(1),
+      remarks: 'Site visit',
+      company: { name: 'Company', address: null, tin: null, contactNumber: null, email: null, logoPublicUrl: null },
+      details: [
+        {
+          lineNumber: 1,
+          date: new Date('2026-10-01T00:00:00.000Z'),
+          supplierNameSnapshot: 'Supplier',
+          particulars: 'Transport',
+          remarks: null,
+          grossAmount: new Prisma.Decimal(112),
+          vatType: 'VAT',
+          vatPercent: new Prisma.Decimal(12),
+          vatAmount: new Prisma.Decimal(12),
+          ewtCode: 'EWT',
+          ewtPercent: new Prisma.Decimal(2),
+          ewtAmount: new Prisma.Decimal(2),
+          netAmount: new Prisma.Decimal(100),
+          disburseAmount: new Prisma.Decimal(110),
+        },
+      ],
+    });
+    const findLayout = jest.fn().mockResolvedValue({
+      id: 4n,
+      companyId: 2,
+      branchUnitId: 3,
+      moduleCode: 'PCV',
+      layout: { fields: [], lines: [] },
+      version: 1,
+      createdAt: new Date('2026-10-01T00:00:00.000Z'),
+      updatedAt: new Date('2026-10-01T00:00:00.000Z'),
+    });
+    const reportService = new CustomizedReportsService({
+      pettyCashVoucher: { findFirst: findVoucher },
+      customizedReportLayout: { findUnique: findLayout },
+    } as unknown as PrismaService);
+    const internals = reportService as unknown as { authorizeRead: jest.Mock };
+    internals.authorizeRead = jest.fn().mockResolvedValue(2);
+
+    const result = await reportService.getPreview({} as AuthUser, 'pcv', { pettyCashVoucherId: '9', branchUnitId: 3 });
+
+    expect(findVoucher).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 9n, companyId: 2, deletedAt: null } }));
+    expect(findLayout).toHaveBeenCalledWith({ where: { companyId_branchUnitId_moduleCode: { companyId: 2, branchUnitId: 3, moduleCode: 'PCV' } } });
+    expect(result.data).toEqual(
+      expect.objectContaining({
+        documentNo: 'PCV-9',
+        partyName: 'Claimant',
+        pettyCashFund: 'Petty Cash Fund',
+        grossAmount: 112,
+        vatAmount: 12,
+        ewtAmount: 2,
+        netAmount: 110,
+      }),
+    );
+    expect(result.data.items).toEqual([expect.objectContaining({ supplierName: 'Supplier', particulars: 'Transport', netOfVat: 100 })]);
   });
 
   it('upserts a DV layout under the active company and selected branch', async () => {

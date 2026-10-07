@@ -32,6 +32,12 @@ export class PreviewCustomizedReportDto {
   @IsNotEmpty()
   pettyCashReplenishmentId?: string;
 
+  @ApiPropertyOptional({ description: 'Petty Cash Voucher ID. Required when moduleCode is PCV.' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  pettyCashVoucherId?: string;
+
   @ApiPropertyOptional({ example: 1 })
   @IsOptional()
   @IsInt()
