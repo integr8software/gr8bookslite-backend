@@ -164,9 +164,11 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/jest
-          key: ${{ runner.os }}-backend-jest-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**/*.ts', 'test/**/*.ts') }}
+          # Keep cache-key evaluation bounded; source changes do not require
+          # scanning the entire repository before the QA job can start.
+          key: ${{ runner.os }}-backend-jest-${{ hashFiles('package-lock.json', 'tsconfig*.json') }}
           restore-keys: |
-            ${{ runner.os }}-backend-jest-${{ hashFiles('package-lock.json') }}-
+            ${{ runner.os }}-backend-jest-${{ hashFiles('package-lock.json', 'tsconfig*.json') }}-
 
       - name: Resolve QA references
         id: refs
