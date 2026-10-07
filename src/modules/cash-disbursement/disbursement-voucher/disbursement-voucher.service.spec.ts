@@ -41,9 +41,7 @@ describe('DisbursementVoucherService', () => {
       resolveCreationStatus: (companyId: number, requestedStatus: DisbursementVoucherStatus) => Promise<DisbursementVoucherStatus>;
     };
 
-    await expect(serviceInternals.resolveCreationStatus(17, DisbursementVoucherStatus.FOR_APPROVAL)).resolves.toBe(
-      DisbursementVoucherStatus.FOR_APPROVAL,
-    );
+    await expect(serviceInternals.resolveCreationStatus(17, DisbursementVoucherStatus.FOR_APPROVAL)).resolves.toBe(DisbursementVoucherStatus.FOR_APPROVAL);
   });
 
   it('posts submitted disbursement vouchers when DV has no active approval workflow', async () => {

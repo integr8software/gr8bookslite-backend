@@ -1,5 +1,15 @@
 import { BadRequestException } from '@nestjs/common';
-import { AccessScopeLevel, CompanyStatus, CompanyUnitType, MembershipRole, MembershipStatus, PartyType, SubscriptionStatus, TransactionNumberInputMode, UserStatus } from '@prisma/client';
+import {
+  AccessScopeLevel,
+  CompanyStatus,
+  CompanyUnitType,
+  MembershipRole,
+  MembershipStatus,
+  PartyType,
+  SubscriptionStatus,
+  TransactionNumberInputMode,
+  UserStatus,
+} from '@prisma/client';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import type { CreateWorkspaceUserDto } from './dto/create-workspace-user.dto';
@@ -139,9 +149,7 @@ describe('WorkspaceUsersService', () => {
     const { service, tx } = createService();
     const dto = { ...buildCreateDto(), partyAssignments: [{ companyId: 20, partyId: '99' }] };
 
-    await expect(syncEmployeeParties(service, tx, dto)).rejects.toThrow(
-      'Selected party is unavailable or already linked to another user.',
-    );
+    await expect(syncEmployeeParties(service, tx, dto)).rejects.toThrow('Selected party is unavailable or already linked to another user.');
     expect(tx.party.create).not.toHaveBeenCalled();
   });
 
@@ -180,18 +188,14 @@ describe('WorkspaceUsersService', () => {
     const { service, tx } = createService();
     tx.transactionNumberSequence.findFirst.mockResolvedValue({ ...buildNumberSetup(), inputMode: TransactionNumberInputMode.MANUAL });
 
-    await expect(syncEmployeeParties(service, tx, buildCreateDto())).rejects.toThrow(
-      'Transaction number is required for manual PM numbering.',
-    );
+    await expect(syncEmployeeParties(service, tx, buildCreateDto())).rejects.toThrow('Transaction number is required for manual PM numbering.');
     expect(tx.party.create).not.toHaveBeenCalled();
   });
 
   it('uses an existing company PM setup when the selected branch has none', async () => {
     const { service, tx } = createService();
     const otherBranchSetup = { ...buildNumberSetup(), branchUnitId: 11, prefix: 'STAFF-' };
-    tx.transactionNumberSequence.findFirst
-      .mockResolvedValueOnce(null)
-      .mockResolvedValue(otherBranchSetup);
+    tx.transactionNumberSequence.findFirst.mockResolvedValueOnce(null).mockResolvedValue(otherBranchSetup);
     tx.transactionNumberSequence.findMany.mockResolvedValue([otherBranchSetup]);
 
     await syncEmployeeParties(service, tx, buildCreateDto());
@@ -202,9 +206,11 @@ describe('WorkspaceUsersService', () => {
 });
 
 function syncEmployeeParties(service: WorkspaceUsersService, tx: unknown, dto: CreateWorkspaceUserDto) {
-  return (service as unknown as {
-    syncEmployeeParties: (tx: unknown, userId: number, dto: CreateWorkspaceUserDto, assignments: { companyId: number; unitIds: number[] }[]) => Promise<void>;
-  }).syncEmployeeParties(tx, 50, dto, [{ companyId: 20, unitIds: [10, 11] }]);
+  return (
+    service as unknown as {
+      syncEmployeeParties: (tx: unknown, userId: number, dto: CreateWorkspaceUserDto, assignments: { companyId: number; unitIds: number[] }[]) => Promise<void>;
+    }
+  ).syncEmployeeParties(tx, 50, dto, [{ companyId: 20, unitIds: [10, 11] }]);
 }
 
 function buildNumberSetup() {

@@ -1609,9 +1609,7 @@ export class DisbursementVoucherService {
   }
 
   private async resolveCreationStatus(companyId: number, requestedStatus: DisbursementVoucherStatus) {
-    const submissionStatus = requestedStatus === DisbursementVoucherStatus.POSTED
-      ? DisbursementVoucherStatus.FOR_APPROVAL
-      : requestedStatus;
+    const submissionStatus = requestedStatus === DisbursementVoucherStatus.POSTED ? DisbursementVoucherStatus.FOR_APPROVAL : requestedStatus;
     return this.resolveApprovalAwareSubmissionStatus(companyId, submissionStatus);
   }
 

@@ -23,9 +23,11 @@ describe('AuthService active party profile', () => {
 
     const profile = await service.getProfile({ id: 7, companyId: 12, systemRole: SystemRole.STANDARD } as never);
 
-    expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({ companyId: 12, userId: 7, deletedAt: null }),
-    }));
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ companyId: 12, userId: 7, deletedAt: null }),
+      }),
+    );
     expect(profile.activeParty).toEqual({ partyId: '42', partyCode: 'PM-00042', partyName: 'Ana Santos' });
   });
 });

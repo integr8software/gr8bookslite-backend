@@ -5,7 +5,12 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { CreateWorkspaceUserDto } from './dto/create-workspace-user.dto';
 import { UpdateWorkspaceUserDto } from './dto/update-workspace-user.dto';
-import { WorkspaceAvailableEmployeePartiesResponseDto, WorkspaceUserCancelInvitationResponseDto, WorkspaceUserMessageResponseDto, WorkspaceUserResponseDto } from './dto/workspace-user-response.dto';
+import {
+  WorkspaceAvailableEmployeePartiesResponseDto,
+  WorkspaceUserCancelInvitationResponseDto,
+  WorkspaceUserMessageResponseDto,
+  WorkspaceUserResponseDto,
+} from './dto/workspace-user-response.dto';
 import { WorkspaceUsersService } from './workspace-users.service';
 
 @UseGuards(JwtAuthGuard)
@@ -25,7 +30,11 @@ export class WorkspaceUsersController {
 
   @Get('available-parties/:companyId')
   @ApiOkResponse({ type: WorkspaceAvailableEmployeePartiesResponseDto })
-  findAvailableEmployeeParties(@CurrentUser() user: AuthUser, @Param('companyId', ParseIntPipe) companyId: number, @Query('branchUnitId', ParseIntPipe) branchUnitId: number) {
+  findAvailableEmployeeParties(
+    @CurrentUser() user: AuthUser,
+    @Param('companyId', ParseIntPipe) companyId: number,
+    @Query('branchUnitId', ParseIntPipe) branchUnitId: number,
+  ) {
     return this.workspaceUsersService.findAvailableEmployeeParties(user, companyId, branchUnitId);
   }
 

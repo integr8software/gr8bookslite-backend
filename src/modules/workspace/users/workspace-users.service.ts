@@ -24,7 +24,11 @@ import { cleanOptional } from '../../../common/utils/string-normalization.util';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuthService } from '../../auth/auth.service';
 import { AuthMailService } from '../../auth/services/auth-mail.service';
-import { findTransactionNumberForCompanyBranch, resolveTransactionNumberForCompanyBranch, type TransactionNumberWriteClient } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+import {
+  findTransactionNumberForCompanyBranch,
+  resolveTransactionNumberForCompanyBranch,
+  type TransactionNumberWriteClient,
+} from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { WorkspaceAuditLogsService } from '../audit-logs/workspace-audit-logs.service';
 import { CreateWorkspaceUserDto } from './dto/create-workspace-user.dto';
 import { UpdateWorkspaceUserDto } from './dto/update-workspace-user.dto';
@@ -70,11 +74,14 @@ export class WorkspaceUsersService {
 
   async findAvailableEmployeeParties(user: AuthUser, companyId: number, branchUnitId: number) {
     await this.ensureCanManageCompanies(user, [companyId]);
-    const [parties, numberingSource] = await Promise.all([this.prisma.party.findMany({
-      where: { companyId, deletedAt: null, userId: null, classification: PartyClassification.INDIVIDUAL },
-      select: { id: true, partyCodeNo: true, partyName: true, firstName: true, middleName: true, lastName: true, suffixName: true, partyTypes: true },
-      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
-    }), this.resolvePartyNumberingSource(this.prisma, companyId, branchUnitId)]);
+    const [parties, numberingSource] = await Promise.all([
+      this.prisma.party.findMany({
+        where: { companyId, deletedAt: null, userId: null, classification: PartyClassification.INDIVIDUAL },
+        select: { id: true, partyCodeNo: true, partyName: true, firstName: true, middleName: true, lastName: true, suffixName: true, partyTypes: true },
+        orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
+      }),
+      this.resolvePartyNumberingSource(this.prisma, companyId, branchUnitId),
+    ]);
     return {
       inputMode: numberingSource.inputMode,
       parties: parties.map((party) => ({
@@ -417,10 +424,13 @@ export class WorkspaceUsersService {
         companyId,
         moduleCode: PartyTransactionModuleCode,
         requestedTransactionNumber: requested.get(companyId)?.partyCodeNo,
-        isIssued: async (code) => Boolean(await tx.party.findFirst({
-          where: { companyId, partyCodeNo: { equals: code, mode: 'insensitive' } },
-          select: { id: true },
-        })),
+        isIssued: async (code) =>
+          Boolean(
+            await tx.party.findFirst({
+              where: { companyId, partyCodeNo: { equals: code, mode: 'insensitive' } },
+              select: { id: true },
+            }),
+          ),
       });
       await tx.party.create({
         data: {
