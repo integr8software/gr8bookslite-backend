@@ -233,7 +233,7 @@ export class DisbursementVoucherService {
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const normalized = await this.normalizeVoucherInput(companyId, dto);
     const requestedStatus = this.normalizeStatus(dto.status || DisbursementVoucherStatus.DRAFT);
-    const targetStatus = this.resolveCreationStatus(requestedStatus);
+    const targetStatus = await this.resolveCreationStatus(companyId, requestedStatus);
     const temporaryTransactionNo =
       targetStatus !== DisbursementVoucherStatus.DRAFT
         ? null
@@ -447,12 +447,13 @@ export class DisbursementVoucherService {
       details: dto.details ?? [],
     });
     const requestedStatus = this.normalizeStatus(dto.status || current.status);
-    const targetStatus =
+    const submissionStatus =
       current.status === DisbursementVoucherStatus.POSTED ||
       current.status === DisbursementVoucherStatus.FOR_APPROVAL ||
       requestedStatus === DisbursementVoucherStatus.POSTED
         ? DisbursementVoucherStatus.FOR_APPROVAL
         : requestedStatus;
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, submissionStatus);
     const temporaryTransactionNo =
       targetStatus !== DisbursementVoucherStatus.DRAFT
         ? null
@@ -1607,8 +1608,11 @@ export class DisbursementVoucherService {
     return DisbursementVoucherStatus.DRAFT;
   }
 
-  private resolveCreationStatus(requestedStatus: DisbursementVoucherStatus) {
-    return requestedStatus === DisbursementVoucherStatus.POSTED ? DisbursementVoucherStatus.FOR_APPROVAL : requestedStatus;
+  private async resolveCreationStatus(companyId: number, requestedStatus: DisbursementVoucherStatus) {
+    const submissionStatus = requestedStatus === DisbursementVoucherStatus.POSTED
+      ? DisbursementVoucherStatus.FOR_APPROVAL
+      : requestedStatus;
+    return this.resolveApprovalAwareSubmissionStatus(companyId, submissionStatus);
   }
 
   private requiresSubmissionValidation(status: DisbursementVoucherStatus) {

@@ -7,6 +7,8 @@ describe('party-maintenance.mapper', () => {
   const baseParty: PartyWithDetails = {
     id: 101n,
     companyId: 1,
+    isCompanyParty: false,
+    userId: null,
     termId: 10n,
     partyEntityTypeId: 2n,
     defaultResponsibilityCenterId: 3n,

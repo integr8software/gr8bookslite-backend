@@ -3016,6 +3016,44 @@
         ]
       }
     },
+    "/api/v1/workspace/users/available-parties/{companyId}": {
+      "get": {
+        "operationId": "WorkspaceUsersController_findAvailableEmployeeParties_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceAvailableEmployeePartiesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "tags": [
+          "Workspace Users"
+        ]
+      }
+    },
     "/api/v1/workspace/users/{userId}/resend-invitation": {
       "post": {
         "operationId": "WorkspaceUsersController_resendInvitation_v1",
@@ -6443,9 +6481,9 @@
             "schema": {
               "type": "string",
               "enum": [
+                "EMPLOYEE",
                 "VENDOR",
                 "CUSTOMER",
-                "EMPLOYEE",
                 "MEMBER"
               ]
             }
@@ -31426,6 +31464,74 @@
           }
         }
       },
+      "WorkspaceAvailableEmployeePartyResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "companyId": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "isEmployee": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "companyId",
+          "code",
+          "name",
+          "isEmployee"
+        ]
+      },
+      "WorkspaceAvailableEmployeePartiesResponseDto": {
+        "type": "object",
+        "properties": {
+          "inputMode": {
+            "type": "string",
+            "enum": [
+              "AUTO",
+              "MANUAL"
+            ]
+          },
+          "parties": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceAvailableEmployeePartyResponseDto"
+            }
+          }
+        },
+        "required": [
+          "inputMode",
+          "parties"
+        ]
+      },
+      "WorkspaceUserPartyAssignmentDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "partyId": {
+            "type": "string"
+          },
+          "partyCodeNo": {
+            "type": "string",
+            "maxLength": 80
+          }
+        },
+        "required": [
+          "companyId"
+        ]
+      },
       "WorkspaceUserUnitAssignmentDto": {
         "type": "object",
         "properties": {
@@ -31483,6 +31589,12 @@
       "CreateWorkspaceUserDto": {
         "type": "object",
         "properties": {
+          "partyAssignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceUserPartyAssignmentDto"
+            }
+          },
           "name": {
             "type": "string",
             "minLength": 2
@@ -31537,6 +31649,12 @@
       "UpdateWorkspaceUserDto": {
         "type": "object",
         "properties": {
+          "partyAssignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceUserPartyAssignmentDto"
+            }
+          },
           "name": {
             "type": "string",
             "minLength": 2
@@ -42331,7 +42449,13 @@
         "type": "object",
         "properties": {
           "report": {
-            "$ref": "#/components/schemas/CustomizedReportLayoutResponseDto"
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CustomizedReportLayoutResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -42360,6 +42484,11 @@
       "PreviewCustomizedReportDto": {
         "type": "object",
         "properties": {
+          "disbursementVoucherId": {
+            "type": "string",
+            "example": "123",
+            "description": "Disbursement Voucher ID. Required when moduleCode is DV."
+          },
           "purchaseRequestId": {
             "type": "string",
             "example": "294",

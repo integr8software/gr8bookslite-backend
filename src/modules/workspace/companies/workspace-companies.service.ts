@@ -34,6 +34,7 @@ import { seedCompanyItemCategoryDefaults } from '../../maintenance/item-category
 import { seedCompanyBankAccountDefaults } from '../../maintenance/bank-masterfile/seed/bank-masterfile.seed';
 import { seedCompanyResponsibilityCenterDefaults } from '../../maintenance/responsibility-center/seed/responsibility-center.seed';
 import { seedCompanyWarehouseMaintenanceDefaults } from '../../maintenance/warehouse-maintenance/seed/warehouse-maintenance.seed';
+import { syncCompanyParty } from '../../maintenance/party-maintenance/seed/company-party.seed';
 import { seedCompanyDefaultRoles, seedUnitDefaultRoles } from '../../master/default-roles/seed/master-default-roles.seed';
 import { WorkspaceAuditLogsService } from '../audit-logs/workspace-audit-logs.service';
 import { WorkspaceUsersService } from '../users/workspace-users.service';
@@ -160,6 +161,8 @@ export class WorkspaceCompaniesService {
           isActive: !isManualBilling || hasConfirmedManualPayment,
         },
       });
+
+      await syncCompanyParty(tx, createdCompany);
 
       await tx.companyUnit.create({
         data: {
@@ -374,32 +377,36 @@ export class WorkspaceCompaniesService {
         ? this.referenceService.validateCompanyCurrency(dto.countryCode ?? current.countryCode, dto.baseCurrencyCode ?? current.baseCurrencyCode)
         : null;
 
-    const company = await this.prisma.company.update({
-      where: { id: companyId },
-      data: {
-        name: nextName,
-        legalName: nextName,
-        countryCode: companyCurrency?.countryCode,
-        baseCurrencyCode: companyCurrency?.baseCurrencyCode,
-        taxpayerType: dto.taxpayerType ? mapTaxpayerType(dto.taxpayerType) : undefined,
-        ownerLastName: cleanOptional(dto.lastName),
-        ownerFirstName: cleanOptional(dto.firstName),
-        ownerMiddleName: cleanOptional(dto.middleName),
-        organizationType: cleanOptional(dto.nonIndividualType),
-        organizationTypeOther: cleanOptional(dto.nonIndividualTypeOther),
-        logoFileName: cleanOptional(dto.logoFileName),
-        logoMimeType: cleanOptional(dto.logoMimeType),
-        logoStoragePath: cleanOptional(dto.logoStoragePath),
-        logoPublicUrl: cleanOptional(dto.logoPublicUrl),
-        address: cleanOptional(dto.address),
-        tin: cleanOptional(dto.tin),
-        email: dto.email === undefined ? undefined : dto.email.trim().toLowerCase(),
-        website: cleanOptional(dto.website),
-        contactNumber: cleanOptional(dto.contactNumber),
-        reportStartDate: dto.reportStartDate ? parseDate(dto.reportStartDate) : undefined,
-        reportEndDate: dto.reportEndDate ? parseDate(dto.reportEndDate) : undefined,
-      },
-      include: WorkspaceCompanyDetailsInclude,
+    const company = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.company.update({
+        where: { id: companyId },
+        data: {
+          name: nextName,
+          legalName: nextName,
+          countryCode: companyCurrency?.countryCode,
+          baseCurrencyCode: companyCurrency?.baseCurrencyCode,
+          taxpayerType: dto.taxpayerType ? mapTaxpayerType(dto.taxpayerType) : undefined,
+          ownerLastName: cleanOptional(dto.lastName),
+          ownerFirstName: cleanOptional(dto.firstName),
+          ownerMiddleName: cleanOptional(dto.middleName),
+          organizationType: cleanOptional(dto.nonIndividualType),
+          organizationTypeOther: cleanOptional(dto.nonIndividualTypeOther),
+          logoFileName: cleanOptional(dto.logoFileName),
+          logoMimeType: cleanOptional(dto.logoMimeType),
+          logoStoragePath: cleanOptional(dto.logoStoragePath),
+          logoPublicUrl: cleanOptional(dto.logoPublicUrl),
+          address: cleanOptional(dto.address),
+          tin: cleanOptional(dto.tin),
+          email: dto.email === undefined ? undefined : dto.email.trim().toLowerCase(),
+          website: cleanOptional(dto.website),
+          contactNumber: cleanOptional(dto.contactNumber),
+          reportStartDate: dto.reportStartDate ? parseDate(dto.reportStartDate) : undefined,
+          reportEndDate: dto.reportEndDate ? parseDate(dto.reportEndDate) : undefined,
+        },
+        include: WorkspaceCompanyDetailsInclude,
+      });
+      await syncCompanyParty(tx, updated);
+      return updated;
     });
 
     await this.auditLogsService.record({

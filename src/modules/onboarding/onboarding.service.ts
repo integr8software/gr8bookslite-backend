@@ -33,6 +33,7 @@ import { seedCompanyItemCategoryDefaults } from '../maintenance/item-category/se
 import { seedCompanyBankAccountDefaults } from '../maintenance/bank-masterfile/seed/bank-masterfile.seed';
 import { seedCompanyResponsibilityCenterDefaults } from '../maintenance/responsibility-center/seed/responsibility-center.seed';
 import { seedCompanyWarehouseMaintenanceDefaults } from '../maintenance/warehouse-maintenance/seed/warehouse-maintenance.seed';
+import { syncCompanyParty } from '../maintenance/party-maintenance/seed/company-party.seed';
 import { seedCompanyDefaultRoles } from '../master/default-roles/seed/master-default-roles.seed';
 import { SaveOnboardingBillingDto } from './dto/save-onboarding-billing.dto';
 import { SaveOnboardingCompanyDetailsDto } from './dto/save-onboarding-company-details.dto';
@@ -564,6 +565,8 @@ export class OnboardingService {
               createdByUserId: user.id,
             },
           });
+
+      await syncCompanyParty(tx, provisionedCompany);
 
       await tx.companyUnit.upsert({
         where: {

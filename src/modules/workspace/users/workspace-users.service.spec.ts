@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { AccessScopeLevel, CompanyStatus, CompanyUnitType, MembershipRole, MembershipStatus, SubscriptionStatus, UserStatus } from '@prisma/client';
+import { AccessScopeLevel, CompanyStatus, CompanyUnitType, MembershipRole, MembershipStatus, PartyType, SubscriptionStatus, TransactionNumberInputMode, UserStatus } from '@prisma/client';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import type { CreateWorkspaceUserDto } from './dto/create-workspace-user.dto';
@@ -107,11 +107,141 @@ describe('WorkspaceUsersService', () => {
       ],
       skipDuplicates: true,
     });
+    expect(tx.party.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        companyId: 20,
+        userId: 50,
+        partyCodeNo: 'PM-00051',
+      }),
+    });
+  });
+
+  it('links a selected unlinked party and adds the Employee type', async () => {
+    const { service, tx } = createService();
+    tx.party.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      id: 99n,
+      companyId: 20,
+      userId: null,
+      partyTypes: [PartyType.CUSTOMER],
+    });
+    const dto = { ...buildCreateDto(), partyAssignments: [{ companyId: 20, partyId: '99' }] };
+
+    await syncEmployeeParties(service, tx, dto);
+
+    expect(tx.party.updateMany).toHaveBeenCalledWith({
+      where: { id: 99n, companyId: 20, deletedAt: null, OR: [{ userId: null }, { userId: 50 }] },
+      data: { userId: 50, partyTypes: [PartyType.CUSTOMER, PartyType.EMPLOYEE] },
+    });
+    expect(tx.party.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects a party already linked to another user', async () => {
+    const { service, tx } = createService();
+    const dto = { ...buildCreateDto(), partyAssignments: [{ companyId: 20, partyId: '99' }] };
+
+    await expect(syncEmployeeParties(service, tx, dto)).rejects.toThrow(
+      'Selected party is unavailable or already linked to another user.',
+    );
+    expect(tx.party.create).not.toHaveBeenCalled();
+  });
+
+  it('uses the default PM numbering fallback when no setup exists', async () => {
+    const { service, tx } = createService();
+    const fallback = { ...buildNumberSetup(), currentNumber: 1, padding: 6 };
+    let activeSetup: typeof fallback | null = null;
+    tx.transactionNumberSequence.findFirst.mockImplementation(async () => activeSetup);
+    tx.transactionNumberSequence.findUnique.mockResolvedValue(fallback);
+    tx.transactionNumberSequence.findMany.mockResolvedValue([fallback]);
+    tx.transactionNumberSequence.createMany.mockImplementation(async () => {
+      activeSetup = fallback;
+      return { count: 1 };
+    });
+
+    await syncEmployeeParties(service, tx, buildCreateDto());
+
+    expect(tx.transactionNumberSequence.createMany).toHaveBeenCalled();
+    expect(tx.party.create).toHaveBeenCalledWith({ data: expect.objectContaining({ partyCodeNo: 'PM-000001' }) });
+  });
+
+  it('uses a manually configured party code when setup is manual', async () => {
+    const { service, tx } = createService();
+    tx.transactionNumberSequence.findFirst.mockResolvedValue({ ...buildNumberSetup(), inputMode: TransactionNumberInputMode.MANUAL });
+
+    await syncEmployeeParties(service, tx, {
+      ...buildCreateDto(),
+      partyAssignments: [{ companyId: 20, partyCodeNo: 'STAFF-42' }],
+    });
+
+    expect(tx.party.create).toHaveBeenCalledWith({ data: expect.objectContaining({ partyCodeNo: 'STAFF-42' }) });
+    expect(tx.transactionNumberSequence.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('requires a party code when the PM setup is manual', async () => {
+    const { service, tx } = createService();
+    tx.transactionNumberSequence.findFirst.mockResolvedValue({ ...buildNumberSetup(), inputMode: TransactionNumberInputMode.MANUAL });
+
+    await expect(syncEmployeeParties(service, tx, buildCreateDto())).rejects.toThrow(
+      'Transaction number is required for manual PM numbering.',
+    );
+    expect(tx.party.create).not.toHaveBeenCalled();
+  });
+
+  it('uses an existing company PM setup when the selected branch has none', async () => {
+    const { service, tx } = createService();
+    const otherBranchSetup = { ...buildNumberSetup(), branchUnitId: 11, prefix: 'STAFF-' };
+    tx.transactionNumberSequence.findFirst
+      .mockResolvedValueOnce(null)
+      .mockResolvedValue(otherBranchSetup);
+    tx.transactionNumberSequence.findMany.mockResolvedValue([otherBranchSetup]);
+
+    await syncEmployeeParties(service, tx, buildCreateDto());
+
+    expect(tx.party.create).toHaveBeenCalledWith({ data: expect.objectContaining({ partyCodeNo: 'STAFF-00051' }) });
+    expect(tx.transactionNumberSequence.createMany).not.toHaveBeenCalled();
   });
 });
 
+function syncEmployeeParties(service: WorkspaceUsersService, tx: unknown, dto: CreateWorkspaceUserDto) {
+  return (service as unknown as {
+    syncEmployeeParties: (tx: unknown, userId: number, dto: CreateWorkspaceUserDto, assignments: { companyId: number; unitIds: number[] }[]) => Promise<void>;
+  }).syncEmployeeParties(tx, 50, dto, [{ companyId: 20, unitIds: [10, 11] }]);
+}
+
+function buildNumberSetup() {
+  return {
+    id: 1,
+    branchUnitId: 10,
+    currentNumber: 51,
+    inputMode: TransactionNumberInputMode.AUTO,
+    module: { code: 'PM' },
+    padding: 5,
+    prefix: 'PM-',
+    suffix: '',
+    temporaryCurrentNumber: 1,
+  };
+}
+
 function createService() {
   const tx = {
+    companyUnit: {
+      findFirst: jest.fn().mockResolvedValue({ id: 10 }),
+      findMany: jest.fn().mockResolvedValue([{ id: 10 }]),
+    },
+    module: { findFirst: jest.fn().mockResolvedValue({ id: 1 }) },
+    transactionNumberSequence: {
+      findFirst: jest.fn().mockResolvedValue(buildNumberSetup()),
+      findMany: jest.fn().mockResolvedValue([buildNumberSetup()]),
+      findUnique: jest.fn(),
+      count: jest.fn().mockResolvedValue(0),
+      createMany: jest.fn(),
+      updateMany: jest.fn(),
+    },
+    party: {
+      findFirst: jest.fn().mockResolvedValue(null),
+      create: jest.fn(),
+      update: jest.fn(),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    },
     user: {
       create: jest.fn(),
     },

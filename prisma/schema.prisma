@@ -36,6 +36,7 @@ model User {
   warehouseAccess              WarehouseAccess[]
   approverSetups               ApproverSetupUser[]
   approvalTransactionApprovers ApprovalTransactionApprover[]
+  employeeParties              Party[]
 
   @@map("users")
 }
@@ -1406,6 +1407,8 @@ model Party {
   itemSuppliers                              ItemSupplier[]
   id                                         BigInt                             @id @default(autoincrement())
   companyId                                  Int                                @map("company_id")
+  isCompanyParty                             Boolean                            @default(false) @map("is_company_party")
+  userId                                     Int?                               @map("user_id")
   termId                                     BigInt?                            @map("term_id")
   partyEntityTypeId                          BigInt?                            @map("party_entity_type_id")
   defaultResponsibilityCenterId              BigInt?                            @map("default_responsibility_center_id")
@@ -1454,6 +1457,7 @@ model Party {
   createdAt                                  DateTime                           @default(now()) @map("created_at")
   updatedAt                                  DateTime?                          @map("updated_at")
   company                                    Company                            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user                                       User?                              @relation(fields: [userId], references: [id], onDelete: SetNull)
   partyEntityType                            PartyEntityType?                   @relation(fields: [partyEntityTypeId], references: [id], onDelete: Restrict)
   term                                       Term?                              @relation(fields: [termId], references: [id], onDelete: SetNull)
   defaultResponsibilityCenter                ResponsibilityCenter?              @relation("PartyDefaultResponsibilityCenter", fields: [defaultResponsibilityCenterId], references: [id], onDelete: SetNull)
@@ -1501,6 +1505,7 @@ model Party {
   debitMemos                                 DebitMemo[]
 
   @@unique([companyId, partyCodeNo], map: "parties_company_code_key")
+  @@unique([companyId, userId], map: "parties_company_user_key")
   @@index([companyId], map: "parties_company_id_idx")
   @@index([companyId, status], map: "parties_company_status_idx")
   @@index([companyId, classification], map: "parties_company_classification_idx")

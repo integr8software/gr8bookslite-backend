@@ -14,6 +14,7 @@ import {
   CompanyStatus,
   MembershipStatus,
   MembershipRole,
+  PartyStatus,
   Prisma,
   SubscriptionStatus,
   SystemRole,
@@ -837,6 +838,22 @@ export class AuthService {
   async getProfile(user: AuthUser) {
     const profileUser = await this.usersService.findById(user.id);
 
+    const activeParty =
+      user.companyId == null
+        ? null
+        : await this.prisma.party.findFirst({
+            where: { companyId: user.companyId, userId: user.id, status: PartyStatus.ACTIVE, deletedAt: null },
+            select: {
+              id: true,
+              partyCodeNo: true,
+              partyName: true,
+              firstName: true,
+              middleName: true,
+              lastName: true,
+              suffixName: true,
+            },
+          });
+
     const memberships = await this.prisma.membership.findMany({
       where: { userId: user.id },
       include: {
@@ -867,6 +884,16 @@ export class AuthService {
     return {
       user: profileUser,
       activeCompanyId: user.companyId,
+      activeParty: activeParty
+        ? {
+            partyId: activeParty.id.toString(),
+            partyCode: activeParty.partyCodeNo,
+            partyName:
+              [activeParty.firstName, activeParty.middleName, activeParty.lastName, activeParty.suffixName].filter(Boolean).join(' ') ||
+              activeParty.partyName ||
+              profileUser.name,
+          }
+        : null,
       activeAccess,
       onboarding,
       companies: memberships.map((membership) => this.mapProfileCompany(membership)),

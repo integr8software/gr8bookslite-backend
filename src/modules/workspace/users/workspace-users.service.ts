@@ -6,9 +6,14 @@ import {
   CompanyUnitType,
   MembershipRole,
   MembershipStatus,
+  PartyClassification,
+  PartyStatus,
+  PartyType,
   Prisma,
   SubscriptionStatus,
   SystemRole,
+  TransactionNumberInputMode,
+  TransactionNumberStatus,
   UserStatus,
 } from '@prisma/client';
 
@@ -19,11 +24,14 @@ import { cleanOptional } from '../../../common/utils/string-normalization.util';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuthService } from '../../auth/auth.service';
 import { AuthMailService } from '../../auth/services/auth-mail.service';
+import { findTransactionNumberForCompanyBranch, resolveTransactionNumberForCompanyBranch, type TransactionNumberWriteClient } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { WorkspaceAuditLogsService } from '../audit-logs/workspace-audit-logs.service';
 import { CreateWorkspaceUserDto } from './dto/create-workspace-user.dto';
 import { UpdateWorkspaceUserDto } from './dto/update-workspace-user.dto';
 import { mapWorkspaceUserMemberships } from './mappers/workspace-user.mapper';
 import { WorkspaceUserMembershipInclude } from './prisma/workspace-user.include';
+
+const PartyTransactionModuleCode = 'PM';
 
 @Injectable()
 export class WorkspaceUsersService {
@@ -60,6 +68,46 @@ export class WorkspaceUsersService {
     return mapWorkspaceUserMemberships(memberships);
   }
 
+  async findAvailableEmployeeParties(user: AuthUser, companyId: number, branchUnitId: number) {
+    await this.ensureCanManageCompanies(user, [companyId]);
+    const [parties, numberingSource] = await Promise.all([this.prisma.party.findMany({
+      where: { companyId, deletedAt: null, userId: null, classification: PartyClassification.INDIVIDUAL },
+      select: { id: true, partyCodeNo: true, partyName: true, firstName: true, middleName: true, lastName: true, suffixName: true, partyTypes: true },
+      orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
+    }), this.resolvePartyNumberingSource(this.prisma, companyId, branchUnitId)]);
+    return {
+      inputMode: numberingSource.inputMode,
+      parties: parties.map((party) => ({
+        id: party.id.toString(),
+        companyId,
+        code: party.partyCodeNo,
+        name: [party.firstName, party.middleName, party.lastName, party.suffixName].filter(Boolean).join(' ') || party.partyName || party.partyCodeNo,
+        isEmployee: party.partyTypes.includes(PartyType.EMPLOYEE),
+      })),
+    };
+  }
+
+  private async resolvePartyNumberingSource(tx: TransactionNumberWriteClient, companyId: number, branchUnitId: number) {
+    const branchSetup = await findTransactionNumberForCompanyBranch(tx, { branchUnitId, companyId, moduleCode: PartyTransactionModuleCode });
+    if (branchSetup) {
+      return { branchUnitId, inputMode: branchSetup.inputMode };
+    }
+
+    const companySetup = await tx.transactionNumberSequence.findFirst({
+      where: {
+        branchUnit: { companyId, isActive: true },
+        module: { code: PartyTransactionModuleCode, isActive: true },
+        status: TransactionNumberStatus.ACTIVE,
+      },
+      select: { branchUnitId: true, inputMode: true },
+      orderBy: { branchUnitId: 'asc' },
+    });
+    return {
+      branchUnitId: companySetup?.branchUnitId ?? branchUnitId,
+      inputMode: companySetup?.inputMode ?? TransactionNumberInputMode.AUTO,
+    };
+  }
+
   async create(user: AuthUser, dto: CreateWorkspaceUserDto) {
     const { assignments, manageableCompanyIds } = await this.validateAssignments(user, dto);
     const actor = await this.getActor(user.id);
@@ -91,6 +139,8 @@ export class WorkspaceUsersService {
         targetUserId: workspaceUser.id,
         assignments,
       });
+
+      await this.syncEmployeeParties(tx, workspaceUser.id, dto, assignments);
 
       await tx.$executeRaw`
         UPDATE "users"
@@ -169,6 +219,8 @@ export class WorkspaceUsersService {
         targetUserId: workspaceUser.id,
         assignments,
       });
+
+      await this.syncEmployeeParties(tx, workspaceUser.id, dto, assignments);
 
       return workspaceUser;
     });
@@ -309,6 +361,82 @@ export class WorkspaceUsersService {
       id: targetUser.id,
       message: `Invitation for ${targetUser.email} was cancelled.`,
     };
+  }
+
+  private async syncEmployeeParties(
+    tx: Prisma.TransactionClient,
+    userId: number,
+    dto: CreateWorkspaceUserDto | UpdateWorkspaceUserDto,
+    assignments: { companyId: number; unitIds: number[] }[],
+  ) {
+    const companyIds = assignments.map(({ companyId }) => companyId);
+    const requested = new Map<number, { partyId?: bigint; partyCodeNo?: string }>();
+    for (const selection of dto.partyAssignments ?? []) {
+      if (!companyIds.includes(selection.companyId) || requested.has(selection.companyId) || (selection.partyId && !/^[1-9]\d*$/.test(selection.partyId))) {
+        throw new BadRequestException('Select a valid, unique party for each assigned company.');
+      }
+      requested.set(selection.companyId, {
+        partyId: selection.partyId ? BigInt(selection.partyId) : undefined,
+        partyCodeNo: selection.partyCodeNo?.trim(),
+      });
+    }
+
+    for (const assignment of assignments) {
+      const { companyId } = assignment;
+      const linked = await tx.party.findFirst({ where: { companyId, userId, deletedAt: null } });
+      const selectedId = requested.get(companyId)?.partyId;
+
+      if (selectedId) {
+        const selected = await tx.party.findFirst({
+          where: { id: selectedId, companyId, deletedAt: null, classification: PartyClassification.INDIVIDUAL, OR: [{ userId: null }, { userId }] },
+        });
+        if (!selected) {
+          throw new BadRequestException('Selected party is unavailable or already linked to another user.');
+        }
+        if (linked && linked.id !== selected.id) {
+          await tx.party.update({ where: { id: linked.id }, data: { userId: null } });
+        }
+        const result = await tx.party.updateMany({
+          where: { id: selected.id, companyId, deletedAt: null, OR: [{ userId: null }, { userId }] },
+          data: { userId, partyTypes: [...new Set([...selected.partyTypes, PartyType.EMPLOYEE])] },
+        });
+        if (result.count !== 1) {
+          throw new ConflictException('Selected party was linked to another user. Choose another party.');
+        }
+        continue;
+      }
+
+      if (linked) continue;
+
+      const nameParts = dto.name.trim().split(/\s+/);
+      const lastName = nameParts.length > 1 ? nameParts.pop()! : null;
+      const firstName = nameParts.join(' ');
+      const numberingSource = await this.resolvePartyNumberingSource(tx, companyId, assignment.unitIds[0]);
+      const partyCodeNo = await resolveTransactionNumberForCompanyBranch(tx, {
+        branchUnitId: numberingSource.branchUnitId,
+        companyId,
+        moduleCode: PartyTransactionModuleCode,
+        requestedTransactionNumber: requested.get(companyId)?.partyCodeNo,
+        isIssued: async (code) => Boolean(await tx.party.findFirst({
+          where: { companyId, partyCodeNo: { equals: code, mode: 'insensitive' } },
+          select: { id: true },
+        })),
+      });
+      await tx.party.create({
+        data: {
+          companyId,
+          userId,
+          partyCodeNo,
+          classification: PartyClassification.INDIVIDUAL,
+          partyTypes: [PartyType.EMPLOYEE],
+          status: PartyStatus.ACTIVE,
+          firstName,
+          lastName,
+          email: dto.email.trim().toLowerCase(),
+          contactNo: cleanOptional(dto.contactNumber),
+        },
+      });
+    }
   }
 
   private async validateAssignments(user: AuthUser, dto: CreateWorkspaceUserDto | UpdateWorkspaceUserDto) {

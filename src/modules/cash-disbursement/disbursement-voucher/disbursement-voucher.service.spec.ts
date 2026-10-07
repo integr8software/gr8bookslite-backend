@@ -12,23 +12,23 @@ import { DisbursementVoucherService } from './disbursement-voucher.service';
 import { DisbursementVoucherAccountingService } from './services/disbursement-voucher-accounting.service';
 
 describe('DisbursementVoucherService', () => {
-  it('keeps submitted disbursement vouchers pending approval without auto-posting', () => {
-    const service = createService();
+  it('posts new submissions when DV has no active approval workflow', async () => {
+    const service = createService({ approvalRule: { findFirst: jest.fn().mockResolvedValue(null) } });
     const serviceInternals = service as unknown as {
-      resolveCreationStatus: (requestedStatus: DisbursementVoucherStatus) => DisbursementVoucherStatus;
+      resolveCreationStatus: (companyId: number, requestedStatus: DisbursementVoucherStatus) => Promise<DisbursementVoucherStatus>;
     };
 
-    expect(serviceInternals.resolveCreationStatus(DisbursementVoucherStatus.FOR_APPROVAL)).toBe(DisbursementVoucherStatus.FOR_APPROVAL);
-    expect(serviceInternals.resolveCreationStatus(DisbursementVoucherStatus.POSTED)).toBe(DisbursementVoucherStatus.FOR_APPROVAL);
+    await expect(serviceInternals.resolveCreationStatus(17, DisbursementVoucherStatus.FOR_APPROVAL)).resolves.toBe(DisbursementVoucherStatus.POSTED);
+    await expect(serviceInternals.resolveCreationStatus(17, DisbursementVoucherStatus.POSTED)).resolves.toBe(DisbursementVoucherStatus.POSTED);
   });
 
-  it('keeps draft disbursement vouchers as drafts', () => {
+  it('keeps draft disbursement vouchers as drafts', async () => {
     const service = createService();
     const serviceInternals = service as unknown as {
-      resolveCreationStatus: (requestedStatus: DisbursementVoucherStatus) => DisbursementVoucherStatus;
+      resolveCreationStatus: (companyId: number, requestedStatus: DisbursementVoucherStatus) => Promise<DisbursementVoucherStatus>;
     };
 
-    expect(serviceInternals.resolveCreationStatus(DisbursementVoucherStatus.DRAFT)).toBe(DisbursementVoucherStatus.DRAFT);
+    await expect(serviceInternals.resolveCreationStatus(17, DisbursementVoucherStatus.DRAFT)).resolves.toBe(DisbursementVoucherStatus.DRAFT);
   });
 
   it('keeps submitted disbursement vouchers for approval when DV has an active approval workflow', async () => {
@@ -38,10 +38,10 @@ describe('DisbursementVoucherService', () => {
       },
     });
     const serviceInternals = service as unknown as {
-      resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: DisbursementVoucherStatus) => Promise<DisbursementVoucherStatus>;
+      resolveCreationStatus: (companyId: number, requestedStatus: DisbursementVoucherStatus) => Promise<DisbursementVoucherStatus>;
     };
 
-    await expect(serviceInternals.resolveApprovalAwareSubmissionStatus(17, DisbursementVoucherStatus.FOR_APPROVAL)).resolves.toBe(
+    await expect(serviceInternals.resolveCreationStatus(17, DisbursementVoucherStatus.FOR_APPROVAL)).resolves.toBe(
       DisbursementVoucherStatus.FOR_APPROVAL,
     );
   });
