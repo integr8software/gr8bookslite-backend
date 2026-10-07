@@ -56,6 +56,7 @@ const ModuleDirectoryHints: Record<string, string[]> = {
   CA: ['cash-disbursement/cash-advance'],
   PCV: ['cash-disbursement/petty-cash-voucher'],
   PCR: ['cash-disbursement/petty-cash-replenishment'],
+  PCCS: ['cash-disbursement/petty-cash-count-sheet'],
   RF: ['cash-disbursement/revolving-fund'],
   RFR: ['cash-disbursement/revolving-fund-replenishment'],
   ATS: ['cash-disbursement/advances-to-suppliers'],

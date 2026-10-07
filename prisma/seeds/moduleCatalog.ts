@@ -267,6 +267,12 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     type: TransactionRegistry,
   },
   {
+    code: 'PCCS',
+    name: 'Petty Cash Count Sheet',
+    icon: 'cashOut',
+    type: TransactionRegistry,
+  },
+  {
     code: 'RF',
     name: 'Revolving Fund',
     icon: 'cashOut',

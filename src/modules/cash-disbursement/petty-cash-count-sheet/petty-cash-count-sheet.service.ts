@@ -1,0 +1,506 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { CompanyUnitType, Prisma } from '@prisma/client';
+import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
+import { PermissionAction } from '../../../common/enums/permission-action.enum';
+import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
+import { parsePositiveBigIntId } from '../../../common/utils/id.util';
+import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { ensureModuleAction } from '../../../common/utils/module-permissions.util';
+import { roundMoney } from '../../../common/utils/money.util';
+import { cleanOptional } from '../../../common/utils/string-normalization.util';
+import { PrismaService } from '../../../prisma/prisma.service';
+import {
+  suggestTemporaryTransactionNumberForCompanyBranch,
+  suggestTransactionNumberForCompanyBranch,
+} from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+import { CreatePettyCashCountSheetDto } from './dto/create-petty-cash-count-sheet.dto';
+import { GetPettyCashCountSheetListQueryDto } from './dto/get-petty-cash-count-sheet-list-query.dto';
+import { UpdatePettyCashCountSheetDto } from './dto/update-petty-cash-count-sheet.dto';
+import { PettyCashCountSheetMapper } from './mappers/petty-cash-count-sheet.mapper';
+import { PettyCashCountSheetInclude } from './prisma/petty-cash-count-sheet.include';
+
+export const PettyCashCountSheetModuleCode = 'PCCS';
+
+@Injectable()
+export class PettyCashCountSheetService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  async suggestSheetNumber(user: AuthUser, branchUnitId?: number) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const resolvedBranchUnitId = await this.resolveBranchUnitId(companyId, branchUnitId);
+
+    const suggestion = await suggestTransactionNumberForCompanyBranch(this.prisma, {
+      branchUnitId: resolvedBranchUnitId,
+      companyId,
+      moduleCode: PettyCashCountSheetModuleCode,
+    });
+
+    const temporarySheetNo = await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
+      branchUnitId: resolvedBranchUnitId,
+      companyId,
+      moduleCode: PettyCashCountSheetModuleCode,
+    });
+
+    return {
+      sheetNo: suggestion.transactionNumber || temporarySheetNo || `PCCS-${new Date().getFullYear()}-000001`,
+      temporarySheetNo,
+    };
+  }
+
+  async getDefaultBank(user: AuthUser) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+
+    const defaultBank = await this.prisma.bankAccount.findFirst({
+      where: {
+        companyId,
+        isDefault: true,
+      },
+      select: {
+        id: true,
+        bankName: true,
+        branch: true,
+        accountName: true,
+        accountNumber: true,
+      },
+    });
+
+    if (!defaultBank) {
+      return { defaultBank: null };
+    }
+
+    const bankLabel = defaultBank.branch
+      ? `${defaultBank.bankName} - ${defaultBank.branch}`
+      : `${defaultBank.bankName} - ${defaultBank.accountName}`;
+
+    return {
+      defaultBank: bankLabel,
+      bankAccount: {
+        id: defaultBank.id.toString(),
+        bankName: defaultBank.bankName,
+        branch: defaultBank.branch,
+        accountName: defaultBank.accountName,
+      },
+    };
+  }
+
+  async findUnreimbursedPcvs(user: AuthUser, search?: string) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+
+    const cleanSearch = cleanOptional(search);
+    const searchFilter: Prisma.PettyCashVoucherWhereInput | null = cleanSearch
+      ? {
+          OR: [
+            { transactionNo: { contains: cleanSearch, mode: 'insensitive' } },
+            { partyNameSnapshot: { contains: cleanSearch, mode: 'insensitive' } },
+            { remarks: { contains: cleanSearch, mode: 'insensitive' } },
+          ],
+        }
+      : null;
+
+    const where: Prisma.PettyCashVoucherWhereInput = {
+      companyId,
+      deletedAt: null,
+      replenishmentDetails: {
+        none: {},
+      },
+      ...(searchFilter ? searchFilter : {}),
+    };
+
+    const pcvs = await this.prisma.pettyCashVoucher.findMany({
+      where,
+      orderBy: [{ documentDate: 'desc' }, { transactionNo: 'desc' }],
+      take: 100,
+      include: {
+        details: true,
+      },
+    });
+
+    return {
+      records: pcvs.map((pcv) => {
+        const firstParticulars = pcv.details?.[0]?.particulars || pcv.remarks || pcv.partyNameSnapshot || '';
+        return {
+          pcvId: pcv.id.toString(),
+          pcvNo: pcv.transactionNo,
+          pcvDate: pcv.documentDate.toISOString().slice(0, 10),
+          payeeParticulars: firstParticulars,
+          amount: Number(pcv.amount),
+        };
+      }),
+    };
+  }
+
+  async findAll(user: AuthUser, query: GetPettyCashCountSheetListQueryDto) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    ensureModuleAction(user, companyId, PettyCashCountSheetModuleCode, PermissionAction.VIEW, 'You do not have permission to view Petty Cash Count Sheet records.');
+
+    const page = query.page ?? DefaultPage;
+    const limit = query.limit ?? DefaultLimit;
+    const skip = (page - 1) * limit;
+    const search = cleanOptional(query.search);
+    const status = cleanOptional(query.status);
+    const branchUnitId = query.branchUnitId;
+
+    const where: Prisma.PettyCashCountSheetWhereInput = {
+      companyId,
+      deletedAt: null,
+      ...(branchUnitId ? { branchUnitId } : {}),
+      ...(status ? { status: { equals: status, mode: 'insensitive' } } : {}),
+      ...(query.startDate || query.endDate
+        ? {
+            countDate: {
+              ...(query.startDate ? { gte: new Date(query.startDate) } : {}),
+              ...(query.endDate ? { lte: new Date(query.endDate) } : {}),
+            },
+          }
+        : {}),
+      ...(search
+        ? {
+            OR: [
+              { sheetNo: { contains: search, mode: 'insensitive' } },
+              { custodianName: { contains: search, mode: 'insensitive' } },
+              { pettyCashFundName: { contains: search, mode: 'insensitive' } },
+              { fundCode: { contains: search, mode: 'insensitive' } },
+              { countedBy: { contains: search, mode: 'insensitive' } },
+              { remarks: { contains: search, mode: 'insensitive' } },
+            ],
+          }
+        : {}),
+    };
+
+    const orderBy: Prisma.PettyCashCountSheetOrderByWithRelationInput = query.sortBy
+      ? { [query.sortBy]: query.sortOrder ?? 'desc' }
+      : { countDate: 'desc' };
+
+    const [records, total] = await Promise.all([
+      this.prisma.pettyCashCountSheet.findMany({
+        where,
+        include: PettyCashCountSheetInclude,
+        orderBy: [orderBy, { id: 'desc' }],
+        skip,
+        take: limit,
+      }),
+      this.prisma.pettyCashCountSheet.count({ where }),
+    ]);
+
+    return {
+      records: records.map((r) => PettyCashCountSheetMapper.toResponseDto(r)),
+      pagination: {
+        page,
+        limit,
+        total,
+        totalPages: Math.ceil(total / limit) || 1,
+      },
+    };
+  }
+
+  async findOne(user: AuthUser, id: string) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    ensureModuleAction(user, companyId, PettyCashCountSheetModuleCode, PermissionAction.VIEW, 'You do not have permission to view Petty Cash Count Sheet records.');
+
+    const sheetId = parsePositiveBigIntId(id);
+    const record = await this.prisma.pettyCashCountSheet.findFirst({
+      where: {
+        id: sheetId,
+        companyId,
+        deletedAt: null,
+      },
+      include: PettyCashCountSheetInclude,
+    });
+
+    if (!record) {
+      throw new NotFoundException('Petty cash count sheet not found.');
+    }
+
+    return PettyCashCountSheetMapper.toResponseDto(record);
+  }
+
+  async create(user: AuthUser, dto: CreatePettyCashCountSheetDto) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    ensureModuleAction(user, companyId, PettyCashCountSheetModuleCode, PermissionAction.CREATE, 'You do not have permission to create Petty Cash Count Sheet records.');
+
+    // Compute Section A (Cash on Hand)
+    let totalCashOnHand = 0;
+    const denominationsData = (dto.denominations ?? []).map((item, index) => {
+      const amount = roundMoney(Number(item.denomination) * Number(item.quantity));
+      totalCashOnHand = roundMoney(totalCashOnHand + amount);
+      return {
+        denomination: new Prisma.Decimal(item.denomination),
+        quantity: item.quantity,
+        amount: new Prisma.Decimal(amount),
+        sortOrder: index,
+      };
+    });
+
+    // Compute Section B (Checks on Hand)
+    let totalChecksOnHand = 0;
+    const checksData = (dto.checks ?? []).map((check, index) => {
+      const amount = roundMoney(Number(check.amount));
+      totalChecksOnHand = roundMoney(totalChecksOnHand + amount);
+      return {
+        bankPayee: check.bankPayee,
+        checkNo: check.checkNo,
+        checkDate: check.checkDate ? new Date(check.checkDate) : null,
+        amount: new Prisma.Decimal(amount),
+        sortOrder: index,
+      };
+    });
+
+    // Combined Cash & Checks
+    const totalCashAndChecks = roundMoney(totalCashOnHand + totalChecksOnHand);
+
+    // Compute Section C (Outstanding PCVs)
+    let totalOutstandingPcvs = 0;
+    const vouchersData = (dto.vouchers ?? []).map((v, index) => {
+      const amount = roundMoney(Number(v.amount));
+      totalOutstandingPcvs = roundMoney(totalOutstandingPcvs + amount);
+      return {
+        pcvId: v.pcvId ? parsePositiveBigIntId(v.pcvId) : null,
+        pcvNo: v.pcvNo,
+        pcvDate: v.pcvDate ? new Date(v.pcvDate) : null,
+        payeeParticulars: v.payeeParticulars ?? '',
+        amount: new Prisma.Decimal(amount),
+        sortOrder: index,
+      };
+    });
+
+    // Section D Summary
+    const actualPettyCashOnHand = roundMoney(totalCashAndChecks - totalOutstandingPcvs);
+    const authorizedFundAmount = roundMoney(Number(dto.authorizedFundAmount ?? 0));
+    const overShortAmount = roundMoney(actualPettyCashOnHand - authorizedFundAmount);
+
+    let sheetNo = cleanOptional(dto.sheetNo);
+    if (!sheetNo) {
+      const suggestion = await this.suggestSheetNumber(user, dto.branchUnitId);
+      sheetNo = suggestion.sheetNo;
+    }
+
+    const created = await this.prisma.pettyCashCountSheet.create({
+      data: {
+        companyId,
+        branchUnitId: dto.branchUnitId ?? null,
+        sheetNo,
+        countDate: new Date(dto.countDate),
+        countTime: dto.countTime || '12:00 PM',
+        pettyCashFundId: dto.pettyCashFundId ? parsePositiveBigIntId(dto.pettyCashFundId) : null,
+        pettyCashFundName: dto.pettyCashFundName || 'Petty Cash Fund',
+        fundCode: dto.fundCode || '',
+        custodianName: dto.custodianName || '',
+        countedBy: dto.countedBy || '',
+        location: dto.location || '',
+        remarks: dto.remarks ?? '',
+        totalCashOnHand: new Prisma.Decimal(totalCashOnHand),
+        totalChecksOnHand: new Prisma.Decimal(totalChecksOnHand),
+        totalCashAndChecks: new Prisma.Decimal(totalCashAndChecks),
+        totalOutstandingPcvs: new Prisma.Decimal(totalOutstandingPcvs),
+        actualPettyCashOnHand: new Prisma.Decimal(actualPettyCashOnHand),
+        authorizedFundAmount: new Prisma.Decimal(authorizedFundAmount),
+        overShortAmount: new Prisma.Decimal(overShortAmount),
+        status: dto.status || 'Draft',
+        preparedByName: dto.preparedByName ?? '',
+        preparedByTitle: dto.preparedByTitle ?? '',
+        preparedAt: dto.preparedAt ? new Date(dto.preparedAt) : new Date(),
+        witnessedByName: dto.witnessedByName ?? '',
+        witnessedByTitle: dto.witnessedByTitle ?? '',
+        witnessedAt: dto.witnessedAt ? new Date(dto.witnessedAt) : null,
+        approvedByName: dto.approvedByName ?? '',
+        approvedByTitle: dto.approvedByTitle ?? '',
+        approvedAt: dto.approvedAt ? new Date(dto.approvedAt) : null,
+        createdByUserId: user.id,
+        denominations: {
+          create: denominationsData,
+        },
+        checks: {
+          create: checksData,
+        },
+        vouchers: {
+          create: vouchersData,
+        },
+      },
+      include: PettyCashCountSheetInclude,
+    });
+
+    return PettyCashCountSheetMapper.toResponseDto(created);
+  }
+
+  async update(user: AuthUser, id: string, dto: UpdatePettyCashCountSheetDto) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    ensureModuleAction(user, companyId, PettyCashCountSheetModuleCode, PermissionAction.UPDATE, 'You do not have permission to update Petty Cash Count Sheet records.');
+
+    const sheetId = parsePositiveBigIntId(id);
+    const existing = await this.prisma.pettyCashCountSheet.findFirst({
+      where: { id: sheetId, companyId, deletedAt: null },
+    });
+
+    if (!existing) {
+      throw new NotFoundException('Petty cash count sheet not found.');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      // Recompute Section A
+      let totalCashOnHand = 0;
+      let denominationsData: any[] | undefined = undefined;
+      if (dto.denominations) {
+        denominationsData = dto.denominations.map((item, index) => {
+          const amount = roundMoney(Number(item.denomination) * Number(item.quantity));
+          totalCashOnHand = roundMoney(totalCashOnHand + amount);
+          return {
+            denomination: new Prisma.Decimal(item.denomination),
+            quantity: item.quantity,
+            amount: new Prisma.Decimal(amount),
+            sortOrder: index,
+          };
+        });
+      } else {
+        totalCashOnHand = Number(existing.totalCashOnHand);
+      }
+
+      // Recompute Section B
+      let totalChecksOnHand = 0;
+      let checksData: any[] | undefined = undefined;
+      if (dto.checks) {
+        checksData = dto.checks.map((check, index) => {
+          const amount = roundMoney(Number(check.amount));
+          totalChecksOnHand = roundMoney(totalChecksOnHand + amount);
+          return {
+            bankPayee: check.bankPayee,
+            checkNo: check.checkNo,
+            checkDate: check.checkDate ? new Date(check.checkDate) : null,
+            amount: new Prisma.Decimal(amount),
+            sortOrder: index,
+          };
+        });
+      } else {
+        totalChecksOnHand = Number(existing.totalChecksOnHand);
+      }
+
+      const totalCashAndChecks = roundMoney(totalCashOnHand + totalChecksOnHand);
+
+      // Recompute Section C
+      let totalOutstandingPcvs = 0;
+      let vouchersData: any[] | undefined = undefined;
+      if (dto.vouchers) {
+        vouchersData = dto.vouchers.map((v, index) => {
+          const amount = roundMoney(Number(v.amount));
+          totalOutstandingPcvs = roundMoney(totalOutstandingPcvs + amount);
+          return {
+            pcvId: v.pcvId ? parsePositiveBigIntId(v.pcvId) : null,
+            pcvNo: v.pcvNo,
+            pcvDate: v.pcvDate ? new Date(v.pcvDate) : null,
+            payeeParticulars: v.payeeParticulars ?? '',
+            amount: new Prisma.Decimal(amount),
+            sortOrder: index,
+          };
+        });
+      } else {
+        totalOutstandingPcvs = Number(existing.totalOutstandingPcvs);
+      }
+
+      const actualPettyCashOnHand = roundMoney(totalCashAndChecks - totalOutstandingPcvs);
+      const authorizedFundAmount = dto.authorizedFundAmount !== undefined
+        ? roundMoney(Number(dto.authorizedFundAmount))
+        : Number(existing.authorizedFundAmount);
+      const overShortAmount = roundMoney(actualPettyCashOnHand - authorizedFundAmount);
+
+      // If detail arrays provided, replace them
+      if (denominationsData) {
+        await tx.pettyCashCountDenomination.deleteMany({ where: { countSheetId: sheetId } });
+        await tx.pettyCashCountDenomination.createMany({
+          data: denominationsData.map((d) => ({ ...d, countSheetId: sheetId })),
+        });
+      }
+      if (checksData) {
+        await tx.pettyCashCountCheck.deleteMany({ where: { countSheetId: sheetId } });
+        await tx.pettyCashCountCheck.createMany({
+          data: checksData.map((c) => ({ ...c, countSheetId: sheetId })),
+        });
+      }
+      if (vouchersData) {
+        await tx.pettyCashCountVoucher.deleteMany({ where: { countSheetId: sheetId } });
+        await tx.pettyCashCountVoucher.createMany({
+          data: vouchersData.map((v) => ({ ...v, countSheetId: sheetId })),
+        });
+      }
+
+      const updated = await tx.pettyCashCountSheet.update({
+        where: { id: sheetId },
+        data: {
+          ...(dto.branchUnitId !== undefined ? { branchUnitId: dto.branchUnitId } : {}),
+          ...(dto.sheetNo ? { sheetNo: dto.sheetNo } : {}),
+          ...(dto.countDate ? { countDate: new Date(dto.countDate) } : {}),
+          ...(dto.countTime ? { countTime: dto.countTime } : {}),
+          ...(dto.pettyCashFundId ? { pettyCashFundId: parsePositiveBigIntId(dto.pettyCashFundId) } : {}),
+          ...(dto.pettyCashFundName ? { pettyCashFundName: dto.pettyCashFundName } : {}),
+          ...(dto.fundCode ? { fundCode: dto.fundCode } : {}),
+          ...(dto.custodianName ? { custodianName: dto.custodianName } : {}),
+          ...(dto.countedBy ? { countedBy: dto.countedBy } : {}),
+          ...(dto.location ? { location: dto.location } : {}),
+          ...(dto.remarks !== undefined ? { remarks: dto.remarks } : {}),
+          totalCashOnHand: new Prisma.Decimal(totalCashOnHand),
+          totalChecksOnHand: new Prisma.Decimal(totalChecksOnHand),
+          totalCashAndChecks: new Prisma.Decimal(totalCashAndChecks),
+          totalOutstandingPcvs: new Prisma.Decimal(totalOutstandingPcvs),
+          actualPettyCashOnHand: new Prisma.Decimal(actualPettyCashOnHand),
+          authorizedFundAmount: new Prisma.Decimal(authorizedFundAmount),
+          overShortAmount: new Prisma.Decimal(overShortAmount),
+          ...(dto.status ? { status: dto.status } : {}),
+          ...(dto.preparedByName !== undefined ? { preparedByName: dto.preparedByName } : {}),
+          ...(dto.preparedByTitle !== undefined ? { preparedByTitle: dto.preparedByTitle } : {}),
+          ...(dto.witnessedByName !== undefined ? { witnessedByName: dto.witnessedByName } : {}),
+          ...(dto.witnessedByTitle !== undefined ? { witnessedByTitle: dto.witnessedByTitle } : {}),
+          ...(dto.approvedByName !== undefined ? { approvedByName: dto.approvedByName } : {}),
+          ...(dto.approvedByTitle !== undefined ? { approvedByTitle: dto.approvedByTitle } : {}),
+          updatedByUserId: user.id,
+        },
+        include: PettyCashCountSheetInclude,
+      });
+
+      return PettyCashCountSheetMapper.toResponseDto(updated);
+    });
+  }
+
+  async delete(user: AuthUser, id: string) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    ensureModuleAction(user, companyId, PettyCashCountSheetModuleCode, PermissionAction.CANCEL, 'You do not have permission to delete Petty Cash Count Sheet records.');
+
+    const sheetId = parsePositiveBigIntId(id);
+    const existing = await this.prisma.pettyCashCountSheet.findFirst({
+      where: { id: sheetId, companyId, deletedAt: null },
+    });
+
+    if (!existing) {
+      throw new NotFoundException('Petty cash count sheet not found.');
+    }
+
+    await this.prisma.pettyCashCountSheet.update({
+      where: { id: sheetId },
+      data: { deletedAt: new Date() },
+    });
+
+    return { message: 'Petty cash count sheet deleted successfully.' };
+  }
+
+  private async resolveBranchUnitId(companyId: number, branchUnitId?: number): Promise<number> {
+    const unit = await this.prisma.companyUnit.findFirst({
+      where: {
+        companyId,
+        isActive: true,
+        ...(branchUnitId !== undefined ? { id: branchUnitId } : {}),
+        type: { in: [CompanyUnitType.HEAD_OFFICE, CompanyUnitType.BRANCH, CompanyUnitType.SATELLITE] },
+      },
+      orderBy: [{ type: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+      select: { id: true },
+    });
+    if (!unit) {
+      throw new BadRequestException('Select an active branch.');
+    }
+    return unit.id;
+  }
+}

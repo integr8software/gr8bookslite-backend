@@ -74,6 +74,12 @@ export class PreviewCustomizedReportDto {
   @IsNotEmpty()
   advancesToSuppliersId?: string;
 
+  @ApiPropertyOptional({ example: '427', description: 'Petty Cash Count Sheet ID. Required when moduleCode is PCCS.' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  pettyCashCountSheetId?: string;
+
   @ApiPropertyOptional({ example: 1 })
   @IsOptional()
   @IsInt()

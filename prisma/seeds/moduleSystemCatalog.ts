@@ -101,6 +101,7 @@ export const AccountingSidebarTemplate = [
       link('cash-disbursement-advances-to-suppliers', 'ATS', 'cashOut'),
       link('cash-disbursement-petty-cash-voucher', 'PCV', 'cashOut'),
       link('cash-disbursement-petty-cash-replenishment', 'PCR', 'cashOut'),
+      link('cash-disbursement-petty-cash-count-sheet', 'PCCS', 'cashOut', 'Petty Cash Count Sheet'),
       link('cash-disbursement-revolving-fund', 'RF', 'cashOut'),
       link('cash-disbursement-revolving-fund-replenishment', 'RFR', 'cashOut'),
     ],

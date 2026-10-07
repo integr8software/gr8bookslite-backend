@@ -14,6 +14,7 @@ const DisbursementVoucherReportModuleCode = 'DV';
 const CashAdvanceReportModuleCode = 'CA';
 const PettyCashVoucherReportModuleCode = 'PCV';
 const PettyCashReplenishmentReportModuleCode = 'PCR';
+const PettyCashCountSheetReportModuleCode = 'PCCS';
 const RevolvingFundReportModuleCode = 'RF';
 const RevolvingFundReplenishmentReportModuleCode = 'RFR';
 const RequestForPaymentReportModuleCode = 'RFP';
@@ -27,6 +28,7 @@ const SupportedReportModuleCodes = new Set([
   CashAdvanceReportModuleCode,
   PettyCashVoucherReportModuleCode,
   PettyCashReplenishmentReportModuleCode,
+  PettyCashCountSheetReportModuleCode,
   RevolvingFundReportModuleCode,
   RevolvingFundReplenishmentReportModuleCode,
   RequestForPaymentReportModuleCode,
@@ -54,7 +56,10 @@ export class CustomizedReportsService {
     });
 
     if (!layout) {
-      if (normalizedModuleCode === PettyCashReplenishmentReportModuleCode) {
+      if (
+        normalizedModuleCode === PettyCashReplenishmentReportModuleCode ||
+        normalizedModuleCode === PettyCashCountSheetReportModuleCode
+      ) {
         return { report: null };
       }
       throw new NotFoundException(`No customized report layout exists for module '${normalizedModuleCode}'.`);
@@ -118,6 +123,9 @@ export class CustomizedReportsService {
     }
     if (normalizedModuleCode === PettyCashReplenishmentReportModuleCode) {
       return this.getPettyCashReplenishmentPreview(companyId, normalizedModuleCode, dto);
+    }
+    if (normalizedModuleCode === PettyCashCountSheetReportModuleCode) {
+      return this.getPettyCashCountSheetPreview(companyId, normalizedModuleCode, dto);
     }
     if (normalizedModuleCode === RevolvingFundReportModuleCode) {
       return this.getRevolvingFundPreview(companyId, normalizedModuleCode, dto);
@@ -262,6 +270,40 @@ export class CustomizedReportsService {
       moduleCode,
       layout: this.mapLayout(layout),
       data: this.mapPettyCashReplenishmentData(replenishment),
+    };
+  }
+
+  private async getPettyCashCountSheetPreview(companyId: number, moduleCode: string, dto: PreviewCustomizedReportDto) {
+    const sheetId = this.parseTransactionId(dto.pettyCashCountSheetId, 'pettyCashCountSheetId');
+    const sheet = await this.prisma.pettyCashCountSheet.findFirst({
+      where: { id: sheetId, companyId, deletedAt: null },
+      include: {
+        company: true,
+        denominations: { orderBy: { sortOrder: 'asc' } },
+        checks: { orderBy: { sortOrder: 'asc' } },
+        vouchers: { orderBy: { sortOrder: 'asc' } },
+      },
+    });
+
+    if (!sheet) {
+      throw new NotFoundException('Petty cash count sheet not found.');
+    }
+    const branchUnitId = sheet.branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId));
+    if (dto.branchUnitId && dto.branchUnitId !== branchUnitId) {
+      throw new BadRequestException('The selected branch does not match the petty cash count sheet.');
+    }
+
+    const layout = await this.prisma.customizedReportLayout.findUnique({
+      where: { companyId_branchUnitId_moduleCode: { companyId, branchUnitId, moduleCode } },
+    });
+    if (!layout) {
+      throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
+    }
+
+    return {
+      moduleCode,
+      layout: this.mapLayout(layout),
+      data: this.mapPettyCashCountSheetData(sheet),
     };
   }
 
@@ -904,6 +946,61 @@ export class CustomizedReportsService {
       ewtAmount: totalEwtAmount,
       replenishmentAmount: totalAmount,
       items,
+    };
+  }
+
+  private mapPettyCashCountSheetData(
+    record: Prisma.PettyCashCountSheetGetPayload<{
+      include: {
+        company: true;
+        denominations: true;
+        checks: true;
+        vouchers: true;
+      };
+    }>,
+  ) {
+    return {
+      ...this.mapPreviewCompany(record.company),
+      reportTitle: 'PETTY CASH COUNT SHEET',
+      documentNo: record.sheetNo,
+      documentDate: record.countDate.toISOString().slice(0, 10),
+      countTime: record.countTime ?? '',
+      custodianName: record.custodianName,
+      pettyCashFundName: record.pettyCashFundName,
+      fundCode: record.fundCode,
+      location: record.location ?? '',
+      countedBy: record.countedBy ?? '',
+      remarks: record.remarks ?? '',
+      totalCashOnHand: Number(record.totalCashOnHand),
+      totalChecksOnHand: Number(record.totalChecksOnHand),
+      totalCashAndChecks: Number(record.totalCashAndChecks),
+      totalOutstandingPcvs: Number(record.totalOutstandingPcvs),
+      actualPettyCashOnHand: Number(record.actualPettyCashOnHand),
+      authorizedFundAmount: Number(record.authorizedFundAmount),
+      overShortAmount: Number(record.overShortAmount),
+      preparedByName: record.preparedByName ?? '',
+      witnessedByName: record.witnessedByName ?? '',
+      approvedByName: record.approvedByName ?? '',
+      currency: record.company.baseCurrencyCode,
+      items: record.denominations.map((d) => ({
+        price: Number(d.denomination),
+        qty: d.quantity,
+        amount: Number(d.amount),
+        denominationType: 'Cash',
+      })),
+      checks: record.checks.map((c) => ({
+        checkDate: c.checkDate?.toISOString().slice(0, 10) ?? '',
+        checkNo: c.checkNo,
+        bankPayee: c.bankPayee,
+        amount: Number(c.amount),
+      })),
+      vouchers: record.vouchers.map((v) => ({
+        pcvDate: v.pcvDate?.toISOString().slice(0, 10) ?? '',
+        pcvNo: v.pcvNo,
+        payee: v.payeeParticulars ?? '',
+        particulars: v.payeeParticulars ?? '',
+        amount: Number(v.amount),
+      })),
     };
   }
 
