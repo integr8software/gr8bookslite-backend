@@ -155,7 +155,7 @@ describe('WorkspaceUsersService', () => {
 
   it('uses the default PM numbering fallback when no setup exists', async () => {
     const { service, tx } = createService();
-    const fallback = { ...buildNumberSetup(), currentNumber: 1, padding: 6 };
+    const fallback = { ...buildNumberSetup(), currentNumber: 1, padding: 6, prefix: 'PM' };
     let activeSetup: typeof fallback | null = null;
     tx.transactionNumberSequence.findFirst.mockImplementation(async () => activeSetup);
     tx.transactionNumberSequence.findUnique.mockResolvedValue(fallback);
@@ -168,7 +168,11 @@ describe('WorkspaceUsersService', () => {
     await syncEmployeeParties(service, tx, buildCreateDto());
 
     expect(tx.transactionNumberSequence.createMany).toHaveBeenCalled();
-    expect(tx.party.create).toHaveBeenCalledWith({ data: expect.objectContaining({ partyCodeNo: 'PM-000001' }) });
+    expect(tx.transactionNumberSequence.createMany).toHaveBeenCalledWith({
+      data: expect.arrayContaining([expect.objectContaining({ prefix: 'PM' })]),
+      skipDuplicates: true,
+    });
+    expect(tx.party.create).toHaveBeenCalledWith({ data: expect.objectContaining({ partyCodeNo: 'PM000001' }) });
   });
 
   it('uses a manually configured party code when setup is manual', async () => {

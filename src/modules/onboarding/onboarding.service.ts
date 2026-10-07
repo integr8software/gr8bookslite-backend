@@ -34,6 +34,7 @@ import { seedCompanyBankAccountDefaults } from '../maintenance/bank-masterfile/s
 import { seedCompanyResponsibilityCenterDefaults } from '../maintenance/responsibility-center/seed/responsibility-center.seed';
 import { seedCompanyWarehouseMaintenanceDefaults } from '../maintenance/warehouse-maintenance/seed/warehouse-maintenance.seed';
 import { syncCompanyParty } from '../maintenance/party-maintenance/seed/company-party.seed';
+import { ensureUserParty } from '../maintenance/party-maintenance/seed/user-party.seed';
 import { seedCompanyDefaultRoles } from '../master/default-roles/seed/master-default-roles.seed';
 import { SaveOnboardingBillingDto } from './dto/save-onboarding-billing.dto';
 import { SaveOnboardingCompanyDetailsDto } from './dto/save-onboarding-company-details.dto';
@@ -566,9 +567,7 @@ export class OnboardingService {
             },
           });
 
-      await syncCompanyParty(tx, provisionedCompany);
-
-      await tx.companyUnit.upsert({
+      const headOffice = await tx.companyUnit.upsert({
         where: {
           companyId_code: {
             companyId: provisionedCompany.id,
@@ -600,6 +599,8 @@ export class OnboardingService {
           canHoldInventory: true,
         },
       });
+      await syncCompanyParty(tx, provisionedCompany, headOffice.id);
+      await ensureUserParty(tx, provisionedCompany.id, user.id, headOffice.id);
 
       await seedCompanyTermsMaintenanceDefaults(tx, provisionedCompany.id);
       await seedCompanyItemVariationDefaults(tx, provisionedCompany.id);

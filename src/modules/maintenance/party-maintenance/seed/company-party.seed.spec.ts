@@ -1,6 +1,8 @@
 import { PartyClassification, TaxpayerType } from '@prisma/client';
 import { syncCompanyParty } from './company-party.seed';
 
+jest.mock('./party-code.seed', () => ({ resolveSeedPartyCode: jest.fn().mockResolvedValue('PM000001') }));
+
 describe('syncCompanyParty', () => {
   const company = {
     id: 57,
@@ -15,16 +17,16 @@ describe('syncCompanyParty', () => {
     contactNumber: '+63 912 345 6789',
   };
 
-  it('creates one company party with a stable code and the company profile', async () => {
+  it('creates one company party with a PM code and the company profile', async () => {
     const tx = { party: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({}) } };
 
-    await syncCompanyParty(tx as never, company);
+    await syncCompanyParty(tx as never, company, 70);
 
     expect(tx.party.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         companyId: 57,
         isCompanyParty: true,
-        partyCodeNo: 'COMPANY-57',
+        partyCodeNo: 'PM000001',
         classification: PartyClassification.NON_INDIVIDUAL,
         partyName: 'Example Trading Inc.',
         partyTypes: [],
@@ -60,7 +62,7 @@ describe('syncCompanyParty', () => {
       ownerFirstName: 'Ana',
       ownerMiddleName: 'M.',
       ownerLastName: 'Santos',
-    });
+    }, 70);
 
     expect(tx.party.create).toHaveBeenCalledWith({
       data: expect.objectContaining({

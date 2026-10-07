@@ -19,6 +19,7 @@ import {
   findTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
 } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+import { PartyTransactionModuleCode } from './constants/party-maintenance.constants';
 import { CreatePartyAddressDto } from './dto/create-party-address.dto';
 import { CreatePartyDto } from './dto/create-party.dto';
 import { GetPartyListQueryDto } from './dto/get-party-list-query.dto';
@@ -1116,5 +1117,3 @@ function hasPersonalInformationPartyType(partyTypes: PartyType[]) {
 function getTodayDateValue() {
   return new Date().toISOString().slice(0, 10);
 }
-
-const PartyTransactionModuleCode = 'PM';

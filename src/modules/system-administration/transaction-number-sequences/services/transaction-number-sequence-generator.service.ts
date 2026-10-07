@@ -277,7 +277,7 @@ async function createDefaultAutoTransactionNumbersForCompanyModule(
     inputMode: TransactionNumberInputMode.AUTO,
     moduleId: module.id,
     padding: 6,
-    prefix: `${moduleCode}-`,
+    prefix: moduleCode,
     startingNumber: 1,
     temporaryCurrentNumber: 1,
     status: TransactionNumberStatus.ACTIVE,

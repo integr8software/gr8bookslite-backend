@@ -24,6 +24,7 @@ import { cleanOptional } from '../../../common/utils/string-normalization.util';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AuthService } from '../../auth/auth.service';
 import { AuthMailService } from '../../auth/services/auth-mail.service';
+import { PartyTransactionModuleCode } from '../../maintenance/party-maintenance/constants/party-maintenance.constants';
 import {
   findTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
@@ -34,8 +35,6 @@ import { CreateWorkspaceUserDto } from './dto/create-workspace-user.dto';
 import { UpdateWorkspaceUserDto } from './dto/update-workspace-user.dto';
 import { mapWorkspaceUserMemberships } from './mappers/workspace-user.mapper';
 import { WorkspaceUserMembershipInclude } from './prisma/workspace-user.include';
-
-const PartyTransactionModuleCode = 'PM';
 
 @Injectable()
 export class WorkspaceUsersService {

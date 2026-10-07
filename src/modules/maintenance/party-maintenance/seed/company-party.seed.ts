@@ -1,4 +1,5 @@
-import { PartyClassification, PartyStatus, Prisma, TaxpayerType } from '@prisma/client';
+import { CompanyUnitType, PartyClassification, PartyStatus, Prisma, TaxpayerType } from '@prisma/client';
+import { resolveSeedPartyCode } from './party-code.seed';
 
 type CompanyPartyProfile = {
   id: number;
@@ -14,7 +15,7 @@ type CompanyPartyProfile = {
 };
 
 /** Keep the tenant's own party in sync with its company profile. */
-export async function syncCompanyParty(tx: Prisma.TransactionClient, company: CompanyPartyProfile) {
+export async function syncCompanyParty(tx: Prisma.TransactionClient, company: CompanyPartyProfile, branchUnitId?: number) {
   const isIndividual = company.taxpayerType === TaxpayerType.INDIVIDUAL;
   const data = {
     classification: isIndividual ? PartyClassification.INDIVIDUAL : PartyClassification.NON_INDIVIDUAL,
@@ -32,11 +33,21 @@ export async function syncCompanyParty(tx: Prisma.TransactionClient, company: Co
     return;
   }
 
+  const branchId = branchUnitId ??
+    (await tx.companyUnit.findFirst({
+      where: { companyId: company.id, type: CompanyUnitType.HEAD_OFFICE, isActive: true },
+      select: { id: true },
+    }))?.id;
+  if (!branchId) {
+    throw new Error(`Active head office not found for company ${company.id}.`);
+  }
+  const partyCodeNo = await resolveSeedPartyCode(tx, company.id, branchId);
+
   await tx.party.create({
     data: {
       companyId: company.id,
       isCompanyParty: true,
-      partyCodeNo: `COMPANY-${company.id}`,
+      partyCodeNo,
       partyTypes: [],
       status: PartyStatus.ACTIVE,
       ...data,

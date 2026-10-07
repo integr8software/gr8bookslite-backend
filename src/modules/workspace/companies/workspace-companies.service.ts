@@ -35,6 +35,7 @@ import { seedCompanyBankAccountDefaults } from '../../maintenance/bank-masterfil
 import { seedCompanyResponsibilityCenterDefaults } from '../../maintenance/responsibility-center/seed/responsibility-center.seed';
 import { seedCompanyWarehouseMaintenanceDefaults } from '../../maintenance/warehouse-maintenance/seed/warehouse-maintenance.seed';
 import { syncCompanyParty } from '../../maintenance/party-maintenance/seed/company-party.seed';
+import { ensureUserParty } from '../../maintenance/party-maintenance/seed/user-party.seed';
 import { seedCompanyDefaultRoles, seedUnitDefaultRoles } from '../../master/default-roles/seed/master-default-roles.seed';
 import { WorkspaceAuditLogsService } from '../audit-logs/workspace-audit-logs.service';
 import { WorkspaceUsersService } from '../users/workspace-users.service';
@@ -162,9 +163,7 @@ export class WorkspaceCompaniesService {
         },
       });
 
-      await syncCompanyParty(tx, createdCompany);
-
-      await tx.companyUnit.create({
+      const headOffice = await tx.companyUnit.create({
         data: {
           companyId: createdCompany.id,
           type: CompanyUnitType.HEAD_OFFICE,
@@ -180,6 +179,8 @@ export class WorkspaceCompaniesService {
           canHoldInventory: true,
         },
       });
+      await syncCompanyParty(tx, createdCompany, headOffice.id);
+      await ensureUserParty(tx, createdCompany.id, user.id, headOffice.id);
 
       await seedCompanyTermsMaintenanceDefaults(tx, createdCompany.id);
       await seedCompanyItemVariationDefaults(tx, createdCompany.id);
