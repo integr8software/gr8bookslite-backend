@@ -13172,6 +13172,27 @@
         "operationId": "JournalVoucherController_findAll_v1",
         "parameters": [
           {
+            "name": "sourceVoucherKind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CV",
+                "DV"
+              ]
+            }
+          },
+          {
+            "name": "sourceVoucherNo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
             "name": "search",
             "required": false,
             "in": "query",
@@ -13332,6 +13353,27 @@
       "get": {
         "operationId": "JournalVoucherController_suggestTransactionNumber_v1",
         "parameters": [
+          {
+            "name": "sourceVoucherKind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CV",
+                "DV"
+              ]
+            }
+          },
+          {
+            "name": "sourceVoucherNo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
           {
             "name": "search",
             "required": false,
@@ -13624,6 +13666,27 @@
             "required": true,
             "in": "path",
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sourceVoucherKind",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CV",
+                "DV"
+              ]
+            }
+          },
+          {
+            "name": "sourceVoucherNo",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 120,
               "type": "string"
             }
           },

@@ -14,6 +14,15 @@ function toOptionalNumber(value: unknown) {
 
 export class GetJournalVoucherListQueryDto {
   @IsOptional()
+  @IsIn(['CV', 'DV'])
+  sourceVoucherKind?: 'CV' | 'DV';
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  sourceVoucherNo?: string;
+
+  @IsOptional()
   @IsString()
   @MaxLength(120)
   search?: string;
