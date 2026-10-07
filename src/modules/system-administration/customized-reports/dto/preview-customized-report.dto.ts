@@ -2,6 +2,12 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsInt, IsNotEmpty, IsOptional, IsPositive, IsString } from 'class-validator';
 
 export class PreviewCustomizedReportDto {
+  @ApiPropertyOptional({ example: '123', description: 'Disbursement Voucher ID. Required when moduleCode is DV.' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  disbursementVoucherId?: string;
+
   @ApiPropertyOptional({ example: '294', description: 'Purchase Request ID. Required when moduleCode is PR.' })
   @IsOptional()
   @IsString()
@@ -19,6 +25,12 @@ export class PreviewCustomizedReportDto {
   @IsString()
   @IsNotEmpty()
   accountsPayableVoucherId?: string;
+
+  @ApiPropertyOptional({ description: 'Petty Cash Replenishment ID. Required when moduleCode is PCR.' })
+  @IsOptional()
+  @IsString()
+  @IsNotEmpty()
+  pettyCashReplenishmentId?: string;
 
   @ApiPropertyOptional({ example: 1 })
   @IsOptional()
