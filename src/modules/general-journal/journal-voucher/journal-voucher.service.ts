@@ -516,6 +516,9 @@ export class JournalVoucherService {
     const baseWhere: Prisma.JournalVoucherWhereInput = {
       branchUnitId,
       companyId,
+      ...(query.sourceVoucherKind && query.sourceVoucherNo?.trim()
+        ? { sourceDetails: { array_contains: [{ source: query.sourceVoucherKind, voucherNo: query.sourceVoucherNo.trim() }] } }
+        : {}),
       ...(query.status ? { status: this.normalizeStatus(query.status) } : {}),
       ...(documentDateFrom || documentDateTo
         ? {
