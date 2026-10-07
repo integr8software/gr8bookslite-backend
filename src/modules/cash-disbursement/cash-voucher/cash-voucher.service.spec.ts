@@ -12,6 +12,16 @@ import { CashVoucherService } from './cash-voucher.service';
 import { CashVoucherAccountingService } from './services/cash-voucher-accounting.service';
 
 describe('CashVoucherService', () => {
+  it('does not allocate Cash Advance detail IDs as Accounts Payable Voucher details', () => {
+    const service = createService() as unknown as {
+      isAccountsPayableVoucherCopyPayload: (details: { referenceId: string; debit: number }[], referenceModule: string, voucherReferenceNo: string) => boolean;
+    };
+    const details = [{ referenceId: '42', debit: 100 }];
+
+    expect(service.isAccountsPayableVoucherCopyPayload(details, 'Employee Advance', 'CA-2026-000001')).toBe(false);
+    expect(service.isAccountsPayableVoucherCopyPayload(details, 'Accounts Payable Voucher', 'APV-2026-000001')).toBe(true);
+  });
+
   it('keeps submitted cash vouchers for approval when CV has an active approval workflow', async () => {
     const service = createService({
       approvalRule: {

@@ -12,6 +12,16 @@ import { DisbursementVoucherService } from './disbursement-voucher.service';
 import { DisbursementVoucherAccountingService } from './services/disbursement-voucher-accounting.service';
 
 describe('DisbursementVoucherService', () => {
+  it('does not allocate Cash Advance detail IDs as Accounts Payable Voucher details', () => {
+    const service = createService() as unknown as {
+      isAccountsPayableVoucherCopyPayload: (details: { referenceId: string; debit: number }[], referenceModule: string, voucherReferenceNo: string) => boolean;
+    };
+    const details = [{ referenceId: '42', debit: 100 }];
+
+    expect(service.isAccountsPayableVoucherCopyPayload(details, 'Employee Advance', 'CA-2026-000001')).toBe(false);
+    expect(service.isAccountsPayableVoucherCopyPayload(details, 'Accounts Payable Voucher', 'APV-2026-000001')).toBe(true);
+  });
+
   it('posts new submissions when DV has no active approval workflow', async () => {
     const service = createService({ approvalRule: { findFirst: jest.fn().mockResolvedValue(null) } });
     const serviceInternals = service as unknown as {

@@ -1258,8 +1258,8 @@ export class DisbursementVoucherService {
 
   private isAccountsPayableVoucherCopyPayload(details: DisbursementVoucherDetailDto[], referenceModule?: string | null, voucherReferenceNo?: string | null) {
     const normalizedReferenceModule = cleanOptional(referenceModule)?.toLowerCase();
-    if (normalizedReferenceModule === AccountsPayableVoucherCopySourceLabel.toLowerCase()) {
-      return true;
+    if (normalizedReferenceModule) {
+      return normalizedReferenceModule === AccountsPayableVoucherCopySourceLabel.toLowerCase();
     }
 
     const normalizedVoucherReferenceNo = cleanOptional(voucherReferenceNo)?.toUpperCase() ?? '';
