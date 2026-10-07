@@ -154,15 +154,16 @@ export class AdvancesToSuppliersService {
       isIssued: (transactionNo) => this.isTransactionNoIssued(companyId, transactionNo),
     });
 
-    return {
-      branchUnitId,
-      inputMode: suggestion.inputMode,
-      transactionNo: suggestion.transactionNumber,
-      temporaryTransactionNo: await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
+    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
         branchUnitId,
         companyId,
         moduleCode: AdvancesToSuppliersModuleCode,
-      }),
+      });
+    return {
+      branchUnitId,
+      inputMode: suggestion.inputMode,
+      transactionNo: temporaryTransactionNo,
+      temporaryTransactionNo,
     };
   }
 

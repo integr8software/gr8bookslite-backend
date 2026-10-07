@@ -72,12 +72,14 @@ export class PettyCashReplenishmentCopySourceService {
     const limit = query.limit ?? DefaultLimit;
     const skip = (page - 1) * limit;
     const search = cleanOptional(query.search);
+    const sourceId = query.sourceId ? parsePositiveBigIntId(query.sourceId, 'sourceId') : null;
     const partyId = query.partyId ? parsePositiveBigIntId(query.partyId, 'partyId') : null;
     const partyCode = cleanOptional(query.partyCode);
     const partyName = cleanOptional(query.partyName);
     const branchUnitId = query.branchUnitId;
     const where: Prisma.PettyCashReplenishmentWhereInput = {
       companyId,
+      ...(sourceId ? { id: sourceId } : {}),
       deletedAt: null,
       status: PettyCashReplenishmentStatus.SAVED,
       ...(branchUnitId ? { branchUnitId } : {}),

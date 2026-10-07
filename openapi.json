@@ -23180,6 +23180,17 @@
         "operationId": "PettyCashVoucherController_findCopyFromCandidates_v1",
         "parameters": [
           {
+            "name": "sourceId",
+            "required": false,
+            "in": "query",
+            "description": "Source Petty Cash Voucher ID",
+            "schema": {
+              "maxLength": 40,
+              "example": "1",
+              "type": "string"
+            }
+          },
+          {
             "name": "search",
             "required": false,
             "in": "query",
@@ -23606,6 +23617,17 @@
         "operationId": "PettyCashReplenishmentController_findAll_v1",
         "parameters": [
           {
+            "name": "sourcePcvId",
+            "required": false,
+            "in": "query",
+            "description": "Petty Cash Voucher source ID",
+            "schema": {
+              "maxLength": 40,
+              "example": "1",
+              "type": "string"
+            }
+          },
+          {
             "name": "page",
             "required": false,
             "in": "query",
@@ -23803,6 +23825,17 @@
       "get": {
         "operationId": "PettyCashReplenishmentController_findCopyFromCandidates_v1",
         "parameters": [
+          {
+            "name": "sourceId",
+            "required": false,
+            "in": "query",
+            "description": "Source Petty Cash Replenishment ID",
+            "schema": {
+              "maxLength": 40,
+              "example": "1",
+              "type": "string"
+            }
+          },
           {
             "name": "target",
             "required": true,

@@ -218,15 +218,16 @@ export class PettyCashVoucherService {
       moduleCode: PettyCashVoucherModuleCode,
     });
 
-    return {
-      branchUnitId: resolvedBranchId,
-      inputMode: suggestion.inputMode,
-      transactionNo: suggestion.transactionNumber,
-      temporaryTransactionNo: await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
+    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
         branchUnitId: resolvedBranchId,
         companyId,
         moduleCode: PettyCashVoucherModuleCode,
-      }),
+      });
+    return {
+      branchUnitId: resolvedBranchId,
+      inputMode: suggestion.inputMode,
+      transactionNo: temporaryTransactionNo,
+      temporaryTransactionNo,
     };
   }
 
@@ -241,6 +242,7 @@ export class PettyCashVoucherService {
     const limit = query.limit ?? DefaultLimit;
     const skip = (page - 1) * limit;
     const search = cleanOptional(query.search);
+    const sourceId = query.sourceId ? parsePositiveBigIntId(query.sourceId, 'sourceId') : null;
     const partyId = query.partyId ? parsePositiveBigIntId(query.partyId, 'partyId') : null;
     const partyCode = cleanOptional(query.partyCode);
     const branchUnitId = query.branchUnitId;
@@ -263,6 +265,7 @@ export class PettyCashVoucherService {
       : null;
     const where: Prisma.PettyCashVoucherWhereInput = {
       companyId,
+      ...(sourceId ? { id: sourceId } : {}),
       deletedAt: null,
       status: PettyCashVoucherStatus.SAVED,
       ...(branchUnitId ? { branchUnitId } : {}),

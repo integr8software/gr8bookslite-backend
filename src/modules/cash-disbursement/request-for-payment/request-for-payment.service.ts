@@ -42,15 +42,16 @@ export class RequestForPaymentService {
       companyId,
       moduleCode: RequestForPaymentModuleCode,
     });
-    return {
-      branchUnitId: resolvedBranchId,
-      inputMode: suggestion.inputMode,
-      transactionNo: suggestion.transactionNumber,
-      temporaryTransactionNo: await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
+    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
         branchUnitId: resolvedBranchId,
         companyId,
         moduleCode: RequestForPaymentModuleCode,
-      }),
+      });
+    return {
+      branchUnitId: resolvedBranchId,
+      inputMode: suggestion.inputMode,
+      transactionNo: temporaryTransactionNo,
+      temporaryTransactionNo,
     };
   }
 

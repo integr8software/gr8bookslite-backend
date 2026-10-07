@@ -230,15 +230,16 @@ export class PettyCashReplenishmentService {
       moduleCode: PettyCashReplenishmentModuleCode,
     });
 
-    return {
-      branchUnitId: resolvedBranchId,
-      inputMode: suggestion.inputMode,
-      transactionNo: suggestion.transactionNumber,
-      temporaryTransactionNo: await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
+    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
         branchUnitId: resolvedBranchId,
         companyId,
         moduleCode: PettyCashReplenishmentModuleCode,
-      }),
+      });
+    return {
+      branchUnitId: resolvedBranchId,
+      inputMode: suggestion.inputMode,
+      transactionNo: temporaryTransactionNo,
+      temporaryTransactionNo,
     };
   }
 
@@ -1047,6 +1048,10 @@ export class PettyCashReplenishmentService {
       companyId,
       deletedAt: null,
     };
+
+    if (query.sourcePcvId) {
+      where.details = { some: { pettyCashVoucherId: parsePositiveBigIntId(query.sourcePcvId, 'sourcePcvId') } };
+    }
 
     if (branchUnitId !== null) {
       where.branchUnitId = branchUnitId;

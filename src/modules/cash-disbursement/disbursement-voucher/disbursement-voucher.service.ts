@@ -214,15 +214,16 @@ export class DisbursementVoucherService {
       isIssued: (transactionNo, context) => this.isTransactionNoIssued(this.prisma, companyId, branchUnitId, transactionNo, context.scope),
     });
 
-    return {
-      branchUnitId,
-      inputMode: suggestion.inputMode,
-      transactionNo: suggestion.transactionNumber,
-      temporaryTransactionNo: await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
+    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
         branchUnitId,
         companyId,
         moduleCode: DisbursementVoucherModuleCode,
-      }),
+      });
+    return {
+      branchUnitId,
+      inputMode: suggestion.inputMode,
+      transactionNo: temporaryTransactionNo,
+      temporaryTransactionNo,
     };
   }
 

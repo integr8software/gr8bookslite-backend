@@ -8,6 +8,12 @@ const TargetVoucherValues = ['cash-voucher', 'disbursement-voucher'] as const;
 export type PettyCashReplenishmentCopyFromTarget = (typeof TargetVoucherValues)[number];
 
 export class GetPettyCashReplenishmentCopyFromCandidatesQueryDto {
+  @ApiPropertyOptional({ description: 'Source Petty Cash Replenishment ID', example: '1' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  sourceId?: string;
+
   @ApiProperty({ enum: TargetVoucherValues, example: 'cash-voucher', description: 'Target voucher type' })
   @IsIn(TargetVoucherValues)
   target: PettyCashReplenishmentCopyFromTarget;

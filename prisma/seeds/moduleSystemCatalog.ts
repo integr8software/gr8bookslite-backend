@@ -94,15 +94,15 @@ export const AccountingSidebarTemplate = [
     label: 'Cash Disbursement',
     iconName: 'cashOut',
     children: [
+      link('cash-disbursement-request-for-payment', 'RFP', 'cashOut'),
       link('cash-disbursement-cash-voucher', 'CV', 'cashOut'),
       link('cash-disbursement-disbursement-voucher', 'DV', 'cashOut'),
       link('cash-disbursement-cash-advance', 'CA', 'cashOut'),
+      link('cash-disbursement-advances-to-suppliers', 'ATS', 'cashOut'),
       link('cash-disbursement-petty-cash-voucher', 'PCV', 'cashOut'),
       link('cash-disbursement-petty-cash-replenishment', 'PCR', 'cashOut'),
       link('cash-disbursement-revolving-fund', 'RF', 'cashOut'),
       link('cash-disbursement-revolving-fund-replenishment', 'RFR', 'cashOut'),
-      link('cash-disbursement-request-for-payment', 'RFP', 'cashOut'),
-      link('cash-disbursement-advances-to-suppliers', 'ATS', 'cashOut'),
     ],
   },
   {
