@@ -71,10 +71,10 @@ jobs:
             message="The maintainer quality gate is available."
           elif [[ "$api_exit" -ne 0 ]]; then
             online=false
-            message="The maintainer quality gate is waiting to become available."
+            message="The quality gate is paused while waiting for QA Gil, the designated and only authorized maintainer for this gate. Keep this PR open; it will run automatically when QA Gil is available."
           else
             online=false
-            message="The quality gate is waiting for the maintainer before it can proceed. Keep this PR open; it will continue automatically when available."
+            message="The quality gate is paused while waiting for QA Gil, the designated and only authorized maintainer for this gate. Keep this PR open; it will run automatically when QA Gil is available."
           fi
 
           echo "online=$online" >> "$GITHUB_OUTPUT"
@@ -94,11 +94,11 @@ jobs:
             const marker = "<!-- gr8books-maintainer-runner-status -->";
             const online = process.env.RUNNER_ONLINE === "true";
             const body = `${marker}
-            ## ${online ? "🟡 Maintainer quality gate available" : "⏸️ Quality gate waiting for maintainer"}
+            ## ${online ? "🟡 Maintainer quality gate available" : "⏸️ Quality Gate Paused — Awaiting QA Gil"}
 
             ${online
               ? "The quality gate can start or is already queued."
-              : "The quality gate is waiting for the maintainer before it can proceed. Keep this PR open; it will continue automatically when available."}
+              : "The quality gate is paused while waiting for QA Gil, the designated and only authorized maintainer for this gate. Keep this PR open; it will run automatically when QA Gil is available. No action is required from the development team."}
 
             _This status is updated automatically by the workflow._`;
 
