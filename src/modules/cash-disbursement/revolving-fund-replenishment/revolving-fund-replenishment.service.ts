@@ -875,6 +875,9 @@ export class RevolvingFundReplenishmentService {
     if (branchUnitId !== null) {
       where.branchUnitId = branchUnitId;
     }
+    if (query.sourceRfId) {
+      where.details = { some: { revolvingFundId: parsePositiveBigIntId(query.sourceRfId, 'sourceRfId') } };
+    }
     if (query.status) {
       where.status = query.status;
     }

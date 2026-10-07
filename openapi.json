@@ -24926,6 +24926,17 @@
         "operationId": "RevolvingFundReplenishmentController_findAll_v1",
         "parameters": [
           {
+            "name": "sourceRfId",
+            "required": false,
+            "in": "query",
+            "description": "Revolving Fund source ID",
+            "schema": {
+              "maxLength": 40,
+              "example": "1",
+              "type": "string"
+            }
+          },
+          {
             "name": "page",
             "required": false,
             "in": "query",
