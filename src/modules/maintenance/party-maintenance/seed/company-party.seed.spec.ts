@@ -56,13 +56,17 @@ describe('syncCompanyParty', () => {
   it('uses individual name fields for an individual taxpayer', async () => {
     const tx = { party: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({}) } };
 
-    await syncCompanyParty(tx as never, {
-      ...company,
-      taxpayerType: TaxpayerType.INDIVIDUAL,
-      ownerFirstName: 'Ana',
-      ownerMiddleName: 'M.',
-      ownerLastName: 'Santos',
-    }, 70);
+    await syncCompanyParty(
+      tx as never,
+      {
+        ...company,
+        taxpayerType: TaxpayerType.INDIVIDUAL,
+        ownerFirstName: 'Ana',
+        ownerMiddleName: 'M.',
+        ownerLastName: 'Santos',
+      },
+      70,
+    );
 
     expect(tx.party.create).toHaveBeenCalledWith({
       data: expect.objectContaining({

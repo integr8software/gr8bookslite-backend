@@ -33,11 +33,14 @@ export async function syncCompanyParty(tx: Prisma.TransactionClient, company: Co
     return;
   }
 
-  const branchId = branchUnitId ??
-    (await tx.companyUnit.findFirst({
-      where: { companyId: company.id, type: CompanyUnitType.HEAD_OFFICE, isActive: true },
-      select: { id: true },
-    }))?.id;
+  const branchId =
+    branchUnitId ??
+    (
+      await tx.companyUnit.findFirst({
+        where: { companyId: company.id, type: CompanyUnitType.HEAD_OFFICE, isActive: true },
+        select: { id: true },
+      })
+    )?.id;
   if (!branchId) {
     throw new Error(`Active head office not found for company ${company.id}.`);
   }
