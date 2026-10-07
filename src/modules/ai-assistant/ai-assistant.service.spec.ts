@@ -69,7 +69,7 @@ describe('AiAssistantService', () => {
   });
 
   it('lists modules for a requested business area without repeating the area heading', async () => {
-    const cashDisbursementModuleCodes = ['CV', 'DV', 'CA', 'CAME', 'PCV', 'PCR', 'RF', 'RFR', 'RFP', 'ATS', 'RT'];
+    const cashDisbursementModuleCodes = ['CV', 'DV', 'CA', 'PCV', 'PCR', 'RF', 'RFR', 'RFP', 'ATS', 'RT'];
     const response = await createService().chat(
       {
         ...user,

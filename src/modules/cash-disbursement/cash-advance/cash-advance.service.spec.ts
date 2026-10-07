@@ -43,7 +43,7 @@ describe('CashAdvanceService', () => {
     expect(getBatchTransNo('CA-000001-L001')).toBe('CA-000001');
     expect(getBatchTransNo('CA-000001-L002')).toBe('CA-000001');
     expect(getBatchTransNo('CA-2026-000001-L002')).toBe('CA-2026-000001');
-    expect(getBatchTransNo('CAME-2026-000001-L002')).toBe('CAME-2026-000001');
+    expect(getBatchTransNo('ADV-2026-000001-L002')).toBe('ADV-2026-000001');
   });
 
   it('returns a stable row ID separately from the displayed CA number', async () => {
@@ -71,6 +71,21 @@ describe('CashAdvanceService', () => {
     ]);
 
     expect(records[0]).toMatchObject({ id: '91', transactionNo: 'CA-000001' });
+  });
+
+  it('includes advances with a configured transaction number prefix in the list', async () => {
+    const findMany = jest.fn().mockResolvedValue([{ transactionNo: 'ADV-TMP-000001' }]);
+    const listService = new CashAdvanceService({ cashAdvance: { findMany } } as unknown as PrismaService);
+    jest.spyOn(listService as unknown as { mapGroups: (rows: unknown[]) => Promise<unknown[]> }, 'mapGroups')
+      .mockResolvedValue([{ id: '91', transactionNo: 'ADV-TMP-000001', createdAt: '2026-10-07T00:00:00.000Z' }]);
+
+    const result = await listService.findAll(
+      { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
+      {} as never,
+    );
+
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { companyId: 7, deletedAt: null } }));
+    expect(result.data).toEqual([expect.objectContaining({ transactionNo: 'ADV-TMP-000001' })]);
   });
 
   it('resolves approval-aware submission status based on active workflow presence', async () => {

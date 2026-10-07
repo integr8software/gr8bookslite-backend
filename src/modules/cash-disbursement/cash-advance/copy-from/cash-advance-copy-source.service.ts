@@ -75,35 +75,37 @@ export class CashAdvanceCopySourceService {
       companyId,
       cashAdvance: { deletedAt: null, status: { in: CopyableCashAdvanceStatuses } },
       ...(branchUnitId ? { branchUnitId } : {}),
-      ...(partyId
-        ? { partyId }
-        : partyCode
-          ? { partyCodeSnapshot: { equals: partyCode, mode: 'insensitive' } }
-          : partyName
-            ? { partyNameSnapshot: { equals: partyName, mode: 'insensitive' } }
-            : {}),
-      ...(search
-        ? {
-            OR: [
-              { cashAdvance: { transactionNo: { contains: search, mode: 'insensitive' } } },
-              { partyCodeSnapshot: { contains: search, mode: 'insensitive' } },
-              { partyNameSnapshot: { contains: search, mode: 'insensitive' } },
-              { remarks: { contains: search, mode: 'insensitive' } },
-            ],
-          }
-        : {}),
     };
 
-    const [records, total] = await Promise.all([
-      this.prisma.cashAdvanceDetail.findMany({
-        where,
-        include: { cashAdvance: { include: { disbursementAccount: true } } },
-        orderBy: [{ cashAdvance: { documentDate: 'desc' } }, { id: 'desc' }],
-        skip,
-        take: limit,
-      }),
-      this.prisma.cashAdvanceDetail.count({ where }),
-    ]);
+    const allDetails = await this.prisma.cashAdvanceDetail.findMany({
+      where,
+      include: { cashAdvance: { include: { disbursementAccount: true } } },
+      orderBy: [{ cashAdvance: { documentDate: 'desc' } }, { id: 'desc' }],
+    });
+    const groups = new Map<string, typeof allDetails>();
+    for (const detail of allDetails) {
+      const transactionNo = detail.cashAdvance.transactionNo;
+      groups.set(transactionNo, [...(groups.get(transactionNo) ?? []), detail]);
+    }
+    const matchingGroups = [...groups.values()].filter((details) => {
+      const matchesParty = partyId
+        ? details.some((detail) => detail.partyId === partyId)
+        : partyCode
+          ? details.some((detail) => detail.partyCodeSnapshot.toLowerCase() === partyCode.toLowerCase())
+          : partyName
+            ? details.some((detail) => detail.partyNameSnapshot.toLowerCase() === partyName.toLowerCase())
+            : true;
+      const matchesSearch = !search || details.some((detail) => [
+        detail.cashAdvance.transactionNo,
+        detail.partyCodeSnapshot,
+        detail.partyNameSnapshot,
+        detail.remarks ?? '',
+      ].some((value) => value.toLowerCase().includes(search.toLowerCase())));
+      return matchesParty && matchesSearch;
+    });
+    const total = matchingGroups.length;
+    const records = matchingGroups.slice(skip, skip + limit)
+      .flatMap((details) => [...details].sort((left, right) => left.lineNumber - right.lineNumber));
 
     const consumedAmounts = await this.getConsumedAmounts(
       this.prisma,
@@ -118,7 +120,7 @@ export class CashAdvanceCopySourceService {
         const amount = roundMoney(Number(record.amount));
         const availableAmount = roundMoney(amount - consumedAmount);
         const header = record.cashAdvance;
-        const referencePrefix = getCashAdvanceReferencePrefix(header.transactionNo);
+        const referencePrefix = CashAdvanceModuleCode;
         const sourceReference = formatCashAdvanceReference(header.transactionNo);
 
         return {
@@ -219,7 +221,7 @@ export class CashAdvanceCopySourceService {
         id: true,
         partyCodeSnapshot: true,
         partyId: true,
-        cashAdvance: { select: { status: true, currencyCode: true, transactionNo: true } },
+        cashAdvance: { select: { status: true, currencyCode: true, transactionNo: true, partyId: true, partyCodeSnapshot: true } },
       },
     });
     const recordsByReference = new Map(
@@ -258,31 +260,38 @@ export class CashAdvanceCopySourceService {
 
       if (!CopyableCashAdvanceStatuses.includes(record.cashAdvance.status)) {
         throw new BadRequestException(
-          `${getCashAdvanceReferencePrefix(record.cashAdvance.transactionNo)} ${record.cashAdvance.transactionNo} is not available for voucher copying.`,
+          `${CashAdvanceModuleCode} ${record.cashAdvance.transactionNo} is not available for voucher copying.`,
         );
       }
 
       if (input.branchUnitId && record.branchUnitId !== input.branchUnitId) {
         throw new BadRequestException(
-          `${getCashAdvanceReferencePrefix(record.cashAdvance.transactionNo)} ${record.cashAdvance.transactionNo} belongs to a different branch.`,
+          `${CashAdvanceModuleCode} ${record.cashAdvance.transactionNo} belongs to a different branch.`,
         );
       }
 
-      if (input.partyId && record.partyId !== input.partyId) {
+      if (input.partyId && !records.some((source) =>
+        source.cashAdvance.transactionNo === record.cashAdvance.transactionNo &&
+        (source.partyId === input.partyId || source.cashAdvance.partyId === input.partyId)
+      )) {
         throw new BadRequestException(
-          `${getCashAdvanceReferencePrefix(record.cashAdvance.transactionNo)} ${record.cashAdvance.transactionNo} belongs to a different party.`,
+          `${CashAdvanceModuleCode} ${record.cashAdvance.transactionNo} belongs to a different party.`,
         );
       }
 
-      if (!input.partyId && input.partyCode && record.partyCodeSnapshot.trim().toLowerCase() !== input.partyCode.trim().toLowerCase()) {
+      if (!input.partyId && input.partyCode && !records.some((source) =>
+        source.cashAdvance.transactionNo === record.cashAdvance.transactionNo &&
+        (source.partyCodeSnapshot.trim().toLowerCase() === input.partyCode!.trim().toLowerCase() ||
+          source.cashAdvance.partyCodeSnapshot.trim().toLowerCase() === input.partyCode!.trim().toLowerCase())
+      )) {
         throw new BadRequestException(
-          `${getCashAdvanceReferencePrefix(record.cashAdvance.transactionNo)} ${record.cashAdvance.transactionNo} belongs to a different party.`,
+          `${CashAdvanceModuleCode} ${record.cashAdvance.transactionNo} belongs to a different party.`,
         );
       }
 
       if (record.cashAdvance.currencyCode.trim().toUpperCase() !== input.currencyCode.trim().toUpperCase()) {
         throw new BadRequestException(
-          `${getCashAdvanceReferencePrefix(record.cashAdvance.transactionNo)} ${record.cashAdvance.transactionNo} uses ${record.cashAdvance.currencyCode}, not ${input.currencyCode}.`,
+          `${CashAdvanceModuleCode} ${record.cashAdvance.transactionNo} uses ${record.cashAdvance.currencyCode}, not ${input.currencyCode}.`,
         );
       }
 
@@ -290,7 +299,7 @@ export class CashAdvanceCopySourceService {
       const availableAmount = roundMoney(Number(record.amount) - consumedAmount);
       if (allocation.amount > availableAmount) {
         throw new BadRequestException(
-          `${getCashAdvanceReferencePrefix(record.cashAdvance.transactionNo)} ${record.cashAdvance.transactionNo} only has ${availableAmount.toFixed(2)} employee advance amount remaining.`,
+          `${CashAdvanceModuleCode} ${record.cashAdvance.transactionNo} only has ${availableAmount.toFixed(2)} employee advance amount remaining.`,
         );
       }
     }
@@ -442,12 +451,8 @@ function getCashAdvanceCopiedAmount(detail: CopiedDetailInput) {
   return netPayableAmount > 0 ? netPayableAmount : getCopiedDetailAmount(detail);
 }
 
-function getCashAdvanceReferencePrefix(transactionNo?: string) {
-  return transactionNo && transactionNo.startsWith('CAME-') ? 'CAME' : CashAdvanceModuleCode;
-}
-
 export function formatCashAdvanceReference(transactionNo: string) {
-  return `${getCashAdvanceReferencePrefix(transactionNo)}:${transactionNo.trim()}`;
+  return `${CashAdvanceModuleCode}:${transactionNo.trim()}`;
 }
 
 function parseCashAdvanceReference(reference: string) {
@@ -455,7 +460,7 @@ function parseCashAdvanceReference(reference: string) {
   const prefix = separatorIndex >= 0 ? reference.slice(0, separatorIndex).trim().toUpperCase() : '';
   const transactionNo = separatorIndex >= 0 ? reference.slice(separatorIndex + 1).trim() : '';
 
-  if ((prefix !== CashAdvanceModuleCode && prefix !== 'CAME') || !transactionNo) {
+  if (prefix !== CashAdvanceModuleCode || !transactionNo) {
     throw new BadRequestException('Employee Advance detail Reference No must use CA:<transactionNo>.');
   }
 

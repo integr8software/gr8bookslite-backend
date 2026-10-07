@@ -20,8 +20,7 @@ import {
 } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateCashAdvanceDto, GetCashAdvanceListQueryDto, UpdateCashAdvanceDto, UpdateCashAdvanceStatusDto } from './dto/cash-advance.dto';
 
-const BatchPrefix = 'CA-';
-const BatchTransNoPattern = /^((?:CA|CAME)-(?:\d{4}-)?\d{6})/;
+const BatchTransNoPattern = /^(CA-(?:\d{4}-)?\d{6})/;
 const CashAdvanceModuleCode = 'CA';
 
 export const CashAdvanceInclude = {
@@ -68,7 +67,6 @@ export class CashAdvanceService {
       where: {
         companyId,
         deletedAt: null,
-        OR: [{ transactionNo: { startsWith: BatchPrefix } }, { transactionNo: { startsWith: 'CAME-' } }],
         ...(status ? { status } : {}),
       },
       include: CashAdvanceInclude,
