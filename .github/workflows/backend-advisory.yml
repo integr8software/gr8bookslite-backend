@@ -37,7 +37,9 @@ permissions:
 
 concurrency:
   group: backend-advisory-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  # Keep the current gate alive. A newer push must queue instead of cancelling
+  # the only quality result for this PR.
+  cancel-in-progress: false
 
 jobs:
   maintainer-runner-status:
@@ -66,13 +68,13 @@ jobs:
 
           if [[ "$api_exit" -eq 0 && -n "$runner_name" ]]; then
             online=true
-            message="Runner $runner_name is online."
+            message="The maintainer quality gate is available."
           elif [[ "$api_exit" -ne 0 ]]; then
             online=false
-            message="GitHub could not verify the qa-owner-pc runner."
+            message="The maintainer quality gate is waiting to become available."
           else
             online=false
-            message="The qa-owner-pc runner is offline. The quality gate will remain queued until the maintainer PC reconnects."
+            message="The quality gate is waiting for the maintainer before it can proceed. Keep this PR open; it will continue automatically when available."
           fi
 
           echo "online=$online" >> "$GITHUB_OUTPUT"
@@ -87,17 +89,16 @@ jobs:
         uses: actions/github-script@v8
         env:
           RUNNER_ONLINE: ${{ steps.runner.outputs.online || 'false' }}
-          RUNNER_LABEL: qa-owner-pc
         with:
           script: |
             const marker = "<!-- gr8books-maintainer-runner-status -->";
             const online = process.env.RUNNER_ONLINE === "true";
             const body = `${marker}
-            ## ${online ? "🟡 Maintainer QA runner online" : "⏸️ Quality gate waiting for maintainer PC"}
+            ## ${online ? "🟡 Maintainer quality gate available" : "⏸️ Quality gate waiting for maintainer"}
 
             ${online
-              ? `The **${process.env.RUNNER_LABEL}** runner is online. The backend quality gate can start or is already queued.`
-              : `The **${process.env.RUNNER_LABEL}** self-hosted runner is offline. The backend quality gate will not execute until the maintainer PC reconnects. Keep this PR open; queued work can continue when the runner returns.`}
+              ? "The quality gate can start or is already queued."
+              : "The quality gate is waiting for the maintainer before it can proceed. Keep this PR open; it will continue automatically when available."}
 
             _This status is updated automatically by the workflow._`;
 
@@ -132,7 +133,7 @@ jobs:
     name: Backend PR Quality
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: [self-hosted, qa-owner-pc]
-    timeout-minutes: 30
+    timeout-minutes: 60
 
     steps:
       - name: Checkout target repository
@@ -162,9 +163,11 @@ jobs:
         uses: actions/cache@v5
         with:
           path: ${{ runner.temp }}/jest
-          key: ${{ runner.os }}-backend-jest-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**/*.ts', 'test/**/*.ts') }}
+          # Keep cache-key evaluation bounded; source changes do not require
+          # scanning the entire repository before the QA job can start.
+          key: ${{ runner.os }}-backend-jest-${{ hashFiles('package-lock.json', 'tsconfig*.json') }}
           restore-keys: |
-            ${{ runner.os }}-backend-jest-${{ hashFiles('package-lock.json') }}-
+            ${{ runner.os }}-backend-jest-${{ hashFiles('package-lock.json', 'tsconfig*.json') }}-
 
       - name: Resolve QA references
         id: refs
@@ -308,6 +311,7 @@ jobs:
             const owner = context.repo.owner;
             const repo = context.repo.repo;
             const issueNumber = context.issue.number;
+            const maintainerStatusMarker = "<!-- gr8books-maintainer-runner-status -->";
             const runUrl =
               `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
 
@@ -382,6 +386,21 @@ jobs:
                 comment.user?.type === "Bot" &&
                 comment.body?.includes(marker)
             );
+
+            const maintainerStatusComment = comments.find(
+              comment => comment.body?.includes(maintainerStatusMarker)
+            );
+
+            if (
+              maintainerStatusComment &&
+              ["success", "failure"].includes(process.env.ANALYSIS_RESULT)
+            ) {
+              await github.rest.issues.deleteComment({
+                owner,
+                repo,
+                comment_id: maintainerStatusComment.id
+              });
+            }
 
             if (existingComment) {
               await github.rest.issues.updateComment({
