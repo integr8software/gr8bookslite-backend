@@ -37,7 +37,9 @@ permissions:
 
 concurrency:
   group: backend-advisory-${{ github.event.pull_request.number }}
-  cancel-in-progress: true
+  # Keep the current gate alive. A newer push must queue instead of cancelling
+  # the only quality result for this PR.
+  cancel-in-progress: false
 
 jobs:
   maintainer-runner-status:
