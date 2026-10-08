@@ -3,21 +3,28 @@ import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiQuer
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { CreatePettyCashCountSheetDto } from './dto/create-petty-cash-count-sheet.dto';
-import { GetPettyCashCountSheetListQueryDto } from './dto/get-petty-cash-count-sheet-list-query.dto';
-import { UpdatePettyCashCountSheetDto } from './dto/update-petty-cash-count-sheet.dto';
-import { CountSheetDefaultBankResponseDto, CountSheetDeleteResponseDto, CountSheetListResponseDto, CountSheetResponseDto, CountSheetSuggestionResponseDto, CountSheetVoucherCandidatesResponseDto } from './dto/petty-cash-count-sheet-response.dto';
-import { PettyCashCountSheetService } from './petty-cash-count-sheet.service';
+import { CreateCountSheetDto } from './dto/create-count-sheet.dto';
+import { GetCountSheetListQueryDto } from './dto/get-count-sheet-list-query.dto';
+import { UpdateCountSheetDto } from './dto/update-count-sheet.dto';
+import {
+  CountSheetDefaultBankResponseDto,
+  CountSheetDeleteResponseDto,
+  CountSheetListResponseDto,
+  CountSheetResponseDto,
+  CountSheetSuggestionResponseDto,
+  CountSheetVoucherCandidatesResponseDto,
+} from './dto/count-sheet-response.dto';
+import { CountSheetService } from './count-sheet.service';
 
 @ApiTags('Count Sheet')
 @ApiBearerAuth()
 @UseGuards(JwtAuthGuard)
 @Controller({
-  path: ['cash-disbursement/count-sheet', 'cash-disbursement/petty-cash-count-sheet'],
+  path: 'cash-disbursement/count-sheet',
   version: '1',
 })
-export class PettyCashCountSheetController {
-  constructor(private readonly service: PettyCashCountSheetService) {}
+export class CountSheetController {
+  constructor(private readonly service: CountSheetService) {}
 
   @Get('sheet-number')
   @ApiOperation({ summary: 'Suggest a Count Sheet sequence number' })
@@ -53,7 +60,7 @@ export class PettyCashCountSheetController {
   @Get()
   @ApiOperation({ summary: 'List Count Sheets with pagination and filters' })
   @ApiOkResponse({ type: CountSheetListResponseDto })
-  findAll(@CurrentUser() user: AuthUser, @Query() query: GetPettyCashCountSheetListQueryDto) {
+  findAll(@CurrentUser() user: AuthUser, @Query() query: GetCountSheetListQueryDto) {
     return this.service.findAll(user, query);
   }
 
@@ -67,14 +74,14 @@ export class PettyCashCountSheetController {
   @Post()
   @ApiOperation({ summary: 'Create a new Count Sheet' })
   @ApiCreatedResponse({ type: CountSheetResponseDto })
-  create(@CurrentUser() user: AuthUser, @Body() dto: CreatePettyCashCountSheetDto) {
+  create(@CurrentUser() user: AuthUser, @Body() dto: CreateCountSheetDto) {
     return this.service.create(user, dto);
   }
 
   @Put(':id')
   @ApiOperation({ summary: 'Update an existing Count Sheet' })
   @ApiOkResponse({ type: CountSheetResponseDto })
-  update(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdatePettyCashCountSheetDto) {
+  update(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateCountSheetDto) {
     return this.service.update(user, id, dto);
   }
 

@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { CountCheckItemDto, CountDenominationItemDto, CountVoucherItemDto } from './petty-cash-count-sheet-detail.dto';
+import { CountCheckItemDto, CountDenominationItemDto, CountVoucherItemDto } from './count-sheet-detail.dto';
 
 export class CountSheetSuggestionResponseDto {
   @ApiProperty() sheetNo: string;

@@ -2,7 +2,7 @@ import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsDateString, IsNumber, IsOptional, IsString, Min } from 'class-validator';
 
-export class GetPettyCashCountSheetListQueryDto {
+export class GetCountSheetListQueryDto {
   @ApiPropertyOptional({ description: 'Page number', default: 1, example: 1 })
   @IsOptional()
   @Type(() => Number)
@@ -17,7 +17,7 @@ export class GetPettyCashCountSheetListQueryDto {
   @Min(1)
   limit?: number;
 
-  @ApiPropertyOptional({ description: 'Search term', example: 'PCCS-2026' })
+  @ApiPropertyOptional({ description: 'Search term', example: 'CS-2026' })
   @IsOptional()
   @IsString()
   search?: string;

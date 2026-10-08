@@ -1,7 +1,7 @@
-import { PettyCashCountSheetWithRelations } from '../prisma/petty-cash-count-sheet.include';
+import { CountSheetWithRelations } from '../prisma/count-sheet.include';
 
-export class PettyCashCountSheetMapper {
-  static toResponseDto(record: PettyCashCountSheetWithRelations) {
+export class CountSheetMapper {
+  static toResponseDto(record: CountSheetWithRelations) {
     return {
       id: record.id.toString(),
       companyId: record.companyId,

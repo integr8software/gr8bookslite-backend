@@ -230,10 +230,10 @@ export class RevolvingFundService {
     });
 
     const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
-        branchUnitId: resolvedBranchId,
-        companyId,
-        moduleCode: RevolvingFundModuleCode,
-      });
+      branchUnitId: resolvedBranchId,
+      companyId,
+      moduleCode: RevolvingFundModuleCode,
+    });
     return {
       branchUnitId: resolvedBranchId,
 

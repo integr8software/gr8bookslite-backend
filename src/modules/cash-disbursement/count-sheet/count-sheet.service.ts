@@ -13,16 +13,16 @@ import {
   suggestTemporaryTransactionNumberForCompanyBranch,
   suggestTransactionNumberForCompanyBranch,
 } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
-import { CreatePettyCashCountSheetDto } from './dto/create-petty-cash-count-sheet.dto';
-import { GetPettyCashCountSheetListQueryDto } from './dto/get-petty-cash-count-sheet-list-query.dto';
-import { UpdatePettyCashCountSheetDto } from './dto/update-petty-cash-count-sheet.dto';
-import { PettyCashCountSheetMapper } from './mappers/petty-cash-count-sheet.mapper';
-import { PettyCashCountSheetInclude } from './prisma/petty-cash-count-sheet.include';
+import { CreateCountSheetDto } from './dto/create-count-sheet.dto';
+import { GetCountSheetListQueryDto } from './dto/get-count-sheet-list-query.dto';
+import { UpdateCountSheetDto } from './dto/update-count-sheet.dto';
+import { CountSheetMapper } from './mappers/count-sheet.mapper';
+import { CountSheetInclude } from './prisma/count-sheet.include';
 
-export const PettyCashCountSheetModuleCode = 'PCCS';
+export const CountSheetModuleCode = 'CS';
 
 @Injectable()
-export class PettyCashCountSheetService {
+export class CountSheetService {
   constructor(private readonly prisma: PrismaService) {}
 
   async suggestSheetNumber(user: AuthUser, branchUnitId?: number) {
@@ -33,17 +33,17 @@ export class PettyCashCountSheetService {
     const suggestion = await suggestTransactionNumberForCompanyBranch(this.prisma, {
       branchUnitId: resolvedBranchUnitId,
       companyId,
-      moduleCode: PettyCashCountSheetModuleCode,
+      moduleCode: CountSheetModuleCode,
     });
 
     const temporarySheetNo = await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
       branchUnitId: resolvedBranchUnitId,
       companyId,
-      moduleCode: PettyCashCountSheetModuleCode,
+      moduleCode: CountSheetModuleCode,
     });
 
     return {
-      sheetNo: suggestion.transactionNumber || temporarySheetNo || `PCCS-${new Date().getFullYear()}-000001`,
+      sheetNo: suggestion.transactionNumber || temporarySheetNo || `CS-${new Date().getFullYear()}-000001`,
       temporarySheetNo,
     };
   }
@@ -70,9 +70,7 @@ export class PettyCashCountSheetService {
       return { defaultBank: null };
     }
 
-    const bankLabel = defaultBank.branch
-      ? `${defaultBank.bankName} - ${defaultBank.branch}`
-      : `${defaultBank.bankName} - ${defaultBank.accountName}`;
+    const bankLabel = defaultBank.branch ? `${defaultBank.bankName} - ${defaultBank.branch}` : `${defaultBank.bankName} - ${defaultBank.accountName}`;
 
     return {
       defaultBank: bankLabel,
@@ -135,7 +133,7 @@ export class PettyCashCountSheetService {
   async findUnreimbursedRevolvingFunds(user: AuthUser, search?: string) {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
-    ensureModuleAction(user, companyId, PettyCashCountSheetModuleCode, PermissionAction.VIEW, 'You do not have permission to view Count Sheet records.');
+    ensureModuleAction(user, companyId, CountSheetModuleCode, PermissionAction.VIEW, 'You do not have permission to view Count Sheet records.');
 
     const cleanSearch = cleanOptional(search);
     const records = await this.prisma.revolvingFund.findMany({
@@ -144,13 +142,15 @@ export class PettyCashCountSheetService {
         deletedAt: null,
         status: { in: [RevolvingFundStatus.SAVED, RevolvingFundStatus.CLOSED] },
         replenishmentDetails: { none: {} },
-        ...(cleanSearch ? {
-          OR: [
-            { transactionNo: { contains: cleanSearch, mode: 'insensitive' } },
-            { partyNameSnapshot: { contains: cleanSearch, mode: 'insensitive' } },
-            { remarks: { contains: cleanSearch, mode: 'insensitive' } },
-          ],
-        } : {}),
+        ...(cleanSearch
+          ? {
+              OR: [
+                { transactionNo: { contains: cleanSearch, mode: 'insensitive' } },
+                { partyNameSnapshot: { contains: cleanSearch, mode: 'insensitive' } },
+                { remarks: { contains: cleanSearch, mode: 'insensitive' } },
+              ],
+            }
+          : {}),
       },
       orderBy: [{ documentDate: 'desc' }, { transactionNo: 'desc' }],
       take: 100,
@@ -167,10 +167,10 @@ export class PettyCashCountSheetService {
     };
   }
 
-  async findAll(user: AuthUser, query: GetPettyCashCountSheetListQueryDto) {
+  async findAll(user: AuthUser, query: GetCountSheetListQueryDto) {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
-    ensureModuleAction(user, companyId, PettyCashCountSheetModuleCode, PermissionAction.VIEW, 'You do not have permission to view Petty Cash Count Sheet records.');
+    ensureModuleAction(user, companyId, CountSheetModuleCode, PermissionAction.VIEW, 'You do not have permission to view Count Sheet records.');
 
     const page = query.page ?? DefaultPage;
     const limit = query.limit ?? DefaultLimit;
@@ -206,14 +206,12 @@ export class PettyCashCountSheetService {
         : {}),
     };
 
-    const orderBy: Prisma.PettyCashCountSheetOrderByWithRelationInput = query.sortBy
-      ? { [query.sortBy]: query.sortOrder ?? 'desc' }
-      : { countDate: 'desc' };
+    const orderBy: Prisma.PettyCashCountSheetOrderByWithRelationInput = query.sortBy ? { [query.sortBy]: query.sortOrder ?? 'desc' } : { countDate: 'desc' };
 
     const [records, total] = await Promise.all([
       this.prisma.pettyCashCountSheet.findMany({
         where,
-        include: PettyCashCountSheetInclude,
+        include: CountSheetInclude,
         orderBy: [orderBy, { id: 'desc' }],
         skip,
         take: limit,
@@ -222,16 +220,14 @@ export class PettyCashCountSheetService {
     ]);
 
     const actorIds = [...new Set(records.flatMap((record) => [record.createdByUserId, record.updatedByUserId]).filter((id): id is number => id !== null))];
-    const actors = actorIds.length
-      ? await this.prisma.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, name: true } })
-      : [];
+    const actors = actorIds.length ? await this.prisma.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, name: true } }) : [];
     const actorNames = new Map(actors.map((actor) => [actor.id, actor.name]));
 
     return {
       records: records.map((r) => ({
-        ...PettyCashCountSheetMapper.toResponseDto(r),
-        createdBy: r.createdByUserId ? actorNames.get(r.createdByUserId) ?? null : null,
-        updatedBy: r.updatedByUserId ? actorNames.get(r.updatedByUserId) ?? null : null,
+        ...CountSheetMapper.toResponseDto(r),
+        createdBy: r.createdByUserId ? (actorNames.get(r.createdByUserId) ?? null) : null,
+        updatedBy: r.updatedByUserId ? (actorNames.get(r.updatedByUserId) ?? null) : null,
       })),
       pagination: {
         page,
@@ -245,7 +241,7 @@ export class PettyCashCountSheetService {
   async findOne(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
-    ensureModuleAction(user, companyId, PettyCashCountSheetModuleCode, PermissionAction.VIEW, 'You do not have permission to view Petty Cash Count Sheet records.');
+    ensureModuleAction(user, companyId, CountSheetModuleCode, PermissionAction.VIEW, 'You do not have permission to view Count Sheet records.');
 
     const sheetId = parsePositiveBigIntId(id);
     const record = await this.prisma.pettyCashCountSheet.findFirst({
@@ -254,20 +250,20 @@ export class PettyCashCountSheetService {
         companyId,
         deletedAt: null,
       },
-      include: PettyCashCountSheetInclude,
+      include: CountSheetInclude,
     });
 
     if (!record) {
       throw new NotFoundException('Petty cash count sheet not found.');
     }
 
-    return PettyCashCountSheetMapper.toResponseDto(record);
+    return CountSheetMapper.toResponseDto(record);
   }
 
-  async create(user: AuthUser, dto: CreatePettyCashCountSheetDto) {
+  async create(user: AuthUser, dto: CreateCountSheetDto) {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
-    ensureModuleAction(user, companyId, PettyCashCountSheetModuleCode, PermissionAction.CREATE, 'You do not have permission to create Petty Cash Count Sheet records.');
+    ensureModuleAction(user, companyId, CountSheetModuleCode, PermissionAction.CREATE, 'You do not have permission to create Count Sheet records.');
 
     // Compute Section A (Cash on Hand)
     let totalCashOnHand = 0;
@@ -368,16 +364,16 @@ export class PettyCashCountSheetService {
           create: vouchersData,
         },
       },
-      include: PettyCashCountSheetInclude,
+      include: CountSheetInclude,
     });
 
-    return PettyCashCountSheetMapper.toResponseDto(created);
+    return CountSheetMapper.toResponseDto(created);
   }
 
-  async update(user: AuthUser, id: string, dto: UpdatePettyCashCountSheetDto) {
+  async update(user: AuthUser, id: string, dto: UpdateCountSheetDto) {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
-    ensureModuleAction(user, companyId, PettyCashCountSheetModuleCode, PermissionAction.UPDATE, 'You do not have permission to update Petty Cash Count Sheet records.');
+    ensureModuleAction(user, companyId, CountSheetModuleCode, PermissionAction.UPDATE, 'You do not have permission to update Count Sheet records.');
 
     const sheetId = parsePositiveBigIntId(id);
     const existing = await this.prisma.pettyCashCountSheet.findFirst({
@@ -391,7 +387,14 @@ export class PettyCashCountSheetService {
     return this.prisma.$transaction(async (tx) => {
       // Recompute Section A
       let totalCashOnHand = 0;
-      let denominationsData: any[] | undefined = undefined;
+      let denominationsData:
+        | Array<{
+            denomination: Prisma.Decimal;
+            quantity: number;
+            amount: Prisma.Decimal;
+            sortOrder: number;
+          }>
+        | undefined;
       if (dto.denominations) {
         denominationsData = dto.denominations.map((item, index) => {
           const amount = roundMoney(Number(item.denomination) * Number(item.quantity));
@@ -409,7 +412,15 @@ export class PettyCashCountSheetService {
 
       // Recompute Section B
       let totalChecksOnHand = 0;
-      let checksData: any[] | undefined = undefined;
+      let checksData:
+        | Array<{
+            checkNo: string;
+            checkDate: Date | null;
+            bankPayee: string;
+            amount: Prisma.Decimal;
+            sortOrder: number;
+          }>
+        | undefined;
       if (dto.checks) {
         checksData = dto.checks.map((check, index) => {
           const amount = roundMoney(Number(check.amount));
@@ -430,7 +441,16 @@ export class PettyCashCountSheetService {
 
       // Recompute Section C
       let totalOutstandingPcvs = 0;
-      let vouchersData: any[] | undefined = undefined;
+      let vouchersData:
+        | Array<{
+            pcvId: bigint | null;
+            pcvNo: string;
+            pcvDate: Date | null;
+            payeeParticulars: string;
+            amount: Prisma.Decimal;
+            sortOrder: number;
+          }>
+        | undefined;
       if (dto.vouchers) {
         vouchersData = dto.vouchers.map((v, index) => {
           const amount = roundMoney(Number(v.amount));
@@ -449,9 +469,8 @@ export class PettyCashCountSheetService {
       }
 
       const actualPettyCashOnHand = roundMoney(totalCashAndChecks - totalOutstandingPcvs);
-      const authorizedFundAmount = dto.authorizedFundAmount !== undefined
-        ? roundMoney(Number(dto.authorizedFundAmount))
-        : Number(existing.authorizedFundAmount);
+      const authorizedFundAmount =
+        dto.authorizedFundAmount !== undefined ? roundMoney(Number(dto.authorizedFundAmount)) : Number(existing.authorizedFundAmount);
       const overShortAmount = roundMoney(actualPettyCashOnHand - authorizedFundAmount);
 
       // If detail arrays provided, replace them
@@ -505,17 +524,17 @@ export class PettyCashCountSheetService {
           ...(dto.approvedByTitle !== undefined ? { approvedByTitle: dto.approvedByTitle } : {}),
           updatedByUserId: user.id,
         },
-        include: PettyCashCountSheetInclude,
+        include: CountSheetInclude,
       });
 
-      return PettyCashCountSheetMapper.toResponseDto(updated);
+      return CountSheetMapper.toResponseDto(updated);
     });
   }
 
   async delete(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
-    ensureModuleAction(user, companyId, PettyCashCountSheetModuleCode, PermissionAction.CANCEL, 'You do not have permission to delete Petty Cash Count Sheet records.');
+    ensureModuleAction(user, companyId, CountSheetModuleCode, PermissionAction.CANCEL, 'You do not have permission to delete Count Sheet records.');
 
     const sheetId = parsePositiveBigIntId(id);
     const existing = await this.prisma.pettyCashCountSheet.findFirst({

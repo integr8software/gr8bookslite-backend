@@ -20633,6 +20633,296 @@
         ]
       }
     },
+    "/api/v1/cash-disbursement/cash-advance/{id}/settlement": {
+      "get": {
+        "operationId": "CashAdvanceController_settlement_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/{id}/liquidations": {
+      "post": {
+        "operationId": "CashAdvanceController_createLiquidation_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCashAdvanceLiquidationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/{id}/liquidations/{batchId}": {
+      "put": {
+        "operationId": "CashAdvanceController_updateLiquidation_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "batchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCashAdvanceLiquidationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/{id}/liquidations/{batchId}/status": {
+      "patch": {
+        "operationId": "CashAdvanceController_transitionLiquidation_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "batchId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CashAdvanceLiquidationTransitionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/{id}/settlement/documents": {
+      "post": {
+        "operationId": "CashAdvanceController_linkSettlementDocument_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkCashAdvanceDocumentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/{id}/settlement/cancel-release": {
+      "post": {
+        "operationId": "CashAdvanceController_cancelReleaseRemainder_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelCashAdvanceReleaseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/{id}/settlement/close": {
+      "post": {
+        "operationId": "CashAdvanceController_closeSettlement_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/{id}/settlement/reopen": {
+      "post": {
+        "operationId": "CashAdvanceController_reopenForReconciliation_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
     "/api/v1/cash-disbursement/cash-advance": {
       "get": {
         "operationId": "CashAdvanceController_findAll_v1",
@@ -24319,43 +24609,7 @@
     },
     "/api/v1/cash-disbursement/count-sheet/sheet-number": {
       "get": {
-        "operationId": "PettyCashCountSheetController_suggestSheetNumber[0]_v1",
-        "parameters": [
-          {
-            "name": "branchUnitId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CountSheetSuggestionResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Suggest a Count Sheet sequence number",
-        "tags": [
-          "Count Sheet"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/petty-cash-count-sheet/sheet-number": {
-      "get": {
-        "operationId": "PettyCashCountSheetController_suggestSheetNumber[1]_v1",
+        "operationId": "CountSheetController_suggestSheetNumber_v1",
         "parameters": [
           {
             "name": "branchUnitId",
@@ -24391,34 +24645,7 @@
     },
     "/api/v1/cash-disbursement/count-sheet/default-bank": {
       "get": {
-        "operationId": "PettyCashCountSheetController_getDefaultBank[0]_v1",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CountSheetDefaultBankResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get configured Default Bank from Bank Masterfile",
-        "tags": [
-          "Count Sheet"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/petty-cash-count-sheet/default-bank": {
-      "get": {
-        "operationId": "PettyCashCountSheetController_getDefaultBank[1]_v1",
+        "operationId": "CountSheetController_getDefaultBank_v1",
         "parameters": [],
         "responses": {
           "200": {
@@ -24445,43 +24672,7 @@
     },
     "/api/v1/cash-disbursement/count-sheet/unreimbursed-pcvs": {
       "get": {
-        "operationId": "PettyCashCountSheetController_findUnreimbursedPcvs[0]_v1",
-        "parameters": [
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CountSheetVoucherCandidatesResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "List unreimbursed PCVs for selection with checkboxes",
-        "tags": [
-          "Count Sheet"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/petty-cash-count-sheet/unreimbursed-pcvs": {
-      "get": {
-        "operationId": "PettyCashCountSheetController_findUnreimbursedPcvs[1]_v1",
+        "operationId": "CountSheetController_findUnreimbursedPcvs_v1",
         "parameters": [
           {
             "name": "search",
@@ -24517,43 +24708,7 @@
     },
     "/api/v1/cash-disbursement/count-sheet/unreimbursed-revolving-funds": {
       "get": {
-        "operationId": "PettyCashCountSheetController_findUnreimbursedRevolvingFunds[0]_v1",
-        "parameters": [
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CountSheetVoucherCandidatesResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "List unreplenished Revolving Funds for a Count Sheet",
-        "tags": [
-          "Count Sheet"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/petty-cash-count-sheet/unreimbursed-revolving-funds": {
-      "get": {
-        "operationId": "PettyCashCountSheetController_findUnreimbursedRevolvingFunds[1]_v1",
+        "operationId": "CountSheetController_findUnreimbursedRevolvingFunds_v1",
         "parameters": [
           {
             "name": "search",
@@ -24589,7 +24744,7 @@
     },
     "/api/v1/cash-disbursement/count-sheet": {
       "get": {
-        "operationId": "PettyCashCountSheetController_findAll[0]_v1",
+        "operationId": "CountSheetController_findAll_v1",
         "parameters": [
           {
             "name": "page",
@@ -24621,7 +24776,7 @@
             "in": "query",
             "description": "Search term",
             "schema": {
-              "example": "PCCS-2026",
+              "example": "CS-2026",
               "type": "string"
             }
           },
@@ -24713,175 +24868,14 @@
         ]
       },
       "post": {
-        "operationId": "PettyCashCountSheetController_create[0]_v1",
+        "operationId": "CountSheetController_create_v1",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreatePettyCashCountSheetDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CountSheetResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Create a new Count Sheet",
-        "tags": [
-          "Count Sheet"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/petty-cash-count-sheet": {
-      "get": {
-        "operationId": "PettyCashCountSheetController_findAll[1]_v1",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "description": "Page number",
-            "schema": {
-              "minimum": 1,
-              "default": 1,
-              "example": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "description": "Limit per page",
-            "schema": {
-              "minimum": 1,
-              "default": 10,
-              "example": 10,
-              "type": "number"
-            }
-          },
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "description": "Search term",
-            "schema": {
-              "example": "PCCS-2026",
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "required": false,
-            "in": "query",
-            "description": "Status filter",
-            "schema": {
-              "example": "Draft",
-              "type": "string"
-            }
-          },
-          {
-            "name": "startDate",
-            "required": false,
-            "in": "query",
-            "description": "Start date filter (YYYY-MM-DD)",
-            "schema": {
-              "example": "2026-01-01",
-              "type": "string"
-            }
-          },
-          {
-            "name": "endDate",
-            "required": false,
-            "in": "query",
-            "description": "End date filter (YYYY-MM-DD)",
-            "schema": {
-              "example": "2026-12-31",
-              "type": "string"
-            }
-          },
-          {
-            "name": "branchUnitId",
-            "required": false,
-            "in": "query",
-            "description": "Branch Unit ID filter",
-            "schema": {
-              "example": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Sort column",
-            "schema": {
-              "example": "sheetNo",
-              "type": "string"
-            }
-          },
-          {
-            "name": "sortOrder",
-            "required": false,
-            "in": "query",
-            "description": "Sort direction",
-            "schema": {
-              "example": "desc",
-              "type": "string",
-              "enum": [
-                "asc",
-                "desc"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CountSheetListResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "List Count Sheets with pagination and filters",
-        "tags": [
-          "Count Sheet"
-        ]
-      },
-      "post": {
-        "operationId": "PettyCashCountSheetController_create[1]_v1",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreatePettyCashCountSheetDto"
+                "$ref": "#/components/schemas/CreateCountSheetDto"
               }
             }
           }
@@ -24911,7 +24905,7 @@
     },
     "/api/v1/cash-disbursement/count-sheet/{id}": {
       "get": {
-        "operationId": "PettyCashCountSheetController_findOne[0]_v1",
+        "operationId": "CountSheetController_findOne_v1",
         "parameters": [
           {
             "name": "id",
@@ -24945,7 +24939,7 @@
         ]
       },
       "put": {
-        "operationId": "PettyCashCountSheetController_update[0]_v1",
+        "operationId": "CountSheetController_update_v1",
         "parameters": [
           {
             "name": "id",
@@ -24961,7 +24955,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdatePettyCashCountSheetDto"
+                "$ref": "#/components/schemas/UpdateCountSheetDto"
               }
             }
           }
@@ -24989,121 +24983,7 @@
         ]
       },
       "delete": {
-        "operationId": "PettyCashCountSheetController_delete[0]_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CountSheetDeleteResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Delete a Count Sheet",
-        "tags": [
-          "Count Sheet"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/petty-cash-count-sheet/{id}": {
-      "get": {
-        "operationId": "PettyCashCountSheetController_findOne[1]_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CountSheetResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get a single Count Sheet",
-        "tags": [
-          "Count Sheet"
-        ]
-      },
-      "put": {
-        "operationId": "PettyCashCountSheetController_update[1]_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdatePettyCashCountSheetDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CountSheetResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Update an existing Count Sheet",
-        "tags": [
-          "Count Sheet"
-        ]
-      },
-      "delete": {
-        "operationId": "PettyCashCountSheetController_delete[1]_v1",
+        "operationId": "CountSheetController_delete_v1",
         "parameters": [
           {
             "name": "id",
@@ -43474,7 +43354,7 @@
           "pettyCashCountSheetId": {
             "type": "string",
             "example": "427",
-            "description": "Petty Cash Count Sheet ID. Required when moduleCode is PCCS."
+            "description": "Count Sheet ID. Required when moduleCode is CS."
           },
           "branchUnitId": {
             "type": "number",
@@ -55696,6 +55576,124 @@
           "status"
         ]
       },
+      "CashAdvanceLiquidationLineDto": {
+        "type": "object",
+        "properties": {
+          "accountId": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,2})?$",
+            "example": "8000.00"
+          },
+          "entrySide": {
+            "enum": [
+              "DEBIT",
+              "CREDIT"
+            ],
+            "type": "string",
+            "default": "DEBIT"
+          },
+          "particulars": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "evidenceRef": {
+            "type": "string",
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "accountId",
+          "amount"
+        ]
+      },
+      "CreateCashAdvanceLiquidationDto": {
+        "type": "object",
+        "properties": {
+          "isFinal": {
+            "type": "boolean"
+          },
+          "remarks": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashAdvanceLiquidationLineDto"
+            }
+          }
+        },
+        "required": [
+          "isFinal",
+          "lines"
+        ]
+      },
+      "CashAdvanceLiquidationTransitionDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "DRAFT",
+              "FOR_REVIEW",
+              "FOR_APPROVAL",
+              "RETURNED_FOR_CORRECTION",
+              "APPROVED",
+              "POSTED",
+              "REJECTED",
+              "REVERSED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "LinkCashAdvanceDocumentDto": {
+        "type": "object",
+        "properties": {
+          "documentType": {
+            "enum": [
+              "CV",
+              "DV",
+              "AR"
+            ],
+            "type": "string"
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "ADVANCE_RELEASE",
+              "REIMBURSEMENT",
+              "REFUND"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "documentType",
+          "documentId",
+          "purpose"
+        ]
+      },
+      "CancelCashAdvanceReleaseDto": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,2})?$",
+            "example": "2000.00"
+          }
+        },
+        "required": [
+          "amount"
+        ]
+      },
       "CashAdvanceItemDto": {
         "type": "object",
         "properties": {
@@ -55834,6 +55832,11 @@
           "documentDate": {
             "type": "string",
             "example": "2026-08-28"
+          },
+          "liquidationDueDate": {
+            "type": "string",
+            "description": "Liquidation due date",
+            "example": "2026-09-30"
           },
           "transactionNo": {
             "type": "string",
@@ -56360,6 +56363,11 @@
           "documentDate": {
             "type": "string",
             "example": "2026-08-28"
+          },
+          "liquidationDueDate": {
+            "type": "string",
+            "description": "Liquidation due date",
+            "example": "2026-09-30"
           },
           "transactionNo": {
             "type": "string",
@@ -61232,7 +61240,7 @@
           "pagination"
         ]
       },
-      "CreatePettyCashCountSheetDto": {
+      "CreateCountSheetDto": {
         "type": "object",
         "properties": {
           "fundType": {
@@ -61252,7 +61260,7 @@
             "type": "string",
             "maxLength": 80,
             "description": "Count Sheet Number",
-            "example": "PCCS-2026-000001"
+            "example": "CS-2026-000001"
           },
           "countDate": {
             "type": "string",
@@ -61386,7 +61394,7 @@
           "vouchers"
         ]
       },
-      "UpdatePettyCashCountSheetDto": {
+      "UpdateCountSheetDto": {
         "type": "object",
         "properties": {
           "fundType": {
@@ -61406,7 +61414,7 @@
             "type": "string",
             "maxLength": 80,
             "description": "Count Sheet Number",
-            "example": "PCCS-2026-000001"
+            "example": "CS-2026-000001"
           },
           "countDate": {
             "type": "string",

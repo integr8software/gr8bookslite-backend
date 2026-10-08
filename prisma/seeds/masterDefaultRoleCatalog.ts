@@ -57,7 +57,7 @@ export const MasterDefaultRoleCatalog: MasterDefaultRoleCatalogEntry[] = [
         canExport: true,
       },
       {
-        moduleCode: 'PCCS',
+        moduleCode: 'CS',
         canView: true,
         canCreate: true,
         canUpdate: true,
@@ -95,7 +95,7 @@ export const MasterDefaultRoleCatalog: MasterDefaultRoleCatalogEntry[] = [
         canExport: true,
       },
       {
-        moduleCode: 'PCCS',
+        moduleCode: 'CS',
         canView: true,
         canCreate: false,
         canUpdate: false,
@@ -196,7 +196,7 @@ export const MasterDefaultRoleCatalog: MasterDefaultRoleCatalogEntry[] = [
         canExport: true,
       },
       {
-        moduleCode: 'PCCS',
+        moduleCode: 'CS',
         canView: true,
         canCreate: true,
         canUpdate: true,
@@ -337,7 +337,7 @@ export const MasterDefaultRoleCatalog: MasterDefaultRoleCatalogEntry[] = [
         canExport: true,
       },
       {
-        moduleCode: 'PCCS',
+        moduleCode: 'CS',
         canView: true,
         canCreate: false,
         canUpdate: false,

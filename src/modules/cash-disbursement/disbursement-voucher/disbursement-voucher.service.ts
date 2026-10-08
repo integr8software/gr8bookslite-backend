@@ -215,10 +215,10 @@ export class DisbursementVoucherService {
     });
 
     const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
-        branchUnitId,
-        companyId,
-        moduleCode: DisbursementVoucherModuleCode,
-      });
+      branchUnitId,
+      companyId,
+      moduleCode: DisbursementVoucherModuleCode,
+    });
     return {
       branchUnitId,
       inputMode: suggestion.inputMode,

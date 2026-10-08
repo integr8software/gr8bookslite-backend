@@ -214,10 +214,10 @@ export class CashVoucherService {
     });
 
     const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
-        branchUnitId,
-        companyId,
-        moduleCode: CashVoucherModuleCode,
-      });
+      branchUnitId,
+      companyId,
+      moduleCode: CashVoucherModuleCode,
+    });
     return {
       branchUnitId,
       inputMode: suggestion.inputMode,

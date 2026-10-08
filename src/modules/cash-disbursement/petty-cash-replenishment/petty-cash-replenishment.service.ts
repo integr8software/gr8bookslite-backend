@@ -231,10 +231,10 @@ export class PettyCashReplenishmentService {
     });
 
     const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
-        branchUnitId: resolvedBranchId,
-        companyId,
-        moduleCode: PettyCashReplenishmentModuleCode,
-      });
+      branchUnitId: resolvedBranchId,
+      companyId,
+      moduleCode: PettyCashReplenishmentModuleCode,
+    });
     return {
       branchUnitId: resolvedBranchId,
       inputMode: suggestion.inputMode,

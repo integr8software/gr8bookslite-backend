@@ -267,7 +267,7 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     type: TransactionRegistry,
   },
   {
-    code: 'PCCS',
+    code: 'CS',
     name: 'Count Sheet',
     icon: 'cashOut',
     type: TransactionRegistry,

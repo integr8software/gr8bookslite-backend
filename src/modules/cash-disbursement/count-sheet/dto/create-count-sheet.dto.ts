@@ -1,9 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsArray, IsDateString, IsIn, IsNumber, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
-import { CountCheckItemDto, CountDenominationItemDto, CountVoucherItemDto } from './petty-cash-count-sheet-detail.dto';
+import { CountCheckItemDto, CountDenominationItemDto, CountVoucherItemDto } from './count-sheet-detail.dto';
 
-export class CreatePettyCashCountSheetDto {
+export class CreateCountSheetDto {
   @ApiPropertyOptional({ enum: ['PETTY_CASH', 'REVOLVING_FUND'], default: 'PETTY_CASH' })
   @IsOptional()
   @IsIn(['PETTY_CASH', 'REVOLVING_FUND'])
@@ -14,7 +14,7 @@ export class CreatePettyCashCountSheetDto {
   @IsNumber()
   branchUnitId?: number;
 
-  @ApiPropertyOptional({ description: 'Count Sheet Number', example: 'PCCS-2026-000001' })
+  @ApiPropertyOptional({ description: 'Count Sheet Number', example: 'CS-2026-000001' })
   @IsOptional()
   @IsString()
   @MaxLength(80)
@@ -64,7 +64,7 @@ export class CreatePettyCashCountSheetDto {
   @IsString()
   remarks?: string;
 
-  @ApiPropertyOptional({ description: 'Authorized Fund Amount', example: 5000.00 })
+  @ApiPropertyOptional({ description: 'Authorized Fund Amount', example: 5000.0 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()

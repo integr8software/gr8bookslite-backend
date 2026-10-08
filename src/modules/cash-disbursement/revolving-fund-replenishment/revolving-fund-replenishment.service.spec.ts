@@ -55,11 +55,13 @@ describe('RevolvingFundReplenishmentService', () => {
   ) as unknown as RevolvingFundReplenishmentServiceInternals;
 
   it('finds replenishments by their revolving fund source ID', () => {
-    expect(service.buildListWhere(7, 3, { sourceRfId: '42' })).toEqual(expect.objectContaining({
-      companyId: 7,
-      branchUnitId: 3,
-      details: { some: { revolvingFundId: 42n } },
-    }));
+    expect(service.buildListWhere(7, 3, { sourceRfId: '42' })).toEqual(
+      expect.objectContaining({
+        companyId: 7,
+        branchUnitId: 3,
+        details: { some: { revolvingFundId: 42n } },
+      }),
+    );
   });
 
   it('treats only submitted statuses as requiring complete data', () => {

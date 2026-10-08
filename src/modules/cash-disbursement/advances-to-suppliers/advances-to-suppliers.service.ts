@@ -155,10 +155,10 @@ export class AdvancesToSuppliersService {
     });
 
     const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
-        branchUnitId,
-        companyId,
-        moduleCode: AdvancesToSuppliersModuleCode,
-      });
+      branchUnitId,
+      companyId,
+      moduleCode: AdvancesToSuppliersModuleCode,
+    });
     return {
       branchUnitId,
       inputMode: suggestion.inputMode,

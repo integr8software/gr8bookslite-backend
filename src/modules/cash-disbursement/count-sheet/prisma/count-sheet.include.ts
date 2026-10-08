@@ -1,6 +1,6 @@
 import { Prisma } from '@prisma/client';
 
-export const PettyCashCountSheetInclude: Prisma.PettyCashCountSheetInclude = {
+export const CountSheetInclude: Prisma.PettyCashCountSheetInclude = {
   denominations: {
     orderBy: { sortOrder: 'asc' },
   },
@@ -13,6 +13,6 @@ export const PettyCashCountSheetInclude: Prisma.PettyCashCountSheetInclude = {
   branchUnit: true,
 };
 
-export type PettyCashCountSheetWithRelations = Prisma.PettyCashCountSheetGetPayload<{
-  include: typeof PettyCashCountSheetInclude;
+export type CountSheetWithRelations = Prisma.PettyCashCountSheetGetPayload<{
+  include: typeof CountSheetInclude;
 }>;

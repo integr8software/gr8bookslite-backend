@@ -4,13 +4,13 @@ import { CompanyCurrencyModule } from '../../../common/currency/company-currency
 import { PrismaModule } from '../../../prisma/prisma.module';
 import { AuthModule } from '../../auth/auth.module';
 import { TablePreferencesModule } from '../../table-preferences/table-preferences.module';
-import { PettyCashCountSheetController } from './petty-cash-count-sheet.controller';
-import { PettyCashCountSheetService } from './petty-cash-count-sheet.service';
+import { CountSheetController } from './count-sheet.controller';
+import { CountSheetService } from './count-sheet.service';
 
 @Module({
   imports: [PrismaModule, AccessControlModule, AuthModule, CompanyCurrencyModule, TablePreferencesModule],
-  controllers: [PettyCashCountSheetController],
-  providers: [PettyCashCountSheetService],
-  exports: [PettyCashCountSheetService],
+  controllers: [CountSheetController],
+  providers: [CountSheetService],
+  exports: [CountSheetService],
 })
-export class PettyCashCountSheetModule {}
+export class CountSheetModule {}

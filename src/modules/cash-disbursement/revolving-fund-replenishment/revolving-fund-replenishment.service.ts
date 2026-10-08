@@ -189,10 +189,10 @@ export class RevolvingFundReplenishmentService {
       moduleCode: RevolvingFundReplenishmentModuleCode,
     });
     const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
-        branchUnitId: resolvedBranchId,
-        companyId,
-        moduleCode: RevolvingFundReplenishmentModuleCode,
-      });
+      branchUnitId: resolvedBranchId,
+      companyId,
+      moduleCode: RevolvingFundReplenishmentModuleCode,
+    });
     return {
       branchUnitId: resolvedBranchId,
       inputMode: suggestion.inputMode,

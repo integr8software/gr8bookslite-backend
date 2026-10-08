@@ -219,10 +219,10 @@ export class PettyCashVoucherService {
     });
 
     const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
-        branchUnitId: resolvedBranchId,
-        companyId,
-        moduleCode: PettyCashVoucherModuleCode,
-      });
+      branchUnitId: resolvedBranchId,
+      companyId,
+      moduleCode: PettyCashVoucherModuleCode,
+    });
     return {
       branchUnitId: resolvedBranchId,
       inputMode: suggestion.inputMode,

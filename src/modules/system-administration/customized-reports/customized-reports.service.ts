@@ -14,7 +14,7 @@ const DisbursementVoucherReportModuleCode = 'DV';
 const CashAdvanceReportModuleCode = 'CA';
 const PettyCashVoucherReportModuleCode = 'PCV';
 const PettyCashReplenishmentReportModuleCode = 'PCR';
-const PettyCashCountSheetReportModuleCode = 'PCCS';
+const CountSheetReportModuleCode = 'CS';
 const RevolvingFundReportModuleCode = 'RF';
 const RevolvingFundReplenishmentReportModuleCode = 'RFR';
 const RequestForPaymentReportModuleCode = 'RFP';
@@ -28,7 +28,7 @@ const SupportedReportModuleCodes = new Set([
   CashAdvanceReportModuleCode,
   PettyCashVoucherReportModuleCode,
   PettyCashReplenishmentReportModuleCode,
-  PettyCashCountSheetReportModuleCode,
+  CountSheetReportModuleCode,
   RevolvingFundReportModuleCode,
   RevolvingFundReplenishmentReportModuleCode,
   RequestForPaymentReportModuleCode,
@@ -56,10 +56,7 @@ export class CustomizedReportsService {
     });
 
     if (!layout) {
-      if (
-        normalizedModuleCode === PettyCashReplenishmentReportModuleCode ||
-        normalizedModuleCode === PettyCashCountSheetReportModuleCode
-      ) {
+      if (normalizedModuleCode === PettyCashReplenishmentReportModuleCode || normalizedModuleCode === CountSheetReportModuleCode) {
         return { report: null };
       }
       throw new NotFoundException(`No customized report layout exists for module '${normalizedModuleCode}'.`);
@@ -124,8 +121,8 @@ export class CustomizedReportsService {
     if (normalizedModuleCode === PettyCashReplenishmentReportModuleCode) {
       return this.getPettyCashReplenishmentPreview(companyId, normalizedModuleCode, dto);
     }
-    if (normalizedModuleCode === PettyCashCountSheetReportModuleCode) {
-      return this.getPettyCashCountSheetPreview(companyId, normalizedModuleCode, dto);
+    if (normalizedModuleCode === CountSheetReportModuleCode) {
+      return this.getCountSheetPreview(companyId, normalizedModuleCode, dto);
     }
     if (normalizedModuleCode === RevolvingFundReportModuleCode) {
       return this.getRevolvingFundPreview(companyId, normalizedModuleCode, dto);
@@ -273,7 +270,7 @@ export class CustomizedReportsService {
     };
   }
 
-  private async getPettyCashCountSheetPreview(companyId: number, moduleCode: string, dto: PreviewCustomizedReportDto) {
+  private async getCountSheetPreview(companyId: number, moduleCode: string, dto: PreviewCustomizedReportDto) {
     const sheetId = this.parseTransactionId(dto.pettyCashCountSheetId, 'pettyCashCountSheetId');
     const sheet = await this.prisma.pettyCashCountSheet.findFirst({
       where: { id: sheetId, companyId, deletedAt: null },
@@ -303,7 +300,7 @@ export class CustomizedReportsService {
     return {
       moduleCode,
       layout: this.mapLayout(layout),
-      data: this.mapPettyCashCountSheetData(sheet),
+      data: this.mapCountSheetData(sheet),
     };
   }
 
@@ -949,7 +946,7 @@ export class CustomizedReportsService {
     };
   }
 
-  private mapPettyCashCountSheetData(
+  private mapCountSheetData(
     record: Prisma.PettyCashCountSheetGetPayload<{
       include: {
         company: true;
@@ -964,7 +961,10 @@ export class CustomizedReportsService {
       reportTitle: record.fundType === 'REVOLVING_FUND' ? 'REVOLVING FUND COUNT SHEET' : 'PETTY CASH COUNT SHEET',
       fundType: record.fundType,
       fundLabel: record.fundType === 'REVOLVING_FUND' ? 'Revolving Fund' : 'Petty Cash Fund',
-      outstandingSectionLabel: record.fundType === 'REVOLVING_FUND' ? 'C. OUTSTANDING REVOLVING FUNDS (NOT YET REPLENISHED)' : 'C. OUTSTANDING PETTY CASH VOUCHERS (NOT YET REIMBURSED)',
+      outstandingSectionLabel:
+        record.fundType === 'REVOLVING_FUND'
+          ? 'C. OUTSTANDING REVOLVING FUNDS (NOT YET REPLENISHED)'
+          : 'C. OUTSTANDING PETTY CASH VOUCHERS (NOT YET REIMBURSED)',
       voucherNoLabel: record.fundType === 'REVOLVING_FUND' ? 'RF No.' : 'PCV No.',
       outstandingTotalLabel: record.fundType === 'REVOLVING_FUND' ? 'Total Outstanding RFs' : 'Total Outstanding PCVs',
       outstandingLessLabel: record.fundType === 'REVOLVING_FUND' ? 'Less: Outstanding RFs' : 'Less: Outstanding PCVs',
