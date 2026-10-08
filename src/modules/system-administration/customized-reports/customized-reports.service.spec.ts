@@ -14,6 +14,11 @@ type CustomizedReportsServiceInternals = {
     moduleCode: string,
     dto: { pettyCashReplenishmentId: string; branchUnitId: number },
   ) => Promise<{ data: Record<string, unknown> }>;
+  getSalesQuotationPreview: (
+    companyId: number,
+    moduleCode: string,
+    dto: { branchUnitId: number; salesQuotationData?: Record<string, unknown> },
+  ) => Promise<{ moduleCode: string; data: Record<string, unknown> }>;
 };
 
 describe('CustomizedReportsService', () => {
@@ -24,6 +29,7 @@ describe('CustomizedReportsService', () => {
     expect(service.normalizeModuleCode(' po ')).toBe('PO');
     expect(service.normalizeModuleCode(' apv ')).toBe('APV');
     expect(service.normalizeModuleCode(' pcr ')).toBe('PCR');
+    expect(service.normalizeModuleCode(' sq ')).toBe('SQ');
     expect(() => service.normalizeModuleCode('CV')).toThrow(BadRequestException);
   });
 
@@ -39,7 +45,38 @@ describe('CustomizedReportsService', () => {
     const user = {} as Parameters<CustomizedReportsService['findLayout']>[0];
 
     await expect(lookupService.findLayout(user, 'PCR', 3)).resolves.toEqual({ report: null });
+    await expect(lookupService.findLayout(user, 'SQ', 3)).resolves.toEqual({ report: null });
     await expect(lookupService.findLayout(user, 'PR', 3)).rejects.toThrow(NotFoundException);
+  });
+
+  it('uses the saved SQ branch layout with browser-local report data', async () => {
+    const prisma = {
+      customizedReportLayout: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 9n,
+          companyId: 2,
+          branchUnitId: 3,
+          moduleCode: 'SQ',
+          layout: { fields: [], lines: [] },
+          version: 1,
+          createdAt: new Date('2026-10-01T00:00:00.000Z'),
+          updatedAt: new Date('2026-10-01T00:00:00.000Z'),
+        }),
+      },
+    };
+    const sqService = new CustomizedReportsService(prisma as unknown as PrismaService) as unknown as CustomizedReportsServiceInternals & {
+      resolveBranchUnitId: jest.Mock;
+    };
+    sqService.resolveBranchUnitId = jest.fn().mockResolvedValue(3);
+    const data = { reportTitle: 'SALES QUOTATION', documentNo: 'SQ-9', items: [{ itemCode: 'A' }] };
+
+    await expect(sqService.getSalesQuotationPreview(2, 'SQ', { branchUnitId: 3, salesQuotationData: data })).resolves.toEqual(
+      expect.objectContaining({ moduleCode: 'SQ', data }),
+    );
+    expect(prisma.customizedReportLayout.findUnique).toHaveBeenCalledWith({
+      where: { companyId_branchUnitId_moduleCode: { companyId: 2, branchUnitId: 3, moduleCode: 'SQ' } },
+    });
+    await expect(sqService.getSalesQuotationPreview(2, 'SQ', { branchUnitId: 3 })).rejects.toThrow(BadRequestException);
   });
 
   it('builds a PCR preview from its saved branch layout and voucher detail amounts', async () => {

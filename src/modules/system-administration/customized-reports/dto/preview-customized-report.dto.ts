@@ -1,7 +1,12 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsInt, IsNotEmpty, IsOptional, IsPositive, IsString } from 'class-validator';
+import { IsInt, IsNotEmpty, IsObject, IsOptional, IsPositive, IsString } from 'class-validator';
 
 export class PreviewCustomizedReportDto {
+  @ApiPropertyOptional({ description: 'Mapped browser-local Sales Quotation report data. Required when moduleCode is SQ.' })
+  @IsOptional()
+  @IsObject()
+  salesQuotationData?: Record<string, unknown>;
+
   @ApiPropertyOptional({ example: '123', description: 'Disbursement Voucher ID. Required when moduleCode is DV.' })
   @IsOptional()
   @IsString()
