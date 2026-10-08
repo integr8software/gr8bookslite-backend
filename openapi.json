@@ -3271,7 +3271,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchRoleListResponseDto"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -3302,7 +3309,14 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveBranchRoleResponseDto"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -3325,7 +3339,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchPermissionCatalogResponseDto"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -3356,7 +3377,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchRoleContainerResponseDto"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -3395,7 +3423,14 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveBranchRoleResponseDto"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -3436,7 +3471,14 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveBranchRoleResponseDto"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -3459,7 +3501,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchUserListResponseDto"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -3482,7 +3531,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BranchUserRolesResponseDto"
+                }
+              }
+            }
           }
         },
         "tags": [
@@ -3527,7 +3583,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "type": "object"
+                  "$ref": "#/components/schemas/BranchUserResponseDto"
                 }
               }
             }
@@ -5140,7 +5196,14 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Item variation list retrieved."
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemVariationsListResponseDto"
+                }
+              }
+            }
           }
         },
         "summary": "Get list of item variation records",
@@ -5163,7 +5226,14 @@
         },
         "responses": {
           "201": {
-            "description": "Item variation created."
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveItemVariationResponseDto"
+                }
+              }
+            }
           }
         },
         "summary": "Create an item variation record",
@@ -5178,7 +5248,14 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Item variation options retrieved."
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemVariationOptionsResponseDto"
+                }
+              }
+            }
           }
         },
         "summary": "Get item variation options",
@@ -5212,7 +5289,14 @@
         },
         "responses": {
           "200": {
-            "description": "Item variation updated."
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveItemVariationResponseDto"
+                }
+              }
+            }
           }
         },
         "summary": "Update an item variation record",
@@ -11449,7 +11533,14 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Approver setup modules returned."
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApproverSetupModulesResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -11503,7 +11594,17 @@
         ],
         "responses": {
           "200": {
-            "description": "Company users returned."
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ApproverSetupUserResponseDto"
+                  }
+                }
+              }
+            }
           }
         },
         "security": [
@@ -11533,7 +11634,14 @@
         },
         "responses": {
           "201": {
-            "description": "Approver setup created."
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveApproverSetupResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -11575,7 +11683,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Approver setups returned."
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApproverSetupsPaginatedResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -11614,7 +11729,14 @@
         },
         "responses": {
           "200": {
-            "description": "Approver setup updated."
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveApproverSetupResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -11641,7 +11763,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Approver setup deleted."
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteApproverSetupResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -11668,9 +11797,26 @@
             }
           }
         ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateApproverSetupStatusDto"
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
-            "description": "Approver setup status updated."
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveApproverSetupResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -32600,6 +32746,198 @@
           "configuration"
         ]
       },
+      "BranchRolePermissionResponseDto": {
+        "type": "object",
+        "properties": {
+          "permissionId": {
+            "type": "number"
+          },
+          "permissionCode": {
+            "type": "string"
+          },
+          "permissionName": {
+            "type": "string"
+          },
+          "moduleCode": {
+            "type": "string"
+          },
+          "moduleName": {
+            "type": "string"
+          },
+          "canView": {
+            "type": "boolean"
+          },
+          "canCreate": {
+            "type": "boolean"
+          },
+          "canUpdate": {
+            "type": "boolean"
+          },
+          "canCancel": {
+            "type": "boolean"
+          },
+          "canUncancel": {
+            "type": "boolean"
+          },
+          "canExport": {
+            "type": "boolean"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "permissionId",
+          "permissionCode",
+          "permissionName",
+          "moduleCode",
+          "moduleName",
+          "canView",
+          "canCreate",
+          "canUpdate",
+          "canCancel",
+          "canUncancel",
+          "canExport",
+          "actions"
+        ]
+      },
+      "BranchRoleResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "roleType": {
+            "type": "string"
+          },
+          "scopeLevel": {
+            "type": "string"
+          },
+          "isSystem": {
+            "type": "boolean"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchRolePermissionResponseDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "description",
+          "roleType",
+          "scopeLevel",
+          "isSystem",
+          "isActive",
+          "permissions"
+        ]
+      },
+      "BranchRoleListResponseDto": {
+        "type": "object",
+        "properties": {
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchRoleResponseDto"
+            }
+          }
+        },
+        "required": [
+          "roles"
+        ]
+      },
+      "BranchPermissionCatalogLeafResponseDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "permissionCode": {
+            "type": "string"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "permissionCode",
+          "actions"
+        ]
+      },
+      "BranchPermissionCatalogSectionResponseDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "submodules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchPermissionCatalogLeafResponseDto"
+            }
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "submodules"
+        ]
+      },
+      "BranchPermissionCatalogResponseDto": {
+        "type": "object",
+        "properties": {
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchPermissionCatalogSectionResponseDto"
+            }
+          }
+        },
+        "required": [
+          "modules"
+        ]
+      },
+      "BranchRoleContainerResponseDto": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/BranchRoleResponseDto"
+          }
+        },
+        "required": [
+          "role"
+        ]
+      },
       "BranchRolePermissionDto": {
         "type": "object",
         "properties": {
@@ -32657,10 +32995,7 @@
           }
         },
         "required": [
-          "moduleCode",
-          "moduleName",
-          "permissionCode",
-          "permissionName"
+          "permissionCode"
         ]
       },
       "CreateBranchRoleDto": {
@@ -32687,6 +33022,21 @@
         "required": [
           "name",
           "permissions"
+        ]
+      },
+      "SaveBranchRoleResponseDto": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/BranchRoleResponseDto"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "role",
+          "message"
         ]
       },
       "UpdateBranchRoleDto": {
@@ -32724,6 +33074,228 @@
         },
         "required": [
           "isActive"
+        ]
+      },
+      "BranchUnitResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "companyId": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string"
+          },
+          "displayName": {
+            "type": "string",
+            "nullable": true
+          },
+          "type": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "companyId",
+          "code",
+          "name",
+          "displayName",
+          "type"
+        ]
+      },
+      "BranchUserRolePermissionResponseDto": {
+        "type": "object",
+        "properties": {
+          "permissionId": {
+            "type": "number"
+          },
+          "permissionCode": {
+            "type": "string"
+          },
+          "moduleCode": {
+            "type": "string"
+          },
+          "moduleName": {
+            "type": "string"
+          },
+          "canView": {
+            "type": "boolean"
+          },
+          "canCreate": {
+            "type": "boolean"
+          },
+          "canUpdate": {
+            "type": "boolean"
+          },
+          "canCancel": {
+            "type": "boolean"
+          },
+          "canUncancel": {
+            "type": "boolean"
+          },
+          "canExport": {
+            "type": "boolean"
+          },
+          "actions": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "permissionId",
+          "permissionCode",
+          "moduleCode",
+          "moduleName",
+          "canView",
+          "canCreate",
+          "canUpdate",
+          "canCancel",
+          "canUncancel",
+          "canExport",
+          "actions"
+        ]
+      },
+      "BranchUserRoleResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "roleType": {
+            "type": "string"
+          },
+          "scopeLevel": {
+            "type": "string"
+          },
+          "isSystem": {
+            "type": "boolean"
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchUserRolePermissionResponseDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "description",
+          "roleType",
+          "scopeLevel",
+          "isSystem",
+          "permissions"
+        ]
+      },
+      "BranchUserResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "contactNumber": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string"
+          },
+          "profileImageUrl": {
+            "type": "string",
+            "nullable": true
+          },
+          "membershipRole": {
+            "type": "string"
+          },
+          "membershipStatus": {
+            "type": "string"
+          },
+          "accessScope": {
+            "type": "string"
+          },
+          "lastAccessedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "companyRole": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/BranchUserRoleResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email",
+          "contactNumber",
+          "status",
+          "profileImageUrl",
+          "membershipRole",
+          "membershipStatus",
+          "accessScope",
+          "lastAccessedAt",
+          "companyRole"
+        ]
+      },
+      "BranchUserListResponseDto": {
+        "type": "object",
+        "properties": {
+          "unit": {
+            "$ref": "#/components/schemas/BranchUnitResponseDto"
+          },
+          "users": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchUserResponseDto"
+            }
+          }
+        },
+        "required": [
+          "unit",
+          "users"
+        ]
+      },
+      "BranchUserRolesResponseDto": {
+        "type": "object",
+        "properties": {
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BranchUserRoleResponseDto"
+            }
+          }
+        },
+        "required": [
+          "roles"
         ]
       },
       "UpdateBranchUserRoleDto": {
@@ -34624,6 +35196,248 @@
           }
         }
       },
+      "ItemVariationValueResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "isUsed": {
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label",
+          "isUsed",
+          "status"
+        ]
+      },
+      "ItemVariationResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "usage": {
+            "enum": [
+              "ITEM_DETAIL",
+              "STOCK_CLASSIFICATION",
+              "VARIANT"
+            ],
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemVariationValueResponseDto"
+            }
+          },
+          "requiredOnItem": {
+            "type": "boolean"
+          },
+          "affectsStock": {
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "usage",
+          "values",
+          "requiredOnItem",
+          "affectsStock",
+          "status",
+          "createdBy",
+          "createdAt",
+          "updatedBy",
+          "updatedAt"
+        ]
+      },
+      "ItemVariationsPermissionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "canView": {
+            "type": "boolean"
+          },
+          "canCreate": {
+            "type": "boolean"
+          },
+          "canUpdate": {
+            "type": "boolean"
+          },
+          "canExport": {
+            "type": "boolean"
+          },
+          "canImport": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "canView",
+          "canCreate",
+          "canUpdate",
+          "canExport",
+          "canImport"
+        ]
+      },
+      "ItemVariationsStatisticsResponseDto": {
+        "type": "object",
+        "properties": {
+          "totalVariations": {
+            "type": "number"
+          },
+          "activeVariations": {
+            "type": "number"
+          },
+          "inactiveVariations": {
+            "type": "number"
+          },
+          "totalValues": {
+            "type": "number"
+          },
+          "activeValues": {
+            "type": "number"
+          },
+          "inactiveValues": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "totalVariations",
+          "activeVariations",
+          "inactiveVariations",
+          "totalValues",
+          "activeValues",
+          "inactiveValues"
+        ]
+      },
+      "ItemVariationsListResponseDto": {
+        "type": "object",
+        "properties": {
+          "variations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemVariationResponseDto"
+            }
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/ItemVariationsPermissionsResponseDto"
+          },
+          "statistics": {
+            "$ref": "#/components/schemas/ItemVariationsStatisticsResponseDto"
+          }
+        },
+        "required": [
+          "variations",
+          "permissions",
+          "statistics"
+        ]
+      },
+      "ItemVariationOptionResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "usage": {
+            "enum": [
+              "ITEM_DETAIL",
+              "STOCK_CLASSIFICATION",
+              "VARIANT"
+            ],
+            "type": "string"
+          },
+          "requiredOnItem": {
+            "type": "boolean"
+          },
+          "affectsStock": {
+            "type": "boolean"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "type": "string"
+          },
+          "values": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemVariationValueResponseDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "usage",
+          "requiredOnItem",
+          "affectsStock",
+          "status",
+          "values"
+        ]
+      },
+      "ItemVariationOptionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "variations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemVariationOptionResponseDto"
+            }
+          }
+        },
+        "required": [
+          "variations"
+        ]
+      },
       "ItemVariationValueDto": {
         "type": "object",
         "properties": {
@@ -34694,6 +35508,21 @@
         "required": [
           "name",
           "values"
+        ]
+      },
+      "SaveItemVariationResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "variation": {
+            "$ref": "#/components/schemas/ItemVariationResponseDto"
+          }
+        },
+        "required": [
+          "message",
+          "variation"
         ]
       },
       "UpdateItemVariationDto": {
@@ -42595,6 +43424,58 @@
           }
         }
       },
+      "ApproverSetupModuleResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "ApproverSetupModulesResponseDto": {
+        "type": "object",
+        "properties": {
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApproverSetupModuleResponseDto"
+            }
+          }
+        },
+        "required": [
+          "modules"
+        ]
+      },
+      "ApproverSetupUserResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "email"
+        ]
+      },
       "CreateApproverSetupDto": {
         "type": "object",
         "properties": {
@@ -42649,6 +43530,136 @@
           "status",
           "moduleScope",
           "approverUserIds"
+        ]
+      },
+      "ApproverSetupResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "approverCondition": {
+            "type": "string"
+          },
+          "levelName": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "level": {
+            "type": "number",
+            "nullable": true
+          },
+          "moduleScope": {
+            "type": "string"
+          },
+          "validUntil": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "approvers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApproverSetupUserResponseDto"
+            }
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "approverCondition",
+          "levelName",
+          "type",
+          "status",
+          "level",
+          "moduleScope",
+          "validUntil",
+          "approvers",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "SaveApproverSetupResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "setup": {
+            "$ref": "#/components/schemas/ApproverSetupResponseDto"
+          }
+        },
+        "required": [
+          "message",
+          "setup"
+        ]
+      },
+      "UpdateApproverSetupStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "DeleteApproverSetupResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message",
+          "id"
+        ]
+      },
+      "ApproverSetupsPaginatedResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApproverSetupResponseDto"
+            }
+          },
+          "page": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "items",
+          "page",
+          "limit",
+          "total",
+          "totalPages"
         ]
       },
       "TransactionNumberBranchResponseDto": {
@@ -60874,10 +61885,23 @@
           },
           "temporarySheetNo": {
             "type": "string"
+          },
+          "branchUnitId": {
+            "type": "number"
+          },
+          "inputMode": {
+            "type": "string",
+            "enum": [
+              "AUTO",
+              "MANUAL"
+            ]
           }
         },
         "required": [
-          "sheetNo"
+          "sheetNo",
+          "temporarySheetNo",
+          "branchUnitId",
+          "inputMode"
         ]
       },
       "CountSheetDefaultBankResponseDto": {
@@ -61259,8 +62283,8 @@
           "sheetNo": {
             "type": "string",
             "maxLength": 80,
-            "description": "Count Sheet Number",
-            "example": "CS-2026-000001"
+            "description": "Sheet number. Drafts use a temporary number; submission assigns the final number.",
+            "example": "CSTMP-000001"
           },
           "countDate": {
             "type": "string",
@@ -61413,8 +62437,8 @@
           "sheetNo": {
             "type": "string",
             "maxLength": 80,
-            "description": "Count Sheet Number",
-            "example": "CS-2026-000001"
+            "description": "Sheet number. Drafts use a temporary number; submission assigns the final number.",
+            "example": "CSTMP-000001"
           },
           "countDate": {
             "type": "string",

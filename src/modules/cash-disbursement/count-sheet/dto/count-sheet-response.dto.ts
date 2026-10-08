@@ -3,7 +3,9 @@ import { CountCheckItemDto, CountDenominationItemDto, CountVoucherItemDto } from
 
 export class CountSheetSuggestionResponseDto {
   @ApiProperty() sheetNo: string;
-  @ApiPropertyOptional() temporarySheetNo?: string;
+  @ApiProperty() temporarySheetNo: string;
+  @ApiProperty() branchUnitId: number;
+  @ApiProperty({ enum: ['AUTO', 'MANUAL'] }) inputMode: string;
 }
 
 export class CountSheetDefaultBankResponseDto {

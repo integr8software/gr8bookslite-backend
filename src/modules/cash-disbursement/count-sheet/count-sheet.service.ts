@@ -10,6 +10,8 @@ import { roundMoney } from '../../../common/utils/money.util';
 import { cleanOptional } from '../../../common/utils/string-normalization.util';
 import { PrismaService } from '../../../prisma/prisma.service';
 import {
+  generateTemporaryTransactionNumberForCompanyBranch,
+  resolveTransactionNumberForCompanyBranch,
   suggestTemporaryTransactionNumberForCompanyBranch,
   suggestTransactionNumberForCompanyBranch,
 } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
@@ -43,7 +45,9 @@ export class CountSheetService {
     });
 
     return {
-      sheetNo: suggestion.transactionNumber || temporarySheetNo || `CS-${new Date().getFullYear()}-000001`,
+      branchUnitId: resolvedBranchUnitId,
+      inputMode: suggestion.inputMode,
+      sheetNo: temporarySheetNo,
       temporarySheetNo,
     };
   }
@@ -315,59 +319,75 @@ export class CountSheetService {
     const authorizedFundAmount = roundMoney(Number(dto.authorizedFundAmount ?? 0));
     const overShortAmount = roundMoney(actualPettyCashOnHand - authorizedFundAmount);
 
-    let sheetNo = cleanOptional(dto.sheetNo);
-    if (!sheetNo) {
-      const suggestion = await this.suggestSheetNumber(user, dto.branchUnitId);
-      sheetNo = suggestion.sheetNo;
-    }
+    const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
+    return this.prisma.$transaction(async (tx) => {
+      const temporarySheetNo =
+        dto.status === 'Submitted'
+          ? null
+          : await generateTemporaryTransactionNumberForCompanyBranch(tx, {
+              branchUnitId,
+              companyId,
+              moduleCode: CountSheetModuleCode,
+            });
+      const sheetNo =
+        dto.status === 'Submitted'
+          ? await resolveTransactionNumberForCompanyBranch(tx, {
+              branchUnitId,
+              companyId,
+              moduleCode: CountSheetModuleCode,
+              requestedTransactionNumber: cleanOptional(dto.sheetNo)?.includes('TMP-') ? null : cleanOptional(dto.sheetNo),
+            })
+          : temporarySheetNo!;
 
-    const created = await this.prisma.pettyCashCountSheet.create({
-      data: {
-        companyId,
-        branchUnitId: dto.branchUnitId ?? null,
-        sheetNo,
-        countDate: new Date(dto.countDate),
-        countTime: dto.countTime || '12:00 PM',
-        fundType: dto.fundType ?? 'PETTY_CASH',
-        pettyCashFundId: dto.pettyCashFundId ? parsePositiveBigIntId(dto.pettyCashFundId) : null,
-        pettyCashFundName: dto.pettyCashFundName || 'Petty Cash Fund',
-        fundCode: dto.fundCode || '',
-        custodianName: dto.custodianName || '',
-        countedBy: dto.countedBy || '',
-        location: dto.location || '',
-        remarks: dto.remarks ?? '',
-        totalCashOnHand: new Prisma.Decimal(totalCashOnHand),
-        totalChecksOnHand: new Prisma.Decimal(totalChecksOnHand),
-        totalCashAndChecks: new Prisma.Decimal(totalCashAndChecks),
-        totalOutstandingPcvs: new Prisma.Decimal(totalOutstandingPcvs),
-        actualPettyCashOnHand: new Prisma.Decimal(actualPettyCashOnHand),
-        authorizedFundAmount: new Prisma.Decimal(authorizedFundAmount),
-        overShortAmount: new Prisma.Decimal(overShortAmount),
-        status: dto.status || 'Draft',
-        preparedByName: dto.preparedByName ?? '',
-        preparedByTitle: dto.preparedByTitle ?? '',
-        preparedAt: dto.preparedAt ? new Date(dto.preparedAt) : new Date(),
-        witnessedByName: dto.witnessedByName ?? '',
-        witnessedByTitle: dto.witnessedByTitle ?? '',
-        witnessedAt: dto.witnessedAt ? new Date(dto.witnessedAt) : null,
-        approvedByName: dto.approvedByName ?? '',
-        approvedByTitle: dto.approvedByTitle ?? '',
-        approvedAt: dto.approvedAt ? new Date(dto.approvedAt) : null,
-        createdByUserId: user.id,
-        denominations: {
-          create: denominationsData,
+      const created = await tx.pettyCashCountSheet.create({
+        data: {
+          companyId,
+          branchUnitId,
+          sheetNo,
+          temporarySheetNo,
+          countDate: new Date(dto.countDate),
+          countTime: dto.countTime || '12:00 PM',
+          fundType: dto.fundType ?? 'PETTY_CASH',
+          pettyCashFundId: dto.pettyCashFundId ? parsePositiveBigIntId(dto.pettyCashFundId) : null,
+          pettyCashFundName: dto.pettyCashFundName || 'Petty Cash Fund',
+          fundCode: dto.fundCode || '',
+          custodianName: dto.custodianName || '',
+          countedBy: dto.countedBy || '',
+          location: dto.location || '',
+          remarks: dto.remarks ?? '',
+          totalCashOnHand: new Prisma.Decimal(totalCashOnHand),
+          totalChecksOnHand: new Prisma.Decimal(totalChecksOnHand),
+          totalCashAndChecks: new Prisma.Decimal(totalCashAndChecks),
+          totalOutstandingPcvs: new Prisma.Decimal(totalOutstandingPcvs),
+          actualPettyCashOnHand: new Prisma.Decimal(actualPettyCashOnHand),
+          authorizedFundAmount: new Prisma.Decimal(authorizedFundAmount),
+          overShortAmount: new Prisma.Decimal(overShortAmount),
+          status: dto.status || 'Draft',
+          preparedByName: dto.preparedByName ?? '',
+          preparedByTitle: dto.preparedByTitle ?? '',
+          preparedAt: dto.preparedAt ? new Date(dto.preparedAt) : new Date(),
+          witnessedByName: dto.witnessedByName ?? '',
+          witnessedByTitle: dto.witnessedByTitle ?? '',
+          witnessedAt: dto.witnessedAt ? new Date(dto.witnessedAt) : null,
+          approvedByName: dto.approvedByName ?? '',
+          approvedByTitle: dto.approvedByTitle ?? '',
+          approvedAt: dto.approvedAt ? new Date(dto.approvedAt) : null,
+          createdByUserId: user.id,
+          denominations: {
+            create: denominationsData,
+          },
+          checks: {
+            create: checksData,
+          },
+          vouchers: {
+            create: vouchersData,
+          },
         },
-        checks: {
-          create: checksData,
-        },
-        vouchers: {
-          create: vouchersData,
-        },
-      },
-      include: CountSheetInclude,
+        include: CountSheetInclude,
+      });
+
+      return CountSheetMapper.toResponseDto(created);
     });
-
-    return CountSheetMapper.toResponseDto(created);
   }
 
   async update(user: AuthUser, id: string, dto: UpdateCountSheetDto) {
@@ -383,6 +403,11 @@ export class CountSheetService {
     if (!existing) {
       throw new NotFoundException('Petty cash count sheet not found.');
     }
+
+    const branchUnitId =
+      dto.branchUnitId !== undefined
+        ? await this.resolveBranchUnitId(companyId, dto.branchUnitId)
+        : (existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)));
 
     return this.prisma.$transaction(async (tx) => {
       // Recompute Section A
@@ -473,6 +498,28 @@ export class CountSheetService {
         dto.authorizedFundAmount !== undefined ? roundMoney(Number(dto.authorizedFundAmount)) : Number(existing.authorizedFundAmount);
       const overShortAmount = roundMoney(actualPettyCashOnHand - authorizedFundAmount);
 
+      const targetStatus = dto.status ?? existing.status;
+      const temporarySheetNo =
+        targetStatus === 'Submitted'
+          ? null
+          : (existing.temporarySheetNo ??
+            (await generateTemporaryTransactionNumberForCompanyBranch(tx, {
+              branchUnitId,
+              companyId,
+              moduleCode: CountSheetModuleCode,
+            })));
+      const sheetNo =
+        targetStatus === 'Submitted' && existing.temporarySheetNo
+          ? await resolveTransactionNumberForCompanyBranch(tx, {
+              branchUnitId,
+              companyId,
+              moduleCode: CountSheetModuleCode,
+              requestedTransactionNumber: cleanOptional(dto.sheetNo)?.includes('TMP-') ? null : cleanOptional(dto.sheetNo),
+            })
+          : targetStatus === 'Submitted'
+            ? existing.sheetNo
+            : temporarySheetNo!;
+
       // If detail arrays provided, replace them
       if (denominationsData) {
         await tx.pettyCashCountDenomination.deleteMany({ where: { countSheetId: sheetId } });
@@ -496,8 +543,9 @@ export class CountSheetService {
       const updated = await tx.pettyCashCountSheet.update({
         where: { id: sheetId },
         data: {
-          ...(dto.branchUnitId !== undefined ? { branchUnitId: dto.branchUnitId } : {}),
-          ...(dto.sheetNo ? { sheetNo: dto.sheetNo } : {}),
+          branchUnitId,
+          sheetNo,
+          temporarySheetNo,
           ...(dto.countDate ? { countDate: new Date(dto.countDate) } : {}),
           ...(dto.countTime ? { countTime: dto.countTime } : {}),
           ...(dto.fundType ? { fundType: dto.fundType } : {}),

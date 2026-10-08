@@ -14,7 +14,7 @@ export class CreateCountSheetDto {
   @IsNumber()
   branchUnitId?: number;
 
-  @ApiPropertyOptional({ description: 'Count Sheet Number', example: 'CS-2026-000001' })
+  @ApiPropertyOptional({ description: 'Sheet number. Drafts use a temporary number; submission assigns the final number.', example: 'CSTMP-000001' })
   @IsOptional()
   @IsString()
   @MaxLength(80)
