@@ -1,9 +1,13 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsArray, IsDateString, IsNumber, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
+import { IsArray, IsDateString, IsIn, IsNumber, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
 import { CountCheckItemDto, CountDenominationItemDto, CountVoucherItemDto } from './petty-cash-count-sheet-detail.dto';
 
 export class CreatePettyCashCountSheetDto {
+  @ApiPropertyOptional({ enum: ['PETTY_CASH', 'REVOLVING_FUND'], default: 'PETTY_CASH' })
+  @IsOptional()
+  @IsIn(['PETTY_CASH', 'REVOLVING_FUND'])
+  fundType?: 'PETTY_CASH' | 'REVOLVING_FUND';
   @ApiPropertyOptional({ description: 'Branch Unit ID', example: 1 })
   @IsOptional()
   @Type(() => Number)

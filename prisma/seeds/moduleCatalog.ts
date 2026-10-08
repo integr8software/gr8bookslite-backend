@@ -268,7 +268,7 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
   },
   {
     code: 'PCCS',
-    name: 'Petty Cash Count Sheet',
+    name: 'Count Sheet',
     icon: 'cashOut',
     type: TransactionRegistry,
   },

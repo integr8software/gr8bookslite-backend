@@ -961,7 +961,14 @@ export class CustomizedReportsService {
   ) {
     return {
       ...this.mapPreviewCompany(record.company),
-      reportTitle: 'PETTY CASH COUNT SHEET',
+      reportTitle: record.fundType === 'REVOLVING_FUND' ? 'REVOLVING FUND COUNT SHEET' : 'PETTY CASH COUNT SHEET',
+      fundType: record.fundType,
+      fundLabel: record.fundType === 'REVOLVING_FUND' ? 'Revolving Fund' : 'Petty Cash Fund',
+      outstandingSectionLabel: record.fundType === 'REVOLVING_FUND' ? 'C. OUTSTANDING REVOLVING FUNDS (NOT YET REPLENISHED)' : 'C. OUTSTANDING PETTY CASH VOUCHERS (NOT YET REIMBURSED)',
+      voucherNoLabel: record.fundType === 'REVOLVING_FUND' ? 'RF No.' : 'PCV No.',
+      outstandingTotalLabel: record.fundType === 'REVOLVING_FUND' ? 'Total Outstanding RFs' : 'Total Outstanding PCVs',
+      outstandingLessLabel: record.fundType === 'REVOLVING_FUND' ? 'Less: Outstanding RFs' : 'Less: Outstanding PCVs',
+      actualFundLabel: record.fundType === 'REVOLVING_FUND' ? 'Actual Revolving Fund on Hand' : 'Actual Petty Cash on Hand',
       documentNo: record.sheetNo,
       documentDate: record.countDate.toISOString().slice(0, 10),
       countTime: record.countTime ?? '',

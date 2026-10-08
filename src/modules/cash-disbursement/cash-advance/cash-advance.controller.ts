@@ -6,6 +6,13 @@ import { TransactionNumberSuggestionResponseDto } from '../../../common/dto/tran
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { CashAdvanceService } from './cash-advance.service';
 import { CashAdvanceCopySourceService } from './copy-from/cash-advance-copy-source.service';
+import { CashAdvanceSettlementService } from './cash-advance-settlement.service';
+import {
+  CancelCashAdvanceReleaseDto,
+  CashAdvanceLiquidationTransitionDto,
+  CreateCashAdvanceLiquidationDto,
+  LinkCashAdvanceDocumentDto,
+} from './dto/cash-advance-liquidation.dto';
 import { CashAdvanceCopyFromCandidatesResponseDto } from './copy-from/dto/cash-advance-copy-from-candidate.dto';
 import { GetCashAdvanceCopyFromCandidatesQueryDto } from './copy-from/dto/get-cash-advance-copy-from-candidates-query.dto';
 import {
@@ -28,13 +35,68 @@ export class CashAdvanceController {
   constructor(
     private readonly cashAdvanceService: CashAdvanceService,
     private readonly cashAdvanceCopySourceService: CashAdvanceCopySourceService,
+    private readonly settlementService: CashAdvanceSettlementService,
   ) {}
+
+  @Get(':id/settlement')
+  settlement(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.settlementService.summary(user, id);
+  }
+
+  @Post(':id/liquidations')
+  createLiquidation(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: CreateCashAdvanceLiquidationDto) {
+    return this.settlementService.createBatch(user, id, dto);
+  }
+
+  @Put(':id/liquidations/:batchId')
+  updateLiquidation(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('batchId') batchId: string, @Body() dto: CreateCashAdvanceLiquidationDto) {
+    return this.settlementService.updateBatch(user, id, batchId, dto);
+  }
+
+  @Patch(':id/liquidations/:batchId/status')
+  transitionLiquidation(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('batchId') batchId: string,
+    @Body() dto: CashAdvanceLiquidationTransitionDto,
+  ) {
+    return this.settlementService.transition(user, id, batchId, dto);
+  }
+
+  @Post(':id/settlement/documents')
+  linkSettlementDocument(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: LinkCashAdvanceDocumentDto) {
+    return this.settlementService.linkDocument(user, id, dto);
+  }
+
+  @Post(':id/settlement/cancel-release')
+  cancelReleaseRemainder(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: CancelCashAdvanceReleaseDto) {
+    return this.settlementService.cancelRemainder(user, id, dto);
+  }
+
+  @Post(':id/settlement/close')
+  closeSettlement(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.settlementService.close(user, id);
+  }
+
+  @Post(':id/settlement/reopen')
+  reopenForReconciliation(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.settlementService.reopenForReconciliation(user, id);
+  }
 
   @Get()
   @ApiOperation({ summary: 'Get paginated cash advance records' })
   @ApiOkResponse({ description: 'Cash advance list.', type: CashAdvanceListResponseDto })
-  findAll(@CurrentUser() user: AuthUser, @Query() query: GetCashAdvanceListQueryDto) {
-    return this.cashAdvanceService.findAll(user, query);
+  async findAll(@CurrentUser() user: AuthUser, @Query() query: GetCashAdvanceListQueryDto) {
+    const result = await this.cashAdvanceService.findAll(user, query);
+    return {
+      ...result,
+      data: await Promise.all(
+        result.data.map(async (record) => ({
+          ...record,
+          displayStatus: (await this.settlementService.summary(user, record.id)).displayStatus,
+        })),
+      ),
+    };
   }
 
   @Get('transaction-number')
@@ -79,8 +141,9 @@ export class CashAdvanceController {
   @Get(':id')
   @ApiOperation({ summary: 'Get one cash advance batch' })
   @ApiOkResponse({ description: 'Cash advance record.', type: CashAdvanceSingleResponseDto })
-  findOne(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.cashAdvanceService.findOne(user, id);
+  async findOne(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    const result = await this.cashAdvanceService.findOne(user, id);
+    return { ...result, data: { ...result.data, displayStatus: (await this.settlementService.summary(user, result.data.id)).displayStatus } };
   }
 
   @Post()

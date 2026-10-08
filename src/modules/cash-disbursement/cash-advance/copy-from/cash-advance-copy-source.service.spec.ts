@@ -77,17 +77,17 @@ describe('CashAdvanceCopySourceService', () => {
   it('uses the CA reference for a configured transaction number prefix', async () => {
     const prisma = createPrismaMock();
     const rows = await prisma.cashAdvanceDetail.findMany();
-    prisma.cashAdvanceDetail.findMany.mockResolvedValue([
-      { ...rows[0], cashAdvance: { ...rows[0].cashAdvance, transactionNo: 'ADV-000001' } },
-    ]);
+    prisma.cashAdvanceDetail.findMany.mockResolvedValue([{ ...rows[0], cashAdvance: { ...rows[0].cashAdvance, transactionNo: 'ADV-000001' } }]);
     const service = new CashAdvanceCopySourceService(prisma as unknown as PrismaService);
 
     const result = await service.findCandidates(authUser, { target: 'cash-voucher' });
 
-    expect(result.records[0]).toEqual(expect.objectContaining({
-      referencePrefix: 'CA',
-      details: [expect.objectContaining({ referenceNo: 'CA:ADV-000001' })],
-    }));
+    expect(result.records[0]).toEqual(
+      expect.objectContaining({
+        referencePrefix: 'CA',
+        details: [expect.objectContaining({ referenceNo: 'CA:ADV-000001' })],
+      }),
+    );
   });
 
   it('does not restrict candidates by party when Party Name is empty', async () => {
@@ -129,9 +129,11 @@ describe('CashAdvanceCopySourceService', () => {
 
     expect(result.records.map((record) => record.id)).toEqual(['10', '11']);
     expect(result.pagination.total).toBe(1);
-    expect(prisma.cashAdvanceDetail.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.not.objectContaining({ partyCodeSnapshot: expect.anything() }),
-    }));
+    expect(prisma.cashAdvanceDetail.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.not.objectContaining({ partyCodeSnapshot: expect.anything() }),
+      }),
+    );
   });
 
   it('validates copied entries from different employees in the same Cash Advance', async () => {
@@ -144,20 +146,30 @@ describe('CashAdvanceCopySourceService', () => {
     }));
     const tx = {
       $executeRaw: jest.fn(),
-      cashAdvanceDetail: { findMany: jest.fn().mockResolvedValueOnce(sourceRows.map(({ id }) => ({ id }))).mockResolvedValueOnce(sourceRows) },
+      cashAdvanceDetail: {
+        findMany: jest
+          .fn()
+          .mockResolvedValueOnce(sourceRows.map(({ id }) => ({ id })))
+          .mockResolvedValueOnce(sourceRows),
+      },
       cashVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
       disbursementVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const service = new CashAdvanceCopySourceService({} as PrismaService);
 
-    await expect(service.validateCopiedDetails(tx as never, {
-      branchUnitId: 2,
-      companyId: 1,
-      currencyCode: 'PHP',
-      details: [{ referenceId: '10', debit: 100 }, { referenceId: '11', debit: 250 }],
-      partyCode: 'PM-000003',
-      referenceModule: 'Employee Advance',
-      target: 'cash-voucher',
-    })).resolves.toBeUndefined();
+    await expect(
+      service.validateCopiedDetails(tx as never, {
+        branchUnitId: 2,
+        companyId: 1,
+        currencyCode: 'PHP',
+        details: [
+          { referenceId: '10', debit: 100 },
+          { referenceId: '11', debit: 250 },
+        ],
+        partyCode: 'PM-000003',
+        referenceModule: 'Employee Advance',
+        target: 'cash-voucher',
+      }),
+    ).resolves.toBeUndefined();
   });
 });

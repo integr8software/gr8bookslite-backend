@@ -76,13 +76,11 @@ describe('CashAdvanceService', () => {
   it('includes advances with a configured transaction number prefix in the list', async () => {
     const findMany = jest.fn().mockResolvedValue([{ transactionNo: 'ADV-TMP-000001' }]);
     const listService = new CashAdvanceService({ cashAdvance: { findMany } } as unknown as PrismaService);
-    jest.spyOn(listService as unknown as { mapGroups: (rows: unknown[]) => Promise<unknown[]> }, 'mapGroups')
+    jest
+      .spyOn(listService as unknown as { mapGroups: (rows: unknown[]) => Promise<unknown[]> }, 'mapGroups')
       .mockResolvedValue([{ id: '91', transactionNo: 'ADV-TMP-000001', createdAt: '2026-10-07T00:00:00.000Z' }]);
 
-    const result = await listService.findAll(
-      { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never,
-      {} as never,
-    );
+    const result = await listService.findAll({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, {});
 
     expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { companyId: 7, deletedAt: null } }));
     expect(result.data).toEqual([expect.objectContaining({ transactionNo: 'ADV-TMP-000001' })]);

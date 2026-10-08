@@ -162,6 +162,11 @@ export class CreateCashAdvanceDto {
   @IsNotEmpty()
   documentDate: string;
 
+  @ApiPropertyOptional({ description: 'Liquidation due date', example: '2026-09-30' })
+  @IsOptional()
+  @IsDateString()
+  liquidationDueDate?: string;
+
   @ApiPropertyOptional({ example: 'CA-2026-000001' })
   @IsString()
   @IsOptional()

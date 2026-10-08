@@ -109,10 +109,10 @@ export class CashAdvanceService {
     });
 
     const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
-        branchUnitId,
-        companyId,
-        moduleCode: CashAdvanceModuleCode,
-      });
+      branchUnitId,
+      companyId,
+      moduleCode: CashAdvanceModuleCode,
+    });
     return {
       branchUnitId,
       inputMode: suggestion.inputMode,
@@ -324,6 +324,9 @@ export class CashAdvanceService {
   }
 
   async updateStatus(user: AuthUser, id: string, dto: UpdateCashAdvanceStatusDto) {
+    if (dto.status === CashAdvanceStatus.CLOSED) {
+      throw new BadRequestException('Close Cash Advance through settlement reconciliation.');
+    }
     const companyId = this.getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
     ensureModuleAction(
@@ -368,6 +371,12 @@ export class CashAdvanceService {
           transactionNo: finalBatchNo,
           temporaryTransactionNo: null,
           status: targetStatus,
+          returnedForCorrectionAt:
+            targetStatus === CashAdvanceStatus.DRAFT && rows[0].status === CashAdvanceStatus.FOR_APPROVAL
+              ? actionDate
+              : targetStatus === CashAdvanceStatus.FOR_APPROVAL
+                ? null
+                : rows[0].returnedForCorrectionAt,
           updatedByUserId: user.id,
           ...(targetStatus === CashAdvanceStatus.POSTED
             ? { postedByUserId: user.id, postedAt: actionDate, approvedByUserId: user.id, approvedAt: actionDate }
@@ -601,6 +610,7 @@ export class CashAdvanceService {
       temporaryTransactionNo: temporaryTransactionNo ?? null,
       documentDate: new Date(dto.documentDate),
       dueDate: new Date(dto.documentDate),
+      liquidationDueDate: dto.liquidationDueDate ? new Date(dto.liquidationDueDate) : null,
       partyCodeSnapshot: first.partyCodeSnapshot,
       partyNameSnapshot: first.partyNameSnapshot,
       accountCodeSnapshot: accountCode,
@@ -731,6 +741,7 @@ export class CashAdvanceService {
         transactionNo: batchNo,
         temporaryTransactionNo: first.temporaryTransactionNo,
         documentDate: first.documentDate.toISOString().slice(0, 10),
+        liquidationDueDate: first.liquidationDueDate?.toISOString().slice(0, 10) ?? '',
         partyCode: first.partyCodeSnapshot,
         partyName: first.partyNameSnapshot,
         projectCode: first.projectCodeSnapshot ?? '',
@@ -759,6 +770,7 @@ export class CashAdvanceService {
           costCenter: first.responsibilityCenterSnapshot ?? '',
           currency: first.currencyCode,
           documentDate: first.documentDate.toISOString().slice(0, 10),
+          liquidationDueDate: first.liquidationDueDate?.toISOString().slice(0, 10) ?? '',
           exchangeRate: Number(first.exchangeRate).toFixed(2),
           items,
           partyCode: first.partyCodeSnapshot,

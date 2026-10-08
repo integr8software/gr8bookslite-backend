@@ -3,6 +3,7 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { CashAdvanceController } from './cash-advance.controller';
 import { CashAdvanceService } from './cash-advance.service';
 import { CashAdvanceCopySourceService } from './copy-from/cash-advance-copy-source.service';
+import { CashAdvanceSettlementService } from './cash-advance-settlement.service';
 
 describe('CashAdvanceController', () => {
   const service = {
@@ -18,7 +19,12 @@ describe('CashAdvanceController', () => {
   const copySourceService = {
     findCandidates: jest.fn(),
   };
-  const controller = new CashAdvanceController(service as unknown as CashAdvanceService, copySourceService as unknown as CashAdvanceCopySourceService);
+  const settlementService = { summary: jest.fn().mockResolvedValue({ displayStatus: 'Draft' }) };
+  const controller = new CashAdvanceController(
+    service as unknown as CashAdvanceService,
+    copySourceService as unknown as CashAdvanceCopySourceService,
+    settlementService as unknown as CashAdvanceSettlementService,
+  );
   const user = { id: 1, companyId: 2 } as AuthUser;
 
   beforeEach(() => jest.clearAllMocks());
@@ -58,15 +64,15 @@ describe('CashAdvanceController', () => {
     const list = { data: [record], meta: { page: 1, limit: 20, total: 1, totalPages: 1 } };
 
     service.findAll.mockResolvedValue(list);
-    service.findOne.mockResolvedValue(record);
+    service.findOne.mockResolvedValue({ data: record });
     service.create.mockResolvedValue(record);
     service.update.mockResolvedValue({ ...record, ...updateDto });
     service.updateStatus.mockResolvedValue({ ...record, status: 'FOR_APPROVAL' });
     service.submitApproval.mockResolvedValue({ ...record, status: 'FOR_APPROVAL' });
     service.remove.mockResolvedValue({ message: 'Cash advance batch cancelled.' });
 
-    await expect(controller.findAll(user, listQuery)).resolves.toBe(list);
-    await expect(controller.findOne(user, id)).resolves.toBe(record);
+    await expect(controller.findAll(user, listQuery)).resolves.toEqual({ ...list, data: [{ ...record, displayStatus: 'Draft' }] });
+    await expect(controller.findOne(user, id)).resolves.toEqual({ data: { ...record, displayStatus: 'Draft' } });
     await expect(controller.create(user, createDto)).resolves.toBe(record);
     await controller.update(user, id, updateDto);
     await controller.updateStatus(user, id, statusDto);

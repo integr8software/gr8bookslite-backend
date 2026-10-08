@@ -95,17 +95,17 @@ export class CashAdvanceCopySourceService {
           : partyName
             ? details.some((detail) => detail.partyNameSnapshot.toLowerCase() === partyName.toLowerCase())
             : true;
-      const matchesSearch = !search || details.some((detail) => [
-        detail.cashAdvance.transactionNo,
-        detail.partyCodeSnapshot,
-        detail.partyNameSnapshot,
-        detail.remarks ?? '',
-      ].some((value) => value.toLowerCase().includes(search.toLowerCase())));
+      const matchesSearch =
+        !search ||
+        details.some((detail) =>
+          [detail.cashAdvance.transactionNo, detail.partyCodeSnapshot, detail.partyNameSnapshot, detail.remarks ?? ''].some((value) =>
+            value.toLowerCase().includes(search.toLowerCase()),
+          ),
+        );
       return matchesParty && matchesSearch;
     });
     const total = matchingGroups.length;
-    const records = matchingGroups.slice(skip, skip + limit)
-      .flatMap((details) => [...details].sort((left, right) => left.lineNumber - right.lineNumber));
+    const records = matchingGroups.slice(skip, skip + limit).flatMap((details) => [...details].sort((left, right) => left.lineNumber - right.lineNumber));
 
     const consumedAmounts = await this.getConsumedAmounts(
       this.prisma,
@@ -259,34 +259,35 @@ export class CashAdvanceCopySourceService {
       const { record } = allocation;
 
       if (!CopyableCashAdvanceStatuses.includes(record.cashAdvance.status)) {
-        throw new BadRequestException(
-          `${CashAdvanceModuleCode} ${record.cashAdvance.transactionNo} is not available for voucher copying.`,
-        );
+        throw new BadRequestException(`${CashAdvanceModuleCode} ${record.cashAdvance.transactionNo} is not available for voucher copying.`);
       }
 
       if (input.branchUnitId && record.branchUnitId !== input.branchUnitId) {
-        throw new BadRequestException(
-          `${CashAdvanceModuleCode} ${record.cashAdvance.transactionNo} belongs to a different branch.`,
-        );
+        throw new BadRequestException(`${CashAdvanceModuleCode} ${record.cashAdvance.transactionNo} belongs to a different branch.`);
       }
 
-      if (input.partyId && !records.some((source) =>
-        source.cashAdvance.transactionNo === record.cashAdvance.transactionNo &&
-        (source.partyId === input.partyId || source.cashAdvance.partyId === input.partyId)
-      )) {
-        throw new BadRequestException(
-          `${CashAdvanceModuleCode} ${record.cashAdvance.transactionNo} belongs to a different party.`,
-        );
+      if (
+        input.partyId &&
+        !records.some(
+          (source) =>
+            source.cashAdvance.transactionNo === record.cashAdvance.transactionNo &&
+            (source.partyId === input.partyId || source.cashAdvance.partyId === input.partyId),
+        )
+      ) {
+        throw new BadRequestException(`${CashAdvanceModuleCode} ${record.cashAdvance.transactionNo} belongs to a different party.`);
       }
 
-      if (!input.partyId && input.partyCode && !records.some((source) =>
-        source.cashAdvance.transactionNo === record.cashAdvance.transactionNo &&
-        (source.partyCodeSnapshot.trim().toLowerCase() === input.partyCode!.trim().toLowerCase() ||
-          source.cashAdvance.partyCodeSnapshot.trim().toLowerCase() === input.partyCode!.trim().toLowerCase())
-      )) {
-        throw new BadRequestException(
-          `${CashAdvanceModuleCode} ${record.cashAdvance.transactionNo} belongs to a different party.`,
-        );
+      if (
+        !input.partyId &&
+        input.partyCode &&
+        !records.some(
+          (source) =>
+            source.cashAdvance.transactionNo === record.cashAdvance.transactionNo &&
+            (source.partyCodeSnapshot.trim().toLowerCase() === input.partyCode.trim().toLowerCase() ||
+              source.cashAdvance.partyCodeSnapshot.trim().toLowerCase() === input.partyCode.trim().toLowerCase()),
+        )
+      ) {
+        throw new BadRequestException(`${CashAdvanceModuleCode} ${record.cashAdvance.transactionNo} belongs to a different party.`);
       }
 
       if (record.cashAdvance.currencyCode.trim().toUpperCase() !== input.currencyCode.trim().toUpperCase()) {

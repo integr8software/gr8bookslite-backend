@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { CompanyUnitType, Prisma } from '@prisma/client';
+import { CompanyUnitType, Prisma, RevolvingFundStatus } from '@prisma/client';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -132,6 +132,41 @@ export class PettyCashCountSheetService {
     };
   }
 
+  async findUnreimbursedRevolvingFunds(user: AuthUser, search?: string) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    ensureModuleAction(user, companyId, PettyCashCountSheetModuleCode, PermissionAction.VIEW, 'You do not have permission to view Count Sheet records.');
+
+    const cleanSearch = cleanOptional(search);
+    const records = await this.prisma.revolvingFund.findMany({
+      where: {
+        companyId,
+        deletedAt: null,
+        status: { in: [RevolvingFundStatus.SAVED, RevolvingFundStatus.CLOSED] },
+        replenishmentDetails: { none: {} },
+        ...(cleanSearch ? {
+          OR: [
+            { transactionNo: { contains: cleanSearch, mode: 'insensitive' } },
+            { partyNameSnapshot: { contains: cleanSearch, mode: 'insensitive' } },
+            { remarks: { contains: cleanSearch, mode: 'insensitive' } },
+          ],
+        } : {}),
+      },
+      orderBy: [{ documentDate: 'desc' }, { transactionNo: 'desc' }],
+      take: 100,
+      include: { details: true },
+    });
+
+    return {
+      records: records.map((fund) => ({
+        pcvNo: fund.transactionNo,
+        pcvDate: fund.documentDate.toISOString().slice(0, 10),
+        payeeParticulars: fund.details[0]?.particulars || fund.remarks || fund.partyNameSnapshot,
+        amount: Number(fund.amount),
+      })),
+    };
+  }
+
   async findAll(user: AuthUser, query: GetPettyCashCountSheetListQueryDto) {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
@@ -186,8 +221,18 @@ export class PettyCashCountSheetService {
       this.prisma.pettyCashCountSheet.count({ where }),
     ]);
 
+    const actorIds = [...new Set(records.flatMap((record) => [record.createdByUserId, record.updatedByUserId]).filter((id): id is number => id !== null))];
+    const actors = actorIds.length
+      ? await this.prisma.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, name: true } })
+      : [];
+    const actorNames = new Map(actors.map((actor) => [actor.id, actor.name]));
+
     return {
-      records: records.map((r) => PettyCashCountSheetMapper.toResponseDto(r)),
+      records: records.map((r) => ({
+        ...PettyCashCountSheetMapper.toResponseDto(r),
+        createdBy: r.createdByUserId ? actorNames.get(r.createdByUserId) ?? null : null,
+        updatedBy: r.updatedByUserId ? actorNames.get(r.updatedByUserId) ?? null : null,
+      })),
       pagination: {
         page,
         limit,
@@ -287,6 +332,7 @@ export class PettyCashCountSheetService {
         sheetNo,
         countDate: new Date(dto.countDate),
         countTime: dto.countTime || '12:00 PM',
+        fundType: dto.fundType ?? 'PETTY_CASH',
         pettyCashFundId: dto.pettyCashFundId ? parsePositiveBigIntId(dto.pettyCashFundId) : null,
         pettyCashFundName: dto.pettyCashFundName || 'Petty Cash Fund',
         fundCode: dto.fundCode || '',
@@ -435,6 +481,7 @@ export class PettyCashCountSheetService {
           ...(dto.sheetNo ? { sheetNo: dto.sheetNo } : {}),
           ...(dto.countDate ? { countDate: new Date(dto.countDate) } : {}),
           ...(dto.countTime ? { countTime: dto.countTime } : {}),
+          ...(dto.fundType ? { fundType: dto.fundType } : {}),
           ...(dto.pettyCashFundId ? { pettyCashFundId: parsePositiveBigIntId(dto.pettyCashFundId) } : {}),
           ...(dto.pettyCashFundName ? { pettyCashFundName: dto.pettyCashFundName } : {}),
           ...(dto.fundCode ? { fundCode: dto.fundCode } : {}),

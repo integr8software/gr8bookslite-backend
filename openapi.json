@@ -24317,6 +24317,826 @@
         ]
       }
     },
+    "/api/v1/cash-disbursement/count-sheet/sheet-number": {
+      "get": {
+        "operationId": "PettyCashCountSheetController_suggestSheetNumber[0]_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountSheetSuggestionResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suggest a Count Sheet sequence number",
+        "tags": [
+          "Count Sheet"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/petty-cash-count-sheet/sheet-number": {
+      "get": {
+        "operationId": "PettyCashCountSheetController_suggestSheetNumber[1]_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountSheetSuggestionResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suggest a Count Sheet sequence number",
+        "tags": [
+          "Count Sheet"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/count-sheet/default-bank": {
+      "get": {
+        "operationId": "PettyCashCountSheetController_getDefaultBank[0]_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountSheetDefaultBankResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get configured Default Bank from Bank Masterfile",
+        "tags": [
+          "Count Sheet"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/petty-cash-count-sheet/default-bank": {
+      "get": {
+        "operationId": "PettyCashCountSheetController_getDefaultBank[1]_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountSheetDefaultBankResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get configured Default Bank from Bank Masterfile",
+        "tags": [
+          "Count Sheet"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/count-sheet/unreimbursed-pcvs": {
+      "get": {
+        "operationId": "PettyCashCountSheetController_findUnreimbursedPcvs[0]_v1",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountSheetVoucherCandidatesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List unreimbursed PCVs for selection with checkboxes",
+        "tags": [
+          "Count Sheet"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/petty-cash-count-sheet/unreimbursed-pcvs": {
+      "get": {
+        "operationId": "PettyCashCountSheetController_findUnreimbursedPcvs[1]_v1",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountSheetVoucherCandidatesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List unreimbursed PCVs for selection with checkboxes",
+        "tags": [
+          "Count Sheet"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/count-sheet/unreimbursed-revolving-funds": {
+      "get": {
+        "operationId": "PettyCashCountSheetController_findUnreimbursedRevolvingFunds[0]_v1",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountSheetVoucherCandidatesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List unreplenished Revolving Funds for a Count Sheet",
+        "tags": [
+          "Count Sheet"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/petty-cash-count-sheet/unreimbursed-revolving-funds": {
+      "get": {
+        "operationId": "PettyCashCountSheetController_findUnreimbursedRevolvingFunds[1]_v1",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountSheetVoucherCandidatesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List unreplenished Revolving Funds for a Count Sheet",
+        "tags": [
+          "Count Sheet"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/count-sheet": {
+      "get": {
+        "operationId": "PettyCashCountSheetController_findAll[0]_v1",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Page number",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Limit per page",
+            "schema": {
+              "minimum": 1,
+              "default": 10,
+              "example": 10,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Search term",
+            "schema": {
+              "example": "PCCS-2026",
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Status filter",
+            "schema": {
+              "example": "Draft",
+              "type": "string"
+            }
+          },
+          {
+            "name": "startDate",
+            "required": false,
+            "in": "query",
+            "description": "Start date filter (YYYY-MM-DD)",
+            "schema": {
+              "example": "2026-01-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "endDate",
+            "required": false,
+            "in": "query",
+            "description": "End date filter (YYYY-MM-DD)",
+            "schema": {
+              "example": "2026-12-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "description": "Branch Unit ID filter",
+            "schema": {
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "description": "Sort column",
+            "schema": {
+              "example": "sheetNo",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "description": "Sort direction",
+            "schema": {
+              "example": "desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountSheetListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Count Sheets with pagination and filters",
+        "tags": [
+          "Count Sheet"
+        ]
+      },
+      "post": {
+        "operationId": "PettyCashCountSheetController_create[0]_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePettyCashCountSheetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountSheetResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a new Count Sheet",
+        "tags": [
+          "Count Sheet"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/petty-cash-count-sheet": {
+      "get": {
+        "operationId": "PettyCashCountSheetController_findAll[1]_v1",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Page number",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Limit per page",
+            "schema": {
+              "minimum": 1,
+              "default": 10,
+              "example": 10,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Search term",
+            "schema": {
+              "example": "PCCS-2026",
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Status filter",
+            "schema": {
+              "example": "Draft",
+              "type": "string"
+            }
+          },
+          {
+            "name": "startDate",
+            "required": false,
+            "in": "query",
+            "description": "Start date filter (YYYY-MM-DD)",
+            "schema": {
+              "example": "2026-01-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "endDate",
+            "required": false,
+            "in": "query",
+            "description": "End date filter (YYYY-MM-DD)",
+            "schema": {
+              "example": "2026-12-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "description": "Branch Unit ID filter",
+            "schema": {
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "description": "Sort column",
+            "schema": {
+              "example": "sheetNo",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "description": "Sort direction",
+            "schema": {
+              "example": "desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountSheetListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Count Sheets with pagination and filters",
+        "tags": [
+          "Count Sheet"
+        ]
+      },
+      "post": {
+        "operationId": "PettyCashCountSheetController_create[1]_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePettyCashCountSheetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountSheetResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a new Count Sheet",
+        "tags": [
+          "Count Sheet"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/count-sheet/{id}": {
+      "get": {
+        "operationId": "PettyCashCountSheetController_findOne[0]_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountSheetResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a single Count Sheet",
+        "tags": [
+          "Count Sheet"
+        ]
+      },
+      "put": {
+        "operationId": "PettyCashCountSheetController_update[0]_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePettyCashCountSheetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountSheetResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update an existing Count Sheet",
+        "tags": [
+          "Count Sheet"
+        ]
+      },
+      "delete": {
+        "operationId": "PettyCashCountSheetController_delete[0]_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountSheetDeleteResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete a Count Sheet",
+        "tags": [
+          "Count Sheet"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/petty-cash-count-sheet/{id}": {
+      "get": {
+        "operationId": "PettyCashCountSheetController_findOne[1]_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountSheetResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a single Count Sheet",
+        "tags": [
+          "Count Sheet"
+        ]
+      },
+      "put": {
+        "operationId": "PettyCashCountSheetController_update[1]_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePettyCashCountSheetDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountSheetResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update an existing Count Sheet",
+        "tags": [
+          "Count Sheet"
+        ]
+      },
+      "delete": {
+        "operationId": "PettyCashCountSheetController_delete[1]_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CountSheetDeleteResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete a Count Sheet",
+        "tags": [
+          "Count Sheet"
+        ]
+      }
+    },
     "/api/v1/cash-disbursement/revolving-fund/transaction-number": {
       "get": {
         "operationId": "RevolvingFundController_suggestTransactionNumber_v1",
@@ -42651,6 +43471,11 @@
             "example": "426",
             "description": "Advances To Suppliers ID. Required when moduleCode is ATS."
           },
+          "pettyCashCountSheetId": {
+            "type": "string",
+            "example": "427",
+            "description": "Petty Cash Count Sheet ID. Required when moduleCode is PCCS."
+          },
           "branchUnitId": {
             "type": "number",
             "minimum": 1,
@@ -60031,6 +60856,687 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "CountSheetSuggestionResponseDto": {
+        "type": "object",
+        "properties": {
+          "sheetNo": {
+            "type": "string"
+          },
+          "temporarySheetNo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sheetNo"
+        ]
+      },
+      "CountSheetDefaultBankResponseDto": {
+        "type": "object",
+        "properties": {
+          "defaultBank": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankAccount": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "defaultBank"
+        ]
+      },
+      "CountSheetVoucherCandidateDto": {
+        "type": "object",
+        "properties": {
+          "pcvId": {
+            "type": "string"
+          },
+          "pcvNo": {
+            "type": "string"
+          },
+          "pcvDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "payeeParticulars": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "pcvNo",
+          "payeeParticulars",
+          "amount"
+        ]
+      },
+      "CountSheetVoucherCandidatesResponseDto": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountSheetVoucherCandidateDto"
+            }
+          }
+        },
+        "required": [
+          "records"
+        ]
+      },
+      "CountDenominationItemDto": {
+        "type": "object",
+        "properties": {
+          "denomination": {
+            "type": "number",
+            "description": "Denomination value",
+            "example": 1000
+          },
+          "quantity": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Quantity counted",
+            "example": 3
+          },
+          "amount": {
+            "type": "number",
+            "description": "Computed amount (denomination * quantity)",
+            "example": 3000
+          }
+        },
+        "required": [
+          "denomination",
+          "quantity",
+          "amount"
+        ]
+      },
+      "CountCheckItemDto": {
+        "type": "object",
+        "properties": {
+          "bankPayee": {
+            "type": "string",
+            "maxLength": 150,
+            "description": "Bank / Payee (defaults to default bank if configured)",
+            "example": "BDO - Makati"
+          },
+          "checkNo": {
+            "type": "string",
+            "maxLength": 50,
+            "description": "Check Number",
+            "example": "000123"
+          },
+          "checkDate": {
+            "type": "string",
+            "description": "Check Date",
+            "example": "2026-09-22"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Check Amount",
+            "example": 810
+          }
+        },
+        "required": [
+          "bankPayee",
+          "checkNo",
+          "amount"
+        ]
+      },
+      "CountVoucherItemDto": {
+        "type": "object",
+        "properties": {
+          "pcvId": {
+            "type": "string",
+            "description": "PCV ID",
+            "example": "1"
+          },
+          "pcvNo": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "PCV Number",
+            "example": "PCV-000012"
+          },
+          "pcvDate": {
+            "type": "string",
+            "description": "PCV Date",
+            "example": "2026-09-20"
+          },
+          "payeeParticulars": {
+            "type": "string",
+            "description": "Payee / Particulars",
+            "example": "Office Supplies - Bond Paper"
+          },
+          "amount": {
+            "type": "number",
+            "description": "PCV Amount",
+            "example": 350
+          }
+        },
+        "required": [
+          "pcvNo",
+          "amount"
+        ]
+      },
+      "CountSheetResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "sheetNo": {
+            "type": "string"
+          },
+          "temporarySheetNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "countDate": {
+            "type": "string"
+          },
+          "countTime": {
+            "type": "string"
+          },
+          "fundType": {
+            "enum": [
+              "PETTY_CASH",
+              "REVOLVING_FUND"
+            ],
+            "type": "string"
+          },
+          "pettyCashFundId": {
+            "type": "string",
+            "nullable": true
+          },
+          "pettyCashFundName": {
+            "type": "string"
+          },
+          "fundCode": {
+            "type": "string"
+          },
+          "custodianName": {
+            "type": "string"
+          },
+          "countedBy": {
+            "type": "string"
+          },
+          "location": {
+            "type": "string"
+          },
+          "remarks": {
+            "type": "string"
+          },
+          "totalCashOnHand": {
+            "type": "number"
+          },
+          "totalChecksOnHand": {
+            "type": "number"
+          },
+          "totalCashAndChecks": {
+            "type": "number"
+          },
+          "totalOutstandingPcvs": {
+            "type": "number"
+          },
+          "actualPettyCashOnHand": {
+            "type": "number"
+          },
+          "authorizedFundAmount": {
+            "type": "number"
+          },
+          "overShortAmount": {
+            "type": "number"
+          },
+          "status": {
+            "type": "string"
+          },
+          "createdByUserId": {
+            "type": "number",
+            "nullable": true
+          },
+          "updatedByUserId": {
+            "type": "number",
+            "nullable": true
+          },
+          "createdBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "preparedByName": {
+            "type": "string"
+          },
+          "preparedByTitle": {
+            "type": "string"
+          },
+          "preparedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "witnessedByName": {
+            "type": "string"
+          },
+          "witnessedByTitle": {
+            "type": "string"
+          },
+          "witnessedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "approvedByName": {
+            "type": "string"
+          },
+          "approvedByTitle": {
+            "type": "string"
+          },
+          "approvedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "denominations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountDenominationItemDto"
+            }
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountCheckItemDto"
+            }
+          },
+          "vouchers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountVoucherItemDto"
+            }
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "sheetNo",
+          "countDate",
+          "countTime",
+          "fundType",
+          "pettyCashFundName",
+          "fundCode",
+          "custodianName",
+          "countedBy",
+          "location",
+          "remarks",
+          "totalCashOnHand",
+          "totalChecksOnHand",
+          "totalCashAndChecks",
+          "totalOutstandingPcvs",
+          "actualPettyCashOnHand",
+          "authorizedFundAmount",
+          "overShortAmount",
+          "status",
+          "denominations",
+          "checks",
+          "vouchers",
+          "createdAt"
+        ]
+      },
+      "CountSheetPaginationDto": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "page",
+          "limit",
+          "total",
+          "totalPages"
+        ]
+      },
+      "CountSheetListResponseDto": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountSheetResponseDto"
+            }
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/CountSheetPaginationDto"
+          }
+        },
+        "required": [
+          "records",
+          "pagination"
+        ]
+      },
+      "CreatePettyCashCountSheetDto": {
+        "type": "object",
+        "properties": {
+          "fundType": {
+            "enum": [
+              "PETTY_CASH",
+              "REVOLVING_FUND"
+            ],
+            "type": "string",
+            "default": "PETTY_CASH"
+          },
+          "branchUnitId": {
+            "type": "number",
+            "description": "Branch Unit ID",
+            "example": 1
+          },
+          "sheetNo": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Count Sheet Number",
+            "example": "PCCS-2026-000001"
+          },
+          "countDate": {
+            "type": "string",
+            "description": "Count Date",
+            "example": "2026-09-22"
+          },
+          "countTime": {
+            "type": "string",
+            "maxLength": 30,
+            "description": "Count Time",
+            "example": "2:00 PM"
+          },
+          "pettyCashFundId": {
+            "type": "string",
+            "description": "Petty Cash Fund ID",
+            "example": "1"
+          },
+          "pettyCashFundName": {
+            "type": "string",
+            "maxLength": 150,
+            "description": "Petty Cash Fund Name",
+            "example": "Petty Cash Fund - Main"
+          },
+          "fundCode": {
+            "type": "string",
+            "maxLength": 50,
+            "description": "Fund Code",
+            "example": "PCF-001"
+          },
+          "custodianName": {
+            "type": "string",
+            "maxLength": 150,
+            "description": "Custodian Name",
+            "example": "Dandel Crusem"
+          },
+          "countedBy": {
+            "type": "string",
+            "maxLength": 150,
+            "description": "Counted By",
+            "example": "Accounting Department"
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 150,
+            "description": "Location",
+            "example": "Head Office"
+          },
+          "remarks": {
+            "type": "string",
+            "description": "Remarks / Findings",
+            "example": "For replenishment"
+          },
+          "authorizedFundAmount": {
+            "type": "number",
+            "description": "Authorized Fund Amount",
+            "example": 5000
+          },
+          "status": {
+            "type": "string",
+            "description": "Status",
+            "example": "Draft"
+          },
+          "preparedByName": {
+            "type": "string",
+            "description": "Prepared By Name"
+          },
+          "preparedByTitle": {
+            "type": "string",
+            "description": "Prepared By Title"
+          },
+          "preparedAt": {
+            "type": "string",
+            "description": "Prepared At"
+          },
+          "witnessedByName": {
+            "type": "string",
+            "description": "Witnessed By Name"
+          },
+          "witnessedByTitle": {
+            "type": "string",
+            "description": "Witnessed By Title"
+          },
+          "witnessedAt": {
+            "type": "string",
+            "description": "Witnessed At"
+          },
+          "approvedByName": {
+            "type": "string",
+            "description": "Approved By Name"
+          },
+          "approvedByTitle": {
+            "type": "string",
+            "description": "Approved By Title"
+          },
+          "approvedAt": {
+            "type": "string",
+            "description": "Approved At"
+          },
+          "denominations": {
+            "description": "Denominations counted",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountDenominationItemDto"
+            }
+          },
+          "checks": {
+            "description": "Checks on hand",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountCheckItemDto"
+            }
+          },
+          "vouchers": {
+            "description": "Outstanding PCVs",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountVoucherItemDto"
+            }
+          }
+        },
+        "required": [
+          "countDate",
+          "countTime",
+          "pettyCashFundName",
+          "fundCode",
+          "custodianName",
+          "countedBy",
+          "location",
+          "denominations",
+          "checks",
+          "vouchers"
+        ]
+      },
+      "UpdatePettyCashCountSheetDto": {
+        "type": "object",
+        "properties": {
+          "fundType": {
+            "enum": [
+              "PETTY_CASH",
+              "REVOLVING_FUND"
+            ],
+            "type": "string",
+            "default": "PETTY_CASH"
+          },
+          "branchUnitId": {
+            "type": "number",
+            "description": "Branch Unit ID",
+            "example": 1
+          },
+          "sheetNo": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Count Sheet Number",
+            "example": "PCCS-2026-000001"
+          },
+          "countDate": {
+            "type": "string",
+            "description": "Count Date",
+            "example": "2026-09-22"
+          },
+          "countTime": {
+            "type": "string",
+            "maxLength": 30,
+            "description": "Count Time",
+            "example": "2:00 PM"
+          },
+          "pettyCashFundId": {
+            "type": "string",
+            "description": "Petty Cash Fund ID",
+            "example": "1"
+          },
+          "pettyCashFundName": {
+            "type": "string",
+            "maxLength": 150,
+            "description": "Petty Cash Fund Name",
+            "example": "Petty Cash Fund - Main"
+          },
+          "fundCode": {
+            "type": "string",
+            "maxLength": 50,
+            "description": "Fund Code",
+            "example": "PCF-001"
+          },
+          "custodianName": {
+            "type": "string",
+            "maxLength": 150,
+            "description": "Custodian Name",
+            "example": "Dandel Crusem"
+          },
+          "countedBy": {
+            "type": "string",
+            "maxLength": 150,
+            "description": "Counted By",
+            "example": "Accounting Department"
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 150,
+            "description": "Location",
+            "example": "Head Office"
+          },
+          "remarks": {
+            "type": "string",
+            "description": "Remarks / Findings",
+            "example": "For replenishment"
+          },
+          "authorizedFundAmount": {
+            "type": "number",
+            "description": "Authorized Fund Amount",
+            "example": 5000
+          },
+          "status": {
+            "type": "string",
+            "description": "Status",
+            "example": "Draft"
+          },
+          "preparedByName": {
+            "type": "string",
+            "description": "Prepared By Name"
+          },
+          "preparedByTitle": {
+            "type": "string",
+            "description": "Prepared By Title"
+          },
+          "preparedAt": {
+            "type": "string",
+            "description": "Prepared At"
+          },
+          "witnessedByName": {
+            "type": "string",
+            "description": "Witnessed By Name"
+          },
+          "witnessedByTitle": {
+            "type": "string",
+            "description": "Witnessed By Title"
+          },
+          "witnessedAt": {
+            "type": "string",
+            "description": "Witnessed At"
+          },
+          "approvedByName": {
+            "type": "string",
+            "description": "Approved By Name"
+          },
+          "approvedByTitle": {
+            "type": "string",
+            "description": "Approved By Title"
+          },
+          "approvedAt": {
+            "type": "string",
+            "description": "Approved At"
+          },
+          "denominations": {
+            "description": "Denominations counted",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountDenominationItemDto"
+            }
+          },
+          "checks": {
+            "description": "Checks on hand",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountCheckItemDto"
+            }
+          },
+          "vouchers": {
+            "description": "Outstanding PCVs",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CountVoucherItemDto"
+            }
+          }
+        }
+      },
+      "CountSheetDeleteResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
         ]
       },
       "RevolvingFundDetailDto": {

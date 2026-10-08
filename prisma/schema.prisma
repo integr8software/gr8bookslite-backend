@@ -2213,6 +2213,8 @@ model CashAdvance {
   temporaryTransactionNo String?   @map("temporary_transaction_no") @db.VarChar(120)
   documentDate           DateTime  @map("document_date") @db.Date
   dueDate                DateTime? @map("due_date") @db.Date
+  liquidationDueDate     DateTime? @map("liquidation_due_date") @db.Date
+  returnedForCorrectionAt DateTime? @map("returned_for_correction_at")
 
   partyId           BigInt? @map("party_id")
   partyCodeSnapshot String  @map("party_code_snapshot") @db.VarChar(80)
@@ -2260,6 +2262,9 @@ model CashAdvance {
   responsibilityCenter ResponsibilityCenter? @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
   project              ProjectMaintenance?   @relation("CashAdvanceProject", fields: [projectId], references: [id], onDelete: SetNull)
   details              CashAdvanceDetail[]
+  liquidationBatches   CashAdvanceLiquidationBatch[]
+  settlementDocuments  CashAdvanceSettlementDocument[]
+  cancelledReleaseAmount Decimal @default(0) @map("cancelled_release_amount") @db.Decimal(18, 2)
 
   @@unique([companyId, transactionNo], map: "cash_advances_company_transaction_no_key")
   @@index([branchUnitId])
@@ -2272,6 +2277,72 @@ model CashAdvance {
   @@index([partyId], map: "cash_advances_party_id_idx")
   @@index([companyId, temporaryTransactionNo], map: "cash_advances_company_temporary_transaction_no_idx")
   @@map("cash_advances")
+}
+
+enum CashAdvanceLiquidationStatus {
+  DRAFT
+  FOR_REVIEW
+  FOR_APPROVAL
+  RETURNED_FOR_CORRECTION
+  APPROVED
+  POSTED
+  REJECTED
+  REVERSED
+}
+
+enum CashAdvanceSettlementDocumentPurpose {
+  ADVANCE_RELEASE
+  REIMBURSEMENT
+  REFUND
+}
+
+model CashAdvanceLiquidationBatch {
+  id              BigInt @id @default(autoincrement())
+  cashAdvanceId   BigInt @map("cash_advance_id")
+  companyId       Int @map("company_id")
+  branchUnitId    Int @map("branch_unit_id")
+  status          CashAdvanceLiquidationStatus @default(DRAFT)
+  isFinal         Boolean @default(false) @map("is_final")
+  payableAccountId BigInt? @map("payable_account_id")
+  remarks         String? @db.VarChar(500)
+  createdByUserId Int? @map("created_by_user_id")
+  approvedByUserId Int? @map("approved_by_user_id")
+  postedByUserId Int? @map("posted_by_user_id")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  postedAt        DateTime? @map("posted_at")
+  cashAdvance     CashAdvance @relation(fields: [cashAdvanceId], references: [id], onDelete: Restrict)
+  lines           CashAdvanceLiquidationLine[]
+  @@index([cashAdvanceId, status])
+  @@map("cash_advance_liquidation_batches")
+}
+
+model CashAdvanceLiquidationLine {
+  id          BigInt @id @default(autoincrement())
+  batchId     BigInt @map("batch_id")
+  lineNumber  Int @map("line_number")
+  accountId   BigInt @map("account_id")
+  amount      Decimal @db.Decimal(18, 2)
+  entrySide   String @default("DEBIT") @map("entry_side") @db.VarChar(6)
+  particulars String? @db.VarChar(500)
+  evidenceRef String? @map("evidence_ref") @db.VarChar(255)
+  batch       CashAdvanceLiquidationBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+  @@unique([batchId, lineNumber])
+  @@map("cash_advance_liquidation_lines")
+}
+
+model CashAdvanceSettlementDocument {
+  id            BigInt @id @default(autoincrement())
+  cashAdvanceId BigInt @map("cash_advance_id")
+  companyId     Int @map("company_id")
+  documentType  String @map("document_type") @db.VarChar(2)
+  documentId    BigInt @map("document_id")
+  purpose       CashAdvanceSettlementDocumentPurpose
+  createdAt     DateTime @default(now()) @map("created_at")
+  cashAdvance   CashAdvance @relation(fields: [cashAdvanceId], references: [id], onDelete: Restrict)
+  @@unique([documentType, documentId])
+  @@index([cashAdvanceId, purpose])
+  @@map("cash_advance_settlement_documents")
 }
 
 model CashAdvanceDetail {
@@ -2558,6 +2629,7 @@ model PettyCashCountSheet {
   temporarySheetNo      String?                        @map("temporary_sheet_no") @db.VarChar(120)
   countDate             DateTime                       @map("count_date") @db.Date
   countTime             String                         @default("12:00 PM") @map("count_time") @db.VarChar(30)
+  fundType              String                         @default("PETTY_CASH") @map("fund_type") @db.VarChar(20)
   pettyCashFundId       BigInt?                        @map("petty_cash_fund_id")
   pettyCashFundName     String                         @default("") @map("petty_cash_fund_name") @db.VarChar(150)
   fundCode              String                         @default("") @map("fund_code") @db.VarChar(50)
@@ -2900,8 +2972,10 @@ model RequestForPayment {
 
   termId                  BigInt? @map("term_id")
   termNameSnapshot        String? @map("term_name_snapshot") @db.VarChar(255)
+
   paymentTypeId           BigInt? @map("payment_type_id")
   paymentTypeNameSnapshot String? @map("payment_type_name_snapshot") @db.VarChar(255)
+  
   bankId                  BigInt? @map("bank_id")
   bankAccountNoSnapshot   String? @map("bank_account_no_snapshot") @db.VarChar(80)
   bankNameSnapshot        String? @map("bank_name_snapshot") @db.VarChar(255)
