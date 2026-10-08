@@ -2244,6 +2244,333 @@
         ]
       }
     },
+    "/api/v1/master/default-roles": {
+      "get": {
+        "operationId": "MasterDefaultRolesController_listDefaultRoles_v1",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "system",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "applicability",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ALL",
+                "NEW_ONLY",
+                "SELECTED"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "INACTIVE"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Master default roles retrieved successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterDefaultRoleListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List all master default roles",
+        "tags": [
+          "Master Default Roles"
+        ]
+      },
+      "post": {
+        "operationId": "MasterDefaultRolesController_createDefaultRole_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMasterDefaultRoleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Master default role created successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterDefaultRoleDetailResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a new default role",
+        "tags": [
+          "Master Default Roles"
+        ]
+      }
+    },
+    "/api/v1/master/default-roles/context": {
+      "get": {
+        "operationId": "MasterDefaultRolesController_getContext_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Master default role context retrieved successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterDefaultRoleContextResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get context data (systems, modules, companies) for default role forms",
+        "tags": [
+          "Master Default Roles"
+        ]
+      }
+    },
+    "/api/v1/master/default-roles/{id}": {
+      "get": {
+        "operationId": "MasterDefaultRolesController_getDefaultRole_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Master default role retrieved successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterDefaultRoleDetailResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get default role by ID",
+        "tags": [
+          "Master Default Roles"
+        ]
+      },
+      "patch": {
+        "operationId": "MasterDefaultRolesController_updateDefaultRole_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMasterDefaultRoleDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Master default role updated successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterDefaultRoleDetailResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update default role",
+        "tags": [
+          "Master Default Roles"
+        ]
+      },
+      "delete": {
+        "operationId": "MasterDefaultRolesController_deleteDefaultRole_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Master default role deleted successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DeleteMasterDefaultRoleResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete default role",
+        "tags": [
+          "Master Default Roles"
+        ]
+      }
+    },
+    "/api/v1/master/default-roles/{id}/status": {
+      "patch": {
+        "operationId": "MasterDefaultRolesController_updateStatus_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMasterDefaultRoleStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Master default role status updated successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterDefaultRoleDetailResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update default role status (active/inactive)",
+        "tags": [
+          "Master Default Roles"
+        ]
+      }
+    },
+    "/api/v1/master/default-roles/{id}/propagate": {
+      "post": {
+        "operationId": "MasterDefaultRolesController_propagateRole_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Master default role propagated successfully.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PropagateMasterDefaultRoleResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Propagate default role to applicable companies",
+        "tags": [
+          "Master Default Roles"
+        ]
+      }
+    },
     "/api/v1/workspace/companies": {
       "get": {
         "operationId": "WorkspaceCompaniesController_findAll_v1",
@@ -27978,6 +28305,519 @@
           "systemCodes"
         ]
       },
+      "MasterDefaultRoleModuleItemDto": {
+        "type": "object",
+        "properties": {
+          "moduleCode": {
+            "type": "string",
+            "example": "GENERAL_LEDGER"
+          },
+          "canView": {
+            "type": "boolean",
+            "example": true
+          },
+          "canCreate": {
+            "type": "boolean",
+            "example": true
+          },
+          "canUpdate": {
+            "type": "boolean",
+            "example": true
+          },
+          "canCancel": {
+            "type": "boolean",
+            "example": false
+          },
+          "canUncancel": {
+            "type": "boolean",
+            "example": false
+          },
+          "canExport": {
+            "type": "boolean",
+            "example": true
+          },
+          "actions": {
+            "example": [
+              "view",
+              "create",
+              "update",
+              "export"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "moduleCode",
+          "canView",
+          "canCreate",
+          "canUpdate",
+          "canCancel",
+          "canUncancel",
+          "canExport",
+          "actions"
+        ]
+      },
+      "MasterDefaultRoleItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "example": 1
+          },
+          "code": {
+            "type": "string",
+            "example": "ACCOUNTANT"
+          },
+          "name": {
+            "type": "string",
+            "example": "Accountant"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "example": "Default accountant role"
+          },
+          "applicability": {
+            "enum": [
+              "ALL",
+              "NEW_ONLY",
+              "SELECTED"
+            ],
+            "type": "string",
+            "example": "ALL"
+          },
+          "isActive": {
+            "type": "boolean",
+            "example": true
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "type": "string",
+            "example": "ACTIVE"
+          },
+          "systemCodes": {
+            "example": [
+              "ACCOUNTING"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "systemNames": {
+            "example": [
+              "Accounting System"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "moduleCount": {
+            "type": "number",
+            "example": 12
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MasterDefaultRoleModuleItemDto"
+            }
+          },
+          "selectedCompanyIds": {
+            "example": [],
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "selectedCompanyNames": {
+            "example": [],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "description",
+          "applicability",
+          "isActive",
+          "status",
+          "systemCodes",
+          "systemNames",
+          "moduleCount",
+          "modules",
+          "selectedCompanyIds",
+          "selectedCompanyNames",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "MasterDefaultRoleListResponseDto": {
+        "type": "object",
+        "properties": {
+          "roles": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MasterDefaultRoleItemDto"
+            }
+          }
+        },
+        "required": [
+          "roles"
+        ]
+      },
+      "MasterDefaultRoleContextModuleDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "example": 1
+          },
+          "code": {
+            "type": "string",
+            "example": "GENERAL_LEDGER"
+          },
+          "name": {
+            "type": "string",
+            "example": "General Ledger"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "icon": {
+            "type": "string",
+            "nullable": true
+          },
+          "systemCode": {
+            "type": "string",
+            "example": "ACCOUNTING"
+          },
+          "supportedActions": {
+            "example": [
+              "view",
+              "create",
+              "update",
+              "cancel",
+              "uncancel",
+              "export"
+            ],
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "description",
+          "icon",
+          "systemCode",
+          "supportedActions"
+        ]
+      },
+      "MasterDefaultRoleContextSystemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "example": 1
+          },
+          "code": {
+            "type": "string",
+            "example": "ACCOUNTING"
+          },
+          "name": {
+            "type": "string",
+            "example": "Accounting System"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MasterDefaultRoleContextModuleDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "description",
+          "modules"
+        ]
+      },
+      "MasterDefaultRoleContextCompanyDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "example": 1
+          },
+          "name": {
+            "type": "string",
+            "example": "Acme Corp"
+          },
+          "code": {
+            "type": "string",
+            "example": "ACME"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "code"
+        ]
+      },
+      "MasterDefaultRoleContextResponseDto": {
+        "type": "object",
+        "properties": {
+          "systems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MasterDefaultRoleContextSystemDto"
+            }
+          },
+          "companies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MasterDefaultRoleContextCompanyDto"
+            }
+          }
+        },
+        "required": [
+          "systems",
+          "companies"
+        ]
+      },
+      "MasterDefaultRoleDetailResponseDto": {
+        "type": "object",
+        "properties": {
+          "role": {
+            "$ref": "#/components/schemas/MasterDefaultRoleItemDto"
+          }
+        },
+        "required": [
+          "role"
+        ]
+      },
+      "MasterDefaultRolePermissionItemDto": {
+        "type": "object",
+        "properties": {
+          "moduleCode": {
+            "type": "string"
+          },
+          "canView": {
+            "type": "boolean"
+          },
+          "canCreate": {
+            "type": "boolean"
+          },
+          "canUpdate": {
+            "type": "boolean"
+          },
+          "canCancel": {
+            "type": "boolean"
+          },
+          "canUncancel": {
+            "type": "boolean"
+          },
+          "canExport": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "moduleCode"
+        ]
+      },
+      "CreateMasterDefaultRoleDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "applicability": {
+            "enum": [
+              "ALL",
+              "NEW_ONLY",
+              "SELECTED"
+            ],
+            "type": "string",
+            "default": "ALL"
+          },
+          "isActive": {
+            "type": "boolean",
+            "default": true
+          },
+          "systemCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MasterDefaultRolePermissionItemDto"
+            }
+          },
+          "companyIds": {
+            "default": [],
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "syncToCompanies": {
+            "type": "boolean",
+            "default": false
+          }
+        },
+        "required": [
+          "name",
+          "applicability",
+          "systemCodes",
+          "permissions"
+        ]
+      },
+      "UpdateMasterDefaultRoleDto": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "applicability": {
+            "enum": [
+              "ALL",
+              "NEW_ONLY",
+              "SELECTED"
+            ],
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "systemCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "permissions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MasterDefaultRolePermissionItemDto"
+            }
+          },
+          "companyIds": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "syncToCompanies": {
+            "type": "boolean",
+            "default": false
+          }
+        }
+      },
+      "UpdateMasterDefaultRoleStatusDto": {
+        "type": "object",
+        "properties": {
+          "isActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "isActive"
+        ]
+      },
+      "PropagateMasterDefaultRoleResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "roleId": {
+            "type": "number",
+            "example": 1
+          },
+          "roleName": {
+            "type": "string",
+            "example": "Accountant"
+          },
+          "propagatedCompanyCount": {
+            "type": "number",
+            "example": 5
+          },
+          "message": {
+            "type": "string",
+            "example": "Default role \"Accountant\" propagated to 5 companies successfully."
+          }
+        },
+        "required": [
+          "success",
+          "roleId",
+          "roleName",
+          "propagatedCompanyCount",
+          "message"
+        ]
+      },
+      "DeleteMasterDefaultRoleResponseDto": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "type": "boolean",
+            "example": true
+          },
+          "message": {
+            "type": "string",
+            "example": "Default role \"Accountant\" deleted successfully."
+          }
+        },
+        "required": [
+          "success",
+          "message"
+        ]
+      },
       "WorkspaceCompanyCreatedByResponseDto": {
         "type": "object",
         "properties": {
@@ -33764,7 +34604,6 @@
             "nullable": true
           },
           "addresses": {
-            "minItems": 1,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CreatePartyAddressDto"
@@ -33910,8 +34749,7 @@
         "required": [
           "partyCodeNo",
           "classification",
-          "partyTypes",
-          "addresses"
+          "partyTypes"
         ]
       },
       "SavePartyResponseDto": {
@@ -34064,7 +34902,6 @@
             "nullable": true
           },
           "addresses": {
-            "minItems": 1,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CreatePartyAddressDto"
