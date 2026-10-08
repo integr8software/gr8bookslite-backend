@@ -25,6 +25,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { AuthService } from '../../auth/auth.service';
 import { AuthMailService } from '../../auth/services/auth-mail.service';
 import { PartyTransactionModuleCode } from '../../maintenance/party-maintenance/constants/party-maintenance.constants';
+import { findPartyAccountingAccountOptions } from '../../maintenance/party-maintenance/utils/party-accounting-account.util';
 import {
   findTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
@@ -391,6 +392,9 @@ export class WorkspaceUsersService {
       const { companyId } = assignment;
       const linked = await tx.party.findFirst({ where: { companyId, userId, deletedAt: null } });
       const selectedId = requested.get(companyId)?.partyId;
+      const { defaultAccounts } = await findPartyAccountingAccountOptions(tx, companyId);
+      const employeeAdvanceDisbursementTypeId = defaultAccounts.employeeAdvanceAccount ? BigInt(defaultAccounts.employeeAdvanceAccount) : null;
+      const employeePayableAccountId = defaultAccounts.employeePayableAccount ? BigInt(defaultAccounts.employeePayableAccount) : null;
 
       if (selectedId) {
         const selected = await tx.party.findFirst({
@@ -404,7 +408,12 @@ export class WorkspaceUsersService {
         }
         const result = await tx.party.updateMany({
           where: { id: selected.id, companyId, deletedAt: null, OR: [{ userId: null }, { userId }] },
-          data: { userId, partyTypes: [...new Set([...selected.partyTypes, PartyType.EMPLOYEE])] },
+          data: {
+            userId,
+            partyTypes: [...new Set([...selected.partyTypes, PartyType.EMPLOYEE])],
+            employeeAdvanceDisbursementTypeId: selected.employeeAdvanceDisbursementTypeId ?? employeeAdvanceDisbursementTypeId,
+            employeePayableAccountId: selected.employeePayableAccountId ?? employeePayableAccountId,
+          },
         });
         if (result.count !== 1) {
           throw new ConflictException('Selected party was linked to another user. Choose another party.');
@@ -412,7 +421,21 @@ export class WorkspaceUsersService {
         continue;
       }
 
-      if (linked) continue;
+      if (linked) {
+        if (
+          (!linked.employeeAdvanceDisbursementTypeId && employeeAdvanceDisbursementTypeId) ||
+          (!linked.employeePayableAccountId && employeePayableAccountId)
+        ) {
+          await tx.party.update({
+            where: { id: linked.id },
+            data: {
+              employeeAdvanceDisbursementTypeId: linked.employeeAdvanceDisbursementTypeId ?? employeeAdvanceDisbursementTypeId,
+              employeePayableAccountId: linked.employeePayableAccountId ?? employeePayableAccountId,
+            },
+          });
+        }
+        continue;
+      }
 
       const nameParts = dto.name.trim().split(/\s+/);
       const lastName = nameParts.length > 1 ? nameParts.pop()! : null;
@@ -438,6 +461,8 @@ export class WorkspaceUsersService {
           partyCodeNo,
           classification: PartyClassification.INDIVIDUAL,
           partyTypes: [PartyType.EMPLOYEE],
+          employeeAdvanceDisbursementTypeId,
+          employeePayableAccountId,
           status: PartyStatus.ACTIVE,
           firstName,
           lastName,

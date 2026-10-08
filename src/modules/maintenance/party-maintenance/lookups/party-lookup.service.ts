@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { CashAdvanceStatus, ChartAccountStatus, DefaultAccountTemplateType, PartyClassification, PartyStatus, PartyType, Prisma } from '@prisma/client';
+import { CashAdvanceStatus, PartyClassification, PartyStatus, PartyType, Prisma } from '@prisma/client';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../../common/utils/module-access.util';
@@ -9,7 +9,7 @@ import { PartyOptionsQueryDto } from '../dto/party-options-query.dto';
 import { mapPartyAddress } from '../mappers/party-maintenance.mapper';
 import { PartyInclude } from '../prisma/party.include';
 import type { PartyWithDetails } from '../types/party-with-details.type';
-import { buildPartyAccountingAccountOptions } from '../utils/party-accounting-account.util';
+import { findPartyAccountingAccountOptions } from '../utils/party-accounting-account.util';
 
 @Injectable()
 export class PartyLookupService {
@@ -76,38 +76,7 @@ export class PartyLookupService {
   }
 
   async findAccountingOptions({ companyId }: { companyId: number }) {
-    const [accounts, employeeAdvanceDisbursementTypes] = await Promise.all([
-      this.prisma.chartAccount.findMany({
-        where: {
-          companyId,
-          status: ChartAccountStatus.ACTIVE,
-          deletedAt: null,
-        },
-        orderBy: [{ accountCode: 'asc' }, { orderNo: 'asc' }, { accountTitle: 'asc' }],
-      }),
-      this.prisma.defaultAccount.findMany({
-        where: {
-          companyId,
-          type: DefaultAccountTemplateType.EXPENSE,
-          status: ChartAccountStatus.ACTIVE,
-          deletedAt: null,
-          expenseCoaId: { not: null },
-          expenseCoa: {
-            status: ChartAccountStatus.ACTIVE,
-            deletedAt: null,
-          },
-        },
-        select: {
-          id: true,
-          name: true,
-          description: true,
-          expenseCoa: true,
-        },
-        orderBy: [{ name: 'asc' }, { id: 'asc' }],
-      }),
-    ]);
-
-    return buildPartyAccountingAccountOptions(accounts, employeeAdvanceDisbursementTypes);
+    return findPartyAccountingAccountOptions(this.prisma, companyId);
   }
 
   private parsePartyType(value: string) {

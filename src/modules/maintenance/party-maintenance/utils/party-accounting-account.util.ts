@@ -1,4 +1,4 @@
-import { ChartAccount, ChartAccountStatus } from '@prisma/client';
+import { ChartAccount, ChartAccountStatus, DefaultAccountTemplateType, Prisma } from '@prisma/client';
 import { StandardDefaultAccountMappings } from '../../chart-of-accounts/seed/chart-of-accounts-system-groups.seed';
 import { accountGroupHasTag, SystemAccountGroupTags } from '../../chart-of-accounts/utils/system-account-groups.util';
 import type {
@@ -115,6 +115,29 @@ export function buildPartyAccountingAccountOptions(
     defaultAccounts,
     accountOptions,
   };
+}
+
+export async function findPartyAccountingAccountOptions(client: Prisma.TransactionClient, companyId: number) {
+  const [accounts, employeeAdvanceDisbursementTypes] = await Promise.all([
+    client.chartAccount.findMany({
+      where: { companyId, status: ChartAccountStatus.ACTIVE, deletedAt: null },
+      orderBy: [{ accountCode: 'asc' }, { orderNo: 'asc' }, { accountTitle: 'asc' }],
+    }),
+    client.defaultAccount.findMany({
+      where: {
+        companyId,
+        type: DefaultAccountTemplateType.EXPENSE,
+        status: ChartAccountStatus.ACTIVE,
+        deletedAt: null,
+        expenseCoaId: { not: null },
+        expenseCoa: { status: ChartAccountStatus.ACTIVE, deletedAt: null },
+      },
+      select: { id: true, name: true, description: true, expenseCoa: true },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+    }),
+  ]);
+
+  return buildPartyAccountingAccountOptions(accounts, employeeAdvanceDisbursementTypes);
 }
 
 function findPartyMappedAccount(accounts: ChartAccount[], role: PartyAccountingAccountRole) {

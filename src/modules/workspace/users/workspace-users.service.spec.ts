@@ -140,7 +140,12 @@ describe('WorkspaceUsersService', () => {
 
     expect(tx.party.updateMany).toHaveBeenCalledWith({
       where: { id: 99n, companyId: 20, deletedAt: null, OR: [{ userId: null }, { userId: 50 }] },
-      data: { userId: 50, partyTypes: [PartyType.CUSTOMER, PartyType.EMPLOYEE] },
+      data: {
+        userId: 50,
+        partyTypes: [PartyType.CUSTOMER, PartyType.EMPLOYEE],
+        employeeAdvanceDisbursementTypeId: null,
+        employeePayableAccountId: null,
+      },
     });
     expect(tx.party.create).not.toHaveBeenCalled();
   });
@@ -151,6 +156,45 @@ describe('WorkspaceUsersService', () => {
 
     await expect(syncEmployeeParties(service, tx, dto)).rejects.toThrow('Selected party is unavailable or already linked to another user.');
     expect(tx.party.create).not.toHaveBeenCalled();
+  });
+
+  it('applies the Party Maintenance employee defaults to a new user party', async () => {
+    const { service, tx } = createService();
+    tx.chartAccount.findMany.mockResolvedValue([
+      { id: 81n, accountCode: '1010103004', accountGroup: null },
+      { id: 82n, accountCode: '2010004005', accountGroup: null },
+    ]);
+    tx.defaultAccount.findMany.mockResolvedValue([{ id: 901n, name: 'Advances To Employees', description: null, expenseCoa: { id: 81n } }]);
+
+    await syncEmployeeParties(service, tx, buildCreateDto());
+
+    expect(tx.party.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        employeeAdvanceDisbursementTypeId: 901n,
+        employeePayableAccountId: 82n,
+      }),
+    });
+  });
+
+  it('fills missing employee defaults when linking an existing party without replacing its account', async () => {
+    const { service, tx } = createService();
+    tx.chartAccount.findMany.mockResolvedValue([{ id: 82n, accountCode: '2010004005', accountGroup: null }]);
+    tx.defaultAccount.findMany.mockResolvedValue([{ id: 901n, name: 'Advances To Employees', description: null, expenseCoa: { id: 81n } }]);
+    tx.party.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
+      id: 99n,
+      companyId: 20,
+      userId: null,
+      partyTypes: [PartyType.CUSTOMER],
+      employeeAdvanceDisbursementTypeId: 902n,
+      employeePayableAccountId: null,
+    });
+
+    await syncEmployeeParties(service, tx, { ...buildCreateDto(), partyAssignments: [{ companyId: 20, partyId: '99' }] });
+
+    expect(tx.party.updateMany).toHaveBeenCalledWith({
+      where: expect.anything(),
+      data: expect.objectContaining({ employeeAdvanceDisbursementTypeId: 902n, employeePayableAccountId: 82n }),
+    });
   });
 
   it('uses the default PM numbering fallback when no setup exists', async () => {
@@ -252,6 +296,8 @@ function createService() {
       update: jest.fn(),
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
+    chartAccount: { findMany: jest.fn().mockResolvedValue([]) },
+    defaultAccount: { findMany: jest.fn().mockResolvedValue([]) },
     user: {
       create: jest.fn(),
     },
