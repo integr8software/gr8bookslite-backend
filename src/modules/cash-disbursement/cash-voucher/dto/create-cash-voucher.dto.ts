@@ -30,17 +30,7 @@ export class CreateCashVoucherDto {
   @IsOptional()
   documentDate?: string;
 
-  @ApiPropertyOptional({ description: 'Voucher Date (alias for documentDate)', example: '2026-06-11' })
-  @IsDateString()
-  @IsOptional()
-  voucherDate?: string;
-
   @ApiPropertyOptional({ description: 'Payment Due Date in YYYY-MM-DD format', example: '2026-06-11' })
-  @IsDateString()
-  @IsOptional()
-  dueDate?: string;
-
-  @ApiPropertyOptional({ description: 'Payment Due Date (alias for dueDate)', example: '2026-06-11' })
   @IsDateString()
   @IsOptional()
   paymentDueDate?: string;
@@ -99,7 +89,19 @@ export class CreateCashVoucherDto {
   @MaxLength(255)
   creditAccountTitle?: string;
 
-  @ApiPropertyOptional({ description: 'Reference No', example: 'REF-001' })
+  @ApiPropertyOptional({ description: 'Reference No Snapshot', example: 'REF-001' })
+  @IsString()
+  @IsOptional()
+  @MaxLength(120)
+  referenceNoSnapshot?: string | null;
+
+  @ApiPropertyOptional({ description: 'Source Reference ID', example: '123' })
+  @IsString()
+  @IsOptional()
+  @MaxLength(40)
+  referenceId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Reference No (legacy snapshot alias)', example: 'REF-001' })
   @IsString()
   @IsOptional()
   @MaxLength(120)
@@ -129,11 +131,23 @@ export class CreateCashVoucherDto {
   @MaxLength(50)
   paymentMethod?: string | null;
 
-  @ApiPropertyOptional({ description: 'Disbursement Type', example: 'Vendor Payment' })
+  @ApiPropertyOptional({ description: 'Project ID', example: '1' })
   @IsString()
   @IsOptional()
-  @MaxLength(100)
-  disbursementType?: string | null;
+  @MaxLength(40)
+  projectId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Project Code Snapshot', example: 'PRJ-01' })
+  @IsString()
+  @IsOptional()
+  @MaxLength(80)
+  projectCodeSnapshot?: string | null;
+
+  @ApiPropertyOptional({ description: 'Project Name Snapshot', example: 'Main Office Expansion' })
+  @IsString()
+  @IsOptional()
+  @MaxLength(255)
+  projectNameSnapshot?: string | null;
 
   @ApiPropertyOptional({ description: 'Cost Center snapshot', example: 'CC-01' })
   @IsString()

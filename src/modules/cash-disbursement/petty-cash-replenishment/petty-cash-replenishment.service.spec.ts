@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import { PettyCashReplenishmentStatus, Prisma } from '@prisma/client';
+import { AppRole } from '../../../common/enums/app-role.enum';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { PettyCashReplenishmentDetailDto } from './dto/petty-cash-replenishment-detail.dto';
@@ -8,15 +9,20 @@ import { PettyCashReplenishmentService } from './petty-cash-replenishment.servic
 type PettyCashReplenishmentServiceInternals = {
   isSubmittedStatus: (status: PettyCashReplenishmentStatus) => boolean;
   assertUniquePettyCashVoucherNumbers: (details?: Array<{ pettyCashNo?: string; voucherNo?: string }>) => void;
+  createDetails: (
+    tx: Prisma.TransactionClient,
+    companyId: number,
+    branchUnitId: number | null,
+    replenishmentId: bigint,
+    details: PettyCashReplenishmentDetailDto[],
+  ) => Promise<void>;
   assertPettyCashReplenishmentReady: (record: {
     partyCodeSnapshot: string | null;
     partyNameSnapshot: string | null;
-    accountCodeSnapshot: string | null;
-    accountTitleSnapshot: string | null;
     amount: Prisma.Decimal;
     details?: Array<{
       supplierNameSnapshot: string | null;
-      amount: Prisma.Decimal;
+      grossAmount: Prisma.Decimal;
     }>;
   }) => void;
   validatePettyCashSourceDetails: (
@@ -33,6 +39,34 @@ type PettyCashReplenishmentServiceInternals = {
 };
 
 describe('PettyCashReplenishmentService', () => {
+  it('stores the selected disbursement type ID and its separate account snapshots', async () => {
+    const create = jest.fn().mockResolvedValue({ id: 1n });
+    const findFirst = jest.fn().mockResolvedValue({
+      id: 91n,
+      name: 'Fuel Expense',
+      expenseCoaId: 92n,
+      expenseCoa: { accountCode: '5201', accountTitle: 'Vehicle Fuel' },
+    });
+    const tx = { defaultAccount: { findFirst }, pettyCashReplenishmentDetail: { create } };
+    const writeService = new PettyCashReplenishmentService({} as PrismaService, {} as CompanyCurrencyService) as unknown as {
+      createDetails: (tx: unknown, companyId: number, branchUnitId: number | null, id: bigint, details: unknown[]) => Promise<void>;
+    };
+
+    await writeService.createDetails(tx, 7, null, 11n, [{ disbursementTypeId: '91', grossAmount: 100 }]);
+
+    expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 91n, companyId: 7, type: 'EXPENSE', deletedAt: null } }));
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          disbursementTypeId: 91n,
+          disbursementTypeSnapshot: 'Fuel Expense',
+          disbursementAccountId: 92n,
+          accountCodeSnapshot: '5201',
+          accountTitleSnapshot: 'Vehicle Fuel',
+        }),
+      }),
+    );
+  });
   const service = new PettyCashReplenishmentService({} as PrismaService, {} as CompanyCurrencyService) as unknown as PettyCashReplenishmentServiceInternals;
 
   it('treats only submitted statuses as requiring complete data', () => {
@@ -42,15 +76,13 @@ describe('PettyCashReplenishmentService', () => {
     expect(service.isSubmittedStatus(PettyCashReplenishmentStatus.CANCELLED)).toBe(false);
   });
 
-  it('requires party, account, positive amount, and one valid detail before submission', () => {
+  it('requires party, positive amount, and one valid detail before submission', () => {
     expect(() =>
       service.assertPettyCashReplenishmentReady({
         partyCodeSnapshot: 'EMP-001',
         partyNameSnapshot: 'Employee',
-        accountCodeSnapshot: '1010',
-        accountTitleSnapshot: 'Petty Cash',
         amount: new Prisma.Decimal('100'),
-        details: [{ supplierNameSnapshot: 'Supplier', amount: new Prisma.Decimal('50') }],
+        details: [{ supplierNameSnapshot: 'Supplier', grossAmount: new Prisma.Decimal('50') }],
       }),
     ).not.toThrow();
 
@@ -58,10 +90,8 @@ describe('PettyCashReplenishmentService', () => {
       service.assertPettyCashReplenishmentReady({
         partyCodeSnapshot: 'EMP-001',
         partyNameSnapshot: 'Employee',
-        accountCodeSnapshot: '1010',
-        accountTitleSnapshot: 'Petty Cash',
         amount: new Prisma.Decimal('100'),
-        details: [{ supplierNameSnapshot: '', amount: new Prisma.Decimal('50') }],
+        details: [{ supplierNameSnapshot: '', grossAmount: new Prisma.Decimal('50') }],
       }),
     ).toThrow(BadRequestException);
   });
@@ -70,6 +100,82 @@ describe('PettyCashReplenishmentService', () => {
     expect(() => service.assertUniquePettyCashVoucherNumbers([{ pettyCashNo: 'RF:RF-000001' }, { voucherNo: 'rf:RF-000001' }])).not.toThrow();
 
     expect(() => service.assertUniquePettyCashVoucherNumbers([{ pettyCashNo: 'PCV:PCV-000001' }, { voucherNo: 'pcv:PCV-000001' }])).not.toThrow();
+  });
+
+  it('stores separate custodian and supplier Party IDs with snapshots from those IDs', async () => {
+    const create = jest.fn().mockResolvedValue({ id: 1n });
+    const tx = {
+      pettyCashVoucher: {
+        findMany: jest.fn().mockResolvedValue([{ transactionNo: 'PCV-1', partyId: 10n, partyCodeSnapshot: 'OLD-C', partyNameSnapshot: 'Old Custodian' }]),
+      },
+      party: {
+        findFirst: jest
+          .fn()
+          .mockImplementation(({ where }) =>
+            Promise.resolve(
+              where.id === 10n
+                ? { id: 10n, partyCodeNo: 'C-NEW', partyName: 'Current Custodian' }
+                : { id: 20n, partyCodeNo: 'S-NEW', partyName: 'Current Supplier' },
+            ),
+          ),
+      },
+      pettyCashReplenishmentDetail: { create },
+    } as unknown as Prisma.TransactionClient;
+
+    await service.createDetails(tx, 1, null, 2n, [
+      {
+        pettyCashNo: 'PCV:PCV-1',
+        supplierPartyId: '20',
+        custodianPartyId: '10',
+        grossAmount: 100,
+        atcAmount: 2,
+        netPayableAmount: 98,
+        particulars: 'Supplies',
+      },
+    ]);
+
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          custodianPartyId: 10n,
+          custodianCodeSnapshot: 'C-NEW',
+          supplierPartyId: 20n,
+          supplierCodeSnapshot: 'S-NEW',
+          netPayableAmount: 98,
+          particulars: 'Supplies',
+        }),
+      }),
+    );
+    expect(create.mock.calls[0][0].data).not.toHaveProperty('remarks');
+  });
+
+  it('stores selected VAT and withholding tax IDs from the allowed tax types', async () => {
+    const create = jest.fn().mockResolvedValue({ id: 1n });
+    const findMany = jest.fn().mockImplementation(({ where }) => Promise.resolve([{ id: where.id }]));
+    const tx = {
+      tax: { findMany },
+      pettyCashReplenishmentDetail: { create },
+    } as unknown as Prisma.TransactionClient;
+
+    await service.createDetails(tx, 1, null, 2n, [{ grossAmount: 100, vatTypeId: 11, atcId: 22 }]);
+
+    expect(findMany).toHaveBeenNthCalledWith(
+      1,
+      expect.objectContaining({
+        where: expect.objectContaining({ id: 11, taxType: { in: ['INPUT VAT'] } }),
+      }),
+    );
+    expect(findMany).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({
+        where: expect.objectContaining({ id: 22, taxType: { in: ['EWT', 'CWT'] } }),
+      }),
+    );
+    expect(create).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ vatTypeId: 11, atcId: 22 }),
+      }),
+    );
   });
 
   it('allows copying Petty Cash Vouchers from different parties than the replenishment party', async () => {
@@ -110,8 +216,8 @@ describe('PettyCashReplenishmentService', () => {
         companyId: 1,
         currencyCode: 'PHP',
         details: [
-          { amount: 100, disburseAmount: 100, pettyCashNo: 'PCV:PCV-000001' },
-          { amount: 200, disburseAmount: 200, pettyCashNo: 'PCV:PCV-000002' },
+          { grossAmount: 100, netPayableAmount: 100, pettyCashNo: 'PCV:PCV-000001' },
+          { grossAmount: 200, netPayableAmount: 200, pettyCashNo: 'PCV:PCV-000002' },
         ],
       }),
     ).resolves.toBeUndefined();
@@ -147,5 +253,63 @@ describe('PettyCashReplenishmentService', () => {
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashReplenishmentStatus.DRAFT)).resolves.toBe(
       PettyCashReplenishmentStatus.DRAFT,
     );
+  });
+
+  it('loads approval history and audit trail for a petty cash replenishment', async () => {
+    const now = new Date('2026-10-01T08:00:00.000Z');
+    const pcr = {
+      id: 501n,
+      companyId: 7,
+      transactionNo: 'PCR-2026-000001',
+      status: PettyCashReplenishmentStatus.FOR_APPROVAL,
+      createdAt: now,
+      updatedAt: now,
+      postedAt: null,
+      approvedAt: null,
+      disapprovedAt: null,
+    };
+    const approvalTransaction = {
+      id: 10n,
+      createdAt: now,
+      approvers: [
+        {
+          sequence: 1,
+          status: 'PENDING',
+          approvedAt: null,
+          remarks: 'Awaiting PCR review',
+          user: { name: 'PCR Approver' },
+        },
+      ],
+    };
+    const auditLogs = [
+      {
+        id: 6n,
+        action: 'CREATE',
+        createdAt: now,
+        actorUser: { name: 'Custodian' },
+        metadata: { description: 'PCR created' },
+      },
+    ];
+    const prisma = {
+      pettyCashReplenishment: {
+        findFirst: jest.fn().mockResolvedValue(pcr),
+      },
+      approvalTransaction: {
+        findFirst: jest.fn().mockResolvedValue(approvalTransaction),
+      },
+      auditLog: {
+        findMany: jest.fn().mockResolvedValue(auditLogs),
+        count: jest.fn().mockResolvedValue(1),
+      },
+    } as unknown as PrismaService;
+    const pcrService = new PettyCashReplenishmentService(prisma, {} as CompanyCurrencyService);
+
+    const historyResult = await pcrService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '501');
+    expect(historyResult.history.approvers).toHaveLength(1);
+    expect(historyResult.history.approvers[0].name).toBe('PCR Approver');
+
+    const auditResult = await pcrService.getAuditTrail({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '501');
+    expect(auditResult.events).toHaveLength(1);
+    expect(auditResult.events[0].actorName).toBe('Custodian');
   });
 });

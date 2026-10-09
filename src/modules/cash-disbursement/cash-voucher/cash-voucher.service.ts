@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
 import {
   CashVoucherStatus,
   ChartAccount,
@@ -10,6 +11,8 @@ import {
   PartyAddress,
   PartyStatus,
   Prisma,
+  ProjectMaintenance,
+  DefaultAccount,
   ResponsibilityCenter,
   ResponsibilityCenterStatus,
 } from '@prisma/client';
@@ -21,7 +24,9 @@ import { CompanyCurrencyService } from '../../../common/currency/company-currenc
 import { resolveAuditUserNames } from '../../../common/utils/audit-user.util';
 import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
+import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { resolveTaxId } from '../../../common/utils/tax.util';
 import {
   AccountsPayableVoucherCopySourceLabel,
   AccountsPayableVoucherCopySourceService,
@@ -32,9 +37,11 @@ import { CashAdvanceCopySourceService } from '../cash-advance/copy-from/cash-adv
 import { PettyCashReplenishmentCopySourceService } from '../petty-cash-replenishment/copy-from/petty-cash-replenishment-copy-source.service';
 import { RevolvingFundReplenishmentCopySourceService } from '../revolving-fund-replenishment/copy-from/revolving-fund-replenishment-copy-source.service';
 import {
+  generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
   suggestTransactionNumberForCompanyBranch,
+  suggestTemporaryTransactionNumberForCompanyBranch,
 } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CashVoucherDetailDto } from './dto/cash-voucher-detail.dto';
 import { CreateCashVoucherDto } from './dto/create-cash-voucher.dto';
@@ -58,6 +65,7 @@ type ResolvedVoucherReferences = {
   details: ResolvedDetailLine[];
   journalEntries: ResolvedJournalEntry[];
   party: PartyWithAddresses | null;
+  project: ProjectMaintenance | null;
 };
 
 type ResolvedDetailLine = {
@@ -65,6 +73,7 @@ type ResolvedDetailLine = {
   input: CashVoucherDetailDto;
   party: PartyWithAddresses | null;
   responsibilityCenter: ResponsibilityCenter | null;
+  disbursementType: DefaultAccount | null;
 };
 
 type ResolvedJournalEntry = {
@@ -149,6 +158,48 @@ export class CashVoucherService {
     };
   }
 
+  async getApprovalHistory(user: AuthUser, id: string) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    const voucher = await this.findVoucherOrThrow(companyId, parsePositiveBigIntId(id));
+    return getApprovalHistory(this.prisma, {
+      companyId,
+      moduleScope: CashVoucherModuleCode,
+      referenceNo: voucher.transactionNo,
+      record: voucher,
+    });
+  }
+
+  async getAuditTrail(user: AuthUser, id: string, includeAll = false) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    const voucherId = parsePositiveBigIntId(id);
+    await this.findVoucherOrThrow(companyId, voucherId);
+    return getAuditTrail(this.prisma, {
+      companyId,
+      entityType: 'CashVoucher',
+      entityId: voucherId,
+      ...(includeAll ? {} : { take: 6 }),
+    });
+  }
+
+  async recordView(user: AuthUser, id: string, mode?: string) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    const voucher = await this.findVoucherOrThrow(companyId, parsePositiveBigIntId(id));
+    await this.writeAuditEvent(
+      user,
+      companyId,
+      voucher.id,
+      voucher.transactionNo,
+      'VIEW',
+      `Cash Voucher ${voucher.transactionNo} was ${mode === 'edit' ? 'opened for editing' : 'viewed'}.`,
+      { mode: mode === 'edit' ? 'edit' : 'view', status: voucher.status },
+    );
+
+    return { message: 'Cash voucher view recorded.' };
+  }
+
   async suggestTransactionNumber(user: AuthUser, requestedBranchUnitId?: number) {
     const companyId = this.getActiveCompanyId(user);
     await this.ensureCompanyAccess(user, companyId);
@@ -162,10 +213,16 @@ export class CashVoucherService {
       isIssued: (transactionNo, context) => this.isTransactionNoIssued(this.prisma, companyId, branchUnitId, transactionNo, context.scope),
     });
 
+    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
+      branchUnitId,
+      companyId,
+      moduleCode: CashVoucherModuleCode,
+    });
     return {
       branchUnitId,
       inputMode: suggestion.inputMode,
-      transactionNo: suggestion.transactionNumber,
+      transactionNo: temporaryTransactionNo,
+      temporaryTransactionNo,
     };
   }
 
@@ -254,6 +311,10 @@ export class CashVoucherService {
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const normalized = await this.normalizeVoucherInput(companyId, dto);
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status || CashVoucherStatus.DRAFT);
+    const temporaryTransactionNo =
+      targetStatus === CashVoucherStatus.DRAFT
+        ? await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, { branchUnitId, companyId, moduleCode: CashVoucherModuleCode })
+        : null;
     const details = this.normalizeAccountsPayableVoucherCopiedDetails(dto.details ?? [], normalized.amount, dto.referenceModule, dto.voucherReferenceNo);
     const effectiveDto = { ...dto, details };
 
@@ -273,11 +334,13 @@ export class CashVoucherService {
         const references = await this.resolveVoucherReferences(tx, companyId, effectiveDto, {
           requireDetailAccounts: this.requiresSubmissionValidation(targetStatus),
         });
-        const transactionNo = await this.resolveTransactionNumberForCreate(tx, {
-          branchUnitId,
-          companyId,
-          requestedTransactionNo: effectiveDto.voucherNo || effectiveDto.transactionNo,
-        });
+        const transactionNo =
+          temporaryTransactionNo ??
+          (await this.resolveTransactionNumberForCreate(tx, {
+            branchUnitId,
+            companyId,
+            requestedTransactionNo: effectiveDto.voucherNo || effectiveDto.transactionNo,
+          }));
         await this.accountsPayableVoucherCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
           companyId,
@@ -343,19 +406,26 @@ export class CashVoucherService {
             branchUnitId,
             partyId: references.party?.id ?? null,
             creditAccountId: references.creditAccount?.id ?? null,
-            voucherNo: transactionNo,
-            voucherDate: normalized.voucherDate,
+            transactionNo: transactionNo,
+            temporaryTransactionNo,
+            documentDate: normalized.documentDate,
             paymentDueDate: normalized.paymentDueDate,
-            referenceNo: cleanOptional(effectiveDto.referenceNo),
+            referenceId: parseOptionalPositiveBigIntId(
+              effectiveDto.referenceId ?? effectiveDto.details?.find((line) => /^\d+$/.test(line.referenceId ?? ''))?.referenceId,
+            ),
+            referenceNoSnapshot: cleanOptional(effectiveDto.referenceNoSnapshot ?? effectiveDto.referenceNo),
             referenceModule: cleanOptional(effectiveDto.referenceModule),
-            voucherReferenceNo: cleanOptional(effectiveDto.voucherReferenceNo),
-            invoiceReferenceNo: cleanOptional(effectiveDto.invoiceReferenceNo),
+            voucherReferenceNoSnapshot: cleanOptional(effectiveDto.voucherReferenceNo),
+            invoiceReferenceNoSnapshot: cleanOptional(effectiveDto.invoiceReferenceNo),
             paymentMethod: cleanOptional(effectiveDto.paymentMethod) || 'Cash',
-            disbursementType: cleanOptional(effectiveDto.disbursementType) || 'Vendor Payment',
             partyCodeSnapshot: references.party?.partyCodeNo || dto.partyCode?.trim() || '',
             partyNameSnapshot: references.party ? this.getPartyName(references.party, dto.partyName) : dto.partyName?.trim() || '',
-            projectCode: cleanOptional(effectiveDto.projectCode) ?? cleanOptional(effectiveDto.costCenter),
-            projectName: cleanOptional(effectiveDto.projectName),
+            projectId: references.project?.id ?? null,
+            projectCodeSnapshot:
+              references.project?.projectCode ??
+              cleanOptional(effectiveDto.projectCodeSnapshot ?? effectiveDto.projectCode) ??
+              cleanOptional(effectiveDto.costCenter),
+            projectNameSnapshot: references.project?.projectName ?? cleanOptional(effectiveDto.projectNameSnapshot ?? effectiveDto.projectName),
             preparedBy: cleanOptional(effectiveDto.preparedBy),
             currencyCode: normalized.currencyCode,
             exchangeRate: new Prisma.Decimal(String(normalized.exchangeRate)),
@@ -368,7 +438,16 @@ export class CashVoucherService {
         });
         await this.applySubmissionAuditData(tx, created.id, targetStatus, user.id ? Number(user.id) : null);
 
-        await this.replaceDetails(tx, created.id, companyId, branchUnitId, references.details);
+        await this.replaceDetails(
+          tx,
+          created.id,
+          companyId,
+          branchUnitId,
+          references.details,
+          this.isAccountsPayableVoucherCopyPayload(effectiveDto.details ?? [], effectiveDto.referenceModule, effectiveDto.voucherReferenceNo)
+            ? AccountsPayableVoucherCopySourceLabel
+            : effectiveDto.referenceModule,
+        );
         await this.replaceJournalEntries(
           tx,
           created.id,
@@ -385,6 +464,17 @@ export class CashVoucherService {
           where: { id: created.id },
           include: CashVoucherInclude,
         });
+
+        await this.writeAuditEvent(
+          user,
+          companyId,
+          created.id,
+          created.transactionNo,
+          'CREATE',
+          `Cash Voucher ${created.transactionNo} was created${targetStatus === CashVoucherStatus.DRAFT ? ' as a draft' : ' and submitted'}.`,
+          { status: created.status },
+          tx,
+        );
 
         return (await this.attachJournalEntries([saved], tx))[0];
       });
@@ -411,8 +501,8 @@ export class CashVoucherService {
     const voucherId = parsePositiveBigIntId(id);
     const current = await this.findVoucherOrThrow(companyId, voucherId);
 
-    if (current.status !== CashVoucherStatus.DRAFT && current.status !== CashVoucherStatus.FOR_APPROVAL) {
-      throw new BadRequestException('Only draft or for approval cash vouchers can be edited.');
+    if (current.status !== CashVoucherStatus.DRAFT) {
+      throw new BadRequestException('Only draft cash vouchers can be edited.');
     }
 
     const branchUnitId = current.branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId));
@@ -420,16 +510,22 @@ export class CashVoucherService {
       ...dto,
       partyCode: dto.partyCode ?? current.partyCodeSnapshot,
       partyName: dto.partyName ?? current.partyNameSnapshot,
-      voucherDate: dto.voucherDate ?? dto.documentDate ?? current.voucherDate.toISOString(),
+      documentDate: dto.documentDate ?? current.documentDate.toISOString(),
       details: dto.details ?? [],
     });
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status || current.status);
+    assertTransactionStatusChange(current, targetStatus);
+    const temporaryTransactionNo =
+      targetStatus === CashVoucherStatus.DRAFT
+        ? (current.temporaryTransactionNo ??
+          (await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, { branchUnitId, companyId, moduleCode: CashVoucherModuleCode })))
+        : null;
     const referenceModule = dto.referenceModule ?? current.referenceModule;
     const details = this.normalizeAccountsPayableVoucherCopiedDetails(
       dto.details ?? [],
       normalized.amount,
       referenceModule,
-      dto.voucherReferenceNo ?? current.voucherReferenceNo,
+      dto.voucherReferenceNo ?? current.voucherReferenceNoSnapshot,
     );
     const effectiveDto = { ...dto, details };
 
@@ -451,7 +547,7 @@ export class CashVoucherService {
             debit: Number(detail.debit),
             credit: Number(detail.credit),
             grossAmount: Number(detail.grossAmount),
-            disburseAmount: Number(detail.disburseAmount),
+            netPayableAmount: Number(detail.netPayableAmount),
           })),
         exchangeRate: normalized.exchangeRate,
         journalEntries: effectiveDto.journalEntries,
@@ -464,13 +560,15 @@ export class CashVoucherService {
         const references = await this.resolveVoucherReferences(tx, companyId, effectiveDto, {
           requireDetailAccounts: this.requiresSubmissionValidation(targetStatus),
         });
-        const transactionNo = await this.resolveTransactionNumberForUpdate(tx, {
-          branchUnitId,
-          companyId,
-          currentTransactionNo: current.voucherNo,
-          excludedVoucherId: voucherId,
-          requestedTransactionNo: effectiveDto.voucherNo || effectiveDto.transactionNo,
-        });
+        const transactionNo =
+          temporaryTransactionNo ??
+          (await this.resolveTransactionNumberForUpdate(tx, {
+            branchUnitId,
+            companyId,
+            currentTransactionNo: current.transactionNo,
+            excludedVoucherId: voucherId,
+            requestedTransactionNo: effectiveDto.voucherNo || effectiveDto.transactionNo,
+          }));
         await this.accountsPayableVoucherCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
           companyId,
@@ -541,26 +639,46 @@ export class CashVoucherService {
           data: {
             partyId: references.party !== undefined ? (references.party?.id ?? null) : current.partyId,
             creditAccountId: references.creditAccount !== undefined ? (references.creditAccount?.id ?? null) : current.creditAccountId,
-            voucherNo: transactionNo,
-            voucherDate: normalized.voucherDate,
+            transactionNo: transactionNo,
+            temporaryTransactionNo,
+            documentDate: normalized.documentDate,
             paymentDueDate: normalized.paymentDueDate,
-            referenceNo: dto.referenceNo !== undefined ? cleanOptional(dto.referenceNo) : current.referenceNo,
+            referenceId:
+              dto.referenceId !== undefined || effectiveDto.details?.some((line) => /^\d+$/.test(line.referenceId ?? ''))
+                ? parseOptionalPositiveBigIntId(
+                    effectiveDto.referenceId ?? effectiveDto.details?.find((line) => /^\d+$/.test(line.referenceId ?? ''))?.referenceId,
+                  )
+                : current.referenceId,
+            referenceNoSnapshot:
+              dto.referenceNoSnapshot !== undefined || dto.referenceNo !== undefined
+                ? cleanOptional(dto.referenceNoSnapshot ?? dto.referenceNo)
+                : current.referenceNoSnapshot,
             referenceModule: dto.referenceModule !== undefined ? cleanOptional(dto.referenceModule) : current.referenceModule,
-            voucherReferenceNo: dto.voucherReferenceNo !== undefined ? cleanOptional(dto.voucherReferenceNo) : current.voucherReferenceNo,
-            invoiceReferenceNo: dto.invoiceReferenceNo !== undefined ? cleanOptional(dto.invoiceReferenceNo) : current.invoiceReferenceNo,
+            voucherReferenceNoSnapshot: dto.voucherReferenceNo !== undefined ? cleanOptional(dto.voucherReferenceNo) : current.voucherReferenceNoSnapshot,
+            invoiceReferenceNoSnapshot: dto.invoiceReferenceNo !== undefined ? cleanOptional(dto.invoiceReferenceNo) : current.invoiceReferenceNoSnapshot,
             paymentMethod: dto.paymentMethod !== undefined ? cleanOptional(dto.paymentMethod) || 'Cash' : current.paymentMethod,
-            disbursementType: dto.disbursementType !== undefined ? cleanOptional(dto.disbursementType) : current.disbursementType,
             partyCodeSnapshot: dto.partyCode ? dto.partyCode.trim() : references.party?.partyCodeNo || current.partyCodeSnapshot,
             partyNameSnapshot: dto.partyName
               ? dto.partyName.trim()
               : references.party
                 ? this.getPartyName(references.party, dto.partyName)
                 : current.partyNameSnapshot,
-            projectCode:
-              dto.projectCode !== undefined || dto.costCenter !== undefined
-                ? (cleanOptional(dto.projectCode) ?? cleanOptional(dto.costCenter))
-                : current.projectCode,
-            projectName: dto.projectName !== undefined ? cleanOptional(dto.projectName) : current.projectName,
+            projectId:
+              dto.projectId !== undefined || dto.projectCode !== undefined || dto.projectCodeSnapshot !== undefined || dto.costCenter !== undefined
+                ? (references.project?.id ?? null)
+                : current.projectId,
+            projectCodeSnapshot:
+              dto.projectId !== undefined || dto.projectCode !== undefined || dto.projectCodeSnapshot !== undefined || dto.costCenter !== undefined
+                ? (references.project?.projectCode ?? cleanOptional(dto.projectCodeSnapshot ?? dto.projectCode) ?? cleanOptional(dto.costCenter))
+                : current.projectCodeSnapshot,
+            projectNameSnapshot:
+              dto.projectId !== undefined ||
+              dto.projectCode !== undefined ||
+              dto.projectCodeSnapshot !== undefined ||
+              dto.projectName !== undefined ||
+              dto.projectNameSnapshot !== undefined
+                ? (references.project?.projectName ?? cleanOptional(dto.projectNameSnapshot ?? dto.projectName))
+                : current.projectNameSnapshot,
             preparedBy: dto.preparedBy !== undefined ? cleanOptional(dto.preparedBy) : current.preparedBy,
             currencyCode: normalized.currencyCode,
             exchangeRate: new Prisma.Decimal(String(normalized.exchangeRate)),
@@ -573,7 +691,21 @@ export class CashVoucherService {
         await this.applySubmissionAuditData(tx, voucherId, targetStatus, user.id ? Number(user.id) : null);
 
         if (dto.details && dto.details.length > 0) {
-          await this.replaceDetails(tx, voucherId, companyId, branchUnitId, references.details);
+          const sourceReferenceModule = effectiveDto.referenceModule ?? current.referenceModule;
+          await this.replaceDetails(
+            tx,
+            voucherId,
+            companyId,
+            branchUnitId,
+            references.details,
+            this.isAccountsPayableVoucherCopyPayload(
+              effectiveDto.details ?? [],
+              sourceReferenceModule,
+              effectiveDto.voucherReferenceNo ?? current.voucherReferenceNoSnapshot,
+            )
+              ? AccountsPayableVoucherCopySourceLabel
+              : sourceReferenceModule,
+          );
         }
 
         if (dto.journalEntries && dto.journalEntries.length > 0) {
@@ -594,6 +726,17 @@ export class CashVoucherService {
           where: { id: voucherId },
           include: CashVoucherInclude,
         });
+
+        await this.writeAuditEvent(
+          user,
+          companyId,
+          saved.id,
+          saved.transactionNo,
+          'UPDATE',
+          `Cash Voucher ${saved.transactionNo} was saved.`,
+          { fromStatus: current.status, status: saved.status },
+          tx,
+        );
 
         return (await this.attachJournalEntries([saved], tx))[0];
       });
@@ -622,6 +765,7 @@ export class CashVoucherService {
     this.ensureCan(user, companyId, requiredAction);
     const voucherId = parsePositiveBigIntId(id);
     const current = await this.findVoucherOrThrow(companyId, voucherId);
+    assertTransactionStatusChange(current, targetStatus);
 
     if (current.status === targetStatus) {
       const mapped = (await this.mapWithAuditUsers([current]))[0];
@@ -674,6 +818,17 @@ export class CashVoucherService {
 
       await this.updateJournalEntryHeaderStatus(tx, companyId, voucherId, targetStatus);
 
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        updated.id,
+        updated.transactionNo,
+        'STATUS_CHANGE',
+        `Cash Voucher ${updated.transactionNo} status changed from ${current.status} to ${updated.status}.`,
+        { fromStatus: current.status, status: updated.status },
+        tx,
+      );
+
       return updated;
     });
 
@@ -701,22 +856,33 @@ export class CashVoucherService {
     if (!existing) {
       throw new NotFoundException('Cash Voucher record not found.');
     }
+    assertDraftCanBeDeleted(existing);
 
     const userId = user.id ? Number(user.id) : null;
     const now = new Date();
 
-    await this.prisma.cashVoucher.update({
-      where: { id: voucherId },
-      data: {
-        deletedAt: now,
-        status: CashVoucherStatus.CANCELLED,
-        cancelledByUserId: userId,
-        cancelledAt: now,
-        updatedByUserId: userId,
-      },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.cashVoucher.update({
+        where: { id: voucherId },
+        data: {
+          deletedAt: now,
+          updatedByUserId: userId,
+        },
+      });
+
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        existing.id,
+        existing.transactionNo,
+        'DELETE',
+        `Draft Cash Voucher ${existing.transactionNo} was deleted.`,
+        { status: existing.status },
+        tx,
+      );
     });
 
-    return { message: 'Cash Voucher record cancelled successfully.' };
+    return { message: 'Cash Voucher draft deleted successfully.' };
   }
 
   private buildListWhere(companyId: number, branchUnitId?: number, query: GetCashVoucherListQueryDto = {}): Prisma.CashVoucherWhereInput {
@@ -733,14 +899,14 @@ export class CashVoucherService {
 
     if (search) {
       searchConditions.push(
-        { voucherNo: { contains: search, mode: 'insensitive' } },
+        { transactionNo: { contains: search, mode: 'insensitive' } },
         { partyCodeSnapshot: { contains: search, mode: 'insensitive' } },
         { partyNameSnapshot: { contains: search, mode: 'insensitive' } },
-        { referenceNo: { contains: search, mode: 'insensitive' } },
-        { voucherReferenceNo: { contains: search, mode: 'insensitive' } },
-        { invoiceReferenceNo: { contains: search, mode: 'insensitive' } },
+        { referenceNoSnapshot: { contains: search, mode: 'insensitive' } },
+        { voucherReferenceNoSnapshot: { contains: search, mode: 'insensitive' } },
+        { invoiceReferenceNoSnapshot: { contains: search, mode: 'insensitive' } },
         { remarks: { contains: search, mode: 'insensitive' } },
-        { projectCode: { contains: search, mode: 'insensitive' } },
+        { projectCodeSnapshot: { contains: search, mode: 'insensitive' } },
       );
     }
 
@@ -752,7 +918,7 @@ export class CashVoucherService {
       ...(query.partyCode?.trim() ? { partyCodeSnapshot: { equals: query.partyCode.trim(), mode: 'insensitive' } } : {}),
       ...(dateFrom || dateTo
         ? {
-            voucherDate: {
+            documentDate: {
               ...(dateFrom ? { gte: dateFrom } : {}),
               ...(dateTo ? { lte: dateTo } : {}),
             },
@@ -771,7 +937,7 @@ export class CashVoucherService {
   }
 
   private buildOrderBy(query: GetCashVoucherListQueryDto): Prisma.CashVoucherOrderByWithRelationInput[] {
-    const sortBy = query.sortBy ?? 'voucherDate';
+    const sortBy = query.sortBy ?? 'documentDate';
     const sortDirection = query.sortDirection ?? query.sortOrder ?? 'desc';
     const field = (() => {
       switch (sortBy) {
@@ -790,9 +956,8 @@ export class CashVoucherService {
         case 'status':
           return sortBy;
         case 'documentDate':
-        case 'voucherDate':
         default:
-          return 'voucherDate';
+          return 'documentDate';
       }
     })();
 
@@ -909,9 +1074,16 @@ export class CashVoucherService {
     }));
   }
 
-  private async replaceDetails(tx: Prisma.TransactionClient, voucherId: bigint, companyId: number, branchUnitId: number | null, details: ResolvedDetailLine[]) {
+  private async replaceDetails(
+    tx: Prisma.TransactionClient,
+    voucherId: bigint,
+    companyId: number,
+    branchUnitId: number | null,
+    details: ResolvedDetailLine[],
+    referenceModule?: string | null,
+  ) {
     await tx.cashVoucherDetail.deleteMany({
-      where: { voucherId },
+      where: { cvId: voucherId },
     });
 
     if (details.length === 0) {
@@ -919,39 +1091,76 @@ export class CashVoucherService {
     }
 
     await tx.cashVoucherDetail.createMany({
-      data: details.map((line, index) => ({
-        voucherId,
-        companyId,
-        branchUnitId,
-        lineNumber: line.input.lineNumber || index + 1,
-        accountId: line.account?.id ?? parseOptionalPositiveBigIntId(line.input.accountId) ?? null,
-        accountCodeSnapshot: (line.account?.accountCode || line.input.accountCode || '').trim(),
-        accountTitleSnapshot: (line.account?.accountTitle || line.input.accountTitle || '').trim(),
-        particulars: cleanOptional(line.input.particulars),
-        remarks: cleanOptional(line.input.remarks),
-        debit: new Prisma.Decimal(String(line.input.debit || 0)),
-        credit: new Prisma.Decimal(String(line.input.credit || 0)),
-        grossAmount: new Prisma.Decimal(String(line.input.grossAmount || line.input.debit || 0)),
-        netAmount: new Prisma.Decimal(String(line.input.netAmount || line.input.debit || 0)),
-        vatType: cleanOptional(line.input.vatType),
-        vatCode: cleanOptional(line.input.vatCode),
-        vatPercent: new Prisma.Decimal(String(line.input.vatPercent || 0)),
-        vatAmount: new Prisma.Decimal(String(line.input.vatAmount || 0)),
-        ewtCode: cleanOptional(line.input.ewtCode),
-        ewtPercent: new Prisma.Decimal(String(line.input.ewtPercent || 0)),
-        ewtAmount: new Prisma.Decimal(String(line.input.ewtAmount || 0)),
-        disburseAmount: new Prisma.Decimal(String(line.input.disburseAmount || line.input.debit || 0)),
-        partyId: line.party?.id ?? parseOptionalPositiveBigIntId(line.input.partyId) ?? null,
-        partyCodeSnapshot: cleanOptional(line.input.partyCode) || line.party?.partyCodeNo || null,
-        partyNameSnapshot: cleanOptional(line.input.partyName) || (line.party ? this.getPartyName(line.party) : null),
-        responsibilityCenterId: line.responsibilityCenter?.id ?? parseOptionalPositiveBigIntId(line.input.responsibilityCenterId) ?? null,
-        responsibilityCenterSnapshot: cleanOptional(line.input.responsibilityCenter) || line.responsibilityCenter?.name || null,
-        refId: cleanOptional(line.input.refId),
-        checkDate: line.input.checkDate ? new Date(line.input.checkDate) : null,
-        checkNo: cleanOptional(line.input.checkNo),
-        checkStatus: cleanOptional(line.input.checkStatus),
-      })),
+      data: await Promise.all(
+        details.map(async (line, index) => ({
+          cvId: voucherId,
+          companyId,
+          branchUnitId,
+          lineNumber: line.input.lineNumber || index + 1,
+          disbursementTypeId: line.disbursementType?.id ?? null,
+          disbursementTypeSnapshot: line.disbursementType?.name ?? cleanOptional(line.input.disbursementTypeSnapshot) ?? null,
+          accountId: line.account?.id ?? parseOptionalPositiveBigIntId(line.input.accountId) ?? null,
+          accountCodeSnapshot: (line.account?.accountCode || line.input.accountCode || '').trim(),
+          accountTitleSnapshot: (line.account?.accountTitle || line.input.accountTitle || '').trim(),
+          particulars: cleanOptional(line.input.particulars),
+          debit: new Prisma.Decimal(String(line.input.debit || 0)),
+          credit: new Prisma.Decimal(String(line.input.credit || 0)),
+          grossAmount: new Prisma.Decimal(String(line.input.grossAmount || line.input.debit || 0)),
+          netOfVatAmount: new Prisma.Decimal(String(line.input.netOfVatAmount || line.input.debit || 0)),
+          vatTypeId: await resolveTaxId(tx, line.input.vatTypeId, line.input.vatCode ?? line.input.vatType, {
+            taxTypes: ['INPUT VAT'],
+            label: 'VAT',
+            fallbackTransactionType: 'Purchases',
+          }),
+          vatPercent: new Prisma.Decimal(String(line.input.vatPercent || 0)),
+          vatAmount: new Prisma.Decimal(String(line.input.vatAmount || 0)),
+          atcId: await resolveTaxId(tx, line.input.atcId, line.input.atcCode, { taxTypes: ['EWT', 'CWT'], label: 'ATC' }),
+          atcRate: new Prisma.Decimal(String(line.input.atcRate || 0)),
+          atcAmount: new Prisma.Decimal(String(line.input.atcAmount || 0)),
+          netPayableAmount: new Prisma.Decimal(String(line.input.netPayableAmount || line.input.debit || 0)),
+          partyId: line.party?.id ?? parseOptionalPositiveBigIntId(line.input.partyId) ?? null,
+          partyCodeSnapshot: cleanOptional(line.input.partyCode) || line.party?.partyCodeNo || null,
+          partyNameSnapshot: cleanOptional(line.input.partyName) || (line.party ? this.getPartyName(line.party) : null),
+          responsibilityCenterId: line.responsibilityCenter?.id ?? parseOptionalPositiveBigIntId(line.input.responsibilityCenterId) ?? null,
+          responsibilityCenterSnapshot: cleanOptional(line.input.responsibilityCenter) || line.responsibilityCenter?.name || null,
+          referenceId: cleanOptional(line.input.referenceId),
+          checkDate: line.input.checkDate ? new Date(line.input.checkDate) : null,
+          checkNo: cleanOptional(line.input.checkNo),
+          checkStatus: cleanOptional(line.input.checkStatus),
+        })),
+      ),
     });
+
+    if (cleanOptional(referenceModule)?.toLowerCase() === AccountsPayableVoucherCopySourceLabel.toLowerCase()) {
+      const sourceLines = details
+        .map((line, index) => ({
+          lineNumber: line.input.lineNumber || index + 1,
+          sourceDetailId: cleanOptional(line.input.referenceId),
+          amountApplied: Number(line.input.netPayableAmount || line.input.debit || line.input.grossAmount || 0),
+        }))
+        .filter((line) => line.sourceDetailId && /^\d+$/.test(line.sourceDetailId) && line.amountApplied > 0);
+      if (sourceLines.length) {
+        const savedLines = await tx.cashVoucherDetail.findMany({
+          where: { cvId: voucherId, lineNumber: { in: sourceLines.map((line) => line.lineNumber) } },
+          select: { id: true, lineNumber: true },
+        });
+        const savedByLineNumber = new Map(savedLines.map((line) => [line.lineNumber, line.id]));
+        await tx.cashVoucherSourceAllocation.createMany({
+          data: sourceLines.flatMap((line) => {
+            const cashVoucherDetailId = savedByLineNumber.get(line.lineNumber);
+            return cashVoucherDetailId
+              ? [
+                  {
+                    cashVoucherDetailId,
+                    accountsPayableVoucherDetailId: BigInt(line.sourceDetailId!),
+                    amountApplied: new Prisma.Decimal(String(roundCurrency(line.amountApplied))),
+                  },
+                ]
+              : [];
+          }),
+        });
+      }
+    }
   }
 
   private async replaceJournalEntries(
@@ -1032,14 +1241,13 @@ export class CashVoucherService {
   private async normalizeVoucherInput(companyId: number, dto: Partial<CreateCashVoucherDto>) {
     const currencyCode = cleanCurrencyCode(dto.currencyCode || dto.currency) || (await this.companyCurrencyService.getBaseCurrencyCode(companyId)) || 'PHP';
     const exchangeRate = Number(dto.exchangeRate || 1.0);
-    const voucherDateStr = dto.voucherDate || dto.documentDate || new Date().toISOString().slice(0, 10);
-    const voucherDate = new Date(voucherDateStr);
-    const dueDateStr = dto.paymentDueDate || dto.dueDate;
-    const paymentDueDate = dueDateStr ? new Date(dueDateStr) : null;
+    const documentDateStr = dto.documentDate || new Date().toISOString().slice(0, 10);
+    const documentDate = new Date(documentDateStr);
+    const paymentDueDate = dto.paymentDueDate ? new Date(dto.paymentDueDate) : null;
 
     let amount = Number(dto.amount || 0);
     if (!amount && dto.details && dto.details.length > 0) {
-      amount = dto.details.reduce((sum, d) => sum + Number(d.disburseAmount || d.debit || d.grossAmount || 0), 0);
+      amount = dto.details.reduce((sum, d) => sum + Number(d.netPayableAmount || d.debit || d.grossAmount || 0), 0);
     }
 
     return {
@@ -1047,7 +1255,7 @@ export class CashVoucherService {
       currencyCode,
       exchangeRate,
       paymentDueDate,
-      voucherDate,
+      documentDate,
     };
   }
 
@@ -1063,7 +1271,7 @@ export class CashVoucherService {
 
     const sourceDetails = details.filter((detail) => this.isAccountsPayableVoucherCopiedSourceDetail(detail));
     const sourceDisburseAmount = roundCurrency(
-      sourceDetails.reduce((sum, detail) => sum + Number(detail.disburseAmount || detail.debit || detail.grossAmount || 0), 0),
+      sourceDetails.reduce((sum, detail) => sum + Number(detail.netPayableAmount || detail.debit || detail.grossAmount || 0), 0),
     );
 
     if (sourceDisburseAmount <= 0 || sourceDisburseAmount <= voucherAmount || Math.abs(sourceDisburseAmount - voucherAmount) <= 0.01) {
@@ -1073,7 +1281,7 @@ export class CashVoucherService {
     const ratio = voucherAmount / sourceDisburseAmount;
 
     return details.map((detail) => {
-      if (!cleanOptional(detail.refId)) {
+      if (!cleanOptional(detail.referenceId)) {
         return detail;
       }
 
@@ -1081,23 +1289,23 @@ export class CashVoucherService {
         ...detail,
         credit: this.scaleCopiedAmount(detail.credit, ratio),
         debit: this.scaleCopiedAmount(detail.debit, ratio),
-        disburseAmount: this.scaleCopiedAmount(detail.disburseAmount, ratio),
-        ewtAmount: this.scaleCopiedAmount(detail.ewtAmount, ratio),
+        netPayableAmount: this.scaleCopiedAmount(detail.netPayableAmount, ratio),
+        atcAmount: this.scaleCopiedAmount(detail.atcAmount, ratio),
         grossAmount: this.scaleCopiedAmount(detail.grossAmount, ratio),
-        netAmount: this.scaleCopiedAmount(detail.netAmount, ratio),
+        netOfVatAmount: this.scaleCopiedAmount(detail.netOfVatAmount, ratio),
         vatAmount: this.scaleCopiedAmount(detail.vatAmount, ratio),
       };
     });
   }
 
   private isAccountsPayableVoucherCopiedSourceDetail(detail: CashVoucherDetailDto) {
-    return Boolean(cleanOptional(detail.refId)) && isSourceDetailRow(detail);
+    return Boolean(cleanOptional(detail.referenceId)) && isSourceDetailRow(detail);
   }
 
   private isAccountsPayableVoucherCopyPayload(details: CashVoucherDetailDto[], referenceModule?: string | null, voucherReferenceNo?: string | null) {
     const normalizedReferenceModule = cleanOptional(referenceModule)?.toLowerCase();
-    if (normalizedReferenceModule === AccountsPayableVoucherCopySourceLabel.toLowerCase()) {
-      return true;
+    if (normalizedReferenceModule) {
+      return normalizedReferenceModule === AccountsPayableVoucherCopySourceLabel.toLowerCase();
     }
 
     const normalizedVoucherReferenceNo = cleanOptional(voucherReferenceNo)?.toUpperCase() ?? '';
@@ -1106,9 +1314,9 @@ export class CashVoucherService {
     }
 
     return details.some((detail) => {
-      const refId = cleanOptional(detail.refId);
+      const referenceId = cleanOptional(detail.referenceId);
 
-      return Boolean(refId && /^\d+$/.test(refId) && this.isAccountsPayableVoucherCopiedSourceDetail(detail));
+      return Boolean(referenceId && /^\d+$/.test(referenceId) && this.isAccountsPayableVoucherCopiedSourceDetail(detail));
     });
   }
 
@@ -1141,6 +1349,20 @@ export class CashVoucherService {
       });
     }
 
+    let project: ProjectMaintenance | null = null;
+    const projectId = dto.projectId;
+    const projectCode = dto.projectCodeSnapshot ?? dto.projectCode ?? dto.costCenter;
+    if (projectId || projectCode) {
+      project = await tx.projectMaintenance.findFirst({
+        where: {
+          companyId,
+          deletedAt: null,
+          ...(projectId ? { id: parsePositiveBigIntId(projectId, 'Project ID') } : { projectCode: cleanOptional(projectCode) }),
+        },
+      });
+      if (!project) throw new BadRequestException('Selected project was not found for this company.');
+    }
+
     const details: ResolvedDetailLine[] = [];
     if (dto.details && dto.details.length > 0) {
       for (const line of dto.details) {
@@ -1162,11 +1384,36 @@ export class CashVoucherService {
               })
             : null;
 
+        const disbursementTypeId = parseOptionalPositiveBigIntId(line.disbursementTypeId);
+        const disbursementTypeName = cleanOptional(line.disbursementTypeSnapshot);
+        const disbursementType =
+          disbursementTypeId || disbursementTypeName
+            ? await tx.defaultAccount.findFirst({
+                where: {
+                  companyId,
+                  type: { in: ['EXPENSE', 'COLLECTION'] },
+                  deletedAt: null,
+                  status: 'ACTIVE',
+                  ...(disbursementTypeId ? { id: disbursementTypeId } : { name: disbursementTypeName! }),
+                  OR: [{ expenseCoa: { accountCode: account?.accountCode } }, { revenueCoa: { accountCode: account?.accountCode } }],
+                },
+              })
+            : null;
+        const serviceType =
+          !disbursementType && !disbursementTypeId && disbursementTypeName
+            ? await tx.serviceMaintenance.findFirst({
+                where: { companyId, serviceName: disbursementTypeName, deletedAt: null, status: 'ACTIVE', revenueCoa: { accountCode: account?.accountCode } },
+              })
+            : null;
+        if ((line.disbursementTypeId || disbursementTypeName) && !disbursementType && !serviceType)
+          throw new BadRequestException(`Detail line ${line.lineNumber} maintenance type was not found.`);
+
         details.push({
           account,
           input: line,
           party: lineParty,
           responsibilityCenter,
+          disbursementType,
         });
       }
     }
@@ -1207,6 +1454,7 @@ export class CashVoucherService {
       details,
       journalEntries,
       party,
+      project,
     };
   }
 
@@ -1358,7 +1606,7 @@ export class CashVoucherService {
       where: {
         companyId,
         ...(scope === 'branch' && branchUnitId ? { branchUnitId } : {}),
-        voucherNo: transactionNo,
+        transactionNo: transactionNo,
         ...(excludedVoucherId ? { id: { not: excludedVoucherId } } : {}),
       },
       select: { id: true },
@@ -1599,5 +1847,34 @@ export class CashVoucherService {
         throw new ConflictException('A Cash Voucher with this transaction number already exists.');
       }
     }
+  }
+
+  private async writeAuditEvent(
+    inputOrUser: ServiceAuditInput | AuthUser,
+    companyId?: number,
+    recordId?: bigint | string | number,
+    transNo?: string,
+    action?: string,
+    description?: string,
+    details?: AuditLogDetails,
+    client: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
+    if ('user' in inputOrUser) {
+      return writeModuleAuditEvent(this.prisma, { module: 'Cash Voucher', entityType: 'CashVoucher' }, inputOrUser);
+    }
+    return writeModuleAuditEvent(
+      this.prisma,
+      { module: 'Cash Voucher', entityType: 'CashVoucher' },
+      {
+        user: inputOrUser,
+        companyId: companyId!,
+        recordId: recordId!,
+        transNo: transNo!,
+        action: action!,
+        description: description!,
+        details,
+        client,
+      },
+    );
   }
 }

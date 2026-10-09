@@ -24,11 +24,11 @@ describe('RevolvingFundReplenishmentCopySourceService', () => {
 
   it('extracts copied voucher detail amounts and ignores generated rows', () => {
     const allocations = service.getCopiedVoucherDetailAmounts([
-      { refId: 'RFR:RFR-2026-0001', grossAmount: 8000, disburseAmount: 8000 },
-      { refId: 'RFR:RFR-2026-0001', grossAmount: 2000, disburseAmount: 2000 },
+      { referenceId: 'RFR:RFR-2026-0001', grossAmount: 8000, netPayableAmount: 8000 },
+      { referenceId: 'RFR:RFR-2026-0001', grossAmount: 2000, netPayableAmount: 2000 },
       { id: 'auto-ewt', accountTitle: 'Expanded Withholding Tax', debit: 0, credit: 100 },
     ]);
 
-    expect(allocations).toEqual([{ reference: 'RFR:RFR-2026-0001', grossAmount: 10000, disburseAmount: 10000 }]);
+    expect(allocations).toEqual([{ reference: 'RFR:RFR-2026-0001', grossAmount: 10000, netPayableAmount: 10000 }]);
   });
 });

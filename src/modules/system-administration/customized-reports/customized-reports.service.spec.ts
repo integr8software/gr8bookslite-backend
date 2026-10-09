@@ -23,9 +23,10 @@ describe('CustomizedReportsService', () => {
     expect(service.normalizeModuleCode(' pr ')).toBe('PR');
     expect(service.normalizeModuleCode(' po ')).toBe('PO');
     expect(service.normalizeModuleCode(' apv ')).toBe('APV');
+    expect(service.normalizeModuleCode(' cv ')).toBe('CV');
     expect(service.normalizeModuleCode(' pcr ')).toBe('PCR');
-    expect(service.normalizeModuleCode(' pcv ')).toBe('PCV');
-    expect(() => service.normalizeModuleCode('CV')).toThrow(BadRequestException);
+    expect(service.normalizeModuleCode(' dv ')).toBe('DV');
+    expect(() => service.normalizeModuleCode('unsupported')).toThrow(BadRequestException);
   });
 
   it('returns an empty PCR layout on first load while preserving missing-layout errors for existing modules', async () => {
@@ -63,13 +64,14 @@ describe('CustomizedReportsService', () => {
               pettyCashDate: new Date('2026-09-30T00:00:00.000Z'),
               pettyCashNo: 'PCV-7',
               supplierNameSnapshot: 'Supplier',
-              disbursementType: 'Transport',
+              accountTitleSnapshot: 'Petty Cash Fund',
+              disbursementTypeSnapshot: 'Transport',
               particulars: 'Delivery',
-              amount: new Prisma.Decimal(112),
-              netAmount: new Prisma.Decimal(100),
+              grossAmount: new Prisma.Decimal(112),
+              netOfVatAmount: new Prisma.Decimal(100),
               vatAmount: new Prisma.Decimal(12),
-              ewtAmount: new Prisma.Decimal(2),
-              disburseAmount: new Prisma.Decimal(110),
+              atcAmount: new Prisma.Decimal(2),
+              netPayableAmount: new Prisma.Decimal(110),
             },
           ],
         }),
@@ -105,8 +107,6 @@ describe('CustomizedReportsService', () => {
       }),
     );
     expect(result.data.items).toEqual([expect.objectContaining({ pcvNo: 'PCV-7', particulars: 'Delivery', grossAmount: 112 })]);
-    expect(service.normalizeModuleCode(' dv ')).toBe('DV');
-    expect(() => service.normalizeModuleCode('CV')).toThrow(BadRequestException);
   });
 
   it('loads PCV preview rows from the voucher and its branch layout', async () => {
@@ -219,10 +219,10 @@ describe('CustomizedReportsService', () => {
       details: [
         {
           lineNumber: 1,
+          disbursementTypeSnapshot: 'Supplier Payment',
           accountCodeSnapshot: '100',
           accountTitleSnapshot: 'Cash',
           particulars: 'Payment',
-          remarks: null,
           responsibilityCenterSnapshot: null,
           partyNameSnapshot: null,
           debit: new Prisma.Decimal(150),
@@ -230,18 +230,18 @@ describe('CustomizedReportsService', () => {
         },
       ],
       paymentDetails: { checkNo: 'CHK-1', bankName: 'Test Bank' },
-      voucherNo: 'DV-42',
-      voucherDate: new Date('2026-10-05T00:00:00.000Z'),
+      transactionNo: 'DV-42',
+      temporaryTransactionNo: null,
+      documentDate: new Date('2026-10-05T00:00:00.000Z'),
       status: 'DRAFT',
       partyNameSnapshot: 'testing lang',
       referenceModule: null,
-      voucherReferenceNo: null,
-      invoiceReferenceNo: null,
+      voucherReferenceNoSnapshot: null,
+      invoiceReferenceNoSnapshot: null,
       paymentMethod: 'CHECK',
       currencyCode: 'PHP',
       exchangeRate: new Prisma.Decimal(1),
-      projectName: null,
-      disbursementType: 'Supplier Payment',
+      projectNameSnapshot: null,
       preparedBy: 'Test User',
       remarks: null,
     });
@@ -354,7 +354,7 @@ describe('CustomizedReportsService', () => {
           grossAmount: new Prisma.Decimal(1000),
           discountAmount: new Prisma.Decimal(100),
           vatAmount: new Prisma.Decimal(108),
-          netAmount: new Prisma.Decimal(1008),
+          netOfVatAmount: new Prisma.Decimal(1008),
           prNoSnapshot: 'PR-0001',
           canvassNoSnapshot: 'CF-0001',
           responsibilityCenterName: null,

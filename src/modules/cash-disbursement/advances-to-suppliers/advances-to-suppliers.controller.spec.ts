@@ -12,7 +12,6 @@ describe('AdvancesToSuppliersController', () => {
     create: jest.fn(),
     update: jest.fn(),
     updateStatus: jest.fn(),
-    submitApproval: jest.fn(),
     remove: jest.fn(),
   };
   const copySourceService = {
@@ -34,7 +33,7 @@ describe('AdvancesToSuppliersController', () => {
     const response = { branchUnitId: 3, inputMode: 'AUTO', transactionNo: 'ATS-0001' };
     service.suggestTransactionNumber.mockResolvedValue(response);
 
-    await expect(controller.suggestTransactionNumber(user, '3')).resolves.toBe(response);
+    expect(await controller.suggestTransactionNumber(user, '3')).toBe(response);
     expect(service.suggestTransactionNumber).toHaveBeenCalledWith(user, '3');
   });
 
@@ -64,15 +63,13 @@ describe('AdvancesToSuppliersController', () => {
     service.create.mockResolvedValue(record);
     service.update.mockResolvedValue({ ...record, ...updateDto });
     service.updateStatus.mockResolvedValue({ ...record, status: 'FOR_APPROVAL' });
-    service.submitApproval.mockResolvedValue({ ...record, status: 'FOR_APPROVAL' });
     service.remove.mockResolvedValue({ message: 'Advances to Suppliers record deleted.' });
 
-    await expect(controller.findAll(user, listQuery)).resolves.toBe(list);
-    await expect(controller.findOne(user, id)).resolves.toBe(record);
-    await expect(controller.create(user, createDto)).resolves.toBe(record);
+    expect(await controller.findAll(user, listQuery)).toBe(list);
+    expect(await controller.findOne(user, id)).toBe(record);
+    expect(await controller.create(user, createDto)).toBe(record);
     await controller.update(user, id, updateDto);
     await controller.updateStatus(user, id, statusDto);
-    await controller.submitApproval(user, id);
     await controller.remove(user, id);
 
     expect(service.findAll).toHaveBeenCalledWith(user, listQuery);
@@ -80,7 +77,6 @@ describe('AdvancesToSuppliersController', () => {
     expect(service.create).toHaveBeenCalledWith(user, createDto);
     expect(service.update).toHaveBeenCalledWith(user, id, updateDto);
     expect(service.updateStatus).toHaveBeenCalledWith(user, id, statusDto);
-    expect(service.submitApproval).toHaveBeenCalledWith(user, id);
     expect(service.remove).toHaveBeenCalledWith(user, id);
   });
 });

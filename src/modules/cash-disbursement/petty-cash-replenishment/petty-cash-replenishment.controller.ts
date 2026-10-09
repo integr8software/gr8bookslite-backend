@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { TransactionNumberSuggestionResponseDto } from '../../../common/dto/transaction-number-suggestion-response.dto';
@@ -49,6 +49,27 @@ export class PettyCashReplenishmentController {
     return this.copySourceService.findCandidates(user, query);
   }
 
+  @Get(':id/approval-history')
+  @ApiOperation({ summary: 'Get approval history for a Petty Cash Replenishment' })
+  @ApiOkResponse({ description: 'Petty Cash Replenishment approval history retrieved.' })
+  getApprovalHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.service.getApprovalHistory(user, id);
+  }
+
+  @Get(':id/audit-trail')
+  @ApiOperation({ summary: 'Get Petty Cash Replenishment audit trail' })
+  @ApiOkResponse({ description: 'Petty Cash Replenishment audit trail retrieved.' })
+  getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('all') all?: string) {
+    return this.service.getAuditTrail(user, id, all === 'true');
+  }
+
+  @Post(':id/view')
+  @ApiOperation({ summary: 'Record a Petty Cash Replenishment view' })
+  @ApiOkResponse({ description: 'Petty Cash Replenishment view recorded.' })
+  recordView(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('mode') mode?: string) {
+    return this.service.recordView(user, id, mode);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get Petty Cash Replenishment details by ID' })
   @ApiOkResponse({ type: PettyCashReplenishmentResponseDto })
@@ -61,6 +82,13 @@ export class PettyCashReplenishmentController {
   @ApiCreatedResponse({ type: PettyCashReplenishmentResponseDto })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreatePettyCashReplenishmentDto) {
     return this.service.create(user, dto);
+  }
+
+  @Put(':id')
+  @ApiOperation({ summary: 'Update existing petty cash replenishment record' })
+  @ApiOkResponse({ type: PettyCashReplenishmentResponseDto })
+  updatePut(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdatePettyCashReplenishmentDto) {
+    return this.service.update(user, id, dto);
   }
 
   @Patch(':id')

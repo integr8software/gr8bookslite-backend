@@ -93,6 +93,16 @@ export class ApprovalManagementController {
     return this.approvalManagement.findTransactions(user);
   }
 
+  @Get('transactions/:moduleId/:referenceId/history')
+  @Throttle({ default: { limit: 120, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Get approval action history for a transaction module record' })
+  @ApiParam({ name: 'moduleId', type: String })
+  @ApiParam({ name: 'referenceId', type: String })
+  @ApiOkResponse({ description: 'Approval action history retrieved.' })
+  findTransactionHistory(@CurrentUser() user: AuthUser, @Param('moduleId') moduleId: string, @Param('referenceId') referenceId: string) {
+    return this.approvalManagement.findTransactionHistory(user, moduleId, referenceId);
+  }
+
   @Post('transactions/:transactionId/approve')
   @Throttle({
     default: {

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { TransactionNumberSuggestionResponseDto } from '../../../common/dto/transaction-number-suggestion-response.dto';
@@ -49,6 +49,27 @@ export class RevolvingFundReplenishmentController {
     return this.copySourceService.findCandidates(user, query);
   }
 
+  @Get(':id/approval-history')
+  @ApiOperation({ summary: 'Get approval history for a Revolving Fund Replenishment' })
+  @ApiOkResponse({ description: 'Revolving Fund Replenishment approval history retrieved.' })
+  getApprovalHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.service.getApprovalHistory(user, id);
+  }
+
+  @Get(':id/audit-trail')
+  @ApiOperation({ summary: 'Get Revolving Fund Replenishment audit trail' })
+  @ApiOkResponse({ description: 'Revolving Fund Replenishment audit trail retrieved.' })
+  getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('all') all?: string) {
+    return this.service.getAuditTrail(user, id, all === 'true');
+  }
+
+  @Post(':id/view')
+  @ApiOperation({ summary: 'Record a Revolving Fund Replenishment view' })
+  @ApiOkResponse({ description: 'Revolving Fund Replenishment view recorded.' })
+  recordView(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('mode') mode?: string) {
+    return this.service.recordView(user, id, mode);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get Revolving Fund Replenishment details by ID' })
   @ApiOkResponse({ type: RevolvingFundReplenishmentResponseDto })
@@ -61,6 +82,13 @@ export class RevolvingFundReplenishmentController {
   @ApiCreatedResponse({ type: RevolvingFundReplenishmentResponseDto })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateRevolvingFundReplenishmentDto) {
     return this.service.create(user, dto);
+  }
+
+  @Put(':id')
+  @ApiOperation({ summary: 'Update existing revolving fund replenishment record' })
+  @ApiOkResponse({ type: RevolvingFundReplenishmentResponseDto })
+  updatePut(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateRevolvingFundReplenishmentDto) {
+    return this.service.update(user, id, dto);
   }
 
   @Patch(':id')

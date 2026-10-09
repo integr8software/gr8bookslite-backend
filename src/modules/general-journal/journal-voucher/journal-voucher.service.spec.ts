@@ -3,9 +3,11 @@ import { JournalVoucherStatus, Prisma } from '@prisma/client';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { JournalVoucherService } from './journal-voucher.service';
+import { GetJournalVoucherListQueryDto } from './dto/get-journal-voucher-list-query.dto';
 import { JournalVoucherAccountingService } from './services/journal-voucher-accounting.service';
 
 type JournalVoucherServiceInternals = {
+  buildListWhere: (companyId: number, branchUnitId: number, query: GetJournalVoucherListQueryDto) => Promise<Prisma.JournalVoucherWhereInput>;
   ensureStatusTransitionAllowed: (currentStatus: JournalVoucherStatus, targetStatus: JournalVoucherStatus) => void;
   getJournalEntryStatus: (status: JournalVoucherStatus) => string;
   resolveNextJournalEntryNo: (tx: Prisma.TransactionClient, companyId: number) => Promise<bigint>;
@@ -44,6 +46,14 @@ describe('JournalVoucherService', () => {
     expect(service.getJournalEntryStatus(JournalVoucherStatus.POSTED)).toBe('Posted');
     expect(service.getJournalEntryStatus(JournalVoucherStatus.DISAPPROVED)).toBe('Disapproved');
     expect(service.getJournalEntryStatus(JournalVoucherStatus.CANCELLED)).toBe('Cancelled');
+  });
+
+  it('filters JVs by the saved payment voucher source', async () => {
+    await expect(service.buildListWhere(17, 4, { sourceVoucherKind: 'CV', sourceVoucherNo: 'CV-001' })).resolves.toMatchObject({
+      companyId: 17,
+      branchUnitId: 4,
+      sourceDetails: { array_contains: [{ source: 'CV', voucherNo: 'CV-001' }] },
+    });
   });
 
   it('locks journal-number allocation before reading the latest JV journal number', async () => {

@@ -15,6 +15,9 @@ export class PettyCashVoucherResponseDto {
   @ApiProperty({ description: 'Transaction Number', example: 'PCV-2026-000001' })
   transactionNo: string;
 
+  @ApiPropertyOptional({ description: 'Temporary transaction number while in draft', example: 'PCV-2026-TMP-000001' })
+  temporaryTransactionNo?: string | null;
+
   @ApiProperty({ description: 'Document Date', example: '2026-05-21' })
   documentDate: string;
 
@@ -33,18 +36,6 @@ export class PettyCashVoucherResponseDto {
   @ApiPropertyOptional({ description: 'Party Name alias', example: 'John Doe' })
   partyName?: string;
 
-  @ApiPropertyOptional({ description: 'Credit Account ID / Default Account ID', example: '1' })
-  creditAccountId?: string | null;
-
-  @ApiPropertyOptional({ description: 'Default Account ID alias', example: '1' })
-  accountId?: string | null;
-
-  @ApiProperty({ description: 'Account Code Snapshot', example: '1010101000' })
-  accountCodeSnapshot: string;
-
-  @ApiPropertyOptional({ description: 'Default Account Code alias', example: '1010101000' })
-  accountCode?: string;
-
   @ApiPropertyOptional({ description: 'Responsibility Center ID', example: '1' })
   responsibilityCenterId?: string | null;
 
@@ -59,6 +50,15 @@ export class PettyCashVoucherResponseDto {
 
   @ApiPropertyOptional({ description: 'Responsibility Center Name alias', example: 'Operations' })
   responsibilityCenter?: string | null;
+
+  @ApiPropertyOptional({ description: 'Project ID', example: '1' })
+  projectId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Project Code Snapshot', example: 'PRJ-001' })
+  projectCodeSnapshot?: string | null;
+
+  @ApiPropertyOptional({ description: 'Project Name Snapshot', example: 'Headquarters Renovation' })
+  projectNameSnapshot?: string | null;
 
   @ApiPropertyOptional({ description: 'Project Code', example: 'PRJ-001' })
   projectCode?: string | null;
@@ -84,10 +84,10 @@ export class PettyCashVoucherResponseDto {
   @ApiProperty({ description: 'Total VAT Amount from voucher detail lines', example: 1071.43 })
   vatAmount: number;
 
-  @ApiProperty({ description: 'Total EWT Amount from voucher detail lines', example: 21.43 })
-  ewtAmount: number;
+  @ApiProperty({ description: 'Total ATC Amount from voucher detail lines', example: 21.43 })
+  atcAmount: number;
 
-  @ApiProperty({ description: 'Cash Released: total gross amount less total EWT amount', example: 9978.57 })
+  @ApiProperty({ description: 'Cash Released: total gross amount less total ATC amount', example: 9978.57 })
   cashReleased: number;
 
   @ApiPropertyOptional({ description: 'Remarks', example: 'Petty cash fund establishment' })

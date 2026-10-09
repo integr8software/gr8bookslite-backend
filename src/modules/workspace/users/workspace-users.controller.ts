@@ -1,11 +1,16 @@
-import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, UseGuards } from '@nestjs/common';
-import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { CreateWorkspaceUserDto } from './dto/create-workspace-user.dto';
 import { UpdateWorkspaceUserDto } from './dto/update-workspace-user.dto';
-import { WorkspaceUserCancelInvitationResponseDto, WorkspaceUserMessageResponseDto, WorkspaceUserResponseDto } from './dto/workspace-user-response.dto';
+import {
+  WorkspaceAvailableEmployeePartiesResponseDto,
+  WorkspaceUserCancelInvitationResponseDto,
+  WorkspaceUserMessageResponseDto,
+  WorkspaceUserResponseDto,
+} from './dto/workspace-user-response.dto';
 import { WorkspaceUsersService } from './workspace-users.service';
 
 @UseGuards(JwtAuthGuard)
@@ -21,6 +26,17 @@ export class WorkspaceUsersController {
   @ApiOkResponse({ type: [WorkspaceUserResponseDto] })
   findAll(@CurrentUser() user: AuthUser) {
     return this.workspaceUsersService.findAll(user);
+  }
+
+  @Get('available-parties/:companyId')
+  @ApiOperation({ summary: 'List available employee parties for a company branch' })
+  @ApiOkResponse({ type: WorkspaceAvailableEmployeePartiesResponseDto })
+  findAvailableEmployeeParties(
+    @CurrentUser() user: AuthUser,
+    @Param('companyId', ParseIntPipe) companyId: number,
+    @Query('branchUnitId', ParseIntPipe) branchUnitId: number,
+  ) {
+    return this.workspaceUsersService.findAvailableEmployeeParties(user, companyId, branchUnitId);
   }
 
   @Post()

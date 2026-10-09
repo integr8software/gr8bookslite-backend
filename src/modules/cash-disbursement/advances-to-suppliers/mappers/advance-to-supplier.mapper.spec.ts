@@ -1,4 +1,4 @@
-import { AdvanceToSupplierPaymentType, AdvanceToSupplierStatus, Prisma } from '@prisma/client';
+import { AdvancesToSuppliersPaymentType, AdvancesToSuppliers, Prisma } from '@prisma/client';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 import type { AdvanceToSupplierWithPayload } from '../prisma/advance-to-supplier.include';
 import { mapAdvanceToSupplier } from './advance-to-supplier.mapper';
@@ -8,13 +8,14 @@ describe('mapAdvanceToSupplier', () => {
     const mapped = mapAdvanceToSupplier(
       {
         id: 10n,
-        transNo: 'ATS-2026-000001',
+        transactionNo: 'ATS-2026-000001',
         documentDate: new Date('2026-06-11T00:00:00.000Z'),
         partyId: 20n,
         partyCodeSnapshot: '',
         partyNameSnapshot: '',
         party: { partyCodeNo: 'SUP-001', partyName: 'Office Supplier' },
-        creditAccount: { accountCode: '1100', accountTitle: 'Advances to Suppliers' },
+        disbursementType: { name: 'Advances to Suppliers' },
+        disbursementAccount: { accountCode: '1100', accountTitle: 'Advances to Suppliers' },
         accountCodeSnapshot: '',
         accountTitleSnapshot: '',
         responsibilityCenterSnapshot: 'Operations',
@@ -25,11 +26,11 @@ describe('mapAdvanceToSupplier', () => {
         exchangeRate: new Prisma.Decimal('1.25'),
         poReference: 'PO-001',
         totalPoAmount: new Prisma.Decimal('12000.50'),
-        advancePaymentType: AdvanceToSupplierPaymentType.PERCENTAGE,
+        advancePaymentType: AdvancesToSuppliersPaymentType.PERCENTAGE,
         advancePaymentPercentage: new Prisma.Decimal('50'),
         amount: new Prisma.Decimal('6000.25'),
         remarks: null,
-        status: AdvanceToSupplierStatus.DRAFT,
+        status: AdvancesToSuppliers.DRAFT,
         createdByUserId: null,
         createdAt: new Date('2026-06-11T08:30:00.000Z'),
         updatedByUserId: 7,
@@ -45,6 +46,7 @@ describe('mapAdvanceToSupplier', () => {
         partyId: '20',
         partyCode: 'SUP-001',
         partyName: 'Office Supplier',
+        disbursementType: 'Advances to Suppliers',
         accountCode: '1100',
         accountTitle: 'Advances to Suppliers',
         exchangeRate: 1.25,

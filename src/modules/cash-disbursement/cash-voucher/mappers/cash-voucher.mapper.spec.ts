@@ -7,7 +7,7 @@ describe('mapCashVoucher', () => {
       id: 41n,
       branchUnitId: 7,
       voucherNo: 'CV-0001',
-      voucherDate: new Date('2026-09-01T00:00:00.000Z'),
+      documentDate: new Date('2026-09-01T00:00:00.000Z'),
       paymentDueDate: null,
       referenceNo: null,
       referenceModule: null,
@@ -45,21 +45,21 @@ describe('mapCashVoucher', () => {
           debit: 100,
           credit: 0,
           grossAmount: 100,
-          netAmount: 100,
+          netOfVatAmount: 100,
           vatType: 'VAT',
           vatCode: 'V',
           vatPercent: 12,
           vatAmount: 0,
-          ewtCode: 'EWT',
-          ewtPercent: 2,
-          ewtAmount: 0,
-          disburseAmount: 100,
+          atcCode: 'EWT',
+          atcRate: 2,
+          atcAmount: 0,
+          netPayableAmount: 100,
           partyId: null,
           partyCodeSnapshot: null,
           partyNameSnapshot: null,
           responsibilityCenterId: null,
           responsibilityCenterSnapshot: null,
-          refId: null,
+          referenceId: null,
           checkDate: null,
           checkNo: null,
           checkStatus: null,
@@ -78,21 +78,21 @@ describe('mapCashVoucher', () => {
           debit: 13.64,
           credit: 0,
           grossAmount: 13.64,
-          netAmount: 0,
+          netOfVatAmount: 0,
           vatType: null,
           vatCode: null,
           vatPercent: 0,
           vatAmount: 0,
-          ewtCode: null,
-          ewtPercent: 0,
-          ewtAmount: 0,
-          disburseAmount: 13.64,
+          atcCode: null,
+          atcRate: 0,
+          atcAmount: 0,
+          netPayableAmount: 13.64,
           partyId: null,
           partyCodeSnapshot: null,
           partyNameSnapshot: null,
           responsibilityCenterId: null,
           responsibilityCenterSnapshot: null,
-          refId: null,
+          referenceId: null,
           checkDate: null,
           checkNo: null,
           checkStatus: null,
@@ -107,9 +107,9 @@ describe('mapCashVoucher', () => {
     const result = mapCashVoucher(voucher, new Map());
 
     expect(result.partyCode).toBe('V-001');
-    expect(result.dueDate).toBe('2026-09-01');
+    expect(result.paymentDueDate).toBe('2026-09-01');
     expect(result.amount).toBe(111.36);
-    expect(result.disburseAmount).toBe(111.36);
+    expect(result.netPayableAmount).toBe(111.36);
     expect(result.grossAmount).toBe(113.64);
     expect(result.createdBy).toBe('System Generated');
     expect(result.details).toHaveLength(2);

@@ -1,5 +1,6 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsEmail, IsOptional, IsString, Matches, MinLength, ValidateNested } from 'class-validator';
+import { ArrayMinSize, IsArray, IsEmail, IsInt, IsOptional, IsString, Matches, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { WorkspaceUserAssignmentDto } from './workspace-user-assignment.dto';
 
 const ContactNumberPattern = /^\+63 [\d ]{7,14}$/;
@@ -24,4 +25,30 @@ export class CreateWorkspaceUserDto {
   @ValidateNested({ each: true })
   @Type(() => WorkspaceUserAssignmentDto)
   companyAssignments!: WorkspaceUserAssignmentDto[];
+
+  @ApiPropertyOptional({ type: () => [WorkspaceUserPartyAssignmentDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => WorkspaceUserPartyAssignmentDto)
+  partyAssignments?: WorkspaceUserPartyAssignmentDto[];
+}
+
+export class WorkspaceUserPartyAssignmentDto {
+  @ApiProperty({ type: Number, minimum: 1, description: 'Company assigned to this workspace user.' })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  companyId!: number;
+
+  @IsOptional()
+  @IsString()
+  @ApiPropertyOptional({ type: String, description: 'Employee party identifier, when selected.' })
+  partyId?: string;
+
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  @ApiPropertyOptional({ type: String, maxLength: 80, description: 'Employee party code, when supplied.' })
+  partyCodeNo?: string;
 }

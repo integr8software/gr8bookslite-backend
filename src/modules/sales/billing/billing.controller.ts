@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
@@ -9,6 +9,7 @@ import { SaveBillingResponseDto, BillingContainerResponseDto, BillingListRespons
 import { UpdateBillingStatusDto } from './dto/update-billing-status.dto';
 import { UpdateBillingDto } from './dto/update-billing.dto';
 import { BillingService } from './billing.service';
+import { SalesApprovalHistoryResponseDto, SalesAuditTrailResponseDto } from '../dto/sales-transaction-history-response.dto';
 
 @UseGuards(JwtAuthGuard)
 @ApiTags('Billing')
@@ -35,6 +36,20 @@ export class BillingController {
   @ApiOkResponse({ description: 'billing retrieved.', type: BillingContainerResponseDto })
   findOne(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query() query: GetBillingListQueryDto) {
     return this.billingService.findOne(user, id, query.branchUnitId);
+  }
+
+  @Get(':id/approval-history')
+  @ApiOperation({ summary: 'Get billing approval history' })
+  @ApiOkResponse({ description: 'Billing approval history retrieved.', type: SalesApprovalHistoryResponseDto })
+  getApprovalHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.billingService.getApprovalHistory(user, id);
+  }
+
+  @Get(':id/audit-trail')
+  @ApiOperation({ summary: 'Get billing audit trail' })
+  @ApiOkResponse({ description: 'Billing audit trail retrieved.', type: SalesAuditTrailResponseDto })
+  getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.billingService.getAuditTrail(user, id);
   }
 
   @Post()

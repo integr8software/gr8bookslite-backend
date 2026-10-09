@@ -6,6 +6,13 @@ import { TransactionNumberSuggestionResponseDto } from '../../../common/dto/tran
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { CashAdvanceService } from './cash-advance.service';
 import { CashAdvanceCopySourceService } from './copy-from/cash-advance-copy-source.service';
+import { CashAdvanceSettlementService } from './cash-advance-settlement.service';
+import {
+  CancelCashAdvanceReleaseDto,
+  CashAdvanceLiquidationTransitionDto,
+  CreateCashAdvanceLiquidationDto,
+  LinkCashAdvanceDocumentDto,
+} from './dto/cash-advance-liquidation.dto';
 import { CashAdvanceCopyFromCandidatesResponseDto } from './copy-from/dto/cash-advance-copy-from-candidate.dto';
 import { GetCashAdvanceCopyFromCandidatesQueryDto } from './copy-from/dto/get-cash-advance-copy-from-candidates-query.dto';
 import {
@@ -19,7 +26,7 @@ import {
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
-@ApiTags('Cash Advance')
+@ApiTags('Cash Advances')
 @Controller({
   path: 'cash-disbursement/cash-advance',
   version: '1',
@@ -28,13 +35,84 @@ export class CashAdvanceController {
   constructor(
     private readonly cashAdvanceService: CashAdvanceService,
     private readonly cashAdvanceCopySourceService: CashAdvanceCopySourceService,
+    private readonly settlementService: CashAdvanceSettlementService,
   ) {}
+
+  @Get(':id/settlement')
+  @ApiOperation({ summary: 'Get settlement status and balances for a cash advance' })
+  @ApiOkResponse({ description: 'Cash advance settlement summary retrieved.' })
+  settlement(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.settlementService.summary(user, id);
+  }
+
+  @Post(':id/liquidations')
+  @ApiOperation({ summary: 'Create a liquidation batch for a cash advance' })
+  @ApiCreatedResponse({ description: 'Cash advance liquidation batch created.' })
+  createLiquidation(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: CreateCashAdvanceLiquidationDto) {
+    return this.settlementService.createBatch(user, id, dto);
+  }
+
+  @Put(':id/liquidations/:batchId')
+  @ApiOperation({ summary: 'Update a draft cash advance liquidation batch' })
+  @ApiOkResponse({ description: 'Cash advance liquidation batch updated.' })
+  updateLiquidation(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('batchId') batchId: string, @Body() dto: CreateCashAdvanceLiquidationDto) {
+    return this.settlementService.updateBatch(user, id, batchId, dto);
+  }
+
+  @Patch(':id/liquidations/:batchId/status')
+  @ApiOperation({ summary: 'Transition a cash advance liquidation batch' })
+  @ApiOkResponse({ description: 'Cash advance liquidation status updated.' })
+  transitionLiquidation(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('batchId') batchId: string,
+    @Body() dto: CashAdvanceLiquidationTransitionDto,
+  ) {
+    return this.settlementService.transition(user, id, batchId, dto);
+  }
+
+  @Post(':id/settlement/documents')
+  @ApiOperation({ summary: 'Link a settlement document to a cash advance' })
+  @ApiCreatedResponse({ description: 'Settlement document linked to the cash advance.' })
+  linkSettlementDocument(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: LinkCashAdvanceDocumentDto) {
+    return this.settlementService.linkDocument(user, id, dto);
+  }
+
+  @Post(':id/settlement/cancel-release')
+  @ApiOperation({ summary: 'Cancel the remaining release commitment for a cash advance' })
+  @ApiOkResponse({ description: 'Cash advance release remainder cancelled.' })
+  cancelReleaseRemainder(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: CancelCashAdvanceReleaseDto) {
+    return this.settlementService.cancelRemainder(user, id, dto);
+  }
+
+  @Post(':id/settlement/close')
+  @ApiOperation({ summary: 'Close a reconciled cash advance settlement' })
+  @ApiOkResponse({ description: 'Cash advance settlement closed.' })
+  closeSettlement(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.settlementService.close(user, id);
+  }
+
+  @Post(':id/settlement/reopen')
+  @ApiOperation({ summary: 'Reopen a cash advance for reconciliation' })
+  @ApiOkResponse({ description: 'Cash advance reopened for reconciliation.' })
+  reopenForReconciliation(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.settlementService.reopenForReconciliation(user, id);
+  }
 
   @Get()
   @ApiOperation({ summary: 'Get paginated cash advance records' })
   @ApiOkResponse({ description: 'Cash advance list.', type: CashAdvanceListResponseDto })
-  findAll(@CurrentUser() user: AuthUser, @Query() query: GetCashAdvanceListQueryDto) {
-    return this.cashAdvanceService.findAll(user, query);
+  async findAll(@CurrentUser() user: AuthUser, @Query() query: GetCashAdvanceListQueryDto) {
+    const result = await this.cashAdvanceService.findAll(user, query);
+    return {
+      ...result,
+      data: await Promise.all(
+        result.data.map(async (record) => ({
+          ...record,
+          displayStatus: (await this.settlementService.summary(user, record.id)).displayStatus,
+        })),
+      ),
+    };
   }
 
   @Get('transaction-number')
@@ -55,11 +133,33 @@ export class CashAdvanceController {
     return this.cashAdvanceCopySourceService.findCandidates(user, query);
   }
 
+  @Get(':id/approval-history')
+  @ApiOperation({ summary: 'Get approval history for a cash advance' })
+  @ApiOkResponse({ description: 'Cash advance approval history retrieved.' })
+  getApprovalHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.cashAdvanceService.getApprovalHistory(user, id);
+  }
+
+  @Get(':id/audit-trail')
+  @ApiOperation({ summary: 'Get audit trail for a cash advance' })
+  @ApiOkResponse({ description: 'Cash advance audit trail retrieved.' })
+  getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('all') all?: string) {
+    return this.cashAdvanceService.getAuditTrail(user, id, all === 'true');
+  }
+
+  @Post(':id/view')
+  @ApiOperation({ summary: 'Record a cash advance view' })
+  @ApiOkResponse({ description: 'Cash advance view recorded.' })
+  recordView(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('mode') mode?: string) {
+    return this.cashAdvanceService.recordView(user, id, mode);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get one cash advance batch' })
   @ApiOkResponse({ description: 'Cash advance record.', type: CashAdvanceSingleResponseDto })
-  findOne(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.cashAdvanceService.findOne(user, id);
+  async findOne(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    const result = await this.cashAdvanceService.findOne(user, id);
+    return { ...result, data: { ...result.data, displayStatus: (await this.settlementService.summary(user, result.data.id)).displayStatus } };
   }
 
   @Post()

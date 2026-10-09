@@ -8,10 +8,12 @@ export const PartyInclude = {
   defaultPayableAccount: true,
   defaultReceivableAccount: true,
   employeeAdvanceAccount: true,
+  employeeAdvanceDisbursementType: { include: { expenseCoa: true } },
   employeePayableAccount: true,
   partyEntityType: true,
   term: true,
   defaultResponsibilityCenter: true,
   defaultPaymentType: true,
+  defaultBankAccount: true,
   vendorAdvanceAccount: true,
 } satisfies Prisma.PartyInclude;

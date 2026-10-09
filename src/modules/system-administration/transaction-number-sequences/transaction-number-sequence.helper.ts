@@ -6,6 +6,7 @@ export {
   resolveTransactionNumberScopeForCompanyBranch,
   resolveTransactionNumberSequenceForCompanyBranch,
   suggestTransactionNumberForCompanyBranch,
+  suggestTemporaryTransactionNumberForCompanyBranch,
 } from './services/transaction-number-sequence-generator.service';
 export { formatTransactionNumber } from './utils/transaction-number-format.util';
 export type {

@@ -1,29 +1,59 @@
 import {
+  AccountingReportLinks,
   AccountingAndInventorySidebarTemplate,
   AccountingSidebarTemplate,
   collectModuleCodes,
+  ModuleSystemCatalog,
+  TradingInventoryReportLinks,
   type ModuleSystemSidebarSeedItem,
 } from '../../../../prisma/seeds/moduleSystemCatalog';
 
-function getApprovalSection(template: readonly ModuleSystemSidebarSeedItem[]) {
+function getSection(template: readonly ModuleSystemSidebarSeedItem[], key: string) {
   return template.find(
-    (item): item is Extract<ModuleSystemSidebarSeedItem, { itemType: 'SECTION' | 'CONTAINER' }> =>
-      item.itemType !== 'LINK' && item.key === 'approval-management',
+    (item): item is Extract<ModuleSystemSidebarSeedItem, { itemType: 'SECTION' | 'CONTAINER' }> => item.itemType !== 'LINK' && item.key === key,
   );
+}
+
+function getLinkCodes(items: readonly ModuleSystemSidebarSeedItem[]) {
+  return items.flatMap((item) => (item.itemType === 'LINK' ? [item.code] : []));
+}
+
+function getTopLevelKeys(items: readonly ModuleSystemSidebarSeedItem[]) {
+  return items.map((item) => item.key);
 }
 
 describe('module system sidebar catalog', () => {
   it('includes Approval Management in both plan-backed sidebar templates', () => {
-    expect(getApprovalSection(AccountingSidebarTemplate)).toBeDefined();
-    expect(getApprovalSection(AccountingAndInventorySidebarTemplate)).toBeDefined();
+    expect(getSection(AccountingSidebarTemplate, 'approval-management')).toBeDefined();
+    expect(getSection(AccountingAndInventorySidebarTemplate, 'approval-management')).toBeDefined();
+    expect(getSection(AccountingAndInventorySidebarTemplate, 'system-administration')).toBeDefined();
   });
 
   it('keeps both Approval Management links in the module code catalog', () => {
     for (const template of [AccountingSidebarTemplate, AccountingAndInventorySidebarTemplate]) {
-      const approvalSection = getApprovalSection(template);
+      const approvalSection = getSection(template, 'approval-management');
 
       expect(approvalSection?.children.map((item) => item.key)).toEqual(['system-administration-approval-management']);
       expect(collectModuleCodes(template)).toContain('AM');
+    }
+  });
+
+  it('limits the Accounting system to accounting reports', () => {
+    const reportSection = getSection(AccountingSidebarTemplate, 'reports');
+
+    expect(getLinkCodes(reportSection?.children ?? [])).toEqual(getLinkCodes(AccountingReportLinks));
+    expect(getLinkCodes(reportSection?.children ?? [])).not.toEqual(expect.arrayContaining(getLinkCodes(TradingInventoryReportLinks)));
+  });
+
+  it('inherits accounting reports and adds trading and inventory reports to the combined system', () => {
+    const reportSection = getSection(AccountingAndInventorySidebarTemplate, 'reports');
+
+    expect(getLinkCodes(reportSection?.children ?? [])).toEqual([...getLinkCodes(AccountingReportLinks), ...getLinkCodes(TradingInventoryReportLinks)]);
+  });
+
+  it('keeps unique top-level sidebar keys in every system', () => {
+    for (const system of ModuleSystemCatalog) {
+      expect(new Set(getTopLevelKeys(system.sidebar)).size).toBe(system.sidebar.length);
     }
   });
 });

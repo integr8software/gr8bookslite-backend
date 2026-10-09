@@ -43,6 +43,27 @@ export class CashVoucherController {
     return this.cashVoucherService.getDefaultAccounts(user);
   }
 
+  @Get(':id/approval-history')
+  @ApiOperation({ summary: 'Get approval history for a cash voucher' })
+  @ApiOkResponse({ description: 'Cash voucher approval history retrieved.' })
+  getApprovalHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.cashVoucherService.getApprovalHistory(user, id);
+  }
+
+  @Get(':id/audit-trail')
+  @ApiOperation({ summary: 'Get audit trail for a cash voucher' })
+  @ApiOkResponse({ description: 'Cash voucher audit trail retrieved.' })
+  getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('all') all?: string) {
+    return this.cashVoucherService.getAuditTrail(user, id, all === 'true');
+  }
+
+  @Post(':id/view')
+  @ApiOperation({ summary: 'Record a cash voucher view' })
+  @ApiOkResponse({ description: 'Cash voucher view recorded.' })
+  recordView(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('mode') mode?: string) {
+    return this.cashVoucherService.recordView(user, id, mode);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get single cash voucher details by ID' })
   @ApiOkResponse({ type: CashVoucherSingleResponseDto })
