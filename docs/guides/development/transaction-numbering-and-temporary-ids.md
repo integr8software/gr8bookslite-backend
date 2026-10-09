@@ -1,86 +1,120 @@
 # Transaction Numbering and Temporary IDs
 
-This guide defines how transaction modules should use configured transaction number sequences, temporary IDs, and permanent transaction numbers. It is intended for developers adding or updating backend and frontend transaction modules.
+This is the shared implementation and repair guide for most transaction modules. Replace `<module>` with the module code. Apply the same rules to create, update, submission, and status transitions; document any business-approved exception before implementing it. This guide defines the target behavior, not a guarantee that every existing module or shared helper already implements it.
 
-## Terms
+## Terms and preferred names
 
-- **Transaction number (`transNo`, `transactionNo`, or the module equivalent):** the public document number used by users, reports, references, search, and integrations.
-- **Temporary ID (`temporaryId`):** a system-generated number for a saved draft or a transaction waiting for approval. It uses the configured module prefix and the `TMP-` marker, for example `PO-TMP-000001`.
-- **Permanent number:** a number allocated from the regular configured sequence when the transaction reaches the module's defined issuance point. This is the user-facing transaction number after issuance.
-- **Preview:** a client-side suggestion for an automatic number. A preview is not a reservation and must not be trusted as the final allocated number.
+- **Transaction number (`transactionNo`):** the permanent public document number used in reports, references, search, and integrations. `transNo` and `transactionNo` have the same business meaning; prefer `transactionNo` for new code and contracts. Preserve existing `transNo` compatibility until a coordinated migration updates persistence, DTOs, API consumers, and references.
+- **Temporary ID (`temporaryId`):** a system-generated reference for a saved record that has not reached issuance. Keep it separate from the permanent number.
+- **Issuance:** the explicitly defined business transition that assigns the permanent transaction number, such as approval, submission without approval, or posting.
+- **Preview:** a suggested number shown before saving. It is not reserved; the backend save response supplies the authoritative number.
 
-## Numbering infrastructure
+Prefer `<module>TMP-000001` for the default temporary format over `<module>-TMP-000001`. Use six-digit padding by default. Prefix, padding, and suffix remain configurable: do not strip a configured separator or rewrite existing saved numbers to enforce the default.
 
-Use the shared helpers exported by `src/modules/system-administration/transaction-number-sequences/transaction-number-sequence.helper.ts`:
+The shared generator currently formats temporary IDs as `<prefix>TMP-<padded temporary sequence><suffix>`. A prefix of `<module>` produces `<module>TMP-000001`; a prefix ending in `-` produces `<module>-TMP-000001`. This is a format preference, not a uniqueness mechanism.
 
-- `suggestTransactionNumberForCompanyBranch` provides a suggestion for the UI.
-- `resolveTransactionNumberForCompanyBranch` resolves and allocates a permanent number, honoring the configured input mode, scope, and issued-number check.
-- `generateTemporaryTransactionNumberForCompanyBranch` allocates a temporary number using the sequence's temporary counter.
-- `formatTransactionNumber` formats the configured sequence for preview purposes.
+## Display contract
 
-The generator builds temporary IDs as `<prefix>TMP-<padded temporary sequence><suffix>` and increments the temporary counter. Do not build numbers by hand or advance sequence counters in frontend code. Pass the module code, company, and branch to the shared helpers, and use their configured sequence scope and collision behavior.
+Use **Temporary** for the displayed number while the record is unissued, including any suggested temporary number on an unsaved form. Mark an unsaved suggestion as a preview. Use **Transaction Number** after issuance. Do not present a suggestion as an actual saved number or label a temporary value as permanent.
 
-## Lifecycle contract for new modules
+For persisted records, select the permanent `transactionNo` after issuance and `temporaryId` before issuance. Apply this choice consistently to headers, lists, detail views, print/PDF, exports, search, and copy/reference pickers. If a legacy module stores its temporary value in `transNo`, adapt its display and promotion explicitly until the fields are migrated. Use stable record IDs for relationships; changing the displayed number must not break references.
 
-Before implementation, decide and document the exact issuance point for that module. A common lifecycle is:
+## Approval-aware save and update
 
-| Record state | Number behavior |
+Resolve the applicable active approval setup on the backend for the company and `<module>`, including branch and other rule criteria where supported. Validate that the matched workflow has the approvers and requirements needed to submit. An invalid or incomplete workflow must produce a clear validation error; do not treat it as no approval setup.
+
+Create and update must use the same status and numbering decision. Saving an existing record must also validate its current state, permissions, and allowed transition before allocating a number.
+
+| Action / condition | Status and numbering behavior |
 | --- | --- |
-| Unsaved form | Show a preview when automatic numbering is configured; otherwise leave a manual field empty. |
-| Saved Draft | Allocate and persist a temporary ID. |
-| For Approval | Keep the same temporary ID while approval is pending. |
-| Issued state (for example, Approved or Posted) | Allocate and persist a permanent number once, then clear `temporaryId`. |
-| Rejected, cancelled, or deleted | Follow an explicit module policy; do not silently reuse an allocated number. |
+| Unsaved form | Show a temporary preview where supported; consume neither counter. |
+| Save as Draft | Save as Draft, allocate a temporary ID only if missing, and leave the permanent number unissued. |
+| Submit with applicable active approval setup | Validate the workflow, save as For Approval, and allocate or preserve the temporary ID. Do not issue a permanent number early. |
+| Submit without applicable active approval setup | Apply the documented no-approval status and issuance policy. If submission is the issuance point, allocate the permanent number immediately. If issuance occurs later, retain a temporary ID until that transition. Never send the record to an approval queue with no applicable workflow. |
+| Update an unissued record | Preserve its temporary ID; apply the same Draft/submission rules as create. Allocate a permanent number only when the update reaches the issuance point. |
+| Reach the defined issuance point | Allocate the permanent number once, update status, and clear the active `temporaryId` atomically. Preserve the old reference in history or an alias if it must remain searchable. |
+| Update an issued record / repeat issuance | Preserve the permanent number. A retry or ordinary edit must not allocate either number again. |
+| Reject, cancel, or delete | Follow the documented transition policy. Do not recycle a committed number or decrement its counter. |
 
-Some modules may issue a permanent number earlier or use different statuses. That is a business rule: specify the issuance status and transition before implementing it. Never infer issuance solely from the presence of an approval workflow.
+Approval presence alone does not define issuance. Each `<module>` must declare its approval path, no-approval path, and issuance point. If no-approval submission intentionally remains Draft, document that behavior and the action that eventually issues the record. Do not copy a legacy Draft fallback without deciding its business meaning.
 
-### Backend requirements
+Do not allow an ordinary update to return an issued record to an unissued numbering state. Any permitted reversal must have an explicit policy that preserves the issued number and audit history. Changing approval setup must not silently renumber existing records or bypass their pending approval; validate the allowed transition under the workflow policy.
 
-1. Keep the public transaction number and temporary ID semantics clear. Prefer storing the temporary value in `temporaryId` and treating the public number as the permanent number. If a legacy schema stores the temporary value in the public number field while pending, document that choice and ensure promotion replaces it everywhere.
-2. Generate temporary IDs only for states that are meant to remain unissued. Do not allocate a temporary ID for a record that is immediately issued.
-3. At the issuance transition, allocate the permanent number and update the status, public number, and temporary ID atomically in a database transaction. Make the transition idempotent so retries cannot consume multiple numbers or issue the record twice.
-4. Validate uniqueness in the configured company/branch/module scope. Use the shared sequence helper's `isIssued` callback (or equivalent module-aware check) and database uniqueness constraints as a final guard.
-5. When editing a pending record, preserve its existing temporary ID. Do not consume a new temporary number for every save. Do not allow an edit to overwrite an issued permanent number unless the business explicitly permits it.
-6. Return both number fields consistently from create, update, list, detail, and status-transition responses. Keep search and reference resolution aligned with the canonical user-facing number and any temporary reference that must remain searchable.
-7. Handle concurrent allocations and conflicts with the established transaction-number helper and retry/conflict pattern used by the module. Never rely on a frontend preview for uniqueness.
+## Shared numbering infrastructure and fallback
 
-### Frontend requirements
+Use helpers exported by `src/modules/system-administration/transaction-number-sequences/transaction-number-sequence.helper.ts`:
 
-1. Treat automatic form numbers as previews. They may be stale by submit time; the saved response from the backend is authoritative.
-2. Disable editing for an automatically generated number according to the module's configured input mode. For manual mode, require a user-entered number and let the backend validate it.
-3. Display a temporary ID clearly while the record is Draft or For Approval. After issuance, display the permanent transaction number. Avoid labeling a `TMP` value as a permanent document number.
-4. Use the same display choice in the form header, list/table, detail view, print/PDF, exports, and copy/reference pickers.
-5. Refresh list/detail queries from the server response after saves and status transitions so the issued number appears immediately.
+- `suggestTransactionNumberForCompanyBranch`: permanent-number preview.
+- `suggestTemporaryTransactionNumberForCompanyBranch`: temporary-number preview.
+- `resolveTransactionNumberForCompanyBranch`: permanent allocation for automatic mode or validation of a requested manual number.
+- `generateTemporaryTransactionNumberForCompanyBranch`: temporary allocation.
+- `resolveTransactionNumberSequenceForCompanyBranch` and `resolveTransactionNumberScopeForCompanyBranch`: sequence configuration and scope resolution.
+- `formatTransactionNumber`: configured permanent-number formatting without reservation.
 
-## Current purchase request and purchase order behavior
+Pass the company, branch, and `<module>` code. For allocation, pass the database transaction client used to save the record. Never construct numbers or advance counters in frontend code.
 
-The purchasing modules currently use `transNo` for the temporary value as well as the public number, and separately return `temporaryId`:
+An applicable active transaction number setup takes precedence. Honor its input mode, prefix, suffix, padding, starting number, and resolved scope. For automatic mode, ignore a stale client suggestion and allocate on the backend. For manual mode, validate the entered permanent number at issuance; manual values need not be consecutive and must still be unique. Temporary references remain system-generated.
 
-- Purchase Order creation generates a temporary ID when the resolved status is Draft or For Approval. For other statuses it resolves a permanent number. Its update path also generates/preserves a temporary ID for Draft/For Approval and clears it for other statuses.
-- Purchase Request creation always generates a temporary ID and writes it to `transNo`, independent of status. Its update path preserves or generates a temporary ID and writes it to `transNo` as well.
-- Purchase Request status changes update status and audit timestamps but do not promote `transNo` to a permanent number or clear `temporaryId`.
-- Both purchasing frontends currently display `transNo` in their number fields and list rows. Therefore, users see the temporary value as the displayed number. `temporaryId` is included in backend response mappings but is not used to select a separate display label.
+Fallback applies only when setup is missing and the operation explicitly supports creating default setup. The permanent resolver/suggestion supports `createDefaultIfMissing`; the default setup uses automatic mode, `<module>` as prefix, six-digit padding, no suffix, and counters starting at 1. The current fallback creates defaults only when no setup exists for that company/module. It does not override existing manual, inactive, or partially configured setup.
 
-These details describe current implementation, not the recommended contract above. If changing purchasing behavior, first decide whether PR/PO numbers become permanent on approval, posting, or another explicit state transition. Then update the backend transition and all frontend/document outputs together, preserving references to records that still have a temporary number.
+The temporary helpers currently require existing setup and do not automatically create fallback setup. An implementation that supports temporary saves without setup must resolve/create the approved default first in the same protected transaction. Otherwise return a clear setup error. Never reset counters or introduce a second hard-coded allocator as a fallback.
 
-## Implementation checklist for a new transaction module
+## Sequence integrity: last committed save and concurrent requests
 
-- [ ] Choose a module code and configure its transaction number setup, prefix, padding, suffix, scope, and input mode.
-- [ ] Define the temporary and permanent states, including the precise issuance transition.
-- [ ] Add persistent fields and appropriate uniqueness/index constraints for public and temporary numbers.
-- [ ] Use the shared helper for previews, temporary allocation, and permanent allocation.
-- [ ] Keep allocations, status transitions, and number promotion atomic and retry-safe.
-- [ ] Preserve temporary IDs through pending edits; clear them only when a permanent number is assigned.
-- [ ] Return the number fields in every API response shape and validate scope/collisions on the backend.
-- [ ] Display the correct number/status consistently across forms, tables, detail screens, reports, exports, search, and copy-from flows.
-- [ ] Add coverage for automatic and manual modes, pending states, issuance/promotion, duplicate numbers, retries, and status-transition behavior.
+Maintain independent permanent and temporary sequences for each resolved scope. The next automatic allocation follows the last committed allocation in that sequence, starting at the configured starting number when there is no history. For example, after `<module>TMP-000041`, two successful concurrent temporary saves should commit `000042` and `000043`. Permanent issuance follows its own counter; issuing a previously saved draft must not advance the temporary counter.
+
+"Last saved" means serialized, committed allocation order in the resolved scope, not form-open order, request-arrival order, timestamp order, or the last row visible in one branch. A company-wide scope must consider all participating branches. Do not use an unprotected `MAX(...) + 1`, record count, or frontend preview to allocate.
+
+Required guarantees:
+
+1. Validate data, references, permissions, approval setup, and transition before allocation where possible. Recheck state-dependent conditions inside the protected save transaction.
+2. Serialize competing allocations in the resolved scope using database row locks, a scope lock, or serializable transactions with bounded retries. Shared scopes must protect all participating sequence rows with a consistent lock order. Protect default-setup creation and record promotion as well.
+3. Read the authoritative counter, allocate, advance it, save the record and details, and write required audit/workflow changes in one database transaction. A failed save must roll back the counter advance. Do not allocate through the root Prisma client before opening the save transaction.
+4. Validate the actual number being persisted, not only the incoming suggestion. Use the permanent helper's `isIssued` callback and database uniqueness constraints in the same effective scope. Temporary IDs need their own collision validation and uniqueness guard; the temporary helper has no `isIssued` callback.
+5. On a serialization/deadlock or retryable generated-number collision, roll back and retry the complete transaction with a fresh counter and fresh record state. Bound retries and return a clear conflict if exhausted. A user-entered duplicate manual number requires correction rather than silently changing it.
+6. Make promotion conditional on the record still being unissued. Lock or conditionally update the record so two simultaneous approvals cannot consume two permanent numbers. Define idempotency for duplicate create submissions and retrying a request after an uncertain response; sequence locks alone do not prevent two distinct records from being created.
+7. Preserve existing numbers on repeated saves. Return both fields consistently from create, update, list, detail, and transition responses; refresh frontend queries using the saved response.
+
+The existing helpers read counters and then update them; calling a helper alone does not provide concurrency serialization. The permanent helper can skip already-issued values through `isIssued`, while the temporary helper directly formats its current counter. Passing a transaction client is necessary for rollback, but a transaction at default isolation plus a pre-save uniqueness check is not sufficient to prevent competing allocations. Verify the locking/isolation, retries, and database constraints at the call site and in the shared allocator.
+
+Prevent avoidable jumps caused by previews, failed saves, ordinary edits, and retries. A committed number remains consumed after cancellation or deletion. Historical collisions may require advancing past occupied values; do not fill those gaps by reusing old numbers. Configured starting numbers, format changes, and manual numbering are explicit exceptions to strict consecutive output. State these limits when describing the sequence as gap-free.
+
+For legacy repairs, reconcile counters with the last committed allocation in the matching company/module/scope and format before enabling the repaired allocator. Do not parse unrelated prefixes or suffixes into one sequence. Preserve committed history, prevent resetting a counter below previously allocated values, and verify constraints against existing duplicates before adding them.
+
+## Implementation and repair checklist
+
+- [ ] Declare `<module>`, numbering scope, approval criteria, and issuance points for approval and no-approval paths.
+- [ ] Use `transactionNo` for new contracts; map legacy `transNo` consistently and plan compatible migrations.
+- [ ] Configure the temporary format and display label; preserve existing saved references.
+- [ ] Use one backend status/numbering policy for create, update, submission, and status transitions.
+- [ ] Honor configured automatic/manual setup and support only the documented missing-setup fallback.
+- [ ] Persist separate permanent and temporary fields with uniqueness guards matching the resolved scope, including shared branches.
+- [ ] Allocate and persist with counter updates in a serialized, rollback-safe transaction; add bounded conflict retries and idempotent issuance.
+- [ ] Preserve numbers on ordinary edits and retries; validate the allocated value and retain historical references where needed.
+- [ ] Update DTOs, response mappings, backend OpenAPI, and generated frontend clients for contract changes.
+- [ ] Align forms, tables, reports, exports, search, and copy/reference flows with Temporary versus Transaction Number.
+
+## Required verification
+
+Test behavior and inspect persisted records and counters, not only the displayed result:
+
+- Draft create/update preserves one temporary ID; previews and ordinary edits consume no numbers.
+- Submission and update behave consistently with valid approval setup, absent setup, and invalid setup.
+- Issuance promotes once, clears the active temporary ID, and preserves references; repeated or concurrent issuance consumes one permanent number.
+- Automatic/manual modes and supported missing-setup fallback honor configuration and uniqueness.
+- Concurrent distinct saves produce unique consecutive automatic allocations in one scope, including shared branches; independent scopes follow their own counters.
+- Validation failure, failed detail/audit writes, and transaction retries leave no orphan allocation or avoidable sequence jump.
+- Duplicate create retries follow the idempotency policy; manual duplicates return a clear error.
+- Cancellation/deletion does not reuse committed numbers; legacy collisions and counter reconciliation preserve history.
+- Saved API responses and every display surface select the correct number and label.
 
 ## Source references
 
 - `src/modules/system-administration/transaction-number-sequences/transaction-number-sequence.helper.ts`
 - `src/modules/system-administration/transaction-number-sequences/services/transaction-number-sequence-generator.service.ts`
-- `src/modules/purchasing/purchase-order/purchase-order.service.ts`
-- `src/modules/purchasing/purchase-request/purchase-request.service.ts`
-- `prisma/schema.prisma` (`PurchaseOrder.temporaryId`, `PurchaseRequest.temporaryId`)
-- `gr8bookslite-frontend/app/src/hooks/modules/purchasing/{purchase-order,purchase-request}/`
-- `gr8bookslite-frontend/app/src/ui/modules/purchasing/{purchase-order,purchase-request}/`
+- `src/modules/system-administration/transaction-number-sequences/types/transaction-number-sequence-runtime.types.ts`
+- `src/modules/system-administration/transaction-number-sequences/utils/transaction-number-format.util.ts`
+- `src/modules/<module>/<module>.service.ts` (adapt to the module's directory structure)
+- `prisma/schema.prisma` (number fields, counters, scope, and uniqueness constraints)
+- `gr8bookslite-frontend/app/src/hooks/modules/<module>/`
+- `gr8bookslite-frontend/app/src/ui/modules/<module>/`

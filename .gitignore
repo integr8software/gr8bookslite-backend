@@ -66,6 +66,7 @@ credentials/
 .temp
 .tmp
 /tmp
+.test-temp
 
 # Runtime data
 pids
