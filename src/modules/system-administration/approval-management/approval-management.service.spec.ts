@@ -222,7 +222,7 @@ describe('ApprovalManagementService', () => {
     );
     const prisma = {
       accountsPayableVoucher: { findMany: jest.fn().mockResolvedValue([]) },
-      advanceToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
+      advancesToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
       approvalRule: { findMany: jest.fn().mockResolvedValue([billingRule]) },
       approvalTransaction: {
         create: approvalTransactionCreate,
@@ -231,11 +231,13 @@ describe('ApprovalManagementService', () => {
       billing: { findMany: jest.fn().mockResolvedValue([{ id: 42n, transactionNo: 'B-TMP-000001' }]) },
       cashAdvance: { findMany: jest.fn().mockResolvedValue([]) },
       journalEntryHeader: {
-        findMany: jest.fn().mockResolvedValue([
-          header,
-          { ...header, id: 902n, referenceId: 40n, totalDebit: new Prisma.Decimal('27126.4') },
-          { ...header, id: 903n, referenceId: 41n, totalDebit: new Prisma.Decimal('160410.1') },
-        ]),
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            header,
+            { ...header, id: 902n, referenceId: 40n, totalDebit: new Prisma.Decimal('27126.4') },
+            { ...header, id: 903n, referenceId: 41n, totalDebit: new Prisma.Decimal('160410.1') },
+          ]),
       },
       journalVoucher: { findMany: jest.fn().mockResolvedValue([]) },
       pettyCashReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
@@ -247,9 +249,11 @@ describe('ApprovalManagementService', () => {
 
     const result = await service.findTransactions({ companyId: 7, id: 22 } as AuthUser);
 
-    expect(prisma.journalEntryHeader.findMany).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({ OR: [{ status: 'For Approval' }, { referenceType: 'BILL', status: 'Draft' }] }),
-    }));
+    expect(prisma.journalEntryHeader.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ OR: [{ status: 'For Approval' }, { referenceType: 'BILL', status: 'Draft' }] }),
+      }),
+    );
     expect(prisma.approvalRule.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ moduleScope: { in: ['B'] } }) }));
     expect(approvalTransactionCreate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ moduleScope: 'B' }) }));
     expect(approvalTransactionCreate).toHaveBeenCalledTimes(1);
@@ -278,9 +282,7 @@ describe('ApprovalManagementService', () => {
     } as unknown as PrismaService;
     const service = new ApprovalManagementService(prisma);
 
-    await expect(service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, '54')).rejects.toThrow(
-      'Billing record is no longer pending approval.',
-    );
+    await expect(service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, '54')).rejects.toThrow('Billing record is no longer pending approval.');
   });
 
   it('uses cash and disbursement voucher numbers as approval transaction references', async () => {

@@ -343,10 +343,7 @@ export class ApprovalManagementService {
     },
   ) {
     const rulesByScope = await this.findActiveRulesByScope(quotation.companyId, [SalesQuotationReferenceType], client);
-    const rule = findMatchingApprovalRule(
-      rulesByScope.get(SalesQuotationReferenceType) ?? [],
-      new Prisma.Decimal(quotation.grossAmount),
-    );
+    const rule = findMatchingApprovalRule(rulesByScope.get(SalesQuotationReferenceType) ?? [], new Prisma.Decimal(quotation.grossAmount));
     const approvalPath = rule ? getRuleApprovalPath(rule) : [];
 
     return rule && approvalPath.length ? 'FOR_APPROVAL' : 'DRAFT';
@@ -586,10 +583,7 @@ export class ApprovalManagementService {
         referenceType: {
           in: JournalBackedApprovalSourceScopes,
         },
-        OR: [
-          { status: ApprovalStatusForApproval },
-          { referenceType: 'BILL', status: ApprovalStatusDraft },
-        ],
+        OR: [{ status: ApprovalStatusForApproval }, { referenceType: 'BILL', status: ApprovalStatusDraft }],
       },
       select: JournalEntryHeaderSelect,
       orderBy: [
@@ -2794,19 +2788,25 @@ async function findApprovalSourceBranchUnitId(db: ApprovalManagementPrismaClient
           ? await db.salesQuotation.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
           : header.referenceType === SalesOrderReferenceType
             ? await db.salesOrder.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
-        : header.referenceType === 'APV'
-          ? await db.accountsPayableVoucher.findFirst({ where: { companyId: header.companyId, apvId: header.referenceId }, select: { branchUnitId: true } })
-          : header.referenceType === 'PCV'
-            ? await db.pettyCashVoucher.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
-            : header.referenceType === 'PCR'
-              ? await db.pettyCashReplenishment.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
-          : header.referenceType === 'BILL'
-            ? await db.billing.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
-            : header.referenceType === 'CR'
-              ? await db.collectionReceipt.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
-              : header.referenceType === 'SALE'
-                ? await db.salesInvoice.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
-                : await db.disbursementVoucher.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } });
+            : header.referenceType === 'APV'
+              ? await db.accountsPayableVoucher.findFirst({ where: { companyId: header.companyId, apvId: header.referenceId }, select: { branchUnitId: true } })
+              : header.referenceType === 'PCV'
+                ? await db.pettyCashVoucher.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
+                : header.referenceType === 'PCR'
+                  ? await db.pettyCashReplenishment.findFirst({
+                      where: { companyId: header.companyId, id: header.referenceId },
+                      select: { branchUnitId: true },
+                    })
+                  : header.referenceType === 'BILL'
+                    ? await db.billing.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
+                    : header.referenceType === 'CR'
+                      ? await db.collectionReceipt.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
+                      : header.referenceType === 'SALE'
+                        ? await db.salesInvoice.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
+                        : await db.disbursementVoucher.findFirst({
+                            where: { companyId: header.companyId, id: header.referenceId },
+                            select: { branchUnitId: true },
+                          });
 
   return (source as { branchUnitId?: number | null } | null)?.branchUnitId ?? null;
 }
@@ -2829,17 +2829,17 @@ async function isApprovalSourceNumberIssued(
           ? await db.salesQuotation.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
           : moduleCode === SalesOrderReferenceType
             ? await db.salesOrder.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
-        : moduleCode === 'APV'
-          ? await db.accountsPayableVoucher.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { apvId: true } })
-          : moduleCode === 'PCV'
-            ? await db.pettyCashVoucher.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
-            : moduleCode === 'PCR'
-              ? await db.pettyCashReplenishment.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
-          : moduleCode === 'BILL'
-            ? await db.billing.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
-            : moduleCode === 'CR'
-              ? await db.collectionReceipt.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
-              : await db.disbursementVoucher.findFirst({ where: { companyId, transactionNo: transactionNumber }, select: { id: true } });
+            : moduleCode === 'APV'
+              ? await db.accountsPayableVoucher.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { apvId: true } })
+              : moduleCode === 'PCV'
+                ? await db.pettyCashVoucher.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
+                : moduleCode === 'PCR'
+                  ? await db.pettyCashReplenishment.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
+                  : moduleCode === 'BILL'
+                    ? await db.billing.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
+                    : moduleCode === 'CR'
+                      ? await db.collectionReceipt.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
+                      : await db.disbursementVoucher.findFirst({ where: { companyId, transactionNo: transactionNumber }, select: { id: true } });
 
   return Boolean(source);
 }

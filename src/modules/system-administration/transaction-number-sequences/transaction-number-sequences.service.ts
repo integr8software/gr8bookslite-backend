@@ -322,13 +322,7 @@ export class TransactionNumberSequencesService {
     );
   }
 
-  private async countIssuedNumber(
-    client: SequenceWriteClient,
-    companyId: number,
-    moduleCode: string,
-    branchUnitIds: number[],
-    candidate: string,
-  ) {
+  private async countIssuedNumber(client: SequenceWriteClient, companyId: number, moduleCode: string, branchUnitIds: number[], candidate: string) {
     const source = TransactionNumberRecordSources[moduleCode];
     if (!source) return 0;
 
