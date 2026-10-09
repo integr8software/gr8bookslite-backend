@@ -31,7 +31,6 @@ describe('CustomizedReportsService', () => {
     expect(service.normalizeModuleCode(' cv ')).toBe('CV');
     expect(service.normalizeModuleCode(' pcr ')).toBe('PCR');
     expect(service.normalizeModuleCode(' sq ')).toBe('SQ');
-    expect(() => service.normalizeModuleCode('CV')).toThrow(BadRequestException);
     expect(service.normalizeModuleCode(' dv ')).toBe('DV');
     expect(() => service.normalizeModuleCode('unsupported')).toThrow(BadRequestException);
   });

@@ -58,7 +58,11 @@ export class CustomizedReportsService {
     });
 
     if (!layout) {
-      if (normalizedModuleCode === PettyCashReplenishmentReportModuleCode || normalizedModuleCode === SalesQuotationReportModuleCode || normalizedModuleCode === CountSheetReportModuleCode) {
+      if (
+        normalizedModuleCode === PettyCashReplenishmentReportModuleCode ||
+        normalizedModuleCode === SalesQuotationReportModuleCode ||
+        normalizedModuleCode === CountSheetReportModuleCode
+      ) {
         return { report: null };
       }
       throw new NotFoundException(`No customized report layout exists for module '${normalizedModuleCode}'.`);
