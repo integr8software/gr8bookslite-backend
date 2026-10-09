@@ -9,15 +9,32 @@ import type { SaveCustomizedReportLayoutDto } from './dto/save-customized-report
 const PurchaseRequestReportModuleCode = 'PR';
 const PurchaseOrderReportModuleCode = 'PO';
 const AccountsPayableVoucherReportModuleCode = 'APV';
-const PettyCashReplenishmentReportModuleCode = 'PCR';
+const CashVoucherReportModuleCode = 'CV';
 const DisbursementVoucherReportModuleCode = 'DV';
 const SalesQuotationReportModuleCode = 'SQ';
+const CashAdvanceReportModuleCode = 'CA';
+const PettyCashVoucherReportModuleCode = 'PCV';
+const PettyCashReplenishmentReportModuleCode = 'PCR';
+const CountSheetReportModuleCode = 'CS';
+const RevolvingFundReportModuleCode = 'RF';
+const RevolvingFundReplenishmentReportModuleCode = 'RFR';
+const RequestForPaymentReportModuleCode = 'RFP';
+const AdvancesToSuppliersReportModuleCode = 'ATS';
+
 const SupportedReportModuleCodes = new Set([
   SalesQuotationReportModuleCode,
   PurchaseRequestReportModuleCode,
   PurchaseOrderReportModuleCode,
   AccountsPayableVoucherReportModuleCode,
+  CashVoucherReportModuleCode,
+  CashAdvanceReportModuleCode,
+  PettyCashVoucherReportModuleCode,
   PettyCashReplenishmentReportModuleCode,
+  CountSheetReportModuleCode,
+  RevolvingFundReportModuleCode,
+  RevolvingFundReplenishmentReportModuleCode,
+  RequestForPaymentReportModuleCode,
+  AdvancesToSuppliersReportModuleCode,
   DisbursementVoucherReportModuleCode,
 ]);
 const MaxLayoutBytes = 1_000_000;
@@ -41,7 +58,7 @@ export class CustomizedReportsService {
     });
 
     if (!layout) {
-      if (normalizedModuleCode === PettyCashReplenishmentReportModuleCode || normalizedModuleCode === SalesQuotationReportModuleCode) {
+      if (normalizedModuleCode === PettyCashReplenishmentReportModuleCode || normalizedModuleCode === SalesQuotationReportModuleCode || normalizedModuleCode === CountSheetReportModuleCode) {
         return { report: null };
       }
       throw new NotFoundException(`No customized report layout exists for module '${normalizedModuleCode}'.`);
@@ -94,11 +111,335 @@ export class CustomizedReportsService {
     if (normalizedModuleCode === PurchaseOrderReportModuleCode) {
       return this.getPurchaseOrderPreview(companyId, normalizedModuleCode, dto);
     }
+    if (normalizedModuleCode === PurchaseRequestReportModuleCode) {
+      return this.getPurchaseRequestPreview(companyId, normalizedModuleCode, dto);
+    }
+    if (normalizedModuleCode === CashVoucherReportModuleCode) {
+      return this.getCashVoucherPreview(companyId, normalizedModuleCode, dto);
+    }
+    if (normalizedModuleCode === CashAdvanceReportModuleCode) {
+      return this.getCashAdvancePreview(companyId, normalizedModuleCode, dto);
+    }
+    if (normalizedModuleCode === PettyCashVoucherReportModuleCode) {
+      return this.getPettyCashVoucherPreview(companyId, normalizedModuleCode, dto);
+    }
     if (normalizedModuleCode === PettyCashReplenishmentReportModuleCode) {
       return this.getPettyCashReplenishmentPreview(companyId, normalizedModuleCode, dto);
     }
+    if (normalizedModuleCode === CountSheetReportModuleCode) {
+      return this.getCountSheetPreview(companyId, normalizedModuleCode, dto);
+    }
+    if (normalizedModuleCode === RevolvingFundReportModuleCode) {
+      return this.getRevolvingFundPreview(companyId, normalizedModuleCode, dto);
+    }
+    if (normalizedModuleCode === RevolvingFundReplenishmentReportModuleCode) {
+      return this.getRevolvingFundReplenishmentPreview(companyId, normalizedModuleCode, dto);
+    }
+    if (normalizedModuleCode === RequestForPaymentReportModuleCode) {
+      return this.getRequestForPaymentPreview(companyId, normalizedModuleCode, dto);
+    }
+    if (normalizedModuleCode === AdvancesToSuppliersReportModuleCode) {
+      return this.getAdvancesToSuppliersPreview(companyId, normalizedModuleCode, dto);
+    }
+    throw new BadRequestException(`Live transaction preview is not implemented for module '${normalizedModuleCode}'.`);
+  }
 
-    return this.getPurchaseRequestPreview(companyId, normalizedModuleCode, dto);
+  private async getCashVoucherPreview(companyId: number, moduleCode: string, dto: PreviewCustomizedReportDto) {
+    const voucherId = this.parseTransactionId(dto.cashVoucherId, 'cashVoucherId');
+    const voucher = await this.prisma.cashVoucher.findFirst({
+      where: { id: voucherId, companyId, deletedAt: null },
+      include: {
+        company: true,
+        details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, atcTax: true } },
+      },
+    });
+
+    if (!voucher) {
+      throw new NotFoundException('Cash voucher not found.');
+    }
+    if (!voucher.branchUnitId) {
+      throw new BadRequestException('The cash voucher has no branch assigned.');
+    }
+    if (dto.branchUnitId && dto.branchUnitId !== voucher.branchUnitId) {
+      throw new BadRequestException('The selected branch does not match the cash voucher.');
+    }
+
+    const layout = await this.prisma.customizedReportLayout.findUnique({
+      where: { companyId_branchUnitId_moduleCode: { companyId, branchUnitId: voucher.branchUnitId, moduleCode } },
+    });
+    if (!layout) {
+      throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
+    }
+
+    return {
+      moduleCode,
+      layout: this.mapLayout(layout),
+      data: this.mapCashVoucherData(voucher),
+    };
+  }
+
+  private async getCashAdvancePreview(companyId: number, moduleCode: string, dto: PreviewCustomizedReportDto) {
+    const advanceId = this.parseTransactionId(dto.cashAdvanceId, 'cashAdvanceId');
+    const advance = await this.prisma.cashAdvance.findFirst({
+      where: { id: advanceId, companyId, deletedAt: null },
+      include: { company: true },
+    });
+
+    if (!advance) {
+      throw new NotFoundException('Cash advance not found.');
+    }
+    if (!advance.branchUnitId) {
+      throw new BadRequestException('The cash advance has no branch assigned.');
+    }
+    if (dto.branchUnitId && dto.branchUnitId !== advance.branchUnitId) {
+      throw new BadRequestException('The selected branch does not match the cash advance.');
+    }
+
+    const layout = await this.prisma.customizedReportLayout.findUnique({
+      where: { companyId_branchUnitId_moduleCode: { companyId, branchUnitId: advance.branchUnitId, moduleCode } },
+    });
+    if (!layout) {
+      throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
+    }
+
+    return {
+      moduleCode,
+      layout: this.mapLayout(layout),
+      data: this.mapCashAdvanceData(advance),
+    };
+  }
+
+  private async getPettyCashVoucherPreview(companyId: number, moduleCode: string, dto: PreviewCustomizedReportDto) {
+    const voucherId = this.parseTransactionId(dto.pettyCashVoucherId, 'pettyCashVoucherId');
+    const voucher = await this.prisma.pettyCashVoucher.findFirst({
+      where: { id: voucherId, companyId, deletedAt: null },
+      include: {
+        company: true,
+        details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, atcTax: true } },
+      },
+    });
+
+    if (!voucher) {
+      throw new NotFoundException('Petty cash voucher not found.');
+    }
+    if (!voucher.branchUnitId) {
+      throw new BadRequestException('The petty cash voucher has no branch assigned.');
+    }
+    if (dto.branchUnitId && dto.branchUnitId !== voucher.branchUnitId) {
+      throw new BadRequestException('The selected branch does not match the petty cash voucher.');
+    }
+
+    const layout = await this.prisma.customizedReportLayout.findUnique({
+      where: { companyId_branchUnitId_moduleCode: { companyId, branchUnitId: voucher.branchUnitId, moduleCode } },
+    });
+    if (!layout) {
+      throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
+    }
+
+    return {
+      moduleCode,
+      layout: this.mapLayout(layout),
+      data: this.mapPettyCashVoucherData(voucher),
+    };
+  }
+
+  private async getPettyCashReplenishmentPreview(companyId: number, moduleCode: string, dto: PreviewCustomizedReportDto) {
+    const replenishmentId = this.parseTransactionId(dto.pettyCashReplenishmentId, 'pettyCashReplenishmentId');
+    const replenishment = await this.prisma.pettyCashReplenishment.findFirst({
+      where: { id: replenishmentId, companyId, deletedAt: null },
+      include: {
+        company: true,
+        details: { orderBy: { lineNumber: 'asc' } },
+      },
+    });
+
+    if (!replenishment) {
+      throw new NotFoundException('Petty cash replenishment not found.');
+    }
+    const branchUnitId = replenishment.branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId));
+    if (dto.branchUnitId && dto.branchUnitId !== branchUnitId) {
+      throw new BadRequestException('The selected branch does not match the petty cash replenishment.');
+    }
+
+    const layout = await this.prisma.customizedReportLayout.findUnique({
+      where: { companyId_branchUnitId_moduleCode: { companyId, branchUnitId, moduleCode } },
+    });
+    if (!layout) {
+      throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
+    }
+
+    return {
+      moduleCode,
+      layout: this.mapLayout(layout),
+      data: this.mapPettyCashReplenishmentData(replenishment),
+    };
+  }
+
+  private async getCountSheetPreview(companyId: number, moduleCode: string, dto: PreviewCustomizedReportDto) {
+    const sheetId = this.parseTransactionId(dto.pettyCashCountSheetId, 'pettyCashCountSheetId');
+    const sheet = await this.prisma.pettyCashCountSheet.findFirst({
+      where: { id: sheetId, companyId, deletedAt: null },
+      include: {
+        company: true,
+        denominations: { orderBy: { sortOrder: 'asc' } },
+        checks: { orderBy: { sortOrder: 'asc' } },
+        vouchers: { orderBy: { sortOrder: 'asc' } },
+      },
+    });
+
+    if (!sheet) {
+      throw new NotFoundException('Petty cash count sheet not found.');
+    }
+    const branchUnitId = sheet.branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId));
+    if (dto.branchUnitId && dto.branchUnitId !== branchUnitId) {
+      throw new BadRequestException('The selected branch does not match the petty cash count sheet.');
+    }
+
+    const layout = await this.prisma.customizedReportLayout.findUnique({
+      where: { companyId_branchUnitId_moduleCode: { companyId, branchUnitId, moduleCode } },
+    });
+    if (!layout) {
+      throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
+    }
+
+    return {
+      moduleCode,
+      layout: this.mapLayout(layout),
+      data: this.mapCountSheetData(sheet),
+    };
+  }
+
+  private async getRevolvingFundPreview(companyId: number, moduleCode: string, dto: PreviewCustomizedReportDto) {
+    const fundId = this.parseTransactionId(dto.revolvingFundId, 'revolvingFundId');
+    const fund = await this.prisma.revolvingFund.findFirst({
+      where: { id: fundId, companyId, deletedAt: null },
+      include: {
+        company: true,
+        details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, atcTax: true } },
+      },
+    });
+
+    if (!fund) {
+      throw new NotFoundException('Revolving fund not found.');
+    }
+    if (!fund.branchUnitId) {
+      throw new BadRequestException('The revolving fund has no branch assigned.');
+    }
+    if (dto.branchUnitId && dto.branchUnitId !== fund.branchUnitId) {
+      throw new BadRequestException('The selected branch does not match the revolving fund.');
+    }
+
+    const layout = await this.prisma.customizedReportLayout.findUnique({
+      where: { companyId_branchUnitId_moduleCode: { companyId, branchUnitId: fund.branchUnitId, moduleCode } },
+    });
+    if (!layout) {
+      throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
+    }
+
+    return {
+      moduleCode,
+      layout: this.mapLayout(layout),
+      data: this.mapRevolvingFundData(fund),
+    };
+  }
+
+  private async getRevolvingFundReplenishmentPreview(companyId: number, moduleCode: string, dto: PreviewCustomizedReportDto) {
+    const replenishmentId = this.parseTransactionId(dto.revolvingFundReplenishmentId, 'revolvingFundReplenishmentId');
+    const replenishment = await this.prisma.revolvingFundReplenishment.findFirst({
+      where: { id: replenishmentId, companyId, deletedAt: null },
+      include: {
+        company: true,
+        details: { orderBy: { lineNumber: 'asc' } },
+      },
+    });
+
+    if (!replenishment) {
+      throw new NotFoundException('Revolving fund replenishment not found.');
+    }
+    if (!replenishment.branchUnitId) {
+      throw new BadRequestException('The revolving fund replenishment has no branch assigned.');
+    }
+    if (dto.branchUnitId && dto.branchUnitId !== replenishment.branchUnitId) {
+      throw new BadRequestException('The selected branch does not match the revolving fund replenishment.');
+    }
+
+    const layout = await this.prisma.customizedReportLayout.findUnique({
+      where: { companyId_branchUnitId_moduleCode: { companyId, branchUnitId: replenishment.branchUnitId, moduleCode } },
+    });
+    if (!layout) {
+      throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
+    }
+
+    return {
+      moduleCode,
+      layout: this.mapLayout(layout),
+      data: this.mapRevolvingFundReplenishmentData(replenishment),
+    };
+  }
+
+  private async getRequestForPaymentPreview(companyId: number, moduleCode: string, dto: PreviewCustomizedReportDto) {
+    const requestId = this.parseTransactionId(dto.requestForPaymentId, 'requestForPaymentId');
+    const request = await this.prisma.requestForPayment.findFirst({
+      where: { id: requestId, companyId, deletedAt: null },
+      include: {
+        company: true,
+        details: { orderBy: { lineNumber: 'asc' } },
+      },
+    });
+
+    if (!request) {
+      throw new NotFoundException('Request for payment not found.');
+    }
+    if (!request.branchUnitId) {
+      throw new BadRequestException('The request for payment has no branch assigned.');
+    }
+    if (dto.branchUnitId && dto.branchUnitId !== request.branchUnitId) {
+      throw new BadRequestException('The selected branch does not match the request for payment.');
+    }
+
+    const layout = await this.prisma.customizedReportLayout.findUnique({
+      where: { companyId_branchUnitId_moduleCode: { companyId, branchUnitId: request.branchUnitId, moduleCode } },
+    });
+    if (!layout) {
+      throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
+    }
+
+    return {
+      moduleCode,
+      layout: this.mapLayout(layout),
+      data: this.mapRequestForPaymentData(request),
+    };
+  }
+
+  private async getAdvancesToSuppliersPreview(companyId: number, moduleCode: string, dto: PreviewCustomizedReportDto) {
+    const advanceId = this.parseTransactionId(dto.advancesToSuppliersId, 'advancesToSuppliersId');
+    const advance = await this.prisma.advancesToSupplier.findFirst({
+      where: { id: advanceId, companyId, deletedAt: null },
+      include: { company: true },
+    });
+
+    if (!advance) {
+      throw new NotFoundException('Advance to supplier not found.');
+    }
+    if (!advance.branchUnitId) {
+      throw new BadRequestException('The advance to supplier has no branch assigned.');
+    }
+    if (dto.branchUnitId && dto.branchUnitId !== advance.branchUnitId) {
+      throw new BadRequestException('The selected branch does not match the advance to supplier.');
+    }
+
+    const layout = await this.prisma.customizedReportLayout.findUnique({
+      where: { companyId_branchUnitId_moduleCode: { companyId, branchUnitId: advance.branchUnitId, moduleCode } },
+    });
+    if (!layout) {
+      throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
+    }
+
+    return {
+      moduleCode,
+      layout: this.mapLayout(layout),
+      data: this.mapAdvancesToSuppliersData(advance),
+    };
   }
 
   private async getSalesQuotationPreview(companyId: number, moduleCode: string, dto: PreviewCustomizedReportDto) {
@@ -167,20 +508,20 @@ export class CustomizedReportsService {
         companyTagline: '',
         logoImageUrl: voucher.company.logoPublicUrl ?? '',
         reportTitle: 'DISBURSEMENT VOUCHER',
-        documentSubtitle: voucher.disbursementType ?? '',
-        documentNo: voucher.voucherNo,
-        documentDate: voucher.voucherDate.toISOString().slice(0, 10),
+        documentSubtitle: voucher.details.find((item) => item.disbursementTypeSnapshot)?.disbursementTypeSnapshot ?? '',
+        documentNo: voucher.temporaryTransactionNo ?? voucher.transactionNo,
+        documentDate: voucher.documentDate.toISOString().slice(0, 10),
         checkDmNo: paymentText('checkNo') || paymentText('paymentReferenceNo'),
         checkDmDate: paymentText('checkDate'),
         status: voucher.status,
         partyName,
         referenceModule: voucher.referenceModule ?? '',
-        refNo: voucher.voucherReferenceNo ?? '',
-        invoiceReferenceNo: voucher.invoiceReferenceNo ?? '',
+        refNo: voucher.voucherReferenceNoSnapshot ?? '',
+        invoiceReferenceNo: voucher.invoiceReferenceNoSnapshot ?? '',
         paymentType: voucher.paymentMethod,
         paymentFrom: [paymentText('bankName'), paymentText('bankBranch')].filter(Boolean).join(' - ') || paymentText('bankAccountName'),
         currencyDetails: `${voucher.currencyCode} / Rate ${voucher.exchangeRate.toString()}`,
-        projectAndCostCenter: voucher.projectName ?? '',
+        projectAndCostCenter: voucher.projectNameSnapshot ?? '',
         totalDebit: formatAmount(totalDebit),
         totalCredit: formatAmount(totalCredit),
         balanceStatus: variance < 0.005 ? 'BALANCED' : 'UNBALANCED',
@@ -198,8 +539,8 @@ export class CustomizedReportsService {
           accountName: item.accountTitleSnapshot,
           account: [item.accountCodeSnapshot, item.accountTitleSnapshot].filter(Boolean).join(' - '),
           payee: item.partyNameSnapshot ?? partyName,
-          particulars: item.particulars ?? item.remarks ?? '',
-          costCenter: [item.responsibilityCenterSnapshot, voucher.projectName].filter(Boolean).join(' / '),
+          particulars: item.particulars ?? '',
+          costCenter: [item.responsibilityCenterSnapshot, voucher.projectNameSnapshot].filter(Boolean).join(' / '),
           debit: Number(item.debit) ? formatAmount(Number(item.debit)) : '',
           credit: Number(item.credit) ? formatAmount(Number(item.credit)) : '',
         })),
@@ -334,68 +675,6 @@ export class CustomizedReportsService {
     };
   }
 
-  private async getPettyCashReplenishmentPreview(companyId: number, moduleCode: string, dto: PreviewCustomizedReportDto) {
-    const replenishmentId = this.parseTransactionId(dto.pettyCashReplenishmentId, 'pettyCashReplenishmentId');
-    const record = await this.prisma.pettyCashReplenishment.findFirst({
-      where: { id: replenishmentId, companyId, deletedAt: null },
-      include: { company: true, details: { orderBy: { lineNumber: 'asc' } } },
-    });
-    if (!record) {
-      throw new NotFoundException('Petty cash replenishment not found.');
-    }
-    const branchUnitId = record.branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId));
-    if (dto.branchUnitId && dto.branchUnitId !== branchUnitId) {
-      throw new BadRequestException('The selected branch does not match the petty cash replenishment.');
-    }
-    const layout = await this.prisma.customizedReportLayout.findUnique({
-      where: { companyId_branchUnitId_moduleCode: { companyId, branchUnitId, moduleCode } },
-    });
-    if (!layout) {
-      throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
-    }
-
-    const items = record.details.map((detail) => ({
-      pcvDate: detail.pettyCashDate?.toISOString().slice(0, 10) ?? '',
-      pcvNo: detail.pettyCashNo ?? '',
-      supplierName: detail.supplierNameSnapshot ?? detail.custodianNameSnapshot ?? '',
-      disbursementType: detail.disbursementType ?? '',
-      grossAmount: Number(detail.amount),
-      netAmount: Number(detail.netAmount),
-      vatAmount: Number(detail.vatAmount),
-      ewtAmount: Number(detail.ewtAmount),
-      particulars: detail.particulars ?? detail.remarks ?? record.remarks ?? '',
-    }));
-    const grossAmount = items.reduce((sum, item) => sum + item.grossAmount, 0);
-    const netAmount = items.reduce((sum, item) => sum + item.netAmount, 0);
-    const vatAmount = items.reduce((sum, item) => sum + item.vatAmount, 0);
-    const ewtAmount = items.reduce((sum, item) => sum + item.ewtAmount, 0);
-    return {
-      moduleCode,
-      layout: this.mapLayout(layout),
-      data: {
-        companyName: record.company.name,
-        companyAddress: record.company.address ?? '',
-        companyTinLine: record.company.tin ? `VAT REG TIN: ${record.company.tin}` : '',
-        companyContactLine: [record.company.contactNumber, record.company.email].filter(Boolean).join(' | '),
-        logoImageUrl: record.company.logoPublicUrl ?? '',
-        reportTitle: 'PETTY CASH REPLENISHMENT REPORT',
-        documentNo: record.transactionNo,
-        documentDate: record.documentDate.toISOString().slice(0, 10),
-        custodianName: record.partyNameSnapshot,
-        pettyCashFund: record.accountTitleSnapshot ?? '',
-        remarks: record.remarks ?? '',
-        status: record.status,
-        currency: record.currencyCode,
-        grossAmount,
-        netAmount,
-        vatAmount,
-        ewtAmount,
-        replenishmentAmount: record.details.reduce((sum, detail) => sum + Number(detail.disburseAmount), 0),
-        items,
-      },
-    };
-  }
-
   private async authorizeRead(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
@@ -411,7 +690,7 @@ export class CustomizedReportsService {
   private normalizeModuleCode(moduleCode: string) {
     const normalized = moduleCode.trim().toUpperCase();
     if (!SupportedReportModuleCodes.has(normalized)) {
-      throw new BadRequestException(`Customized report module '${normalized}' is not implemented yet. Supported modules: PR, PO, APV, PCR, DV, SQ.`);
+      throw new BadRequestException(`Customized report module '${normalized}' is not implemented yet.`);
     }
 
     return normalized;
@@ -473,6 +752,443 @@ export class CustomizedReportsService {
       version: layout.version,
       createdAt: layout.createdAt.toISOString(),
       updatedAt: layout.updatedAt.toISOString(),
+    };
+  }
+
+  private mapCashVoucherData(
+    record: Prisma.CashVoucherGetPayload<{
+      include: { company: true; details: { orderBy: { lineNumber: 'asc' } } };
+    }>,
+  ) {
+    const items = record.details.map((detail) => ({
+      lineNo: detail.lineNumber,
+      account: detail.accountCodeSnapshot,
+      accountTitle: detail.accountTitleSnapshot,
+      payee: detail.partyNameSnapshot ?? record.partyNameSnapshot,
+      particulars: detail.particulars ?? '',
+      costCenter: detail.responsibilityCenterSnapshot ?? '',
+      debit: Number(detail.debit),
+      credit: Number(detail.credit),
+      amount: Number(detail.netPayableAmount),
+      grossAmount: Number(detail.grossAmount),
+      netOfVatAmount: Number(detail.netOfVatAmount),
+      vatAmount: Number(detail.vatAmount),
+      atcAmount: Number(detail.atcAmount),
+    }));
+    return {
+      ...this.mapPreviewCompany(record.company),
+      reportTitle: 'CASH VOUCHER',
+      documentNo: record.transactionNo,
+      documentDate: record.documentDate.toISOString().slice(0, 10),
+      checkVoucherDate: record.documentDate.toISOString().slice(0, 10),
+      checkDmNo: '',
+      refNo: record.referenceNoSnapshot ?? '',
+      partyName: record.partyNameSnapshot,
+      projectCode: record.projectCodeSnapshot ?? '',
+      projectName: record.projectNameSnapshot ?? '',
+      purpose: record.remarks ?? '',
+      remarks: record.remarks ?? '',
+      status: record.status,
+      currency: record.currencyCode,
+      exchangeRate: Number(record.exchangeRate),
+      preparedBy: record.preparedBy ?? '',
+      verifiedBy: '',
+      approvedBy: '',
+      totalAmount: Number(record.amount),
+      totalDebit: items.reduce((sum, item) => sum + item.debit, 0),
+      totalCredit: items.reduce((sum, item) => sum + item.credit, 0),
+      items,
+    };
+  }
+
+  private mapCashAdvanceData(record: Prisma.CashAdvanceGetPayload<{ include: { company: true } }>) {
+    return {
+      ...this.mapPreviewCompany(record.company),
+      reportTitle: 'CASH ADVANCE',
+      documentNo: record.transactionNo,
+      documentDate: record.documentDate.toISOString().slice(0, 10),
+      liquidationDate: record.dueDate?.toISOString().slice(0, 10) ?? '',
+      status: record.status,
+      employeeCode: record.partyCodeSnapshot,
+      partyName: record.partyNameSnapshot,
+      department: '',
+      position: '',
+      projectCode: record.projectCodeSnapshot ?? '',
+      projectName: record.projectNameSnapshot ?? '',
+      accountTitle: record.accountTitleSnapshot ?? record.accountCodeSnapshot,
+      costCenter: record.responsibilityCenterSnapshot ?? '',
+      purpose: record.remarks ?? '',
+      terms: '',
+      attachments: '',
+      currency: record.currencyCode,
+      exchangeRate: Number(record.exchangeRate),
+      totalAmount: Number(record.amount),
+      preparedBy: '',
+      verifiedBy: '',
+      approvedBy: '',
+      receivedBy: '',
+      items: [],
+    };
+  }
+
+  private mapPettyCashVoucherData(
+    record: Prisma.PettyCashVoucherGetPayload<{
+      include: { company: true; details: { orderBy: { lineNumber: 'asc' }; include: { vatTypeTax: true; atcTax: true } } };
+    }>,
+  ) {
+    const items = record.details.map((detail) => ({
+      lineNo: detail.lineNumber,
+      date: detail.date?.toISOString().slice(0, 10) ?? '',
+      supplierName: detail.partyNameSnapshot ?? '',
+      payee: detail.partyNameSnapshot ?? record.partyNameSnapshot,
+      particulars: detail.particulars ?? record.remarks ?? '',
+      description: detail.particulars ?? record.remarks ?? '',
+      grossAmount: Number(detail.grossAmount),
+      amount: Number(detail.grossAmount),
+      vatType: detail.vatTypeTax?.taxCode ?? '',
+      vatRate: Number(detail.vatPercent),
+      vatAmount: Number(detail.vatAmount),
+      atcCode: detail.atcTax?.officialAtcCode ?? detail.atcTax?.taxCode ?? '',
+      atcRate: Number(detail.atcRate),
+      atcAmount: Number(detail.atcAmount),
+      netOfVatAmount: Number(detail.netOfVatAmount),
+      cashReleased: Number(detail.netPayableAmount),
+      costCenter: detail.responsibilityCenterSnapshot ?? '',
+    }));
+    const totalGrossAmount = items.reduce((sum, item) => sum + item.grossAmount, 0);
+    const totalVatAmount = items.reduce((sum, item) => sum + item.vatAmount, 0);
+    const totalAtcAmount = items.reduce((sum, item) => sum + item.atcAmount, 0);
+    const totalNetOfVatAmount = items.reduce((sum, item) => sum + item.netOfVatAmount, 0);
+    const cashReleased = items.reduce((sum, item) => sum + item.cashReleased, 0);
+
+    return {
+      companyName: record.company.name,
+      companyAddress: record.company.address ?? '',
+      telephoneNo: record.company.contactNumber ?? '',
+      vatRegTin: record.company.tin ?? '',
+      logoUrl: record.company.logoPublicUrl ?? '',
+      reportTitle: 'PETTY CASH VOUCHER',
+      documentNo: record.transactionNo,
+      documentDate: record.documentDate.toISOString().slice(0, 10),
+      status: record.status,
+      partyName: record.partyNameSnapshot,
+      responsibilityCenter: record.responsibilityCenterSnapshot ?? '',
+      projectCode: record.projectCodeSnapshot ?? '',
+      projectName: record.projectNameSnapshot ?? '',
+      particulars: record.remarks ?? '',
+      purpose: record.remarks ?? '',
+      remarks: record.remarks ?? '',
+      pettyCashFund: '',
+      currency: record.currencyCode,
+      exchangeRate: Number(record.exchangeRate),
+      preparedBy: '',
+      verifiedBy: '',
+      approvedBy: '',
+      totalAmount: totalGrossAmount,
+      totalGrossAmount,
+      totalNetOfVatAmount,
+      totalVatAmount,
+      totalAtcAmount,
+      cashReleased,
+      items,
+    };
+  }
+
+  private mapPettyCashReplenishmentData(
+    record: Prisma.PettyCashReplenishmentGetPayload<{
+      include: { company: true; details: { orderBy: { lineNumber: 'asc' } } };
+    }>,
+  ) {
+    const items = record.details.map((detail) => ({
+      date: detail.pettyCashDate?.toISOString().slice(0, 10) ?? '',
+      pettyCashNo: detail.pettyCashNo ?? '',
+      pcvDate: detail.pettyCashDate?.toISOString().slice(0, 10) ?? '',
+      pcvNo: detail.pettyCashNo ?? '',
+      supplierName: detail.supplierNameSnapshot ?? detail.custodianNameSnapshot ?? '',
+      payee: detail.supplierNameSnapshot ?? detail.custodianNameSnapshot ?? '',
+      disbursementType: detail.disbursementTypeSnapshot ?? '',
+      particulars: detail.particulars ?? record.remarks ?? '',
+      description: detail.disbursementTypeSnapshot ?? detail.particulars ?? '',
+      grossAmount: Number(detail.grossAmount),
+      amount: Number(detail.grossAmount),
+      netAmount: Number(detail.netOfVatAmount),
+      vatAmount: Number(detail.vatAmount),
+      ewtAmount: Number(detail.atcAmount),
+      costCenter: detail.responsibilityCenterSnapshot ?? '',
+    }));
+    const totalGrossAmount = items.reduce((sum, item) => sum + item.grossAmount, 0);
+    const totalNetAmount = items.reduce((sum, item) => sum + item.netAmount, 0);
+    const totalVatAmount = items.reduce((sum, item) => sum + item.vatAmount, 0);
+    const totalEwtAmount = items.reduce((sum, item) => sum + item.ewtAmount, 0);
+    const totalAmount = record.details.reduce((sum, detail) => sum + Number(detail.netPayableAmount), 0);
+
+    return {
+      companyName: record.company.name,
+      companyAddress: record.company.address ?? '',
+      telephoneNo: record.company.contactNumber ?? '',
+      vatRegTin: record.company.tin ?? '',
+      companyTinLine: record.company.tin ? `VAT REG TIN: ${record.company.tin}` : '',
+      companyContactLine: [record.company.contactNumber, record.company.email].filter(Boolean).join(' | '),
+      logoUrl: record.company.logoPublicUrl ?? '',
+      logoImageUrl: record.company.logoPublicUrl ?? '',
+      companySlogan: '',
+      reportTitle: 'PETTY CASH REPLENISHMENT REPORT',
+      documentNo: record.transactionNo,
+      documentDate: record.documentDate.toISOString().slice(0, 10),
+      status: record.status,
+      partyName: record.partyNameSnapshot,
+      custodianName: record.partyNameSnapshot,
+      pettyCashFund: record.details.find((detail) => detail.accountTitleSnapshot)?.accountTitleSnapshot ?? '',
+      remarks: record.remarks ?? '',
+      purpose: record.remarks ?? '',
+      currency: record.currencyCode,
+      preparedBy: '',
+      preparedSignature: '',
+      preparedPosition: '',
+      checkedBy: '',
+      checkedSignature: '',
+      checkedPosition: '',
+      verifiedBy: '',
+      approvedBy: '',
+      approvedSignature: '',
+      approvedPosition: '',
+      notes: '',
+      amountInWords: '',
+      generatedAt: new Date().toISOString(),
+      totalAmount,
+      totalGrossAmount,
+      totalNetAmount,
+      totalVatAmount,
+      totalEwtAmount,
+      grossAmount: totalGrossAmount,
+      netAmount: totalNetAmount,
+      vatAmount: totalVatAmount,
+      ewtAmount: totalEwtAmount,
+      replenishmentAmount: totalAmount,
+      items,
+    };
+  }
+
+  private mapCountSheetData(
+    record: Prisma.PettyCashCountSheetGetPayload<{
+      include: {
+        company: true;
+        denominations: true;
+        checks: true;
+        vouchers: true;
+      };
+    }>,
+  ) {
+    return {
+      ...this.mapPreviewCompany(record.company),
+      reportTitle: record.fundType === 'REVOLVING_FUND' ? 'REVOLVING FUND COUNT SHEET' : 'PETTY CASH COUNT SHEET',
+      fundType: record.fundType,
+      fundLabel: record.fundType === 'REVOLVING_FUND' ? 'Revolving Fund' : 'Petty Cash Fund',
+      outstandingSectionLabel:
+        record.fundType === 'REVOLVING_FUND'
+          ? 'C. OUTSTANDING REVOLVING FUNDS (NOT YET REPLENISHED)'
+          : 'C. OUTSTANDING PETTY CASH VOUCHERS (NOT YET REIMBURSED)',
+      voucherNoLabel: record.fundType === 'REVOLVING_FUND' ? 'RF No.' : 'PCV No.',
+      outstandingTotalLabel: record.fundType === 'REVOLVING_FUND' ? 'Total Outstanding RFs' : 'Total Outstanding PCVs',
+      outstandingLessLabel: record.fundType === 'REVOLVING_FUND' ? 'Less: Outstanding RFs' : 'Less: Outstanding PCVs',
+      actualFundLabel: record.fundType === 'REVOLVING_FUND' ? 'Actual Revolving Fund on Hand' : 'Actual Petty Cash on Hand',
+      documentNo: record.sheetNo,
+      documentDate: record.countDate.toISOString().slice(0, 10),
+      countTime: record.countTime ?? '',
+      custodianName: record.custodianName,
+      pettyCashFundName: record.pettyCashFundName,
+      fundCode: record.fundCode,
+      location: record.location ?? '',
+      countedBy: record.countedBy ?? '',
+      remarks: record.remarks ?? '',
+      totalCashOnHand: Number(record.totalCashOnHand),
+      totalChecksOnHand: Number(record.totalChecksOnHand),
+      totalCashAndChecks: Number(record.totalCashAndChecks),
+      totalOutstandingPcvs: Number(record.totalOutstandingPcvs),
+      actualPettyCashOnHand: Number(record.actualPettyCashOnHand),
+      authorizedFundAmount: Number(record.authorizedFundAmount),
+      overShortAmount: Number(record.overShortAmount),
+      preparedByName: record.preparedByName ?? '',
+      witnessedByName: record.witnessedByName ?? '',
+      approvedByName: record.approvedByName ?? '',
+      currency: record.company.baseCurrencyCode,
+      items: record.denominations.map((d) => ({
+        price: Number(d.denomination),
+        qty: d.quantity,
+        amount: Number(d.amount),
+        denominationType: 'Cash',
+      })),
+      checks: record.checks.map((c) => ({
+        checkDate: c.checkDate?.toISOString().slice(0, 10) ?? '',
+        checkNo: c.checkNo,
+        bankPayee: c.bankPayee,
+        amount: Number(c.amount),
+      })),
+      vouchers: record.vouchers.map((v) => ({
+        pcvDate: v.pcvDate?.toISOString().slice(0, 10) ?? '',
+        pcvNo: v.pcvNo,
+        payee: v.payeeParticulars ?? '',
+        particulars: v.payeeParticulars ?? '',
+        amount: Number(v.amount),
+      })),
+    };
+  }
+
+  private mapRevolvingFundData(
+    record: Prisma.RevolvingFundGetPayload<{
+      include: { company: true; details: { orderBy: { lineNumber: 'asc' }; include: { vatTypeTax: true; atcTax: true } } };
+    }>,
+  ) {
+    const items = record.details.map((detail) => ({
+      lineNo: detail.lineNumber,
+      date: detail.date?.toISOString().slice(0, 10) ?? '',
+      supplierName: detail.partyNameSnapshot ?? '',
+      payee: detail.partyNameSnapshot ?? record.partyNameSnapshot,
+      particulars: detail.particulars ?? record.remarks ?? '',
+      grossAmount: Number(detail.grossAmount),
+      vatType: detail.vatTypeTax?.taxCode ?? '',
+      vatAmount: Number(detail.vatAmount),
+      ewtCode: detail.atcTax?.officialAtcCode ?? detail.atcTax?.taxCode ?? '',
+      ewtAmount: Number(detail.atcAmount),
+      netAmount: Number(detail.netOfVatAmount),
+      cashReleased: Number(detail.netPayableAmount),
+      costCenter: detail.responsibilityCenterSnapshot ?? '',
+    }));
+    return {
+      ...this.mapPreviewCompany(record.company),
+      reportTitle: 'REVOLVING FUND VOUCHER',
+      documentNo: record.transactionNo,
+      documentDate: record.documentDate.toISOString().slice(0, 10),
+      status: record.status,
+      partyName: record.partyNameSnapshot,
+      responsibilityCenter: record.responsibilityCenterSnapshot ?? '',
+      projectCode: record.projectCodeSnapshot ?? '',
+      projectName: record.projectNameSnapshot ?? '',
+      pettyCashFund: '',
+      remarks: record.remarks ?? '',
+      currency: record.currencyCode,
+      exchangeRate: Number(record.exchangeRate),
+      preparedBy: '',
+      verifiedBy: '',
+      approvedBy: '',
+      totalAmount: items.reduce((sum, item) => sum + item.grossAmount, 0),
+      totalGrossAmount: items.reduce((sum, item) => sum + item.grossAmount, 0),
+      totalVatAmount: items.reduce((sum, item) => sum + item.vatAmount, 0),
+      totalEwtAmount: items.reduce((sum, item) => sum + item.ewtAmount, 0),
+      totalNetAmount: items.reduce((sum, item) => sum + item.netAmount, 0),
+      items,
+    };
+  }
+
+  private mapRevolvingFundReplenishmentData(
+    record: Prisma.RevolvingFundReplenishmentGetPayload<{
+      include: { company: true; details: { orderBy: { lineNumber: 'asc' } } };
+    }>,
+  ) {
+    const items = record.details.map((detail) => ({
+      date: detail.revolvingFundDate?.toISOString().slice(0, 10) ?? '',
+      pettyCashNo: detail.revolvingFundNo ?? '',
+      supplierName: detail.supplierNameSnapshot ?? detail.custodianNameSnapshot ?? '',
+      disbursementType: detail.disbursementTypeSnapshot ?? '',
+      particulars: detail.particulars ?? record.remarks ?? '',
+      grossAmount: Number(detail.grossAmount),
+      netAmount: Number(detail.netOfVatAmount),
+      vatAmount: Number(detail.vatAmount),
+      ewtAmount: Number(detail.atcAmount),
+    }));
+    return {
+      ...this.mapPreviewCompany(record.company),
+      reportTitle: 'REVOLVING FUND REPLENISHMENT REPORT',
+      documentNo: record.transactionNo,
+      documentDate: record.documentDate.toISOString().slice(0, 10),
+      status: record.status,
+      partyName: record.partyNameSnapshot,
+      pettyCashFund: '',
+      remarks: record.remarks ?? '',
+      currency: record.currencyCode,
+      preparedBy: '',
+      verifiedBy: '',
+      approvedBy: '',
+      totalAmount: record.details.reduce((sum, detail) => sum + Number(detail.netPayableAmount), 0),
+      totalGrossAmount: items.reduce((sum, item) => sum + item.grossAmount, 0),
+      totalNetAmount: items.reduce((sum, item) => sum + item.netAmount, 0),
+      totalVatAmount: items.reduce((sum, item) => sum + item.vatAmount, 0),
+      totalEwtAmount: items.reduce((sum, item) => sum + item.ewtAmount, 0),
+      items,
+    };
+  }
+
+  private mapRequestForPaymentData(
+    record: Prisma.RequestForPaymentGetPayload<{
+      include: { company: true; details: { orderBy: { lineNumber: 'asc' } } };
+    }>,
+  ) {
+    const items = record.details.map((detail) => ({
+      lineNo: detail.lineNumber,
+      date: detail.date?.toISOString().slice(0, 10) ?? '',
+      refType: detail.refType ?? '',
+      refNumber: detail.refNumber ?? '',
+      particulars: detail.particulars ?? '',
+      costCenter: detail.responsibilityCenterSnapshot ?? '',
+      amount: Number(detail.amount),
+      remarks: detail.remarks ?? '',
+    }));
+    return {
+      ...this.mapPreviewCompany(record.company),
+      reportTitle: 'REQUEST FOR PAYMENT',
+      documentNo: record.transactionNo,
+      documentDate: record.documentDate.toISOString().slice(0, 10),
+      dateNeeded: record.dateNeeded.toISOString().slice(0, 10),
+      status: record.status,
+      partyCode: record.partyCodeSnapshot,
+      partyName: record.partyNameSnapshot,
+      partyTin: record.partyTinSnapshot ?? '',
+      partyAddress: record.partyAddressSnapshot ?? '',
+      paymentType: record.paymentTypeNameSnapshot ?? '',
+      projectName: record.projectNameSnapshot ?? '',
+      remarks: record.remarks ?? '',
+      currency: record.currencyCode,
+      totalAmount: items.reduce((sum, item) => sum + item.amount, 0),
+      preparedBy: '',
+      verifiedBy: '',
+      approvedBy: '',
+      items,
+    };
+  }
+
+  private mapAdvancesToSuppliersData(record: Prisma.AdvancesToSupplierGetPayload<{ include: { company: true } }>) {
+    return {
+      ...this.mapPreviewCompany(record.company),
+      reportTitle: 'ADVANCES TO SUPPLIERS',
+      documentNo: record.transactionNo,
+      documentDate: record.documentDate.toISOString().slice(0, 10),
+      status: record.status,
+      partyCode: record.partyCodeSnapshot,
+      partyName: record.partyNameSnapshot,
+      projectName: record.projectNameSnapshot ?? '',
+      costCenter: record.responsibilityCenterSnapshot ?? '',
+      poReference: record.poReference,
+      totalPoAmount: Number(record.totalPoAmount),
+      advancePaymentType: record.advancePaymentType,
+      advancePaymentPercentage: Number(record.advancePaymentPercentage),
+      accountTitle: record.accountTitleSnapshot ?? record.accountCodeSnapshot,
+      remarks: record.remarks ?? '',
+      currency: record.currencyCode,
+      totalAmount: Number(record.amount),
+      preparedBy: '',
+      verifiedBy: '',
+      approvedBy: '',
+      items: [],
+    };
+  }
+
+  private mapPreviewCompany(company: { name: string; address: string | null; tin: string | null; contactNumber: string | null; logoPublicUrl: string | null }) {
+    return {
+      companyName: company.name,
+      companyAddress: company.address ?? '',
+      vatRegTin: company.tin ?? '',
+      telephoneNo: company.contactNumber ?? '',
+      logoUrl: company.logoPublicUrl ?? '',
     };
   }
 
@@ -703,7 +1419,7 @@ export class CustomizedReportsService {
       grossAmount: Prisma.Decimal;
       discountAmount: Prisma.Decimal;
       vatAmount: Prisma.Decimal;
-      netAmount: Prisma.Decimal;
+      netOfVatAmount: Prisma.Decimal;
       prNoSnapshot: string | null;
       canvassNoSnapshot: string | null;
       responsibilityCenterName: string | null;
@@ -715,7 +1431,7 @@ export class CustomizedReportsService {
       const unitCost = Number(entry.price);
       const grossAmount = Number(entry.grossAmount);
       const vatAmount = Number(entry.vatAmount);
-      const amount = Number(entry.netAmount);
+      const amount = Number(entry.netOfVatAmount);
       const description = entry.description;
       const costCenter = entry.responsibilityCenter?.name ?? entry.responsibilityCenterName ?? '';
 
@@ -737,7 +1453,7 @@ export class CustomizedReportsService {
         grossAmount,
         discountAmount: Number(entry.discountAmount),
         vatAmount,
-        netAmount: amount,
+        netOfVatAmount: amount,
         amount,
         prNo: entry.prNoSnapshot ?? record.purchaseRequest?.transNo ?? '',
         canvassNo: entry.canvassNoSnapshot ?? '',

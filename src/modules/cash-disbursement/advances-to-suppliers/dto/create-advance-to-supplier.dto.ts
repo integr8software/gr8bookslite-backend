@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { AdvanceToSupplierPaymentType, AdvanceToSupplierStatus } from '@prisma/client';
+import { AdvancesToSuppliersPaymentType, AdvancesToSuppliers } from '@prisma/client';
 import { Transform, Type } from 'class-transformer';
 import { IsDateString, IsEnum, IsInt, IsNotEmpty, IsNumberString, IsOptional, IsString, Min } from 'class-validator';
 import { normalizeNumberStringInput } from '../../../../common/utils/dto-transform.util';
@@ -27,7 +27,22 @@ export class CreateAdvanceToSupplierDto {
   @IsOptional()
   partyName?: string;
 
-  @ApiPropertyOptional({ description: 'Chart account primary key ID', example: '1' })
+  @ApiPropertyOptional({ description: 'Disbursement type ID', example: '1' })
+  @IsString()
+  @IsOptional()
+  disbursementTypeId?: string;
+
+  @ApiPropertyOptional({ description: 'Disbursement type name snapshot', example: 'Advances to Suppliers' })
+  @IsString()
+  @IsOptional()
+  disbursementType?: string;
+
+  @ApiPropertyOptional({ description: 'Linked chart account ID', example: '1' })
+  @IsString()
+  @IsOptional()
+  disbursementAccountId?: string;
+
+  @ApiPropertyOptional({ description: 'Legacy credit account ID alias', example: '1' })
   @IsString()
   @IsOptional()
   creditAccountId?: string;
@@ -52,6 +67,11 @@ export class CreateAdvanceToSupplierDto {
   @IsOptional()
   responsibilityCenterCode?: string;
 
+  @ApiPropertyOptional({ description: 'Responsibility center ID' })
+  @IsString()
+  @IsOptional()
+  responsibilityCenterId?: string;
+
   @ApiPropertyOptional({ description: 'Project name', example: 'Branch Expansion' })
   @IsString()
   @IsOptional()
@@ -61,6 +81,11 @@ export class CreateAdvanceToSupplierDto {
   @IsString()
   @IsOptional()
   projectCode?: string;
+
+  @ApiPropertyOptional({ description: 'Project ID' })
+  @IsString()
+  @IsOptional()
+  projectId?: string;
 
   @ApiPropertyOptional({ description: 'Currency code', example: 'PHP' })
   @IsString()
@@ -83,10 +108,10 @@ export class CreateAdvanceToSupplierDto {
   @IsOptional()
   totalPoAmount?: string;
 
-  @ApiPropertyOptional({ enum: AdvanceToSupplierPaymentType, example: AdvanceToSupplierPaymentType.PERCENTAGE })
-  @IsEnum(AdvanceToSupplierPaymentType)
+  @ApiPropertyOptional({ enum: AdvancesToSuppliersPaymentType, example: AdvancesToSuppliersPaymentType.PERCENTAGE })
+  @IsEnum(AdvancesToSuppliersPaymentType)
   @IsOptional()
-  advancePaymentType?: AdvanceToSupplierPaymentType;
+  advancePaymentType?: AdvancesToSuppliersPaymentType;
 
   @ApiPropertyOptional({ description: 'Advance payment percentage', example: '30.00' })
   @Transform(({ value }) => normalizeNumberStringInput(value))
@@ -110,13 +135,18 @@ export class CreateAdvanceToSupplierDto {
   @IsOptional()
   transactionNo?: string;
 
+  @ApiPropertyOptional({ description: 'Legacy alias for transactionNo' })
+  @IsString()
+  @IsOptional()
+  transNo?: string;
+
   @ApiPropertyOptional({ description: 'Remarks', example: 'Office equipment advance' })
   @IsString()
   @IsOptional()
   remarks?: string;
 
-  @ApiPropertyOptional({ enum: AdvanceToSupplierStatus, example: AdvanceToSupplierStatus.DRAFT })
-  @IsEnum(AdvanceToSupplierStatus)
+  @ApiPropertyOptional({ enum: AdvancesToSuppliers, example: AdvancesToSuppliers.DRAFT })
+  @IsEnum(AdvancesToSuppliers)
   @IsOptional()
-  status?: AdvanceToSupplierStatus;
+  status?: AdvancesToSuppliers;
 }

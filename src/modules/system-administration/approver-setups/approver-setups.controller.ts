@@ -12,7 +12,15 @@ import {
   CreateApproverSetupResponse,
 } from './types/approver-setup-response.type';
 import { CreateApproverSetupDto } from './dto/create-approver-setup.dto';
+import {
+  ApproverSetupModulesResponseDto,
+  ApproverSetupUserResponseDto,
+  ApproverSetupsPaginatedResponseDto,
+  DeleteApproverSetupResponseDto,
+  SaveApproverSetupResponseDto,
+} from './dto/approver-setup-response.dto';
 import { GetApproverSetupsQueryDto, GetApproverSetupUsersQueryDto } from './dto/get-approver-setups-query.dto';
+import { UpdateApproverSetupStatusDto } from './dto/update-approver-setup-status.dto';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -35,7 +43,7 @@ export class ApproverSetupsController {
     summary: 'List modules for approver setup',
     description: 'Returns active transaction modules available for approver assignment scope controls.',
   })
-  @ApiOkResponse({ description: 'Approver setup modules returned.' })
+  @ApiOkResponse({ type: ApproverSetupModulesResponseDto })
   findModules(): Promise<ApproverSetupModulesResponse> {
     return this.approverSetupsService.findModules();
   }
@@ -54,7 +62,7 @@ export class ApproverSetupsController {
   @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
   @ApiQuery({ name: 'limit', required: false, type: Number, example: 100 })
   @ApiQuery({ name: 'search', required: false, type: String, example: 'test' })
-  @ApiOkResponse({ description: 'Company users returned.' })
+  @ApiOkResponse({ type: ApproverSetupUserResponseDto, isArray: true })
   findCompanyUsers(@CurrentUser() user: AuthUser, @Query() query: GetApproverSetupUsersQueryDto): Promise<ApproverSetupUserResponse[]> {
     return this.approverSetupsService.findCompanyUsers(user, query);
   }
@@ -68,7 +76,7 @@ export class ApproverSetupsController {
   })
   @ApiOperation({ summary: 'Create an approver setup' })
   @ApiBody({ type: CreateApproverSetupDto })
-  @ApiCreatedResponse({ description: 'Approver setup created.' })
+  @ApiCreatedResponse({ type: SaveApproverSetupResponseDto })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateApproverSetupDto): Promise<CreateApproverSetupResponse> {
     return this.approverSetupsService.create(user, dto);
   }
@@ -83,7 +91,7 @@ export class ApproverSetupsController {
   @ApiOperation({ summary: 'Update an approver setup' })
   @ApiParam({ name: 'setupId', type: String })
   @ApiBody({ type: CreateApproverSetupDto })
-  @ApiOkResponse({ description: 'Approver setup updated.' })
+  @ApiOkResponse({ type: SaveApproverSetupResponseDto })
   update(@CurrentUser() user: AuthUser, @Param('setupId') setupId: string, @Body() dto: CreateApproverSetupDto): Promise<CreateApproverSetupResponse> {
     return this.approverSetupsService.update(user, setupId, dto);
   }
@@ -97,8 +105,12 @@ export class ApproverSetupsController {
   })
   @ApiOperation({ summary: 'Update approver setup status' })
   @ApiParam({ name: 'setupId', type: String })
-  @ApiOkResponse({ description: 'Approver setup status updated.' })
-  updateStatus(@CurrentUser() user: AuthUser, @Param('setupId') setupId: string, @Body() body: { status: string }): Promise<CreateApproverSetupResponse> {
+  @ApiOkResponse({ type: SaveApproverSetupResponseDto })
+  updateStatus(
+    @CurrentUser() user: AuthUser,
+    @Param('setupId') setupId: string,
+    @Body() body: UpdateApproverSetupStatusDto,
+  ): Promise<CreateApproverSetupResponse> {
     return this.approverSetupsService.updateStatus(user, setupId, body.status);
   }
 
@@ -111,7 +123,7 @@ export class ApproverSetupsController {
   })
   @ApiOperation({ summary: 'Delete an approver setup' })
   @ApiParam({ name: 'setupId', type: String })
-  @ApiOkResponse({ description: 'Approver setup deleted.' })
+  @ApiOkResponse({ type: DeleteApproverSetupResponseDto })
   remove(@CurrentUser() user: AuthUser, @Param('setupId') setupId: string) {
     return this.approverSetupsService.remove(user, setupId);
   }
@@ -126,7 +138,7 @@ export class ApproverSetupsController {
   @ApiOperation({ summary: 'List approver setups' })
   @ApiQuery({ name: 'page', required: false, type: Number, example: 1 })
   @ApiQuery({ name: 'limit', required: false, type: Number, example: 20 })
-  @ApiOkResponse({ description: 'Approver setups returned.' })
+  @ApiOkResponse({ type: ApproverSetupsPaginatedResponseDto })
   findAll(@CurrentUser() user: AuthUser, @Query() query: GetApproverSetupsQueryDto): Promise<ApproverSetupsPaginatedResponse> {
     return this.approverSetupsService.findAll(user, query);
   }

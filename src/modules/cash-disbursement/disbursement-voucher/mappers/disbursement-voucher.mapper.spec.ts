@@ -7,7 +7,7 @@ describe('mapDisbursementVoucher', () => {
       id: 42n,
       branchUnitId: 7,
       voucherNo: 'DV-0001',
-      voucherDate: new Date('2026-09-01T00:00:00.000Z'),
+      documentDate: new Date('2026-09-01T00:00:00.000Z'),
       paymentDueDate: null,
       referenceNo: null,
       referenceModule: null,
@@ -47,21 +47,21 @@ describe('mapDisbursementVoucher', () => {
           debit: 250,
           credit: 0,
           grossAmount: 250,
-          netAmount: 250,
+          netOfVatAmount: 250,
           vatType: null,
           vatCode: null,
           vatPercent: 0,
           vatAmount: 0,
-          ewtCode: null,
-          ewtPercent: 0,
-          ewtAmount: 0,
-          disburseAmount: 250,
+          atcCode: null,
+          atcRate: 0,
+          atcAmount: 0,
+          netPayableAmount: 250,
           partyId: null,
           partyCodeSnapshot: null,
           partyNameSnapshot: null,
           responsibilityCenterId: null,
           responsibilityCenterSnapshot: null,
-          refId: null,
+          referenceId: null,
           checkDate: null,
           checkNo: null,
           checkStatus: null,
@@ -80,21 +80,21 @@ describe('mapDisbursementVoucher', () => {
           debit: 0,
           credit: 250,
           grossAmount: 0,
-          netAmount: 0,
+          netOfVatAmount: 0,
           vatType: null,
           vatCode: null,
           vatPercent: 0,
           vatAmount: 0,
-          ewtCode: null,
-          ewtPercent: 0,
-          ewtAmount: 0,
-          disburseAmount: 0,
+          atcCode: null,
+          atcRate: 0,
+          atcAmount: 0,
+          netPayableAmount: 0,
           partyId: null,
           partyCodeSnapshot: null,
           partyNameSnapshot: null,
           responsibilityCenterId: null,
           responsibilityCenterSnapshot: null,
-          refId: null,
+          referenceId: null,
           checkDate: null,
           checkNo: null,
           checkStatus: null,
@@ -108,11 +108,11 @@ describe('mapDisbursementVoucher', () => {
 
     const result = mapDisbursementVoucher(voucher, new Map());
 
-    expect(result.dueDate).toBe('2026-09-01');
+    expect(result.paymentDueDate).toBe('2026-09-01');
     expect(result.paymentDetails).toEqual(expect.objectContaining({ bankName: '' }));
     expect(result.attachments).toEqual([]);
     expect(result.amount).toBe(250);
-    expect(result.disburseAmount).toBe(250);
+    expect(result.netPayableAmount).toBe(250);
     expect(result.grossAmount).toBe(250);
   });
 });

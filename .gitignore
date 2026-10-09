@@ -66,6 +66,7 @@ credentials/
 .temp
 .tmp
 /tmp
+.test-temp
 
 # Runtime data
 pids
@@ -78,3 +79,4 @@ pids
 report.[0-9]*.[0-9]*.[0-9]*.[0-9]*.json
 
 /generated/prisma
+/jest

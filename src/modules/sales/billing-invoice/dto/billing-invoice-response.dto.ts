@@ -228,6 +228,9 @@ export class SalesBillingInvoiceResponseDto {
   @ApiPropertyOptional({ nullable: true })
   remarks!: string | null;
 
+  @ApiProperty({ type: 'array', items: { type: 'object', additionalProperties: true } })
+  attachments!: Record<string, unknown>[];
+
   @ApiProperty({ enum: BillingInvoiceStatus })
   status!: BillingInvoiceStatus;
 

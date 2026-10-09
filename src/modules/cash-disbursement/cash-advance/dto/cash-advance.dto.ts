@@ -45,6 +45,11 @@ export class CashAdvanceItemDto {
   @IsOptional()
   responsibilityCenter?: string;
 
+  @ApiPropertyOptional({ description: 'Responsibility center ID' })
+  @IsString()
+  @IsOptional()
+  responsibilityCenterId?: string;
+
   @ApiPropertyOptional({ example: '12500.00' })
   @Transform(({ value }) => normalizeNumberStringInput(value))
   @IsNumberString()
@@ -112,6 +117,26 @@ export class CreateCashAdvanceDto {
   @Min(1)
   branchUnitId?: number;
 
+  @ApiPropertyOptional({ description: 'Default disbursement type ID', example: '1' })
+  @IsString()
+  @IsOptional()
+  disbursementTypeId?: string;
+
+  @ApiPropertyOptional({ description: 'Disbursement type name snapshot', example: 'Cash Advance' })
+  @IsString()
+  @IsOptional()
+  disbursementType?: string;
+
+  @ApiPropertyOptional({ description: 'Linked chart account ID', example: '2' })
+  @IsString()
+  @IsOptional()
+  disbursementAccountId?: string;
+
+  @ApiPropertyOptional({ description: 'Legacy credit account ID alias', example: '2' })
+  @IsString()
+  @IsOptional()
+  creditAccountId?: string;
+
   @ApiPropertyOptional({ example: '1010103000' })
   @IsString()
   @IsOptional()
@@ -137,7 +162,17 @@ export class CreateCashAdvanceDto {
   @IsNotEmpty()
   documentDate: string;
 
+  @ApiPropertyOptional({ description: 'Liquidation due date', example: '2026-09-30' })
+  @IsOptional()
+  @IsDateString()
+  liquidationDueDate?: string;
+
   @ApiPropertyOptional({ example: 'CA-2026-000001' })
+  @IsString()
+  @IsOptional()
+  transactionNo?: string;
+
+  @ApiPropertyOptional({ description: 'Legacy alias for transactionNo' })
   @IsString()
   @IsOptional()
   transNo?: string;
@@ -161,6 +196,26 @@ export class CreateCashAdvanceDto {
   @IsString()
   @IsOptional()
   projectCode?: string;
+
+  @ApiPropertyOptional({ description: 'Project ID' })
+  @IsString()
+  @IsOptional()
+  projectId?: string;
+
+  @ApiPropertyOptional({ description: 'Responsibility center ID' })
+  @IsString()
+  @IsOptional()
+  responsibilityCenterId?: string;
+
+  @ApiPropertyOptional({ description: 'Responsibility center name' })
+  @IsString()
+  @IsOptional()
+  responsibilityCenter?: string;
+
+  @ApiPropertyOptional({ description: 'Responsibility center code' })
+  @IsString()
+  @IsOptional()
+  responsibilityCenterCode?: string;
 
   @ApiPropertyOptional({ description: 'Legacy alias for Project Name', example: 'Implementation Projects' })
   @IsString()
@@ -204,6 +259,11 @@ export class UpdateCashAdvanceStatusDto {
   @IsEnum(CashAdvanceStatus)
   @IsNotEmpty()
   status: CashAdvanceStatus;
+
+  @ApiPropertyOptional({ description: 'Reason for status transition' })
+  @IsOptional()
+  @IsString()
+  reason?: string;
 }
 
 export class GetCashAdvanceListQueryDto {
@@ -277,7 +337,16 @@ export class CashAdvanceRecordResponseDto {
   id: string;
 
   @ApiProperty({ example: 'CA-2026-000001' })
-  transNo: string;
+  transactionNo: string;
+
+  @ApiPropertyOptional({ example: 'CA-TMP-000001' })
+  temporaryTransactionNo?: string | null;
+
+  @ApiPropertyOptional({ description: 'Project ID' })
+  projectId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Responsibility center ID' })
+  responsibilityCenterId?: string | null;
 
   @ApiProperty({ example: '2026-08-28' })
   documentDate: string;
@@ -296,6 +365,21 @@ export class CashAdvanceRecordResponseDto {
 
   @ApiPropertyOptional({ example: 'Implementation Projects' })
   projectRef?: string;
+
+  @ApiPropertyOptional({ description: 'Default disbursement type ID' })
+  disbursementTypeId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Disbursement type name snapshot' })
+  disbursementTypeSnapshot?: string | null;
+
+  @ApiPropertyOptional({ description: 'Disbursement type name' })
+  disbursementType?: string | null;
+
+  @ApiPropertyOptional({ description: 'Linked chart account ID' })
+  disbursementAccountId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Legacy credit account ID alias' })
+  creditAccountId?: string | null;
 
   @ApiProperty({ example: '1010103000' })
   accountCode: string;

@@ -1,10 +1,15 @@
-import { ApiProperty } from '@nestjs/swagger';
-import { AdvanceToSupplierStatus } from '@prisma/client';
-import { IsEnum, IsNotEmpty } from 'class-validator';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { AdvancesToSuppliers } from '@prisma/client';
+import { IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class UpdateAdvanceToSupplierStatusDto {
-  @ApiProperty({ enum: AdvanceToSupplierStatus, example: AdvanceToSupplierStatus.FOR_APPROVAL })
-  @IsEnum(AdvanceToSupplierStatus)
+  @ApiProperty({ enum: AdvancesToSuppliers, example: AdvancesToSuppliers.FOR_APPROVAL })
+  @IsEnum(AdvancesToSuppliers)
   @IsNotEmpty()
-  status: AdvanceToSupplierStatus;
+  status: AdvancesToSuppliers;
+
+  @ApiPropertyOptional({ description: 'Reason for status transition' })
+  @IsOptional()
+  @IsString()
+  reason?: string;
 }

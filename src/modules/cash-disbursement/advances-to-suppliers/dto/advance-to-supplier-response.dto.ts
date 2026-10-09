@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { AdvanceToSupplierPaymentType, AdvanceToSupplierStatus } from '@prisma/client';
+import { AdvancesToSuppliersPaymentType, AdvancesToSuppliers } from '@prisma/client';
 import { NavigablePaginationMetaDto } from '../../../../common/dto/pagination-meta.dto';
 
 export class AdvanceToSupplierResponseDto {
@@ -8,6 +8,9 @@ export class AdvanceToSupplierResponseDto {
 
   @ApiProperty({ example: 'ATS-2026-000001' })
   transactionNo: string;
+
+  @ApiPropertyOptional({ example: 'ATS-TMP-000001' })
+  temporaryTransactionNo?: string | null;
 
   @ApiProperty({ example: '2026-08-17' })
   documentDate: string;
@@ -20,6 +23,18 @@ export class AdvanceToSupplierResponseDto {
 
   @ApiProperty({ example: 'Pacific Office Solutions, Inc.' })
   partyName: string;
+
+  @ApiPropertyOptional({ example: '1' })
+  disbursementTypeId?: string | null;
+
+  @ApiPropertyOptional({ example: 'Advances to Suppliers' })
+  disbursementType?: string | null;
+
+  @ApiPropertyOptional({ example: '1' })
+  disbursementAccountId?: string | null;
+
+  @ApiPropertyOptional({ example: '1' })
+  creditAccountId?: string | null;
 
   @ApiProperty({ example: '104-100' })
   accountCode: string;
@@ -51,8 +66,8 @@ export class AdvanceToSupplierResponseDto {
   @ApiProperty({ example: 120000 })
   totalPoAmount: number;
 
-  @ApiProperty({ enum: AdvanceToSupplierPaymentType, example: AdvanceToSupplierPaymentType.PERCENTAGE })
-  advancePaymentType: AdvanceToSupplierPaymentType;
+  @ApiProperty({ enum: AdvancesToSuppliersPaymentType, example: AdvancesToSuppliersPaymentType.PERCENTAGE })
+  advancePaymentType: AdvancesToSuppliersPaymentType;
 
   @ApiProperty({ example: 30 })
   advancePaymentPercentage: number;
@@ -63,8 +78,8 @@ export class AdvanceToSupplierResponseDto {
   @ApiPropertyOptional({ example: 'Office equipment advance' })
   remarks?: string | null;
 
-  @ApiProperty({ enum: AdvanceToSupplierStatus, example: AdvanceToSupplierStatus.DRAFT })
-  status: AdvanceToSupplierStatus;
+  @ApiProperty({ enum: AdvancesToSuppliers, example: AdvancesToSuppliers.DRAFT })
+  status: AdvancesToSuppliers;
 
   @ApiPropertyOptional({ example: 'Maria Santos' })
   createdBy?: string | null;

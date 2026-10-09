@@ -3,7 +3,7 @@ import type { Module, TransactionNumberSequence } from '@prisma/client';
 type ModuleSummary = Pick<Module, 'code' | 'id' | 'name'>;
 type SequenceSummary = Pick<
   TransactionNumberSequence,
-  'branchUnitId' | 'currentNumber' | 'id' | 'inputMode' | 'padding' | 'prefix' | 'startingNumber' | 'status' | 'suffix'
+  'branchUnitId' | 'currentNumber' | 'id' | 'inputMode' | 'padding' | 'prefix' | 'startingNumber' | 'status' | 'suffix' | 'temporaryCurrentNumber'
 >;
 
 export function mapModuleTransactionNumberSetup({
@@ -33,6 +33,7 @@ export function mapModuleTransactionNumberSetup({
     padding: firstSequence?.padding ?? 6,
     startingNumber: firstSequence?.startingNumber ?? 1,
     currentNumber: firstSequence?.currentNumber ?? 1,
+    temporaryCurrentNumber: firstSequence?.temporaryCurrentNumber ?? firstSequence?.startingNumber ?? 1,
     scope,
     branchUnitId: branchUnitIds[0] ?? null,
     branchUnitIds,

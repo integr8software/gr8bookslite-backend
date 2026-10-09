@@ -166,7 +166,7 @@ export class TransactionNumberSequencesService {
     } else if (dto.inputMode === 'Auto' && module.code === 'APV') {
       recordCount = await this.prisma.accountsPayableVoucher.count({ where: { companyId, branchUnitId: { in: branchUnitIds }, transactionNo: candidate } });
     } else if (dto.inputMode === 'Auto' && module.code === 'DV') {
-      recordCount = await this.prisma.disbursementVoucher.count({ where: { companyId, voucherNo: candidate } });
+      recordCount = await this.prisma.disbursementVoucher.count({ where: { companyId, transactionNo: candidate } });
     }
 
     return { available: recordCount === 0, candidate, message: recordCount > 0 ? `Starting transaction number ${candidate} already exists.` : undefined };
@@ -186,7 +186,7 @@ export class TransactionNumberSequencesService {
     } else if (moduleCode === 'APV') {
       recordCount = await this.prisma.accountsPayableVoucher.count({ where: { companyId, branchUnitId: { in: branchUnitIds }, transactionNo: candidate } });
     } else {
-      recordCount = await this.prisma.disbursementVoucher.count({ where: { companyId, voucherNo: candidate } });
+      recordCount = await this.prisma.disbursementVoucher.count({ where: { companyId, transactionNo: candidate } });
     }
 
     if (recordCount > 0) {
@@ -254,7 +254,7 @@ export class TransactionNumberSequencesService {
         } else if (module.code === 'APV') {
           recordCount = await tx.accountsPayableVoucher.count({ where: { companyId, branchUnitId: sequence.branchUnitId, transactionNo: candidate } });
         } else {
-          recordCount = await tx.disbursementVoucher.count({ where: { companyId, voucherNo: candidate } });
+          recordCount = await tx.disbursementVoucher.count({ where: { companyId, transactionNo: candidate } });
         }
 
         if (recordCount > 0) {

@@ -4,6 +4,12 @@ import { IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validato
 import { toOptionalInt } from '../../../../../common/utils/dto-transform.util';
 
 export class GetPettyCashVoucherCopyFromCandidatesQueryDto {
+  @ApiPropertyOptional({ description: 'Source Petty Cash Voucher ID', example: '1' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  sourceId?: string;
+
   @ApiPropertyOptional({ description: 'Search term across transaction number, party, or remarks', example: 'PCV-2026' })
   @IsOptional()
   @IsString()

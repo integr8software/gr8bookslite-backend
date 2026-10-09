@@ -1,0 +1,81 @@
+import { defineAiModuleProfiles } from './profile.helpers';
+
+export const ReportProfiles = defineAiModuleProfiles([
+  {
+    moduleCode: 'FRPT',
+    name: 'Financial Reports',
+    area: 'Reports',
+    aliases: ['financial statements', 'financial reporting'],
+    summary: 'Provides supported financial statements, ledgers, and accounting balances for review and export.',
+  },
+  {
+    moduleCode: 'ABJ',
+    name: 'Accounting Books & Journals',
+    area: 'Reports',
+    aliases: ['accounting books', 'accounting journals', 'books and journals'],
+    summary: 'Provides supported accounting books and transaction journals for review and export.',
+  },
+  {
+    moduleCode: 'RCOL',
+    name: 'Receivables & Collections',
+    area: 'Reports',
+    aliases: ['receivables reports', 'collection reports', 'accounts receivable reports'],
+    summary: 'Provides customer receivable, collection, aging, statement, and ledger reports.',
+  },
+  {
+    moduleCode: 'PDIS',
+    name: 'Payables & Disbursements',
+    area: 'Reports',
+    aliases: ['payables reports', 'disbursement reports', 'accounts payable reports'],
+    summary: 'Provides supplier payable, disbursement, aging, payment, and ledger reports.',
+  },
+  {
+    moduleCode: 'CFR',
+    name: 'Cash & Fund Reports',
+    area: 'Reports',
+    aliases: ['cash reports', 'fund reports', 'cash and fund reporting'],
+    summary: 'Provides cash position, fund, reconciliation, cash advance, and petty cash reports.',
+  },
+  {
+    moduleCode: 'SREP',
+    name: 'Sales Reports',
+    area: 'Reports',
+    aliases: ['sales reporting', 'sales analysis reports'],
+    summary: 'Provides supported sales summaries, breakdowns, order reports, and profitability analysis.',
+  },
+  {
+    moduleCode: 'PREP',
+    name: 'Purchasing Reports',
+    area: 'Reports',
+    aliases: ['purchase reports', 'purchasing reporting'],
+    summary: 'Provides supported purchase request, order, supplier, receiving, and purchasing summary reports.',
+  },
+  {
+    moduleCode: 'IREP',
+    name: 'Inventory Reports',
+    area: 'Reports',
+    aliases: ['stock reports', 'inventory reporting'],
+    summary: 'Provides supported stock balance, movement, valuation, count, variance, and inventory aging reports.',
+  },
+  {
+    moduleCode: 'RREG',
+    name: 'Registers',
+    area: 'Reports',
+    aliases: ['transaction registers', 'register reports'],
+    summary: 'Provides supported transaction registers for cash, sales, purchasing, billing, checks, and petty cash.',
+  },
+  {
+    moduleCode: 'TAXR',
+    name: 'Tax & BIR Reports',
+    area: 'Reports',
+    aliases: ['tax reports', 'BIR reports', 'tax and BIR reporting'],
+    summary: 'Provides supported tax, withholding, summary-list, and alphalist reports for BIR reporting workflows.',
+  },
+  {
+    moduleCode: 'AMR',
+    name: 'Audit & Management Reports',
+    area: 'Reports',
+    aliases: ['audit reports', 'management reports', 'audit and management reporting'],
+    summary: 'Provides supported audit, approval, exception, open-transaction, profitability, and management reports.',
+  },
+]);

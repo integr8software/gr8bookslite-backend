@@ -12,6 +12,7 @@ const Dashboard = ['dashboard'];
 const Maintenance = ['maintenance'];
 const MaintenanceRegistry = ['maintenance', 'registry'];
 const TransactionRegistry = ['transaction', 'registry'];
+const ReportModule = ['report'];
 
 export const ModuleCatalog: ModuleCatalogEntry[] = [
   {
@@ -20,6 +21,17 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     icon: 'dashboard',
     type: Dashboard,
   },
+  { code: 'FRPT', name: 'Financial Reports', icon: 'fileCheck', type: ReportModule },
+  { code: 'ABJ', name: 'Accounting Books & Journals', icon: 'journal', type: ReportModule },
+  { code: 'RCOL', name: 'Receivables & Collections', icon: 'receipt', type: ReportModule },
+  { code: 'PDIS', name: 'Payables & Disbursements', icon: 'payable', type: ReportModule },
+  { code: 'CFR', name: 'Cash & Fund Reports', icon: 'cashOut', type: ReportModule },
+  { code: 'SREP', name: 'Sales Reports', icon: 'sales', type: ReportModule },
+  { code: 'PREP', name: 'Purchasing Reports', icon: 'purchasing', type: ReportModule },
+  { code: 'IREP', name: 'Inventory Reports', icon: 'inventory', type: ReportModule },
+  { code: 'RREG', name: 'Registers', icon: 'receipt', type: ReportModule },
+  { code: 'TAXR', name: 'Tax & BIR Reports', icon: 'fileCheck', type: ReportModule },
+  { code: 'AMR', name: 'Audit & Management Reports', icon: 'activity', type: ReportModule },
   {
     code: 'COA',
     name: 'Chart of Accounts',
@@ -251,6 +263,12 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
   {
     code: 'PCR',
     name: 'Petty Cash Replenishment',
+    icon: 'cashOut',
+    type: TransactionRegistry,
+  },
+  {
+    code: 'CS',
+    name: 'Count Sheet',
     icon: 'cashOut',
     type: TransactionRegistry,
   },

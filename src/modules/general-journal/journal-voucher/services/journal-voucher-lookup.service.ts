@@ -1,5 +1,5 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
-import { TaxStatus } from '@prisma/client';
+import { ChartAccountStatus, DefaultAccountTemplateType, TaxStatus } from '@prisma/client';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../../common/utils/module-access.util';
@@ -50,6 +50,63 @@ export class JournalVoucherLookupService {
       parties: parties.parties,
       responsibilityCenters: responsibilityCenters.responsibilityCenters,
       taxCodes,
+    };
+  }
+
+  async findMaintenanceTypes(user: AuthUser) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const canPrepare = ['JV', 'APV', 'CV', 'DV'].some((moduleCode) =>
+      [PermissionAction.VIEW, PermissionAction.CREATE, PermissionAction.UPDATE].some((action) => canAccessModuleAction(user, companyId, moduleCode, action)),
+    );
+    if (!canPrepare) {
+      throw new ForbiddenException('You do not have permission to view voucher maintenance types.');
+    }
+
+    const accountSelect = { id: true, accountCode: true, accountTitle: true } as const;
+    const [services, defaults] = await Promise.all([
+      this.prisma.serviceMaintenance.findMany({
+        where: { companyId, deletedAt: null, status: ChartAccountStatus.ACTIVE, revenueCoa: { status: ChartAccountStatus.ACTIVE } },
+        select: { id: true, serviceName: true, revenueCoa: { select: accountSelect } },
+        orderBy: [{ serviceName: 'asc' }, { id: 'asc' }],
+      }),
+      this.prisma.defaultAccount.findMany({
+        where: {
+          companyId,
+          deletedAt: null,
+          status: ChartAccountStatus.ACTIVE,
+          OR: [
+            { type: DefaultAccountTemplateType.COLLECTION, revenueCoa: { status: ChartAccountStatus.ACTIVE } },
+            { type: DefaultAccountTemplateType.EXPENSE, expenseCoa: { status: ChartAccountStatus.ACTIVE } },
+          ],
+        },
+        select: { id: true, name: true, type: true, revenueCoa: { select: accountSelect }, expenseCoa: { select: accountSelect } },
+        orderBy: [{ type: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+      }),
+    ]);
+
+    return {
+      options: [
+        ...services.map((service) => ({
+          id: service.id.toString(),
+          source: 'SERVICE' as const,
+          name: service.serviceName,
+          accountId: service.revenueCoa.id.toString(),
+          accountCode: service.revenueCoa.accountCode,
+          accountTitle: service.revenueCoa.accountTitle,
+        })),
+        ...defaults.map((item) => {
+          const account = item.type === DefaultAccountTemplateType.COLLECTION ? item.revenueCoa : item.expenseCoa;
+          return {
+            id: item.id.toString(),
+            source: item.type === DefaultAccountTemplateType.COLLECTION ? ('COLLECTION' as const) : ('DISBURSEMENT' as const),
+            name: item.name,
+            accountId: account!.id.toString(),
+            accountCode: account!.accountCode,
+            accountTitle: account!.accountTitle,
+          };
+        }),
+      ],
     };
   }
 

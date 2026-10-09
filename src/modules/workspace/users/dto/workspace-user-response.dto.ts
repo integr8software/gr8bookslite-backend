@@ -64,6 +64,31 @@ export class WorkspaceUserResponseDto {
   updatedAt!: Date | null;
 }
 
+export class WorkspaceAvailableEmployeePartyResponseDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  companyId!: number;
+
+  @ApiProperty()
+  code!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty()
+  isEmployee!: boolean;
+}
+
+export class WorkspaceAvailableEmployeePartiesResponseDto {
+  @ApiProperty({ enum: ['AUTO', 'MANUAL'] })
+  inputMode!: string;
+
+  @ApiProperty({ type: [WorkspaceAvailableEmployeePartyResponseDto] })
+  parties!: WorkspaceAvailableEmployeePartyResponseDto[];
+}
+
 export class WorkspaceUserMessageResponseDto {
   @ApiProperty()
   message!: string;

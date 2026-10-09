@@ -3,6 +3,35 @@ import { CompanyStatus, MembershipRole, MembershipStatus, Prisma, SubscriptionSt
 import * as bcrypt from 'bcrypt';
 import { AuthService } from './auth.service';
 
+describe('AuthService active party profile', () => {
+  it('returns only the logged-in user party for the active company', async () => {
+    const findFirst = jest.fn().mockResolvedValue({
+      id: 42n,
+      partyCodeNo: 'PM-00042',
+      partyName: null,
+      firstName: 'Ana',
+      middleName: null,
+      lastName: 'Santos',
+      suffixName: null,
+    });
+    const service = Object.create(AuthService.prototype) as AuthService;
+    Object.assign(service, {
+      prisma: { party: { findFirst }, membership: { findMany: jest.fn().mockResolvedValue([]) } },
+      usersService: { findById: jest.fn().mockResolvedValue({ id: 7, name: 'Ana Santos' }) },
+      buildOnboardingStateFromMemberships: jest.fn().mockReturnValue({}),
+    });
+
+    const profile = await service.getProfile({ id: 7, companyId: 12, systemRole: SystemRole.STANDARD } as never);
+
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ companyId: 12, userId: 7, deletedAt: null }),
+      }),
+    );
+    expect(profile.activeParty).toEqual({ partyId: '42', partyCode: 'PM-00042', partyName: 'Ana Santos' });
+  });
+});
+
 type RegistrationFailure = 'user' | 'verification' | 'unique';
 
 type FakeTransaction = {

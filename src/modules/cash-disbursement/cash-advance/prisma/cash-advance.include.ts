@@ -12,7 +12,13 @@ export const CashAdvanceInclude = {
       cashAdvanceLimit: true,
     },
   },
-  creditAccount: {
+  disbursementType: {
+    select: {
+      id: true,
+      name: true,
+    },
+  },
+  disbursementAccount: {
     select: {
       id: true,
       accountCode: true,

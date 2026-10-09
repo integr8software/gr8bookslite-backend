@@ -46,7 +46,7 @@ describe('PettyCashVoucherController', () => {
       exchangeRate: 1,
       amount: 25000,
       remarks: 'Initial petty-cash fund for September operations',
-      details: [{ lineNumber: 1, date: '2026-09-01', supplierName: 'QuickMart Office Supplies', particulars: 'Initial operating float', amount: 25000 }],
+      details: [{ lineNumber: 1, date: '2026-09-01', supplierName: 'QuickMart Office Supplies', particulars: 'Initial operating float', grossAmount: 25000 }],
     } as Parameters<typeof controller.create>[1];
     const updateDto = { ...createDto, amount: 27000, remarks: 'Adjusted approved fund level' } as Parameters<typeof controller.update>[2];
     const statusDto = { status: 'FOR_APPROVAL' } as Parameters<typeof controller.updateStatus>[2];

@@ -228,6 +228,9 @@ export class ServiceInvoiceResponseDto {
   @ApiPropertyOptional({ nullable: true })
   remarks!: string | null;
 
+  @ApiProperty({ type: 'array', items: { type: 'object', additionalProperties: true } })
+  attachments!: Record<string, unknown>[];
+
   @ApiProperty({ enum: ServiceInvoiceStatus })
   status!: ServiceInvoiceStatus;
 

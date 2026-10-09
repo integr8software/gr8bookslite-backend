@@ -5,7 +5,7 @@ import { PartyLookupService } from './party-lookup.service';
 
 describe('PartyLookupService', () => {
   const prisma = {
-    cashAdvance: {
+    cashAdvanceDetail: {
       groupBy: jest.fn(),
     },
     party: {
@@ -34,7 +34,7 @@ describe('PartyLookupService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    prisma.cashAdvance.groupBy.mockResolvedValue([]);
+    prisma.cashAdvanceDetail.groupBy.mockResolvedValue([]);
     prisma.party.findMany.mockResolvedValue([basicParty]);
   });
 
@@ -98,7 +98,7 @@ describe('PartyLookupService', () => {
   });
 
   it('includes active cash advance totals and the remaining available amount', async () => {
-    prisma.cashAdvance.groupBy.mockResolvedValue([
+    prisma.cashAdvanceDetail.groupBy.mockResolvedValue([
       {
         partyId: 51n,
         _sum: { amount: new Prisma.Decimal('400.25') },
@@ -164,12 +164,16 @@ describe('PartyLookupService', () => {
         defaultPayableAccountId: null,
         vendorAdvanceAccountId: null,
         employeeAdvanceAccountId: null,
+        employeeAdvanceDisbursementTypeId: 901n,
         employeePayableAccountId: null,
         defaultReceivableAccount: null,
         customerAdvanceAccount: null,
         defaultPayableAccount: null,
         vendorAdvanceAccount: null,
         employeeAdvanceAccount: null,
+        employeeAdvanceDisbursementType: {
+          expenseCoa: { id: 801n, accountCode: '1010103004', accountTitle: 'Advances to Employees' },
+        },
         employeePayableAccount: null,
         termId: null,
         term: null,
@@ -177,8 +181,8 @@ describe('PartyLookupService', () => {
         defaultResponsibilityCenter: { name: 'IT Department' },
         defaultPaymentTypeId: 202n,
         defaultPaymentType: { name: 'Bank Transfer' },
-        defaultBank: 'BDO Unibank',
-        defaultBankAccountNo: '1234567890',
+        defaultBankAccountId: 303n,
+        defaultBankAccount: { bankName: 'BDO Unibank', accountNumber: '1234567890' },
         honorific: null,
         gender: null,
         civilStatus: null,
@@ -204,6 +208,10 @@ describe('PartyLookupService', () => {
       expect.objectContaining({
         cashAdvanceLimit: '1500.5',
         cashAdvanceBalance: '1500.5',
+        employeeAdvanceAccount: '901',
+        accountingAccounts: expect.objectContaining({
+          employeeAdvanceAccount: { id: '801', accountCode: '1010103004', accountTitle: 'Advances to Employees' },
+        }),
         defaultResponsibilityCenterId: '101',
         defaultResponsibilityCenterName: 'IT Department',
         defaultPaymentTypeId: '202',

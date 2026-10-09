@@ -24,11 +24,11 @@ describe('PettyCashReplenishmentCopySourceService', () => {
 
   it('extracts copied voucher detail amounts and ignores generated rows', () => {
     const allocations = service.getCopiedVoucherDetailAmounts([
-      { refId: 'PCR:PCR-2026-0001', grossAmount: 4000, disburseAmount: 3800 },
-      { refId: 'PCR:PCR-2026-0001', grossAmount: 2000, disburseAmount: 1900 },
+      { referenceId: 'PCR:PCR-2026-0001', grossAmount: 4000, netPayableAmount: 3800 },
+      { referenceId: 'PCR:PCR-2026-0001', grossAmount: 2000, netPayableAmount: 1900 },
       { id: 'auto-cash', accountTitle: 'Cash on Hand', debit: 0, credit: 5700 },
     ]);
 
-    expect(allocations).toEqual([{ reference: 'PCR:PCR-2026-0001', grossAmount: 6000, disburseAmount: 5700 }]);
+    expect(allocations).toEqual([{ reference: 'PCR:PCR-2026-0001', grossAmount: 6000, netPayableAmount: 5700 }]);
   });
 });

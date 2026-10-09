@@ -9,10 +9,10 @@ export function amountsMatch(left: number, right: number, epsilon = 0.01): boole
 export type DisbursementVoucherDetailTotals = {
   credit: number;
   debit: number;
-  disburseAmount: number;
-  ewtAmount: number;
+  netPayableAmount: number;
+  atcAmount: number;
   grossAmount: number;
-  netAmount: number;
+  netOfVatAmount: number;
   vatAmount: number;
 };
 
@@ -22,45 +22,45 @@ export function getDisbursementVoucherDetailTotals(
     debit?: number;
     credit?: number;
     grossAmount?: number;
-    netAmount?: number;
-    disburseAmount?: number;
+    netOfVatAmount?: number;
+    netPayableAmount?: number;
     vatAmount?: number;
-    ewtAmount?: number;
+    atcAmount?: number;
   }>,
 ): DisbursementVoucherDetailTotals {
   let credit = 0;
   let debit = 0;
-  let disburseAmount = 0;
-  let ewtAmount = 0;
+  let netPayableAmount = 0;
+  let atcAmount = 0;
   let grossAmount = 0;
-  let netAmount = 0;
+  let netOfVatAmount = 0;
   let vatAmount = 0;
 
   for (const detail of details) {
     const gross = Number(detail.grossAmount ?? detail.amount ?? detail.debit ?? 0);
-    const net = Number(detail.netAmount ?? gross);
-    const disburse = Number(detail.disburseAmount ?? detail.amount ?? detail.debit ?? 0);
+    const net = Number(detail.netOfVatAmount ?? gross);
+    const disburse = Number(detail.netPayableAmount ?? detail.amount ?? detail.debit ?? 0);
     const dDebit = Number(detail.debit ?? 0);
     const dCredit = Number(detail.credit ?? 0);
     const vat = Number(detail.vatAmount ?? 0);
-    const ewt = Number(detail.ewtAmount ?? 0);
+    const ewt = Number(detail.atcAmount ?? 0);
 
     credit += dCredit;
     debit += dDebit;
-    disburseAmount += disburse;
-    ewtAmount += ewt;
+    netPayableAmount += disburse;
+    atcAmount += ewt;
     grossAmount += gross;
-    netAmount += net;
+    netOfVatAmount += net;
     vatAmount += vat;
   }
 
   return {
     credit: roundCurrency(credit),
     debit: roundCurrency(debit),
-    disburseAmount: roundCurrency(disburseAmount),
-    ewtAmount: roundCurrency(ewtAmount),
+    netPayableAmount: roundCurrency(netPayableAmount),
+    atcAmount: roundCurrency(atcAmount),
     grossAmount: roundCurrency(grossAmount),
-    netAmount: roundCurrency(netAmount),
+    netOfVatAmount: roundCurrency(netOfVatAmount),
     vatAmount: roundCurrency(vatAmount),
   };
 }

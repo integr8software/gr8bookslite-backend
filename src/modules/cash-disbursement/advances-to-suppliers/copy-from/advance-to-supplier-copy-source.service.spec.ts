@@ -24,8 +24,8 @@ describe('AdvanceToSupplierCopySourceService', () => {
 
   it('extracts copied voucher detail amounts and ignores generated rows', () => {
     const allocations = service.getCopiedVoucherDetailAmounts([
-      { refId: 'ATS:ATS-2026-0001', grossAmount: 10000, disburseAmount: 10000 },
-      { refId: 'ATS:ATS-2026-0001', grossAmount: 5000, disburseAmount: 5000 },
+      { referenceId: 'ATS:ATS-2026-0001', grossAmount: 10000, netPayableAmount: 10000 },
+      { referenceId: 'ATS:ATS-2026-0001', grossAmount: 5000, netPayableAmount: 5000 },
       { id: 'auto-vat', accountTitle: 'Input VAT', debit: 1200, credit: 0 },
     ]);
 

@@ -1,20 +1,28 @@
 import { BadRequestException } from '@nestjs/common';
 import { PettyCashVoucherStatus, Prisma } from '@prisma/client';
+import { AppRole } from '../../../common/enums/app-role.enum';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { PettyCashVoucherService } from './petty-cash-voucher.service';
+import { PettyCashVoucherDetailDto } from './dto/petty-cash-voucher-detail.dto';
 
 type PettyCashVoucherServiceInternals = {
+  createDetails: (
+    tx: Prisma.TransactionClient,
+    companyId: number,
+    branchUnitId: number | null,
+    pcvId: bigint,
+    details: PettyCashVoucherDetailDto[],
+  ) => Promise<void>;
   isSubmittedStatus: (status: PettyCashVoucherStatus) => boolean;
+  resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: PettyCashVoucherStatus) => Promise<PettyCashVoucherStatus>;
   assertPettyCashVoucherReady: (record: {
     partyCodeSnapshot: string | null;
     partyNameSnapshot: string | null;
-    accountCodeSnapshot?: string | null;
     amount: Prisma.Decimal;
     details?: Array<{
-      supplierNameSnapshot: string | null;
+      partyNameSnapshot: string | null;
       grossAmount: Prisma.Decimal;
-      amount: Prisma.Decimal;
     }>;
   }) => void;
 };
@@ -35,7 +43,7 @@ describe('PettyCashVoucherService', () => {
         partyCodeSnapshot: 'EMP-001',
         partyNameSnapshot: 'Employee',
         amount: new Prisma.Decimal('100'),
-        details: [{ supplierNameSnapshot: 'Supplier', grossAmount: new Prisma.Decimal('50'), amount: new Prisma.Decimal('50') }],
+        details: [{ partyNameSnapshot: 'Supplier', grossAmount: new Prisma.Decimal('50') }],
       }),
     ).not.toThrow();
 
@@ -47,5 +55,115 @@ describe('PettyCashVoucherService', () => {
         details: [],
       }),
     ).toThrow(BadRequestException);
+  });
+
+  it('stores the selected disbursement type ID and separate linked account snapshots', async () => {
+    const create = jest.fn();
+    const findFirst = jest.fn().mockResolvedValue({
+      id: 17n,
+      name: 'Staff Meals',
+      expenseCoaId: 29n,
+      expenseCoa: { accountCode: '5201', accountTitle: 'Employee Welfare Expense' },
+    });
+    const tx = { defaultAccount: { findFirst }, pettyCashVoucherDetail: { create } } as unknown as Prisma.TransactionClient;
+
+    await service.createDetails(tx, 1, null, 10n, [{ disbursementTypeId: '17', grossAmount: 100, atcAmount: 2 }]);
+
+    expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: 17n, companyId: 1, type: 'EXPENSE' }) }));
+    expect(create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        disbursementTypeId: 17n,
+        disbursementTypeSnapshot: 'Staff Meals',
+        disbursementAccountId: 29n,
+        accountCodeSnapshot: '5201',
+        accountTitleSnapshot: 'Employee Welfare Expense',
+        netPayableAmount: 98,
+      }),
+    });
+  });
+
+  it('keeps FOR_APPROVAL status only when an active approval workflow exists', async () => {
+    const prismaWithWorkflow = {
+      approvalRule: {
+        findFirst: jest.fn().mockResolvedValue({ id: 'rule-pcv-1' }),
+      },
+    } as unknown as PrismaService;
+    const serviceWithWorkflow = new PettyCashVoucherService(prismaWithWorkflow, {} as CompanyCurrencyService) as unknown as PettyCashVoucherServiceInternals;
+
+    const prismaWithoutWorkflow = {
+      approvalRule: {
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+    } as unknown as PrismaService;
+    const serviceWithoutWorkflow = new PettyCashVoucherService(
+      prismaWithoutWorkflow,
+      {} as CompanyCurrencyService,
+    ) as unknown as PettyCashVoucherServiceInternals;
+
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashVoucherStatus.FOR_APPROVAL)).resolves.toBe(
+      PettyCashVoucherStatus.FOR_APPROVAL,
+    );
+    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashVoucherStatus.FOR_APPROVAL)).resolves.toBe(
+      PettyCashVoucherStatus.SAVED,
+    );
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashVoucherStatus.DRAFT)).resolves.toBe(PettyCashVoucherStatus.DRAFT);
+  });
+
+  it('loads approval history and audit trail for a petty cash voucher', async () => {
+    const now = new Date('2026-10-01T08:00:00.000Z');
+    const pcv = {
+      id: 301n,
+      companyId: 7,
+      transactionNo: 'PCV-2026-000001',
+      status: PettyCashVoucherStatus.FOR_APPROVAL,
+      createdAt: now,
+      updatedAt: now,
+      postedAt: null,
+      approvedAt: null,
+      disapprovedAt: null,
+    };
+    const approvalTransaction = {
+      id: 7n,
+      createdAt: now,
+      approvers: [
+        {
+          sequence: 1,
+          status: 'PENDING',
+          approvedAt: null,
+          remarks: 'Pending approval',
+          user: { name: 'PCV Approver' },
+        },
+      ],
+    };
+    const auditLogs = [
+      {
+        id: 3n,
+        action: 'CREATE',
+        createdAt: now,
+        actorUser: { name: 'Custodian' },
+        metadata: { description: 'PCV created' },
+      },
+    ];
+    const prisma = {
+      pettyCashVoucher: {
+        findFirst: jest.fn().mockResolvedValue(pcv),
+      },
+      approvalTransaction: {
+        findFirst: jest.fn().mockResolvedValue(approvalTransaction),
+      },
+      auditLog: {
+        findMany: jest.fn().mockResolvedValue(auditLogs),
+        count: jest.fn().mockResolvedValue(1),
+      },
+    } as unknown as PrismaService;
+    const pcvService = new PettyCashVoucherService(prisma, {} as CompanyCurrencyService);
+
+    const historyResult = await pcvService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '301');
+    expect(historyResult.history.approvers).toHaveLength(1);
+    expect(historyResult.history.approvers[0].name).toBe('PCV Approver');
+
+    const auditResult = await pcvService.getAuditTrail({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '301');
+    expect(auditResult.events).toHaveLength(1);
+    expect(auditResult.events[0].actorName).toBe('Custodian');
   });
 });
