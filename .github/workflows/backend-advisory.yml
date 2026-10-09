@@ -41,6 +41,7 @@ concurrency:
   # the only quality result for this PR.
   cancel-in-progress: false
 
+jobs:
   backend-pr-quality:
     name: Backend PR Quality
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
