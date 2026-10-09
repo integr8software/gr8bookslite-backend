@@ -181,17 +181,20 @@ export class PurchaseOrderService {
     return {
       history: {
         createdAt: record.createdAt.toISOString(),
-        submittedAt: approval?.createdAt.toISOString() ?? (record.status === PurchaseOrderStatus.DRAFT ? null : (record.updatedAt?.toISOString() ?? record.createdAt.toISOString())),
+        submittedAt:
+          approval?.createdAt.toISOString() ??
+          (record.status === PurchaseOrderStatus.DRAFT ? null : (record.updatedAt?.toISOString() ?? record.createdAt.toISOString())),
         status: record.status,
         postedAt: record.postedAt?.toISOString() ?? null,
         disapprovedAt: record.disapprovedAt?.toISOString() ?? null,
-        approvers: approval?.approvers.map((approver) => ({
-          name: approver.user.name,
-          sequence: approver.sequence,
-          status: approver.status,
-          approvedAt: approver.approvedAt?.toISOString() ?? null,
-          remarks: approver.remarks,
-        })) ?? [],
+        approvers:
+          approval?.approvers.map((approver) => ({
+            name: approver.user.name,
+            sequence: approver.sequence,
+            status: approver.status,
+            approvedAt: approver.approvedAt?.toISOString() ?? null,
+            remarks: approver.remarks,
+          })) ?? [],
       },
     };
   }
@@ -301,7 +304,8 @@ export class PurchaseOrderService {
       projectName: dto.projectName ?? old.projectNameSnapshot,
       termId: dto.termId ?? old.termId?.toString(),
       termsOfPayment: dto.termsOfPayment ?? old.termNameSnapshot,
-      paymentSchedules: dto.paymentSchedules ?? (Array.isArray(old.paymentSchedules) ? old.paymentSchedules as unknown as Array<Record<string, unknown>> : []),
+      paymentSchedules:
+        dto.paymentSchedules ?? (Array.isArray(old.paymentSchedules) ? (old.paymentSchedules as unknown as Array<Record<string, unknown>>) : []),
       purchaseRequestId: dto.purchaseRequestId ?? old.purchaseRequestId?.toString(),
       prNo: dto.prNo ?? old.purchaseRequest?.transNo,
       currency: dto.currency ?? old.currencyCode,
@@ -341,29 +345,35 @@ export class PurchaseOrderService {
     const branchUnitId = await this.resolveBranch(companyId, merged.branchUnitId);
     const refs = await this.resolveReferences(companyId, merged);
     await this.ensureTransNo(companyId, branchUnitId, merged.transNo, recordId);
-    const status = old.status === PurchaseOrderStatus.POSTED
-      ? PurchaseOrderStatus.POSTED
-      : dto.saveAsDraft
-        ? PurchaseOrderStatus.DRAFT
-        : await this.resolveApprovalAwareSubmissionStatus(companyId);
+    const status =
+      old.status === PurchaseOrderStatus.POSTED
+        ? PurchaseOrderStatus.POSTED
+        : dto.saveAsDraft
+          ? PurchaseOrderStatus.DRAFT
+          : await this.resolveApprovalAwareSubmissionStatus(companyId);
     const temporaryId =
       status === PurchaseOrderStatus.DRAFT || status === PurchaseOrderStatus.FOR_APPROVAL
         ? (old.temporaryId ?? (await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, { branchUnitId, companyId, moduleCode: 'PO' })))
         : null;
-    const updated = await this.prisma.$transaction(async (tx) => {
-      await this.validatePurchaseRequestQuantities(companyId, merged.items, recordId, tx);
-      await tx.purchaseOrderEntry.deleteMany({ where: { purchaseOrderId: recordId } });
-      const saved = await tx.purchaseOrder.update({
-        where: { id: recordId },
-        data: {
-          ...this.header(companyId, branchUnitId, { ...merged, transNo: temporaryId ?? merged.transNo }, refs, user.id, status, temporaryId),
-          entries: { create: await this.entries(companyId, branchUnitId, merged.items, refs.purchaseType, refs.purchaseRequest?.id, dto.saveAsDraft === true) },
-        },
-        include: this.include(),
-      });
-      await this.writeAuditEvent(tx, user.id, companyId, saved.id, saved.transNo, 'UPDATE', `Purchase Order ${saved.transNo} was updated.`, saved.status);
-      return saved;
-    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+    const updated = await this.prisma.$transaction(
+      async (tx) => {
+        await this.validatePurchaseRequestQuantities(companyId, merged.items, recordId, tx);
+        await tx.purchaseOrderEntry.deleteMany({ where: { purchaseOrderId: recordId } });
+        const saved = await tx.purchaseOrder.update({
+          where: { id: recordId },
+          data: {
+            ...this.header(companyId, branchUnitId, { ...merged, transNo: temporaryId ?? merged.transNo }, refs, user.id, status, temporaryId),
+            entries: {
+              create: await this.entries(companyId, branchUnitId, merged.items, refs.purchaseType, refs.purchaseRequest?.id, dto.saveAsDraft === true),
+            },
+          },
+          include: this.include(),
+        });
+        await this.writeAuditEvent(tx, user.id, companyId, saved.id, saved.transNo, 'UPDATE', `Purchase Order ${saved.transNo} was updated.`, saved.status);
+        return saved;
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
     return { purchaseOrder: this.map(updated) };
   }
 
@@ -442,10 +452,7 @@ export class PurchaseOrderService {
     const remainingByEntry = new Map(requestEntries.map((entry) => [entry.id, Number(entry.qty)]));
     for (const orderEntry of existingOrders) {
       if (!orderEntry.purchaseRequestEntryId) continue;
-      remainingByEntry.set(
-        orderEntry.purchaseRequestEntryId,
-        (remainingByEntry.get(orderEntry.purchaseRequestEntryId) ?? 0) - Number(orderEntry.poQty),
-      );
+      remainingByEntry.set(orderEntry.purchaseRequestEntryId, (remainingByEntry.get(orderEntry.purchaseRequestEntryId) ?? 0) - Number(orderEntry.poQty));
     }
 
     const requestNumberByEntry = new Map(requestEntries.map((entry) => [entry.id, entry.purchaseRequest.transNo]));
@@ -622,9 +629,7 @@ export class PurchaseOrderService {
       projectCodeSnapshot: refs.project?.projectCode ?? null,
       projectNameSnapshot: refs.project?.projectName ?? null,
       termNameSnapshot: refs.term?.name ?? cleanOptional(dto.termsOfPayment),
-      paymentSchedules: dto.paymentSchedules == null
-        ? Prisma.JsonNull
-        : JSON.parse(JSON.stringify(dto.paymentSchedules)) as Prisma.InputJsonValue,
+      paymentSchedules: dto.paymentSchedules == null ? Prisma.JsonNull : (JSON.parse(JSON.stringify(dto.paymentSchedules)) as Prisma.InputJsonValue),
       currencyCode: cleanCurrencyCode(dto.currency) ?? 'PHP',
       exchangeRate: new Prisma.Decimal(dto.exchangeRate ?? 1),
       remarks: cleanOptional(dto.remarks),
@@ -781,9 +786,7 @@ export class PurchaseOrderService {
 
 function normalizePaymentSchedules(value: Prisma.JsonValue | null): Array<Record<string, unknown>> {
   if (!Array.isArray(value)) return [];
-  return value.filter(
-    (item): item is Prisma.JsonObject => item !== null && typeof item === 'object' && !Array.isArray(item),
-  );
+  return value.filter((item): item is Prisma.JsonObject => item !== null && typeof item === 'object' && !Array.isArray(item));
 }
 
 function roundMoney(value: number) {

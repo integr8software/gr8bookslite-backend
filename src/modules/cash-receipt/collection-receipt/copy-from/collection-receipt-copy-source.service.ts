@@ -124,10 +124,7 @@ export class CollectionReceiptCopySourceService {
         branchUnitId,
         deletedAt: null,
         status: 'Approved',
-        ...(search ? { OR: [
-          { transactionNo: { contains: search, mode: 'insensitive' } },
-          { customerName: { contains: search, mode: 'insensitive' } },
-        ] } : {}),
+        ...(search ? { OR: [{ transactionNo: { contains: search, mode: 'insensitive' } }, { customerName: { contains: search, mode: 'insensitive' } }] } : {}),
       };
       const [records, total] = await Promise.all([
         this.prisma.salesInvoice.findMany({ where, orderBy: [{ invoiceDate: 'desc' }, { id: 'desc' }], skip, take: limit }),
@@ -135,9 +132,10 @@ export class CollectionReceiptCopySourceService {
       ]);
       return {
         records: records.map((record) => {
-          const values = record.formValues && typeof record.formValues === 'object' && !Array.isArray(record.formValues)
-            ? record.formValues as Record<string, unknown>
-            : {};
+          const values =
+            record.formValues && typeof record.formValues === 'object' && !Array.isArray(record.formValues)
+              ? (record.formValues as Record<string, unknown>)
+              : {};
           const partyCode = typeof values.vceCode === 'string' ? values.vceCode : '';
           const remarks = typeof values.remarks === 'string' ? values.remarks : null;
           const responsibilityCenter = typeof values.responsibilityCenter === 'string' ? values.responsibilityCenter : null;
@@ -213,9 +211,7 @@ export class CollectionReceiptCopySourceService {
         currency: record.currencyCode,
         exchangeRate: Number(record.exchangeRate),
         responsibilityCenter:
-          record.responsibilityCenter?.code ??
-          record.details.find((detail) => detail.responsibilityCenterSnapshot)?.responsibilityCenterSnapshot ??
-          null,
+          record.responsibilityCenter?.code ?? record.details.find((detail) => detail.responsibilityCenterSnapshot)?.responsibilityCenterSnapshot ?? null,
         amount: Number(record.grossAmount),
         grossAmount: Number(record.grossAmount),
         remarks: record.remarks,

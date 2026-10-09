@@ -168,14 +168,7 @@ export class PurchaseRequestService {
         data: {
           ...this.buildHeaderData(companyId, branchUnitId, { ...dto, transNo: temporaryId ?? dto.transNo }, references, user.id, status, temporaryId),
           entries: {
-            create: await this.buildItemData(
-              companyId,
-              branchUnitId,
-              dto.items,
-              references.purchaseType,
-              dto.saveAsDraft === true,
-              dto.vatInclusive === true,
-            ),
+            create: await this.buildItemData(companyId, branchUnitId, dto.items, references.purchaseType, dto.saveAsDraft === true, dto.vatInclusive === true),
           },
         },
         include: this.include(),

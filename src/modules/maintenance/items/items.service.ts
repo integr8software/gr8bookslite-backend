@@ -10,7 +10,10 @@ import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-e
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CreateItemBasicInfoDto, UpdateItemBasicInfoDto, ItemBasicInfoResponseDto, ItemBasicInfoStatus } from './dto/item-basic-info.dto';
 import { UpsertItemPricingDto, ItemPricingResponseDto } from './dto/item-pricing.dto';
-import { findTransactionNumberForCompanyBranch, generateTransactionNumberForCompanyBranch } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+import {
+  findTransactionNumberForCompanyBranch,
+  generateTransactionNumberForCompanyBranch,
+} from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 
 const include = {
   category: true,
@@ -51,9 +54,7 @@ export class ItemsService {
     try {
       const item = await this.prisma.$transaction(async (tx) => {
         const branchUnitId = requestedBranchUnitId ?? (await this.findItemNumberingBranch(tx, companyId));
-        const sequence = branchUnitId
-          ? await findTransactionNumberForCompanyBranch(tx, { branchUnitId, companyId, moduleCode: 'I' })
-          : null;
+        const sequence = branchUnitId ? await findTransactionNumberForCompanyBranch(tx, { branchUnitId, companyId, moduleCode: 'I' }) : null;
         let code = dto.code.trim();
 
         if (sequence?.inputMode === TransactionNumberInputMode.AUTO && branchUnitId) {
@@ -203,12 +204,7 @@ export class ItemsService {
     return item;
   }
 
-  private async validateCode(
-    companyId: number,
-    code: string,
-    excludedId?: bigint,
-    client: PrismaService | Prisma.TransactionClient = this.prisma,
-  ) {
+  private async validateCode(companyId: number, code: string, excludedId?: bigint, client: PrismaService | Prisma.TransactionClient = this.prisma) {
     if (!code.trim()) throw new BadRequestException('Item code is required.');
     const duplicate = await client.itemBasicInfo.findFirst({
       where: { companyId, id: excludedId ? { not: excludedId } : undefined, code: { equals: code.trim(), mode: 'insensitive' } },

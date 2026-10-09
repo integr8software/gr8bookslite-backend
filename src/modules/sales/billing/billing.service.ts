@@ -300,11 +300,7 @@ export class BillingService {
     const billingId = parsePositiveBigIntId(id);
     const current = await this.findInvoiceOrThrow(companyId, billingId);
 
-    if (
-      current.status !== BillingStatus.DRAFT &&
-      current.status !== BillingStatus.FOR_APPROVAL &&
-      current.status !== BillingStatus.POSTED
-    ) {
+    if (current.status !== BillingStatus.DRAFT && current.status !== BillingStatus.FOR_APPROVAL && current.status !== BillingStatus.POSTED) {
       throw new BadRequestException('Only draft, for-approval, or posted billings can be edited.');
     }
 
