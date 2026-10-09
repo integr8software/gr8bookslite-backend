@@ -11,6 +11,7 @@ const PurchaseOrderReportModuleCode = 'PO';
 const AccountsPayableVoucherReportModuleCode = 'APV';
 const CashVoucherReportModuleCode = 'CV';
 const DisbursementVoucherReportModuleCode = 'DV';
+const SalesQuotationReportModuleCode = 'SQ';
 const CashAdvanceReportModuleCode = 'CA';
 const PettyCashVoucherReportModuleCode = 'PCV';
 const PettyCashReplenishmentReportModuleCode = 'PCR';
@@ -21,6 +22,7 @@ const RequestForPaymentReportModuleCode = 'RFP';
 const AdvancesToSuppliersReportModuleCode = 'ATS';
 
 const SupportedReportModuleCodes = new Set([
+  SalesQuotationReportModuleCode,
   PurchaseRequestReportModuleCode,
   PurchaseOrderReportModuleCode,
   AccountsPayableVoucherReportModuleCode,
@@ -56,7 +58,11 @@ export class CustomizedReportsService {
     });
 
     if (!layout) {
-      if (normalizedModuleCode === PettyCashReplenishmentReportModuleCode || normalizedModuleCode === CountSheetReportModuleCode) {
+      if (
+        normalizedModuleCode === PettyCashReplenishmentReportModuleCode ||
+        normalizedModuleCode === SalesQuotationReportModuleCode ||
+        normalizedModuleCode === CountSheetReportModuleCode
+      ) {
         return { report: null };
       }
       throw new NotFoundException(`No customized report layout exists for module '${normalizedModuleCode}'.`);
@@ -97,6 +103,9 @@ export class CustomizedReportsService {
   async getPreview(user: AuthUser, moduleCode: string, dto: PreviewCustomizedReportDto) {
     const companyId = await this.authorizeRead(user);
     const normalizedModuleCode = this.normalizeModuleCode(moduleCode);
+    if (normalizedModuleCode === SalesQuotationReportModuleCode) {
+      return this.getSalesQuotationPreview(companyId, normalizedModuleCode, dto);
+    }
     if (normalizedModuleCode === DisbursementVoucherReportModuleCode) {
       return this.getDisbursementVoucherPreview(companyId, normalizedModuleCode, dto);
     }
@@ -435,6 +444,24 @@ export class CustomizedReportsService {
       layout: this.mapLayout(layout),
       data: this.mapAdvancesToSuppliersData(advance),
     };
+  }
+
+  private async getSalesQuotationPreview(companyId: number, moduleCode: string, dto: PreviewCustomizedReportDto) {
+    const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
+    const layout = await this.prisma.customizedReportLayout.findUnique({
+      where: { companyId_branchUnitId_moduleCode: { companyId, branchUnitId, moduleCode } },
+    });
+    if (!layout) {
+      throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
+    }
+
+    // SQ records currently live in the browser. The caller supplies the already mapped
+    // report payload; the server owns only the branch-scoped layout until SQ is persisted.
+    const data = dto.salesQuotationData;
+    if (!data || !Array.isArray(data.items) || JSON.stringify(data).length > 100_000) {
+      throw new BadRequestException('A valid salesQuotationData payload is required for SQ preview.');
+    }
+    return { moduleCode, layout: this.mapLayout(layout), data };
   }
 
   private async getDisbursementVoucherPreview(companyId: number, moduleCode: string, dto: PreviewCustomizedReportDto) {
