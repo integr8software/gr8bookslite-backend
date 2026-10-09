@@ -1,4 +1,4 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ArrayMinSize, IsArray, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 import { AccountsPayableVoucherDetailsDto } from './accounts-payable-voucher-details.dto';
@@ -17,13 +17,24 @@ export const AccountsPayableVoucherPayableTypeInputValues = [
   'Accrued Payable',
 ] as const;
 
+export class AccountsPayableVoucherPaymentScheduleDto {
+  @ApiProperty({ maxLength: 100 }) @IsString() @MaxLength(100) id!: string;
+  @ApiProperty({ minimum: 1 }) @Type(() => Number) @IsInt() @Min(1) installmentNo!: number;
+  @ApiProperty({ type: String, format: 'date' }) @IsDateString() dueDate!: string;
+  @ApiProperty({ minimum: 0 }) @Type(() => Number) @IsNumber({ maxDecimalPlaces: 4 }) @Min(0) percentage!: number;
+  @ApiProperty({ minimum: 0 }) @Type(() => Number) @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) amount!: number;
+  @ApiProperty({ maxLength: 250 }) @IsString() @MaxLength(250) remarks!: string;
+}
+
 export class CreateAccountsPayableVoucherDto {
+  @ApiPropertyOptional({ minimum: 1 })
   @IsOptional()
   @Type(() => Number)
   @IsInt()
   @Min(1)
   branchUnitId?: number;
 
+  @ApiPropertyOptional({ maxLength: 80, nullable: true })
   @IsOptional()
   @IsString()
   @MaxLength(80)
@@ -31,6 +42,17 @@ export class CreateAccountsPayableVoucherDto {
 
   @IsDateString()
   documentDate!: string;
+
+  @ApiPropertyOptional({ maxLength: 120, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  supplierInvoiceNo?: string | null;
+
+  @ApiPropertyOptional({ type: String, format: 'date', nullable: true })
+  @IsOptional()
+  @IsDateString()
+  supplierInvoiceDate?: string | null;
 
   @IsOptional()
   @IsString()
@@ -107,6 +129,13 @@ export class CreateAccountsPayableVoucherDto {
 
   @IsDateString()
   dueDate!: string;
+
+  @ApiPropertyOptional({ type: () => [AccountsPayableVoucherPaymentScheduleDto], nullable: true })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => AccountsPayableVoucherPaymentScheduleDto)
+  paymentSchedules?: AccountsPayableVoucherPaymentScheduleDto[] | null;
 
   @IsOptional()
   @IsString()

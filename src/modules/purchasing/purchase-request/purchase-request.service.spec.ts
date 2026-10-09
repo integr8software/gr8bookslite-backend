@@ -2,14 +2,42 @@ import { BadRequestException } from '@nestjs/common';
 import { ChartAccountStatus } from '@prisma/client';
 import { describe, expect, it, jest } from '@jest/globals';
 import { PurchaseRequestItemDto } from './dto/purchase-request-item.dto';
-import { PurchaseRequestService } from './purchase-request.service';
+import { PurchaseRequestService, reconcilePurchaseRequestEntryIds } from './purchase-request.service';
 
 type BuildItemData = (
   companyId: number,
   branchUnitId: number,
   items: PurchaseRequestItemDto[],
   purchaseType: string,
+  allowIncomplete?: boolean,
+  vatInclusive?: boolean,
 ) => Promise<Array<Record<string, unknown>>>;
+
+describe('reconcilePurchaseRequestEntryIds', () => {
+  const existingEntries = [
+    { id: 38n, lineNo: 1 },
+    { id: 39n, lineNo: 2 },
+  ];
+
+  it('preserves submitted entry IDs and identifies removed rows', () => {
+    const result = reconcilePurchaseRequestEntryIds(existingEntries, [{ id: '39' }, {}]);
+
+    expect(result.entryIds).toEqual([39n, null]);
+    expect(result.removedEntries).toEqual([{ id: 38n, lineNo: 1 }]);
+  });
+
+  it('rejects an entry ID that belongs to another request', () => {
+    expect(() => reconcilePurchaseRequestEntryIds(existingEntries, [{ id: '99' }])).toThrow(
+      new BadRequestException('A purchase request entry does not belong to this request. Refresh the page and try again.'),
+    );
+  });
+
+  it('rejects duplicate entry IDs in one update', () => {
+    expect(() => reconcilePurchaseRequestEntryIds(existingEntries, [{ id: '38' }, { id: '38' }])).toThrow(
+      new BadRequestException('A purchase request entry cannot be included more than once.'),
+    );
+  });
+});
 
 describe('PurchaseRequestService entry source handling', () => {
   function createService() {
@@ -21,8 +49,8 @@ describe('PurchaseRequestService entry source handling', () => {
     };
     const service = new PurchaseRequestService(prisma as never);
     const purchaseRequestService = service as unknown as { buildItemData: BuildItemData };
-    const buildItemData: BuildItemData = (companyId, branchUnitId, items, purchaseType) =>
-      purchaseRequestService.buildItemData(companyId, branchUnitId, items, purchaseType);
+    const buildItemData: BuildItemData = (companyId, branchUnitId, items, purchaseType, allowIncomplete, vatInclusive) =>
+      purchaseRequestService.buildItemData(companyId, branchUnitId, items, purchaseType, allowIncomplete, vatInclusive);
 
     return { buildItemData, findServiceMaintenance };
   }
@@ -74,6 +102,14 @@ describe('PurchaseRequestService entry source handling', () => {
     const [entry] = await buildItemData(7, 3, [createItem({ barcode: null })], 'Goods');
 
     expect(entry).toEqual(expect.objectContaining({ barcode: null, uom: 'PC' }));
+  });
+
+  it('applies VAT-inclusive selection to every persisted entry', async () => {
+    const { buildItemData } = createService();
+
+    const [entry] = await buildItemData(7, 3, [createItem()], 'Goods', false, true);
+
+    expect(entry).toEqual(expect.objectContaining({ vatInclusive: true }));
   });
 
   it('supports Goods & Services by correctly routing item vs service lines', async () => {

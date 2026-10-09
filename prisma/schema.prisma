@@ -231,6 +231,7 @@ model Company {
   salesInvoices                     SalesInvoice[]
   salesQuotations                   SalesQuotation[]
   salesOrders                       SalesOrder[]
+  deliveryReceipts                  DeliveryReceipt[]
   collectionReceipts                CollectionReceipt[]
   billingInvoices                   BillingInvoice[]
   officialReceiptDetails            OfficialReceiptDetails[]
@@ -319,6 +320,7 @@ model CompanyUnit {
   salesInvoices                     SalesInvoice[]
   salesQuotations                   SalesQuotation[]
   salesOrders                       SalesOrder[]
+  deliveryReceipts                  DeliveryReceipt[]
   collectionReceipts                CollectionReceipt[]
   billingInvoices                   BillingInvoice[]
   officialReceiptDetails            OfficialReceiptDetails[]
@@ -1644,6 +1646,10 @@ model PurchaseRequest {
   partyCodeSnapshot   String                 @map("party_code_snapshot") @db.VarChar(80)
   partyNameSnapshot   String                 @map("party_name_snapshot") @db.VarChar(255)
   vendorAddress       String?                @map("vendor_address") @db.VarChar(500)
+  deliveryAddress     String?                @map("delivery_address") @db.VarChar(500)
+  deliveryLocation    String?                @map("delivery_location") @db.VarChar(255)
+  partialDelivery     Boolean                @default(false) @map("partial_delivery")
+  vatInclusive        Boolean                @default(false) @map("vat_inclusive")
   projectCodeSnapshot String?                @map("project_code_snapshot") @db.VarChar(80)
   projectNameSnapshot String?                @map("project_name_snapshot") @db.VarChar(255)
   currencyCode        String                 @default("PHP") @map("currency_code") @db.VarChar(10)
@@ -1695,6 +1701,7 @@ model PurchaseRequestEntry {
   qty                      Decimal               @db.Decimal(18, 6)
   lotNo                    String?               @map("lot_no") @db.VarChar(80)
   cost                     Decimal               @default(0) @db.Decimal(18, 2)
+  vatInclusive             Boolean               @default(false) @map("vat_inclusive")
   responsibilityCenterName String?               @map("responsibility_center_name") @db.VarChar(150)
   createdAt                DateTime              @default(now()) @map("created_at")
   updatedAt                DateTime?             @map("updated_at")
@@ -1731,12 +1738,16 @@ model PurchaseOrder {
   partyCodeSnapshot     String               @map("party_code_snapshot") @db.VarChar(80)
   partyNameSnapshot     String               @map("party_name_snapshot") @db.VarChar(255)
   addressSnapshot       String?              @map("address_snapshot") @db.VarChar(500)
+  deliveryAddress       String?              @map("delivery_address") @db.VarChar(500)
+  deliveryLocation      String?              @map("delivery_location") @db.VarChar(255)
+  partialDelivery       Boolean              @default(false) @map("partial_delivery")
   emailSnapshot         String?              @map("email_snapshot") @db.VarChar(255)
   contactNoSnapshot     String?              @map("contact_no_snapshot") @db.VarChar(80)
   contactPersonSnapshot String?              @map("contact_person_snapshot") @db.VarChar(255)
   projectCodeSnapshot   String?              @map("project_code_snapshot") @db.VarChar(80)
   projectNameSnapshot   String?              @map("project_name_snapshot") @db.VarChar(255)
   termNameSnapshot      String?              @map("term_name_snapshot") @db.VarChar(150)
+  paymentSchedules      Json?                @map("payment_schedules") @db.JsonB
   currencyCode          String               @default("PHP") @map("currency_code") @db.VarChar(10)
   exchangeRate          Decimal              @default(1) @map("exchange_rate") @db.Decimal(18, 6)
   remarks               String?              @db.VarChar(500)
@@ -1837,7 +1848,10 @@ model AccountsPayableVoucher {
   transactionNo                String                            @map("transaction_no") @db.VarChar(80)
   temporaryId                  String?                           @map("temporary_id") @db.VarChar(100)
   documentDate                 DateTime                          @map("document_date") @db.Date
+  supplierInvoiceNo            String?                           @map("supplier_invoice_no") @db.VarChar(120)
+  supplierInvoiceDate          DateTime?                         @map("supplier_invoice_date") @db.Date
   dueDate                      DateTime                          @map("due_date") @db.Date
+  paymentSchedules             Json?                             @map("payment_schedules") @db.JsonB
   referenceNo                  String?                           @map("reference_no") @db.VarChar(120)
   partyCodeSnapshot            String                            @map("party_code_snapshot") @db.VarChar(80)
   partyNameSnapshot            String                            @map("party_name_snapshot") @db.VarChar(255)
@@ -1878,6 +1892,7 @@ model AccountsPayableVoucher {
   @@index([companyId, branchUnitId, status], map: "ap_vouchers_company_branch_status_idx")
   @@index([companyId, documentDate], map: "ap_vouchers_company_document_date_idx")
   @@index([partyId], map: "ap_vouchers_party_id_idx")
+  @@index([companyId, partyId, supplierInvoiceNo], map: "ap_vouchers_company_party_invoice_idx")
   @@index([creditAccountId], map: "ap_vouchers_credit_account_id_idx")
   @@index([responsibilityCenterId], map: "ap_vouchers_responsibility_center_id_idx")
   @@index([companyId, temporaryId], map: "accounts_payable_vouchers_company_temporary_id_idx")
@@ -5344,4 +5359,31 @@ model SalesOrder {
   @@index([companyId, branchUnitId, status], map: "sales_orders_company_branch_status_idx")
   @@index([companyId, orderDate], map: "sales_orders_company_order_date_idx")
   @@map("sales_orders")
+}
+
+model DeliveryReceipt {
+  id              BigInt      @id @default(autoincrement())
+  companyId       Int         @map("company_id")
+  branchUnitId    Int         @map("branch_unit_id")
+  transactionNo   String      @map("transaction_no") @db.VarChar(80)
+  temporaryId     String?     @map("temporary_id") @db.VarChar(100)
+  customerName    String      @map("customer_name") @db.VarChar(255)
+  documentDate    DateTime    @map("document_date") @db.Date
+  deliveryDate    DateTime    @map("delivery_date") @db.Date
+  totalQuantity   Decimal     @default(0) @map("total_quantity") @db.Decimal(18, 4)
+  status          String      @default("Draft") @db.VarChar(40)
+  formValues      Json        @map("form_values")
+  createdByUserId Int?        @map("created_by_user_id")
+  updatedByUserId Int?        @map("updated_by_user_id")
+  createdAt       DateTime    @default(now()) @map("created_at")
+  updatedAt       DateTime    @updatedAt @map("updated_at")
+  deletedAt       DateTime?   @map("deleted_at")
+  company         Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branchUnit      CompanyUnit @relation(fields: [branchUnitId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, branchUnitId, transactionNo], map: "delivery_receipts_company_branch_transaction_no_key")
+  @@index([companyId, temporaryId], map: "delivery_receipts_company_temporary_id_idx")
+  @@index([companyId, branchUnitId, status], map: "delivery_receipts_company_branch_status_idx")
+  @@index([companyId, documentDate], map: "delivery_receipts_company_document_date_idx")
+  @@map("delivery_receipts")
 }

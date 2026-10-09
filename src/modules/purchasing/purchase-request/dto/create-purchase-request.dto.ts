@@ -52,6 +52,28 @@ export class CreatePurchaseRequestDto {
   @MaxLength(500)
   vendorAddress?: string | null;
 
+  @ApiPropertyOptional({ maxLength: 500 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  deliveryAddress?: string | null;
+
+  @ApiPropertyOptional({ maxLength: 255 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  deliveryLocation?: string | null;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  partialDelivery?: boolean;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  vatInclusive?: boolean;
+
   @ApiPropertyOptional()
   @IsOptional()
   @IsString()

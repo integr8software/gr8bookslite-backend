@@ -169,6 +169,7 @@ export async function generateTemporaryTransactionNumberForCompanyBranch(
   const sequence = await resolveTransactionNumberSequenceForCompanyBranch(tx, {
     branchUnitId,
     companyId,
+    createDefaultIfMissing: true,
     moduleCode,
   });
   const sequenceScope = await resolveTransactionNumberSequenceScope(tx, { branchUnitId, companyId, moduleCode }, sequence);

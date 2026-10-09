@@ -164,13 +164,45 @@ export class PurchaseOrderService {
     return { purchaseOrder: this.map(await this.findOrThrow(companyId, parsePositiveBigIntId(id))) };
   }
 
+  async getApprovalHistory(user: AuthUser, id: string) {
+    const companyId = getActiveCompanyId(user);
+    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    const record = await this.findOrThrow(companyId, parsePositiveBigIntId(id));
+    const approval = await this.prisma.approvalTransaction.findFirst({
+      where: { companyId, moduleScope: 'PO', referenceNo: record.transNo },
+      include: {
+        approvers: {
+          include: { user: { select: { name: true } } },
+          orderBy: { sequence: 'asc' },
+        },
+      },
+    });
+
+    return {
+      history: {
+        createdAt: record.createdAt.toISOString(),
+        submittedAt: approval?.createdAt.toISOString() ?? (record.status === PurchaseOrderStatus.DRAFT ? null : (record.updatedAt?.toISOString() ?? record.createdAt.toISOString())),
+        status: record.status,
+        postedAt: record.postedAt?.toISOString() ?? null,
+        disapprovedAt: record.disapprovedAt?.toISOString() ?? null,
+        approvers: approval?.approvers.map((approver) => ({
+          name: approver.user.name,
+          sequence: approver.sequence,
+          status: approver.status,
+          approvedAt: approver.approvedAt?.toISOString() ?? null,
+          remarks: approver.remarks,
+        })) ?? [],
+      },
+    };
+  }
+
   async create(user: AuthUser, dto: CreatePurchaseOrderDto) {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
     const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
     const refs = await this.resolveReferences(companyId, dto);
-    const entries = await this.entries(companyId, branchUnitId, dto.items, refs.purchaseType, refs.purchaseRequest?.id);
-    const status = await this.resolveApprovalAwareSubmissionStatus(companyId);
+    const status = dto.saveAsDraft ? PurchaseOrderStatus.DRAFT : await this.resolveApprovalAwareSubmissionStatus(companyId);
+    const entries = await this.entries(companyId, branchUnitId, dto.items, refs.purchaseType, refs.purchaseRequest?.id, dto.saveAsDraft === true);
     const temporaryId = [PurchaseOrderStatus.DRAFT, PurchaseOrderStatus.FOR_APPROVAL].includes(status)
       ? await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, { branchUnitId, companyId, moduleCode: 'PO' })
       : null;
@@ -178,6 +210,7 @@ export class PurchaseOrderService {
       try {
         const record = await this.prisma.$transaction(
           async (tx) => {
+            await this.validatePurchaseRequestQuantities(companyId, dto.items, undefined, tx);
             const transNo =
               temporaryId ??
               (await resolveTransactionNumberForCompanyBranch(tx, {
@@ -257,6 +290,9 @@ export class PurchaseOrderService {
       purchaseType: dto.purchaseType ?? normalizePurchaseOrderTypes(old.purchaseType),
       vatInclusiveMode: dto.vatInclusiveMode ?? (old.vatInclusive ? 'VAT Inc' : 'VAT Ex'),
       address: dto.address ?? old.addressSnapshot,
+      deliveryAddress: dto.deliveryAddress !== undefined ? dto.deliveryAddress : old.deliveryAddress,
+      deliveryLocation: dto.deliveryLocation !== undefined ? dto.deliveryLocation : old.deliveryLocation,
+      partialDelivery: dto.partialDelivery ?? old.partialDelivery,
       emailAddress: dto.emailAddress ?? old.emailSnapshot,
       contactNo: dto.contactNo ?? old.contactNoSnapshot,
       contactPerson: dto.contactPerson ?? old.contactPersonSnapshot,
@@ -265,6 +301,7 @@ export class PurchaseOrderService {
       projectName: dto.projectName ?? old.projectNameSnapshot,
       termId: dto.termId ?? old.termId?.toString(),
       termsOfPayment: dto.termsOfPayment ?? old.termNameSnapshot,
+      paymentSchedules: dto.paymentSchedules ?? (Array.isArray(old.paymentSchedules) ? old.paymentSchedules as unknown as Array<Record<string, unknown>> : []),
       purchaseRequestId: dto.purchaseRequestId ?? old.purchaseRequestId?.toString(),
       prNo: dto.prNo ?? old.purchaseRequest?.transNo,
       currency: dto.currency ?? old.currencyCode,
@@ -304,24 +341,29 @@ export class PurchaseOrderService {
     const branchUnitId = await this.resolveBranch(companyId, merged.branchUnitId);
     const refs = await this.resolveReferences(companyId, merged);
     await this.ensureTransNo(companyId, branchUnitId, merged.transNo, recordId);
-    const status = old.status === PurchaseOrderStatus.POSTED ? PurchaseOrderStatus.POSTED : await this.resolveApprovalAwareSubmissionStatus(companyId);
+    const status = old.status === PurchaseOrderStatus.POSTED
+      ? PurchaseOrderStatus.POSTED
+      : dto.saveAsDraft
+        ? PurchaseOrderStatus.DRAFT
+        : await this.resolveApprovalAwareSubmissionStatus(companyId);
     const temporaryId =
       status === PurchaseOrderStatus.DRAFT || status === PurchaseOrderStatus.FOR_APPROVAL
         ? (old.temporaryId ?? (await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, { branchUnitId, companyId, moduleCode: 'PO' })))
         : null;
     const updated = await this.prisma.$transaction(async (tx) => {
+      await this.validatePurchaseRequestQuantities(companyId, merged.items, recordId, tx);
       await tx.purchaseOrderEntry.deleteMany({ where: { purchaseOrderId: recordId } });
       const saved = await tx.purchaseOrder.update({
         where: { id: recordId },
         data: {
           ...this.header(companyId, branchUnitId, { ...merged, transNo: temporaryId ?? merged.transNo }, refs, user.id, status, temporaryId),
-          entries: { create: await this.entries(companyId, branchUnitId, merged.items, refs.purchaseType, refs.purchaseRequest?.id) },
+          entries: { create: await this.entries(companyId, branchUnitId, merged.items, refs.purchaseType, refs.purchaseRequest?.id, dto.saveAsDraft === true) },
         },
         include: this.include(),
       });
       await this.writeAuditEvent(tx, user.id, companyId, saved.id, saved.transNo, 'UPDATE', `Purchase Order ${saved.transNo} was updated.`, saved.status);
       return saved;
-    });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     return { purchaseOrder: this.map(updated) };
   }
 
@@ -360,6 +402,60 @@ export class PurchaseOrderService {
         metadata: { description, module: 'Purchase Order', referenceNo, status },
       },
     });
+  }
+
+  private async validatePurchaseRequestQuantities(
+    companyId: number,
+    items: PurchaseOrderItemDto[],
+    excludedPurchaseOrderId?: bigint,
+    client: Prisma.TransactionClient | PrismaService = this.prisma,
+  ) {
+    const requestedByEntry = new Map<bigint, number>();
+    for (const item of items) {
+      const entryId = parseOptionalPositiveBigIntId(item.purchaseRequestEntryId, 'purchaseRequestEntryId');
+      if (entryId) requestedByEntry.set(entryId, (requestedByEntry.get(entryId) ?? 0) + Number(item.poQty || 0));
+    }
+    const entryIds = [...requestedByEntry.keys()];
+    if (entryIds.length === 0) return;
+
+    const [requestEntries, existingOrders] = await Promise.all([
+      client.purchaseRequestEntry.findMany({
+        where: { companyId, id: { in: entryIds } },
+        select: { id: true, qty: true, purchaseRequest: { select: { transNo: true } } },
+      }),
+      client.purchaseOrderEntry.findMany({
+        where: {
+          companyId,
+          purchaseRequestEntryId: { in: entryIds },
+          purchaseOrder: {
+            is: {
+              companyId,
+              deletedAt: null,
+              status: { in: [PurchaseOrderStatus.FOR_APPROVAL, PurchaseOrderStatus.POSTED] },
+              ...(excludedPurchaseOrderId ? { id: { not: excludedPurchaseOrderId } } : {}),
+            },
+          },
+        },
+        select: { purchaseRequestEntryId: true, poQty: true },
+      }),
+    ]);
+    const remainingByEntry = new Map(requestEntries.map((entry) => [entry.id, Number(entry.qty)]));
+    for (const orderEntry of existingOrders) {
+      if (!orderEntry.purchaseRequestEntryId) continue;
+      remainingByEntry.set(
+        orderEntry.purchaseRequestEntryId,
+        (remainingByEntry.get(orderEntry.purchaseRequestEntryId) ?? 0) - Number(orderEntry.poQty),
+      );
+    }
+
+    const requestNumberByEntry = new Map(requestEntries.map((entry) => [entry.id, entry.purchaseRequest.transNo]));
+    for (const [entryId, requestedQty] of requestedByEntry) {
+      const remaining = Math.max(remainingByEntry.get(entryId) ?? 0, 0);
+      if (requestedQty - remaining > 0.000001) {
+        const requestNo = requestNumberByEntry.get(entryId) ?? 'Purchase Request';
+        throw new BadRequestException(`PO quantity exceeds the remaining quantity of ${requestNo} (${remaining}).`);
+      }
+    }
   }
 
   private async resolveReferences(companyId: number, dto: CreatePurchaseOrderDto) {
@@ -401,7 +497,14 @@ export class PurchaseOrderService {
     return { purchaseType, party, project, term, purchaseRequest };
   }
 
-  private async entries(companyId: number, branchUnitId: number, items: PurchaseOrderItemDto[], purchaseType: string | string[], headerPrId?: bigint) {
+  private async entries(
+    companyId: number,
+    branchUnitId: number,
+    items: PurchaseOrderItemDto[],
+    purchaseType: string | string[],
+    headerPrId?: bigint,
+    allowIncomplete = false,
+  ) {
     const types = normalizePurchaseOrderTypes(purchaseType);
     const isServices = types.length === 1 && types.includes('Services');
     const isGoodsAndServices = types.includes('Services') && types.length > 1;
@@ -423,13 +526,13 @@ export class PurchaseOrderService {
         const serviceId = parseOptionalPositiveBigIntId(item.serviceMaintenanceId, 'serviceMaintenanceId');
         if (serviceId && !types.includes('Services')) throw new BadRequestException('Select Services in Purchase Type for service entries.');
         const itemIsService = isServices || (isGoodsAndServices && Boolean(serviceId));
-        if (isServices && !serviceId) {
+        if (isServices && !serviceId && !allowIncomplete) {
           throw new BadRequestException('Select a valid service from Service Maintenance.');
         }
         const service = serviceId ? await this.prisma.serviceMaintenance.findFirst({ where: { id: serviceId, companyId, deletedAt: null } }) : null;
         if (serviceId && !service) throw new BadRequestException('Select a valid service from Service Maintenance.');
-        const description = item.description.trim();
-        if (!description) throw new BadRequestException('Each purchase order line needs a description.');
+        const description = item.description?.trim() ?? '';
+        if (!description && !allowIncomplete) throw new BadRequestException('Each purchase order line needs a description.');
         const gross = item.poQty * item.price;
         const rate = item.discountRate ?? 0;
         const discount = rate > 0 ? (gross * rate) / 100 : Math.min(item.discountAmount ?? 0, gross);
@@ -510,12 +613,18 @@ export class PurchaseOrderService {
       partyCodeSnapshot: refs.party.partyCodeNo,
       partyNameSnapshot: this.partyName(refs.party),
       addressSnapshot: cleanOptional(dto.address),
+      deliveryAddress: cleanOptional(dto.deliveryAddress),
+      deliveryLocation: cleanOptional(dto.deliveryLocation),
+      partialDelivery: dto.partialDelivery ?? false,
       emailSnapshot: cleanOptional(dto.emailAddress),
       contactNoSnapshot: cleanOptional(dto.contactNo),
       contactPersonSnapshot: cleanOptional(dto.contactPerson),
       projectCodeSnapshot: refs.project?.projectCode ?? null,
       projectNameSnapshot: refs.project?.projectName ?? null,
       termNameSnapshot: refs.term?.name ?? cleanOptional(dto.termsOfPayment),
+      paymentSchedules: dto.paymentSchedules == null
+        ? Prisma.JsonNull
+        : JSON.parse(JSON.stringify(dto.paymentSchedules)) as Prisma.InputJsonValue,
       currencyCode: cleanCurrencyCode(dto.currency) ?? 'PHP',
       exchangeRate: new Prisma.Decimal(dto.exchangeRate ?? 1),
       remarks: cleanOptional(dto.remarks),
@@ -558,7 +667,7 @@ export class PurchaseOrderService {
       term: true,
       purchaseRequest: true,
       entries: { orderBy: { lineNo: 'asc' } },
-    } satisfies Prisma.PurchaseOrderInclude;
+    } as const satisfies Prisma.PurchaseOrderInclude;
   }
   private map(r: Prisma.PurchaseOrderGetPayload<{ include: ReturnType<PurchaseOrderService['include']> }>) {
     return {
@@ -575,6 +684,9 @@ export class PurchaseOrderService {
       poDate: r.poDate.toISOString(),
       dateNeeded: r.dateNeeded?.toISOString() ?? null,
       address: r.addressSnapshot,
+      deliveryAddress: r.deliveryAddress,
+      deliveryLocation: r.deliveryLocation,
+      partialDelivery: r.partialDelivery,
       emailAddress: r.emailSnapshot,
       contactNo: r.contactNoSnapshot,
       contactPerson: r.contactPersonSnapshot,
@@ -583,6 +695,7 @@ export class PurchaseOrderService {
       projectName: r.projectNameSnapshot,
       termId: r.termId?.toString() ?? null,
       termsOfPayment: r.termNameSnapshot,
+      paymentSchedules: normalizePaymentSchedules(r.paymentSchedules),
       purchaseRequestId: r.purchaseRequestId?.toString() ?? null,
       prNo: r.purchaseRequest?.transNo ?? null,
       currency: r.currencyCode,
@@ -664,6 +777,13 @@ export class PurchaseOrderService {
 
     return consumedAmounts;
   }
+}
+
+function normalizePaymentSchedules(value: Prisma.JsonValue | null): Array<Record<string, unknown>> {
+  if (!Array.isArray(value)) return [];
+  return value.filter(
+    (item): item is Prisma.JsonObject => item !== null && typeof item === 'object' && !Array.isArray(item),
+  );
 }
 
 function roundMoney(value: number) {

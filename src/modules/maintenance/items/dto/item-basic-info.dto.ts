@@ -1,7 +1,7 @@
-import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional, OmitType, PartialType } from '@nestjs/swagger';
 import { ItemSupplierDto, ItemSupplierResponseDto } from './item-supplier.dto';
 import { Type, Transform } from 'class-transformer';
-import { ArrayMaxSize, ArrayUnique, IsArray, IsEnum, IsNotEmpty, IsString, Matches, MaxLength, ValidateIf, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, ArrayUnique, IsArray, IsEnum, IsInt, IsNotEmpty, IsString, Matches, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
 
 export enum ItemBasicInfoStatus {
   ACTIVE = 'ACTIVE',
@@ -10,6 +10,13 @@ export enum ItemBasicInfoStatus {
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
 export class CreateItemBasicInfoDto {
+  @ApiPropertyOptional({ minimum: 1, description: 'Active branch used to resolve automatic item numbering.' })
+  @ValidateIf((_o, value) => value !== undefined)
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  branchUnitId?: number;
+
   @ApiPropertyOptional({ type: [ItemSupplierDto], maxItems: 100, description: 'Replace all supplier rows. Nonempty lists require exactly one default.' })
   @ValidateIf((_o, value) => value !== undefined)
   @IsArray()
@@ -107,9 +114,9 @@ export class CreateItemBasicInfoDto {
   status?: ItemBasicInfoStatus;
 }
 
-export class UpdateItemBasicInfoDto extends PartialType(CreateItemBasicInfoDto, { skipNullProperties: false }) {}
+export class UpdateItemBasicInfoDto extends PartialType(OmitType(CreateItemBasicInfoDto, ['branchUnitId'] as const), { skipNullProperties: false }) {}
 
-export class ItemBasicInfoResponseDto extends CreateItemBasicInfoDto {
+export class ItemBasicInfoResponseDto extends OmitType(CreateItemBasicInfoDto, ['branchUnitId'] as const) {
   @ApiProperty({ type: [ItemSupplierResponseDto] }) suppliers: ItemSupplierResponseDto[] = [];
   @ApiProperty() id!: string;
   @ApiProperty() categoryName!: string;
