@@ -6,13 +6,13 @@ export class BranchRolePermissionDto {
   @IsString()
   @MinLength(2)
   @MaxLength(120)
-  moduleCode!: string;
+  moduleCode?: string;
 
   @IsOptional()
   @IsString()
   @MinLength(2)
   @MaxLength(160)
-  moduleName!: string;
+  moduleName?: string;
 
   @IsString()
   @MinLength(1)
@@ -23,7 +23,7 @@ export class BranchRolePermissionDto {
   @IsString()
   @MinLength(2)
   @MaxLength(160)
-  permissionName!: string;
+  permissionName?: string;
 
   @IsOptional()
   @IsArray()

@@ -26,6 +26,33 @@ function link(key: string, code: string, iconName: string, label?: string): Modu
   };
 }
 
+export const AccountingReportLinks = [
+  link('reports-financial', 'FRPT', 'fileCheck', 'Financial Reports'),
+  link('reports-books-journals', 'ABJ', 'journal', 'Accounting Books & Journals'),
+  link('reports-receivables', 'RCOL', 'receipt', 'Receivables & Collections'),
+  link('reports-payables', 'PDIS', 'payable', 'Payables & Disbursements'),
+  link('reports-cash-funds', 'CFR', 'cashOut', 'Cash & Fund Reports'),
+  link('reports-registers', 'RREG', 'receipt', 'Registers'),
+  link('reports-tax', 'TAXR', 'fileCheck', 'Tax & BIR Reports'),
+  link('reports-audit-management', 'AMR', 'activity', 'Audit & Management Reports'),
+] as const satisfies readonly ModuleSystemSidebarSeedItem[];
+
+export const TradingInventoryReportLinks = [
+  link('reports-sales', 'SREP', 'sales', 'Sales Reports'),
+  link('reports-purchasing', 'PREP', 'purchasing', 'Purchasing Reports'),
+  link('reports-inventory', 'IREP', 'inventory', 'Inventory Reports'),
+] as const satisfies readonly ModuleSystemSidebarSeedItem[];
+
+function reportsSection(children: readonly ModuleSystemSidebarSeedItem[]): ModuleSystemSidebarSeedItem {
+  return {
+    itemType: 'SECTION',
+    key: 'reports',
+    label: 'Reports',
+    iconName: 'fileCheck',
+    children,
+  };
+}
+
 export const AccountingSidebarTemplate = [
   link('dashboard', 'DO', 'dashboard'),
   {
@@ -44,6 +71,7 @@ export const AccountingSidebarTemplate = [
       link('financial-maintenance-discount-maintenance', 'DSM', 'promotion'),
       link('financial-maintenance-terms-maintenance', 'TM', 'calendar'),
       link('financial-maintenance-responsibility-center', 'RC', 'target'),
+      link('cash-disbursement-recurring-transactions', 'RT', 'cashOut'),
     ],
   },
   {
@@ -66,16 +94,16 @@ export const AccountingSidebarTemplate = [
     label: 'Cash Disbursement',
     iconName: 'cashOut',
     children: [
+      link('cash-disbursement-request-for-payment', 'RFP', 'cashOut'),
       link('cash-disbursement-cash-voucher', 'CV', 'cashOut'),
       link('cash-disbursement-disbursement-voucher', 'DV', 'cashOut'),
       link('cash-disbursement-cash-advance', 'CA', 'cashOut'),
+      link('cash-disbursement-advances-to-suppliers', 'ATS', 'cashOut'),
       link('cash-disbursement-petty-cash-voucher', 'PCV', 'cashOut'),
       link('cash-disbursement-petty-cash-replenishment', 'PCR', 'cashOut'),
+      link('cash-disbursement-count-sheet', 'CS', 'cashOut', 'Count Sheet'),
       link('cash-disbursement-revolving-fund', 'RF', 'cashOut'),
       link('cash-disbursement-revolving-fund-replenishment', 'RFR', 'cashOut'),
-      link('cash-disbursement-request-for-payment', 'RFP', 'cashOut'),
-      link('cash-disbursement-advances-to-suppliers', 'ATS', 'cashOut'),
-      link('cash-disbursement-recurring-transactions', 'RT', 'cashOut'),
     ],
   },
   {
@@ -103,6 +131,7 @@ export const AccountingSidebarTemplate = [
     iconName: 'asset',
     children: [link('others-fixed-asset', 'FA', 'asset'), link('others-beginning-balance-uploader', 'BBU', 'journal')],
   },
+  reportsSection(AccountingReportLinks),
   {
     itemType: 'SECTION',
     key: 'approval-management',
@@ -230,8 +259,9 @@ export const AccountingAndInventorySidebarTemplate = [
     ],
   },
   AccountingSidebarTemplate[6],
-  AccountingSidebarTemplate[7],
+  reportsSection([...AccountingReportLinks, ...TradingInventoryReportLinks]),
   AccountingSidebarTemplate[8],
+  AccountingSidebarTemplate[9],
 ] as const satisfies readonly ModuleSystemSidebarSeedItem[];
 
 export const ModuleSystemCatalog = [

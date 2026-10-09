@@ -115,6 +115,55 @@ export class ServiceInvoiceService {
     };
   }
 
+  async getApprovalHistory(user: AuthUser, id: string) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    const record = await this.findInvoiceOrThrow(companyId, parsePositiveBigIntId(id));
+    const approval = await this.prisma.approvalTransaction.findFirst({
+      where: { companyId, moduleScope: ServiceInvoiceReferenceType, referenceNo: record.transactionNo },
+      include: { approvers: { include: { user: { select: { name: true } } }, orderBy: { sequence: 'asc' } } },
+    });
+    return {
+      history: {
+        createdAt: record.createdAt.toISOString(),
+        submittedAt: approval?.createdAt.toISOString() ?? null,
+        status: record.status,
+        postedAt: record.postedAt?.toISOString() ?? null,
+        disapprovedAt: record.disapprovedAt?.toISOString() ?? null,
+        approvers:
+          approval?.approvers.map((item) => ({
+            name: item.user.name,
+            sequence: item.sequence,
+            status: item.status,
+            approvedAt: item.approvedAt?.toISOString() ?? null,
+            remarks: item.remarks,
+          })) ?? [],
+      },
+    };
+  }
+
+  async getAuditTrail(user: AuthUser, id: string) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    const record = await this.findInvoiceOrThrow(companyId, parsePositiveBigIntId(id));
+    const events = await this.prisma.auditLog.findMany({
+      where: { companyId, entityType: 'ServiceInvoice', entityId: record.id.toString() },
+      include: { actorUser: { select: { name: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+    return {
+      events: events.map((event) => ({
+        action: event.action,
+        description:
+          event.metadata && typeof event.metadata === 'object' && !Array.isArray(event.metadata) && 'description' in event.metadata
+            ? event.metadata.description
+            : event.action,
+        actorName: event.actorUser?.name ?? 'System',
+        timestamp: event.createdAt.toISOString(),
+      })),
+    };
+  }
+
   async suggestTransactionNumber(user: AuthUser, requestedBranchUnitId?: number) {
     const companyId = this.getActiveCompanyId(user);
     await this.ensureCompanyAccess(user, companyId);
@@ -191,6 +240,7 @@ export class ServiceInvoiceService {
             receivableAccountId: references.receivableAccount?.id ?? null,
             referenceNo: cleanOptional(dto.referenceNo),
             remarks: cleanOptional(dto.remarks),
+            attachments: (dto.attachments ?? []) as Prisma.InputJsonValue,
             salesAssociate: cleanOptional(dto.salesAssociate),
             status: ServiceInvoiceStatus.DRAFT,
             teamAssigned: cleanOptional(dto.teamAssigned),
@@ -209,6 +259,15 @@ export class ServiceInvoiceService {
         return (await this.attachJournalEntries([saved], tx))[0];
       });
 
+      await this.writeDocumentAudit(
+        user,
+        companyId,
+        invoice.id,
+        invoice.transactionNo,
+        'CREATE',
+        `Service Invoice ${invoice.transactionNo} was created.`,
+        invoice.status,
+      );
       return {
         invoice: (await this.mapInvoicesWithAuditUsers([invoice]))[0],
         message: 'Service invoice created successfully.',
@@ -288,6 +347,7 @@ export class ServiceInvoiceService {
             receivableAccountId: references.receivableAccount?.id ?? null,
             referenceNo: cleanOptional(fullDto.referenceNo),
             remarks: cleanOptional(fullDto.remarks),
+            attachments: (fullDto.attachments ?? current.attachments) as Prisma.InputJsonValue,
             salesAssociate: cleanOptional(fullDto.salesAssociate),
             teamAssigned: cleanOptional(fullDto.teamAssigned),
             termId: references.term?.id ?? null,
@@ -313,6 +373,15 @@ export class ServiceInvoiceService {
         return (await this.attachJournalEntries([saved], tx))[0];
       });
 
+      await this.writeDocumentAudit(
+        user,
+        companyId,
+        invoice.id,
+        invoice.transactionNo,
+        'UPDATE',
+        `Service Invoice ${invoice.transactionNo} was updated.`,
+        invoice.status,
+      );
       return {
         invoice: (await this.mapInvoicesWithAuditUsers([invoice]))[0],
         message: 'Service invoice updated successfully.',
@@ -361,6 +430,15 @@ export class ServiceInvoiceService {
       include: ServiceInvoiceInclude,
     });
     const saved = (await this.attachJournalEntries([invoice]))[0];
+    await this.writeDocumentAudit(
+      user,
+      companyId,
+      saved.id,
+      saved.transactionNo,
+      'STATUS_CHANGE',
+      `Service Invoice ${saved.transactionNo} status changed from ${current.status} to ${saved.status}.`,
+      saved.status,
+    );
 
     return {
       invoice: (await this.mapInvoicesWithAuditUsers([saved]))[0],
@@ -1024,6 +1102,19 @@ export class ServiceInvoiceService {
       .map(cleanOptional)
       .filter(Boolean)
       .join(', ');
+  }
+
+  private async writeDocumentAudit(user: AuthUser, companyId: number, id: bigint, referenceNo: string, action: string, description: string, status: string) {
+    await this.prisma.auditLog.create({
+      data: {
+        actorUserId: user.id,
+        companyId,
+        action,
+        entityType: 'ServiceInvoice',
+        entityId: id.toString(),
+        metadata: { description, module: 'Service Invoice', referenceNo, status },
+      },
+    });
   }
 
   private getActiveCompanyId(user: AuthUser) {

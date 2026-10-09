@@ -12,6 +12,7 @@ import {
   PartyStatus,
   PartyType,
   Prisma,
+  PurchaseOrderStatus,
   ResponsibilityCenter,
   ResponsibilityCenterFinancialType,
   ResponsibilityCenterStatus,
@@ -239,6 +240,17 @@ export class AccountsPayableVoucherService {
           include: AccountsPayableVoucherInclude,
         });
 
+        await this.writeAuditEvent(
+          tx,
+          user.id,
+          companyId,
+          saved.apvId,
+          saved.transactionNo,
+          'CREATE',
+          `Accounts Payable Voucher ${saved.transactionNo} was created.`,
+          saved.status,
+        );
+
         return (await this.attachJournalEntries([saved], tx))[0];
       });
 
@@ -349,6 +361,17 @@ export class AccountsPayableVoucherService {
           include: AccountsPayableVoucherInclude,
         });
 
+        await this.writeAuditEvent(
+          tx,
+          user.id,
+          companyId,
+          saved.apvId,
+          saved.transactionNo,
+          'UPDATE',
+          `Accounts Payable Voucher ${saved.transactionNo} was updated.`,
+          saved.status,
+        );
+
         return (await this.attachJournalEntries([saved], tx))[0];
       });
 
@@ -391,14 +414,28 @@ export class AccountsPayableVoucherService {
       });
     }
 
-    const voucher = await this.prisma.accountsPayableVoucher.update({
-      where: { apvId },
-      data: {
-        ...this.getStatusAuditData(targetStatus, user.id),
-        status: targetStatus,
-        updatedByUserId: user.id,
-      },
-      include: AccountsPayableVoucherInclude,
+    const voucher = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.accountsPayableVoucher.update({
+        where: { apvId },
+        data: {
+          ...this.getStatusAuditData(targetStatus, user.id),
+          status: targetStatus,
+          updatedByUserId: user.id,
+        },
+        include: AccountsPayableVoucherInclude,
+      });
+      const action = targetStatus === AccountsPayableVoucherStatus.CANCELLED ? 'CANCEL' : 'UPDATE';
+      await this.writeAuditEvent(
+        tx,
+        user.id,
+        companyId,
+        saved.apvId,
+        saved.transactionNo,
+        action,
+        `Accounts Payable Voucher ${saved.transactionNo} status changed from ${current.status} to ${saved.status}.`,
+        saved.status,
+      );
+      return saved;
     });
     const saved = (await this.attachJournalEntries([voucher]))[0];
 
@@ -407,6 +444,28 @@ export class AccountsPayableVoucherService {
       voucher: (await this.mapVouchersWithAuditUsers([saved]))[0],
       permissions: this.getPermissions(user, companyId),
     };
+  }
+
+  private async writeAuditEvent(
+    client: PrismaWriteClient,
+    actorUserId: number,
+    companyId: number,
+    recordId: bigint,
+    referenceNo: string,
+    action: string,
+    description: string,
+    status: AccountsPayableVoucherStatus,
+  ) {
+    await client.auditLog.create({
+      data: {
+        actorUserId,
+        companyId,
+        action,
+        entityType: 'AccountsPayableVoucher',
+        entityId: recordId.toString(),
+        metadata: { description, module: 'Accounts Payable Voucher', referenceNo, status },
+      },
+    });
   }
 
   private buildListWhere(companyId: number, branchUnitId: number, query: GetAccountsPayableVoucherListQueryDto): Prisma.AccountsPayableVoucherWhereInput {
@@ -597,6 +656,23 @@ export class AccountsPayableVoucherService {
   }
 
   private async resolveVoucherReferences(tx: PrismaWriteClient, companyId: number, dto: CreateAccountsPayableVoucherDto): Promise<ResolvedVoucherReferences> {
+    const referencedPurchaseOrderNumbers = (dto.referenceNo ?? '')
+      .split(/[;,]/)
+      .map((reference) => reference.trim())
+      .filter(Boolean);
+    if (referencedPurchaseOrderNumbers.length > 0) {
+      const referencedPurchaseOrders = await tx.purchaseOrder.findMany({
+        where: {
+          companyId,
+          OR: referencedPurchaseOrderNumbers.map((transNo) => ({ transNo: { equals: transNo, mode: 'insensitive' as const } })),
+        },
+        select: { status: true },
+      });
+      if (referencedPurchaseOrders.some((order) => order.status !== PurchaseOrderStatus.POSTED)) {
+        throw new BadRequestException('Approve the purchase order before copying it to an AP voucher.');
+      }
+    }
+
     const [party, term, creditAccount, responsibilityCenter] = await Promise.all([
       this.resolveParty(tx, companyId, { partyCode: dto.partyCode, partyId: dto.partyId, required: true }),
       this.resolveTerm(tx, companyId, dto.termId),
@@ -988,19 +1064,29 @@ export class AccountsPayableVoucherService {
       return null;
     }
 
-    const center = await tx.responsibilityCenter.findFirst({
-      where: {
-        companyId,
-        deletedAt: null,
-        status: ResponsibilityCenterStatus.ACTIVE,
-        ...(financialType ? { financialType } : {}),
-        ...(parsedResponsibilityCenterId
-          ? { id: parsedResponsibilityCenterId }
-          : {
-              OR: [{ code: { equals: normalizedName ?? '', mode: 'insensitive' } }, { name: { equals: normalizedName ?? '', mode: 'insensitive' } }],
-            }),
-      },
-    });
+    const activeCompanyCenterFilter = {
+      companyId,
+      deletedAt: null,
+      status: ResponsibilityCenterStatus.ACTIVE,
+      ...(financialType ? { financialType } : {}),
+    };
+    let center = parsedResponsibilityCenterId
+      ? await tx.responsibilityCenter.findFirst({
+          where: { ...activeCompanyCenterFilter, id: parsedResponsibilityCenterId },
+        })
+      : null;
+
+    // Imported/copied transactions can carry a stale center ID while still
+    // retaining the center's name. Resolve that name within this active company
+    // rather than rejecting an otherwise valid header selection.
+    if (!center && normalizedName) {
+      center = await tx.responsibilityCenter.findFirst({
+        where: {
+          ...activeCompanyCenterFilter,
+          OR: [{ code: { equals: normalizedName, mode: 'insensitive' } }, { name: { equals: normalizedName, mode: 'insensitive' } }],
+        },
+      });
+    }
 
     if (!center) {
       throw new BadRequestException(`${label} must reference an active company responsibility center.`);

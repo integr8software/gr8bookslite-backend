@@ -36,9 +36,11 @@ type CopiedDetailInput = {
   credit?: number | Prisma.Decimal;
   debit?: number | Prisma.Decimal;
   disburseAmount?: number | Prisma.Decimal;
+  netPayableAmount?: number | Prisma.Decimal;
   grossAmount?: number | Prisma.Decimal;
-  id?: string | null;
+  id?: string | bigint | null;
   refId?: string | null;
+  referenceId?: string | null;
 };
 
 type ValidateCopiedDetailsInput = {
@@ -154,14 +156,14 @@ export class AccountsPayableVoucherCopySourceService {
           details: record.details.map((detail) => ({
             amount: Number(detail.amount),
             ewt: detail.ewt,
-            ewtAmount: Number(detail.ewtAmount),
-            ewtPercent: Number(detail.ewtPercent),
+            atcAmount: Number(detail.ewtAmount),
+            atcRate: Number(detail.ewtPercent),
             expenseAccountCode: detail.expenseAccountCodeSnapshot,
             expenseAccountId: detail.expenseAccountId.toString(),
             expenseType: detail.expenseTypeSnapshot,
             id: detail.id.toString(),
             lineNumber: detail.lineNumber,
-            netAmount: Number(detail.netAmount),
+            netOfVatAmount: Number(detail.netAmount),
             particulars: detail.particulars,
             partyCode: detail.partyCodeSnapshot,
             partyName: detail.partyNameSnapshot,
@@ -329,16 +331,19 @@ export class AccountsPayableVoucherCopySourceService {
         continue;
       }
 
-      const reference = cleanOptional(detail.refId);
+      const reference = cleanOptional(detail.referenceId) ?? cleanOptional(detail.refId);
       if (!reference) {
         continue;
       }
 
       const normalizedReference = /^\d+$/.test(reference)
-        ? parsePositiveBigIntId(reference, 'detail refId').toString()
+        ? parsePositiveBigIntId(reference, 'detail referenceId').toString()
         : formatAccountsPayableVoucherReference(parseAccountsPayableVoucherReference(reference));
       const grossAmount = getCopiedDetailAmount(detail);
-      const payableAmount = getCopiedDetailPayableAmount(detail);
+      const payableAmount = getCopiedDetailPayableAmount({
+        ...detail,
+        disburseAmount: detail.disburseAmount ?? detail.netPayableAmount,
+      });
       if (grossAmount <= 0 && payableAmount <= 0) {
         continue;
       }
@@ -373,73 +378,47 @@ export class AccountsPayableVoucherCopySourceService {
       return consumedAmounts;
     }
 
-    const apvIdByReference = new Map<string, string>();
-    for (const source of sources) {
-      apvIdByReference.set(source.apvId, source.apvId);
-      apvIdByReference.set(formatAccountsPayableVoucherReference(source.transactionNo), source.apvId);
-    }
-    const references = [...apvIdByReference.keys()];
-
-    const [cashDetails, disbursementDetails] = await Promise.all([
-      tx.cashVoucherDetail.findMany({
+    const [cashAllocations, disbursementAllocations] = await Promise.all([
+      tx.cashVoucherSourceAllocation.findMany({
         where: {
-          companyId,
-          refId: { in: references },
-          voucher: {
-            deletedAt: null,
-            referenceModule: AccountsPayableVoucherCopySourceLabel,
-            status: { in: ActiveCashVoucherStatuses },
-            ...(target === 'cash-voucher' && currentTargetId ? { id: { not: currentTargetId } } : {}),
+          cashVoucherDetail: {
+            companyId,
+            voucher: {
+              deletedAt: null,
+              status: { in: ActiveCashVoucherStatuses },
+              ...(target === 'cash-voucher' && currentTargetId ? { id: { not: currentTargetId } } : {}),
+            },
           },
         },
         select: {
-          accountTitleSnapshot: true,
-          credit: true,
-          debit: true,
-          disburseAmount: true,
-          grossAmount: true,
-          refId: true,
+          amountApplied: true,
+          sourceDetail: { select: { apvId: true } },
         },
       }),
-      tx.disbursementVoucherDetail.findMany({
+      tx.disbursementVoucherSourceAllocation.findMany({
         where: {
-          companyId,
-          refId: { in: references },
-          voucher: {
-            deletedAt: null,
-            referenceModule: AccountsPayableVoucherCopySourceLabel,
-            status: { in: ActiveDisbursementVoucherStatuses },
-            ...(target === 'disbursement-voucher' && currentTargetId ? { id: { not: currentTargetId } } : {}),
+          disbursementVoucherDetail: {
+            companyId,
+            voucher: {
+              deletedAt: null,
+              status: { in: ActiveDisbursementVoucherStatuses },
+              ...(target === 'disbursement-voucher' && currentTargetId ? { id: { not: currentTargetId } } : {}),
+            },
           },
         },
         select: {
-          accountTitleSnapshot: true,
-          credit: true,
-          debit: true,
-          disburseAmount: true,
-          grossAmount: true,
-          refId: true,
+          amountApplied: true,
+          sourceDetail: { select: { apvId: true } },
         },
       }),
     ]);
 
-    for (const detail of [...cashDetails, ...disbursementDetails]) {
-      if (isGeneratedTargetDetailRow({ ...detail, accountTitle: detail.accountTitleSnapshot })) {
-        continue;
-      }
-
-      const refId = cleanOptional(detail.refId);
-      if (!refId) {
-        continue;
-      }
-
-      const apvId = apvIdByReference.get(refId);
-      if (!apvId) {
-        continue;
-      }
-
-      consumedAmounts.gross.set(apvId, roundMoney((consumedAmounts.gross.get(apvId) ?? 0) + getCopiedDetailAmount(detail)));
-      consumedAmounts.payable.set(apvId, roundMoney((consumedAmounts.payable.get(apvId) ?? 0) + getCopiedDetailPayableAmount(detail)));
+    const sourceApvIds = new Set(sources.map((source) => source.apvId));
+    for (const allocation of [...cashAllocations, ...disbursementAllocations]) {
+      const apvId = allocation.sourceDetail.apvId.toString();
+      if (!sourceApvIds.has(apvId)) continue;
+      consumedAmounts.gross.set(apvId, roundMoney((consumedAmounts.gross.get(apvId) ?? 0) + Number(allocation.amountApplied)));
+      consumedAmounts.payable.set(apvId, roundMoney((consumedAmounts.payable.get(apvId) ?? 0) + Number(allocation.amountApplied)));
     }
 
     return consumedAmounts;
@@ -459,7 +438,9 @@ export class AccountsPayableVoucherCopySourceService {
 }
 
 function isGeneratedTargetDetailRow(detail: CopiedDetailInput): boolean {
-  const generatedId = detail.id?.trim().toLowerCase() ?? '';
+  const generatedId = String(detail.id ?? '')
+    .trim()
+    .toLowerCase();
   const accountTitle = (detail.accountTitle ?? detail.accountName ?? '').trim().toLowerCase();
   const debit = Number(detail.debit || 0);
   const credit = Number(detail.credit || 0);

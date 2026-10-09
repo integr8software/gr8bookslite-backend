@@ -59,6 +59,7 @@ function toTitleCaseAction(action: string) {
   if (normalized === 'CREATE') return 'Create';
   if (normalized === 'UPDATE') return 'Update';
   if (normalized === 'DELETE' || normalized === 'DEACTIVATE') return 'Delete';
+  if (normalized === 'CANCEL') return 'Cancel';
   if (normalized === 'APPROVE') return 'Approve';
   if (normalized === 'REJECT') return 'Reject';
   if (normalized === 'EXPORT') return 'Export';
@@ -73,6 +74,7 @@ function createDescription(action: string, moduleName: string, recordId: string 
   const subject = recordId ? `${moduleName} record ${recordId}` : moduleName;
   const pastTense: Record<string, string> = {
     Approve: 'approved',
+    Cancel: 'cancelled',
     Create: 'created',
     Delete: 'deleted',
     Export: 'exported',

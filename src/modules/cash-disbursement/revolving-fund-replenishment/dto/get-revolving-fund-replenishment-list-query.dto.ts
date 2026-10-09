@@ -1,9 +1,15 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsDateString, IsEnum, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import { IsDateString, IsEnum, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 import { RevolvingFundReplenishmentStatus } from '@prisma/client';
 
 export class GetRevolvingFundReplenishmentListQueryDto {
+  @ApiPropertyOptional({ description: 'Revolving Fund source ID', example: '1' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  sourceRfId?: string;
+
   @ApiPropertyOptional({ description: 'Page number', default: 1, example: 1 })
   @IsOptional()
   @Type(() => Number)

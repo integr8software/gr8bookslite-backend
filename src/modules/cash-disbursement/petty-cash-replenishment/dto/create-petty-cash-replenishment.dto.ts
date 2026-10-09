@@ -55,39 +55,10 @@ export class CreatePettyCashReplenishmentDto {
   @MaxLength(150)
   responsibilityCenter?: string;
 
-  @ApiPropertyOptional({ description: 'Project Code', example: 'PRJ-001' })
+  @ApiPropertyOptional({ description: 'Project ID', example: '1' })
   @IsOptional()
   @IsString()
-  @MaxLength(80)
-  projectCode?: string;
-
-  @ApiPropertyOptional({ description: 'Project Name', example: 'Headquarters Renovation' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(255)
-  projectName?: string;
-
-  @ApiPropertyOptional({ description: 'Credit Account ID / Default Account ID', example: '1' })
-  @IsOptional()
-  @IsString()
-  accountId?: string;
-
-  @ApiPropertyOptional({ description: 'Credit Account ID', example: '1' })
-  @IsOptional()
-  @IsString()
-  creditAccountId?: string;
-
-  @ApiPropertyOptional({ description: 'Account Code Snapshot', example: '1010101000' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(80)
-  accountCode?: string;
-
-  @ApiPropertyOptional({ description: 'Account Title Snapshot', example: 'Petty Cash Fund' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(255)
-  accountTitle?: string;
+  projectId?: string;
 
   @ApiPropertyOptional({ description: 'Currency code', default: 'PHP', example: 'PHP' })
   @IsOptional()

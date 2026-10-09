@@ -47,16 +47,14 @@ describe('RevolvingFundReplenishmentController', () => {
       partyId: '52',
       partyCode: 'EMP-0052',
       partyName: 'Ana Reyes',
-      accountId: '18',
-      accountCode: '100300',
-      accountTitle: 'Revolving Fund',
+      projectId: '18',
       currencyCode: 'PHP',
       exchangeRate: 1,
       amount: 16750,
       remarks: 'September operations fund replenishment',
       details: [
-        { lineNumber: 1, revolvingFundNo: 'RF-EXP-0142', particulars: 'Courier and delivery costs', amount: 6750 },
-        { lineNumber: 2, revolvingFundNo: 'RF-EXP-0143', particulars: 'Emergency equipment repair', amount: 10000 },
+        { lineNumber: 1, revolvingFundNo: 'RF-EXP-0142', particulars: 'Courier and delivery costs', grossAmount: 6750, netPayableAmount: 6750 },
+        { lineNumber: 2, revolvingFundNo: 'RF-EXP-0143', particulars: 'Emergency equipment repair', grossAmount: 10000, netPayableAmount: 10000 },
       ],
     } as Parameters<typeof controller.create>[1];
     const updateDto = { ...createDto, amount: 17000, remarks: 'Replenishment with corrected expense total' } as Parameters<typeof controller.update>[2];

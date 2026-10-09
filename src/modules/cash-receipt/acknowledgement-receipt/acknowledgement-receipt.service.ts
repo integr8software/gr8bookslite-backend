@@ -351,14 +351,32 @@ export class AcknowledgementReceiptService {
       });
     }
 
-    const receipt = await this.prisma.acknowledgementReceipt.update({
-      where: { id: acknowledgementReceiptId },
-      data: {
-        ...this.getStatusAuditData(targetStatus, user.id),
-        status: targetStatus,
-        updatedByUserId: user.id,
-      },
-      include: AcknowledgementReceiptInclude,
+    const receipt = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.acknowledgementReceipt.update({
+        where: { id: acknowledgementReceiptId },
+        data: {
+          ...this.getStatusAuditData(targetStatus, user.id),
+          status: targetStatus,
+          updatedByUserId: user.id,
+        },
+        include: AcknowledgementReceiptInclude,
+      });
+      await tx.journalEntryHeader.updateMany({
+        where: { companyId, referenceType: 'AR', referenceId: acknowledgementReceiptId },
+        data: {
+          status:
+            targetStatus === AcknowledgementReceiptStatus.POSTED
+              ? 'Posted'
+              : targetStatus === AcknowledgementReceiptStatus.FOR_APPROVAL
+                ? 'For Approval'
+                : targetStatus === AcknowledgementReceiptStatus.DISAPPROVED
+                  ? 'Disapproved'
+                  : targetStatus === AcknowledgementReceiptStatus.CANCELLED
+                    ? 'Cancelled'
+                    : 'Draft',
+        },
+      });
+      return updated;
     });
     const saved = (await this.attachJournalEntries([receipt]))[0];
 
@@ -912,6 +930,7 @@ export class AcknowledgementReceiptService {
         AcknowledgementReceiptStatus.POSTED,
       ],
       [AcknowledgementReceiptStatus.POSTED]: [],
+      [AcknowledgementReceiptStatus.REVERSED]: [],
     };
 
     if (!allowedStatuses[currentStatus].includes(targetStatus)) {

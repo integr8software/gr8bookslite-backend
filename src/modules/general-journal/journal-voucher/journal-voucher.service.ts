@@ -165,6 +165,7 @@ export class JournalVoucherService {
             documentDate: normalized.documentDate,
             exchangeRate: normalized.exchangeRate,
             remarks: normalized.remarks,
+            sourceDetails: (dto.sourceDetails ?? []) as unknown as Prisma.InputJsonValue,
             status: saveStatus,
             submittedAt: new Date(),
             submittedByUserId: user.id,
@@ -247,6 +248,7 @@ export class JournalVoucherService {
             documentDate: normalized.documentDate,
             exchangeRate: normalized.exchangeRate,
             remarks: normalized.remarks,
+            sourceDetails: (dto.sourceDetails ?? []) as unknown as Prisma.InputJsonValue,
             ...(current.status === saveStatus ? {} : this.getStatusAuditData(saveStatus, user.id)),
             status: saveStatus,
             transactionNo,
@@ -514,6 +516,9 @@ export class JournalVoucherService {
     const baseWhere: Prisma.JournalVoucherWhereInput = {
       branchUnitId,
       companyId,
+      ...(query.sourceVoucherKind && query.sourceVoucherNo?.trim()
+        ? { sourceDetails: { array_contains: [{ source: query.sourceVoucherKind, voucherNo: query.sourceVoucherNo.trim() }] } }
+        : {}),
       ...(query.status ? { status: this.normalizeStatus(query.status) } : {}),
       ...(documentDateFrom || documentDateTo
         ? {

@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { TransactionNumberSuggestionResponseDto } from '../../../common/dto/transaction-number-suggestion-response.dto';
@@ -33,6 +33,27 @@ export class RequestForPaymentController {
     return this.service.findAll(user, query);
   }
 
+  @Get(':id/approval-history')
+  @ApiOperation({ summary: 'Get approval history for a Request for Payment' })
+  @ApiOkResponse({ description: 'Request for Payment approval history retrieved.' })
+  getApprovalHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.service.getApprovalHistory(user, id);
+  }
+
+  @Get(':id/audit-trail')
+  @ApiOperation({ summary: 'Get Request for Payment audit trail' })
+  @ApiOkResponse({ description: 'Request for Payment audit trail retrieved.' })
+  getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('all') all?: string) {
+    return this.service.getAuditTrail(user, id, all === 'true');
+  }
+
+  @Post(':id/view')
+  @ApiOperation({ summary: 'Record a Request for Payment view' })
+  @ApiOkResponse({ description: 'Request for Payment view recorded.' })
+  recordView(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('mode') mode?: string) {
+    return this.service.recordView(user, id, mode);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get Request for Payment details by ID' })
   @ApiOkResponse({ type: RequestForPaymentResponseDto })
@@ -45,6 +66,13 @@ export class RequestForPaymentController {
   @ApiCreatedResponse({ type: RequestForPaymentResponseDto })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateRequestForPaymentDto) {
     return this.service.create(user, dto);
+  }
+
+  @Put(':id')
+  @ApiOperation({ summary: 'Update existing request for payment record' })
+  @ApiOkResponse({ type: RequestForPaymentResponseDto })
+  updatePut(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateRequestForPaymentDto) {
+    return this.service.update(user, id, dto);
   }
 
   @Patch(':id')
