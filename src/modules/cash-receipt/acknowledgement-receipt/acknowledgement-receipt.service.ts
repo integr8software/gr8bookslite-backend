@@ -930,7 +930,6 @@ export class AcknowledgementReceiptService {
         AcknowledgementReceiptStatus.POSTED,
       ],
       [AcknowledgementReceiptStatus.POSTED]: [],
-      [AcknowledgementReceiptStatus.REVERSED]: [],
     };
 
     if (!allowedStatuses[currentStatus].includes(targetStatus)) {
