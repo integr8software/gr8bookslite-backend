@@ -13,7 +13,7 @@ const SAFE_INFRASTRUCTURE_SEED_OPERATIONS = [
 const ENVIRONMENT_RULES = {
   local: {
     allowedHosts: ['localhost', '127.0.0.1', '[::1]'],
-    allowedDatabaseNames: ['gr8booksneo_dev'],
+    allowedDatabaseNames: ['gr8booksneo_dev', 'gr8neo'],
     allowedOperations: [
       ...COMMON_APPLICATION_OPERATIONS,
       ...COMMON_READ_OPERATIONS,
