@@ -37,7 +37,7 @@ export class CollectionReceiptCopyFromCandidateDto {
   @ApiProperty({ example: '125' })
   id: string;
 
-  @ApiProperty({ enum: ['Billing', 'Billing Invoice', 'Billing Statement'], example: 'Billing' })
+  @ApiProperty({ enum: ['Billing', 'Billing Invoice', 'Billing Statement', 'Sales Invoice'], example: 'Billing' })
   source: string;
 
   @ApiProperty({ example: 'B-00001' })
@@ -66,6 +66,9 @@ export class CollectionReceiptCopyFromCandidateDto {
 
   @ApiProperty({ example: 'PHP' })
   currency: string;
+
+  @ApiPropertyOptional({ example: 'FIELD-SALES', nullable: true })
+  responsibilityCenter?: string | null;
 
   @ApiProperty({ example: 1 })
   exchangeRate: number;

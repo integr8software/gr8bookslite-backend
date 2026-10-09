@@ -135,6 +135,9 @@ export class BillingResponseDto {
   @ApiProperty()
   transactionNo!: string;
 
+  @ApiPropertyOptional({ nullable: true })
+  temporaryId!: string | null;
+
   @ApiProperty()
   documentDate!: string;
 
@@ -167,6 +170,12 @@ export class BillingResponseDto {
 
   @ApiPropertyOptional({ nullable: true })
   contactNo!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  responsibilityCenterId!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  responsibilityCenter!: string | null;
 
   @ApiPropertyOptional({ nullable: true })
   businessStyle!: string | null;

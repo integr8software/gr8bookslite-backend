@@ -25,8 +25,8 @@ import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../c
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { PrismaService } from '../../../prisma/prisma.service';
 import {
+  generateTemporaryTransactionNumberForCompanyBranch,
   findTransactionNumberForCompanyBranch,
-  resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
   suggestTransactionNumberForCompanyBranch,
 } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
@@ -114,6 +114,59 @@ export class CollectionReceiptService {
     };
   }
 
+  async getApprovalHistory(user: AuthUser, id: string) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    this.ensureCan(user, companyId, PermissionAction.VIEW);
+    const receipt = await this.findReceiptOrThrow(companyId, parsePositiveBigIntId(id));
+    const approval = await this.prisma.approvalTransaction.findFirst({
+      where: { companyId, moduleScope: CollectionReceiptModuleCode, referenceNo: receipt.transactionNo },
+      include: { approvers: { include: { user: { select: { name: true } } }, orderBy: { sequence: 'asc' } } },
+    });
+
+    return {
+      history: {
+        createdAt: receipt.createdAt.toISOString(),
+        submittedAt: approval?.createdAt.toISOString() ?? null,
+        status: receipt.status,
+        postedAt: receipt.postedAt?.toISOString() ?? null,
+        disapprovedAt: receipt.disapprovedAt?.toISOString() ?? null,
+        approvers:
+          approval?.approvers.map((item) => ({
+            name: item.user.name,
+            sequence: item.sequence,
+            status: item.status,
+            approvedAt: item.approvedAt?.toISOString() ?? null,
+            remarks: item.remarks,
+          })) ?? [],
+      },
+    };
+  }
+
+  async getAuditTrail(user: AuthUser, id: string) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    this.ensureCan(user, companyId, PermissionAction.VIEW);
+    const receipt = await this.findReceiptOrThrow(companyId, parsePositiveBigIntId(id));
+    const events = await this.prisma.auditLog.findMany({
+      where: { companyId, entityType: 'Collection Receipt', entityId: receipt.id.toString() },
+      include: { actorUser: { select: { name: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return {
+      events: events.map((event) => ({
+        action: event.action,
+        description:
+          event.metadata && typeof event.metadata === 'object' && !Array.isArray(event.metadata) && 'description' in event.metadata
+            ? event.metadata.description
+            : event.action,
+        actorName: event.actorUser?.name ?? 'System',
+        timestamp: event.createdAt.toISOString(),
+      })),
+    };
+  }
+
   async suggestTransactionNumber(user: AuthUser, requestedBranchUnitId?: number) {
     const companyId = this.getActiveCompanyId(user);
     await this.ensureCompanyAccess(user, companyId);
@@ -151,11 +204,12 @@ export class CollectionReceiptService {
     try {
       const receipt = await this.prisma.$transaction(async (tx) => {
         const references = await this.resolveReceiptReferences(tx, companyId, dto);
-        const transactionNo = await this.resolveTransactionNumberForCreate(tx, {
+        const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(tx, {
           branchUnitId,
           companyId,
-          requestedTransactionNo: dto.transactionNo,
+          moduleCode: CollectionReceiptModuleCode,
         });
+        const transactionNo = temporaryId ?? dto.transactionNo;
 
         const created = await tx.collectionReceipt.create({
           data: {
@@ -170,7 +224,7 @@ export class CollectionReceiptService {
             ewtAmount: normalized.ewtAmount,
             exchangeRate: normalized.exchangeRate,
             grossAmount: normalized.grossAmount,
-            receiptNo: cleanOptional(dto.receiptNo),
+            receiptNo: resolveCollectionReceiptNo(dto.receiptNo, dto.transactionNo, transactionNo),
             netAmount: normalized.netAmount,
             partyCodeSnapshot: references.party?.partyCodeNo ?? cleanOptional(dto.customerCode) ?? 'MANUAL',
             partyId: references.party?.id ?? null,
@@ -185,6 +239,7 @@ export class CollectionReceiptService {
             referenceNo: cleanOptional(dto.referenceNo),
             remarks: cleanOptional(dto.remarks),
             status: CollectionReceiptStatus.DRAFT,
+            temporaryId,
             transactionNo,
             vatAmount: normalized.vatAmount,
             wvatAmount: normalized.wvatAmount,
@@ -258,7 +313,7 @@ export class CollectionReceiptService {
             ewtAmount: normalized.ewtAmount,
             exchangeRate: normalized.exchangeRate,
             grossAmount: normalized.grossAmount,
-            receiptNo: cleanOptional(fullDto.receiptNo),
+            receiptNo: resolveCollectionReceiptNo(fullDto.receiptNo, fullDto.transactionNo, transactionNo),
             netAmount: normalized.netAmount,
             partyCodeSnapshot: references.party?.partyCodeNo ?? cleanOptional(fullDto.customerCode) ?? 'MANUAL',
             partyId: references.party?.id ?? null,
@@ -653,19 +708,6 @@ export class CollectionReceiptService {
     return (latest._max.jeno ?? 0n) + 1n;
   }
 
-  private async resolveTransactionNumberForCreate(
-    tx: Prisma.TransactionClient,
-    { branchUnitId, companyId, requestedTransactionNo }: { branchUnitId: number; companyId: number; requestedTransactionNo?: string | null },
-  ) {
-    return resolveTransactionNumberForCompanyBranch(tx, {
-      branchUnitId,
-      companyId,
-      moduleCode: CollectionReceiptModuleCode,
-      requestedTransactionNumber: requestedTransactionNo,
-      isIssued: (transactionNo, context) => this.isTransactionNoIssued(tx, companyId, branchUnitId, transactionNo, context.scope),
-    });
-  }
-
   private async resolveTransactionNumberForUpdate(
     tx: Prisma.TransactionClient,
     {
@@ -883,7 +925,8 @@ export class CollectionReceiptService {
       [CollectionReceiptStatus.CANCELLED]: [],
       [CollectionReceiptStatus.DISAPPROVED]: [CollectionReceiptStatus.DRAFT],
       [CollectionReceiptStatus.DRAFT]: [CollectionReceiptStatus.CANCELLED, CollectionReceiptStatus.DISAPPROVED, CollectionReceiptStatus.FOR_APPROVAL],
-      [CollectionReceiptStatus.FOR_APPROVAL]: [CollectionReceiptStatus.CANCELLED, CollectionReceiptStatus.DISAPPROVED, CollectionReceiptStatus.POSTED],
+      // Posting is performed by Approval Management after its approval workflow succeeds.
+      [CollectionReceiptStatus.FOR_APPROVAL]: [CollectionReceiptStatus.CANCELLED, CollectionReceiptStatus.DISAPPROVED],
       [CollectionReceiptStatus.POSTED]: [],
     };
 
@@ -894,10 +937,6 @@ export class CollectionReceiptService {
 
   private getStatusAuditData(targetStatus: CollectionReceiptStatus, userId: number): Prisma.CollectionReceiptUncheckedUpdateInput {
     const now = new Date();
-
-    if (targetStatus === CollectionReceiptStatus.FOR_APPROVAL) {
-      return { approvedAt: now, approvedByUserId: userId };
-    }
 
     if (targetStatus === CollectionReceiptStatus.DISAPPROVED) {
       return { disapprovedAt: now, disapprovedByUserId: userId };
@@ -1075,4 +1114,15 @@ function roundToDecimal(value: number, decimalPlaces: number) {
   const multiplier = 10 ** decimalPlaces;
 
   return Math.round(Number(value || 0) * multiplier) / multiplier;
+}
+
+export function resolveCollectionReceiptNo(
+  receiptNo: string | null | undefined,
+  requestedTransactionNo: string | null | undefined,
+  resolvedTransactionNo: string,
+) {
+  const normalizedReceiptNo = cleanOptional(receiptNo);
+  const normalizedRequestedNo = cleanOptional(requestedTransactionNo);
+
+  return normalizedReceiptNo && normalizedReceiptNo !== normalizedRequestedNo ? normalizedReceiptNo : resolvedTransactionNo;
 }

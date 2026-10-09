@@ -34,4 +34,27 @@ describe('CollectionReceiptCopySourceService', () => {
       }),
     );
   });
+
+  it('includes approved sales invoices as collection receipt copy candidates', async () => {
+    const findMany = jest.fn().mockResolvedValue([]);
+    const prisma = {
+      salesInvoice: { count: jest.fn().mockResolvedValue(0), findMany },
+      companyUnit: { findFirst: jest.fn().mockResolvedValue({ id: 7 }) },
+    } as unknown as PrismaService;
+    const service = new CollectionReceiptCopySourceService(prisma);
+    const user = {
+      companyId: 1,
+      id: 1,
+      role: AppRole.SUPER_ADMIN,
+      permissions: [],
+    } as unknown as AuthUser;
+
+    await service.findCandidates(user, { source: 'sales-invoice' });
+
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ status: 'Approved' }),
+      }),
+    );
+  });
 });

@@ -8,5 +8,6 @@ export const BillingInclude = {
   },
   party: true,
   receivableAccount: true,
+  responsibilityCenter: true,
   term: true,
 } satisfies Prisma.BillingInclude;

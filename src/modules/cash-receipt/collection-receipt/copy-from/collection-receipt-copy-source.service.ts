@@ -17,11 +17,13 @@ const BillingSourceModuleCodes: Record<CollectionReceiptBillingSource, string> =
   billing: 'B',
   'billing-invoice': 'BI',
   'billing-statement': 'BS',
+  'sales-invoice': 'SI',
 };
 const BillingSourceLabels: Record<CollectionReceiptBillingSource, string> = {
   billing: 'Billing',
   'billing-invoice': 'Billing Invoice',
   'billing-statement': 'Billing Statement',
+  'sales-invoice': 'Sales Invoice',
 };
 
 type CopyCandidateDetail = {
@@ -50,6 +52,7 @@ type CopyCandidateRecord = {
   partyId: bigint | null;
   partyNameSnapshot: string;
   remarks: string | null;
+  responsibilityCenter?: { code: string; name: string } | null;
   transactionNo: string;
 };
 
@@ -83,7 +86,7 @@ export class CollectionReceiptCopySourceService {
       const [records, total] = await Promise.all([
         this.prisma.billing.findMany({
           where,
-          include: { details: { orderBy: { lineNumber: 'asc' } } },
+          include: { details: { orderBy: { lineNumber: 'asc' } }, responsibilityCenter: true },
           orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
           skip,
           take: limit,
@@ -113,6 +116,53 @@ export class CollectionReceiptCopySourceService {
         this.prisma.billingInvoice.count({ where }),
       ]);
       return this.mapCandidates(query.source, records, total, page, limit);
+    }
+
+    if (query.source === 'sales-invoice') {
+      const where: Prisma.SalesInvoiceWhereInput = {
+        companyId,
+        branchUnitId,
+        deletedAt: null,
+        status: 'Approved',
+        ...(search ? { OR: [
+          { transactionNo: { contains: search, mode: 'insensitive' } },
+          { customerName: { contains: search, mode: 'insensitive' } },
+        ] } : {}),
+      };
+      const [records, total] = await Promise.all([
+        this.prisma.salesInvoice.findMany({ where, orderBy: [{ invoiceDate: 'desc' }, { id: 'desc' }], skip, take: limit }),
+        this.prisma.salesInvoice.count({ where }),
+      ]);
+      return {
+        records: records.map((record) => {
+          const values = record.formValues && typeof record.formValues === 'object' && !Array.isArray(record.formValues)
+            ? record.formValues as Record<string, unknown>
+            : {};
+          const partyCode = typeof values.vceCode === 'string' ? values.vceCode : '';
+          const remarks = typeof values.remarks === 'string' ? values.remarks : null;
+          const responsibilityCenter = typeof values.responsibilityCenter === 'string' ? values.responsibilityCenter : null;
+          return {
+            id: record.id.toString(),
+            source: BillingSourceLabels[query.source],
+            sourceNo: record.transactionNo,
+            transactionNo: record.transactionNo,
+            invoiceNo: record.transactionNo,
+            documentDate: toDateValue(record.invoiceDate),
+            branchUnitId: record.branchUnitId,
+            partyId: null,
+            partyCode,
+            partyName: record.customerName,
+            currency: typeof values.currency === 'string' ? values.currency : 'PHP',
+            exchangeRate: Number(values.exchangeRate) || 1,
+            responsibilityCenter,
+            amount: Number(record.grossAmount),
+            grossAmount: Number(record.grossAmount),
+            remarks,
+            details: [],
+          };
+        }),
+        pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+      };
     }
 
     const where: Prisma.BillingStatementWhereInput = {
@@ -162,6 +212,10 @@ export class CollectionReceiptCopySourceService {
         partyName: record.partyNameSnapshot,
         currency: record.currencyCode,
         exchangeRate: Number(record.exchangeRate),
+        responsibilityCenter:
+          record.responsibilityCenter?.code ??
+          record.details.find((detail) => detail.responsibilityCenterSnapshot)?.responsibilityCenterSnapshot ??
+          null,
         amount: Number(record.grossAmount),
         grossAmount: Number(record.grossAmount),
         remarks: record.remarks,

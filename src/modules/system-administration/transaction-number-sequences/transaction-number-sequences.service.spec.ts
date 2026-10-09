@@ -43,4 +43,24 @@ describe('TransactionNumberSequencesService', () => {
     });
     expect(purchaseOrderCount).toHaveBeenCalled();
   });
+
+  it('checks a Collection Receipt number before allowing a reset', async () => {
+    const collectionReceiptCount = jest.fn<(args: { where: Record<string, unknown> }) => Promise<number>>().mockResolvedValue(1);
+    const prisma = {
+      collectionReceipt: { count: collectionReceiptCount },
+    } as unknown as PrismaService;
+    const service = new TransactionNumberSequencesService(prisma);
+
+    const serviceWithCounter = service as unknown as {
+      countIssuedNumber: (client: PrismaService, companyId: number, moduleCode: string, branchUnitIds: number[], candidate: string) => Promise<number>;
+    };
+    await expect(serviceWithCounter.countIssuedNumber(prisma, 7, 'CR', [3], 'CR-000001')).resolves.toBe(1);
+    expect(collectionReceiptCount).toHaveBeenCalledWith({
+      where: {
+        branchUnitId: { in: [3] },
+        companyId: 7,
+        transactionNo: 'CR-000001',
+      },
+    });
+  });
 });
