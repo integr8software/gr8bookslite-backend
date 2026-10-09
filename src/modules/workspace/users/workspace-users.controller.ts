@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { ApiCreatedResponse, ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
@@ -29,6 +29,7 @@ export class WorkspaceUsersController {
   }
 
   @Get('available-parties/:companyId')
+  @ApiOperation({ summary: 'List available employee parties for a company branch' })
   @ApiOkResponse({ type: WorkspaceAvailableEmployeePartiesResponseDto })
   findAvailableEmployeeParties(
     @CurrentUser() user: AuthUser,

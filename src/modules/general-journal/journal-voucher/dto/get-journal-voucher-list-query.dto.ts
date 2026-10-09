@@ -1,4 +1,5 @@
 import { Transform } from 'class-transformer';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { toOptionalInt } from '../../../../common/utils/dto-transform.util';
 
@@ -15,11 +16,13 @@ function toOptionalNumber(value: unknown) {
 export class GetJournalVoucherListQueryDto {
   @IsOptional()
   @IsIn(['CV', 'DV'])
+  @ApiPropertyOptional({ enum: ['CV', 'DV'], description: 'Filter by the originating Cash Voucher or Disbursement Voucher kind.' })
   sourceVoucherKind?: 'CV' | 'DV';
 
   @IsOptional()
   @IsString()
   @MaxLength(120)
+  @ApiPropertyOptional({ maxLength: 120, description: 'Filter by the originating voucher number.' })
   sourceVoucherNo?: string;
 
   @IsOptional()

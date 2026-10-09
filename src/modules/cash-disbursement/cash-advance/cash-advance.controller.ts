@@ -39,21 +39,29 @@ export class CashAdvanceController {
   ) {}
 
   @Get(':id/settlement')
+  @ApiOperation({ summary: 'Get settlement status and balances for a cash advance' })
+  @ApiOkResponse({ description: 'Cash advance settlement summary retrieved.' })
   settlement(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.settlementService.summary(user, id);
   }
 
   @Post(':id/liquidations')
+  @ApiOperation({ summary: 'Create a liquidation batch for a cash advance' })
+  @ApiCreatedResponse({ description: 'Cash advance liquidation batch created.' })
   createLiquidation(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: CreateCashAdvanceLiquidationDto) {
     return this.settlementService.createBatch(user, id, dto);
   }
 
   @Put(':id/liquidations/:batchId')
+  @ApiOperation({ summary: 'Update a draft cash advance liquidation batch' })
+  @ApiOkResponse({ description: 'Cash advance liquidation batch updated.' })
   updateLiquidation(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('batchId') batchId: string, @Body() dto: CreateCashAdvanceLiquidationDto) {
     return this.settlementService.updateBatch(user, id, batchId, dto);
   }
 
   @Patch(':id/liquidations/:batchId/status')
+  @ApiOperation({ summary: 'Transition a cash advance liquidation batch' })
+  @ApiOkResponse({ description: 'Cash advance liquidation status updated.' })
   transitionLiquidation(
     @CurrentUser() user: AuthUser,
     @Param('id') id: string,
@@ -64,21 +72,29 @@ export class CashAdvanceController {
   }
 
   @Post(':id/settlement/documents')
+  @ApiOperation({ summary: 'Link a settlement document to a cash advance' })
+  @ApiCreatedResponse({ description: 'Settlement document linked to the cash advance.' })
   linkSettlementDocument(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: LinkCashAdvanceDocumentDto) {
     return this.settlementService.linkDocument(user, id, dto);
   }
 
   @Post(':id/settlement/cancel-release')
+  @ApiOperation({ summary: 'Cancel the remaining release commitment for a cash advance' })
+  @ApiOkResponse({ description: 'Cash advance release remainder cancelled.' })
   cancelReleaseRemainder(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: CancelCashAdvanceReleaseDto) {
     return this.settlementService.cancelRemainder(user, id, dto);
   }
 
   @Post(':id/settlement/close')
+  @ApiOperation({ summary: 'Close a reconciled cash advance settlement' })
+  @ApiOkResponse({ description: 'Cash advance settlement closed.' })
   closeSettlement(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.settlementService.close(user, id);
   }
 
   @Post(':id/settlement/reopen')
+  @ApiOperation({ summary: 'Reopen a cash advance for reconciliation' })
+  @ApiOkResponse({ description: 'Cash advance reopened for reconciliation.' })
   reopenForReconciliation(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.settlementService.reopenForReconciliation(user, id);
   }
