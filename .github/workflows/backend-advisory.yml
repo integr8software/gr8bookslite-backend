@@ -150,6 +150,21 @@ jobs:
           fetch-depth: 1
           token: ${{ secrets.QA_AUTOMATION_TOKEN }}
 
+      - name: Prepare Windows cache tools
+        shell: powershell
+        run: |
+          $gitUsrBin = Join-Path $env:ProgramFiles "Git\\usr\\bin"
+          $gzipPath = Join-Path $gitUsrBin "gzip.exe"
+
+          if (Test-Path -LiteralPath $gzipPath -PathType Leaf) {
+            $env:Path = "$gitUsrBin;$env:Path"
+            "$gitUsrBin" >> $env:GITHUB_PATH
+            Write-Host "Added Git cache tools to PATH."
+          }
+          else {
+            Write-Warning "Git gzip.exe was not found; cache save may be unavailable."
+          }
+
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
