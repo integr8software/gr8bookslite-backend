@@ -4,6 +4,7 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { generateTemporaryTransactionNumberForCompanyBranch } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { SaveSalesInvoiceDto } from './dto/save-sales-invoice.dto';
 
 const SalesInvoiceStatuses = new Set(['Active', 'Approved', 'Cancelled', 'Closed', 'Disapproved', 'Draft', 'Pending']);
@@ -31,21 +32,40 @@ export class SalesInvoiceService {
     const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
     this.validateStatus(dto.status);
     const record = await this.prisma.$transaction(async (tx) => {
+      const deliveryReceipts = await this.validateReferencedDeliveryReceipts(tx, companyId, branchUnitId, dto.formValues);
+      const headerReferences = await this.resolveHeaderReferences(tx, companyId, dto.formValues);
+      const temporaryNumber = await generateTemporaryTransactionNumberForCompanyBranch(tx, {
+        branchUnitId,
+        companyId,
+        moduleCode: 'SI',
+      });
+      const formValues = {
+        ...dto.formValues,
+        invoiceNo: temporaryNumber,
+        transNo: temporaryNumber,
+      } as Prisma.InputJsonValue;
       const created = await tx.salesInvoice.create({
         data: {
           branchUnitId,
           companyId,
           createdByUserId: user.id,
           customerName: dto.customerName.trim(),
+          ...headerReferences,
           dueDate: new Date(dto.dueDate),
-          formValues: dto.formValues as Prisma.InputJsonValue,
+          formValues,
           grossAmount: new Prisma.Decimal(dto.grossAmount),
           invoiceDate: new Date(dto.invoiceDate),
           status: dto.status,
-          transactionNo: dto.transactionNo.trim(),
+          transactionNo: temporaryNumber,
           attachments: (dto.attachments ?? []) as Prisma.InputJsonValue,
         },
       });
+      if (deliveryReceipts.length > 0) {
+        await tx.salesInvoiceDeliveryReceipt.createMany({
+          data: deliveryReceipts.map((receipt) => ({ deliveryReceiptId: receipt.id, salesInvoiceId: created.id })),
+          skipDuplicates: true,
+        });
+      }
       await this.writeAudit(tx, user, companyId, created.id, created.transactionNo, 'CREATE', `${created.transactionNo} was created.`, created.status);
       return created;
     });
@@ -59,11 +79,14 @@ export class SalesInvoiceService {
     const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
     this.validateStatus(dto.status);
     const record = await this.prisma.$transaction(async (tx) => {
+      const deliveryReceipts = await this.validateReferencedDeliveryReceipts(tx, companyId, branchUnitId, dto.formValues);
+      const headerReferences = await this.resolveHeaderReferences(tx, companyId, dto.formValues);
       const saved = await tx.salesInvoice.update({
         where: { id: recordId },
         data: {
           branchUnitId,
           customerName: dto.customerName.trim(),
+          ...headerReferences,
           dueDate: new Date(dto.dueDate),
           formValues: dto.formValues as Prisma.InputJsonValue,
           grossAmount: new Prisma.Decimal(dto.grossAmount),
@@ -74,6 +97,13 @@ export class SalesInvoiceService {
           updatedByUserId: user.id,
         },
       });
+      await tx.salesInvoiceDeliveryReceipt.deleteMany({ where: { salesInvoiceId: saved.id } });
+      if (deliveryReceipts.length > 0) {
+        await tx.salesInvoiceDeliveryReceipt.createMany({
+          data: deliveryReceipts.map((receipt) => ({ deliveryReceiptId: receipt.id, salesInvoiceId: saved.id })),
+          skipDuplicates: true,
+        });
+      }
       await this.writeAudit(tx, user, companyId, saved.id, saved.transactionNo, 'UPDATE', `${saved.transactionNo} was updated.`, saved.status);
       return saved;
     });
@@ -86,6 +116,9 @@ export class SalesInvoiceService {
     const existing = await this.findRecord(companyId, recordId);
     this.validateStatus(status);
     const saved = await this.prisma.$transaction(async (tx) => {
+      if (status === 'Active' || status === 'Approved') {
+        await this.validateReferencedDeliveryReceipts(tx, companyId, existing.branchUnitId, existing.formValues as Record<string, unknown>);
+      }
       const updated = await tx.salesInvoice.update({ where: { id: recordId }, data: { status, updatedByUserId: user.id } });
       await this.writeAudit(
         tx,
@@ -106,8 +139,13 @@ export class SalesInvoiceService {
     const companyId = await this.getCompanyId(user);
     const record = await this.findRecord(companyId, parsePositiveBigIntId(id));
     const approval = await this.prisma.approvalTransaction.findFirst({
-      where: { companyId, moduleScope: 'SALE', referenceNo: record.transactionNo },
+      where: {
+        companyId,
+        moduleScope: { in: ['SI', 'SALE'] },
+        OR: [{ referenceNo: `SALE-${record.id.toString()}` }, { referenceNo: record.transactionNo }],
+      },
       include: { approvers: { include: { user: { select: { name: true } } }, orderBy: { sequence: 'asc' } } },
+      orderBy: { createdAt: 'desc' },
     });
     return {
       history: {
@@ -168,6 +206,124 @@ export class SalesInvoiceService {
     if (!SalesInvoiceStatuses.has(status)) throw new BadRequestException('Select a valid sales invoice status.');
   }
 
+  private async validateReferencedDeliveryReceipts(tx: Prisma.TransactionClient, companyId: number, branchUnitId: number, formValues: Record<string, unknown>) {
+    const deliveryReceiptNumbers =
+      typeof formValues.drNo === 'string'
+        ? Array.from(
+            new Set(
+              formValues.drNo
+                .split(/[,;\r\n]+/)
+                .map((value) => value.trim())
+                .filter(Boolean),
+            ),
+          )
+        : [];
+    if (deliveryReceiptNumbers.length === 0) return [];
+
+    const receipts = await tx.deliveryReceipt.findMany({
+      where: {
+        branchUnitId,
+        companyId,
+        deletedAt: null,
+        transactionNo: { in: deliveryReceiptNumbers },
+      },
+      select: { id: true, status: true, transactionNo: true },
+    });
+    const postedNumbers = new Set(receipts.filter((receipt) => receipt.status === 'Posted').map((receipt) => receipt.transactionNo));
+    const unapprovedNumbers = deliveryReceiptNumbers.filter((transactionNo) => !postedNumbers.has(transactionNo));
+    if (unapprovedNumbers.length > 0) {
+      throw new BadRequestException(
+        `Approve the Delivery Receipt${unapprovedNumbers.length > 1 ? 's' : ''} before proceeding to Sales Invoice: ${unapprovedNumbers.join(', ')}.`,
+      );
+    }
+    return receipts;
+  }
+
+  private async resolveHeaderReferences(tx: Prisma.TransactionClient, companyId: number, formValues: Record<string, unknown>) {
+    const partyCode = this.getText(formValues, 'vceCode') || this.getText(formValues, 'billToCode');
+    const address = this.getText(formValues, 'address');
+    const party = partyCode ? await tx.party.findFirst({ where: { companyId, partyCodeNo: partyCode, deletedAt: null }, select: { id: true } }) : null;
+
+    let partyAddressId: bigint | null = null;
+    if (party && address) {
+      const addresses = await tx.partyAddress.findMany({
+        where: { partyId: party.id },
+        select: {
+          id: true,
+          addressLine1: true,
+          addressLine2: true,
+          barangay: true,
+          cityMunicipality: true,
+          province: true,
+          region: true,
+          isBilling: true,
+          isDefault: true,
+        },
+      });
+      const normalizedAddress = this.normalizeAddress(address);
+      const match = addresses
+        .filter(
+          (item) =>
+            this.normalizeAddress(
+              [item.addressLine1, item.addressLine2, item.barangay, item.cityMunicipality, item.province, item.region].filter(Boolean).join(', '),
+            ) === normalizedAddress,
+        )
+        .sort((left, right) => Number(right.isBilling) - Number(left.isBilling) || Number(right.isDefault) - Number(left.isDefault))[0];
+      partyAddressId = match?.id ?? null;
+    }
+
+    const projectCode = this.getText(formValues, 'projectRef');
+    const projectName = this.getText(formValues, 'projectName');
+    const project = projectCode
+      ? await tx.projectMaintenance.findFirst({ where: { companyId, projectCode, deletedAt: null }, select: { id: true } })
+      : projectName
+        ? await tx.projectMaintenance.findFirst({ where: { companyId, projectName, deletedAt: null }, select: { id: true } })
+        : null;
+
+    const termName = this.getText(formValues, 'terms');
+    const term = termName ? await tx.term.findFirst({ where: { companyId, name: termName, deletedAt: null }, select: { id: true } }) : null;
+
+    const responsibilityCenterCode = this.getText(formValues, 'resCenter');
+    const responsibilityCenter = responsibilityCenterCode
+      ? await tx.responsibilityCenter.findFirst({
+          where: { companyId, OR: [{ code: responsibilityCenterCode }, { name: responsibilityCenterCode }], deletedAt: null },
+          orderBy: { code: 'asc' },
+          select: { id: true },
+        })
+      : null;
+
+    const exchangeRateValue = this.getText(formValues, 'exchangeRate');
+    const exchangeRate = /^\d+(\.\d+)?$/.test(exchangeRateValue) && Number(exchangeRateValue) > 0 ? exchangeRateValue : '1';
+
+    return {
+      partyId: party?.id ?? null,
+      partyAddressId,
+      contactPersonSnapshot: this.getText(formValues, 'contactPerson').slice(0, 255) || null,
+      contactNoSnapshot: this.getText(formValues, 'contactNo').slice(0, 40) || null,
+      addressSnapshot: address.slice(0, 500) || null,
+      projectId: project?.id ?? null,
+      termId: term?.id ?? null,
+      responsibilityCenterId: responsibilityCenter?.id ?? null,
+      currencyCode: (this.getText(formValues, 'currency') || 'PHP').slice(0, 10),
+      exchangeRate: new Prisma.Decimal(exchangeRate),
+      salesPersonnel: this.getText(formValues, 'salesPersonnel').slice(0, 255) || null,
+      remarks: this.getText(formValues, 'remarks').slice(0, 500) || null,
+    };
+  }
+
+  private getText(values: Record<string, unknown>, key: string) {
+    const value = values[key];
+    return typeof value === 'string' ? value.trim() : '';
+  }
+
+  private normalizeAddress(value: string) {
+    return value
+      .toLocaleLowerCase()
+      .replace(/\s+/g, ' ')
+      .replace(/\s*,\s*/g, ', ')
+      .trim();
+  }
+
   private async writeAudit(
     tx: Prisma.TransactionClient,
     user: AuthUser,
@@ -191,7 +347,18 @@ export class SalesInvoiceService {
   }
 
   private map(record: Prisma.SalesInvoiceGetPayload<Record<string, never>>) {
-    const values = record.formValues as Record<string, unknown>;
+    const values = {
+      ...(record.formValues as Record<string, unknown>),
+      address: record.addressSnapshot ?? (record.formValues as Record<string, unknown>).address ?? '',
+      contactPerson: record.contactPersonSnapshot ?? (record.formValues as Record<string, unknown>).contactPerson ?? '',
+      contactNo: record.contactNoSnapshot ?? (record.formValues as Record<string, unknown>).contactNo ?? '',
+      currency: record.currencyCode ?? 'PHP',
+      exchangeRate: record.exchangeRate?.toString() ?? '1',
+      salesPersonnel: record.salesPersonnel ?? (record.formValues as Record<string, unknown>).salesPersonnel ?? '',
+      remarks: record.remarks ?? (record.formValues as Record<string, unknown>).remarks ?? '',
+      invoiceNo: record.transactionNo,
+      transNo: record.transactionNo,
+    };
     return {
       ...values,
       id: record.id.toString(),

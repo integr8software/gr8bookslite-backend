@@ -293,6 +293,8 @@ export class ApprovalManagementService {
       ...(this.prisma.purchaseOrder ? await this.findPendingPurchaseOrders(companyId) : []),
       ...(this.prisma.salesQuotation ? await this.findPendingSalesQuotations(companyId) : []),
       ...(this.prisma.salesOrder ? await this.findPendingSalesOrders(companyId) : []),
+      ...(this.prisma.salesInvoice ? await this.findPendingSalesInvoices(companyId) : []),
+      ...(this.prisma.deliveryReceipt ? await this.findPendingDeliveryReceipts(companyId) : []),
       ...(this.prisma.disbursementVoucher ? await this.findPendingDisbursementVouchers(companyId) : []),
     ];
     const rulesByScope = await this.findActiveRulesByScope(companyId, [...new Set(headers.map((header) => getApprovalModuleScope(header.referenceType)))]);
@@ -361,6 +363,20 @@ export class ApprovalManagementService {
     const approvalPath = rule ? getRuleApprovalPath(rule) : [];
 
     return rule && approvalPath.length ? 'FOR_APPROVAL' : 'DRAFT';
+  }
+
+  async resolveDeliveryReceiptSubmissionStatus(
+    client: Prisma.TransactionClient,
+    receipt: {
+      companyId: number;
+      grossAmount: Prisma.Decimal;
+    },
+  ) {
+    const rulesByScope = await this.findActiveRulesByScope(receipt.companyId, ['DR'], client);
+    const rule = findMatchingApprovalRule(rulesByScope.get('DR') ?? [], new Prisma.Decimal(receipt.grossAmount));
+    const approvalPath = rule ? getRuleApprovalPath(rule) : [];
+
+    return rule && approvalPath.length ? 'For Approval' : 'Draft';
   }
 
   async approveTransaction(user: AuthUser, transactionId: string, dto: ApprovalTransactionActionDto = {}) {
@@ -1021,6 +1037,82 @@ export class ApprovalManagementService {
     });
   }
 
+  private async findPendingSalesInvoices(companyId: number) {
+    const db = this.approvalDb(this.prisma);
+    const invoices = (await db.salesInvoice.findMany({
+      where: { companyId, deletedAt: null, status: { in: ['Draft', 'Pending', 'For Approval', 'FOR_APPROVAL'] } },
+      select: {
+        branchUnitId: true,
+        companyId: true,
+        createdAt: true,
+        grossAmount: true,
+        id: true,
+        invoiceDate: true,
+        remarks: true,
+        transactionNo: true,
+      },
+      orderBy: [{ invoiceDate: 'desc' }, { id: 'desc' }],
+    })) as SalesInvoiceApprovalSource[];
+
+    return invoices.map(
+      (invoice) =>
+        ({
+          branchUnitId: invoice.branchUnitId,
+          companyId: invoice.companyId,
+          createdAt: invoice.createdAt,
+          id: invoice.id,
+          isJournalEntryBacked: false,
+          jeno: 0n,
+          remarks: invoice.remarks,
+          referenceId: invoice.id,
+          referenceNo: invoice.transactionNo,
+          referenceType: 'SALE',
+          status: ApprovalStatusForApproval,
+          totalDebit: invoice.grossAmount,
+          transactionDate: invoice.invoiceDate,
+        }) satisfies JournalEntryHeaderPayload,
+    );
+  }
+
+  private async findPendingDeliveryReceipts(companyId: number) {
+    const db = this.approvalDb(this.prisma);
+    const receipts = (await db.deliveryReceipt.findMany({
+      where: { companyId, deletedAt: null, status: { in: ['Draft', 'For Approval'] } },
+      select: {
+        branchUnitId: true,
+        companyId: true,
+        createdAt: true,
+        documentDate: true,
+        formValues: true,
+        id: true,
+        remarks: true,
+        salesOrder: { select: { grossAmount: true } },
+        status: true,
+        transactionNo: true,
+      },
+      orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
+    })) as DeliveryReceiptApprovalSource[];
+
+    return receipts.map(
+      (receipt) =>
+        ({
+          branchUnitId: receipt.branchUnitId,
+          companyId: receipt.companyId,
+          createdAt: receipt.createdAt,
+          id: receipt.id,
+          isJournalEntryBacked: false,
+          jeno: 0n,
+          remarks: receipt.remarks,
+          referenceId: receipt.id,
+          referenceNo: receipt.transactionNo,
+          referenceType: 'DR',
+          status: ApprovalStatusForApproval,
+          totalDebit: receipt.salesOrder?.grossAmount ?? new Prisma.Decimal(0),
+          transactionDate: receipt.documentDate,
+        }) satisfies JournalEntryHeaderPayload,
+    );
+  }
+
   private async findPendingDisbursementVouchers(companyId: number) {
     const db = this.approvalDb(this.prisma);
     const vouchers = (await db.disbursementVoucher.findMany({
@@ -1540,6 +1632,80 @@ export class ApprovalManagementService {
       } else {
         header = null;
       }
+    } else if (directSource?.referenceType === 'SALE') {
+      const invoice = (await db.salesInvoice.findFirst({
+        where: { companyId, deletedAt: null, id: directSource.referenceId },
+        select: {
+          branchUnitId: true,
+          companyId: true,
+          createdAt: true,
+          grossAmount: true,
+          id: true,
+          invoiceDate: true,
+          remarks: true,
+          status: true,
+          transactionNo: true,
+        },
+      })) as SalesInvoiceApprovalSource | null;
+
+      if (invoice && !['Draft', 'Pending', 'For Approval', 'FOR_APPROVAL'].includes(invoice.status)) {
+        throw new BadRequestException('This transaction is no longer pending approval.');
+      }
+
+      header = invoice
+        ? {
+            branchUnitId: invoice.branchUnitId,
+            companyId: invoice.companyId,
+            createdAt: invoice.createdAt,
+            id: invoice.id,
+            isJournalEntryBacked: false,
+            jeno: 0n,
+            remarks: invoice.remarks,
+            referenceId: invoice.id,
+            referenceNo: invoice.transactionNo,
+            referenceType: 'SALE',
+            status: ApprovalStatusForApproval,
+            totalDebit: invoice.grossAmount,
+            transactionDate: invoice.invoiceDate,
+          }
+        : null;
+    } else if (directSource?.referenceType === 'DR') {
+      const receipt = (await db.deliveryReceipt.findFirst({
+        where: { companyId, deletedAt: null, id: directSource.referenceId },
+        select: {
+          branchUnitId: true,
+          companyId: true,
+          createdAt: true,
+          documentDate: true,
+          id: true,
+          remarks: true,
+          salesOrder: { select: { grossAmount: true } },
+          status: true,
+          transactionNo: true,
+        },
+      })) as DeliveryReceiptApprovalSource | null;
+
+      if (receipt && !['Draft', 'For Approval'].includes(receipt.status)) {
+        throw new BadRequestException('This transaction is no longer pending approval.');
+      }
+
+      header = receipt
+        ? {
+            branchUnitId: receipt.branchUnitId,
+            companyId: receipt.companyId,
+            createdAt: receipt.createdAt,
+            id: receipt.id,
+            isJournalEntryBacked: false,
+            jeno: 0n,
+            remarks: receipt.remarks,
+            referenceId: receipt.id,
+            referenceNo: receipt.transactionNo,
+            referenceType: 'DR',
+            status: ApprovalStatusForApproval,
+            totalDebit: receipt.salesOrder?.grossAmount ?? new Prisma.Decimal(0),
+            transactionDate: receipt.documentDate,
+          }
+        : null;
     } else if (directSource?.referenceType === PettyCashVoucherReferenceType) {
       const voucher = (await db.pettyCashVoucher.findMany({
         where: {
@@ -1866,7 +2032,7 @@ export class ApprovalManagementService {
     let approvedPurchaseOrderNumber: string | undefined;
     let temporaryPurchaseOrderNumber: string | undefined;
 
-    if (['PR', 'PO', 'APV', 'DV', 'PCV', 'PCR', 'BILL', 'CR', SalesQuotationReferenceType, SalesOrderReferenceType].includes(header.referenceType)) {
+    if (['PR', 'PO', 'APV', 'DV', 'PCV', 'PCR', 'BILL', 'CR', SalesQuotationReferenceType, SalesOrderReferenceType, 'SALE', 'DR'].includes(header.referenceType)) {
       const branchUnitId = header.branchUnitId ?? (await findApprovalSourceBranchUnitId(db, header));
       if (!branchUnitId) {
         throw new BadRequestException(`Cannot assign an official ${header.referenceType} number without a branch.`);
@@ -1875,7 +2041,7 @@ export class ApprovalManagementService {
       const officialNumber = await resolveTransactionNumberForCompanyBranch(client as Prisma.TransactionClient, {
         branchUnitId,
         companyId: header.companyId,
-        moduleCode: header.referenceType === 'BILL' ? 'B' : header.referenceType,
+        moduleCode: header.referenceType === 'BILL' ? 'B' : header.referenceType === 'SALE' ? 'SI' : header.referenceType,
         isIssued: (transactionNumber, context) =>
           isApprovalSourceNumberIssued(db, header.referenceType, header.companyId, branchUnitId, transactionNumber, context.scope),
       });
@@ -1916,11 +2082,11 @@ export class ApprovalManagementService {
                 transactionNo: officialNumber,
                 ...(sourceCollectionReceipt?.receiptNo === sourceCollectionReceipt?.transactionNo ? { receiptNo: officialNumber } : {}),
               }
-            : [SalesQuotationReferenceType, SalesOrderReferenceType, 'DV', 'APV', 'PCV', 'PCR'].includes(header.referenceType)
+            : [SalesQuotationReferenceType, SalesOrderReferenceType, 'DV', 'APV', 'PCV', 'PCR', 'SALE', 'DR'].includes(header.referenceType)
               ? { transactionNo: officialNumber }
               : { transNo: officialNumber }),
         ...(['DV', 'PCV', 'PCR'].includes(header.referenceType) ? { temporaryTransactionNo: null } : {}),
-        ...(header.referenceType === 'APV' ? { temporaryId: null } : {}),
+        ...(['APV', 'DR'].includes(header.referenceType) ? { temporaryId: null } : {}),
       };
     }
 
@@ -2079,6 +2245,8 @@ function getApprovalAuditTarget(referenceType: string): { entityType: string; mo
       return { entityType: 'RequestForPayment', module: 'Request for Payment' };
     case JournalVoucherReferenceType:
       return { entityType: 'JournalVoucher', module: 'Journal Voucher' };
+    case 'DR':
+      return { entityType: 'DeliveryReceipt', module: 'Delivery Receipt' };
     default: {
       const salesTarget = getSalesApprovalAuditTarget(referenceType);
       if (salesTarget) {
@@ -2118,6 +2286,7 @@ const SupportedApprovalSourceScopes = [
   'PO',
   'SQ',
   'SO',
+  'DR',
   'JV',
   'PCV',
   'PCR',
@@ -2144,7 +2313,8 @@ const JournalBackedApprovalSourceScopes = SupportedApprovalSourceScopes.filter(
     scope !== RevolvingFundReplenishmentReferenceType &&
     scope !== AdvancesToSuppliersReferenceType &&
     scope !== CashAdvanceReferenceType &&
-    scope !== SalesOrderReferenceType,
+    scope !== SalesOrderReferenceType &&
+    scope !== 'DR',
 );
 type SupportedApprovalSourceScope = (typeof SupportedApprovalSourceScopes)[number];
 
@@ -2230,6 +2400,7 @@ type ApprovalManagementPrismaClient = {
   };
   cashVoucher: QueryableSourceDelegate;
   collectionReceipt: QueryableSourceDelegate;
+  deliveryReceipt: QueryableSourceDelegate;
   disbursementVoucher: QueryableSourceDelegate;
   journalEntryHeader: {
     findFirst: (args: Record<string, unknown>) => Promise<Record<string, unknown> | null>;
@@ -2402,6 +2573,30 @@ type SalesOrderApprovalSource = {
   transactionNo: string;
 };
 
+type SalesInvoiceApprovalSource = {
+  branchUnitId: number;
+  companyId: number;
+  createdAt: Date;
+  grossAmount: Prisma.Decimal;
+  id: bigint;
+  invoiceDate: Date;
+  remarks: string | null;
+  status: string;
+  transactionNo: string;
+};
+
+type DeliveryReceiptApprovalSource = {
+  branchUnitId: number;
+  companyId: number;
+  createdAt: Date;
+  documentDate: Date;
+  id: bigint;
+  remarks: string | null;
+  salesOrder: { grossAmount: Prisma.Decimal } | null;
+  status: string;
+  transactionNo: string;
+};
+
 type DisbursementVoucherApprovalSource = {
   amount: Prisma.Decimal;
   branchUnitId: number | null;
@@ -2547,7 +2742,9 @@ function getApprovalStateReferenceNo(header: JournalEntryHeaderPayload) {
 }
 
 function getApprovalModuleScope(referenceType: string) {
-  return referenceType === 'BILL' ? 'B' : referenceType;
+  if (referenceType === 'BILL') return 'B';
+  if (referenceType === 'SALE') return 'SI';
+  return referenceType;
 }
 
 function getSourceReferenceKey(referenceType: string, referenceId: bigint) {
@@ -2614,6 +2811,20 @@ function getApprovedSourceTransactionData(referenceType: string, userId: number,
     };
   }
 
+  if (referenceType === 'SALE') {
+    return {
+      status: 'Approved',
+      updatedByUserId: userId,
+    };
+  }
+
+  if (referenceType === 'DR') {
+    return {
+      status: 'Posted',
+      updatedByUserId: userId,
+    };
+  }
+
   if (
     referenceType === 'PCV' ||
     referenceType === 'PCR' ||
@@ -2668,6 +2879,20 @@ function getDisapprovedSourceTransactionData(referenceType: string, userId: numb
     };
   }
 
+  if (referenceType === 'SALE') {
+    return {
+      status: 'Disapproved',
+      updatedByUserId: userId,
+    };
+  }
+
+  if (referenceType === 'DR') {
+    return {
+      status: 'Disapproved',
+      updatedByUserId: userId,
+    };
+  }
+
   return {
     disapprovedAt: now,
     disapprovedByUserId: userId,
@@ -2686,6 +2911,8 @@ function getPostedSourceStatus(referenceType: string) {
       return 'Approved';
     case SalesOrderReferenceType:
       return 'Approved';
+    case 'DR':
+      return 'Posted';
     case 'JV':
       return JournalVoucherStatus.POSTED;
     case 'CV':
@@ -2736,6 +2963,8 @@ function getDisapprovedSourceStatus(referenceType: string) {
     case SalesQuotationReferenceType:
       return 'Disapproved';
     case SalesOrderReferenceType:
+      return 'Disapproved';
+    case 'DR':
       return 'Disapproved';
     case 'JV':
       return JournalVoucherStatus.DISAPPROVED;
@@ -2788,25 +3017,33 @@ async function findApprovalSourceBranchUnitId(db: ApprovalManagementPrismaClient
           ? await db.salesQuotation.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
           : header.referenceType === SalesOrderReferenceType
             ? await db.salesOrder.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
-            : header.referenceType === 'APV'
-              ? await db.accountsPayableVoucher.findFirst({ where: { companyId: header.companyId, apvId: header.referenceId }, select: { branchUnitId: true } })
-              : header.referenceType === 'PCV'
-                ? await db.pettyCashVoucher.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
-                : header.referenceType === 'PCR'
-                  ? await db.pettyCashReplenishment.findFirst({
-                      where: { companyId: header.companyId, id: header.referenceId },
-                      select: { branchUnitId: true },
-                    })
-                  : header.referenceType === 'BILL'
-                    ? await db.billing.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
-                    : header.referenceType === 'CR'
-                      ? await db.collectionReceipt.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
-                      : header.referenceType === 'SALE'
-                        ? await db.salesInvoice.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
-                        : await db.disbursementVoucher.findFirst({
+            : header.referenceType === 'DR'
+              ? await db.deliveryReceipt.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
+              : header.referenceType === 'APV'
+                ? await db.accountsPayableVoucher.findFirst({
+                    where: { companyId: header.companyId, apvId: header.referenceId },
+                    select: { branchUnitId: true },
+                  })
+                : header.referenceType === 'PCV'
+                  ? await db.pettyCashVoucher.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
+                  : header.referenceType === 'PCR'
+                    ? await db.pettyCashReplenishment.findFirst({
+                        where: { companyId: header.companyId, id: header.referenceId },
+                        select: { branchUnitId: true },
+                      })
+                    : header.referenceType === 'BILL'
+                      ? await db.billing.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
+                      : header.referenceType === 'CR'
+                        ? await db.collectionReceipt.findFirst({
                             where: { companyId: header.companyId, id: header.referenceId },
                             select: { branchUnitId: true },
-                          });
+                          })
+                        : header.referenceType === 'SALE'
+                          ? await db.salesInvoice.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { branchUnitId: true } })
+                          : await db.disbursementVoucher.findFirst({
+                              where: { companyId: header.companyId, id: header.referenceId },
+                              select: { branchUnitId: true },
+                            });
 
   return (source as { branchUnitId?: number | null } | null)?.branchUnitId ?? null;
 }
@@ -2829,17 +3066,30 @@ async function isApprovalSourceNumberIssued(
           ? await db.salesQuotation.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
           : moduleCode === SalesOrderReferenceType
             ? await db.salesOrder.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
-            : moduleCode === 'APV'
-              ? await db.accountsPayableVoucher.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { apvId: true } })
-              : moduleCode === 'PCV'
-                ? await db.pettyCashVoucher.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
-                : moduleCode === 'PCR'
-                  ? await db.pettyCashReplenishment.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
-                  : moduleCode === 'BILL'
-                    ? await db.billing.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
-                    : moduleCode === 'CR'
-                      ? await db.collectionReceipt.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
-                      : await db.disbursementVoucher.findFirst({ where: { companyId, transactionNo: transactionNumber }, select: { id: true } });
+            : moduleCode === 'DR'
+              ? await db.deliveryReceipt.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
+              : moduleCode === 'APV'
+                ? await db.accountsPayableVoucher.findFirst({
+                    where: { companyId, ...branchFilter, transactionNo: transactionNumber },
+                    select: { apvId: true },
+                  })
+                : moduleCode === 'PCV'
+                  ? await db.pettyCashVoucher.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
+                  : moduleCode === 'PCR'
+                    ? await db.pettyCashReplenishment.findFirst({
+                        where: { companyId, ...branchFilter, transactionNo: transactionNumber },
+                        select: { id: true },
+                      })
+                    : moduleCode === 'BILL'
+                      ? await db.billing.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
+                      : moduleCode === 'CR'
+                        ? await db.collectionReceipt.findFirst({
+                            where: { companyId, ...branchFilter, transactionNo: transactionNumber },
+                            select: { id: true },
+                          })
+                        : moduleCode === 'SALE'
+                          ? await db.salesInvoice.findFirst({ where: { companyId, ...branchFilter, transactionNo: transactionNumber }, select: { id: true } })
+                          : await db.disbursementVoucher.findFirst({ where: { companyId, transactionNo: transactionNumber }, select: { id: true } });
 
   return Boolean(source);
 }
@@ -2863,6 +3113,11 @@ async function updateSourceTransaction(db: ApprovalManagementPrismaClient, heade
       });
     case SalesOrderReferenceType:
       return db.salesOrder.updateMany({
+        where: { companyId: header.companyId, id: header.referenceId },
+        data,
+      });
+    case 'DR':
+      return db.deliveryReceipt.updateMany({
         where: { companyId: header.companyId, id: header.referenceId },
         data,
       });

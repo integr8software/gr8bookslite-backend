@@ -5,6 +5,7 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { SaveSalesQuotationDto } from './dto/save-sales-quotation.dto';
 import { SalesQuotationService } from './sales-quotation.service';
+import { SalesApprovalHistoryResponseDto, SalesAuditTrailResponseDto } from '../dto/sales-transaction-history-response.dto';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -24,6 +25,20 @@ export class SalesQuotationController {
   @ApiOperation({ summary: 'Get a sales quotation by ID' })
   findOne(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.salesQuotationService.findOne(user, id);
+  }
+
+  @Get(':id/approval-history')
+  @ApiOperation({ summary: 'Get sales quotation approval history' })
+  @ApiOkResponse({ description: 'Sales quotation approval history retrieved.', type: SalesApprovalHistoryResponseDto })
+  getApprovalHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.salesQuotationService.getApprovalHistory(user, id);
+  }
+
+  @Get(':id/audit-trail')
+  @ApiOperation({ summary: 'Get sales quotation audit trail' })
+  @ApiOkResponse({ description: 'Sales quotation audit trail retrieved.', type: SalesAuditTrailResponseDto })
+  getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.salesQuotationService.getAuditTrail(user, id);
   }
 
   @Post()

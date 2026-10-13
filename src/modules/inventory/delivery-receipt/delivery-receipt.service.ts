@@ -4,13 +4,17 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { ApprovalManagementService } from '../../system-administration/approval-management/approval-management.service';
 import { generateTemporaryTransactionNumberForCompanyBranch } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { SaveDeliveryReceiptDto } from './dto/save-delivery-receipt.dto';
 import { UpdateDeliveryReceiptStatusDto } from './dto/update-delivery-receipt-status.dto';
 
 @Injectable()
 export class DeliveryReceiptService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly approvalManagement: ApprovalManagementService,
+  ) {}
 
   async findAll(user: AuthUser) {
     const companyId = await this.getCompanyId(user);
@@ -29,6 +33,7 @@ export class DeliveryReceiptService {
   async create(user: AuthUser, dto: SaveDeliveryReceiptDto) {
     const companyId = await this.getCompanyId(user);
     const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
+    const headerFields = await this.resolveHeaderFields(companyId, branchUnitId, dto.formValues);
     try {
       const receipt = await this.prisma.$transaction(async (tx) => {
         const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(tx, {
@@ -37,7 +42,7 @@ export class DeliveryReceiptService {
           moduleCode: 'DR',
         });
         const formValues = { ...dto.formValues, transactionNo: temporaryId, status: 'Draft' };
-        return tx.deliveryReceipt.create({
+        const created = await tx.deliveryReceipt.create({
           data: {
             branchUnitId,
             companyId,
@@ -45,12 +50,20 @@ export class DeliveryReceiptService {
             customerName: dto.customerName.trim() || 'Customer',
             deliveryDate: new Date(dto.deliveryDate),
             documentDate: new Date(dto.documentDate),
+            ...headerFields,
             formValues: this.toJson(formValues),
             status: 'Draft',
             temporaryId,
             totalQuantity: new Prisma.Decimal(dto.totalQuantity),
             transactionNo: temporaryId,
           },
+        });
+        const status = await this.resolveSubmissionStatus(tx, companyId, created.salesOrderId);
+        if (status === created.status) return created;
+        const createdFormValues = created.formValues as Record<string, unknown>;
+        return tx.deliveryReceipt.update({
+          where: { id: created.id },
+          data: { status, formValues: this.toJson({ ...createdFormValues, status }) },
         });
       });
       return { receipt: this.map(receipt), message: 'Delivery receipt created.' };
@@ -66,18 +79,30 @@ export class DeliveryReceiptService {
     const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
     try {
       const transactionNo = existing.transactionNo;
-      const formValues = { ...dto.formValues, transactionNo, status: existing.status };
-      const receipt = await this.prisma.deliveryReceipt.update({
-        where: { id: receiptId },
-        data: {
-          branchUnitId,
-          customerName: dto.customerName.trim() || 'Customer',
-          deliveryDate: new Date(dto.deliveryDate),
-          documentDate: new Date(dto.documentDate),
-          formValues: this.toJson(formValues),
-          totalQuantity: new Prisma.Decimal(dto.totalQuantity),
-          updatedByUserId: user.id,
-        },
+      const formValues = { ...dto.formValues, transactionNo, status: 'Draft' };
+      const headerFields = await this.resolveHeaderFields(companyId, branchUnitId, formValues);
+      const receipt = await this.prisma.$transaction(async (tx) => {
+        const updated = await tx.deliveryReceipt.update({
+          where: { id: receiptId },
+          data: {
+            branchUnitId,
+            customerName: dto.customerName.trim() || 'Customer',
+            deliveryDate: new Date(dto.deliveryDate),
+            documentDate: new Date(dto.documentDate),
+            ...headerFields,
+            formValues: this.toJson(formValues),
+            status: 'Draft',
+            totalQuantity: new Prisma.Decimal(dto.totalQuantity),
+            updatedByUserId: user.id,
+          },
+        });
+        const status = await this.resolveSubmissionStatus(tx, companyId, updated.salesOrderId);
+        if (status === updated.status) return updated;
+        const updatedFormValues = updated.formValues as Record<string, unknown>;
+        return tx.deliveryReceipt.update({
+          where: { id: updated.id },
+          data: { status, formValues: this.toJson({ ...updatedFormValues, status }) },
+        });
       });
       return { receipt: this.map(receipt), message: 'Delivery receipt updated.' };
     } catch (error) {
@@ -127,6 +152,152 @@ export class DeliveryReceiptService {
     return branch.id;
   }
 
+  private async resolveSubmissionStatus(tx: Prisma.TransactionClient, companyId: number, salesOrderId: bigint | null) {
+    const salesOrder = salesOrderId ? await tx.salesOrder.findFirst({ where: { companyId, id: salesOrderId }, select: { grossAmount: true } }) : null;
+    return this.approvalManagement.resolveDeliveryReceiptSubmissionStatus(tx, {
+      companyId,
+      grossAmount: salesOrder?.grossAmount ?? new Prisma.Decimal(0),
+    });
+  }
+
+  private async resolveHeaderFields(companyId: number, branchUnitId: number, values: Record<string, unknown>) {
+    const partyCode = this.readText(values, 'vceCode') || this.readText(values, 'billToCode');
+    const projectCode = this.readText(values, 'projectRef');
+    const projectName = this.readText(values, 'projectName');
+    const salesOrderNo = this.readText(values, 'soNo');
+    const warehouseName = this.readText(values, 'branch');
+    const termName = this.readText(values, 'terms');
+    const responsibilityCenterCode = this.readText(values, 'resCenter');
+    const address = this.readText(values, 'address');
+
+    const party = partyCode
+      ? await this.prisma.party.findFirst({
+          where: { companyId, partyCodeNo: partyCode, deletedAt: null },
+          select: { id: true },
+        })
+      : null;
+    const partyAddress = party?.id && address ? await this.findPartyAddress(party.id, address) : null;
+    const project =
+      (projectCode
+        ? await this.prisma.projectMaintenance.findFirst({
+            where: { companyId, projectCode, deletedAt: null },
+            select: { id: true, projectCode: true, projectName: true },
+          })
+        : null) ??
+      (projectName
+        ? await this.prisma.projectMaintenance.findFirst({
+            where: { companyId, projectName, deletedAt: null },
+            select: { id: true, projectCode: true, projectName: true },
+          })
+        : null);
+    const salesOrder = salesOrderNo
+      ? await this.prisma.salesOrder.findFirst({
+          where: { companyId, branchUnitId, transactionNo: salesOrderNo, deletedAt: null },
+          select: { id: true, transactionNo: true, orderDate: true },
+        })
+      : null;
+    const warehouse = warehouseName
+      ? await this.prisma.warehouse.findFirst({
+          where: { companyId, deletedAt: null, OR: [{ name: warehouseName }, { code: warehouseName }] },
+          select: { id: true, name: true },
+        })
+      : null;
+    const term = termName
+      ? await this.prisma.term.findFirst({
+          where: { companyId, name: termName, deletedAt: null },
+          orderBy: { id: 'asc' },
+          select: { id: true, name: true },
+        })
+      : null;
+    const responsibilityCenter = responsibilityCenterCode
+      ? await this.prisma.responsibilityCenter.findFirst({
+          where: {
+            companyId,
+            deletedAt: null,
+            OR: [{ code: responsibilityCenterCode }, { name: responsibilityCenterCode }],
+          },
+          orderBy: [{ code: 'asc' }],
+          select: { id: true, code: true, name: true },
+        })
+      : null;
+
+    const rate = this.readText(values, 'exchangeRate').replace(/,/g, '');
+    const exchangeRate = /^\d+(\.\d{1,6})?$/.test(rate) ? new Prisma.Decimal(rate) : new Prisma.Decimal(1);
+
+    return {
+      partyId: party?.id ?? null,
+      partyAddressId: partyAddress?.id ?? null,
+      partyCodeSnapshot: partyCode || null,
+      contactPersonSnapshot: this.readText(values, 'contactPerson') || null,
+      contactNoSnapshot: this.readText(values, 'contactNo') || null,
+      addressSnapshot: address || null,
+      projectId: project?.id ?? null,
+      projectCodeSnapshot: project?.projectCode ?? (projectCode || null),
+      projectNameSnapshot: project?.projectName ?? (projectName || null),
+      currencyCode: this.readText(values, 'currency') || 'PHP',
+      exchangeRate,
+      remarks: this.readText(values, 'remarks') || null,
+      salesOrderId: salesOrder?.id ?? null,
+      salesOrderNoSnapshot: salesOrder?.transactionNo ?? (salesOrderNo || null),
+      salesOrderDateSnapshot: this.readDate(values, 'soDate') ?? salesOrder?.orderDate ?? null,
+      plNo: this.readText(values, 'plNo') || null,
+      warehouseId: warehouse?.id ?? null,
+      warehouseNameSnapshot: warehouse?.name ?? (warehouseName || null),
+      termId: term?.id ?? null,
+      termsSnapshot: term?.name ?? (termName || null),
+      dueDate: this.readDate(values, 'dueDate'),
+      driverName: this.readText(values, 'driverName') || null,
+      plateNo: this.readText(values, 'plateNo') || null,
+      responsibilityCenterId: responsibilityCenter?.id ?? null,
+      responsibilityCenterCodeSnapshot: responsibilityCenter?.code ?? (responsibilityCenterCode || null),
+      responsibilityCenterSnapshot: responsibilityCenter?.name ?? null,
+    };
+  }
+
+  private async findPartyAddress(partyId: bigint, addressValue: string) {
+    const addresses = await this.prisma.partyAddress.findMany({
+      where: { partyId },
+      select: {
+        id: true,
+        addressLine1: true,
+        addressLine2: true,
+        barangay: true,
+        cityMunicipality: true,
+        province: true,
+        region: true,
+      },
+    });
+    const normalize = (value: string) => value.toLocaleLowerCase().replace(/[.,]/g, '').replace(/\s+/g, ' ').trim();
+    return (
+      addresses.find((candidate) => {
+        const formattedAddress = [
+          candidate.addressLine1,
+          candidate.addressLine2,
+          candidate.barangay,
+          candidate.cityMunicipality,
+          candidate.province,
+          candidate.region,
+        ]
+          .map((part) => part?.trim() ?? '')
+          .filter(Boolean)
+          .join(', ');
+        return normalize(formattedAddress) === normalize(addressValue);
+      }) ?? null
+    );
+  }
+
+  private readText(values: Record<string, unknown>, key: string) {
+    const value = values[key];
+    return typeof value === 'string' ? value.trim() : '';
+  }
+
+  private readDate(values: Record<string, unknown>, key: string) {
+    const value = this.readText(values, key);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
+    const date = new Date(`${value}T00:00:00.000Z`);
+    return Number.isNaN(date.getTime()) ? null : date;
+  }
+
   private async findRecord(companyId: number, id: bigint) {
     const receipt = await this.prisma.deliveryReceipt.findFirst({ where: { id, companyId, deletedAt: null } });
     if (!receipt) throw new NotFoundException('Delivery receipt not found.');
@@ -146,14 +317,36 @@ export class DeliveryReceiptService {
 
   private map(receipt: Prisma.DeliveryReceiptGetPayload<Record<string, never>>) {
     const formValues = receipt.formValues as Record<string, unknown>;
-    return {
+    const normalizedFormValues = {
       ...formValues,
+      vceCode: receipt.partyCodeSnapshot ?? formValues.vceCode,
+      vceName: receipt.customerName || formValues.vceName,
+      contactPerson: receipt.contactPersonSnapshot ?? formValues.contactPerson,
+      contactNo: receipt.contactNoSnapshot ?? formValues.contactNo,
+      address: receipt.addressSnapshot ?? formValues.address,
+      projectRef: receipt.projectCodeSnapshot ?? formValues.projectRef,
+      projectName: receipt.projectNameSnapshot ?? formValues.projectName,
+      currency: receipt.currencyCode || formValues.currency,
+      exchangeRate: receipt.exchangeRate.toString(),
+      remarks: receipt.remarks ?? formValues.remarks,
+      soNo: receipt.salesOrderNoSnapshot ?? formValues.soNo,
+      soDate: receipt.salesOrderDateSnapshot?.toISOString().slice(0, 10) ?? formValues.soDate,
+      plNo: receipt.plNo ?? formValues.plNo,
+      branch: receipt.warehouseNameSnapshot ?? formValues.branch,
+      terms: receipt.termsSnapshot ?? formValues.terms,
+      dueDate: receipt.dueDate?.toISOString().slice(0, 10) ?? formValues.dueDate,
+      driverName: receipt.driverName ?? formValues.driverName,
+      plateNo: receipt.plateNo ?? formValues.plateNo,
+      resCenter: receipt.responsibilityCenterCodeSnapshot ?? formValues.resCenter,
+    };
+    return {
+      ...normalizedFormValues,
       id: receipt.id.toString(),
-      customerCode: typeof formValues.vceCode === 'string' ? formValues.vceCode : '',
+      customerCode: typeof normalizedFormValues.vceCode === 'string' ? normalizedFormValues.vceCode : '',
       customerName: receipt.customerName,
       deliveryDate: receipt.deliveryDate.toISOString().slice(0, 10),
       documentDate: receipt.documentDate.toISOString().slice(0, 10),
-      formValues: { ...formValues, status: receipt.status, transactionNo: receipt.transactionNo },
+      formValues: { ...normalizedFormValues, status: receipt.status, transactionNo: receipt.transactionNo },
       referenceNo:
         (typeof formValues.soNo === 'string' && formValues.soNo) ||
         (typeof formValues.poNo === 'string' && formValues.poNo) ||

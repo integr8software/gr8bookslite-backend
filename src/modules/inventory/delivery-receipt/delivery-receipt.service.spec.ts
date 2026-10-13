@@ -2,6 +2,7 @@ import { Prisma } from '@prisma/client';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { ApprovalManagementService } from '../../system-administration/approval-management/approval-management.service';
 import { generateTemporaryTransactionNumberForCompanyBranch } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { DeliveryReceiptService } from './delivery-receipt.service';
 
@@ -24,7 +25,10 @@ describe('DeliveryReceiptService', () => {
       companyUnit: { findFirst: jest.fn().mockResolvedValue({ id: 4 }) },
       $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
     } as unknown as PrismaService;
-    const service = new DeliveryReceiptService(prisma);
+    const approvalManagement = {
+      resolveDeliveryReceiptSubmissionStatus: jest.fn().mockResolvedValue('Draft'),
+    } as unknown as ApprovalManagementService;
+    const service = new DeliveryReceiptService(prisma, approvalManagement);
 
     const result = await service.create(user, {
       branchUnitId: 4,
@@ -59,6 +63,13 @@ describe('DeliveryReceiptService', () => {
       transactionNo: 'DR-TMP-000001',
       totalQuantity: 12,
     });
-    expect(result.receipt.formValues).toEqual({ referenceNo: 'REF-8', status: 'Draft', transactionNo: 'DR-TMP-000001' });
+    expect(result.receipt.formValues).toMatchObject({
+      referenceNo: 'REF-8',
+      status: 'Draft',
+      transactionNo: 'DR-TMP-000001',
+      vceName: 'Acme Trading',
+      currency: 'PHP',
+      exchangeRate: '1',
+    });
   });
 });

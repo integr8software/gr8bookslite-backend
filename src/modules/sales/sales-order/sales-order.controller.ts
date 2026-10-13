@@ -5,6 +5,7 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { SaveSalesOrderDto } from './dto/save-sales-order.dto';
 import { SalesOrderService } from './sales-order.service';
+import { SalesApprovalHistoryResponseDto, SalesAuditTrailResponseDto } from '../dto/sales-transaction-history-response.dto';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -18,6 +19,20 @@ export class SalesOrderController {
   @ApiOkResponse({ description: 'Sales orders retrieved.' })
   findAll(@CurrentUser() user: AuthUser) {
     return this.salesOrderService.findAll(user);
+  }
+
+  @Get(':id/approval-history')
+  @ApiOperation({ summary: 'Get sales order approval history' })
+  @ApiOkResponse({ description: 'Sales order approval history retrieved.', type: SalesApprovalHistoryResponseDto })
+  getApprovalHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.salesOrderService.getApprovalHistory(user, id);
+  }
+
+  @Get(':id/audit-trail')
+  @ApiOperation({ summary: 'Get sales order audit trail' })
+  @ApiOkResponse({ description: 'Sales order audit trail retrieved.', type: SalesAuditTrailResponseDto })
+  getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.salesOrderService.getAuditTrail(user, id);
   }
 
   @Get(':id')

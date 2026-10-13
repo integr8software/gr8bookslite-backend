@@ -33,7 +33,17 @@ describe('SalesQuotationService', () => {
     };
     const create = jest.fn().mockResolvedValue(createdQuotation);
     const update = jest.fn().mockResolvedValue({ ...createdQuotation, status: 'FOR_APPROVAL' });
-    const tx = { salesQuotation: { create, update } };
+    const findUniqueOrThrow = jest.fn().mockResolvedValue({ ...createdQuotation, status: 'FOR_APPROVAL', entries: [] });
+    const deleteMany = jest.fn().mockResolvedValue({ count: 0 });
+    const createMany = jest.fn().mockResolvedValue({ count: 1 });
+    const findDiscount = jest.fn().mockResolvedValue(null);
+    const auditCreate = jest.fn().mockResolvedValue({});
+    const tx = {
+      salesQuotation: { create, update, findUniqueOrThrow },
+      salesQuotationEntry: { deleteMany, createMany },
+      discount: { findFirst: findDiscount },
+      auditLog: { create: auditCreate },
+    };
     const prisma = {
       companyUnit: { findFirst: jest.fn().mockResolvedValue({ id: 4 }) },
       $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
@@ -62,7 +72,11 @@ describe('SalesQuotationService', () => {
         status: 'DRAFT',
         temporaryId: 'SQ-TMP-000001',
         transactionNo: 'SQ-TMP-000001',
+        formValues: {},
       }),
+    });
+    expect(createMany).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ salesQuotationId: 31n, lineNo: 1, itemCode: 'ITM-1' })],
     });
     expect(resolveSubmissionStatus).toHaveBeenCalledWith(tx, createdQuotation);
     expect(update).toHaveBeenCalledWith({ where: { id: 31n }, data: { status: 'FOR_APPROVAL' } });
@@ -73,5 +87,68 @@ describe('SalesQuotationService', () => {
       status: 'For Approval',
       items: [{ itemCode: 'ITM-1' }],
     });
+  });
+
+  it('persists discount maintenance references and calculates VAT like Purchase Orders', async () => {
+    const createMany = jest.fn().mockResolvedValue({ count: 2 });
+    const findDiscount = jest.fn().mockResolvedValue({ id: 77n, valueType: 'PERCENTAGE', value: new Prisma.Decimal(10) });
+    const deleteMany = jest.fn().mockResolvedValue({ count: 0 });
+    const tx = {
+      salesQuotationEntry: { deleteMany, createMany },
+      discount: { findFirst: findDiscount },
+    };
+    const service = new SalesQuotationService({} as PrismaService, {} as ApprovalManagementService) as unknown as {
+      replaceEntries: (
+        client: typeof tx,
+        companyId: number,
+        branchUnitId: number,
+        salesQuotationId: bigint,
+        items: unknown,
+      ) => Promise<void>;
+    };
+
+    await service.replaceEntries(tx, 12, 4, 31n, [
+      {
+        itemCode: 'ITM-1',
+        itemName: 'VAT-exclusive item',
+        quantity: 2,
+        itemPrice: 100,
+        discountMaintenanceId: '77',
+        discountValueType: 'Percentage',
+        discountPercent: 10,
+        ewtRate: 2,
+        vatable: 'True',
+        vatInclusive: 'False',
+      },
+      {
+        itemCode: 'ITM-2',
+        itemName: 'VAT-inclusive item',
+        quantity: 1,
+        itemPrice: 100,
+        discountValueType: 'Fixed',
+        discountAmount: 25,
+        vatable: 'True',
+        vatInclusive: 'True',
+      },
+    ]);
+
+    const savedEntries = createMany.mock.calls[0]?.[0].data;
+    expect(findDiscount).toHaveBeenCalledWith({
+      where: { id: 77n, companyId: 12, type: 'SALES', deletedAt: null },
+      select: { id: true, valueType: true, value: true },
+    });
+    expect(savedEntries[0]).toMatchObject({ discountMaintenanceId: 77n, discountValueType: 'PERCENTAGE' });
+    expect(Number(savedEntries[0].discountRate)).toBe(10);
+    expect(Number(savedEntries[0].discountAmount)).toBe(20);
+    expect(Number(savedEntries[0].vatAmount)).toBe(21.6);
+    expect(Number(savedEntries[0].ewtRate)).toBe(2);
+    expect(Number(savedEntries[0].ewtAmount)).toBe(3.6);
+    expect(Number(savedEntries[0].netOfVatAmount)).toBe(180);
+    expect(Number(savedEntries[0].netAmount)).toBe(198);
+    expect(savedEntries[1]).toMatchObject({ discountMaintenanceId: null, discountValueType: 'FIXED' });
+    expect(Number(savedEntries[1].discountAmount)).toBe(25);
+    expect(Number(savedEntries[1].vatAmount)).toBe(8.04);
+    expect(Number(savedEntries[1].netOfVatAmount)).toBeCloseTo(66.96);
+    expect(Number(savedEntries[1].netAmount)).toBe(75);
   });
 });

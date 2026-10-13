@@ -33,6 +33,23 @@ export class CollectionReceiptCopyFromCandidateDetailDto {
   responsibilityCenter?: string | null;
 }
 
+export class CollectionReceiptSourceReferenceDto {
+  @ApiProperty({ enum: ['SQ', 'SO', 'DR'], example: 'SO' })
+  moduleCode: string;
+
+  @ApiProperty({ example: 'SO-00001' })
+  moduleRefNo: string;
+
+  @ApiProperty({ enum: ['Sales Quotation', 'Sales Order', 'Delivery Receipt'], example: 'Sales Order' })
+  sourceModule: string;
+
+  @ApiPropertyOptional({ example: '123' })
+  sourceRecordId?: string;
+
+  @ApiPropertyOptional({ example: '2026-10-12' })
+  referenceDate?: string;
+}
+
 export class CollectionReceiptCopyFromCandidateDto {
   @ApiProperty({ example: '125' })
   id: string;
@@ -81,6 +98,9 @@ export class CollectionReceiptCopyFromCandidateDto {
 
   @ApiPropertyOptional({ example: 'Payment for September services' })
   remarks?: string | null;
+
+  @ApiPropertyOptional({ type: () => [CollectionReceiptSourceReferenceDto] })
+  sourceReferences?: CollectionReceiptSourceReferenceDto[];
 
   @ApiProperty({ type: () => [CollectionReceiptCopyFromCandidateDetailDto] })
   details: CollectionReceiptCopyFromCandidateDetailDto[];
