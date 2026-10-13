@@ -60,6 +60,7 @@ export class CustomizedReportsService {
     if (!layout) {
       if (
         normalizedModuleCode === PettyCashReplenishmentReportModuleCode ||
+        normalizedModuleCode === PettyCashVoucherReportModuleCode ||
         normalizedModuleCode === SalesQuotationReportModuleCode ||
         normalizedModuleCode === CountSheetReportModuleCode
       ) {
@@ -855,6 +856,10 @@ export class CustomizedReportsService {
       atcCode: detail.atcTax?.officialAtcCode ?? detail.atcTax?.taxCode ?? '',
       atcRate: Number(detail.atcRate),
       atcAmount: Number(detail.atcAmount),
+      ewtCode: detail.atcTax?.officialAtcCode ?? detail.atcTax?.taxCode ?? '',
+      ewtRate: Number(detail.atcRate),
+      ewtAmount: Number(detail.atcAmount),
+      netOfVat: Number(detail.netOfVatAmount),
       netOfVatAmount: Number(detail.netOfVatAmount),
       cashReleased: Number(detail.netPayableAmount),
       costCenter: detail.responsibilityCenterSnapshot ?? '',
@@ -870,19 +875,23 @@ export class CustomizedReportsService {
       companyAddress: record.company.address ?? '',
       telephoneNo: record.company.contactNumber ?? '',
       vatRegTin: record.company.tin ?? '',
+      companyTinLine: record.company.tin ? `VAT REG TIN: ${record.company.tin}` : '',
+      companyContactLine: [record.company.contactNumber, record.company.email].filter(Boolean).join(' | '),
       logoUrl: record.company.logoPublicUrl ?? '',
+      logoImageUrl: record.company.logoPublicUrl ?? '',
       reportTitle: 'PETTY CASH VOUCHER',
       documentNo: record.transactionNo,
       documentDate: record.documentDate.toISOString().slice(0, 10),
       status: record.status,
+      reference: record.projectNameSnapshot ?? record.projectCodeSnapshot ?? '',
       partyName: record.partyNameSnapshot,
       responsibilityCenter: record.responsibilityCenterSnapshot ?? '',
       projectCode: record.projectCodeSnapshot ?? '',
       projectName: record.projectNameSnapshot ?? '',
-      particulars: record.remarks ?? '',
+      particulars: items.find((item) => item.particulars)?.particulars ?? record.remarks ?? '',
       purpose: record.remarks ?? '',
       remarks: record.remarks ?? '',
-      pettyCashFund: '',
+      pettyCashFund: record.details.find((detail) => detail.accountTitleSnapshot)?.accountTitleSnapshot ?? '',
       currency: record.currencyCode,
       exchangeRate: Number(record.exchangeRate),
       preparedBy: '',
@@ -893,6 +902,11 @@ export class CustomizedReportsService {
       totalNetOfVatAmount,
       totalVatAmount,
       totalAtcAmount,
+      grossAmount: totalGrossAmount,
+      vatAmount: totalVatAmount,
+      ewtAmount: totalAtcAmount,
+      netOfVat: totalNetOfVatAmount,
+      netAmount: cashReleased,
       cashReleased,
       items,
     };
