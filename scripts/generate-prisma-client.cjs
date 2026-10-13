@@ -1,38 +1,39 @@
-const { spawn } = require('child_process');
-const { resolveCommand } = require('./env/command-resolver.cjs');
-
 const projectRoot = process.cwd();
-const { command, args } = resolveCommand(
-  'prisma',
-  ['generate'],
-  projectRoot,
-);
 
-// Prisma's config requires datasource URLs even for client generation. Client
-// generation reads the schema without connecting to the datasource, so use
-// placeholders and avoid requiring or inheriting real database credentials.
-const generationOnlyDatabaseUrl =
-  'postgresql://prisma:generate@127.0.0.1:5432/prisma_generate?schema=public';
+async function generatePrismaClient() {
+  const { spawn } = await import('node:child_process');
+  const nodePath = await import('node:path');
+  const prismaCliPath = nodePath.resolve(projectRoot, 'node_modules', 'prisma', 'build', 'index.js');
+  const generationOnlyDatabaseUrl = 'postgresql://prisma:generate@127.0.0.1:5432/prisma_generate?schema=public';
+  const child = spawn(process.execPath, [prismaCliPath, 'generate'], {
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      DATABASE_URL: generationOnlyDatabaseUrl,
+      DIRECT_URL: generationOnlyDatabaseUrl,
+    },
+  });
 
-const child = spawn(command, args, {
-  stdio: 'inherit',
-  env: {
-    ...process.env,
-    DATABASE_URL: generationOnlyDatabaseUrl,
-    DIRECT_URL: generationOnlyDatabaseUrl,
-  },
-});
+  await new Promise((resolveChild, rejectChild) => {
+    child.once('error', rejectChild);
+    child.once('exit', (code, signal) => {
+      if (signal) {
+        rejectChild(new Error(`Prisma generation terminated by ${signal}.`));
+        return;
+      }
 
-child.on('exit', (code, signal) => {
-  if (signal) {
-    process.kill(process.pid, signal);
-    return;
-  }
+      if (code !== 0) {
+        rejectChild(new Error(`Prisma generation exited with code ${code}.`));
+        return;
+      }
 
-  process.exit(code ?? 0);
-});
+      resolveChild();
+    });
+  });
+}
 
-child.on('error', (error) => {
-  console.error(error.message);
-  process.exit(1);
+generatePrismaClient().catch((error) => {
+  const message = error instanceof Error ? error.message : 'Unknown error';
+  console.error(`Unable to generate Prisma Client: ${message}`);
+  process.exitCode = 1;
 });
