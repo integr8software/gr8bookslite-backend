@@ -1,8 +1,14 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsBoolean, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 
 export class PurchaseRequestItemDto {
+  @ApiPropertyOptional({ description: 'Existing purchase request entry ID, supplied when updating a line.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  id?: string;
+
   @ApiPropertyOptional({ maxLength: 100 })
   @IsOptional()
   @IsString()
@@ -54,6 +60,11 @@ export class PurchaseRequestItemDto {
   @IsNumber()
   @Min(0)
   cost!: number;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  vatInclusive?: boolean;
 
   @ApiPropertyOptional()
   @IsOptional()

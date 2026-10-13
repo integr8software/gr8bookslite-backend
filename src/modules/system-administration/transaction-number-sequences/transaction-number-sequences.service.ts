@@ -7,6 +7,40 @@ import { RegistryModuleTypeWhere, TransactionNumberBranchUnitTypes } from './con
 import { UpdateTransactionNumberSequenceDto } from './dto/update-transaction-number-sequence.dto';
 import { mapModuleTransactionNumberSetup } from './mappers/transaction-number-sequence.mapper';
 import { groupSequencesByModuleId, mapTransactionNumberInputMode, mapTransactionNumberStatus } from './utils/transaction-number-sequence-group.util';
+import { generateTransactionNumberForCompanyBranch } from './transaction-number-sequence.helper';
+
+type SequenceWriteClient = PrismaService | Prisma.TransactionClient;
+
+const TransactionNumberRecordSources: Record<string, { delegate: string; numberField: string; branchScoped: boolean }> = {
+  APV: { delegate: 'accountsPayableVoucher', numberField: 'transactionNo', branchScoped: true },
+  AR: { delegate: 'acknowledgementReceipt', numberField: 'transactionNo', branchScoped: true },
+  ATS: { delegate: 'advanceToSupplier', numberField: 'transNo', branchScoped: false },
+  B: { delegate: 'billing', numberField: 'transactionNo', branchScoped: true },
+  BI: { delegate: 'billingInvoice', numberField: 'transactionNo', branchScoped: true },
+  BS: { delegate: 'billingStatement', numberField: 'transactionNo', branchScoped: true },
+  CA: { delegate: 'cashAdvance', numberField: 'transNo', branchScoped: false },
+  CM: { delegate: 'creditMemo', numberField: 'transactionNo', branchScoped: true },
+  CR: { delegate: 'collectionReceipt', numberField: 'transactionNo', branchScoped: true },
+  CV: { delegate: 'cashVoucher', numberField: 'voucherNo', branchScoped: false },
+  DM: { delegate: 'debitMemo', numberField: 'transactionNo', branchScoped: true },
+  DV: { delegate: 'disbursementVoucher', numberField: 'transactionNo', branchScoped: false },
+  JV: { delegate: 'journalVoucher', numberField: 'transactionNo', branchScoped: true },
+  OR: { delegate: 'officialReceipt', numberField: 'transactionNo', branchScoped: true },
+  PCV: { delegate: 'pettyCashVoucher', numberField: 'transactionNo', branchScoped: false },
+  PCR: { delegate: 'pettyCashReplenishment', numberField: 'transactionNo', branchScoped: false },
+  PM: { delegate: 'party', numberField: 'partyCodeNo', branchScoped: false },
+  PO: { delegate: 'purchaseOrder', numberField: 'transNo', branchScoped: true },
+  PR: { delegate: 'purchaseRequest', numberField: 'transNo', branchScoped: true },
+  PVR: { delegate: 'provisionalReceipt', numberField: 'transactionNo', branchScoped: true },
+  RF: { delegate: 'revolvingFund', numberField: 'transactionNo', branchScoped: false },
+  RFP: { delegate: 'requestForPayment', numberField: 'transactionNo', branchScoped: false },
+  RFR: { delegate: 'revolvingFundReplenishment', numberField: 'transactionNo', branchScoped: false },
+  SI: { delegate: 'salesInvoice', numberField: 'transactionNo', branchScoped: true },
+  SO: { delegate: 'salesOrder', numberField: 'transactionNo', branchScoped: true },
+  SQ: { delegate: 'salesQuotation', numberField: 'transactionNo', branchScoped: true },
+  SVI: { delegate: 'serviceInvoice', numberField: 'transactionNo', branchScoped: true },
+  WM: { delegate: 'warehouse', numberField: 'code', branchScoped: false },
+};
 export {
   findTransactionNumberForCompanyBranch,
   formatTransactionNumber,
@@ -158,36 +192,18 @@ export class TransactionNumberSequencesService {
     const branchUnitIds =
       dto.scope === 'all' ? (await this.findBranches(companyId)).map((branch) => branch.id) : await this.resolveBranchUnitIds(companyId, dto.branchUnitIds);
     const candidate = `${dto.prefix.trim()}${String(dto.startingNumber).padStart(dto.padding, '0')}${dto.suffix?.trim() ?? ''}`;
-    let recordCount = 0;
-    if (dto.inputMode === 'Auto' && module.code === 'PO') {
-      recordCount = await this.prisma.purchaseOrder.count({ where: { companyId, branchUnitId: { in: branchUnitIds }, transNo: candidate } });
-    } else if (dto.inputMode === 'Auto' && module.code === 'PR') {
-      recordCount = await this.prisma.purchaseRequest.count({ where: { companyId, branchUnitId: { in: branchUnitIds }, transNo: candidate } });
-    } else if (dto.inputMode === 'Auto' && module.code === 'APV') {
-      recordCount = await this.prisma.accountsPayableVoucher.count({ where: { companyId, branchUnitId: { in: branchUnitIds }, transactionNo: candidate } });
-    } else if (dto.inputMode === 'Auto' && module.code === 'DV') {
-      recordCount = await this.prisma.disbursementVoucher.count({ where: { companyId, transactionNo: candidate } });
-    }
+    const recordCount = dto.inputMode === 'Auto' ? await this.countIssuedNumber(this.prisma, companyId, module.code, branchUnitIds, candidate) : 0;
 
     return { available: recordCount === 0, candidate, message: recordCount > 0 ? `Starting transaction number ${candidate} already exists.` : undefined };
   }
 
   private async ensureStartingNumberAvailable(companyId: number, moduleCode: string, branchUnitIds: number[], dto: UpdateTransactionNumberSequenceDto) {
-    if (dto.inputMode !== 'Auto' || !['APV', 'DV', 'PO', 'PR'].includes(moduleCode)) {
+    if (dto.inputMode !== 'Auto') {
       return;
     }
 
     const candidate = `${dto.prefix.trim()}${String(dto.startingNumber).padStart(dto.padding, '0')}${dto.suffix?.trim() ?? ''}`;
-    let recordCount = 0;
-    if (moduleCode === 'PO') {
-      recordCount = await this.prisma.purchaseOrder.count({ where: { companyId, branchUnitId: { in: branchUnitIds }, transNo: candidate } });
-    } else if (moduleCode === 'PR') {
-      recordCount = await this.prisma.purchaseRequest.count({ where: { companyId, branchUnitId: { in: branchUnitIds }, transNo: candidate } });
-    } else if (moduleCode === 'APV') {
-      recordCount = await this.prisma.accountsPayableVoucher.count({ where: { companyId, branchUnitId: { in: branchUnitIds }, transactionNo: candidate } });
-    } else {
-      recordCount = await this.prisma.disbursementVoucher.count({ where: { companyId, transactionNo: candidate } });
-    }
+    const recordCount = await this.countIssuedNumber(this.prisma, companyId, moduleCode, branchUnitIds, candidate);
 
     if (recordCount > 0) {
       throw new ConflictException(`Starting transaction number ${candidate} already exists.`);
@@ -213,10 +229,6 @@ export class TransactionNumberSequencesService {
 
     if (!module) {
       throw new NotFoundException('Transaction module not found.');
-    }
-
-    if (!['APV', 'DV', 'PO', 'PR'].includes(module.code)) {
-      throw new BadRequestException('Sequence reset is not yet supported for this transaction module.');
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
@@ -246,16 +258,7 @@ export class TransactionNumberSequencesService {
       const resetNumber = Math.max(startingNumber, 0);
       for (const sequence of sequences) {
         const candidate = `${sequence.prefix}${String(resetNumber).padStart(sequence.padding, '0')}${sequence.suffix}`;
-        let recordCount = 0;
-        if (module.code === 'PO') {
-          recordCount = await tx.purchaseOrder.count({ where: { companyId, branchUnitId: sequence.branchUnitId, transNo: candidate } });
-        } else if (module.code === 'PR') {
-          recordCount = await tx.purchaseRequest.count({ where: { companyId, branchUnitId: sequence.branchUnitId, transNo: candidate } });
-        } else if (module.code === 'APV') {
-          recordCount = await tx.accountsPayableVoucher.count({ where: { companyId, branchUnitId: sequence.branchUnitId, transactionNo: candidate } });
-        } else {
-          recordCount = await tx.disbursementVoucher.count({ where: { companyId, transactionNo: candidate } });
-        }
+        const recordCount = await this.countIssuedNumber(tx, companyId, module.code, [sequence.branchUnitId], candidate);
 
         if (recordCount > 0) {
           throw new ConflictException(`Cannot reset numbering because starting transaction number ${candidate} already exists.`);
@@ -299,6 +302,38 @@ export class TransactionNumberSequencesService {
         sequences: result,
       }),
     };
+  }
+
+  async generate(user: AuthUser, moduleId: number, branchUnitId: number) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    const module = await this.prisma.module.findFirst({
+      where: { OR: RegistryModuleTypeWhere, id: moduleId, isActive: true },
+      select: { code: true },
+    });
+    if (!module) throw new NotFoundException('Transaction module not found.');
+
+    return this.prisma.$transaction((tx) =>
+      generateTransactionNumberForCompanyBranch(tx, {
+        branchUnitId,
+        companyId,
+        moduleCode: module.code,
+      }),
+    );
+  }
+
+  private async countIssuedNumber(client: SequenceWriteClient, companyId: number, moduleCode: string, branchUnitIds: number[], candidate: string) {
+    const source = TransactionNumberRecordSources[moduleCode];
+    if (!source) return 0;
+
+    const delegate = (client as unknown as Record<string, { count: (args: { where: Record<string, unknown> }) => Promise<number> }>)[source.delegate];
+    const where = {
+      companyId,
+      [source.numberField]: candidate,
+      ...(source.branchScoped ? { branchUnitId: { in: branchUnitIds } } : {}),
+    };
+
+    return delegate.count({ where });
   }
 
   private async findBranches(companyId: number) {

@@ -47,12 +47,16 @@ jobs:
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: windows-latest
     timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
 
     steps:
       - name: Checkout target repository
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Checkout QA automation
         uses: actions/checkout@v5
@@ -62,6 +66,7 @@ jobs:
           path: qa-automation
           fetch-depth: 1
           token: ${{ secrets.QA_AUTOMATION_TOKEN }}
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v5
@@ -71,6 +76,9 @@ jobs:
           cache-dependency-path: |
             package-lock.json
             qa-automation/package-lock.json
+
+      - name: Install backend dependencies and generate Prisma Client
+        run: npm ci
 
       - name: Resolve QA references
         id: refs
@@ -136,6 +144,11 @@ jobs:
     needs: backend-pr-quality
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
 
     steps:
       - name: Download backend PR quality reports

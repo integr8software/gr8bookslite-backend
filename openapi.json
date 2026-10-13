@@ -11933,6 +11933,40 @@
         ]
       }
     },
+    "/api/v1/system-administration/transaction-number-sequences/{moduleId}/generate": {
+      "post": {
+        "operationId": "TransactionNumberSequencesController_generate_v1",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/GenerateTransactionNumberDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": ""
+          }
+        },
+        "summary": "Generate and reserve the next transaction number",
+        "tags": [
+          "Transaction Number Sequences"
+        ]
+      }
+    },
     "/api/v1/system-administration/transaction-number-sequences/{moduleId}/validate-starting-number": {
       "post": {
         "operationId": "TransactionNumberSequencesController_validateStartingNumber_v1",
@@ -12458,6 +12492,186 @@
         "summary": "Extract and normalize document data using AWS Textract and evaluate against company OCR policies",
         "tags": [
           "OCR"
+        ]
+      }
+    },
+    "/api/v1/inventory/delivery-receipt": {
+      "get": {
+        "operationId": "DeliveryReceiptController_findAll_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Delivery receipts retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List delivery receipts for the active company",
+        "tags": [
+          "Delivery Receipt"
+        ]
+      },
+      "post": {
+        "operationId": "DeliveryReceiptController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveDeliveryReceiptDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Delivery receipt created."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a delivery receipt",
+        "tags": [
+          "Delivery Receipt"
+        ]
+      }
+    },
+    "/api/v1/inventory/delivery-receipt/{id}": {
+      "get": {
+        "operationId": "DeliveryReceiptController_findOne_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a delivery receipt by ID",
+        "tags": [
+          "Delivery Receipt"
+        ]
+      },
+      "patch": {
+        "operationId": "DeliveryReceiptController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveDeliveryReceiptDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Delivery receipt updated."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a delivery receipt",
+        "tags": [
+          "Delivery Receipt"
+        ]
+      },
+      "delete": {
+        "operationId": "DeliveryReceiptController_remove_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Delivery receipt deleted."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete a delivery receipt",
+        "tags": [
+          "Delivery Receipt"
+        ]
+      }
+    },
+    "/api/v1/inventory/delivery-receipt/{id}/status": {
+      "patch": {
+        "operationId": "DeliveryReceiptController_updateStatus_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateDeliveryReceiptStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Delivery receipt status updated."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a delivery receipt status",
+        "tags": [
+          "Delivery Receipt"
         ]
       }
     },
@@ -17824,6 +18038,288 @@
         ]
       }
     },
+    "/api/v1/sales/sales-quotation": {
+      "get": {
+        "operationId": "SalesQuotationController_findAll_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sales quotations retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List sales quotations for the active company",
+        "tags": [
+          "Sales Quotation"
+        ]
+      },
+      "post": {
+        "operationId": "SalesQuotationController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveSalesQuotationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Sales quotation created."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a sales quotation",
+        "tags": [
+          "Sales Quotation"
+        ]
+      }
+    },
+    "/api/v1/sales/sales-quotation/{id}": {
+      "get": {
+        "operationId": "SalesQuotationController_findOne_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a sales quotation by ID",
+        "tags": [
+          "Sales Quotation"
+        ]
+      },
+      "patch": {
+        "operationId": "SalesQuotationController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveSalesQuotationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sales quotation updated."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a sales quotation",
+        "tags": [
+          "Sales Quotation"
+        ]
+      },
+      "delete": {
+        "operationId": "SalesQuotationController_remove_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sales quotation deleted."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete a sales quotation",
+        "tags": [
+          "Sales Quotation"
+        ]
+      }
+    },
+    "/api/v1/sales/sales-order": {
+      "get": {
+        "operationId": "SalesOrderController_findAll_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Sales orders retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List sales orders for the active company",
+        "tags": [
+          "Sales Order"
+        ]
+      },
+      "post": {
+        "operationId": "SalesOrderController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveSalesOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Sales order created."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a sales order",
+        "tags": [
+          "Sales Order"
+        ]
+      }
+    },
+    "/api/v1/sales/sales-order/{id}": {
+      "get": {
+        "operationId": "SalesOrderController_findOne_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a sales order by ID",
+        "tags": [
+          "Sales Order"
+        ]
+      },
+      "patch": {
+        "operationId": "SalesOrderController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveSalesOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sales order updated."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a sales order",
+        "tags": [
+          "Sales Order"
+        ]
+      },
+      "delete": {
+        "operationId": "SalesOrderController_remove_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Sales order deleted."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete a sales order",
+        "tags": [
+          "Sales Order"
+        ]
+      }
+    },
     "/api/v1/cash-receipt/official-receipt": {
       "get": {
         "operationId": "OfficialReceiptController_findAll_v1",
@@ -18540,7 +19036,8 @@
               "enum": [
                 "billing",
                 "billing-invoice",
-                "billing-statement"
+                "billing-statement",
+                "sales-invoice"
               ]
             }
           },
@@ -18958,6 +19455,78 @@
           }
         ],
         "summary": "Update a collection receipt",
+        "tags": [
+          "Collection Receipt"
+        ]
+      }
+    },
+    "/api/v1/cash-receipt/collection-receipt/{id}/approval-history": {
+      "get": {
+        "operationId": "CollectionReceiptController_getApprovalHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Collection receipt approval history retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesApprovalHistoryResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get collection receipt approval history",
+        "tags": [
+          "Collection Receipt"
+        ]
+      }
+    },
+    "/api/v1/cash-receipt/collection-receipt/{id}/audit-trail": {
+      "get": {
+        "operationId": "CollectionReceiptController_getAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Collection receipt audit trail retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesAuditTrailResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get collection receipt audit trail",
         "tags": [
           "Collection Receipt"
         ]
@@ -27696,6 +28265,35 @@
           "Purchase Order"
         ]
       }
+    },
+    "/api/v1/purchasing/purchase-order/{id}/approval-history": {
+      "get": {
+        "operationId": "PurchaseOrderController_getApprovalHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Purchase order approval history retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get approval history for a purchase order",
+        "tags": [
+          "Purchase Order"
+        ]
+      }
     }
   },
   "info": {
@@ -28021,6 +28619,11 @@
       "CreateItemBasicInfoDto": {
         "type": "object",
         "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Active branch used to resolve automatic item numbering."
+          },
           "suppliers": {
             "maxItems": 100,
             "description": "Replace all supplier rows. Nonempty lists require exactly one default.",
@@ -43892,6 +44495,18 @@
           "startingNumber"
         ]
       },
+      "GenerateTransactionNumberDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "branchUnitId"
+        ]
+      },
       "UpdateModuleFieldDto": {
         "type": "object",
         "properties": {
@@ -44711,6 +45326,59 @@
         "required": [
           "file",
           "moduleCode"
+        ]
+      },
+      "SaveDeliveryReceiptDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "customerName": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "documentDate": {
+            "type": "string"
+          },
+          "deliveryDate": {
+            "type": "string"
+          },
+          "totalQuantity": {
+            "type": "number",
+            "minimum": 0
+          },
+          "formValues": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "branchUnitId",
+          "customerName",
+          "documentDate",
+          "deliveryDate",
+          "totalQuantity",
+          "formValues"
+        ]
+      },
+      "UpdateDeliveryReceiptStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "Cancelled",
+              "Disapproved",
+              "Draft",
+              "For Approval",
+              "Posted"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
         ]
       },
       "AiAssistantQueuedTranscriptionResponseDto": {
@@ -45600,6 +46268,18 @@
           "credit"
         ]
       },
+      "AccountsPayableVoucherPaymentScheduleDto": {
+        "type": "object",
+        "properties": {
+          "id": { "type": "string", "maxLength": 100 },
+          "installmentNo": { "type": "integer", "minimum": 1 },
+          "dueDate": { "type": "string", "format": "date" },
+          "percentage": { "type": "number", "minimum": 0 },
+          "amount": { "type": "number", "minimum": 0 },
+          "remarks": { "type": "string", "maxLength": 250 }
+        },
+        "required": ["id", "installmentNo", "dueDate", "percentage", "amount", "remarks"]
+      },
       "CreateAccountsPayableVoucherDto": {
         "type": "object",
         "properties": {
@@ -45626,6 +46306,16 @@
           },
           "documentDate": {
             "type": "string"
+          },
+          "supplierInvoiceNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          },
+          "supplierInvoiceDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
           },
           "partyId": {
             "type": "string",
@@ -45688,6 +46378,13 @@
           },
           "dueDate": {
             "type": "string"
+          },
+          "paymentSchedules": {
+            "type": "array",
+            "nullable": true,
+            "items": {
+              "$ref": "#/components/schemas/AccountsPayableVoucherPaymentScheduleDto"
+            }
           },
           "referenceNo": {
             "type": "string",
@@ -45784,6 +46481,16 @@
           "documentDate": {
             "type": "string"
           },
+          "supplierInvoiceNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          },
+          "supplierInvoiceDate": {
+            "type": "string",
+            "format": "date",
+            "nullable": true
+          },
           "partyId": {
             "type": "string",
             "nullable": true,
@@ -45845,6 +46552,13 @@
           },
           "dueDate": {
             "type": "string"
+          },
+          "paymentSchedules": {
+            "type": "array",
+            "nullable": true,
+            "items": {
+              "$ref": "#/components/schemas/AccountsPayableVoucherPaymentScheduleDto"
+            }
           },
           "referenceNo": {
             "type": "string",
@@ -50705,6 +51419,10 @@
           "transactionNo": {
             "type": "string"
           },
+          "temporaryId": {
+            "type": "string",
+            "nullable": true
+          },
           "documentDate": {
             "type": "string"
           },
@@ -50742,6 +51460,14 @@
             "nullable": true
           },
           "contactNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "responsibilityCenterId": {
+            "type": "string",
+            "nullable": true
+          },
+          "responsibilityCenter": {
             "type": "string",
             "nullable": true
           },
@@ -51234,6 +51960,18 @@
       "CreateBillingDto": {
         "type": "object",
         "properties": {
+          "responsibilityCenterId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "example": "1"
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 150,
+            "example": "FIELD-SALES"
+          },
           "attachments": {
             "type": "array",
             "items": {
@@ -51439,6 +52177,18 @@
       "UpdateBillingDto": {
         "type": "object",
         "properties": {
+          "responsibilityCenterId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "example": "1"
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 150,
+            "example": "FIELD-SALES"
+          },
           "attachments": {
             "type": "array",
             "items": {
@@ -51769,6 +52519,78 @@
         "required": [
           "invoice",
           "message"
+        ]
+      },
+      "SaveSalesQuotationDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "transactionNo": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "customerName": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "quotationDate": {
+            "type": "string"
+          },
+          "grossAmount": {
+            "type": "number",
+            "minimum": 0
+          },
+          "status": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "formValues": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "branchUnitId",
+          "transactionNo",
+          "customerName",
+          "quotationDate",
+          "grossAmount",
+          "status",
+          "formValues"
+        ]
+      },
+      "SaveSalesOrderDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "customerName": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "orderDate": {
+            "type": "string"
+          },
+          "grossAmount": {
+            "type": "number",
+            "minimum": 0
+          },
+          "formValues": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "branchUnitId",
+          "customerName",
+          "orderDate",
+          "grossAmount",
+          "formValues"
         ]
       },
       "OfficialReceiptDetailResponseDto": {
@@ -52881,6 +53703,10 @@
           "transactionNo": {
             "type": "string"
           },
+          "temporaryId": {
+            "type": "string",
+            "nullable": true
+          },
           "documentDate": {
             "type": "string"
           },
@@ -53204,7 +54030,8 @@
             "enum": [
               "Billing",
               "Billing Invoice",
-              "Billing Statement"
+              "Billing Statement",
+              "Sales Invoice"
             ],
             "example": "Billing"
           },
@@ -53245,6 +54072,11 @@
           "currency": {
             "type": "string",
             "example": "PHP"
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "nullable": true,
+            "example": "FIELD-SALES"
           },
           "exchangeRate": {
             "type": "number",
@@ -65275,6 +66107,9 @@
           "cost": {
             "type": "number"
           },
+          "vatInclusive": {
+            "type": "boolean"
+          },
           "responsibilityCenterId": {
             "type": "string",
             "nullable": true
@@ -65288,7 +66123,8 @@
           "id",
           "description",
           "qty",
-          "cost"
+          "cost",
+          "vatInclusive"
         ]
       },
       "PurchaseRequestResponseDto": {
@@ -65328,6 +66164,20 @@
           "vendorAddress": {
             "type": "string",
             "nullable": true
+          },
+          "deliveryAddress": {
+            "type": "string",
+            "nullable": true
+          },
+          "deliveryLocation": {
+            "type": "string",
+            "nullable": true
+          },
+          "partialDelivery": {
+            "type": "boolean"
+          },
+          "vatInclusive": {
+            "type": "boolean"
           },
           "projectResponsibilityCenterId": {
             "type": "string",
@@ -65393,6 +66243,8 @@
           "partyCode",
           "partyName",
           "purchaseType",
+          "partialDelivery",
+          "vatInclusive",
           "currency",
           "exchangeRate",
           "status",
@@ -65495,6 +66347,10 @@
       "PurchaseRequestItemDto": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "description": "Existing purchase request entry ID, supplied when updating a line."
+          },
           "itemId": {
             "type": "string",
             "nullable": true,
@@ -65535,6 +66391,10 @@
           "cost": {
             "type": "number",
             "minimum": 0
+          },
+          "vatInclusive": {
+            "type": "boolean",
+            "default": false
           },
           "responsibilityCenterId": {
             "type": "string",
@@ -65587,6 +66447,24 @@
             "type": "string",
             "nullable": true,
             "maxLength": 500
+          },
+          "deliveryAddress": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "deliveryLocation": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "partialDelivery": {
+            "type": "boolean",
+            "default": false
+          },
+          "vatInclusive": {
+            "type": "boolean",
+            "default": false
           },
           "projectResponsibilityCenterId": {
             "type": "string",
@@ -65683,6 +66561,24 @@
             "type": "string",
             "nullable": true,
             "maxLength": 500
+          },
+          "deliveryAddress": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "deliveryLocation": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "partialDelivery": {
+            "type": "boolean",
+            "default": false
+          },
+          "vatInclusive": {
+            "type": "boolean",
+            "default": false
           },
           "projectResponsibilityCenterId": {
             "type": "string",
@@ -66149,6 +67045,17 @@
             "type": "string",
             "nullable": true
           },
+          "deliveryAddress": {
+            "type": "string",
+            "nullable": true
+          },
+          "deliveryLocation": {
+            "type": "string",
+            "nullable": true
+          },
+          "partialDelivery": {
+            "type": "boolean"
+          },
           "emailAddress": {
             "type": "string",
             "nullable": true
@@ -66180,6 +67087,13 @@
           "termsOfPayment": {
             "type": "string",
             "nullable": true
+          },
+          "paymentSchedules": {
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
           },
           "purchaseRequestId": {
             "type": "string",
@@ -66236,6 +67150,7 @@
           "poDate",
           "currency",
           "exchangeRate",
+          "partialDelivery",
           "status",
           "items",
           "createdAt"
@@ -66423,6 +67338,10 @@
       "CreatePurchaseOrderDto": {
         "type": "object",
         "properties": {
+          "saveAsDraft": {
+            "type": "boolean",
+            "description": "Keep the purchase order in Draft status."
+          },
           "branchUnitId": {
             "type": "number",
             "minimum": 1
@@ -66463,6 +67382,20 @@
             "type": "string",
             "nullable": true,
             "maxLength": 500
+          },
+          "deliveryAddress": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "deliveryLocation": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "partialDelivery": {
+            "type": "boolean",
+            "default": false
           },
           "emailAddress": {
             "type": "string",
@@ -66556,6 +67489,10 @@
       "UpdatePurchaseOrderDto": {
         "type": "object",
         "properties": {
+          "saveAsDraft": {
+            "type": "boolean",
+            "description": "Keep the purchase order in Draft status."
+          },
           "branchUnitId": {
             "type": "number",
             "minimum": 1
@@ -66596,6 +67533,20 @@
             "type": "string",
             "nullable": true,
             "maxLength": 500
+          },
+          "deliveryAddress": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "deliveryLocation": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "partialDelivery": {
+            "type": "boolean",
+            "default": false
           },
           "emailAddress": {
             "type": "string",

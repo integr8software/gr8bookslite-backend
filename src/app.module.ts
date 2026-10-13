@@ -58,6 +58,7 @@ import { CashReceiptModule } from './modules/cash-receipt/cash-receipt.module';
 import { CashDisbursementModule } from './modules/cash-disbursement/cash-disbursement.module';
 import { ReferenceModule } from './modules/reference/reference.module';
 import { PurchasingModule } from './modules/purchasing/purchasing.module';
+import { DeliveryReceiptModule } from './modules/inventory/delivery-receipt/delivery-receipt.module';
 
 @Module({
   imports: [
@@ -128,6 +129,7 @@ import { PurchasingModule } from './modules/purchasing/purchasing.module';
     CashReceiptModule,
     CashDisbursementModule,
     PurchasingModule,
+    DeliveryReceiptModule,
     ReferenceModule,
     AiAssistantModule,
   ],

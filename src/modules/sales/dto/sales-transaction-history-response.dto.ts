@@ -59,4 +59,7 @@ export class SalesAuditTrailEventDto {
 export class SalesAuditTrailResponseDto {
   @ApiProperty({ type: [SalesAuditTrailEventDto] })
   events!: SalesAuditTrailEventDto[];
+
+  @ApiPropertyOptional()
+  total?: number;
 }

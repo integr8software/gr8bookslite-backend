@@ -65,6 +65,18 @@ export class CreateBillingDto {
   @MaxLength(40)
   contactNo?: string | null;
 
+  @ApiPropertyOptional({ example: '1', maxLength: 40, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  responsibilityCenterId?: string | null;
+
+  @ApiPropertyOptional({ example: 'FIELD-SALES', maxLength: 150, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  responsibilityCenter?: string | null;
+
   @IsOptional()
   @IsString()
   @MaxLength(120)

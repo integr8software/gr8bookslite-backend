@@ -25,6 +25,7 @@ import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../c
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { PrismaService } from '../../../prisma/prisma.service';
 import {
+  generateTemporaryTransactionNumberForCompanyBranch,
   findTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
@@ -201,11 +202,12 @@ export class BillingService {
     try {
       const invoice = await this.prisma.$transaction(async (tx) => {
         const references = await this.resolveInvoiceReferences(tx, companyId, dto);
-        const transactionNo = await this.resolveTransactionNumberForCreate(tx, {
+        const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(tx, {
           branchUnitId,
           companyId,
-          requestedTransactionNo: dto.transactionNo,
+          moduleCode: BillingModuleCode,
         });
+        const transactionNo = temporaryId ?? dto.transactionNo;
 
         const created = await tx.billing.create({
           data: {
@@ -216,6 +218,8 @@ export class BillingService {
             companyId,
             contactNoSnapshot: cleanOptional(dto.contactNo),
             contactPersonSnapshot: cleanOptional(dto.contactPerson),
+            responsibilityCenterId: references.responsibilityCenter?.id ?? null,
+            responsibilityCenterSnapshot: references.responsibilityCenter?.name ?? cleanOptional(dto.responsibilityCenter),
             createdByUserId: user.id,
             currencyCode: normalized.currencyCode,
             discountAmount: normalized.discountAmount,
@@ -224,7 +228,7 @@ export class BillingService {
             ewtAmount: normalized.ewtAmount,
             exchangeRate: normalized.exchangeRate,
             grossAmount: normalized.grossAmount,
-            invoiceNo: cleanOptional(dto.invoiceNo) ?? transactionNo,
+            invoiceNo: cleanOptional(dto.invoiceNo),
             netAmount: normalized.netAmount,
             partyCodeSnapshot: references.party?.partyCodeNo ?? cleanOptional(dto.customerCode) ?? 'MANUAL',
             partyId: references.party?.id ?? null,
@@ -245,6 +249,7 @@ export class BillingService {
             status: BillingStatus.DRAFT,
             teamAssigned: cleanOptional(dto.teamAssigned),
             termId: references.term?.id ?? null,
+            temporaryId,
             transactionNo,
             vatAmount: normalized.vatAmount,
             wvatAmount: normalized.wvatAmount,
@@ -253,7 +258,16 @@ export class BillingService {
         });
 
         await this.replaceDetails(tx, created.id, companyId, branchUnitId, references.details);
-        await this.replaceJournalEntries(tx, created.id, companyId, branchUnitId, normalized.currencyCode, normalized.exchangeRate, references.journalEntries);
+        await this.replaceJournalEntries(
+          tx,
+          created.id,
+          companyId,
+          branchUnitId,
+          normalized.currencyCode,
+          normalized.exchangeRate,
+          references.journalEntries,
+          BillingStatus.DRAFT,
+        );
 
         const saved = await tx.billing.findUniqueOrThrow({ where: { id: created.id }, include: BillingInclude });
         return (await this.attachJournalEntries([saved], tx))[0];
@@ -286,8 +300,8 @@ export class BillingService {
     const billingId = parsePositiveBigIntId(id);
     const current = await this.findInvoiceOrThrow(companyId, billingId);
 
-    if (current.status !== BillingStatus.DRAFT) {
-      throw new BadRequestException('Only draft billings can be edited.');
+    if (current.status !== BillingStatus.DRAFT && current.status !== BillingStatus.FOR_APPROVAL && current.status !== BillingStatus.POSTED) {
+      throw new BadRequestException('Only draft, for-approval, or posted billings can be edited.');
     }
 
     if (dto.branchUnitId !== undefined && dto.branchUnitId !== current.branchUnitId) {
@@ -308,13 +322,8 @@ export class BillingService {
     try {
       const invoice = await this.prisma.$transaction(async (tx) => {
         const references = await this.resolveInvoiceReferences(tx, companyId, fullDto);
-        const transactionNo = await this.resolveTransactionNumberForUpdate(tx, {
-          branchUnitId: current.branchUnitId,
-          companyId,
-          currentTransactionNo: current.transactionNo,
-          excludedInvoiceId: billingId,
-          requestedTransactionNo: fullDto.transactionNo,
-        });
+        const temporaryId = current.temporaryId;
+        const transactionNo = temporaryId ?? current.transactionNo;
 
         await tx.billing.update({
           where: { id: billingId },
@@ -324,6 +333,8 @@ export class BillingService {
             businessStyle: cleanOptional(fullDto.businessStyle),
             contactNoSnapshot: cleanOptional(fullDto.contactNo),
             contactPersonSnapshot: cleanOptional(fullDto.contactPerson),
+            responsibilityCenterId: references.responsibilityCenter?.id ?? null,
+            responsibilityCenterSnapshot: references.responsibilityCenter?.name ?? cleanOptional(fullDto.responsibilityCenter),
             currencyCode: normalized.currencyCode,
             discountAmount: normalized.discountAmount,
             documentDate: normalized.documentDate,
@@ -331,7 +342,7 @@ export class BillingService {
             ewtAmount: normalized.ewtAmount,
             exchangeRate: normalized.exchangeRate,
             grossAmount: normalized.grossAmount,
-            invoiceNo: cleanOptional(fullDto.invoiceNo) ?? transactionNo,
+            invoiceNo: resolveBillingInvoiceNo(fullDto.invoiceNo, fullDto.transactionNo, current),
             netAmount: normalized.netAmount,
             partyCodeSnapshot: references.party?.partyCodeNo ?? cleanOptional(fullDto.customerCode) ?? 'MANUAL',
             partyId: references.party?.id ?? null,
@@ -351,6 +362,7 @@ export class BillingService {
             salesAssociate: cleanOptional(fullDto.salesAssociate),
             teamAssigned: cleanOptional(fullDto.teamAssigned),
             termId: references.term?.id ?? null,
+            temporaryId,
             transactionNo,
             updatedByUserId: user.id,
             vatAmount: normalized.vatAmount,
@@ -367,6 +379,7 @@ export class BillingService {
           normalized.currencyCode,
           normalized.exchangeRate,
           references.journalEntries,
+          current.status,
         );
 
         const saved = await tx.billing.findUniqueOrThrow({ where: { id: billingId }, include: BillingInclude });
@@ -404,6 +417,15 @@ export class BillingService {
     const current = await this.findInvoiceOrThrow(companyId, billingId);
 
     if (current.status === targetStatus) {
+      await this.prisma.journalEntryHeader.updateMany({
+        where: {
+          companyId,
+          referenceId: billingId,
+          referenceType: BillingReferenceType,
+        },
+        data: { status: getJournalEntryStatusForBillingStatus(targetStatus) },
+      });
+
       return {
         invoice: (await this.mapInvoicesWithAuditUsers([current]))[0],
         message: 'billing status is already up to date.',
@@ -420,14 +442,27 @@ export class BillingService {
       });
     }
 
-    const invoice = await this.prisma.billing.update({
-      where: { id: billingId },
-      data: {
-        ...this.getStatusAuditData(targetStatus, user.id),
-        status: targetStatus,
-        updatedByUserId: user.id,
-      },
-      include: BillingInclude,
+    const invoice = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.billing.update({
+        where: { id: billingId },
+        data: {
+          ...this.getStatusAuditData(targetStatus, user.id),
+          status: targetStatus,
+          updatedByUserId: user.id,
+        },
+        include: BillingInclude,
+      });
+
+      await tx.journalEntryHeader.updateMany({
+        where: {
+          companyId,
+          referenceId: billingId,
+          referenceType: BillingReferenceType,
+        },
+        data: { status: getJournalEntryStatusForBillingStatus(targetStatus) },
+      });
+
+      return updated;
     });
     const saved = (await this.attachJournalEntries([invoice]))[0];
     await this.writeDocumentAudit(
@@ -599,7 +634,7 @@ export class BillingService {
   }
 
   private async resolveInvoiceReferences(tx: PrismaWriteClient, companyId: number, dto: CreateBillingDto) {
-    const [party, receivableAccount, term, details, journalEntries] = await Promise.all([
+    const [party, receivableAccount, term, responsibilityCenter, details, journalEntries] = await Promise.all([
       this.resolveParty(tx, companyId, { partyCode: dto.customerCode, partyId: dto.partyId }),
       this.resolvePostingAccount(tx, companyId, {
         accountCode: dto.receivableAccountCode,
@@ -607,11 +642,16 @@ export class BillingService {
         label: 'Receivable account',
       }),
       this.resolveTerm(tx, companyId, dto.termId),
+      this.resolveResponsibilityCenter(tx, companyId, {
+        label: 'Billing responsibility center',
+        responsibilityCenter: dto.responsibilityCenter,
+        responsibilityCenterId: dto.responsibilityCenterId,
+      }),
       Promise.all(dto.details.map((input) => this.resolveDetailLine(tx, companyId, input))),
       Promise.all(dto.journalEntries.map((input) => this.resolveJournalEntry(tx, companyId, input))),
     ]);
 
-    return { details, journalEntries, party, receivableAccount, term };
+    return { details, journalEntries, party, receivableAccount, responsibilityCenter, term };
   }
 
   private async resolveDetailLine(tx: PrismaWriteClient, companyId: number, input: BillingDetailDto): Promise<ResolvedDetailLine> {
@@ -681,6 +721,7 @@ export class BillingService {
     currencyCode: string,
     exchangeRate: number,
     journalEntries: ResolvedJournalEntry[],
+    status: BillingStatus,
   ) {
     await tx.journalEntryHeader.deleteMany({
       where: {
@@ -709,7 +750,7 @@ export class BillingService {
         referenceId: billingId,
         referenceNo: cleanOptional(journalEntries[0]?.input.refNo),
         referenceType: BillingReferenceType,
-        status: 'Draft',
+        status: getJournalEntryStatusForBillingStatus(status),
         totalCredit: totals.credit,
         totalDebit: totals.debit,
         transactionDate: new Date(),
@@ -1196,4 +1237,31 @@ function roundToDecimal(value: number, decimalPlaces: number) {
   const multiplier = 10 ** decimalPlaces;
 
   return Math.round(Number(value || 0) * multiplier) / multiplier;
+}
+
+export function resolveBillingInvoiceNo(
+  invoiceNo: string | null | undefined,
+  requestedTransactionNo: string | null | undefined,
+  current: { invoiceNo: string | null; transactionNo: string },
+) {
+  const normalizedInvoiceNo = cleanOptional(invoiceNo);
+  const normalizedRequestedNo = cleanOptional(requestedTransactionNo);
+  const invoiceNoValue = normalizedInvoiceNo ?? current.invoiceNo;
+
+  return invoiceNoValue && invoiceNoValue !== normalizedRequestedNo && invoiceNoValue !== current.transactionNo ? invoiceNoValue : null;
+}
+
+function getJournalEntryStatusForBillingStatus(status: BillingStatus) {
+  switch (status) {
+    case BillingStatus.DRAFT:
+      return 'Draft';
+    case BillingStatus.FOR_APPROVAL:
+      return 'For Approval';
+    case BillingStatus.DISAPPROVED:
+      return 'Disapproved';
+    case BillingStatus.POSTED:
+      return 'Posted';
+    case BillingStatus.CANCELLED:
+      return 'Cancelled';
+  }
 }

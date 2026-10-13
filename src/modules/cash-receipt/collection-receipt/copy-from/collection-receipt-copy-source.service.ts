@@ -9,6 +9,7 @@ import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../../commo
 import { canAccessModuleAction } from '../../../../common/utils/module-permissions.util';
 import { cleanOptional } from '../../../../common/utils/string-normalization.util';
 import { PrismaService } from '../../../../prisma/prisma.service';
+import type { CollectionReceiptCopyFromCandidatesResponseDto } from './dto/collection-receipt-copy-from-candidate.dto';
 import type { CollectionReceiptBillingSource } from './dto/get-collection-receipt-copy-from-candidates-query.dto';
 import { GetCollectionReceiptCopyFromCandidatesQueryDto } from './dto/get-collection-receipt-copy-from-candidates-query.dto';
 
@@ -17,11 +18,13 @@ const BillingSourceModuleCodes: Record<CollectionReceiptBillingSource, string> =
   billing: 'B',
   'billing-invoice': 'BI',
   'billing-statement': 'BS',
+  'sales-invoice': 'SI',
 };
 const BillingSourceLabels: Record<CollectionReceiptBillingSource, string> = {
   billing: 'Billing',
   'billing-invoice': 'Billing Invoice',
   'billing-statement': 'Billing Statement',
+  'sales-invoice': 'Sales Invoice',
 };
 
 type CopyCandidateDetail = {
@@ -50,14 +53,23 @@ type CopyCandidateRecord = {
   partyId: bigint | null;
   partyNameSnapshot: string;
   remarks: string | null;
+  responsibilityCenter?: { code: string; name: string } | null;
   transactionNo: string;
+};
+
+type CollectionReceiptSourceReference = {
+  moduleCode: 'SQ' | 'SO' | 'DR';
+  moduleRefNo: string;
+  referenceDate?: string;
+  sourceModule: 'Sales Quotation' | 'Sales Order' | 'Delivery Receipt';
+  sourceRecordId?: string;
 };
 
 @Injectable()
 export class CollectionReceiptCopySourceService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findCandidates(user: AuthUser, query: GetCollectionReceiptCopyFromCandidatesQueryDto) {
+  async findCandidates(user: AuthUser, query: GetCollectionReceiptCopyFromCandidatesQueryDto): Promise<CollectionReceiptCopyFromCandidatesResponseDto> {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
     this.ensureCanPrepareCollectionReceipt(user, companyId);
@@ -83,7 +95,7 @@ export class CollectionReceiptCopySourceService {
       const [records, total] = await Promise.all([
         this.prisma.billing.findMany({
           where,
-          include: { details: { orderBy: { lineNumber: 'asc' } } },
+          include: { details: { orderBy: { lineNumber: 'asc' } }, responsibilityCenter: true },
           orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
           skip,
           take: limit,
@@ -115,6 +127,53 @@ export class CollectionReceiptCopySourceService {
       return this.mapCandidates(query.source, records, total, page, limit);
     }
 
+    if (query.source === 'sales-invoice') {
+      const where: Prisma.SalesInvoiceWhereInput = {
+        companyId,
+        branchUnitId,
+        deletedAt: null,
+        status: 'Approved',
+        ...(search ? { OR: [{ transactionNo: { contains: search, mode: 'insensitive' } }, { customerName: { contains: search, mode: 'insensitive' } }] } : {}),
+      };
+      const [records, total] = await Promise.all([
+        this.prisma.salesInvoice.findMany({ where, orderBy: [{ invoiceDate: 'desc' }, { id: 'desc' }], skip, take: limit }),
+        this.prisma.salesInvoice.count({ where }),
+      ]);
+      const sourceReferencesByInvoiceId = await this.resolveSalesInvoiceSourceReferences(companyId, branchUnitId, records);
+      return {
+        records: records.map((record) => {
+          const values =
+            record.formValues && typeof record.formValues === 'object' && !Array.isArray(record.formValues)
+              ? (record.formValues as Record<string, unknown>)
+              : {};
+          const partyCode = typeof values.vceCode === 'string' ? values.vceCode : '';
+          const remarks = typeof values.remarks === 'string' ? values.remarks : null;
+          const responsibilityCenter = typeof values.responsibilityCenter === 'string' ? values.responsibilityCenter : null;
+          return {
+            id: record.id.toString(),
+            source: BillingSourceLabels[query.source],
+            sourceNo: record.transactionNo,
+            transactionNo: record.transactionNo,
+            invoiceNo: record.transactionNo,
+            documentDate: toDateValue(record.invoiceDate),
+            branchUnitId: record.branchUnitId,
+            partyId: null,
+            partyCode,
+            partyName: record.customerName,
+            currency: typeof values.currency === 'string' ? values.currency : 'PHP',
+            exchangeRate: Number(values.exchangeRate) || 1,
+            responsibilityCenter,
+            amount: Number(record.grossAmount),
+            grossAmount: Number(record.grossAmount),
+            remarks,
+            sourceReferences: sourceReferencesByInvoiceId.get(record.id.toString()) ?? [],
+            details: [],
+          };
+        }),
+        pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+      };
+    }
+
     const where: Prisma.BillingStatementWhereInput = {
       companyId,
       branchUnitId,
@@ -134,6 +193,107 @@ export class CollectionReceiptCopySourceService {
       this.prisma.billingStatement.count({ where }),
     ]);
     return this.mapCandidates(query.source, records, total, page, limit);
+  }
+
+  private async resolveSalesInvoiceSourceReferences(companyId: number, branchUnitId: number, invoices: Array<{ id: bigint; formValues: Prisma.JsonValue }>) {
+    const invoiceReferences = invoices.map((invoice) => ({
+      invoiceId: invoice.id.toString(),
+      deliveryReceiptNos: this.getReferenceNumbers(this.getJsonText(invoice.formValues, 'drNo')),
+      salesOrderNos: this.getReferenceNumbers(this.getJsonText(invoice.formValues, 'soNo')),
+    }));
+    const deliveryReceiptNos = [...new Set(invoiceReferences.flatMap((reference) => reference.deliveryReceiptNos))];
+    const deliveryReceipts = deliveryReceiptNos.length
+      ? await this.prisma.deliveryReceipt.findMany({
+          where: { companyId, branchUnitId, deletedAt: null, transactionNo: { in: deliveryReceiptNos } },
+          select: { id: true, transactionNo: true, documentDate: true, salesOrderNoSnapshot: true },
+        })
+      : [];
+    const salesOrderNos = [
+      ...new Set([
+        ...invoiceReferences.flatMap((reference) => reference.salesOrderNos),
+        ...deliveryReceipts.flatMap((receipt) => this.getReferenceNumbers(receipt.salesOrderNoSnapshot)),
+      ]),
+    ];
+    const salesOrders = salesOrderNos.length
+      ? await this.prisma.salesOrder.findMany({
+          where: { companyId, branchUnitId, deletedAt: null, transactionNo: { in: salesOrderNos } },
+          select: { id: true, transactionNo: true, orderDate: true, formValues: true },
+        })
+      : [];
+    const quotationNos = [...new Set(salesOrders.flatMap((order) => this.getReferenceNumbers(this.getJsonText(order.formValues, 'referenceNo'))))];
+    const salesQuotations = quotationNos.length
+      ? await this.prisma.salesQuotation.findMany({
+          where: { companyId, branchUnitId, deletedAt: null, transactionNo: { in: quotationNos } },
+          select: { id: true, transactionNo: true, quotationDate: true },
+        })
+      : [];
+
+    const receiptByNo = new Map(deliveryReceipts.map((receipt) => [receipt.transactionNo, receipt]));
+    const orderByNo = new Map(salesOrders.map((order) => [order.transactionNo, order]));
+    const quotationByNo = new Map(salesQuotations.map((quotation) => [quotation.transactionNo, quotation]));
+    const referencesByInvoiceId = new Map<string, CollectionReceiptSourceReference[]>();
+
+    for (const reference of invoiceReferences) {
+      const linkedReceipts = reference.deliveryReceiptNos.map((transactionNo) => receiptByNo.get(transactionNo)).filter(Boolean);
+      const linkedOrderNos = [
+        ...new Set([...reference.salesOrderNos, ...linkedReceipts.flatMap((receipt) => this.getReferenceNumbers(receipt?.salesOrderNoSnapshot))]),
+      ];
+      const linkedOrders = linkedOrderNos.map((transactionNo) => orderByNo.get(transactionNo)).filter(Boolean);
+      const linkedQuotationNos = [...new Set(linkedOrders.flatMap((order) => this.getReferenceNumbers(this.getJsonText(order?.formValues, 'referenceNo'))))];
+      const sourceReferences: CollectionReceiptSourceReference[] = [
+        ...linkedQuotationNos.map((moduleRefNo) => {
+          const quotation = quotationByNo.get(moduleRefNo);
+          return {
+            moduleCode: 'SQ' as const,
+            moduleRefNo,
+            referenceDate: quotation ? toDateValue(quotation.quotationDate) : undefined,
+            sourceModule: 'Sales Quotation' as const,
+            sourceRecordId: quotation?.id.toString(),
+          };
+        }),
+        ...linkedOrderNos.map((moduleRefNo) => {
+          const order = orderByNo.get(moduleRefNo);
+          return {
+            moduleCode: 'SO' as const,
+            moduleRefNo,
+            referenceDate: order ? toDateValue(order.orderDate) : undefined,
+            sourceModule: 'Sales Order' as const,
+            sourceRecordId: order?.id.toString(),
+          };
+        }),
+        ...reference.deliveryReceiptNos.map((moduleRefNo) => {
+          const receipt = receiptByNo.get(moduleRefNo);
+          return {
+            moduleCode: 'DR' as const,
+            moduleRefNo,
+            referenceDate: receipt ? toDateValue(receipt.documentDate) : undefined,
+            sourceModule: 'Delivery Receipt' as const,
+            sourceRecordId: receipt?.id.toString(),
+          };
+        }),
+      ];
+
+      referencesByInvoiceId.set(reference.invoiceId, sourceReferences);
+    }
+
+    return referencesByInvoiceId;
+  }
+
+  private getJsonText(value: Prisma.JsonValue | undefined, key: string) {
+    if (!value || typeof value !== 'object' || Array.isArray(value)) return '';
+    const field = (value as Record<string, unknown>)[key];
+    return typeof field === 'string' ? field : '';
+  }
+
+  private getReferenceNumbers(value: string | null | undefined) {
+    return [
+      ...new Set(
+        (value ?? '')
+          .split(/[,;\r\n]+/)
+          .map((reference) => reference.trim())
+          .filter(Boolean),
+      ),
+    ];
   }
 
   private getSearchFilters(search: string) {
@@ -162,6 +322,8 @@ export class CollectionReceiptCopySourceService {
         partyName: record.partyNameSnapshot,
         currency: record.currencyCode,
         exchangeRate: Number(record.exchangeRate),
+        responsibilityCenter:
+          record.responsibilityCenter?.code ?? record.details.find((detail) => detail.responsibilityCenterSnapshot)?.responsibilityCenterSnapshot ?? null,
         amount: Number(record.grossAmount),
         grossAmount: Number(record.grossAmount),
         remarks: record.remarks,

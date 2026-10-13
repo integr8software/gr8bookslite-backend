@@ -30,6 +30,127 @@ type ApprovalTransactionCreateArgs = {
 };
 
 describe('ApprovalManagementService', () => {
+  it('marks SQ for approval when an amount rule and approver path match without creating progress on save', async () => {
+    const rule = createApprovalRule({
+      amount: '1,000',
+      id: 'sq-amount-rule',
+      moduleName: 'Sales Quotation',
+      moduleScope: 'SQ',
+      ruleType: 'amount',
+    });
+    const createProgress = jest.fn();
+    const tx = {
+      approvalTransaction: { create: createProgress },
+      approvalRule: { findMany: jest.fn().mockResolvedValue([rule]) },
+    } as unknown as Prisma.TransactionClient;
+    const service = new ApprovalManagementService({} as PrismaService);
+
+    const status = await service.resolveSalesQuotationSubmissionStatus(tx, {
+      companyId: 7,
+      grossAmount: new Prisma.Decimal('2500'),
+    });
+
+    expect(status).toBe('FOR_APPROVAL');
+    expect(createProgress).not.toHaveBeenCalled();
+  });
+
+  it('keeps an SQ in Draft when no active rule matches its amount', async () => {
+    const rule = createApprovalRule({
+      amount: '5,000',
+      amountRule: 'greaterThanOrEqual',
+      id: 'sq-high-amount-rule',
+      moduleName: 'Sales Quotation',
+      moduleScope: 'SQ',
+      ruleType: 'amount',
+    });
+    const createProgress = jest.fn();
+    const tx = {
+      approvalRule: { findMany: jest.fn().mockResolvedValue([rule]) },
+      approvalTransaction: {
+        create: createProgress,
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+    } as unknown as Prisma.TransactionClient;
+    const service = new ApprovalManagementService({} as PrismaService);
+
+    const status = await service.resolveSalesQuotationSubmissionStatus(tx, {
+      companyId: 7,
+      grossAmount: new Prisma.Decimal('2500'),
+    });
+
+    expect(status).toBe('DRAFT');
+    expect(createProgress).not.toHaveBeenCalled();
+  });
+
+  it('lists pending Sales Invoices under the SI approval scope', async () => {
+    const invoiceRule = createApprovalRule({
+      id: 'si-rule',
+      moduleName: 'Sales Invoice',
+      moduleScope: 'SI',
+      ruleType: 'default',
+    });
+    const invoice = {
+      branchUnitId: 2,
+      companyId: 7,
+      createdAt: new Date('2026-10-12T08:00:00.000Z'),
+      grossAmount: new Prisma.Decimal('2500'),
+      id: 55n,
+      invoiceDate: new Date('2026-10-12T00:00:00.000Z'),
+      remarks: 'Invoice approval',
+      status: 'Draft',
+      transactionNo: 'SITMP-000001',
+    };
+    const approvalTransactionCreate = jest.fn((args: ApprovalTransactionCreateArgs) =>
+      Promise.resolve({
+        amount: args.data.amount,
+        approvers: args.data.approvers.create.map((approver) => ({
+          ...approver,
+          approvedAt: null,
+          remarks: null,
+          user: { id: approver.userId, name: 'Mara Santos' },
+        })),
+        createdAt: invoice.createdAt,
+        id: 'si-progress-1',
+        moduleScope: args.data.moduleScope,
+        referenceNo: args.data.referenceNo,
+        rule: invoiceRule,
+        status: args.data.status,
+      }),
+    );
+    const approvalRuleFindMany = jest.fn().mockResolvedValue([invoiceRule]);
+    const prisma = {
+      advancesToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
+      approvalRule: { findMany: approvalRuleFindMany },
+      approvalTransaction: {
+        create: approvalTransactionCreate,
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+      cashAdvance: { findMany: jest.fn().mockResolvedValue([]) },
+      journalEntryHeader: { findMany: jest.fn().mockResolvedValue([]) },
+      pettyCashReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+      pettyCashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
+      revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
+      revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+      salesInvoice: { findMany: jest.fn().mockResolvedValue([invoice]) },
+    } as unknown as PrismaService;
+    const service = new ApprovalManagementService(prisma);
+
+    const result = await service.findTransactions({ companyId: 7, id: 22 } as AuthUser);
+
+    expect(approvalRuleFindMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ moduleScope: { in: ['SI'] } }) }));
+    expect(approvalTransactionCreate).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ moduleScope: 'SI', referenceNo: 'SALE-55' }) }),
+    );
+    expect(result.transactions).toEqual([
+      expect.objectContaining({
+        id: 'SALE:55',
+        moduleName: 'Sales Invoice',
+        moduleScope: 'SI',
+        referenceNo: 'SITMP-000001',
+      }),
+    ]);
+  });
+
   it('creates approval progress with the first matching ordered amount rule for pending journal headers', async () => {
     const header = {
       branchUnitId: 2,
@@ -128,6 +249,109 @@ describe('ApprovalManagementService', () => {
         status: 'For Approval',
       }),
     ]);
+  });
+
+  it.each(['Draft', 'For Approval'])('includes %s Billing journals in approval transactions with the Billing number', async (status) => {
+    const header = {
+      branchUnitId: 2,
+      companyId: 7,
+      createdAt: new Date('2026-10-06T08:00:00.000Z'),
+      id: 901n,
+      jeno: 16n,
+      remarks: 'October billing',
+      referenceId: 42n,
+      referenceNo: null,
+      referenceType: 'BILL',
+      status,
+      totalDebit: new Prisma.Decimal('4435.2'),
+      transactionDate: new Date('2026-10-06T00:00:00.000Z'),
+    };
+    const billingRule = createApprovalRule({
+      id: 'billing-rule',
+      moduleName: 'Billing',
+      moduleScope: 'B',
+      ruleType: 'default',
+    });
+    const approvalTransactionCreate = jest.fn((args: ApprovalTransactionCreateArgs) =>
+      Promise.resolve({
+        amount: args.data.amount,
+        approvers: args.data.approvers.create.map((approver) => ({
+          ...approver,
+          approvedAt: null,
+          remarks: null,
+          user: { id: approver.userId, name: 'Mara Santos' },
+        })),
+        createdAt: new Date('2026-10-06T08:01:00.000Z'),
+        id: 'billing-approval-progress',
+        moduleScope: args.data.moduleScope,
+        referenceNo: args.data.referenceNo,
+        rule: billingRule,
+        status: args.data.status,
+      }),
+    );
+    const prisma = {
+      accountsPayableVoucher: { findMany: jest.fn().mockResolvedValue([]) },
+      advancesToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
+      approvalRule: { findMany: jest.fn().mockResolvedValue([billingRule]) },
+      approvalTransaction: {
+        create: approvalTransactionCreate,
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+      billing: { findMany: jest.fn().mockResolvedValue([{ id: 42n, transactionNo: 'B-TMP-000001' }]) },
+      cashAdvance: { findMany: jest.fn().mockResolvedValue([]) },
+      journalEntryHeader: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            header,
+            { ...header, id: 902n, referenceId: 40n, totalDebit: new Prisma.Decimal('27126.4') },
+            { ...header, id: 903n, referenceId: 41n, totalDebit: new Prisma.Decimal('160410.1') },
+          ]),
+      },
+      journalVoucher: { findMany: jest.fn().mockResolvedValue([]) },
+      pettyCashReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+      pettyCashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
+      revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
+      revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+    } as unknown as PrismaService;
+    const service = new ApprovalManagementService(prisma);
+
+    const result = await service.findTransactions({ companyId: 7, id: 22 } as AuthUser);
+
+    expect(prisma.journalEntryHeader.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ OR: [{ status: 'For Approval' }, { referenceType: 'BILL', status: 'Draft' }] }),
+      }),
+    );
+    expect(prisma.approvalRule.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ moduleScope: { in: ['B'] } }) }));
+    expect(approvalTransactionCreate).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ moduleScope: 'B' }) }));
+    expect(approvalTransactionCreate).toHaveBeenCalledTimes(1);
+    expect(result.transactions).toEqual([
+      expect.objectContaining({
+        id: '901',
+        moduleName: 'Billing',
+        moduleScope: 'B',
+        referenceNo: 'B-TMP-000001',
+      }),
+    ]);
+  });
+
+  it('rejects approval of a Billing journal whose Billing record no longer exists', async () => {
+    const prisma = {
+      billing: { findFirst: jest.fn().mockResolvedValue(null) },
+      journalEntryHeader: {
+        findFirst: jest.fn().mockResolvedValue({
+          companyId: 7,
+          id: 54n,
+          referenceId: 2n,
+          referenceType: 'BILL',
+          status: 'Draft',
+        }),
+      },
+    } as unknown as PrismaService;
+    const service = new ApprovalManagementService(prisma);
+
+    await expect(service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, '54')).rejects.toThrow('Billing record is no longer pending approval.');
   });
 
   it('uses cash and disbursement voucher numbers as approval transaction references', async () => {

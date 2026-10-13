@@ -221,6 +221,8 @@ model Company {
   unitOfMeasurements                UnitOfMeasurement[]
   paymentTypes                      PaymentType[]
   discounts                         Discount[]
+  salesQuotationEntries             SalesQuotationEntry[]
+  salesOrderEntries                 SalesOrderEntry[]
   responsibilityCenters             ResponsibilityCenter[]
   parties                           Party[]
   accountsPayableVouchers           AccountsPayableVoucher[]
@@ -229,6 +231,9 @@ model Company {
   officialReceipts                  OfficialReceipt[]
   serviceInvoices                   ServiceInvoice[]
   salesInvoices                     SalesInvoice[]
+  salesQuotations                   SalesQuotation[]
+  salesOrders                       SalesOrder[]
+  deliveryReceipts                  DeliveryReceipt[]
   collectionReceipts                CollectionReceipt[]
   billingInvoices                   BillingInvoice[]
   officialReceiptDetails            OfficialReceiptDetails[]
@@ -315,6 +320,11 @@ model CompanyUnit {
   officialReceipts                  OfficialReceipt[]
   serviceInvoices                   ServiceInvoice[]
   salesInvoices                     SalesInvoice[]
+  salesQuotations                   SalesQuotation[]
+  salesQuotationEntries             SalesQuotationEntry[]
+  salesOrderEntries                 SalesOrderEntry[]
+  salesOrders                       SalesOrder[]
+  deliveryReceipts                  DeliveryReceipt[]
   collectionReceipts                CollectionReceipt[]
   billingInvoices                   BillingInvoice[]
   officialReceiptDetails            OfficialReceiptDetails[]
@@ -1034,6 +1044,8 @@ model Term {
   billings                Billing[]
   billingStatements       BillingStatement[]
   purchaseOrders          PurchaseOrder[]
+  deliveryReceipts        DeliveryReceipt[]
+  salesInvoices           SalesInvoice[]
 
   @@index([companyId], map: "terms_company_id_idx")
   @@index([companyId, status], map: "terms_company_status_idx")
@@ -1069,6 +1081,8 @@ model ProjectMaintenance {
   revolvingFundReplenishments RevolvingFundReplenishment[] @relation("RevolvingFundReplenishmentProject")
   cashAdvances                CashAdvance[]                @relation("CashAdvanceProject")
   advancesToSuppliers         AdvancesToSupplier[]         @relation("AdvanceToSupplierProject")
+  deliveryReceipts            DeliveryReceipt[]            @relation("DeliveryReceiptProject")
+  salesInvoices               SalesInvoice[]               @relation("SalesInvoiceProject")
 
   @@unique([companyId, projectCode], map: "project_maintenance_company_project_code_key")
   @@unique([companyId, projectName], map: "project_maintenance_company_project_name_key")
@@ -1183,6 +1197,7 @@ model Warehouse {
   company                Company                         @relation(fields: [companyId], references: [id], onDelete: Cascade)
   branches               WarehouseBranch[]
   access                 WarehouseAccess[]
+  deliveryReceipts       DeliveryReceipt[]
 
   @@unique([companyId, code], map: "warehouses_company_code_key")
   @@unique([companyId, name], map: "warehouses_company_name_key")
@@ -1278,22 +1293,24 @@ model PaymentType {
 }
 
 model Discount {
-  id              BigInt            @id @default(autoincrement())
-  companyId       Int               @map("company_id")
-  chartAccountId  BigInt            @map("chart_account_id")
-  name            String            @db.VarChar(150)
-  description     String?           @db.VarChar(500)
-  type            DiscountType
-  valueType       DiscountValueType @map("value_type")
-  value           Decimal           @db.Decimal(18, 4)
-  status          DiscountStatus    @default(ACTIVE)
-  createdByUserId Int?              @map("created_by_user_id")
-  updatedByUserId Int?              @map("updated_by_user_id")
-  deletedAt       DateTime?         @map("deleted_at")
-  createdAt       DateTime          @default(now()) @map("created_at")
-  updatedAt       DateTime?         @map("updated_at")
-  company         Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  chartAccount    ChartAccount      @relation(fields: [chartAccountId], references: [id], onDelete: Restrict)
+  id                    BigInt                @id @default(autoincrement())
+  companyId             Int                   @map("company_id")
+  chartAccountId        BigInt                @map("chart_account_id")
+  name                  String                @db.VarChar(150)
+  description           String?               @db.VarChar(500)
+  type                  DiscountType
+  valueType             DiscountValueType     @map("value_type")
+  value                 Decimal               @db.Decimal(18, 4)
+  status                DiscountStatus        @default(ACTIVE)
+  createdByUserId       Int?                  @map("created_by_user_id")
+  updatedByUserId       Int?                  @map("updated_by_user_id")
+  deletedAt             DateTime?             @map("deleted_at")
+  createdAt             DateTime              @default(now()) @map("created_at")
+  updatedAt             DateTime?             @map("updated_at")
+  company               Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  chartAccount          ChartAccount          @relation(fields: [chartAccountId], references: [id], onDelete: Restrict)
+  salesQuotationEntries SalesQuotationEntry[]
+  salesOrderEntries     SalesOrderEntry[]
 
   @@unique([companyId, name], map: "discounts_company_name_key")
   @@unique([companyId, chartAccountId], map: "discounts_company_chart_account_key")
@@ -1327,6 +1344,7 @@ model ResponsibilityCenter {
   children                          ResponsibilityCenter[]             @relation("ResponsibilityCenterHierarchy")
   accountsPayableVoucherDetails     AccountsPayableVoucherDetails[]
   accountsPayableVouchers           AccountsPayableVoucher[]           @relation("AccountsPayableVoucherResponsibilityCenter")
+  billings                          Billing[]                          @relation("BillingResponsibilityCenter")
   officialReceiptDetails            OfficialReceiptDetails[]
   serviceInvoiceDetails             ServiceInvoiceDetails[]
   collectionReceiptDetails          CollectionReceiptDetails[]
@@ -1356,6 +1374,8 @@ model ResponsibilityCenter {
   parties                           Party[]                            @relation("PartyDefaultResponsibilityCenter")
   creditMemos                       CreditMemo[]                       @relation("CreditMemoResponsibilityCenter")
   debitMemos                        DebitMemo[]                        @relation("DebitMemoResponsibilityCenter")
+  deliveryReceipts                  DeliveryReceipt[]
+  salesInvoices                     SalesInvoice[]
 
   @@unique([companyId, code], map: "responsibility_centers_company_code_key")
   @@unique([companyId, name], map: "responsibility_centers_company_name_key")
@@ -1505,6 +1525,8 @@ model Party {
   purchaseOrders                             PurchaseOrder[]
   creditMemos                                CreditMemo[]
   debitMemos                                 DebitMemo[]
+  deliveryReceipts                           DeliveryReceipt[]                  @relation("DeliveryReceiptParty")
+  salesInvoices                              SalesInvoice[]                     @relation("SalesInvoiceParty")
 
   @@unique([companyId, partyCodeNo], map: "parties_company_code_key")
   @@unique([companyId, userId], map: "parties_company_user_key")
@@ -1543,26 +1565,28 @@ model PartyEntityType {
 }
 
 model PartyAddress {
-  id                   BigInt  @id @default(autoincrement())
-  partyId              BigInt  @map("party_id")
-  addressName          String  @map("address_name") @db.VarChar(120)
-  addressLine1         String  @map("address_line_1") @db.VarChar(255)
-  addressLine2         String  @map("address_line_2") @db.VarChar(255)
-  barangay             String? @db.VarChar(120)
-  barangayCode         String? @map("barangay_code") @db.VarChar(30)
-  cityMunicipality     String? @map("city_municipality") @db.VarChar(120)
-  cityMunicipalityCode String? @map("city_municipality_code") @db.VarChar(30)
-  province             String? @db.VarChar(120)
-  provinceCode         String? @map("province_code") @db.VarChar(30)
-  region               String? @db.VarChar(120)
-  regionCode           String? @map("region_code") @db.VarChar(30)
-  isBilling            Boolean @default(false) @map("is_billing")
-  isBuilding           Boolean @default(false) @map("is_building")
-  isDefault            Boolean @default(false) @map("is_default")
-  isDelivery           Boolean @default(false) @map("is_delivery")
-  isForeign            Boolean @default(false) @map("is_foreign")
-  isHome               Boolean @default(false) @map("is_home")
-  party                Party   @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  id                   BigInt            @id @default(autoincrement())
+  partyId              BigInt            @map("party_id")
+  addressName          String            @map("address_name") @db.VarChar(120)
+  addressLine1         String            @map("address_line_1") @db.VarChar(255)
+  addressLine2         String            @map("address_line_2") @db.VarChar(255)
+  barangay             String?           @db.VarChar(120)
+  barangayCode         String?           @map("barangay_code") @db.VarChar(30)
+  cityMunicipality     String?           @map("city_municipality") @db.VarChar(120)
+  cityMunicipalityCode String?           @map("city_municipality_code") @db.VarChar(30)
+  province             String?           @db.VarChar(120)
+  provinceCode         String?           @map("province_code") @db.VarChar(30)
+  region               String?           @db.VarChar(120)
+  regionCode           String?           @map("region_code") @db.VarChar(30)
+  isBilling            Boolean           @default(false) @map("is_billing")
+  isBuilding           Boolean           @default(false) @map("is_building")
+  isDefault            Boolean           @default(false) @map("is_default")
+  isDelivery           Boolean           @default(false) @map("is_delivery")
+  isForeign            Boolean           @default(false) @map("is_foreign")
+  isHome               Boolean           @default(false) @map("is_home")
+  party                Party             @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  deliveryReceipts     DeliveryReceipt[]
+  salesInvoices        SalesInvoice[]
 
   @@index([partyId], map: "party_addresses_party_id_idx")
   @@map("party_addresses")
@@ -1639,6 +1663,10 @@ model PurchaseRequest {
   partyCodeSnapshot   String                 @map("party_code_snapshot") @db.VarChar(80)
   partyNameSnapshot   String                 @map("party_name_snapshot") @db.VarChar(255)
   vendorAddress       String?                @map("vendor_address") @db.VarChar(500)
+  deliveryAddress     String?                @map("delivery_address") @db.VarChar(500)
+  deliveryLocation    String?                @map("delivery_location") @db.VarChar(255)
+  partialDelivery     Boolean                @default(false) @map("partial_delivery")
+  vatInclusive        Boolean                @default(false) @map("vat_inclusive")
   projectCodeSnapshot String?                @map("project_code_snapshot") @db.VarChar(80)
   projectNameSnapshot String?                @map("project_name_snapshot") @db.VarChar(255)
   currencyCode        String                 @default("PHP") @map("currency_code") @db.VarChar(10)
@@ -1690,6 +1718,7 @@ model PurchaseRequestEntry {
   qty                      Decimal               @db.Decimal(18, 6)
   lotNo                    String?               @map("lot_no") @db.VarChar(80)
   cost                     Decimal               @default(0) @db.Decimal(18, 2)
+  vatInclusive             Boolean               @default(false) @map("vat_inclusive")
   responsibilityCenterName String?               @map("responsibility_center_name") @db.VarChar(150)
   createdAt                DateTime              @default(now()) @map("created_at")
   updatedAt                DateTime?             @map("updated_at")
@@ -1726,12 +1755,16 @@ model PurchaseOrder {
   partyCodeSnapshot     String               @map("party_code_snapshot") @db.VarChar(80)
   partyNameSnapshot     String               @map("party_name_snapshot") @db.VarChar(255)
   addressSnapshot       String?              @map("address_snapshot") @db.VarChar(500)
+  deliveryAddress       String?              @map("delivery_address") @db.VarChar(500)
+  deliveryLocation      String?              @map("delivery_location") @db.VarChar(255)
+  partialDelivery       Boolean              @default(false) @map("partial_delivery")
   emailSnapshot         String?              @map("email_snapshot") @db.VarChar(255)
   contactNoSnapshot     String?              @map("contact_no_snapshot") @db.VarChar(80)
   contactPersonSnapshot String?              @map("contact_person_snapshot") @db.VarChar(255)
   projectCodeSnapshot   String?              @map("project_code_snapshot") @db.VarChar(80)
   projectNameSnapshot   String?              @map("project_name_snapshot") @db.VarChar(255)
   termNameSnapshot      String?              @map("term_name_snapshot") @db.VarChar(150)
+  paymentSchedules      Json?                @map("payment_schedules") @db.JsonB
   currencyCode          String               @default("PHP") @map("currency_code") @db.VarChar(10)
   exchangeRate          Decimal              @default(1) @map("exchange_rate") @db.Decimal(18, 6)
   remarks               String?              @db.VarChar(500)
@@ -1832,7 +1865,10 @@ model AccountsPayableVoucher {
   transactionNo                String                            @map("transaction_no") @db.VarChar(80)
   temporaryId                  String?                           @map("temporary_id") @db.VarChar(100)
   documentDate                 DateTime                          @map("document_date") @db.Date
+  supplierInvoiceNo            String?                           @map("supplier_invoice_no") @db.VarChar(120)
+  supplierInvoiceDate          DateTime?                         @map("supplier_invoice_date") @db.Date
   dueDate                      DateTime                          @map("due_date") @db.Date
+  paymentSchedules             Json?                             @map("payment_schedules") @db.JsonB
   referenceNo                  String?                           @map("reference_no") @db.VarChar(120)
   partyCodeSnapshot            String                            @map("party_code_snapshot") @db.VarChar(80)
   partyNameSnapshot            String                            @map("party_name_snapshot") @db.VarChar(255)
@@ -1873,6 +1909,7 @@ model AccountsPayableVoucher {
   @@index([companyId, branchUnitId, status], map: "ap_vouchers_company_branch_status_idx")
   @@index([companyId, documentDate], map: "ap_vouchers_company_document_date_idx")
   @@index([partyId], map: "ap_vouchers_party_id_idx")
+  @@index([companyId, partyId, supplierInvoiceNo], map: "ap_vouchers_company_party_invoice_idx")
   @@index([creditAccountId], map: "ap_vouchers_credit_account_id_idx")
   @@index([responsibilityCenterId], map: "ap_vouchers_responsibility_center_id_idx")
   @@index([companyId, temporaryId], map: "accounts_payable_vouchers_company_temporary_id_idx")
@@ -2206,14 +2243,14 @@ model DisbursementVoucherSourceAllocation {
 }
 
 model CashAdvance {
-  id                     BigInt    @id @default(autoincrement())
-  companyId              Int       @map("company_id")
-  branchUnitId           Int?      @map("branch_unit_id")
-  transactionNo          String    @map("transaction_no") @db.VarChar(80)
-  temporaryTransactionNo String?   @map("temporary_transaction_no") @db.VarChar(120)
-  documentDate           DateTime  @map("document_date") @db.Date
-  dueDate                DateTime? @map("due_date") @db.Date
-  liquidationDueDate     DateTime? @map("liquidation_due_date") @db.Date
+  id                      BigInt    @id @default(autoincrement())
+  companyId               Int       @map("company_id")
+  branchUnitId            Int?      @map("branch_unit_id")
+  transactionNo           String    @map("transaction_no") @db.VarChar(80)
+  temporaryTransactionNo  String?   @map("temporary_transaction_no") @db.VarChar(120)
+  documentDate            DateTime  @map("document_date") @db.Date
+  dueDate                 DateTime? @map("due_date") @db.Date
+  liquidationDueDate      DateTime? @map("liquidation_due_date") @db.Date
   returnedForCorrectionAt DateTime? @map("returned_for_correction_at")
 
   partyId           BigInt? @map("party_id")
@@ -2254,17 +2291,17 @@ model CashAdvance {
   postedAt            DateTime? @map("posted_at")
   deletedAt           DateTime? @map("deleted_at")
 
-  company              Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  branchUnit           CompanyUnit?          @relation(fields: [branchUnitId], references: [id], onDelete: Restrict)
-  party                Party?                @relation(fields: [partyId], references: [id], onDelete: SetNull)
-  disbursementType     DefaultAccount?       @relation("CashAdvanceDisbursementType", fields: [disbursementTypeId], references: [id], onDelete: SetNull)
-  disbursementAccount  ChartAccount?         @relation("CashAdvanceDisbursementAccount", fields: [disbursementAccountId], references: [id], onDelete: SetNull)
-  responsibilityCenter ResponsibilityCenter? @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
-  project              ProjectMaintenance?   @relation("CashAdvanceProject", fields: [projectId], references: [id], onDelete: SetNull)
-  details              CashAdvanceDetail[]
-  liquidationBatches   CashAdvanceLiquidationBatch[]
-  settlementDocuments  CashAdvanceSettlementDocument[]
-  cancelledReleaseAmount Decimal @default(0) @map("cancelled_release_amount") @db.Decimal(18, 2)
+  company                Company                         @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branchUnit             CompanyUnit?                    @relation(fields: [branchUnitId], references: [id], onDelete: Restrict)
+  party                  Party?                          @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  disbursementType       DefaultAccount?                 @relation("CashAdvanceDisbursementType", fields: [disbursementTypeId], references: [id], onDelete: SetNull)
+  disbursementAccount    ChartAccount?                   @relation("CashAdvanceDisbursementAccount", fields: [disbursementAccountId], references: [id], onDelete: SetNull)
+  responsibilityCenter   ResponsibilityCenter?           @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
+  project                ProjectMaintenance?             @relation("CashAdvanceProject", fields: [projectId], references: [id], onDelete: SetNull)
+  details                CashAdvanceDetail[]
+  liquidationBatches     CashAdvanceLiquidationBatch[]
+  settlementDocuments    CashAdvanceSettlementDocument[]
+  cancelledReleaseAmount Decimal                         @default(0) @map("cancelled_release_amount") @db.Decimal(18, 2)
 
   @@unique([companyId, transactionNo], map: "cash_advances_company_transaction_no_key")
   @@index([branchUnitId])
@@ -2297,49 +2334,52 @@ enum CashAdvanceSettlementDocumentPurpose {
 }
 
 model CashAdvanceLiquidationBatch {
-  id              BigInt @id @default(autoincrement())
-  cashAdvanceId   BigInt @map("cash_advance_id")
-  companyId       Int @map("company_id")
-  branchUnitId    Int @map("branch_unit_id")
-  status          CashAdvanceLiquidationStatus @default(DRAFT)
-  isFinal         Boolean @default(false) @map("is_final")
-  payableAccountId BigInt? @map("payable_account_id")
-  remarks         String? @db.VarChar(500)
-  createdByUserId Int? @map("created_by_user_id")
-  approvedByUserId Int? @map("approved_by_user_id")
-  postedByUserId Int? @map("posted_by_user_id")
-  createdAt       DateTime @default(now()) @map("created_at")
-  updatedAt       DateTime @updatedAt @map("updated_at")
-  postedAt        DateTime? @map("posted_at")
-  cashAdvance     CashAdvance @relation(fields: [cashAdvanceId], references: [id], onDelete: Restrict)
-  lines           CashAdvanceLiquidationLine[]
+  id               BigInt                       @id @default(autoincrement())
+  cashAdvanceId    BigInt                       @map("cash_advance_id")
+  companyId        Int                          @map("company_id")
+  branchUnitId     Int                          @map("branch_unit_id")
+  status           CashAdvanceLiquidationStatus @default(DRAFT)
+  isFinal          Boolean                      @default(false) @map("is_final")
+  payableAccountId BigInt?                      @map("payable_account_id")
+  remarks          String?                      @db.VarChar(500)
+  createdByUserId  Int?                         @map("created_by_user_id")
+  approvedByUserId Int?                         @map("approved_by_user_id")
+  postedByUserId   Int?                         @map("posted_by_user_id")
+  createdAt        DateTime                     @default(now()) @map("created_at")
+  updatedAt        DateTime                     @updatedAt @map("updated_at")
+  postedAt         DateTime?                    @map("posted_at")
+  cashAdvance      CashAdvance                  @relation(fields: [cashAdvanceId], references: [id], onDelete: Restrict)
+  lines            CashAdvanceLiquidationLine[]
+
   @@index([cashAdvanceId, status])
   @@map("cash_advance_liquidation_batches")
 }
 
 model CashAdvanceLiquidationLine {
-  id          BigInt @id @default(autoincrement())
-  batchId     BigInt @map("batch_id")
-  lineNumber  Int @map("line_number")
-  accountId   BigInt @map("account_id")
-  amount      Decimal @db.Decimal(18, 2)
-  entrySide   String @default("DEBIT") @map("entry_side") @db.VarChar(6)
-  particulars String? @db.VarChar(500)
-  evidenceRef String? @map("evidence_ref") @db.VarChar(255)
+  id          BigInt                      @id @default(autoincrement())
+  batchId     BigInt                      @map("batch_id")
+  lineNumber  Int                         @map("line_number")
+  accountId   BigInt                      @map("account_id")
+  amount      Decimal                     @db.Decimal(18, 2)
+  entrySide   String                      @default("DEBIT") @map("entry_side") @db.VarChar(6)
+  particulars String?                     @db.VarChar(500)
+  evidenceRef String?                     @map("evidence_ref") @db.VarChar(255)
   batch       CashAdvanceLiquidationBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
+
   @@unique([batchId, lineNumber])
   @@map("cash_advance_liquidation_lines")
 }
 
 model CashAdvanceSettlementDocument {
-  id            BigInt @id @default(autoincrement())
-  cashAdvanceId BigInt @map("cash_advance_id")
-  companyId     Int @map("company_id")
-  documentType  String @map("document_type") @db.VarChar(2)
-  documentId    BigInt @map("document_id")
+  id            BigInt                               @id @default(autoincrement())
+  cashAdvanceId BigInt                               @map("cash_advance_id")
+  companyId     Int                                  @map("company_id")
+  documentType  String                               @map("document_type") @db.VarChar(2)
+  documentId    BigInt                               @map("document_id")
   purpose       CashAdvanceSettlementDocumentPurpose
-  createdAt     DateTime @default(now()) @map("created_at")
-  cashAdvance   CashAdvance @relation(fields: [cashAdvanceId], references: [id], onDelete: Restrict)
+  createdAt     DateTime                             @default(now()) @map("created_at")
+  cashAdvance   CashAdvance                          @relation(fields: [cashAdvanceId], references: [id], onDelete: Restrict)
+
   @@unique([documentType, documentId])
   @@index([cashAdvanceId, purpose])
   @@map("cash_advance_settlement_documents")
@@ -2622,45 +2662,45 @@ model PettyCashReplenishmentDetail {
 }
 
 model PettyCashCountSheet {
-  id                    BigInt                         @id @default(autoincrement())
-  companyId             Int                            @map("company_id")
-  branchUnitId          Int?                           @map("branch_unit_id")
-  sheetNo               String                         @map("sheet_no") @db.VarChar(80)
-  temporarySheetNo      String?                        @map("temporary_sheet_no") @db.VarChar(120)
-  countDate             DateTime                       @map("count_date") @db.Date
-  countTime             String                         @default("12:00 PM") @map("count_time") @db.VarChar(30)
-  fundType              String                         @default("PETTY_CASH") @map("fund_type") @db.VarChar(20)
-  pettyCashFundId       BigInt?                        @map("petty_cash_fund_id")
-  pettyCashFundName     String                         @default("") @map("petty_cash_fund_name") @db.VarChar(150)
-  fundCode              String                         @default("") @map("fund_code") @db.VarChar(50)
-  custodianName         String                         @default("") @map("custodian_name") @db.VarChar(150)
-  countedBy             String                         @default("") @map("counted_by") @db.VarChar(150)
-  location              String                         @default("") @map("location") @db.VarChar(150)
-  remarks               String?                        @db.Text
-  totalCashOnHand       Decimal                        @default(0) @map("total_cash_on_hand") @db.Decimal(18, 2)
-  totalChecksOnHand     Decimal                        @default(0) @map("total_checks_on_hand") @db.Decimal(18, 2)
-  totalCashAndChecks    Decimal                        @default(0) @map("total_cash_and_checks") @db.Decimal(18, 2)
-  totalOutstandingPcvs  Decimal                        @default(0) @map("total_outstanding_pcvs") @db.Decimal(18, 2)
-  actualPettyCashOnHand Decimal                        @default(0) @map("actual_petty_cash_on_hand") @db.Decimal(18, 2)
-  authorizedFundAmount  Decimal                        @default(0) @map("authorized_fund_amount") @db.Decimal(18, 2)
-  overShortAmount       Decimal                        @default(0) @map("over_short_amount") @db.Decimal(18, 2)
-  status                String                         @default("Draft") @db.VarChar(40)
-  preparedByName        String?                        @map("prepared_by_name") @db.VarChar(150)
-  preparedByTitle       String?                        @map("prepared_by_title") @db.VarChar(150)
-  preparedAt            DateTime?                      @map("prepared_at")
-  witnessedByName       String?                        @map("witnessed_by_name") @db.VarChar(150)
-  witnessedByTitle      String?                        @map("witnessed_by_title") @db.VarChar(150)
-  witnessedAt           DateTime?                      @map("witnessed_at")
-  approvedByName        String?                        @map("approved_by_name") @db.VarChar(150)
-  approvedByTitle       String?                        @map("approved_by_title") @db.VarChar(150)
-  approvedAt            DateTime?                      @map("approved_at")
-  createdByUserId       Int?                           @map("created_by_user_id")
-  createdAt             DateTime                       @default(now()) @map("created_at")
-  updatedByUserId       Int?                           @map("updated_by_user_id")
-  updatedAt             DateTime                       @updatedAt @map("updated_at")
-  deletedAt             DateTime?                      @map("deleted_at")
-  company               Company                        @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  branchUnit            CompanyUnit?                   @relation(fields: [branchUnitId], references: [id], onDelete: Restrict)
+  id                    BigInt                       @id @default(autoincrement())
+  companyId             Int                          @map("company_id")
+  branchUnitId          Int?                         @map("branch_unit_id")
+  sheetNo               String                       @map("sheet_no") @db.VarChar(80)
+  temporarySheetNo      String?                      @map("temporary_sheet_no") @db.VarChar(120)
+  countDate             DateTime                     @map("count_date") @db.Date
+  countTime             String                       @default("12:00 PM") @map("count_time") @db.VarChar(30)
+  fundType              String                       @default("PETTY_CASH") @map("fund_type") @db.VarChar(20)
+  pettyCashFundId       BigInt?                      @map("petty_cash_fund_id")
+  pettyCashFundName     String                       @default("") @map("petty_cash_fund_name") @db.VarChar(150)
+  fundCode              String                       @default("") @map("fund_code") @db.VarChar(50)
+  custodianName         String                       @default("") @map("custodian_name") @db.VarChar(150)
+  countedBy             String                       @default("") @map("counted_by") @db.VarChar(150)
+  location              String                       @default("") @map("location") @db.VarChar(150)
+  remarks               String?                      @db.Text
+  totalCashOnHand       Decimal                      @default(0) @map("total_cash_on_hand") @db.Decimal(18, 2)
+  totalChecksOnHand     Decimal                      @default(0) @map("total_checks_on_hand") @db.Decimal(18, 2)
+  totalCashAndChecks    Decimal                      @default(0) @map("total_cash_and_checks") @db.Decimal(18, 2)
+  totalOutstandingPcvs  Decimal                      @default(0) @map("total_outstanding_pcvs") @db.Decimal(18, 2)
+  actualPettyCashOnHand Decimal                      @default(0) @map("actual_petty_cash_on_hand") @db.Decimal(18, 2)
+  authorizedFundAmount  Decimal                      @default(0) @map("authorized_fund_amount") @db.Decimal(18, 2)
+  overShortAmount       Decimal                      @default(0) @map("over_short_amount") @db.Decimal(18, 2)
+  status                String                       @default("Draft") @db.VarChar(40)
+  preparedByName        String?                      @map("prepared_by_name") @db.VarChar(150)
+  preparedByTitle       String?                      @map("prepared_by_title") @db.VarChar(150)
+  preparedAt            DateTime?                    @map("prepared_at")
+  witnessedByName       String?                      @map("witnessed_by_name") @db.VarChar(150)
+  witnessedByTitle      String?                      @map("witnessed_by_title") @db.VarChar(150)
+  witnessedAt           DateTime?                    @map("witnessed_at")
+  approvedByName        String?                      @map("approved_by_name") @db.VarChar(150)
+  approvedByTitle       String?                      @map("approved_by_title") @db.VarChar(150)
+  approvedAt            DateTime?                    @map("approved_at")
+  createdByUserId       Int?                         @map("created_by_user_id")
+  createdAt             DateTime                     @default(now()) @map("created_at")
+  updatedByUserId       Int?                         @map("updated_by_user_id")
+  updatedAt             DateTime                     @updatedAt @map("updated_at")
+  deletedAt             DateTime?                    @map("deleted_at")
+  company               Company                      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branchUnit            CompanyUnit?                 @relation(fields: [branchUnitId], references: [id], onDelete: Restrict)
   denominations         PettyCashCountDenomination[]
   checks                PettyCashCountCheck[]
   vouchers              PettyCashCountVoucher[]
@@ -2970,15 +3010,15 @@ model RequestForPayment {
   partyTinSnapshot     String? @map("party_tin_snapshot") @db.VarChar(80)
   partyAddressSnapshot String? @map("party_address_snapshot") @db.VarChar(500)
 
-  termId                  BigInt? @map("term_id")
-  termNameSnapshot        String? @map("term_name_snapshot") @db.VarChar(255)
+  termId           BigInt? @map("term_id")
+  termNameSnapshot String? @map("term_name_snapshot") @db.VarChar(255)
 
   paymentTypeId           BigInt? @map("payment_type_id")
   paymentTypeNameSnapshot String? @map("payment_type_name_snapshot") @db.VarChar(255)
-  
-  bankId                  BigInt? @map("bank_id")
-  bankAccountNoSnapshot   String? @map("bank_account_no_snapshot") @db.VarChar(80)
-  bankNameSnapshot        String? @map("bank_name_snapshot") @db.VarChar(255)
+
+  bankId                BigInt? @map("bank_id")
+  bankAccountNoSnapshot String? @map("bank_account_no_snapshot") @db.VarChar(80)
+  bankNameSnapshot      String? @map("bank_name_snapshot") @db.VarChar(255)
 
   responsibilityCenterId           BigInt? @map("responsibility_center_id")
   responsibilityCenterCodeSnapshot String? @map("responsibility_center_code_snapshot") @db.VarChar(80)
@@ -3325,6 +3365,7 @@ model CollectionReceipt {
   paymentId           BigInt?                    @map("payment_id")
   receivableAccountId BigInt?                    @map("receivable_account_id")
   transactionNo       String                     @map("transaction_no") @db.VarChar(80)
+  temporaryId         String?                    @map("temporary_id") @db.VarChar(100)
   documentDate        DateTime                   @map("document_date") @db.Date
   dueDate             DateTime                   @map("due_date") @db.Date
   receiptNo           String?                    @map("receipt_no") @db.VarChar(120)
@@ -3364,6 +3405,7 @@ model CollectionReceipt {
 
   @@unique([companyId, branchUnitId, transactionNo], map: "collection_receipts_company_branch_transaction_no_key")
   @@index([companyId, branchUnitId, status], map: "collection_receipts_company_branch_status_idx")
+  @@index([companyId, temporaryId], map: "collection_receipts_company_temporary_id_idx")
   @@index([companyId, documentDate], map: "collection_receipts_company_document_date_idx")
   @@index([partyId], map: "collection_receipts_party_id_idx")
   @@index([paymentId], map: "collection_receipts_payment_id_idx")
@@ -3679,65 +3721,71 @@ model BillingInvoiceDetails {
 }
 
 model Billing {
-  id                    BigInt           @id @default(autoincrement())
-  companyId             Int              @map("company_id")
-  branchUnitId          Int              @map("branch_unit_id")
-  partyId               BigInt?          @map("party_id")
-  termId                BigInt?          @map("term_id")
-  receivableAccountId   BigInt?          @map("receivable_account_id")
-  transactionNo         String           @map("transaction_no") @db.VarChar(80)
-  documentDate          DateTime         @map("document_date") @db.Date
-  dueDate               DateTime         @map("due_date") @db.Date
-  invoiceNo             String?          @map("invoice_no") @db.VarChar(120)
-  referenceNo           String?          @map("reference_no") @db.VarChar(120)
-  partyCodeSnapshot     String           @map("party_code_snapshot") @db.VarChar(80)
-  partyNameSnapshot     String           @map("party_name_snapshot") @db.VarChar(255)
-  billToNameSnapshot    String?          @map("bill_to_name_snapshot") @db.VarChar(255)
-  addressSnapshot       String?          @map("address_snapshot") @db.VarChar(500)
-  contactPersonSnapshot String?          @map("contact_person_snapshot") @db.VarChar(255)
-  contactNoSnapshot     String?          @map("contact_no_snapshot") @db.VarChar(40)
-  businessStyle         String?          @map("business_style") @db.VarChar(120)
-  projectCode           String?          @map("project_code") @db.VarChar(80)
-  projectName           String?          @map("project_name") @db.VarChar(255)
-  projectRef            String?          @map("project_ref") @db.VarChar(120)
-  salesAssociate        String?          @map("sales_associate") @db.VarChar(150)
-  teamAssigned          String?          @map("team_assigned") @db.VarChar(150)
-  currencyCode          String           @map("currency_code") @db.VarChar(10)
-  exchangeRate          Decimal          @map("exchange_rate") @db.Decimal(18, 6)
-  netAmount             Decimal          @default(0) @map("net_amount") @db.Decimal(18, 2)
-  vatAmount             Decimal          @default(0) @map("vat_amount") @db.Decimal(18, 2)
-  wvatAmount            Decimal          @default(0) @map("wvat_amount") @db.Decimal(18, 2)
-  ewtAmount             Decimal          @default(0) @map("ewt_amount") @db.Decimal(18, 2)
-  discountAmount        Decimal          @default(0) @map("discount_amount") @db.Decimal(18, 2)
-  grossAmount           Decimal          @default(0) @map("gross_amount") @db.Decimal(18, 2)
-  remarks               String?          @db.VarChar(500)
-  attachments           Json             @default("[]")
-  status                BillingStatus    @default(DRAFT)
-  createdByUserId       Int?             @map("created_by_user_id")
-  updatedByUserId       Int?             @map("updated_by_user_id")
-  approvedByUserId      Int?             @map("approved_by_user_id")
-  approvedAt            DateTime?        @map("approved_at")
-  disapprovedByUserId   Int?             @map("disapproved_by_user_id")
-  disapprovedAt         DateTime?        @map("disapproved_at")
-  cancelledByUserId     Int?             @map("cancelled_by_user_id")
-  cancelledAt           DateTime?        @map("cancelled_at")
-  postedByUserId        Int?             @map("posted_by_user_id")
-  postedAt              DateTime?        @map("posted_at")
-  deletedAt             DateTime?        @map("deleted_at")
-  createdAt             DateTime         @default(now()) @map("created_at")
-  updatedAt             DateTime         @updatedAt @map("updated_at")
-  company               Company          @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  branchUnit            CompanyUnit      @relation(fields: [branchUnitId], references: [id], onDelete: Restrict)
-  party                 Party?           @relation(fields: [partyId], references: [id], onDelete: SetNull)
-  term                  Term?            @relation(fields: [termId], references: [id], onDelete: SetNull)
-  receivableAccount     ChartAccount?    @relation(fields: [receivableAccountId], references: [id], onDelete: Restrict)
-  details               BillingDetails[]
+  id                           BigInt                @id @default(autoincrement())
+  companyId                    Int                   @map("company_id")
+  branchUnitId                 Int                   @map("branch_unit_id")
+  partyId                      BigInt?               @map("party_id")
+  termId                       BigInt?               @map("term_id")
+  receivableAccountId          BigInt?               @map("receivable_account_id")
+  transactionNo                String                @map("transaction_no") @db.VarChar(80)
+  temporaryId                  String?               @map("temporary_id") @db.VarChar(100)
+  documentDate                 DateTime              @map("document_date") @db.Date
+  dueDate                      DateTime              @map("due_date") @db.Date
+  invoiceNo                    String?               @map("invoice_no") @db.VarChar(120)
+  referenceNo                  String?               @map("reference_no") @db.VarChar(120)
+  partyCodeSnapshot            String                @map("party_code_snapshot") @db.VarChar(80)
+  partyNameSnapshot            String                @map("party_name_snapshot") @db.VarChar(255)
+  billToNameSnapshot           String?               @map("bill_to_name_snapshot") @db.VarChar(255)
+  addressSnapshot              String?               @map("address_snapshot") @db.VarChar(500)
+  contactPersonSnapshot        String?               @map("contact_person_snapshot") @db.VarChar(255)
+  contactNoSnapshot            String?               @map("contact_no_snapshot") @db.VarChar(40)
+  responsibilityCenterId       BigInt?               @map("responsibility_center_id")
+  responsibilityCenterSnapshot String?               @map("responsibility_center_snapshot") @db.VarChar(150)
+  businessStyle                String?               @map("business_style") @db.VarChar(120)
+  projectCode                  String?               @map("project_code") @db.VarChar(80)
+  projectName                  String?               @map("project_name") @db.VarChar(255)
+  projectRef                   String?               @map("project_ref") @db.VarChar(120)
+  salesAssociate               String?               @map("sales_associate") @db.VarChar(150)
+  teamAssigned                 String?               @map("team_assigned") @db.VarChar(150)
+  currencyCode                 String                @map("currency_code") @db.VarChar(10)
+  exchangeRate                 Decimal               @map("exchange_rate") @db.Decimal(18, 6)
+  netAmount                    Decimal               @default(0) @map("net_amount") @db.Decimal(18, 2)
+  vatAmount                    Decimal               @default(0) @map("vat_amount") @db.Decimal(18, 2)
+  wvatAmount                   Decimal               @default(0) @map("wvat_amount") @db.Decimal(18, 2)
+  ewtAmount                    Decimal               @default(0) @map("ewt_amount") @db.Decimal(18, 2)
+  discountAmount               Decimal               @default(0) @map("discount_amount") @db.Decimal(18, 2)
+  grossAmount                  Decimal               @default(0) @map("gross_amount") @db.Decimal(18, 2)
+  remarks                      String?               @db.VarChar(500)
+  attachments                  Json                  @default("[]")
+  status                       BillingStatus         @default(DRAFT)
+  createdByUserId              Int?                  @map("created_by_user_id")
+  updatedByUserId              Int?                  @map("updated_by_user_id")
+  approvedByUserId             Int?                  @map("approved_by_user_id")
+  approvedAt                   DateTime?             @map("approved_at")
+  disapprovedByUserId          Int?                  @map("disapproved_by_user_id")
+  disapprovedAt                DateTime?             @map("disapproved_at")
+  cancelledByUserId            Int?                  @map("cancelled_by_user_id")
+  cancelledAt                  DateTime?             @map("cancelled_at")
+  postedByUserId               Int?                  @map("posted_by_user_id")
+  postedAt                     DateTime?             @map("posted_at")
+  deletedAt                    DateTime?             @map("deleted_at")
+  createdAt                    DateTime              @default(now()) @map("created_at")
+  updatedAt                    DateTime              @updatedAt @map("updated_at")
+  company                      Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branchUnit                   CompanyUnit           @relation(fields: [branchUnitId], references: [id], onDelete: Restrict)
+  party                        Party?                @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  term                         Term?                 @relation(fields: [termId], references: [id], onDelete: SetNull)
+  receivableAccount            ChartAccount?         @relation(fields: [receivableAccountId], references: [id], onDelete: Restrict)
+  responsibilityCenter         ResponsibilityCenter? @relation("BillingResponsibilityCenter", fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
+  details                      BillingDetails[]
 
   @@unique([companyId, branchUnitId, transactionNo], map: "billings_company_branch_transaction_no_key")
   @@index([companyId, branchUnitId, status], map: "billings_company_branch_status_idx")
   @@index([companyId, documentDate], map: "billings_company_document_date_idx")
+  @@index([companyId, temporaryId], map: "billings_company_temporary_id_idx")
   @@index([partyId], map: "billings_party_id_idx")
   @@index([receivableAccountId], map: "billings_receivable_account_id_idx")
+  @@index([responsibilityCenterId], map: "billings_responsibility_center_id_idx")
   @@map("billings")
 }
 
@@ -5256,27 +5304,270 @@ model MasterDefaultRole {
 }
 
 model SalesInvoice {
-  id              BigInt      @id @default(autoincrement())
-  companyId       Int         @map("company_id")
-  branchUnitId    Int         @map("branch_unit_id")
-  transactionNo   String      @map("transaction_no") @db.VarChar(80)
-  customerName    String      @map("customer_name") @db.VarChar(255)
-  invoiceDate     DateTime    @map("invoice_date") @db.Date
-  dueDate         DateTime    @map("due_date") @db.Date
-  grossAmount     Decimal     @default(0) @map("gross_amount") @db.Decimal(18, 2)
-  status          String      @default("Draft") @db.VarChar(40)
-  formValues      Json        @map("form_values")
-  attachments     Json        @default("[]")
-  createdByUserId Int?        @map("created_by_user_id")
-  updatedByUserId Int?        @map("updated_by_user_id")
-  createdAt       DateTime    @default(now()) @map("created_at")
-  updatedAt       DateTime    @updatedAt @map("updated_at")
-  deletedAt       DateTime?   @map("deleted_at")
-  company         Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
-  branchUnit      CompanyUnit @relation(fields: [branchUnitId], references: [id], onDelete: Restrict)
+  id                     BigInt                        @id @default(autoincrement())
+  companyId              Int                           @map("company_id")
+  branchUnitId           Int                           @map("branch_unit_id")
+  transactionNo          String                        @map("transaction_no") @db.VarChar(80)
+  customerName           String                        @map("customer_name") @db.VarChar(255)
+  partyId                BigInt?                       @map("party_id")
+  partyAddressId         BigInt?                       @map("party_address_id")
+  contactPersonSnapshot  String?                       @map("contact_person_snapshot") @db.VarChar(255)
+  contactNoSnapshot      String?                       @map("contact_no_snapshot") @db.VarChar(40)
+  addressSnapshot        String?                       @map("address_snapshot") @db.VarChar(500)
+  projectId              BigInt?                       @map("project_id")
+  termId                 BigInt?                       @map("term_id")
+  responsibilityCenterId BigInt?                       @map("responsibility_center_id")
+  currencyCode           String                        @default("PHP") @map("currency_code") @db.VarChar(10)
+  exchangeRate           Decimal                       @default(1.00) @map("exchange_rate") @db.Decimal(18, 6)
+  salesPersonnel         String?                       @map("sales_personnel") @db.VarChar(255)
+  remarks                String?                       @db.VarChar(500)
+  invoiceDate            DateTime                      @map("invoice_date") @db.Date
+  dueDate                DateTime                      @map("due_date") @db.Date
+  grossAmount            Decimal                       @default(0) @map("gross_amount") @db.Decimal(18, 2)
+  status                 String                        @default("Draft") @db.VarChar(40)
+  formValues             Json                          @map("form_values")
+  attachments            Json                          @default("[]")
+  createdByUserId        Int?                          @map("created_by_user_id")
+  updatedByUserId        Int?                          @map("updated_by_user_id")
+  createdAt              DateTime                      @default(now()) @map("created_at")
+  updatedAt              DateTime                      @updatedAt @map("updated_at")
+  deletedAt              DateTime?                     @map("deleted_at")
+  company                Company                       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branchUnit             CompanyUnit                   @relation(fields: [branchUnitId], references: [id], onDelete: Restrict)
+  party                  Party?                        @relation("SalesInvoiceParty", fields: [partyId], references: [id], onDelete: SetNull)
+  partyAddress           PartyAddress?                 @relation(fields: [partyAddressId], references: [id], onDelete: SetNull)
+  project                ProjectMaintenance?           @relation("SalesInvoiceProject", fields: [projectId], references: [id], onDelete: SetNull)
+  term                   Term?                         @relation(fields: [termId], references: [id], onDelete: SetNull)
+  responsibilityCenter   ResponsibilityCenter?         @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
+  deliveryReceiptLinks   SalesInvoiceDeliveryReceipt[]
 
   @@unique([companyId, branchUnitId, transactionNo], map: "sales_invoices_company_branch_transaction_no_key")
   @@index([companyId, branchUnitId, status], map: "sales_invoices_company_branch_status_idx")
   @@index([companyId, invoiceDate], map: "sales_invoices_company_invoice_date_idx")
+  @@index([partyId], map: "sales_invoices_party_id_idx")
+  @@index([partyAddressId], map: "sales_invoices_party_address_id_idx")
+  @@index([projectId], map: "sales_invoices_project_id_idx")
+  @@index([termId], map: "sales_invoices_term_id_idx")
+  @@index([responsibilityCenterId], map: "sales_invoices_responsibility_center_id_idx")
   @@map("sales_invoices")
+}
+
+model SalesInvoiceDeliveryReceipt {
+  salesInvoiceId    BigInt          @map("sales_invoice_id")
+  deliveryReceiptId BigInt          @map("delivery_receipt_id")
+  salesInvoice      SalesInvoice    @relation(fields: [salesInvoiceId], references: [id], onDelete: Cascade)
+  deliveryReceipt   DeliveryReceipt @relation(fields: [deliveryReceiptId], references: [id], onDelete: Restrict)
+
+  @@id([salesInvoiceId, deliveryReceiptId])
+  @@index([deliveryReceiptId], map: "sales_invoice_delivery_receipts_delivery_receipt_id_idx")
+  @@map("sales_invoice_delivery_receipts")
+}
+
+model SalesQuotation {
+  id              BigInt                @id @default(autoincrement())
+  companyId       Int                   @map("company_id")
+  branchUnitId    Int                   @map("branch_unit_id")
+  transactionNo   String                @map("transaction_no") @db.VarChar(80)
+  temporaryId     String?               @map("temporary_id") @db.VarChar(100)
+  customerName    String                @map("customer_name") @db.VarChar(255)
+  quotationDate   DateTime              @map("quotation_date") @db.Date
+  grossAmount     Decimal               @default(0) @map("gross_amount") @db.Decimal(18, 2)
+  status          String                @default("Open") @db.VarChar(40)
+  formValues      Json                  @map("form_values")
+  createdByUserId Int?                  @map("created_by_user_id")
+  updatedByUserId Int?                  @map("updated_by_user_id")
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+  deletedAt       DateTime?             @map("deleted_at")
+  company         Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branchUnit      CompanyUnit           @relation(fields: [branchUnitId], references: [id], onDelete: Restrict)
+  entries         SalesQuotationEntry[]
+
+  @@unique([companyId, branchUnitId, transactionNo], map: "sales_quotations_company_branch_transaction_no_key")
+  @@index([companyId, temporaryId], map: "sales_quotations_company_temporary_id_idx")
+  @@index([companyId, branchUnitId, status], map: "sales_quotations_company_branch_status_idx")
+  @@index([companyId, quotationDate], map: "sales_quotations_company_quotation_date_idx")
+  @@map("sales_quotations")
+}
+
+model SalesQuotationEntry {
+  id                    BigInt         @id @default(autoincrement())
+  salesQuotationId      BigInt         @map("sales_quotation_id")
+  companyId             Int            @map("company_id")
+  branchUnitId          Int            @map("branch_unit_id")
+  lineNo                Int            @map("line_no")
+  itemId                String?        @map("item_id") @db.VarChar(100)
+  itemCode              String?        @map("item_code") @db.VarChar(80)
+  barcode               String?        @db.VarChar(80)
+  itemName              String         @default("") @map("item_name") @db.VarChar(255)
+  itemCategory          String?        @map("item_category") @db.VarChar(150)
+  quantity              Decimal        @default(0) @db.Decimal(18, 6)
+  uom                   String?        @db.VarChar(40)
+  itemPrice             Decimal        @default(0) @map("item_price") @db.Decimal(18, 4)
+  grossAmount           Decimal        @default(0) @map("gross_amount") @db.Decimal(18, 4)
+  discountMaintenanceId BigInt?        @map("discount_maintenance_id")
+  discountValueType     String         @default("PERCENTAGE") @map("discount_value_type") @db.VarChar(20)
+  discountRate          Decimal        @default(0) @map("discount_rate") @db.Decimal(9, 4)
+  discountAmount        Decimal        @default(0) @map("discount_amount") @db.Decimal(18, 4)
+  grossAfterDiscount    Decimal        @default(0) @map("gross_after_discount") @db.Decimal(18, 4)
+  vatable               Boolean        @default(false)
+  vatInclusive          Boolean        @default(false) @map("vat_inclusive")
+  vatType               String?        @map("vat_type") @db.VarChar(80)
+  vatAmount             Decimal        @default(0) @map("vat_amount") @db.Decimal(18, 4)
+  ewtRate               Decimal        @default(0) @map("ewt_rate") @db.Decimal(9, 4)
+  ewtAmount             Decimal        @default(0) @map("ewt_amount") @db.Decimal(18, 4)
+  netOfVatAmount        Decimal        @default(0) @map("net_of_vat_amount") @db.Decimal(18, 4)
+  netAmount             Decimal        @default(0) @map("net_amount") @db.Decimal(18, 4)
+  responsibilityCenter  String?        @map("responsibility_center") @db.VarChar(150)
+  createdAt             DateTime       @default(now()) @map("created_at")
+  updatedAt             DateTime       @updatedAt @map("updated_at")
+  salesQuotation        SalesQuotation @relation(fields: [salesQuotationId], references: [id], onDelete: Cascade)
+  company               Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branchUnit            CompanyUnit    @relation(fields: [branchUnitId], references: [id], onDelete: Restrict)
+  discountMaintenance   Discount?      @relation(fields: [discountMaintenanceId], references: [id], onDelete: SetNull)
+
+  @@unique([salesQuotationId, lineNo], map: "sales_quotation_entries_quotation_line_no_key")
+  @@index([companyId], map: "sales_quotation_entries_company_id_idx")
+  @@index([branchUnitId], map: "sales_quotation_entries_branch_unit_id_idx")
+  @@index([discountMaintenanceId], map: "sales_quotation_entries_discount_maintenance_id_idx")
+  @@map("sales_quotation_entries")
+}
+
+model SalesOrder {
+  id               BigInt            @id @default(autoincrement())
+  companyId        Int               @map("company_id")
+  branchUnitId     Int               @map("branch_unit_id")
+  transactionNo    String            @map("transaction_no") @db.VarChar(80)
+  temporaryId      String?           @map("temporary_id") @db.VarChar(100)
+  customerName     String            @map("customer_name") @db.VarChar(255)
+  orderDate        DateTime          @map("order_date") @db.Date
+  grossAmount      Decimal           @default(0) @map("gross_amount") @db.Decimal(18, 2)
+  status           String            @default("Open") @db.VarChar(40)
+  formValues       Json              @map("form_values")
+  createdByUserId  Int?              @map("created_by_user_id")
+  updatedByUserId  Int?              @map("updated_by_user_id")
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+  deletedAt        DateTime?         @map("deleted_at")
+  company          Company           @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branchUnit       CompanyUnit       @relation(fields: [branchUnitId], references: [id], onDelete: Restrict)
+  entries          SalesOrderEntry[]
+  deliveryReceipts DeliveryReceipt[]
+
+  @@unique([companyId, branchUnitId, transactionNo], map: "sales_orders_company_branch_transaction_no_key")
+  @@index([companyId, temporaryId], map: "sales_orders_company_temporary_id_idx")
+  @@index([companyId, branchUnitId, status], map: "sales_orders_company_branch_status_idx")
+  @@index([companyId, orderDate], map: "sales_orders_company_order_date_idx")
+  @@map("sales_orders")
+}
+
+model SalesOrderEntry {
+  id                    BigInt      @id @default(autoincrement())
+  salesOrderId          BigInt      @map("sales_order_id")
+  companyId             Int         @map("company_id")
+  branchUnitId          Int         @map("branch_unit_id")
+  lineNo                Int         @map("line_no")
+  itemId                String?     @map("item_id") @db.VarChar(100)
+  itemCode              String?     @map("item_code") @db.VarChar(80)
+  barcode               String?     @db.VarChar(80)
+  itemName              String      @default("") @map("item_name") @db.VarChar(255)
+  itemCategory          String?     @map("item_category") @db.VarChar(150)
+  quantity              Decimal     @default(0) @db.Decimal(18, 6)
+  uom                   String?     @db.VarChar(40)
+  itemPrice             Decimal     @default(0) @map("item_price") @db.Decimal(18, 4)
+  grossAmount           Decimal     @default(0) @map("gross_amount") @db.Decimal(18, 4)
+  discountMaintenanceId BigInt?     @map("discount_maintenance_id")
+  discountValueType     String      @default("PERCENTAGE") @map("discount_value_type") @db.VarChar(20)
+  discountRate          Decimal     @default(0) @map("discount_rate") @db.Decimal(9, 4)
+  discountAmount        Decimal     @default(0) @map("discount_amount") @db.Decimal(18, 4)
+  grossAfterDiscount    Decimal     @default(0) @map("gross_after_discount") @db.Decimal(18, 4)
+  vatable               Boolean     @default(false)
+  vatInclusive          Boolean     @default(false) @map("vat_inclusive")
+  vatType               String?     @map("vat_type") @db.VarChar(80)
+  vatAmount             Decimal     @default(0) @map("vat_amount") @db.Decimal(18, 4)
+  ewtRate               Decimal     @default(0) @map("ewt_rate") @db.Decimal(9, 4)
+  ewtAmount             Decimal     @default(0) @map("ewt_amount") @db.Decimal(18, 4)
+  netOfVatAmount        Decimal     @default(0) @map("net_of_vat_amount") @db.Decimal(18, 4)
+  netAmount             Decimal     @default(0) @map("net_amount") @db.Decimal(18, 4)
+  responsibilityCenter  String?     @map("responsibility_center") @db.VarChar(150)
+  createdAt             DateTime    @default(now()) @map("created_at")
+  updatedAt             DateTime    @updatedAt @map("updated_at")
+  salesOrder            SalesOrder  @relation(fields: [salesOrderId], references: [id], onDelete: Cascade)
+  company               Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branchUnit            CompanyUnit @relation(fields: [branchUnitId], references: [id], onDelete: Restrict)
+  discountMaintenance   Discount?   @relation(fields: [discountMaintenanceId], references: [id], onDelete: SetNull)
+
+  @@unique([salesOrderId, lineNo], map: "sales_order_entries_order_line_no_key")
+  @@index([companyId], map: "sales_order_entries_company_id_idx")
+  @@index([branchUnitId], map: "sales_order_entries_branch_unit_id_idx")
+  @@index([discountMaintenanceId], map: "sales_order_entries_discount_maintenance_id_idx")
+  @@map("sales_order_entries")
+}
+
+model DeliveryReceipt {
+  id                               BigInt                        @id @default(autoincrement())
+  companyId                        Int                           @map("company_id")
+  branchUnitId                     Int                           @map("branch_unit_id")
+  transactionNo                    String                        @map("transaction_no") @db.VarChar(80)
+  temporaryId                      String?                       @map("temporary_id") @db.VarChar(100)
+  partyId                          BigInt?                       @map("party_id")
+  partyAddressId                   BigInt?                       @map("party_address_id")
+  partyCodeSnapshot                String?                       @map("party_code_snapshot") @db.VarChar(80)
+  customerName                     String                        @map("customer_name") @db.VarChar(255)
+  contactPersonSnapshot            String?                       @map("contact_person_snapshot") @db.VarChar(255)
+  contactNoSnapshot                String?                       @map("contact_no_snapshot") @db.VarChar(40)
+  addressSnapshot                  String?                       @map("address_snapshot") @db.VarChar(500)
+  projectId                        BigInt?                       @map("project_id")
+  projectCodeSnapshot              String?                       @map("project_code_snapshot") @db.VarChar(80)
+  projectNameSnapshot              String?                       @map("project_name_snapshot") @db.VarChar(255)
+  currencyCode                     String                        @default("PHP") @map("currency_code") @db.VarChar(10)
+  exchangeRate                     Decimal                       @default(1.00) @map("exchange_rate") @db.Decimal(18, 6)
+  remarks                          String?                       @db.VarChar(500)
+  documentDate                     DateTime                      @map("document_date") @db.Date
+  deliveryDate                     DateTime                      @map("delivery_date") @db.Date
+  salesOrderId                     BigInt?                       @map("sales_order_id")
+  salesOrderNoSnapshot             String?                       @map("sales_order_no_snapshot") @db.VarChar(80)
+  salesOrderDateSnapshot           DateTime?                     @map("sales_order_date_snapshot") @db.Date
+  plNo                             String?                       @map("pl_no") @db.VarChar(120)
+  warehouseId                      BigInt?                       @map("warehouse_id")
+  warehouseNameSnapshot            String?                       @map("warehouse_name_snapshot") @db.VarChar(180)
+  termId                           BigInt?                       @map("term_id")
+  termsSnapshot                    String?                       @map("terms_snapshot") @db.VarChar(150)
+  dueDate                          DateTime?                     @map("due_date") @db.Date
+  driverName                       String?                       @map("driver_name") @db.VarChar(255)
+  plateNo                          String?                       @map("plate_no") @db.VarChar(80)
+  responsibilityCenterId           BigInt?                       @map("responsibility_center_id")
+  responsibilityCenterCodeSnapshot String?                       @map("responsibility_center_code_snapshot") @db.VarChar(50)
+  responsibilityCenterSnapshot     String?                       @map("responsibility_center_snapshot") @db.VarChar(150)
+  totalQuantity                    Decimal                       @default(0) @map("total_quantity") @db.Decimal(18, 4)
+  status                           String                        @default("Draft") @db.VarChar(40)
+  formValues                       Json                          @map("form_values")
+  createdByUserId                  Int?                          @map("created_by_user_id")
+  updatedByUserId                  Int?                          @map("updated_by_user_id")
+  createdAt                        DateTime                      @default(now()) @map("created_at")
+  updatedAt                        DateTime                      @updatedAt @map("updated_at")
+  deletedAt                        DateTime?                     @map("deleted_at")
+  company                          Company                       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branchUnit                       CompanyUnit                   @relation(fields: [branchUnitId], references: [id], onDelete: Restrict)
+  party                            Party?                        @relation("DeliveryReceiptParty", fields: [partyId], references: [id], onDelete: SetNull)
+  partyAddress                     PartyAddress?                 @relation(fields: [partyAddressId], references: [id], onDelete: SetNull)
+  project                          ProjectMaintenance?           @relation("DeliveryReceiptProject", fields: [projectId], references: [id], onDelete: SetNull)
+  salesOrder                       SalesOrder?                   @relation(fields: [salesOrderId], references: [id], onDelete: SetNull)
+  warehouse                        Warehouse?                    @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
+  term                             Term?                         @relation(fields: [termId], references: [id], onDelete: SetNull)
+  responsibilityCenter             ResponsibilityCenter?         @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
+  salesInvoiceLinks                SalesInvoiceDeliveryReceipt[]
+
+  @@unique([companyId, branchUnitId, transactionNo], map: "delivery_receipts_company_branch_transaction_no_key")
+  @@index([companyId, temporaryId], map: "delivery_receipts_company_temporary_id_idx")
+  @@index([companyId, branchUnitId, status], map: "delivery_receipts_company_branch_status_idx")
+  @@index([companyId, documentDate], map: "delivery_receipts_company_document_date_idx")
+  @@index([partyId], map: "delivery_receipts_party_id_idx")
+  @@index([partyAddressId], map: "delivery_receipts_party_address_id_idx")
+  @@index([projectId], map: "delivery_receipts_project_id_idx")
+  @@index([salesOrderId], map: "delivery_receipts_sales_order_id_idx")
+  @@index([warehouseId], map: "delivery_receipts_warehouse_id_idx")
+  @@index([termId], map: "delivery_receipts_term_id_idx")
+  @@index([responsibilityCenterId], map: "delivery_receipts_responsibility_center_id_idx")
+  @@map("delivery_receipts")
 }

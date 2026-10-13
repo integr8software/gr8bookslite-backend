@@ -1,64 +1,39 @@
-const fs = require('fs');
-const path = require('path');
-const { spawn } = require('child_process');
-const { assertDatabaseEnvironment } = require('./env/database-guard.cjs');
-const { resolveCommand } = require('./env/command-resolver.cjs');
-
 const projectRoot = process.cwd();
-const hasHostDatabaseEnvironment =
-  process.env.DATABASE_URL && process.env.DIRECT_URL;
-const hasLocalEnvironmentFile = fs.existsSync(path.join(projectRoot, '.env'));
 
-let command;
-let args;
+async function generatePrismaClient() {
+  const { spawn } = await import('node:child_process');
+  const nodePath = await import('node:path');
+  const prismaCliPath = nodePath.resolve(projectRoot, 'node_modules', 'prisma', 'build', 'index.js');
+  const generationOnlyDatabaseUrl = 'postgresql://prisma:generate@127.0.0.1:5432/prisma_generate?schema=public';
+  const child = spawn(process.execPath, [prismaCliPath, 'generate'], {
+    stdio: 'inherit',
+    env: {
+      ...process.env,
+      DATABASE_URL: generationOnlyDatabaseUrl,
+      DIRECT_URL: generationOnlyDatabaseUrl,
+    },
+  });
 
-if (hasLocalEnvironmentFile) {
-  command = process.execPath;
-  args = [
-    path.join(projectRoot, 'scripts', 'run-with-env.cjs'),
-    '.env',
-    'prisma',
-    'generate',
-  ];
-} else if (hasHostDatabaseEnvironment) {
-  try {
-    const result = assertDatabaseEnvironment(process.env, [
-      'prisma',
-      'generate',
-    ]);
-    console.log(
-      `Database guard approved ${result.operation} for APP_ENV=${result.appEnvironment}.`,
-    );
-  } catch (error) {
-    console.error(error.message);
-    process.exit(1);
-  }
+  await new Promise((resolveChild, rejectChild) => {
+    child.once('error', rejectChild);
+    child.once('exit', (code, signal) => {
+      if (signal) {
+        rejectChild(new Error(`Prisma generation terminated by ${signal}.`));
+        return;
+      }
 
-  const resolved = resolveCommand('prisma', ['generate'], projectRoot);
-  command = resolved.command;
-  args = resolved.args;
-} else {
-  console.error(
-    'Cannot generate Prisma Client: provide hosting database environment variables or create a local .env file.',
-  );
-  process.exit(1);
+      if (code !== 0) {
+        rejectChild(new Error(`Prisma generation exited with code ${code}.`));
+        return;
+      }
+
+      resolveChild();
+    });
+  });
 }
 
-const child = spawn(command, args, {
-  stdio: 'inherit',
-  env: process.env,
-});
-
-child.on('exit', (code, signal) => {
-  if (signal) {
-    process.kill(process.pid, signal);
-    return;
-  }
-
-  process.exit(code ?? 0);
-});
-
-child.on('error', (error) => {
-  console.error(error.message);
-  process.exit(1);
+generatePrismaClient().catch((error) => {
+  const message = error instanceof Error ? error.message : 'Unknown error';
+  console.error(`Unable to generate Prisma Client: ${message}`);
+  process.exitCode = 1;
 });

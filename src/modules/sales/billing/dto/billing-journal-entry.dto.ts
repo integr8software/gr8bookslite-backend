@@ -1,4 +1,4 @@
-import { Type } from 'class-transformer';
+import { Transform } from 'class-transformer';
 import { IsIn, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 
 export class BillingJournalEntryDto {
@@ -6,7 +6,7 @@ export class BillingJournalEntryDto {
   @IsIn(['BILL'])
   referenceType?: 'BILL';
 
-  @Type(() => Number)
+  @Transform(({ value }) => transformBillingNumber(value))
   @IsInt()
   @Min(1)
   lineNumber!: number;
@@ -28,7 +28,7 @@ export class BillingJournalEntryDto {
   @MaxLength(10)
   currencyCode!: string;
 
-  @Type(() => Number)
+  @Transform(({ value }) => transformBillingNumber(value))
   @IsNumber({ maxDecimalPlaces: 6 })
   @Min(0.000001)
   exchangeRate!: number;
@@ -38,12 +38,12 @@ export class BillingJournalEntryDto {
   @MaxLength(500)
   particulars?: string | null;
 
-  @Type(() => Number)
+  @Transform(({ value }) => transformBillingNumber(value))
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   debit!: number;
 
-  @Type(() => Number)
+  @Transform(({ value }) => transformBillingNumber(value))
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   credit!: number;
@@ -82,4 +82,11 @@ export class BillingJournalEntryDto {
   @IsString()
   @MaxLength(120)
   refNo?: string | null;
+}
+
+function transformBillingNumber(value: unknown) {
+  if (typeof value !== 'string') return value;
+
+  const normalizedValue = value.replace(/,/g, '').trim();
+  return normalizedValue ? Number(normalizedValue) : 0;
 }
