@@ -1,4 +1,4 @@
-﻿import { BadRequestException, ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { ItemsService } from './items.service';

@@ -55,6 +55,11 @@ export class CreatePettyCashVoucherDto {
   @MaxLength(150)
   responsibilityCenter?: string;
 
+  @ApiPropertyOptional({ description: 'Project ID', example: '1' })
+  @IsOptional()
+  @IsString()
+  projectId?: string;
+
   @ApiPropertyOptional({ description: 'Project Code', example: 'PRJ-001' })
   @IsOptional()
   @IsString()
@@ -66,22 +71,6 @@ export class CreatePettyCashVoucherDto {
   @IsString()
   @MaxLength(255)
   projectName?: string;
-
-  @ApiPropertyOptional({ description: 'Credit Account ID / Default Account ID', example: '1' })
-  @IsOptional()
-  @IsString()
-  accountId?: string;
-
-  @ApiPropertyOptional({ description: 'Credit Account ID', example: '1' })
-  @IsOptional()
-  @IsString()
-  creditAccountId?: string;
-
-  @ApiPropertyOptional({ description: 'Account Code Snapshot', example: '1010101000' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(80)
-  accountCode?: string;
 
   @ApiPropertyOptional({ description: 'Currency code', default: 'PHP', example: 'PHP' })
   @IsOptional()

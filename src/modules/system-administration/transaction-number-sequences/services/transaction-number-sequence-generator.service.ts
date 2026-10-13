@@ -169,6 +169,7 @@ export async function generateTemporaryTransactionNumberForCompanyBranch(
   const sequence = await resolveTransactionNumberSequenceForCompanyBranch(tx, {
     branchUnitId,
     companyId,
+    createDefaultIfMissing: true,
     moduleCode,
   });
   const sequenceScope = await resolveTransactionNumberSequenceScope(tx, { branchUnitId, companyId, moduleCode }, sequence);
@@ -181,6 +182,21 @@ export async function generateTemporaryTransactionNumberForCompanyBranch(
   });
 
   return transactionNumber;
+}
+
+export async function suggestTemporaryTransactionNumberForCompanyBranch(
+  tx: TransactionNumberWriteClient,
+  { branchUnitId, companyId, moduleCode }: TransactionNumberContext,
+) {
+  const sequence = await resolveTransactionNumberSequenceForCompanyBranch(tx, {
+    branchUnitId,
+    companyId,
+    moduleCode,
+  });
+  const sequenceScope = await resolveTransactionNumberSequenceScope(tx, { branchUnitId, companyId, moduleCode }, sequence);
+  const temporaryNumber = sequenceScope.sequence.temporaryCurrentNumber;
+
+  return `${sequence.prefix}TMP-${String(temporaryNumber).padStart(sequence.padding, '0')}${sequence.suffix}`;
 }
 
 export async function resolveTransactionNumberSequenceForCompanyBranch(
@@ -262,7 +278,7 @@ async function createDefaultAutoTransactionNumbersForCompanyModule(
     inputMode: TransactionNumberInputMode.AUTO,
     moduleId: module.id,
     padding: 6,
-    prefix: `${moduleCode}-`,
+    prefix: moduleCode,
     startingNumber: 1,
     temporaryCurrentNumber: 1,
     status: TransactionNumberStatus.ACTIVE,

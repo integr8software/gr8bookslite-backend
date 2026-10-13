@@ -1,9 +1,14 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsDateString, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMinSize, IsArray, IsBoolean, IsDateString, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 import { PurchaseRequestItemDto } from './purchase-request-item.dto';
 
 export class CreatePurchaseRequestDto {
+  @ApiPropertyOptional({ description: 'Keep the purchase request in Draft status.' })
+  @IsOptional()
+  @IsBoolean()
+  saveAsDraft?: boolean;
+
   @ApiPropertyOptional({ minimum: 1 })
   @IsOptional()
   @Type(() => Number)
@@ -46,6 +51,28 @@ export class CreatePurchaseRequestDto {
   @IsString()
   @MaxLength(500)
   vendorAddress?: string | null;
+
+  @ApiPropertyOptional({ maxLength: 500 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  deliveryAddress?: string | null;
+
+  @ApiPropertyOptional({ maxLength: 255 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  deliveryLocation?: string | null;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  partialDelivery?: boolean;
+
+  @ApiPropertyOptional({ default: false })
+  @IsOptional()
+  @IsBoolean()
+  vatInclusive?: boolean;
 
   @ApiPropertyOptional()
   @IsOptional()

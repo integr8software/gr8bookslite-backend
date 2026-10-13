@@ -7,12 +7,13 @@ describe('party-maintenance.mapper', () => {
   const baseParty: PartyWithDetails = {
     id: 101n,
     companyId: 1,
+    isCompanyParty: false,
+    userId: null,
     termId: 10n,
     partyEntityTypeId: 2n,
     defaultResponsibilityCenterId: 3n,
     defaultPaymentTypeId: 4n,
-    defaultBank: 'BDO',
-    defaultBankAccountNo: '1234567890',
+    defaultBankAccountId: 301n,
     partyCodeNo: 'VEN-0001',
     classification: PartyClassification.NON_INDIVIDUAL,
     partyTypes: [PartyType.VENDOR],
@@ -34,6 +35,7 @@ describe('party-maintenance.mapper', () => {
     vendorAdvanceAccountId: 202n,
     purchaseType: ['Goods', 'Services'],
     employeeAdvanceAccountId: null,
+    employeeAdvanceDisbursementTypeId: null,
     employeePayableAccountId: null,
     cashAdvanceLimit: null,
     tin: '123-456-789-000',
@@ -101,6 +103,11 @@ describe('party-maintenance.mapper', () => {
       createdByUserId: 1,
       updatedByUserId: null,
     } as unknown as PartyWithDetails['defaultPaymentType'],
+    defaultBankAccount: {
+      id: 301n,
+      bankName: 'BDO',
+      accountNumber: '1234567890',
+    } as unknown as PartyWithDetails['defaultBankAccount'],
     defaultReceivableAccount: null,
     customerAdvanceAccount: null,
     defaultPayableAccount: {
@@ -114,6 +121,7 @@ describe('party-maintenance.mapper', () => {
       accountTitle: 'Advances to Suppliers',
     } as unknown as PartyWithDetails['vendorAdvanceAccount'],
     employeeAdvanceAccount: null,
+    employeeAdvanceDisbursementType: null,
     employeePayableAccount: null,
     addresses: [
       {

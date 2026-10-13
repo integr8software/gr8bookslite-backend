@@ -24,10 +24,11 @@ describe('Purchase order number allocation', () => {
   });
 
   function setup() {
-    const saved = { id: 1n, transNo: 'PO-000004' };
+    const saved = { id: 1n, transNo: 'PO-000004', status: PurchaseOrderStatus.POSTED };
     const findFirst = jest.fn<(args?: unknown) => Promise<{ id: bigint } | null>>().mockResolvedValue({ id: 3n });
     const create = jest.fn<() => Promise<typeof saved>>().mockResolvedValue(saved);
-    const tx = { purchaseOrder: { findFirst, create } };
+    const auditLogCreate = jest.fn<(args: unknown) => Promise<unknown>>().mockResolvedValue({});
+    const tx = { purchaseOrder: { findFirst, create }, auditLog: { create: auditLogCreate } };
     const transaction = jest
       .fn<(callback: (client: typeof tx) => Promise<unknown>, options?: unknown) => Promise<unknown>>()
       .mockImplementation((callback) => callback(tx));
@@ -43,11 +44,11 @@ describe('Purchase order number allocation', () => {
     jest.spyOn(internals, 'map').mockReturnValue({ id: '1', transNo: saved.transNo } as ReturnType<ServiceInternals['map']>);
     const user = { id: 1, companyId: 1, role: AppRole.SUPER_ADMIN } as AuthUser;
     const dto = { transNo: 'PO-2026-20260002', branchUnitId: 2, items: [] } as unknown as CreatePurchaseOrderDto;
-    return { service, internals, user, dto, transaction, create, findFirst, header };
+    return { service, internals, user, dto, transaction, create, findFirst, header, auditLogCreate };
   }
 
   it('allocates a fresh number instead of saving the stale Copy From form number', async () => {
-    const { service, user, dto, header, transaction, findFirst } = setup();
+    const { service, user, dto, header, transaction, findFirst, auditLogCreate } = setup();
     const resolve = jest.spyOn(numbering, 'resolveTransactionNumberForCompanyBranch').mockImplementation(async (_tx, options) => {
       expect(await options.isIssued?.('PO-000003', { companyId: 1, branchUnitId: 2, moduleCode: 'PO', scope: 'branch' })).toBe(true);
       return 'PO-000004';
@@ -58,6 +59,21 @@ describe('Purchase order number allocation', () => {
     expect(resolve).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ moduleCode: 'PO', requestedTransactionNumber: dto.transNo }));
     expect(transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     expect(findFirst).toHaveBeenCalledWith({ where: { companyId: 1, branchUnitId: 2, transNo: 'PO-000003' }, select: { id: true } });
+    expect(auditLogCreate).toHaveBeenCalledWith({
+      data: {
+        actorUserId: user.id,
+        companyId: user.companyId,
+        action: 'CREATE',
+        entityType: 'PurchaseOrder',
+        entityId: '1',
+        metadata: {
+          description: 'Purchase Order PO-000004 was created.',
+          module: 'Purchase Order',
+          referenceNo: 'PO-000004',
+          status: PurchaseOrderStatus.POSTED,
+        },
+      },
+    });
   });
 
   it.each(['P2002', 'P2034'])('retries a concurrent allocation conflict (%s)', async (code) => {

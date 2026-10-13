@@ -1,5 +1,13 @@
 export const StandardDisbursementTypeTemplates = [
   {
+    name: 'Advances To Employees',
+    expenseAccountCode: '1010103004',
+  },
+  {
+    name: 'Advances To Suppliers',
+    expenseAccountCode: '1010103003',
+  },
+  {
     name: 'Salaries and Wages',
     expenseAccountCode: '6010000001',
   },

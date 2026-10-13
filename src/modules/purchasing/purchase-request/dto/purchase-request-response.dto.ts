@@ -32,6 +32,9 @@ export class PurchaseRequestEntryResponseDto {
   @ApiProperty()
   cost!: number;
 
+  @ApiProperty()
+  vatInclusive!: boolean;
+
   @ApiPropertyOptional({ nullable: true })
   responsibilityCenterId!: string | null;
 
@@ -72,6 +75,18 @@ export class PurchaseRequestResponseDto {
 
   @ApiPropertyOptional({ nullable: true })
   vendorAddress!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  deliveryAddress!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  deliveryLocation!: string | null;
+
+  @ApiProperty()
+  partialDelivery!: boolean;
+
+  @ApiProperty()
+  vatInclusive!: boolean;
 
   @ApiPropertyOptional({ nullable: true })
   projectResponsibilityCenterId!: string | null;

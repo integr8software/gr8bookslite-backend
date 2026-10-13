@@ -12,10 +12,12 @@ import {
   PartyStatus,
   PartyType,
   Prisma,
+  PurchaseOrderStatus,
   ResponsibilityCenter,
   ResponsibilityCenterFinancialType,
   ResponsibilityCenterStatus,
   Term,
+  TermDateMode,
   TermStatus,
   TransactionNumberInputMode,
 } from '@prisma/client';
@@ -179,6 +181,7 @@ export class AccountsPayableVoucherService {
     try {
       const voucher = await this.prisma.$transaction(async (tx) => {
         const references = await this.resolveVoucherReferences(tx, companyId, dto);
+        await this.ensureUniqueSupplierInvoice(tx, companyId, references.party.id, dto.supplierInvoiceNo);
         await this.journalVoucherCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
           companyId,
@@ -200,7 +203,10 @@ export class AccountsPayableVoucherService {
             creditAccountId: references.creditAccount.id,
             currencyCode: normalized.currencyCode,
             documentDate: normalized.documentDate,
-            dueDate: normalized.dueDate,
+            supplierInvoiceNo: cleanOptional(dto.supplierInvoiceNo),
+            supplierInvoiceDate: normalized.supplierInvoiceDate,
+            paymentSchedules: (dto.paymentSchedules ?? []) as unknown as Prisma.InputJsonValue,
+            dueDate: this.calculateDueDate(normalized.supplierInvoiceDate ?? normalized.documentDate, references.term),
             exchangeRate: normalized.exchangeRate,
             partyCodeSnapshot: references.party.partyCodeNo,
             partyId: references.party.id,
@@ -238,6 +244,17 @@ export class AccountsPayableVoucherService {
           where: { apvId: created.apvId },
           include: AccountsPayableVoucherInclude,
         });
+
+        await this.writeAuditEvent(
+          tx,
+          user.id,
+          companyId,
+          saved.apvId,
+          saved.transactionNo,
+          'CREATE',
+          `Accounts Payable Voucher ${saved.transactionNo} was created.`,
+          saved.status,
+        );
 
         return (await this.attachJournalEntries([saved], tx))[0];
       });
@@ -288,7 +305,8 @@ export class AccountsPayableVoucherService {
 
     try {
       const voucher = await this.prisma.$transaction(async (tx) => {
-        const references = await this.resolveVoucherReferences(tx, companyId, dto);
+        const references = await this.resolveVoucherReferences(tx, companyId, dto, apvId);
+        await this.ensureUniqueSupplierInvoice(tx, companyId, references.party.id, dto.supplierInvoiceNo, apvId);
         await this.journalVoucherCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
           companyId,
@@ -309,7 +327,10 @@ export class AccountsPayableVoucherService {
             creditAccountId: references.creditAccount.id,
             currencyCode: normalized.currencyCode,
             documentDate: normalized.documentDate,
-            dueDate: normalized.dueDate,
+            supplierInvoiceNo: cleanOptional(dto.supplierInvoiceNo),
+            supplierInvoiceDate: normalized.supplierInvoiceDate,
+            paymentSchedules: (dto.paymentSchedules ?? []) as unknown as Prisma.InputJsonValue,
+            dueDate: this.calculateDueDate(normalized.supplierInvoiceDate ?? normalized.documentDate, references.term),
             exchangeRate: normalized.exchangeRate,
             partyCodeSnapshot: references.party.partyCodeNo,
             partyId: references.party.id,
@@ -348,6 +369,17 @@ export class AccountsPayableVoucherService {
           where: { apvId },
           include: AccountsPayableVoucherInclude,
         });
+
+        await this.writeAuditEvent(
+          tx,
+          user.id,
+          companyId,
+          saved.apvId,
+          saved.transactionNo,
+          'UPDATE',
+          `Accounts Payable Voucher ${saved.transactionNo} was updated.`,
+          saved.status,
+        );
 
         return (await this.attachJournalEntries([saved], tx))[0];
       });
@@ -391,14 +423,28 @@ export class AccountsPayableVoucherService {
       });
     }
 
-    const voucher = await this.prisma.accountsPayableVoucher.update({
-      where: { apvId },
-      data: {
-        ...this.getStatusAuditData(targetStatus, user.id),
-        status: targetStatus,
-        updatedByUserId: user.id,
-      },
-      include: AccountsPayableVoucherInclude,
+    const voucher = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.accountsPayableVoucher.update({
+        where: { apvId },
+        data: {
+          ...this.getStatusAuditData(targetStatus, user.id),
+          status: targetStatus,
+          updatedByUserId: user.id,
+        },
+        include: AccountsPayableVoucherInclude,
+      });
+      const action = targetStatus === AccountsPayableVoucherStatus.CANCELLED ? 'CANCEL' : 'UPDATE';
+      await this.writeAuditEvent(
+        tx,
+        user.id,
+        companyId,
+        saved.apvId,
+        saved.transactionNo,
+        action,
+        `Accounts Payable Voucher ${saved.transactionNo} status changed from ${current.status} to ${saved.status}.`,
+        saved.status,
+      );
+      return saved;
     });
     const saved = (await this.attachJournalEntries([voucher]))[0];
 
@@ -407,6 +453,28 @@ export class AccountsPayableVoucherService {
       voucher: (await this.mapVouchersWithAuditUsers([saved]))[0],
       permissions: this.getPermissions(user, companyId),
     };
+  }
+
+  private async writeAuditEvent(
+    client: PrismaWriteClient,
+    actorUserId: number,
+    companyId: number,
+    recordId: bigint,
+    referenceNo: string,
+    action: string,
+    description: string,
+    status: AccountsPayableVoucherStatus,
+  ) {
+    await client.auditLog.create({
+      data: {
+        actorUserId,
+        companyId,
+        action,
+        entityType: 'AccountsPayableVoucher',
+        entityId: recordId.toString(),
+        metadata: { description, module: 'Accounts Payable Voucher', referenceNo, status },
+      },
+    });
   }
 
   private buildListWhere(companyId: number, branchUnitId: number, query: GetAccountsPayableVoucherListQueryDto): Prisma.AccountsPayableVoucherWhereInput {
@@ -590,13 +658,40 @@ export class AccountsPayableVoucherService {
       amount: roundToDecimal(dto.amount, 2),
       currencyCode,
       documentDate: this.parseDate(dto.documentDate, 'documentDate'),
-      dueDate: this.parseDate(dto.dueDate, 'dueDate'),
+      supplierInvoiceDate: dto.supplierInvoiceDate ? this.parseDate(dto.supplierInvoiceDate, 'supplierInvoiceDate') : null,
       exchangeRate: Number(dto.exchangeRate),
       payableType: this.normalizePayableType(dto.payableType),
     };
   }
 
-  private async resolveVoucherReferences(tx: PrismaWriteClient, companyId: number, dto: CreateAccountsPayableVoucherDto): Promise<ResolvedVoucherReferences> {
+  private async resolveVoucherReferences(
+    tx: PrismaWriteClient,
+    companyId: number,
+    dto: CreateAccountsPayableVoucherDto,
+    currentApvId?: bigint,
+  ): Promise<ResolvedVoucherReferences> {
+    const referencedPurchaseOrderNumbers = [...(dto.referenceNo ?? '').split(/[;,]/), ...dto.details.map((detail) => detail.referenceNo ?? '')]
+      .flatMap((reference) => reference.split(/[;,]/))
+      .map((reference) => reference.trim())
+      .filter(Boolean);
+    let referencedPurchaseOrders: Array<{ transNo: string; status: PurchaseOrderStatus; entries: Array<{ netAmount: Prisma.Decimal }> }> = [];
+    if (referencedPurchaseOrderNumbers.length > 0) {
+      referencedPurchaseOrders = await tx.purchaseOrder.findMany({
+        where: {
+          companyId,
+          deletedAt: null,
+          OR: referencedPurchaseOrderNumbers.map((reference) => ({
+            transNo: { equals: stripPurchaseOrderReference(reference), mode: 'insensitive' as const },
+          })),
+        },
+        select: { transNo: true, status: true, entries: { select: { netAmount: true } } },
+      });
+      if (referencedPurchaseOrders.some((order) => order.status !== PurchaseOrderStatus.POSTED)) {
+        throw new BadRequestException('Approve the purchase order before copying it to an AP voucher.');
+      }
+      await this.validatePurchaseOrderBilling(tx, companyId, dto.details, referencedPurchaseOrders, currentApvId);
+    }
+
     const [party, term, creditAccount, responsibilityCenter] = await Promise.all([
       this.resolveParty(tx, companyId, { partyCode: dto.partyCode, partyId: dto.partyId, required: true }),
       this.resolveTerm(tx, companyId, dto.termId),
@@ -675,6 +770,118 @@ export class AccountsPayableVoucherService {
       responsibilityCenter,
       term,
     };
+  }
+
+  private async ensureUniqueSupplierInvoice(
+    tx: Prisma.TransactionClient,
+    companyId: number,
+    partyId: bigint,
+    supplierInvoiceNo?: string | null,
+    currentApvId?: bigint,
+  ) {
+    const invoiceNo = cleanOptional(supplierInvoiceNo);
+    if (!invoiceNo) return;
+
+    const lockKey = `APV-INVOICE:${companyId}:${partyId}:${invoiceNo.toLocaleUpperCase()}`;
+    // Return a boolean scalar so Prisma doesn't deserialize PostgreSQL's void lock result.
+    await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey})) IS NULL AS acquired`;
+    const duplicate = await tx.accountsPayableVoucher.findFirst({
+      where: {
+        companyId,
+        partyId,
+        supplierInvoiceNo: { equals: invoiceNo, mode: 'insensitive' },
+        status: { notIn: [AccountsPayableVoucherStatus.CANCELLED, AccountsPayableVoucherStatus.DISAPPROVED] },
+        deletedAt: null,
+        ...(currentApvId ? { apvId: { not: currentApvId } } : {}),
+      },
+      select: { transactionNo: true },
+    });
+
+    if (duplicate) {
+      throw new ConflictException(`Supplier invoice ${invoiceNo} is already recorded for this supplier on APV ${duplicate.transactionNo}.`);
+    }
+  }
+
+  private async validatePurchaseOrderBilling(
+    tx: PrismaWriteClient,
+    companyId: number,
+    details: AccountsPayableVoucherDetailsDto[],
+    purchaseOrders: Array<{ transNo: string; status: PurchaseOrderStatus; entries: Array<{ netAmount: Prisma.Decimal }> }>,
+    currentApvId?: bigint,
+  ) {
+    if (purchaseOrders.length === 0) return;
+
+    const sortedOrders = [...purchaseOrders].sort((left, right) => left.transNo.localeCompare(right.transNo));
+    for (const order of sortedOrders) {
+      const lockKey = `APV-PO-BILLING:${companyId}:${order.transNo.toLocaleUpperCase()}`;
+      // Return a boolean scalar so Prisma doesn't deserialize PostgreSQL's void lock result.
+      await tx.$queryRaw`SELECT pg_advisory_xact_lock(hashtext(${lockKey})) IS NULL AS acquired`;
+    }
+
+    const orderNumbers = new Set(purchaseOrders.map((order) => normalizeReference(order.transNo)));
+    const activeBills = await tx.accountsPayableVoucher.findMany({
+      where: {
+        companyId,
+        deletedAt: null,
+        status: { notIn: [AccountsPayableVoucherStatus.CANCELLED, AccountsPayableVoucherStatus.DISAPPROVED] },
+        ...(currentApvId ? { apvId: { not: currentApvId } } : {}),
+        OR: [
+          ...purchaseOrders.map((order) => ({ referenceNo: { equals: order.transNo, mode: 'insensitive' as const } })),
+          { details: { some: { OR: purchaseOrders.map((order) => ({ referenceNo: { equals: order.transNo, mode: 'insensitive' as const } })) } } },
+        ],
+      },
+      select: { amount: true, referenceNo: true, details: { select: { referenceNo: true, totalAmountDue: true } } },
+    });
+
+    const requestedByOrder = new Map<string, number>();
+    let detailsContainPurchaseOrderReferences = false;
+    for (const detail of details) {
+      const reference = normalizeReference(detail.referenceNo ?? '');
+      if (reference && orderNumbers.has(reference)) {
+        detailsContainPurchaseOrderReferences = true;
+        requestedByOrder.set(reference, (requestedByOrder.get(reference) ?? 0) + Number(detail.totalAmountDue || 0));
+      }
+    }
+    if (!detailsContainPurchaseOrderReferences && purchaseOrders.length === 1) {
+      requestedByOrder.set(
+        normalizeReference(purchaseOrders[0].transNo),
+        details.reduce((sum, detail) => sum + Number(detail.totalAmountDue || 0), 0),
+      );
+    }
+
+    const billedByOrder = new Map<string, number>();
+    for (const bill of activeBills) {
+      let hasDetailReference = false;
+      for (const detail of bill.details) {
+        const reference = normalizeReference(detail.referenceNo ?? '');
+        if (reference && orderNumbers.has(reference)) {
+          hasDetailReference = true;
+          billedByOrder.set(reference, (billedByOrder.get(reference) ?? 0) + Number(detail.totalAmountDue));
+        }
+      }
+      if (!hasDetailReference && bill.referenceNo) {
+        const references = bill.referenceNo
+          .split(/[;,]/)
+          .map(normalizeReference)
+          .filter((reference) => orderNumbers.has(reference));
+        const fallbackAmount = Number(bill.amount) / Math.max(1, references.length);
+        references.forEach((reference) => billedByOrder.set(reference, (billedByOrder.get(reference) ?? 0) + fallbackAmount));
+      }
+    }
+
+    for (const order of purchaseOrders) {
+      const key = normalizeReference(order.transNo);
+      const poTotal = roundToDecimal(
+        order.entries.reduce((sum, entry) => sum + Number(entry.netAmount), 0),
+        2,
+      );
+      const billed = roundToDecimal(billedByOrder.get(key) ?? 0, 2);
+      const requested = roundToDecimal(requestedByOrder.get(key) ?? 0, 2);
+      if (requested > poTotal - billed + 0.01) {
+        const remaining = Math.max(0, roundToDecimal(poTotal - billed, 2));
+        throw new BadRequestException(`AP voucher amount for PO ${order.transNo} exceeds the remaining billable balance of ${remaining.toFixed(2)}.`);
+      }
+    }
   }
 
   private async replaceDetails(
@@ -988,19 +1195,29 @@ export class AccountsPayableVoucherService {
       return null;
     }
 
-    const center = await tx.responsibilityCenter.findFirst({
-      where: {
-        companyId,
-        deletedAt: null,
-        status: ResponsibilityCenterStatus.ACTIVE,
-        ...(financialType ? { financialType } : {}),
-        ...(parsedResponsibilityCenterId
-          ? { id: parsedResponsibilityCenterId }
-          : {
-              OR: [{ code: { equals: normalizedName ?? '', mode: 'insensitive' } }, { name: { equals: normalizedName ?? '', mode: 'insensitive' } }],
-            }),
-      },
-    });
+    const activeCompanyCenterFilter = {
+      companyId,
+      deletedAt: null,
+      status: ResponsibilityCenterStatus.ACTIVE,
+      ...(financialType ? { financialType } : {}),
+    };
+    let center = parsedResponsibilityCenterId
+      ? await tx.responsibilityCenter.findFirst({
+          where: { ...activeCompanyCenterFilter, id: parsedResponsibilityCenterId },
+        })
+      : null;
+
+    // Imported/copied transactions can carry a stale center ID while still
+    // retaining the center's name. Resolve that name within this active company
+    // rather than rejecting an otherwise valid header selection.
+    if (!center && normalizedName) {
+      center = await tx.responsibilityCenter.findFirst({
+        where: {
+          ...activeCompanyCenterFilter,
+          OR: [{ code: { equals: normalizedName, mode: 'insensitive' } }, { name: { equals: normalizedName, mode: 'insensitive' } }],
+        },
+      });
+    }
 
     if (!center) {
       throw new BadRequestException(`${label} must reference an active company responsibility center.`);
@@ -1219,6 +1436,24 @@ export class AccountsPayableVoucherService {
     return date;
   }
 
+  private calculateDueDate(baseDate: Date, term: Term) {
+    const dueDate = new Date(Date.UTC(baseDate.getUTCFullYear(), baseDate.getUTCMonth(), baseDate.getUTCDate()));
+    const period = Math.max(0, term.period);
+
+    if (term.dateMode === TermDateMode.MONTH || term.dateMode === TermDateMode.YEAR) {
+      const monthsToAdd = term.dateMode === TermDateMode.YEAR ? period * 12 : period;
+      const day = dueDate.getUTCDate();
+      dueDate.setUTCDate(1);
+      dueDate.setUTCMonth(dueDate.getUTCMonth() + monthsToAdd);
+      const lastDay = new Date(Date.UTC(dueDate.getUTCFullYear(), dueDate.getUTCMonth() + 1, 0)).getUTCDate();
+      dueDate.setUTCDate(Math.min(day, lastDay));
+      return dueDate;
+    }
+
+    dueDate.setUTCDate(dueDate.getUTCDate() + period);
+    return dueDate;
+  }
+
   private getPartyName(party: Party, fallback?: string | null) {
     const individualName = [party.firstName, party.middleName, party.lastName, party.suffixName]
       .map((value) => value?.trim())
@@ -1325,4 +1560,12 @@ function roundToDecimal(value: number, decimalPlaces: number) {
   const multiplier = 10 ** decimalPlaces;
 
   return Math.round(Number(value || 0) * multiplier) / multiplier;
+}
+
+function stripPurchaseOrderReference(value: string) {
+  return value.replace(/^PO\s*:/i, '').trim();
+}
+
+function normalizeReference(value: string) {
+  return stripPurchaseOrderReference(value).toLocaleLowerCase();
 }

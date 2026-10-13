@@ -27,8 +27,8 @@ export class CustomizedReportLayoutResponseDto {
 }
 
 export class CustomizedReportLayoutContainerResponseDto {
-  @ApiProperty({ type: CustomizedReportLayoutResponseDto })
-  report!: CustomizedReportLayoutResponseDto;
+  @ApiProperty({ type: CustomizedReportLayoutResponseDto, nullable: true })
+  report!: CustomizedReportLayoutResponseDto | null;
 }
 
 export class CustomizedReportPreviewResponseDto {
@@ -38,6 +38,6 @@ export class CustomizedReportPreviewResponseDto {
   @ApiProperty({ type: CustomizedReportLayoutResponseDto })
   layout!: CustomizedReportLayoutResponseDto;
 
-  @ApiProperty({ description: 'Server-generated transaction data for the report renderer.' })
+  @ApiProperty({ description: 'Transaction data for the report renderer. SQ uses the caller-provided browser-local quotation data.' })
   data!: Record<string, unknown>;
 }

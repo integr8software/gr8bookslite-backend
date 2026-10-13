@@ -5,6 +5,7 @@ export function mapBilling(invoice: BillingWithDetails, userNames: Map<number, s
   return {
     id: invoice.id.toString(),
     transactionNo: invoice.transactionNo,
+    temporaryId: invoice.temporaryId ?? null,
     documentDate: toDateValue(invoice.documentDate),
     dueDate: toDateValue(invoice.dueDate),
     invoiceNo: invoice.invoiceNo ?? null,
@@ -16,6 +17,8 @@ export function mapBilling(invoice: BillingWithDetails, userNames: Map<number, s
     address: invoice.addressSnapshot ?? null,
     contactPerson: invoice.contactPersonSnapshot ?? null,
     contactNo: invoice.contactNoSnapshot ?? null,
+    responsibilityCenterId: invoice.responsibilityCenterId?.toString() ?? null,
+    responsibilityCenter: invoice.responsibilityCenter?.code ?? invoice.responsibilityCenterSnapshot ?? null,
     businessStyle: invoice.businessStyle ?? null,
     projectCode: invoice.projectCode ?? null,
     projectName: invoice.projectName ?? null,
@@ -36,6 +39,7 @@ export function mapBilling(invoice: BillingWithDetails, userNames: Map<number, s
     receivableAccountCode: invoice.receivableAccount?.accountCode ?? invoice.journalEntries[0]?.accountCodeSnapshot ?? '',
     receivableAccountTitle: invoice.receivableAccount?.accountTitle ?? invoice.journalEntries[0]?.accountTitleSnapshot ?? '',
     remarks: invoice.remarks ?? null,
+    attachments: invoice.attachments,
     status: invoice.status,
     details: invoice.details.map((detail) => ({
       id: detail.id.toString(),

@@ -33,6 +33,9 @@ import { seedCompanyItemCategoryDefaults } from '../maintenance/item-category/se
 import { seedCompanyBankAccountDefaults } from '../maintenance/bank-masterfile/seed/bank-masterfile.seed';
 import { seedCompanyResponsibilityCenterDefaults } from '../maintenance/responsibility-center/seed/responsibility-center.seed';
 import { seedCompanyWarehouseMaintenanceDefaults } from '../maintenance/warehouse-maintenance/seed/warehouse-maintenance.seed';
+import { syncCompanyParty } from '../maintenance/party-maintenance/seed/company-party.seed';
+import { ensureUserParty } from '../maintenance/party-maintenance/seed/user-party.seed';
+import { seedCompanyDefaultRoles } from '../master/default-roles/seed/master-default-roles.seed';
 import { SaveOnboardingBillingDto } from './dto/save-onboarding-billing.dto';
 import { SaveOnboardingCompanyDetailsDto } from './dto/save-onboarding-company-details.dto';
 import { SelectOnboardingPlanDto } from './dto/select-onboarding-plan.dto';
@@ -564,7 +567,7 @@ export class OnboardingService {
             },
           });
 
-      await tx.companyUnit.upsert({
+      const headOffice = await tx.companyUnit.upsert({
         where: {
           companyId_code: {
             companyId: provisionedCompany.id,
@@ -596,6 +599,8 @@ export class OnboardingService {
           canHoldInventory: true,
         },
       });
+      await syncCompanyParty(tx, provisionedCompany, headOffice.id);
+      await ensureUserParty(tx, provisionedCompany.id, user.id, headOffice.id);
 
       await seedCompanyTermsMaintenanceDefaults(tx, provisionedCompany.id);
       await seedCompanyItemVariationDefaults(tx, provisionedCompany.id);
@@ -611,6 +616,7 @@ export class OnboardingService {
       await seedCompanyResponsibilityCenterDefaults(tx, provisionedCompany.id);
       await seedCompanyBankAccountDefaults(tx, provisionedCompany.id);
       await seedCompanyWarehouseMaintenanceDefaults(tx, provisionedCompany.id);
+      await seedCompanyDefaultRoles(tx, provisionedCompany.id);
 
       const updatedDraft = await tx.userOnboardingDraft.update({
         where: {

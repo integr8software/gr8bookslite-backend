@@ -5,6 +5,7 @@ describe('JournalVoucherCopySourceService', () => {
   const service = new JournalVoucherCopySourceService({} as never);
   const privateService = service as unknown as {
     getCopiedReferenceLines: (details: Array<Record<string, unknown>>, target: string) => Array<{ amount: number; reference: string }>;
+    getTargetSide: (target: string) => 'debit' | 'credit';
     parseReference: (reference: string) => { lineNumber: number; transactionNo: string };
   };
 
@@ -19,6 +20,11 @@ describe('JournalVoucherCopySourceService', () => {
         'cash-voucher',
       ),
     ).toEqual([{ reference: 'JV:JV-000001:L2', amount: 125.13 }]);
+  });
+
+  it('copies debit JV lines to accounts payable vouchers', () => {
+    expect(privateService.getTargetSide('accounts-payable-voucher')).toBe('debit');
+    expect(privateService.getTargetSide('cash-voucher')).toBe('credit');
   });
 
   it('parses public JV line references without using child process execution', () => {

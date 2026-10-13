@@ -40,6 +40,12 @@ export class PurchaseOrderController {
   findOne(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.service.findOne(user, id);
   }
+  @Get(':id/approval-history')
+  @ApiOperation({ summary: 'Get approval history for a purchase order' })
+  @ApiOkResponse({ description: 'Purchase order approval history retrieved.' })
+  getApprovalHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.service.getApprovalHistory(user, id);
+  }
   @Post()
   @ApiOperation({ summary: 'Create a purchase order' })
   @ApiCreatedResponse({ type: PurchaseOrderContainerResponseDto })

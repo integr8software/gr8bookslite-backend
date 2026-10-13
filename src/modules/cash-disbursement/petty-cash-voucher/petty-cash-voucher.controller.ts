@@ -1,11 +1,10 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { TransactionNumberSuggestionResponseDto } from '../../../common/dto/transaction-number-suggestion-response.dto';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { CreatePettyCashVoucherDto } from './dto/create-petty-cash-voucher.dto';
-import { PettyCashVoucherCopyFromCandidatesResponseDto } from './copy-from/dto/petty-cash-voucher-copy-from-candidate.dto';
 import { GetPettyCashVoucherCopyFromCandidatesQueryDto } from './copy-from/dto/get-petty-cash-voucher-copy-from-candidates-query.dto';
 import { GetPettyCashVoucherListQueryDto } from './dto/get-petty-cash-voucher-list-query.dto';
 import { PettyCashVoucherListResponseDto, PettyCashVoucherResponseDto } from './dto/petty-cash-voucher-response.dto';
@@ -40,9 +39,30 @@ export class PettyCashVoucherController {
 
   @Get('copy-from/candidates')
   @ApiOperation({ summary: 'List available Petty Cash Vouchers for Petty Cash Replenishment Copy From' })
-  @ApiOkResponse({ description: 'Available Petty Cash Vouchers for Copy From.', type: PettyCashVoucherCopyFromCandidatesResponseDto })
+  @ApiOkResponse({ description: 'Petty Cash Voucher source data for frontend Copy From calculations.' })
   findCopyFromCandidates(@CurrentUser() user: AuthUser, @Query() query: GetPettyCashVoucherCopyFromCandidatesQueryDto) {
     return this.service.findCopyFromCandidates(user, query);
+  }
+
+  @Get(':id/approval-history')
+  @ApiOperation({ summary: 'Get approval history for a Petty Cash Voucher' })
+  @ApiOkResponse({ description: 'Petty Cash Voucher approval history retrieved.' })
+  getApprovalHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.service.getApprovalHistory(user, id);
+  }
+
+  @Get(':id/audit-trail')
+  @ApiOperation({ summary: 'Get Petty Cash Voucher audit trail' })
+  @ApiOkResponse({ description: 'Petty Cash Voucher audit trail retrieved.' })
+  getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('all') all?: string) {
+    return this.service.getAuditTrail(user, id, all === 'true');
+  }
+
+  @Post(':id/view')
+  @ApiOperation({ summary: 'Record a Petty Cash Voucher view' })
+  @ApiOkResponse({ description: 'Petty Cash Voucher view recorded.' })
+  recordView(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('mode') mode?: string) {
+    return this.service.recordView(user, id, mode);
   }
 
   @Get(':id')
@@ -57,6 +77,13 @@ export class PettyCashVoucherController {
   @ApiCreatedResponse({ type: PettyCashVoucherResponseDto })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreatePettyCashVoucherDto) {
     return this.service.create(user, dto);
+  }
+
+  @Put(':id')
+  @ApiOperation({ summary: 'Update existing petty cash voucher record' })
+  @ApiOkResponse({ type: PettyCashVoucherResponseDto })
+  updatePut(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdatePettyCashVoucherDto) {
+    return this.service.update(user, id, dto);
   }
 
   @Patch(':id')

@@ -1,4 +1,5 @@
 import { CashVoucherStatus, Prisma } from '@prisma/client';
+import { AppRole } from '../../../common/enums/app-role.enum';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AccountsPayableVoucherCopySourceService } from '../../accounts-payable/accounts-payable-voucher/copy-from/accounts-payable-voucher-copy-source.service';
@@ -11,6 +12,16 @@ import { CashVoucherService } from './cash-voucher.service';
 import { CashVoucherAccountingService } from './services/cash-voucher-accounting.service';
 
 describe('CashVoucherService', () => {
+  it('does not allocate Cash Advance detail IDs as Accounts Payable Voucher details', () => {
+    const service = createService() as unknown as {
+      isAccountsPayableVoucherCopyPayload: (details: { referenceId: string; debit: number }[], referenceModule: string, voucherReferenceNo: string) => boolean;
+    };
+    const details = [{ referenceId: '42', debit: 100 }];
+
+    expect(service.isAccountsPayableVoucherCopyPayload(details, 'Employee Advance', 'CA-2026-000001')).toBe(false);
+    expect(service.isAccountsPayableVoucherCopyPayload(details, 'Accounts Payable Voucher', 'APV-2026-000001')).toBe(true);
+  });
+
   it('keeps submitted cash vouchers for approval when CV has an active approval workflow', async () => {
     const service = createService({
       approvalRule: {
@@ -50,6 +61,19 @@ describe('CashVoucherService', () => {
 
     await expect(serviceInternals.resolveApprovalAwareSubmissionStatus(17, CashVoucherStatus.DRAFT)).resolves.toBe(CashVoucherStatus.DRAFT);
     expect(approvalRuleFindFirst).not.toHaveBeenCalled();
+  });
+
+  it('requires submission validation only for non-draft and active statuses', () => {
+    const service = createService();
+    const serviceInternals = service as unknown as {
+      requiresSubmissionValidation: (status: CashVoucherStatus) => boolean;
+    };
+
+    expect(serviceInternals.requiresSubmissionValidation(CashVoucherStatus.FOR_APPROVAL)).toBe(true);
+    expect(serviceInternals.requiresSubmissionValidation(CashVoucherStatus.POSTED)).toBe(true);
+    expect(serviceInternals.requiresSubmissionValidation(CashVoucherStatus.DRAFT)).toBe(false);
+    expect(serviceInternals.requiresSubmissionValidation(CashVoucherStatus.CANCELLED)).toBe(false);
+    expect(serviceInternals.requiresSubmissionValidation(CashVoucherStatus.DISAPPROVED)).toBe(false);
   });
 
   it.each([
@@ -99,6 +123,95 @@ describe('CashVoucherService', () => {
       select: { jeno: true },
     });
     expect(executeRaw.mock.invocationCallOrder[0]).toBeLessThan(findFirst.mock.invocationCallOrder[0]);
+  });
+
+  it('loads approval history for a cash voucher', async () => {
+    const now = new Date('2026-10-01T08:00:00.000Z');
+    const voucher = {
+      id: 201n,
+      companyId: 17,
+      transactionNo: 'CV-2026-000001',
+      status: CashVoucherStatus.FOR_APPROVAL,
+      createdAt: now,
+      updatedAt: now,
+      postedAt: null,
+      approvedAt: null,
+      disapprovedAt: null,
+    };
+    const approvalTransaction = {
+      id: 6n,
+      createdAt: now,
+      approvers: [
+        {
+          sequence: 1,
+          status: 'APPROVED',
+          approvedAt: now,
+          remarks: 'Looks good',
+          user: { name: 'Approver Bob' },
+        },
+      ],
+    };
+    const service = createService({
+      cashVoucher: {
+        findFirst: jest.fn().mockResolvedValue(voucher),
+      },
+      journalEntryHeader: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      approvalTransaction: {
+        findFirst: jest.fn().mockResolvedValue(approvalTransaction),
+      },
+    });
+
+    const result = await service.getApprovalHistory({ id: 1, companyId: 17, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '201');
+
+    expect(result.history).toEqual(
+      expect.objectContaining({
+        status: CashVoucherStatus.FOR_APPROVAL,
+        approvers: [
+          expect.objectContaining({
+            name: 'Approver Bob',
+            sequence: 1,
+            status: 'APPROVED',
+          }),
+        ],
+      }),
+    );
+  });
+
+  it('loads audit trail events for a cash voucher', async () => {
+    const voucher = { id: 201n, companyId: 17, transactionNo: 'CV-2026-000001' };
+    const auditLogs = [
+      {
+        id: 2n,
+        action: 'UPDATE',
+        createdAt: new Date('2026-10-01T09:00:00.000Z'),
+        actorUser: { name: 'Bob' },
+        metadata: { description: 'Cash Voucher updated' },
+      },
+    ];
+    const service = createService({
+      cashVoucher: {
+        findFirst: jest.fn().mockResolvedValue(voucher),
+      },
+      journalEntryHeader: {
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      auditLog: {
+        findMany: jest.fn().mockResolvedValue(auditLogs),
+        count: jest.fn().mockResolvedValue(1),
+      },
+    });
+
+    const result = await service.getAuditTrail({ id: 1, companyId: 17, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '201');
+
+    expect(result.events).toHaveLength(1);
+    expect(result.events[0]).toMatchObject({
+      action: 'UPDATE',
+      actorName: 'Bob',
+      description: 'Cash Voucher updated',
+    });
+    expect(result.total).toBe(1);
   });
 });
 

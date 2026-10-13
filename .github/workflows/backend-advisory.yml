@@ -4,6 +4,23 @@ on:
   pull_request:
     branches:
       - develop
+    paths:
+      - "src/**"
+      - "test/**"
+      - "prisma/**"
+      - "scripts/**"
+      - "package.json"
+      - "package-lock.json"
+      - "tsconfig*.json"
+      - "nest-cli*.json"
+      - "eslint.config.*"
+      - "prisma.config.*"
+      - "ecosystem.config.*"
+      - "web.config"
+      - "openapi.json"
+      - ".env.example"
+      - "env*.example"
+      - ".github/workflows/**"
     types:
       - opened
       - synchronize
@@ -20,6 +37,8 @@ permissions:
 
 concurrency:
   group: backend-advisory-${{ github.event.pull_request.number }}
+  # Only the newest commit needs a result. Cancel obsolete work so a fix
+  # starts immediately instead of waiting behind an older run.
   cancel-in-progress: true
 
 jobs:
@@ -27,22 +46,27 @@ jobs:
     name: Backend PR Quality
     if: github.event_name != 'pull_request' || github.event.pull_request.draft == false
     runs-on: windows-latest
-    timeout-minutes: 30
+    timeout-minutes: 20
+    permissions:
+      actions: read
+      contents: read
 
     steps:
       - name: Checkout target repository
         uses: actions/checkout@v5
         with:
           fetch-depth: 0
+          persist-credentials: false
 
       - name: Checkout QA automation
         uses: actions/checkout@v5
         with:
-          repository: Giirruuuu/gr8booksneo-automation
+          repository: qa-integr8/gr8booksneo-automation
           ref: develop
           path: qa-automation
           fetch-depth: 1
           token: ${{ secrets.QA_AUTOMATION_TOKEN }}
+          persist-credentials: false
 
       - name: Setup Node.js
         uses: actions/setup-node@v5
@@ -53,17 +77,12 @@ jobs:
             package-lock.json
             qa-automation/package-lock.json
 
-      - name: Restore backend Jest cache
-        uses: actions/cache@v5
-        with:
-          path: ${{ runner.temp }}/jest
-          key: ${{ runner.os }}-backend-jest-${{ hashFiles('package-lock.json') }}-${{ hashFiles('src/**/*.ts', 'test/**/*.ts') }}
-          restore-keys: |
-            ${{ runner.os }}-backend-jest-${{ hashFiles('package-lock.json') }}-
+      - name: Install backend dependencies and generate Prisma Client
+        run: npm ci
 
       - name: Resolve QA references
         id: refs
-        shell: pwsh
+        shell: powershell
         run: |
           $ErrorActionPreference = "Stop"
 
@@ -125,6 +144,11 @@ jobs:
     needs: backend-pr-quality
     if: always() && github.event_name == 'pull_request'
     runs-on: ubuntu-latest
+    permissions:
+      actions: read
+      contents: write
+      issues: write
+      pull-requests: write
 
     steps:
       - name: Download backend PR quality reports
@@ -203,6 +227,7 @@ jobs:
             const owner = context.repo.owner;
             const repo = context.repo.repo;
             const issueNumber = context.issue.number;
+            const maintainerStatusMarker = "<!-- gr8books-maintainer-runner-status -->";
             const runUrl =
               `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
 
@@ -277,6 +302,21 @@ jobs:
                 comment.user?.type === "Bot" &&
                 comment.body?.includes(marker)
             );
+
+            const maintainerStatusComment = comments.find(
+              comment => comment.body?.includes(maintainerStatusMarker)
+            );
+
+            if (
+              maintainerStatusComment &&
+              ["success", "failure"].includes(process.env.ANALYSIS_RESULT)
+            ) {
+              await github.rest.issues.deleteComment({
+                owner,
+                repo,
+                comment_id: maintainerStatusComment.id
+              });
+            }
 
             if (existingComment) {
               await github.rest.issues.updateComment({

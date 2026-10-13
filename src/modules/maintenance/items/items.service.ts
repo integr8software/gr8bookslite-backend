@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { ItemSupplierDto } from './dto/item-supplier.dto';
-import { Prisma } from '@prisma/client';
+import { Prisma, TransactionNumberInputMode, TransactionNumberStatus } from '@prisma/client';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
@@ -10,6 +10,10 @@ import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-e
 import { PrismaService } from '../../../prisma/prisma.service';
 import { CreateItemBasicInfoDto, UpdateItemBasicInfoDto, ItemBasicInfoResponseDto, ItemBasicInfoStatus } from './dto/item-basic-info.dto';
 import { UpsertItemPricingDto, ItemPricingResponseDto } from './dto/item-pricing.dto';
+import {
+  findTransactionNumberForCompanyBranch,
+  generateTransactionNumberForCompanyBranch,
+} from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 
 const include = {
   category: true,
@@ -45,16 +49,32 @@ export class ItemsService {
   async create(user: AuthUser, dto: CreateItemBasicInfoDto) {
     const companyId = await this.authorize(user, PermissionAction.CREATE);
     await this.validateReferences(companyId, dto);
-    await this.validateCode(companyId, dto.code);
     await this.validateSuppliers(companyId, dto.suppliers);
+    const { branchUnitId: requestedBranchUnitId, ...itemData } = dto;
     try {
-      return mapItem(
-        await this.prisma.itemBasicInfo.create({
+      const item = await this.prisma.$transaction(async (tx) => {
+        const branchUnitId = requestedBranchUnitId ?? (await this.findItemNumberingBranch(tx, companyId));
+        const sequence = branchUnitId ? await findTransactionNumberForCompanyBranch(tx, { branchUnitId, companyId, moduleCode: 'I' }) : null;
+        let code = dto.code.trim();
+
+        if (sequence?.inputMode === TransactionNumberInputMode.AUTO && branchUnitId) {
+          const generated = await generateTransactionNumberForCompanyBranch(tx, {
+            branchUnitId,
+            companyId,
+            moduleCode: 'I',
+            isIssued: (candidate) => this.isItemCodeIssued(tx, companyId, candidate),
+          });
+          code = generated.transactionNumber;
+        } else {
+          await this.validateCode(companyId, code, undefined, tx);
+        }
+
+        return tx.itemBasicInfo.create({
           data: {
-            ...dto,
+            ...itemData,
             suppliers: dto.suppliers ? { create: supplierData(dto.suppliers) } : undefined,
             companyId,
-            code: dto.code.trim(),
+            code,
             name: dto.name.trim(),
             categoryId: parsePositiveBigIntId(dto.categoryId),
             unitOfMeasurementId: parsePositiveBigIntId(dto.unitOfMeasurementId),
@@ -63,8 +83,10 @@ export class ItemsService {
             createdByUserId: user.id,
           },
           include,
-        }),
-      );
+        });
+      });
+
+      return mapItem(item);
     } catch (error) {
       throwConflictOnPrismaUniqueError(error, 'An item with this code already exists.');
       throw error;
@@ -182,12 +204,35 @@ export class ItemsService {
     return item;
   }
 
-  private async validateCode(companyId: number, code: string, excludedId?: bigint) {
+  private async validateCode(companyId: number, code: string, excludedId?: bigint, client: PrismaService | Prisma.TransactionClient = this.prisma) {
     if (!code.trim()) throw new BadRequestException('Item code is required.');
-    const duplicate = await this.prisma.itemBasicInfo.findFirst({
+    const duplicate = await client.itemBasicInfo.findFirst({
       where: { companyId, id: excludedId ? { not: excludedId } : undefined, code: { equals: code.trim(), mode: 'insensitive' } },
     });
     if (duplicate) throw new ConflictException('An item with this code already exists.');
+  }
+
+  private async isItemCodeIssued(client: PrismaService | Prisma.TransactionClient, companyId: number, code: string) {
+    return Boolean(
+      await client.itemBasicInfo.findFirst({
+        where: { companyId, code: { equals: code.trim(), mode: 'insensitive' } },
+        select: { id: true },
+      }),
+    );
+  }
+
+  private async findItemNumberingBranch(client: PrismaService | Prisma.TransactionClient, companyId: number) {
+    const sequence = await client.transactionNumberSequence.findFirst({
+      where: {
+        module: { code: 'I', isActive: true },
+        branchUnit: { companyId, isActive: true },
+        status: TransactionNumberStatus.ACTIVE,
+      },
+      orderBy: { branchUnitId: 'asc' },
+      select: { branchUnitId: true },
+    });
+
+    return sequence?.branchUnitId;
   }
 
   private async validateReferences(companyId: number, dto: UpdateItemBasicInfoDto, existing?: Item) {

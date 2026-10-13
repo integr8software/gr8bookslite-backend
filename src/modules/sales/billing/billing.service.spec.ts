@@ -1,7 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
 import { BillingStatus, Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { BillingService } from './billing.service';
+import { BillingService, resolveBillingInvoiceNo } from './billing.service';
 import { BillingAccountingService } from './services/billing-accounting.service';
 
 type BillingServiceInternals = {
@@ -50,5 +50,25 @@ describe('BillingService', () => {
     await expect(service.resolveNextJournalEntryNo(transaction, 4)).resolves.toBe(8n);
     expect(executeRaw.mock.calls[0][1]).toBe((9081n << 32n) + 4n);
     expect(executeRaw.mock.invocationCallOrder[0]).toBeLessThan(aggregate.mock.invocationCallOrder[0]);
+  });
+});
+
+describe('billing invoice number handling', () => {
+  it('keeps a duplicated invoice number empty instead of mirroring the transaction number', () => {
+    expect(
+      resolveBillingInvoiceNo('B-TMP-000001', 'B-TMP-000001', {
+        invoiceNo: 'B-TMP-000001',
+        transactionNo: 'B-TMP-000001',
+      }),
+    ).toBeNull();
+  });
+
+  it('preserves an independently entered invoice number', () => {
+    expect(
+      resolveBillingInvoiceNo('INVOICE-7', 'B-TMP-000001', {
+        invoiceNo: 'INVOICE-7',
+        transactionNo: 'B-TMP-000001',
+      }),
+    ).toBe('INVOICE-7');
   });
 });

@@ -1,4 +1,4 @@
-﻿import type { Prisma } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 
 export function roundCurrency(value: number) {
   if (!Number.isFinite(value)) {

@@ -1,9 +1,10 @@
 import { BadRequestException } from '@nestjs/common';
 import { PaymentTypeStatus } from '@prisma/client';
+import { CollectionReceiptStatus } from '@prisma/client';
 import type { PaymentType, Prisma } from '@prisma/client';
 import type { CollectionReceiptDetailDto } from './dto/collection-receipt-detail.dto';
 import type { PrismaService } from '../../../prisma/prisma.service';
-import { CollectionReceiptService } from './collection-receipt.service';
+import { CollectionReceiptService, resolveCollectionReceiptNo } from './collection-receipt.service';
 import type { CollectionReceiptAccountingService } from './services/collection-receipt-accounting.service';
 
 describe('CollectionReceiptService payment type resolution', () => {
@@ -46,6 +47,31 @@ describe('CollectionReceiptService payment type resolution', () => {
 
     await expect(service['resolvePaymentType'](prisma, 12, '31')).rejects.toThrow(
       new BadRequestException('Payment type must reference an active company payment type.'),
+    );
+  });
+});
+
+describe('collection receipt number resolution', () => {
+  it('replaces a temporary receipt number when it mirrors the generated transaction number', () => {
+    expect(resolveCollectionReceiptNo('CR-TMP-000001', 'CR-TMP-000001', 'CR-2026-000001')).toBe('CR-2026-000001');
+  });
+
+  it('keeps a separate receipt number and defaults a missing receipt number to the transaction number', () => {
+    expect(resolveCollectionReceiptNo('CUSTOMER-RCPT-7', 'CR-TMP-000001', 'CR-2026-000001')).toBe('CUSTOMER-RCPT-7');
+    expect(resolveCollectionReceiptNo(null, 'CR-TMP-000001', 'CR-2026-000001')).toBe('CR-2026-000001');
+  });
+});
+
+describe('CollectionReceiptService approval transitions', () => {
+  const service = new CollectionReceiptService({} as PrismaService, {} as CollectionReceiptAccountingService);
+
+  it('allows a draft receipt to be submitted for approval', () => {
+    expect(() => service['ensureStatusTransitionAllowed'](CollectionReceiptStatus.DRAFT, CollectionReceiptStatus.FOR_APPROVAL)).not.toThrow();
+  });
+
+  it('does not allow the regular status endpoint to post a receipt awaiting approval', () => {
+    expect(() => service['ensureStatusTransitionAllowed'](CollectionReceiptStatus.FOR_APPROVAL, CollectionReceiptStatus.POSTED)).toThrow(
+      new BadRequestException('Cannot move collection receipt from FOR_APPROVAL to POSTED.'),
     );
   });
 });

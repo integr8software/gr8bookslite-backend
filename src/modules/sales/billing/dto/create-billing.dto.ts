@@ -1,5 +1,6 @@
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsDateString, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMinSize, IsArray, IsDateString, IsInt, IsNumber, IsObject, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { BillingDetailDto } from './billing-detail.dto';
 import { BillingJournalEntryDto } from './billing-journal-entry.dto';
 
@@ -63,6 +64,18 @@ export class CreateBillingDto {
   @IsString()
   @MaxLength(40)
   contactNo?: string | null;
+
+  @ApiPropertyOptional({ example: '1', maxLength: 40, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  responsibilityCenterId?: string | null;
+
+  @ApiPropertyOptional({ example: 'FIELD-SALES', maxLength: 150, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  responsibilityCenter?: string | null;
 
   @IsOptional()
   @IsString()
@@ -154,6 +167,12 @@ export class CreateBillingDto {
   @IsString()
   @MaxLength(500)
   remarks?: string | null;
+
+  @IsOptional()
+  @IsArray()
+  @IsObject({ each: true })
+  @ApiPropertyOptional({ type: 'array', items: { type: 'object', additionalProperties: true } })
+  attachments?: Record<string, unknown>[];
 
   @IsArray()
   @ArrayMinSize(1)

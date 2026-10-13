@@ -24,7 +24,7 @@ export class RevolvingFundReplenishmentCopyFromCandidateDetailDto {
   amount: number;
 
   @ApiProperty({ description: 'Net amount', example: 4400 })
-  netAmount: number;
+  netOfVatAmount: number;
 
   @ApiPropertyOptional({ description: 'VAT type/code', example: 'Input VAT' })
   vatType?: string | null;
@@ -36,19 +36,33 @@ export class RevolvingFundReplenishmentCopyFromCandidateDetailDto {
   vatAmount: number;
 
   @ApiPropertyOptional({ description: 'EWT code', example: 'WC100' })
-  ewtCode?: string | null;
+  atcCode?: string | null;
+
+  @ApiPropertyOptional({ description: 'ATC tax ID', example: 4 })
+  atcId?: number | null;
 
   @ApiProperty({ description: 'EWT percent', example: 2 })
-  ewtPercent: number;
+  atcRate: number;
 
   @ApiProperty({ description: 'EWT amount', example: 100 })
-  ewtAmount: number;
+  atcAmount: number;
 
   @ApiProperty({ description: 'Disburse amount for this line', example: 4900 })
   disburseAmount: number;
 
   @ApiPropertyOptional({ description: 'Expense/disbursement type', example: 'Office Supplies Expense' })
   disbursementType?: string | null;
+
+  @ApiPropertyOptional({ description: 'Disbursement Type ID', example: '1' })
+  disbursementTypeId?: string | null;
+  @ApiPropertyOptional({ description: 'Disbursement Type Snapshot' })
+  disbursementTypeSnapshot?: string | null;
+  @ApiPropertyOptional({ description: 'Disbursement Account ID', example: '2' })
+  disbursementAccountId?: string | null;
+  @ApiPropertyOptional({ description: 'Account Code Snapshot' })
+  accountCodeSnapshot?: string | null;
+  @ApiPropertyOptional({ description: 'Account Title Snapshot' })
+  accountTitleSnapshot?: string | null;
 
   @ApiPropertyOptional({ description: 'Detail particulars', example: 'Office supplies' })
   particulars?: string | null;
@@ -100,14 +114,8 @@ export class RevolvingFundReplenishmentCopyFromCandidateDto {
   @ApiProperty({ description: 'Remaining gross amount available to copy', example: 2000 })
   availableGrossAmount: number;
 
-  @ApiPropertyOptional({ description: 'Default account ID', example: '1' })
-  creditAccountId?: string | null;
-
-  @ApiProperty({ description: 'Default account code', example: '1010102000' })
-  creditAccountCode: string;
-
-  @ApiProperty({ description: 'Default account title', example: 'Revolving Fund' })
-  creditAccountTitle: string;
+  @ApiPropertyOptional({ description: 'Project ID', example: '1' })
+  projectId?: string | null;
 
   @ApiPropertyOptional({ description: 'Project code', example: 'PRJ-01' })
   projectCode?: string | null;

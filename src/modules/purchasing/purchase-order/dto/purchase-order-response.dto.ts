@@ -49,6 +49,9 @@ export class PurchaseOrderResponseDto {
   @ApiProperty() poDate!: string;
   @ApiPropertyOptional({ nullable: true }) dateNeeded!: string | null;
   @ApiPropertyOptional({ nullable: true }) address!: string | null;
+  @ApiPropertyOptional({ nullable: true }) deliveryAddress!: string | null;
+  @ApiPropertyOptional({ nullable: true }) deliveryLocation!: string | null;
+  @ApiProperty() partialDelivery!: boolean;
   @ApiPropertyOptional({ nullable: true }) emailAddress!: string | null;
   @ApiPropertyOptional({ nullable: true }) contactNo!: string | null;
   @ApiPropertyOptional({ nullable: true }) contactPerson!: string | null;
@@ -57,6 +60,7 @@ export class PurchaseOrderResponseDto {
   @ApiPropertyOptional({ nullable: true }) projectName!: string | null;
   @ApiPropertyOptional({ nullable: true }) termId!: string | null;
   @ApiPropertyOptional({ nullable: true }) termsOfPayment!: string | null;
+  @ApiPropertyOptional({ type: [Object], nullable: true }) paymentSchedules!: Array<Record<string, unknown>> | null;
   @ApiPropertyOptional({ nullable: true }) purchaseRequestId!: string | null;
   @ApiPropertyOptional({ nullable: true }) prNo!: string | null;
   @ApiProperty() currency!: string;

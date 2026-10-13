@@ -55,8 +55,8 @@ describe('PettyCashReplenishmentController', () => {
       amount: 8400,
       remarks: 'September petty-cash replenishment',
       details: [
-        { lineNumber: 1, pettyCashNo: 'PCV-2026-0008', particulars: 'Office supplies', amount: 3400 },
-        { lineNumber: 2, pettyCashNo: 'PCV-2026-0009', particulars: 'Local transportation', amount: 5000 },
+        { lineNumber: 1, pettyCashNo: 'PCV-2026-0008', particulars: 'Office supplies', grossAmount: 3400 },
+        { lineNumber: 2, pettyCashNo: 'PCV-2026-0009', particulars: 'Local transportation', grossAmount: 5000 },
       ],
     } as Parameters<typeof controller.create>[1];
     const updateDto = { ...createDto, amount: 8500, remarks: 'Replenishment with corrected receipt total' } as Parameters<typeof controller.update>[2];

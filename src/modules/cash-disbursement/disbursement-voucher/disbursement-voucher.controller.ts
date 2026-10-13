@@ -35,6 +35,27 @@ export class DisbursementVoucherController {
     return this.disbursementVoucherService.suggestTransactionNumber(user, query.branchUnitId);
   }
 
+  @Get(':id/approval-history')
+  @ApiOperation({ summary: 'Get approval history for a disbursement voucher' })
+  @ApiOkResponse({ description: 'Disbursement voucher approval history retrieved.' })
+  getApprovalHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.disbursementVoucherService.getApprovalHistory(user, id);
+  }
+
+  @Get(':id/audit-trail')
+  @ApiOperation({ summary: 'Get audit trail for a disbursement voucher' })
+  @ApiOkResponse({ description: 'Disbursement voucher audit trail retrieved.' })
+  getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('all') all?: string) {
+    return this.disbursementVoucherService.getAuditTrail(user, id, all === 'true');
+  }
+
+  @Post(':id/view')
+  @ApiOperation({ summary: 'Record a disbursement voucher view' })
+  @ApiOkResponse({ description: 'Disbursement voucher view recorded.' })
+  recordView(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('mode') mode?: string) {
+    return this.disbursementVoucherService.recordView(user, id, mode);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get single disbursement voucher details by ID' })
   @ApiOkResponse({ type: DisbursementVoucherSingleResponseDto })

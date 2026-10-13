@@ -30,6 +30,12 @@ Day-to-day developer and operational guides.
 - `guides/operations/` - backend script reference
 - `guides/quality/` - QA, Swagger, and Jest quality guidelines
 
+## Security
+
+Security reviews, authorization findings, and remediation plans.
+
+- `security/access-control-security-review-2026-09.md` - static frontend/backend access-control audit and recommended authorization architecture
+
 ## Integrations
 
 External service integration documentation.

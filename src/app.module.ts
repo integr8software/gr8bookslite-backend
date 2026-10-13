@@ -13,6 +13,7 @@ import { UsersModule } from './modules/users/users.module';
 import { BillingModule } from './modules/billing/billing.module';
 import { ModuleSystemsModule } from './modules/master/module-systems/module-systems.module';
 import { MasterPlanAndPackagesModule } from './modules/master/plan-and-packages/master-plan-and-packages.module';
+import { MasterDefaultRolesModule } from './modules/master/default-roles/master-default-roles.module';
 import { WorkspaceCompaniesModule } from './modules/workspace/companies/workspace-companies.module';
 import { WorkspaceUsersModule } from './modules/workspace/users/workspace-users.module';
 import { WorkspaceAuditLogsModule } from './modules/workspace/audit-logs/workspace-audit-logs.module';
@@ -57,6 +58,7 @@ import { CashReceiptModule } from './modules/cash-receipt/cash-receipt.module';
 import { CashDisbursementModule } from './modules/cash-disbursement/cash-disbursement.module';
 import { ReferenceModule } from './modules/reference/reference.module';
 import { PurchasingModule } from './modules/purchasing/purchasing.module';
+import { DeliveryReceiptModule } from './modules/inventory/delivery-receipt/delivery-receipt.module';
 
 @Module({
   imports: [
@@ -87,6 +89,7 @@ import { PurchasingModule } from './modules/purchasing/purchasing.module';
     AddressModule,
     ModuleSystemsModule,
     MasterPlanAndPackagesModule,
+    MasterDefaultRolesModule,
     WorkspaceCompaniesModule,
     WorkspaceUsersModule,
     WorkspaceAuditLogsModule,
@@ -126,6 +129,7 @@ import { PurchasingModule } from './modules/purchasing/purchasing.module';
     CashReceiptModule,
     CashDisbursementModule,
     PurchasingModule,
+    DeliveryReceiptModule,
     ReferenceModule,
     AiAssistantModule,
   ],

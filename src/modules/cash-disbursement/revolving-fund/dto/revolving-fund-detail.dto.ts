@@ -34,13 +34,13 @@ export class RevolvingFundDetailDto {
   @IsOptional()
   @IsString()
   @MaxLength(80)
-  supplierCodeSnapshot?: string;
+  partyCodeSnapshot?: string;
 
   @ApiPropertyOptional({ description: 'Supplier Name Snapshot', example: 'Office Supplies Inc' })
   @IsOptional()
   @IsString()
   @MaxLength(255)
-  supplierNameSnapshot?: string;
+  partyNameSnapshot?: string;
 
   @ApiPropertyOptional({ description: 'Supplier Code alias', example: 'SUP-001' })
   @IsOptional()
@@ -54,17 +54,35 @@ export class RevolvingFundDetailDto {
   @MaxLength(255)
   supplierName?: string;
 
-  @ApiPropertyOptional({ description: 'Official Receipt Number', example: 'OR-99823' })
+  @ApiPropertyOptional({ description: 'Disbursement Type ID', example: '1' })
   @IsOptional()
   @IsString()
-  @MaxLength(80)
-  orNo?: string;
+  disbursementTypeId?: string;
 
-  @ApiPropertyOptional({ description: 'TIN Number', example: '123-456-789-000' })
+  @ApiPropertyOptional({ description: 'Disbursement Account ID', example: '2' })
   @IsOptional()
   @IsString()
-  @MaxLength(80)
-  tinNo?: string;
+  disbursementAccountId?: string;
+
+  @ApiPropertyOptional({ description: 'Disbursement Type Snapshot' })
+  @IsOptional()
+  @IsString()
+  disbursementTypeSnapshot?: string;
+
+  @ApiPropertyOptional({ description: 'Account Code Snapshot' })
+  @IsOptional()
+  @IsString()
+  accountCodeSnapshot?: string;
+
+  @ApiPropertyOptional({ description: 'Account Title Snapshot' })
+  @IsOptional()
+  @IsString()
+  accountTitleSnapshot?: string;
+
+  @ApiPropertyOptional({ description: 'Disbursement Type alias' })
+  @IsOptional()
+  @IsString()
+  disbursementType?: string;
 
   @ApiPropertyOptional({ description: 'Particulars', example: 'Revolving fund disbursement' })
   @IsOptional()
@@ -72,35 +90,29 @@ export class RevolvingFundDetailDto {
   @MaxLength(500)
   particulars?: string;
 
-  @ApiPropertyOptional({ description: 'Remarks', example: 'Approved expense' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(500)
-  remarks?: string;
-
-  @ApiPropertyOptional({ description: 'Amount / Gross Amount', example: 1500.0 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  amount?: number;
-
   @ApiPropertyOptional({ description: 'Gross Amount', example: 1500.0 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
   grossAmount?: number;
 
-  @ApiPropertyOptional({ description: 'Net Amount', example: 1339.29 })
+  @ApiPropertyOptional({ description: 'Net Payable Amount', example: 1470 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
-  netAmount?: number;
+  netPayableAmount?: number;
 
-  @ApiPropertyOptional({ description: 'Disburse Amount', example: 1500.0 })
+  @ApiPropertyOptional({ description: 'Amount excluding VAT (gross amount less VAT)', example: 1339.29 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
-  disburseAmount?: number;
+  netOfVatAmount?: number;
+
+  @ApiPropertyOptional({ description: 'Tax ID for input VAT' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  vatTypeId?: number | null;
 
   @ApiPropertyOptional({ description: 'VAT Type', example: 'VAT Inclusive' })
   @IsOptional()
@@ -120,29 +132,29 @@ export class RevolvingFundDetailDto {
   @IsNumber()
   vatAmount?: number;
 
-  @ApiPropertyOptional({ description: 'EWT Code', example: 'WC100' })
+  @ApiPropertyOptional({ description: 'Tax ID for ATC/CWT' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  atcId?: number | null;
+
+  @ApiPropertyOptional({ description: 'ATC Code', example: 'WC100' })
   @IsOptional()
   @IsString()
   @MaxLength(80)
-  ewtCode?: string;
+  atcCode?: string;
 
-  @ApiPropertyOptional({ description: 'EWT Percent', example: 2.0 })
+  @ApiPropertyOptional({ description: 'ATC Percent', example: 2.0 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
-  ewtPercent?: number;
+  atcRate?: number;
 
-  @ApiPropertyOptional({ description: 'EWT Amount', example: 26.79 })
+  @ApiPropertyOptional({ description: 'ATC Amount', example: 26.79 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber()
-  ewtAmount?: number;
-
-  @ApiPropertyOptional({ description: 'Expense Type', example: 'Travel Expense' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(100)
-  expenseType?: string;
+  atcAmount?: number;
 
   @ApiPropertyOptional({ description: 'Responsibility Center ID', example: '1' })
   @IsOptional()

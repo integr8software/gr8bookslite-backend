@@ -120,12 +120,12 @@ export class CreatePartyDto {
   @IsDateString()
   memberRegistrationDate?: string | null;
 
-  @ApiProperty({ type: [CreatePartyAddressDto], minItems: 1 })
+  @ApiPropertyOptional({ type: [CreatePartyAddressDto] })
+  @IsOptional()
   @IsArray()
-  @ArrayMinSize(1)
   @ValidateNested({ each: true })
   @Type(() => CreatePartyAddressDto)
-  addresses!: CreatePartyAddressDto[];
+  addresses?: CreatePartyAddressDto[];
 
   @ApiPropertyOptional({ maxLength: 80, nullable: true })
   @IsOptional()
@@ -192,17 +192,10 @@ export class CreatePartyDto {
   @IsString()
   defaultPaymentTypeId?: string | null;
 
-  @ApiPropertyOptional({ maxLength: 150, nullable: true })
+  @ApiPropertyOptional({ nullable: true })
   @IsOptional()
   @IsString()
-  @MaxLength(150)
-  defaultBank?: string | null;
-
-  @ApiPropertyOptional({ maxLength: 100, nullable: true })
-  @IsOptional()
-  @IsString()
-  @MaxLength(100)
-  defaultBankAccountNo?: string | null;
+  defaultBankAccountId?: string | null;
 
   @ApiPropertyOptional({ pattern: '^\\d{3}-\\d{3}-\\d{3}-\\d{3}$', nullable: true })
   @IsOptional()

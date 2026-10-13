@@ -40,14 +40,21 @@ describe('RevolvingFundController', () => {
       partyId: '52',
       partyCode: 'EMP-0052',
       partyName: 'Ana Reyes',
-      accountId: '18',
-      accountCode: '100300',
-      accountTitle: 'Revolving Fund',
+      projectId: '18',
       currencyCode: 'PHP',
       exchangeRate: 1,
       amount: 50000,
       remarks: 'Operations revolving fund for September',
-      details: [{ lineNumber: 1, date: '2026-09-01', supplierName: 'Metro Operations Supply', particulars: 'Initial operating float', amount: 50000 }],
+      details: [
+        {
+          lineNumber: 1,
+          date: '2026-09-01',
+          supplierName: 'Metro Operations Supply',
+          particulars: 'Initial operating float',
+          grossAmount: 50000,
+          netPayableAmount: 50000,
+        },
+      ],
     } as Parameters<typeof controller.create>[1];
     const updateDto = { ...createDto, amount: 55000, remarks: 'Adjusted operations fund ceiling' } as Parameters<typeof controller.update>[2];
     const statusDto = { status: 'FOR_APPROVAL' } as Parameters<typeof controller.updateStatus>[2];

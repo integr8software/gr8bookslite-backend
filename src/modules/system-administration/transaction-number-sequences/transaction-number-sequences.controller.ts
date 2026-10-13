@@ -7,6 +7,7 @@ import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
 import { SaveTransactionNumberSequenceResponseDto, TransactionNumberSequenceBootstrapResponseDto } from './dto/transaction-number-sequence-response.dto';
 import { UpdateTransactionNumberSequenceDto } from './dto/update-transaction-number-sequence.dto';
 import { ResetTransactionNumberSequenceDto } from './dto/reset-transaction-number-sequence.dto';
+import { GenerateTransactionNumberDto } from './dto/generate-transaction-number.dto';
 import { TransactionNumberSequencesService } from './transaction-number-sequences.service';
 
 @UseGuards(JwtAuthGuard)
@@ -54,6 +55,13 @@ export class TransactionNumberSequencesController {
   @ApiOperation({ summary: 'Reset transaction number sequence' })
   reset(@CurrentUser() user: AuthUser, @Param('moduleId', ParseIntPipe) moduleId: number, @Body() dto: ResetTransactionNumberSequenceDto) {
     return this.transactionNumberSequencesService.reset(user, moduleId, dto.startingNumber);
+  }
+
+  @Post(':moduleId/generate')
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @ApiOperation({ summary: 'Generate and reserve the next transaction number' })
+  generate(@CurrentUser() user: AuthUser, @Param('moduleId', ParseIntPipe) moduleId: number, @Body() dto: GenerateTransactionNumberDto) {
+    return this.transactionNumberSequencesService.generate(user, moduleId, dto.branchUnitId);
   }
 
   @Post(':moduleId/validate-starting-number')

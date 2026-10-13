@@ -1,5 +1,13 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { ChartAccountStatus, PartyClassification, PartyStatus, PartyType, TransactionNumberInputMode, Prisma } from '@prisma/client';
+import {
+  ChartAccountStatus,
+  DefaultAccountTemplateType,
+  PartyClassification,
+  PartyStatus,
+  PartyType,
+  TransactionNumberInputMode,
+  Prisma,
+} from '@prisma/client';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -11,6 +19,7 @@ import {
   findTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
 } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+import { PartyTransactionModuleCode } from './constants/party-maintenance.constants';
 import { CreatePartyAddressDto } from './dto/create-party-address.dto';
 import { CreatePartyDto } from './dto/create-party.dto';
 import { GetPartyListQueryDto } from './dto/get-party-list-query.dto';
@@ -390,8 +399,7 @@ export class PartyMaintenanceService {
     const termId = this.normalizeOptionalString(dto.termId);
     const defaultResponsibilityCenterId = this.normalizeOptionalString(dto.defaultResponsibilityCenterId);
     const defaultPaymentTypeId = this.normalizeOptionalString(dto.defaultPaymentTypeId);
-    const defaultBank = this.normalizeOptionalString(dto.defaultBank);
-    const defaultBankAccountNo = this.normalizeOptionalString(dto.defaultBankAccountNo);
+    const defaultBankAccountId = this.normalizeOptionalString(dto.defaultBankAccountId);
     const partyEntityType = await this.resolvePartyEntityType(dto.classification, dto.partyEntityType);
     const partyEntityTypeIsGovernment = Boolean(partyEntityType?.isGovernment);
 
@@ -405,6 +413,10 @@ export class PartyMaintenanceService {
 
     if (defaultPaymentTypeId) {
       await this.ensurePaymentTypeBelongsToCompany(companyId, parsePositiveBigIntId(defaultPaymentTypeId));
+    }
+
+    if (defaultBankAccountId) {
+      await this.ensureBankAccountBelongsToCompany(companyId, parsePositiveBigIntId(defaultBankAccountId));
     }
 
     const normalized: NormalizedPartyDto = {
@@ -437,8 +449,7 @@ export class PartyMaintenanceService {
       termId,
       defaultResponsibilityCenterId,
       defaultPaymentTypeId,
-      defaultBank,
-      defaultBankAccountNo,
+      defaultBankAccountId,
       tin: this.normalizeOptionalString(dto.tin),
       atcCode: this.normalizeOptionalString(dto.atcCode),
       defaultPurchaseInputVatTaxSourceKey: this.normalizeOptionalString(dto.defaultPurchaseInputVatTaxSourceKey),
@@ -452,7 +463,7 @@ export class PartyMaintenanceService {
       email: this.normalizeOptionalString(dto.email),
       contactNo: this.normalizeOptionalString(dto.contactNo),
       landline: this.normalizeOptionalString(dto.landline),
-      addresses: dto.addresses.map((address) => this.normalizeAddress(address)),
+      addresses: (dto.addresses ?? []).map((address) => this.normalizeAddress(address)),
     };
 
     if (options.resolveAddressNames) {
@@ -516,14 +527,13 @@ export class PartyMaintenanceService {
       defaultPayableAccount: dto.defaultPayableAccount ?? current.defaultPayableAccountId?.toString() ?? '',
       vendorAdvanceAccount: dto.vendorAdvanceAccount ?? current.vendorAdvanceAccountId?.toString() ?? '',
       purchaseType: dto.purchaseType !== undefined ? (dto.purchaseType ?? []) : normalizePartyPurchaseTypes(current.purchaseType),
-      employeeAdvanceAccount: dto.employeeAdvanceAccount ?? current.employeeAdvanceAccountId?.toString() ?? '',
+      employeeAdvanceAccount: dto.employeeAdvanceAccount ?? current.employeeAdvanceDisbursementTypeId?.toString() ?? '',
       employeePayableAccount: dto.employeePayableAccount ?? current.employeePayableAccountId?.toString() ?? '',
       cashAdvanceLimit: dto.cashAdvanceLimit ?? current.cashAdvanceLimit?.toNumber() ?? null,
       termId: dto.termId ?? current.termId?.toString() ?? '',
       defaultResponsibilityCenterId: dto.defaultResponsibilityCenterId ?? current.defaultResponsibilityCenterId?.toString() ?? '',
       defaultPaymentTypeId: dto.defaultPaymentTypeId ?? current.defaultPaymentTypeId?.toString() ?? '',
-      defaultBank: dto.defaultBank ?? current.defaultBank ?? '',
-      defaultBankAccountNo: dto.defaultBankAccountNo ?? current.defaultBankAccountNo ?? '',
+      defaultBankAccountId: dto.defaultBankAccountId !== undefined ? (dto.defaultBankAccountId ?? '') : (current.defaultBankAccountId?.toString() ?? ''),
       tin: dto.tin ?? current.tin ?? '',
       atcCode: dto.atcCode ?? current.atcCode ?? '',
       defaultPurchaseInputVatTaxSourceKey: dto.defaultPurchaseInputVatTaxSourceKey ?? currentTaxDefaults.defaultPurchaseInputVatTaxSourceKey ?? '',
@@ -572,116 +582,6 @@ export class PartyMaintenanceService {
 
     if (dto.classification === PartyClassification.NON_INDIVIDUAL && !dto.partyEntityTypeId) {
       throw new BadRequestException('Select a party entity type.');
-    }
-
-    this.validateAccountingAccounts(dto);
-    this.validateAddresses(dto);
-  }
-
-  private validateAccountingAccounts(dto: CreatePartyDto) {
-    const requiredFields = [
-      {
-        enabled: dto.partyTypes.includes(PartyType.CUSTOMER),
-        value: dto.defaultReceivableAccount,
-        message: 'Default receivable account is required.',
-      },
-      {
-        enabled: dto.partyTypes.includes(PartyType.CUSTOMER),
-        value: dto.customerAdvanceAccount,
-        message: 'Default customer advance account is required.',
-      },
-      {
-        enabled: dto.partyTypes.includes(PartyType.VENDOR),
-        value: dto.defaultPayableAccount,
-        message: 'Default payable account is required.',
-      },
-      {
-        enabled: dto.partyTypes.includes(PartyType.VENDOR),
-        value: dto.vendorAdvanceAccount,
-        message: 'Default vendor advance account is required.',
-      },
-      {
-        enabled: dto.partyTypes.includes(PartyType.EMPLOYEE),
-        value: dto.employeeAdvanceAccount,
-        message: 'Default employee advance account is required.',
-      },
-      {
-        enabled: dto.partyTypes.includes(PartyType.EMPLOYEE),
-        value: dto.employeePayableAccount,
-        message: 'Default employee payable account is required.',
-      },
-    ];
-
-    for (const field of requiredFields) {
-      if (field.enabled && !field.value) {
-        throw new BadRequestException(field.message);
-      }
-    }
-  }
-
-  private validateAddresses(dto: CreatePartyDto) {
-    if (dto.addresses.length === 0) {
-      throw new BadRequestException('Add at least one address.');
-    }
-
-    const defaultCount = dto.addresses.filter((address) => address.isDefault).length;
-
-    if (defaultCount !== 1) {
-      throw new BadRequestException('Set exactly one default address.');
-    }
-
-    const roleChecks = [
-      {
-        enabled: dto.partyTypes.includes(PartyType.CUSTOMER) || dto.partyTypes.includes(PartyType.VENDOR),
-        count: dto.addresses.filter((address) => address.isBilling).length,
-        label: 'billing',
-      },
-      {
-        enabled: dto.partyTypes.includes(PartyType.CUSTOMER),
-        count: dto.addresses.filter((address) => address.isDelivery).length,
-        label: 'delivery',
-      },
-      {
-        enabled: dto.partyTypes.includes(PartyType.EMPLOYEE) || dto.partyTypes.includes(PartyType.MEMBER),
-        count: dto.addresses.filter((address) => address.isHome).length,
-        label: 'home',
-      },
-    ];
-
-    for (const role of roleChecks) {
-      if (role.count > 1) {
-        throw new BadRequestException(`Select only one ${role.label} address.`);
-      }
-
-      if (role.enabled && role.count === 0) {
-        throw new BadRequestException(`Complete the ${role.label} address.`);
-      }
-
-      if (!role.enabled && role.count > 0) {
-        throw new BadRequestException(`Remove the ${role.label} address role for this party type.`);
-      }
-    }
-
-    for (const address of dto.addresses) {
-      if (address.isForeign) {
-        if (!address.addressLine1.trim()) {
-          throw new BadRequestException('Enter the complete foreign address.');
-        }
-        continue;
-      }
-
-      if (!address.regionCode) {
-        throw new BadRequestException('Select a region.');
-      }
-      if (!address.provinceCode) {
-        throw new BadRequestException('Select a province.');
-      }
-      if (!address.cityMunicipalityCode) {
-        throw new BadRequestException('Select a city or municipality.');
-      }
-      if (!address.barangayCode) {
-        throw new BadRequestException('Select a barangay.');
-      }
     }
   }
 
@@ -877,15 +777,10 @@ export class PartyMaintenanceService {
       dto.partyTypes.includes(PartyType.CUSTOMER) ? dto.customerAdvanceAccount : null,
       dto.partyTypes.includes(PartyType.VENDOR) ? dto.defaultPayableAccount : null,
       dto.partyTypes.includes(PartyType.VENDOR) ? dto.vendorAdvanceAccount : null,
-      dto.partyTypes.includes(PartyType.EMPLOYEE) ? dto.employeeAdvanceAccount : null,
       dto.partyTypes.includes(PartyType.EMPLOYEE) ? dto.employeePayableAccount : null,
     ]
       .map((value) => parseOptionalPositiveBigIntId(value))
       .filter((value): value is bigint => value !== null);
-
-    if (requiredAccountIds.length === 0) {
-      return;
-    }
 
     const uniqueAccountIds = [...new Set(requiredAccountIds)];
     const accounts = await this.prisma.chartAccount.findMany({
@@ -901,6 +796,23 @@ export class PartyMaintenanceService {
 
     if (accounts.length !== uniqueAccountIds.length) {
       throw new BadRequestException('Select active posting accounts from this company.');
+    }
+
+    if (dto.partyTypes.includes(PartyType.EMPLOYEE) && dto.employeeAdvanceAccount) {
+      const disbursementType = await this.prisma.defaultAccount.findFirst({
+        where: {
+          id: parsePositiveBigIntId(dto.employeeAdvanceAccount),
+          companyId,
+          type: DefaultAccountTemplateType.EXPENSE,
+          status: ChartAccountStatus.ACTIVE,
+          deletedAt: null,
+          expenseCoa: { status: ChartAccountStatus.ACTIVE, deletedAt: null, isPostingAccount: true },
+        },
+        select: { id: true },
+      });
+      if (!disbursementType) {
+        throw new BadRequestException('Select an active Disbursement Type from this company.');
+      }
     }
   }
 
@@ -1023,6 +935,17 @@ export class PartyMaintenanceService {
     }
   }
 
+  private async ensureBankAccountBelongsToCompany(companyId: number, bankAccountId: bigint) {
+    const bankAccount = await this.prisma.bankAccount.findFirst({
+      where: { id: bankAccountId, companyId },
+      select: { id: true },
+    });
+
+    if (!bankAccount) {
+      throw new BadRequestException('Default bank account must belong to the active company.');
+    }
+  }
+
   private async resolvePartyEntityType(classification: PartyClassification, value: string | null | undefined) {
     if (classification === PartyClassification.INDIVIDUAL) {
       return null;
@@ -1070,8 +993,7 @@ export class PartyMaintenanceService {
       termId: dto.termId ? parsePositiveBigIntId(dto.termId) : null,
       defaultResponsibilityCenterId: dto.defaultResponsibilityCenterId ? parsePositiveBigIntId(dto.defaultResponsibilityCenterId) : null,
       defaultPaymentTypeId: dto.defaultPaymentTypeId ? parsePositiveBigIntId(dto.defaultPaymentTypeId) : null,
-      defaultBank: dto.defaultBank ?? null,
-      defaultBankAccountNo: dto.defaultBankAccountNo ?? null,
+      defaultBankAccountId: dto.defaultBankAccountId ? parsePositiveBigIntId(dto.defaultBankAccountId) : null,
       partyCodeNo: dto.partyCodeNo,
       classification: dto.classification,
       partyEntityTypeId: dto.partyEntityTypeId,
@@ -1093,7 +1015,8 @@ export class PartyMaintenanceService {
       defaultPayableAccountId: dto.partyTypes.includes(PartyType.VENDOR) ? parseOptionalPositiveBigIntId(dto.defaultPayableAccount) : null,
       vendorAdvanceAccountId: dto.partyTypes.includes(PartyType.VENDOR) ? parseOptionalPositiveBigIntId(dto.vendorAdvanceAccount) : null,
       purchaseType: dto.partyTypes.includes(PartyType.VENDOR) ? (dto.purchaseType ?? []) : [],
-      employeeAdvanceAccountId: dto.partyTypes.includes(PartyType.EMPLOYEE) ? parseOptionalPositiveBigIntId(dto.employeeAdvanceAccount) : null,
+      employeeAdvanceAccountId: null,
+      employeeAdvanceDisbursementTypeId: dto.partyTypes.includes(PartyType.EMPLOYEE) ? parseOptionalPositiveBigIntId(dto.employeeAdvanceAccount) : null,
       employeePayableAccountId: dto.partyTypes.includes(PartyType.EMPLOYEE) ? parseOptionalPositiveBigIntId(dto.employeePayableAccount) : null,
       cashAdvanceLimit: dto.partyTypes.includes(PartyType.EMPLOYEE) ? dto.cashAdvanceLimit : null,
       tin: dto.tin,
@@ -1181,7 +1104,8 @@ export class PartyMaintenanceService {
   }
 }
 
-type NormalizedPartyDto = CreatePartyDto & {
+type NormalizedPartyDto = Omit<CreatePartyDto, 'addresses'> & {
+  addresses: CreatePartyAddressDto[];
   partyEntityTypeId: bigint | null;
   partyEntityTypeIsGovernment: boolean;
 };
@@ -1193,5 +1117,3 @@ function hasPersonalInformationPartyType(partyTypes: PartyType[]) {
 function getTodayDateValue() {
   return new Date().toISOString().slice(0, 10);
 }
-
-const PartyTransactionModuleCode = 'PM';

@@ -8,6 +8,7 @@ import { InventoryProfiles } from './profiles/inventory.profiles';
 import { ItemManagementProfiles } from './profiles/item-management.profiles';
 import { OtherProfiles } from './profiles/other.profiles';
 import { PurchasingProfiles } from './profiles/purchasing.profiles';
+import { ReportProfiles } from './profiles/reports.profiles';
 import { SalesProfiles } from './profiles/sales.profiles';
 import { SystemAdministrationProfiles } from './profiles/system-administration.profiles';
 import { WarehouseManagementProfiles } from './profiles/warehouse-management.profiles';
@@ -23,6 +24,7 @@ export const AiModuleProfiles: readonly AiModuleProfile[] = [
   ...CashDisbursementProfiles,
   ...AccountsPayableProfiles,
   ...GeneralJournalProfiles,
+  ...ReportProfiles,
   ...SalesProfiles,
   ...InventoryProfiles,
   ...PurchasingProfiles,

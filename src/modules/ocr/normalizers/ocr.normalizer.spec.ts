@@ -160,6 +160,72 @@ describe('OcrNormalizer', () => {
     expect(result.fieldCandidates.totalAmount[0].normalizedValue).toBe(11200.0);
   });
 
+  it.each([
+    ['APV invoice ID', 'APV', 'INVOICE_RECEIPT_ID', 'invoiceNumber'],
+    ['CV receipt ID', 'CV', 'INVOICE_RECEIPT_ID', 'receiptNumber'],
+    ['PR document date', 'PR', 'INVOICE_RECEIPT_DATE', 'prDate'],
+    ['PO document date', 'PO', 'INVOICE_RECEIPT_DATE', 'documentDate'],
+    ['legacy SI invoice ID', 'SI', 'INVOICE_RECEIPT_ID', 'invoiceNumber'],
+    ['legacy PCV receipt ID', 'PCV', 'INVOICE_RECEIPT_ID', 'receiptNumber'],
+    ['legacy GR delivery receipt ID', 'GR', 'INVOICE_RECEIPT_ID', 'drNumber'],
+    ['legacy RFP statement ID', 'RFP', 'INVOICE_RECEIPT_ID', 'statementNumber'],
+  ])('resolves typed module mapping: %s', (_title, moduleCode, typeText, expectedField) => {
+    const result = normalizer.normalize(
+      {
+        $metadata: {},
+        ExpenseDocuments: [{ SummaryFields: [{ Type: { Text: typeText }, ValueDetection: { Text: 'ref-123', Confidence: 90 } }] }],
+      },
+      { ...mockApvConfig, moduleCode, fieldRules: [] },
+    );
+
+    expect(result.fieldCandidates[expectedField]).toHaveLength(1);
+    expect(result.fieldCandidates[expectedField][0].normalizedValue).toBe('ref-123');
+  });
+
+  it('keeps generic tax-ID mappings and safely ignores unknown or unsupported module fields', () => {
+    const genericResult = normalizer.normalize(
+      { $metadata: {}, ExpenseDocuments: [{ SummaryFields: [{ Type: { Text: 'TAX_ID' }, ValueDetection: { Text: '123-45', Confidence: 88 } }] }] },
+      { ...mockApvConfig, moduleCode: 'UNREGISTERED', fieldRules: [] },
+    );
+    const unknownFieldResult = normalizer.normalize(
+      {
+        $metadata: {},
+        ExpenseDocuments: [
+          {
+            SummaryFields: [
+              { Type: { Text: 'NEW_PROVIDER_FIELD' }, ValueDetection: { Text: 'unmapped', Confidence: 90 } },
+              { Type: { Text: 'SUBTOTAL' }, ValueDetection: { Text: '100', Confidence: 90 } },
+            ],
+          },
+        ],
+      },
+      { ...mockApvConfig, moduleCode: 'CV', fieldRules: [] },
+    );
+
+    expect(genericResult.fieldCandidates.tin).toHaveLength(1);
+    expect(unknownFieldResult.fieldCandidates).toEqual({});
+  });
+
+  it('retains NAME label qualification and duplicate candidate confidence ordering', () => {
+    const result = normalizer.normalize(
+      {
+        $metadata: {},
+        ExpenseDocuments: [
+          {
+            SummaryFields: [
+              { Type: { Text: 'NAME' }, LabelDetection: { Text: 'Supplier' }, ValueDetection: { Text: 'Lower confidence', Confidence: 70 } },
+              { Type: { Text: 'NAME' }, LabelDetection: { Text: 'Vendor' }, ValueDetection: { Text: 'Higher confidence', Confidence: 95 } },
+              { Type: { Text: 'NAME' }, LabelDetection: { Text: 'Customer' }, ValueDetection: { Text: 'Not a supplier', Confidence: 99 } },
+            ],
+          },
+        ],
+      },
+      { ...mockApvConfig, fieldRules: [] },
+    );
+
+    expect(result.fieldCandidates.supplierName.map(({ rawValue }) => rawValue)).toEqual(['Higher confidence', 'Lower confidence']);
+  });
+
   it('should rank duplicate candidate detections by highest confidence', () => {
     const mockOutput: AnalyzeExpenseCommandOutput = {
       $metadata: {},

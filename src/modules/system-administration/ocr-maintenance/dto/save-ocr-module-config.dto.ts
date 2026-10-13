@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Max, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsBoolean, IsIn, IsInt, IsNotEmpty, IsString, Max, Min, ValidateIf, ValidateNested } from 'class-validator';
 
 export const OcrSupportedCategories = ['Accounts Payable', 'Inventory', 'Cash Management', 'Purchasing', 'Sales'] as const;
 
@@ -8,6 +8,7 @@ export const OcrSupportedReviewPolicies = ['Always Require Review', 'Review Low-
 export type OcrSupportedReviewPolicy = (typeof OcrSupportedReviewPolicies)[number];
 
 export const OcrSupportedFieldDataTypes = ['text', 'currency', 'date', 'tin', 'number', 'table'] as const;
+export type OcrSupportedFieldDataType = (typeof OcrSupportedFieldDataTypes)[number];
 
 export const OcrSupportedStatuses = ['Active', 'Inactive'] as const;
 
@@ -29,7 +30,7 @@ export class OcrFieldRuleDto {
 
   @ApiProperty({ enum: OcrSupportedFieldDataTypes, example: 'text' })
   @IsIn(OcrSupportedFieldDataTypes)
-  dataType!: 'text' | 'currency' | 'date' | 'tin' | 'number' | 'table';
+  dataType!: OcrSupportedFieldDataType;
 
   @ApiProperty({ description: 'Whether field extraction is enabled', example: true })
   @IsBoolean()
@@ -50,7 +51,7 @@ export class OcrFieldRuleDto {
   autoFill!: boolean;
 
   @ApiPropertyOptional({ description: 'Whether this field always triggers review', example: false })
-  @IsOptional()
+  @ValidateIf((_object, value: unknown) => value !== undefined)
   @IsBoolean()
   alwaysReview?: boolean;
 }

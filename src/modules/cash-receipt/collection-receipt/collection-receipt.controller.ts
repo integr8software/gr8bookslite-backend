@@ -17,6 +17,7 @@ import { CollectionReceiptService } from './collection-receipt.service';
 import { CollectionReceiptCopySourceService } from './copy-from/collection-receipt-copy-source.service';
 import { CollectionReceiptCopyFromCandidatesResponseDto } from './copy-from/dto/collection-receipt-copy-from-candidate.dto';
 import { GetCollectionReceiptCopyFromCandidatesQueryDto } from './copy-from/dto/get-collection-receipt-copy-from-candidates-query.dto';
+import { SalesApprovalHistoryResponseDto, SalesAuditTrailResponseDto } from '../../sales/dto/sales-transaction-history-response.dto';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -57,6 +58,20 @@ export class CollectionReceiptController {
   @ApiOkResponse({ description: 'Collection receipt retrieved.', type: CollectionReceiptContainerResponseDto })
   findOne(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query() query: GetCollectionReceiptListQueryDto) {
     return this.collectionReceiptService.findOne(user, id, query.branchUnitId);
+  }
+
+  @Get(':id/approval-history')
+  @ApiOperation({ summary: 'Get collection receipt approval history' })
+  @ApiOkResponse({ description: 'Collection receipt approval history retrieved.', type: SalesApprovalHistoryResponseDto })
+  getApprovalHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.collectionReceiptService.getApprovalHistory(user, id);
+  }
+
+  @Get(':id/audit-trail')
+  @ApiOperation({ summary: 'Get collection receipt audit trail' })
+  @ApiOkResponse({ description: 'Collection receipt audit trail retrieved.', type: SalesAuditTrailResponseDto })
+  getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.collectionReceiptService.getAuditTrail(user, id);
   }
 
   @Post()

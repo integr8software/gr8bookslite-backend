@@ -15,16 +15,16 @@ describe('disbursement voucher total utilities', () => {
   it('aggregates voucher detail and journal-entry totals', () => {
     expect(
       getDisbursementVoucherDetailTotals([
-        { debit: 100.005, grossAmount: 112, netAmount: 110, disburseAmount: 110, vatAmount: 12, ewtAmount: 2 },
+        { debit: 100.005, grossAmount: 112, netOfVatAmount: 110, netPayableAmount: 110, vatAmount: 12, atcAmount: 2 },
         { credit: 10, amount: 25 },
       ]),
     ).toEqual({
       credit: 10,
       debit: 100.01,
-      disburseAmount: 135,
-      ewtAmount: 2,
+      netPayableAmount: 135,
+      atcAmount: 2,
       grossAmount: 137,
-      netAmount: 135,
+      netOfVatAmount: 135,
       vatAmount: 12,
     });
     expect(getJournalEntryTotals([{ debit: 75.25 }, { credit: 75.25 }])).toEqual({ credit: 75.25, debit: 75.25 });

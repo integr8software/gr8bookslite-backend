@@ -14,6 +14,17 @@ export class CashVoucherDetailDto {
   @Min(1)
   lineNumber!: number;
 
+  @ApiPropertyOptional({ description: 'Disbursement Type ID', example: '1' })
+  @IsString()
+  @IsOptional()
+  disbursementTypeId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Disbursement Type Snapshot', example: 'Vendor Payment' })
+  @IsString()
+  @IsOptional()
+  @MaxLength(250)
+  disbursementTypeSnapshot?: string | null;
+
   @ApiPropertyOptional({ description: 'Account ID', example: '1' })
   @IsString()
   @IsOptional()
@@ -37,12 +48,6 @@ export class CashVoucherDetailDto {
   @MaxLength(500)
   particulars?: string | null;
 
-  @ApiPropertyOptional({ description: 'Remarks', example: 'Monthly supplies replenishment' })
-  @IsString()
-  @IsOptional()
-  @MaxLength(500)
-  remarks?: string | null;
-
   @ApiPropertyOptional({ description: 'Debit Amount', example: 5000.0 })
   @IsOptional()
   @Type(() => Number)
@@ -61,11 +66,11 @@ export class CashVoucherDetailDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   grossAmount?: number;
 
-  @ApiPropertyOptional({ description: 'Net Amount', example: 4464.29 })
+  @ApiPropertyOptional({ description: 'Net of VAT Amount', example: 4464.29 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
-  netAmount?: number;
+  netOfVatAmount?: number;
 
   @ApiPropertyOptional({ description: 'VAT Type / Label', example: 'VAT Inclusive' })
   @IsString()
@@ -73,7 +78,17 @@ export class CashVoucherDetailDto {
   @MaxLength(80)
   vatType?: string | null;
 
-  @ApiPropertyOptional({ description: 'VAT Code', example: 'VAT-IN' })
+  @ApiPropertyOptional({ description: 'Tax ID for INPUT VAT. Send the selected tax ID when VAT codes are shared by multiple tax records.', example: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  vatTypeId?: number | null;
+
+  @ApiPropertyOptional({
+    description: 'Legacy VAT code fallback when vatTypeId is absent; resolved among Purchases INPUT VAT records',
+    example: 'VAT-IN',
+    deprecated: true,
+  })
   @IsString()
   @IsOptional()
   @MaxLength(80)
@@ -91,29 +106,35 @@ export class CashVoucherDetailDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   vatAmount?: number;
 
-  @ApiPropertyOptional({ description: 'EWT Code', example: 'WI158' })
+  @ApiPropertyOptional({ description: 'ATC Code', example: 'WI158' })
   @IsString()
   @IsOptional()
   @MaxLength(80)
-  ewtCode?: string | null;
+  atcCode?: string | null;
 
-  @ApiPropertyOptional({ description: 'EWT Percent', example: 1.0 })
+  @ApiPropertyOptional({ description: 'Tax ID for EWT/CWT' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  atcId?: number | null;
+
+  @ApiPropertyOptional({ description: 'ATC Rate', example: 1.0 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 4 })
-  ewtPercent?: number;
+  atcRate?: number;
 
-  @ApiPropertyOptional({ description: 'EWT Amount', example: 44.64 })
+  @ApiPropertyOptional({ description: 'ATC Amount', example: 44.64 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
-  ewtAmount?: number;
+  atcAmount?: number;
 
-  @ApiPropertyOptional({ description: 'Disburse Amount', example: 4955.36 })
+  @ApiPropertyOptional({ description: 'Net Payable Amount', example: 4955.36 })
   @IsOptional()
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 2 })
-  disburseAmount?: number;
+  netPayableAmount?: number;
 
   @ApiPropertyOptional({ description: 'Party ID', example: '1' })
   @IsString()
@@ -143,11 +164,11 @@ export class CashVoucherDetailDto {
   @MaxLength(150)
   responsibilityCenter?: string | null;
 
-  @ApiPropertyOptional({ description: 'Reference ID / No', example: 'REF-001' })
+  @ApiPropertyOptional({ description: 'ID of the source transaction record copied into this voucher', example: '123' })
   @IsString()
   @IsOptional()
   @MaxLength(120)
-  refId?: string | null;
+  referenceId?: string | null;
 
   @ApiPropertyOptional({ description: 'Check Date (YYYY-MM-DD)', example: '2026-06-11' })
   @IsDateString()
