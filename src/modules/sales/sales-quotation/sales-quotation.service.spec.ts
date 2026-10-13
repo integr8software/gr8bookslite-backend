@@ -98,13 +98,7 @@ describe('SalesQuotationService', () => {
       discount: { findFirst: findDiscount },
     };
     const service = new SalesQuotationService({} as PrismaService, {} as ApprovalManagementService) as unknown as {
-      replaceEntries: (
-        client: typeof tx,
-        companyId: number,
-        branchUnitId: number,
-        salesQuotationId: bigint,
-        items: unknown,
-      ) => Promise<void>;
+      replaceEntries: (client: typeof tx, companyId: number, branchUnitId: number, salesQuotationId: bigint, items: unknown) => Promise<void>;
     };
 
     await service.replaceEntries(tx, 12, 4, 31n, [

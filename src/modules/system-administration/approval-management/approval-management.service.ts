@@ -2032,7 +2032,9 @@ export class ApprovalManagementService {
     let approvedPurchaseOrderNumber: string | undefined;
     let temporaryPurchaseOrderNumber: string | undefined;
 
-    if (['PR', 'PO', 'APV', 'DV', 'PCV', 'PCR', 'BILL', 'CR', SalesQuotationReferenceType, SalesOrderReferenceType, 'SALE', 'DR'].includes(header.referenceType)) {
+    if (
+      ['PR', 'PO', 'APV', 'DV', 'PCV', 'PCR', 'BILL', 'CR', SalesQuotationReferenceType, SalesOrderReferenceType, 'SALE', 'DR'].includes(header.referenceType)
+    ) {
       const branchUnitId = header.branchUnitId ?? (await findApprovalSourceBranchUnitId(db, header));
       if (!branchUnitId) {
         throw new BadRequestException(`Cannot assign an official ${header.referenceType} number without a branch.`);

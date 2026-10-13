@@ -9,6 +9,7 @@ import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../../commo
 import { canAccessModuleAction } from '../../../../common/utils/module-permissions.util';
 import { cleanOptional } from '../../../../common/utils/string-normalization.util';
 import { PrismaService } from '../../../../prisma/prisma.service';
+import type { CollectionReceiptCopyFromCandidatesResponseDto } from './dto/collection-receipt-copy-from-candidate.dto';
 import type { CollectionReceiptBillingSource } from './dto/get-collection-receipt-copy-from-candidates-query.dto';
 import { GetCollectionReceiptCopyFromCandidatesQueryDto } from './dto/get-collection-receipt-copy-from-candidates-query.dto';
 
@@ -68,7 +69,7 @@ type CollectionReceiptSourceReference = {
 export class CollectionReceiptCopySourceService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findCandidates(user: AuthUser, query: GetCollectionReceiptCopyFromCandidatesQueryDto) {
+  async findCandidates(user: AuthUser, query: GetCollectionReceiptCopyFromCandidatesQueryDto): Promise<CollectionReceiptCopyFromCandidatesResponseDto> {
     const companyId = getActiveCompanyId(user);
     await ensureActiveCompanyAccess(this.prisma, user, companyId);
     this.ensureCanPrepareCollectionReceipt(user, companyId);

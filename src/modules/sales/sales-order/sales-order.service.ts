@@ -215,7 +215,8 @@ export class SalesOrderService {
   }
 
   private toJson(values: Record<string, unknown>) {
-    const { items: _items, ...headerValues } = values;
+    const headerValues = { ...values };
+    delete headerValues.items;
     return headerValues as Prisma.InputJsonValue;
   }
 
@@ -241,13 +242,7 @@ export class SalesOrderService {
     };
   }
 
-  private async replaceEntries(
-    tx: Prisma.TransactionClient,
-    companyId: number,
-    branchUnitId: number,
-    salesOrderId: bigint,
-    rawItems: unknown,
-  ) {
+  private async replaceEntries(tx: Prisma.TransactionClient, companyId: number, branchUnitId: number, salesOrderId: bigint, rawItems: unknown) {
     await tx.salesOrderEntry.deleteMany({ where: { salesOrderId } });
     const items = Array.isArray(rawItems) ? rawItems.filter(isRecord) : [];
     const entries: Prisma.SalesOrderEntryCreateManyInput[] = [];
@@ -270,11 +265,8 @@ export class SalesOrderService {
       const quantity = toNonNegativeNumber(item.quantity, 'Quantity');
       const itemPrice = toNonNegativeNumber(item.itemPrice, 'Item price');
       const grossAmount = quantity * itemPrice;
-      const discountValueType = maintenanceDiscount
-        ? maintenanceDiscount.valueType
-        : String(item.discountValueType ?? '').toLowerCase() === 'fixed'
-          ? 'FIXED'
-          : 'PERCENTAGE';
+      const requestedDiscountValueType = typeof item.discountValueType === 'string' ? item.discountValueType.toLowerCase() : '';
+      const discountValueType = maintenanceDiscount ? maintenanceDiscount.valueType : requestedDiscountValueType === 'fixed' ? 'FIXED' : 'PERCENTAGE';
       const discountRate =
         discountValueType === 'PERCENTAGE'
           ? maintenanceDiscount
@@ -301,11 +293,7 @@ export class SalesOrderService {
       const netOfVatAmount = vatInclusive ? grossAfterDiscount - vatAmount : grossAfterDiscount;
       const legacyEwtAmount = toNonNegativeNumber(item.ewtAmount, 'EWT amount');
       const ewtRate =
-        item.ewtRate == null
-          ? netOfVatAmount > 0
-            ? (legacyEwtAmount * 100) / netOfVatAmount
-            : 0
-          : toNonNegativeNumber(item.ewtRate, 'EWT rate');
+        item.ewtRate == null ? (netOfVatAmount > 0 ? (legacyEwtAmount * 100) / netOfVatAmount : 0) : toNonNegativeNumber(item.ewtRate, 'EWT rate');
       const ewtAmount = roundSalesOrderMoney(netOfVatAmount * (ewtRate / 100));
       const netAmount = (vatInclusive ? grossAfterDiscount : grossAfterDiscount + vatAmount) - ewtAmount;
 
