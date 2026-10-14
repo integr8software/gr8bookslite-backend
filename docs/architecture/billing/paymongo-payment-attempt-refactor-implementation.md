@@ -129,7 +129,7 @@ Duplicate processed events return success idempotently.
 Added:
 
 ```text
-src/modules/billing/services/billing-payment-application.service.ts
+src/core/billing/services/billing-payment-application.service.ts
 ```
 
 Main method:
@@ -271,8 +271,8 @@ For a normal backend deployment after review:
 
 ```bash
 npm ci
-node scripts/run-with-env.cjs .env prisma migrate deploy
-node scripts/run-with-env.cjs .env prisma generate
+node scripts/shared/run-with-env.cjs .env prisma migrate deploy
+node scripts/shared/run-with-env.cjs .env prisma generate
 npm run build
 pm2 restart gr8booksneo-backend-shared-dev --update-env
 pm2 save

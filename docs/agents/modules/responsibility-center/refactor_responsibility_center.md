@@ -582,7 +582,7 @@ Migration requirements:
 Before generating a migration, inspect whether the project uses:
 
 prisma.config.ts
-scripts/run-with-env.cjs
+scripts/shared/run-with-env.cjs
 database guard scripts
 APP_ENV
 DATABASE_GUARD_HOSTS

@@ -62,7 +62,7 @@ Future production database
 Local is protected:
 
 ```
-scripts/run-with-env.cjs
+scripts/shared/run-with-env.cjs
 ```
 
 prevents:

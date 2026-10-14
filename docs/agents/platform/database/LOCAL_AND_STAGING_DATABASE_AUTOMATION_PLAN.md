@@ -59,7 +59,7 @@ should use the direct connection.
 All npm commands ending in `:local` use:
 
 ```text
-node scripts/run-with-env.cjs .env ...
+node scripts/shared/run-with-env.cjs .env ...
 ```
 
 The wrapper:

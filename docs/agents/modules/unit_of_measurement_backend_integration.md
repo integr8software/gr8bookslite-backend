@@ -20,7 +20,7 @@ gr8bookslite-frontend/FRONTEND_MAP.md
 The closest existing implementation pattern is Term Management:
 
 ```text
-gr8bookslite-backend/src/modules/maintenance/terms-maintenance/
+gr8bookslite-backend/src/books/maintenance/terms-maintenance/
 gr8bookslite-frontend/app/src/services/modules/maintenance/term-management/
 ```
 
@@ -119,7 +119,7 @@ type ApiUnitOfMeasurementListResponse = {
 Create a backend module under:
 
 ```text
-src/modules/maintenance/unit-of-measurement/
+src/books/maintenance/unit-of-measurement/
   unit-of-measurement.module.ts
   unit-of-measurement.controller.ts
   unit-of-measurement.service.ts
@@ -314,7 +314,7 @@ A unit of measurement with this symbol already exists.
 Create:
 
 ```text
-src/modules/maintenance/unit-of-measurement/mappers/unit-of-measurement.mapper.ts
+src/books/maintenance/unit-of-measurement/mappers/unit-of-measurement.mapper.ts
 ```
 
 Mapper output should match the API contract:
@@ -376,7 +376,7 @@ Liter / L / FLOAT
 Create a company bootstrap seed similar to Term Maintenance:
 
 ```text
-src/modules/maintenance/unit-of-measurement/seed/unit-of-measurement.seed.ts
+src/books/maintenance/unit-of-measurement/seed/unit-of-measurement.seed.ts
 ```
 
 Suggested function:
@@ -389,8 +389,8 @@ Wire it into company creation/bootstrap paths that currently call maintenance
 defaults:
 
 ```text
-src/modules/workspace/companies/workspace-companies.service.ts
-src/modules/onboarding/onboarding.service.ts
+src/core/workspace/companies/workspace-companies.service.ts
+src/core/onboarding/onboarding.service.ts
 prisma/company-bootstrap/company-bootstrap.registry.ts
 ```
 

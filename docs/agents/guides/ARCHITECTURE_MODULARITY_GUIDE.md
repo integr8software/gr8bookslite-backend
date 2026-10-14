@@ -105,12 +105,12 @@ Do not put module-specific business logic in `common/utils`. If the helper only 
 
 ### Backend Modules
 
-Each backend domain should live under `src/modules/<domain>`.
+Each backend domain should live under `src/<domain>`.
 
 Recommended module structure:
 
 ```text
-src/modules/<domain>/
+src/<domain>/
   <domain>.module.ts
   <domain>.controller.ts
   <domain>.service.ts
@@ -176,9 +176,9 @@ For repeated Prisma include/select objects, keep them in module utilities or typ
 Example placement:
 
 ```text
-src/modules/workspace/companies/utils/WorkspaceCompanyPrisma.util.ts
-src/modules/billing/utils/BillingPrisma.util.ts
-src/modules/users/types/user-with-memberships.type.ts
+src/core/workspace/companies/utils/WorkspaceCompanyPrisma.util.ts
+src/core/billing/utils/BillingPrisma.util.ts
+src/core/users/types/user-with-memberships.type.ts
 ```
 
 Use `satisfies Prisma.<Model>Include` or `satisfies Prisma.<Model>Select` so TypeScript catches wrong include shapes.
@@ -214,8 +214,8 @@ Mapper files should:
 Good examples:
 
 ```text
-src/modules/billing/mappers/
-src/modules/onboarding/mappers/
+src/core/billing/mappers/
+src/core/onboarding/mappers/
 src/common/mappers/
 ```
 
@@ -320,10 +320,10 @@ prisma/provisioning/provisioning.runner.ts
 Common seed/catalog locations:
 
 ```text
-prisma/seeds/seedModules.ts
-prisma/seeds/seedModuleSystems.ts
-prisma/seeds/seedSubscriptionPlans.ts
-prisma/seeds/moduleSystemCatalog.ts
+prisma/core/seeds/seedModules.ts
+prisma/core/seeds/seedModuleSystems.ts
+prisma/core/seeds/seedSubscriptionPlans.ts
+prisma/core/seeds/moduleSystemCatalog.ts
 ```
 
 For company-owned defaults, add or reuse a handler in:
@@ -354,8 +354,8 @@ Validation checklist for seed/provision changes:
 ```bash
 npm run typecheck
 npm test -- --runInBand
-node --test scripts/env/database-guard.test.cjs
-node --test scripts/env/package-scripts.test.cjs
+node --test scripts/shared/env/database-guard.test.cjs
+node --test scripts/shared/env/package-scripts.test.cjs
 ```
 
 ## Frontend Structure
@@ -625,7 +625,7 @@ Backend:
 
 ```text
 src/common/
-src/modules/<domain>/
+src/<domain>/
 ```
 
 Frontend:
@@ -645,12 +645,12 @@ Use this table before adding files.
 
 | Work | Backend Location | Frontend Location |
 | --- | --- | --- |
-| API endpoint | `src/modules/<domain>/<domain>.controller.ts` | Not applicable |
-| Business rule | `src/modules/<domain>/<domain>.service.ts` or module service | Not authoritative; call backend |
-| Request validation | `src/modules/<domain>/dto` | Form validation only |
-| Response mapping | `src/modules/<domain>/mappers` or `src/common/mappers` | UI model mapper in domain service/hook if needed |
-| Provider integration | `src/modules/<domain>/services` | Never directly unless provider is browser-only |
-| Prisma include/select | `src/modules/<domain>/utils` or `types` | Not applicable |
+| API endpoint | `src/<domain>/<domain>.controller.ts` | Not applicable |
+| Business rule | `src/<domain>/<domain>.service.ts` or module service | Not authoritative; call backend |
+| Request validation | `src/<domain>/dto` | Form validation only |
+| Response mapping | `src/<domain>/mappers` or `src/common/mappers` | UI model mapper in domain service/hook if needed |
+| Provider integration | `src/<domain>/services` | Never directly unless provider is browser-only |
+| Prisma include/select | `src/<domain>/utils` or `types` | Not applicable |
 | Pure shared helper | `src/common/utils` | `app/src/services/shared`, `hooks/shared`, or `data/shared` |
 | Table columns | Not applicable | `app/src/constants/<domain>` |
 | API client call | Not applicable | `app/src/services/<domain>` |
@@ -702,7 +702,7 @@ Use this sequence for every task:
 Expected structure:
 
 ```text
-src/modules/workspace/<feature>/
+src/core/workspace/<feature>/
   <feature>.module.ts
   <feature>.controller.ts
   <feature>.service.ts

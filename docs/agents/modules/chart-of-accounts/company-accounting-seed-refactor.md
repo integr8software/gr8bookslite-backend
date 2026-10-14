@@ -9,9 +9,9 @@ Chart of Accounts remains the core accounting structure. Default Accounts, Bank 
 Target seed files:
 
 ```text
-src/modules/maintenance/chart-of-accounts/seed/chart-of-accounts.seed.ts
-src/modules/maintenance/default-account/seed/default-accounts.seed.ts
-src/modules/maintenance/bank-masterfile/seed/bank-masterfile.seed.ts
+src/books/maintenance/chart-of-accounts/seed/chart-of-accounts.seed.ts
+src/books/maintenance/default-account/seed/default-accounts.seed.ts
+src/books/maintenance/bank-masterfile/seed/bank-masterfile.seed.ts
 ```
 
 Discount Management may keep its own seed helper, but it must depend on the Chart of Accounts seed in the same way Default Accounts and Bank Masterfile do.

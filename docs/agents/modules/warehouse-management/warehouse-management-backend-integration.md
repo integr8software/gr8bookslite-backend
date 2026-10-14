@@ -2,7 +2,7 @@
 
 ## Purpose
 
-This document defines the current backend integration contract for the Warehouses frontend module at `gr8bookslite-frontend/app/(modules)/maintenance/warehouses` and the backend module at `gr8bookslite-backend/src/modules/maintenance/warehouse-maintenance`.
+This document defines the current backend integration contract for the Warehouses frontend module at `gr8bookslite-frontend/app/(modules)/maintenance/warehouses` and the backend module at `gr8bookslite-backend/src/books/maintenance/warehouse-maintenance`.
 
 Warehouses are company-owned inventory locations used by receiving, issuing, transfer, stock inquiry, storage location, and warehouse access workflows. The required initial company data is one active `Main Warehouse` record per company.
 
@@ -47,7 +47,7 @@ Runtime warehouse data is backend-backed through `WarehouseApi.ts` and React Que
 The backend persistence module is implemented under:
 
 ```text
-src/modules/maintenance/warehouse-maintenance
+src/books/maintenance/warehouse-maintenance
 ```
 
 Implemented backend files:
@@ -320,7 +320,7 @@ Reserved company admin access follows the same shape as `TermsMaintenanceService
 Seed helper:
 
 ```text
-src/modules/maintenance/warehouse-maintenance/seed/warehouse-maintenance.seed.ts
+src/books/maintenance/warehouse-maintenance/seed/warehouse-maintenance.seed.ts
 ```
 
 Default warehouse per company:
@@ -403,8 +403,8 @@ Backend:
 ```bash
 npm run typecheck
 npm test -- --runInBand
-node --test scripts/env/database-guard.test.cjs
-node --test scripts/env/package-scripts.test.cjs
+node --test scripts/shared/env/database-guard.test.cjs
+node --test scripts/shared/env/package-scripts.test.cjs
 ```
 
 Frontend:

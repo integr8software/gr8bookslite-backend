@@ -43,11 +43,11 @@ Transaction modules in Gr8Books Lite differ fundamentally from simple master/mai
 
 ## 3. Directory & File Organization
 
-Place all new transaction code under its business domain in `gr8bookslite-backend/src/modules/<domain>/<submodule>/`.
+Place all new transaction code under its business domain in `gr8bookslite-backend/src/<domain>/<submodule>/`.
 
 ### 3.1 Standard Submodule Directory Tree
 ```text
-src/modules/<domain>/<submodule>/
+src/<domain>/<submodule>/
 ├── <submodule>.module.ts                  # NestJS module importing Prisma, Company, etc.
 ├── <submodule>.controller.ts              # REST Controller with Swagger @ApiTags & version: '1'
 ├── <submodule>.service.ts                 # Master business flow, validations, GL, snapshots
@@ -73,7 +73,7 @@ src/modules/<domain>/<submodule>/
 ```
 
 ### 3.2 Parent Domain Module Registration
-Export the submodule in its parent domain module (`src/modules/<domain>/<domain>.module.ts`) and ensure the domain module is registered in `src/app.module.ts`.
+Export the submodule in its parent domain module (`src/<domain>/<domain>.module.ts`) and ensure the domain module is registered in `src/app.module.ts`.
 
 ---
 
@@ -633,7 +633,7 @@ export class CopyFromRecordDto {
 
 ### 6.3 Backend Lookup Service Implementation Pattern
 
-When a transaction module needs a workflow-specific lookup (e.g. `AccountsPayableVoucherLookupService`), implement it under `src/modules/<domain>/<submodule>/services/<submodule>-lookup.service.ts`:
+When a transaction module needs a workflow-specific lookup (e.g. `AccountsPayableVoucherLookupService`), implement it under `src/<domain>/<submodule>/services/<submodule>-lookup.service.ts`:
 
 ```typescript
 import { Injectable } from '@nestjs/common';
@@ -1192,13 +1192,13 @@ describe('CashAdvanceTotalsUtil', () => {
 ### 10.4 Running Jest Tests
 ```bash
 # Run tests for a specific transaction module:
-npx jest src/modules/cash-disbursement/cash-advance
+npx jest src/books/cash-disbursement/cash-advance
 
 # Run tests in watch mode during development:
-npm run test:watch src/modules/cash-disbursement/cash-advance
+npm run test:watch src/books/cash-disbursement/cash-advance
 
 # Check test coverage for the module:
-npx jest --coverage src/modules/cash-disbursement/cash-advance
+npx jest --coverage src/books/cash-disbursement/cash-advance
 ```
 
 ---

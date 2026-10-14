@@ -40,7 +40,7 @@ gr8bookslite-backend/
 │   ├── scripts/                # Seed, verify, repair and maintenance CLIs
 │   ├── seed-data/              # Address/tax reference CSVs
 │   └── seed.ts                 # Local Prisma seed orchestration
-├── scripts/env/                # Env loading, command resolution, database guards
+├── scripts/shared/env/                # Env loading, command resolution, database guards
 ├── docs/                       # Architecture, modules, integrations, ops/deploy guides
 ├── test/                       # Jest e2e config and one e2e spec
 ├── .github/workflows/          # Quality/security, staging deploy/health, review workflows
@@ -175,7 +175,7 @@ The access/role mechanisms are platform capabilities. Permission codes, module s
 
 The schema represents `ModuleSystem` (system catalog), `Module` (module catalog with code/name/category/type), `ModuleSystemModule` (system-to-module links/order), `ModuleSystemSidebar` (hierarchical navigation, optionally linked to a module), `Permission` (permission code/action metadata), `SubscriptionPlanSystem`, and `SubscriptionPlanModule`.
 
-`prisma/seeds/moduleSystemCatalog.ts` seeds `ACCOUNTING` and `ACCOUNTING_AND_INVENTORY` with sidebar trees; `moduleCatalog.ts` provides module codes, labels, categories/types and icons. `seedModuleSystems` upserts system-module links and rebuilds sidebar rows. `seedModules` upserts modules and corresponding permission catalog rows. Plan seeds map plans to system codes. Access resolution follows company subscription → plan systems → active systems/modules, then permission/sidebar building uses that result.
+`prisma/core/seeds/moduleSystemCatalog.ts` seeds `ACCOUNTING` and `ACCOUNTING_AND_INVENTORY` with sidebar trees; `moduleCatalog.ts` provides module codes, labels, categories/types and icons. `seedModuleSystems` upserts system-module links and rebuilds sidebar rows. `seedModules` upserts modules and corresponding permission catalog rows. Plan seeds map plans to system codes. Access resolution follows company subscription → plan systems → active systems/modules, then permission/sidebar building uses that result.
 
 The checked-in plan catalog contains Accounting and Accounting & Inventory trial/additional-company plans. These tables are runtime platform metadata that control current ERP navigation and entitlement, not evidence of separately running products. Sidebar entries can exist as metadata without a matching implemented backend feature; catalog presence alone is not proof of a controller.
 
@@ -204,7 +204,7 @@ Schema records include `BillingCustomer`, `BillingPaymentMethod`, `BillingPaymen
 
 One `prisma/migrations` directory contains 120 timestamped folders and a PostgreSQL lock file. Names use timestamp plus descriptive snake_case; there is an initial baseline and subsequent accounting, access/tenant, billing and catalog migrations. Several timestamp prefixes are shared by distinct migration folders, differentiated by complete folder names. `custom-migration-sql-audit.txt` and `old-migration-list-before-baseline.txt` document migration history reconciliation.
 
-Local workflows use `prisma migrate dev`, reset, generate, validate and seed. Shared/staging/production scripts use `migrate deploy`, status and verification. `verifyMigrationHistory.ts` compares applied `_prisma_migrations` rows against repository file hashes and contains accepted legacy checksum exceptions. `scripts/env/database-guard.cjs`, `environment-rules.cjs`, `run-with-env.cjs`, and `run-with-process-env.cjs` classify commands, validate `APP_ENV`, both PostgreSQL URLs, host/database allowlists and operation confirmations. `assertLocalDatabase` separately limits full Prisma seeding to local hosts.
+Local workflows use `prisma migrate dev`, reset, generate, validate and seed. Shared/staging/production scripts use `migrate deploy`, status and verification. `verifyMigrationHistory.ts` compares applied `_prisma_migrations` rows against repository file hashes and contains accepted legacy checksum exceptions. `scripts/shared/env/database-guard.cjs`, `environment-rules.cjs`, `run-with-env.cjs`, and `run-with-process-env.cjs` classify commands, validate `APP_ENV`, both PostgreSQL URLs, host/database allowlists and operation confirmations. `assertLocalDatabase` separately limits full Prisma seeding to local hosts.
 
 The staging GitHub workflow invokes the file-based wrapper with deployment `.env` for generation/migration/provisioning, then checks migration status. Production-safe seed/provision/repair tasks have confirmation variables in the environment rules. Scripts assume one schema/history/client; there is no multi-database migration coordinator or cross-database rollout process.
 
@@ -391,8 +391,8 @@ The repository root and file inventory were inspected; representative implementa
 - **Repository/config:** `README.md`, `package.json`, `nest-cli.json`, `nest-cli.dev.json`, `tsconfig.json`, `tsconfig.build.json`, `eslint.config.mjs`, `.gitignore`, `prisma.config.ts`, `.env.example`, `env.staging.example`, `ecosystem.config.cjs`, `web.config`.
 - **Nest bootstrap/access:** `src/main.ts`, `src/app.module.ts`, `src/app.setup.ts`, `src/openapi.ts`, `src/scripts/generate-openapi.ts`, `src/config/environment.ts`, `src/prisma/prisma.module.ts`, `src/prisma/prisma.service.ts`; representative auth, billing, onboarding, workspace, OCR, AI assistant, purchasing, AP, sales, cash, maintenance and system-administration modules/controllers/services.
 - **Shared code:** `src/common/access/access-control.service.ts`, company access resolver/types, entitlement and permission services, sidebar builder, guards, decorators, `AuthUser`/JWT interfaces, mapper and utilities.
-- **Persistence/provisioning:** `prisma/schema.prisma`, `prisma/migrations/migration_lock.toml`, migration directory inventory, `prisma/seed.ts`, `prisma/seeds/moduleCatalog.ts`, `moduleSystemCatalog.ts`, module/system/plan/super-admin seeders, `prisma/provisioning/provisioning.runner.ts`, company bootstrap registry/types and `prisma/scripts` verification/repair/provisioning entrypoints.
-- **Environment/migration tooling:** `scripts/env/environment-rules.cjs`, `database-guard.cjs`, `env-loader.cjs`, `command-resolver.cjs`, `run-with-env.cjs`, `run-with-process-env.cjs`, `prisma/scripts/assertLocalDatabase.ts`, `verifyMigrationHistory.ts`.
+- **Persistence/provisioning:** `prisma/schema.prisma`, `prisma/migrations/migration_lock.toml`, migration directory inventory, `prisma/seed.ts`, `prisma/core/seeds/moduleCatalog.ts`, `moduleSystemCatalog.ts`, module/system/plan/super-admin seeders, `prisma/provisioning/provisioning.runner.ts`, company bootstrap registry/types and `prisma/scripts` verification/repair/provisioning entrypoints.
+- **Environment/migration tooling:** `scripts/shared/env/environment-rules.cjs`, `database-guard.cjs`, `env-loader.cjs`, `command-resolver.cjs`, `run-with-env.cjs`, `run-with-process-env.cjs`, `prisma/scripts/assertLocalDatabase.ts`, `verifyMigrationHistory.ts`.
 - **Integrations:** Google OAuth, AuthMail/Resend and BullMQ, PayMongo billing/webhook services, storage service and VPS/Supabase providers, AWS Textract, Gemini/BullMQ AI assistant.
 - **Deployment/CI/docs:** all `.github/workflows/*.yml`, `test/jest-e2e.json`, `test/app.e2e-spec.ts`, selected `docs/architecture`, `docs/deployment`, `docs/integrations`, database and platform provisioning references; `openapi.json` role/existence.
 

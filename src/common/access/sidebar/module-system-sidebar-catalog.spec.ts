@@ -6,7 +6,7 @@ import {
   ModuleSystemCatalog,
   TradingInventoryReportLinks,
   type ModuleSystemSidebarSeedItem,
-} from '../../../../prisma/seeds/moduleSystemCatalog';
+} from '../../../../prisma/core/seeds/moduleSystemCatalog';
 
 function getSection(template: readonly ModuleSystemSidebarSeedItem[], key: string) {
   return template.find(

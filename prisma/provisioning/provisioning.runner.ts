@@ -1,12 +1,12 @@
 import { createHash } from 'node:crypto';
 import { collectPermissionArchitectureMetrics, printPermissionArchitectureMetrics } from '../scripts/permissionArchitectureMetrics';
 import { prisma } from '../seeds/prismaClient';
-import { seedModules } from '../seeds/seedModules';
-import { seedModuleSystems } from '../seeds/seedModuleSystems';
-import { seedPartyEntityTypes } from '../seeds/seedPartyEntityTypes';
-import { seedSubscriptionPlans } from '../seeds/seedSubscriptionPlans';
-import { seedTaxes } from '../seeds/seedTaxes';
-import { seedTaxPostingRules } from '../../src/modules/tax/seed/tax.seed';
+import { seedModules } from '../core/seeds/seedModules';
+import { seedModuleSystems } from '../core/seeds/seedModuleSystems';
+import { seedPartyEntityTypes } from '../books/seeds/seedPartyEntityTypes';
+import { seedSubscriptionPlans } from '../core/seeds/seedSubscriptionPlans';
+import { seedTaxes } from '../books/seeds/seedTaxes';
+import { seedTaxPostingRules } from '../../src/books/tax/seed/tax.seed';
 
 export type ProvisionResult = {
   checksum: string;

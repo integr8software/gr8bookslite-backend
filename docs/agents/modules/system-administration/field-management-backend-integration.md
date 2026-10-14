@@ -10,7 +10,7 @@ Use this guide when extending or integrating backend APIs with the **Field Manag
 - **Module Name**: Field Management
 - **Category**: Maintenance / System Administration
 - **Controller Route**: `/api/v1/system-administration/field-management`
-- **Source Folder**: `src/modules/system-administration/field-management/`
+- **Source Folder**: `src/books/system-administration/field-management/`
 
 ---
 

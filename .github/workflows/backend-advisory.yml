@@ -10,7 +10,7 @@ on:
       - "prisma/**"
       - "scripts/**"
       - "package.json"
-      - "package-lock.json"
+      - "pnpm-lock.yaml"
       - "tsconfig*.json"
       - "nest-cli*.json"
       - "eslint.config.*"
@@ -72,13 +72,9 @@ jobs:
         uses: actions/setup-node@v5
         with:
           node-version: "24"
-          cache: npm
-          cache-dependency-path: |
-            package-lock.json
-            qa-automation/package-lock.json
 
       - name: Install backend dependencies and generate Prisma Client
-        run: npm ci
+        run: corepack pnpm install --frozen-lockfile --prod=false
 
       - name: Resolve QA references
         id: refs

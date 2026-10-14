@@ -11,7 +11,7 @@ Tax records are reference data. Company-specific accounting behavior is resolved
 | Concern                                                 | Owner                                       | Notes                                                                      |
 | ------------------------------------------------------- | ------------------------------------------- | -------------------------------------------------------------------------- |
 | Tax code, rate, description, transaction type, tax type | `Tax` table                                 | Global reference catalog seeded from `prisma/seed-data/tax.csv`.           |
-| Posting side and account role                           | `TaxPostingRule` table                      | Seeded from tax type in `src/modules/tax/seed/tax.seed.ts`.                |
+| Posting side and account role                           | `TaxPostingRule` table                      | Seeded from tax type in `src/books/tax/seed/tax.seed.ts`.                |
 | Company chart account title/code                        | `CompanyAccountMapping` plus `ChartAccount` | Seeded during company chart account bootstrap for module code `TXM`.       |
 | Dropdown grouping                                       | `TaxService`                                | Dedicated groups are exposed by `GET /api/v1/tax/default-account-options`. |
 | Frontend generated client                               | OpenAPI plus Orval                          | Regenerate backend OpenAPI before running frontend Orval.                  |
@@ -20,17 +20,17 @@ Tax records are reference data. Company-specific accounting behavior is resolved
 
 | Area                     | File                                                                                                        |
 | ------------------------ | ----------------------------------------------------------------------------------------------------------- |
-| Controller               | `src/modules/tax/tax.controller.ts`                                                                         |
-| Service                  | `src/modules/tax/tax.service.ts`                                                                            |
-| Module                   | `src/modules/tax/tax.module.ts`                                                                             |
-| Query DTOs               | `src/modules/tax/dto/tax-list-query.dto.ts`, `src/modules/tax/dto/tax-default-account-options-query.dto.ts` |
-| Response DTOs            | `src/modules/tax/dto/tax-response.dto.ts`                                                                   |
-| Mapper                   | `src/modules/tax/mappers/tax-code.mapper.ts`                                                                |
-| Prisma payload types     | `src/modules/tax/types/tax-prisma-payload.type.ts`                                                          |
-| Posting rule seed        | `src/modules/tax/seed/tax.seed.ts`                                                                          |
+| Controller               | `src/books/tax/tax.controller.ts`                                                                         |
+| Service                  | `src/books/tax/tax.service.ts`                                                                            |
+| Module                   | `src/books/tax/tax.module.ts`                                                                             |
+| Query DTOs               | `src/books/tax/dto/tax-list-query.dto.ts`, `src/books/tax/dto/tax-default-account-options-query.dto.ts` |
+| Response DTOs            | `src/books/tax/dto/tax-response.dto.ts`                                                                   |
+| Mapper                   | `src/books/tax/mappers/tax-code.mapper.ts`                                                                |
+| Prisma payload types     | `src/books/tax/types/tax-prisma-payload.type.ts`                                                          |
+| Posting rule seed        | `src/books/tax/seed/tax.seed.ts`                                                                          |
 | Tax seed data            | `prisma/seed-data/tax.csv`                                                                                  |
-| Company TXM mapping seed | `src/modules/maintenance/chart-of-accounts/seed/chart-of-accounts.seed.ts`                                  |
-| TXM mapping definitions  | `src/modules/maintenance/chart-of-accounts/seed/chart-of-accounts-system-groups.seed.ts`                    |
+| Company TXM mapping seed | `src/books/maintenance/chart-of-accounts/seed/chart-of-accounts.seed.ts`                                  |
+| TXM mapping definitions  | `src/books/maintenance/chart-of-accounts/seed/chart-of-accounts-system-groups.seed.ts`                    |
 
 ## Data Model
 
@@ -192,7 +192,7 @@ Returns:
 
 ## OpenAPI and Orval
 
-The controller must keep `@ApiOperation` and `@ApiOkResponse` metadata for every tax endpoint. Response DTOs live in `src/modules/tax/dto/tax-response.dto.ts`.
+The controller must keep `@ApiOperation` and `@ApiOkResponse` metadata for every tax endpoint. Response DTOs live in `src/books/tax/dto/tax-response.dto.ts`.
 
 After backend route or DTO changes:
 
@@ -208,7 +208,7 @@ npm run api:generate
 
 ## Testing
 
-Primary unit coverage lives in `src/modules/tax/tax.service.spec.ts`.
+Primary unit coverage lives in `src/books/tax/tax.service.spec.ts`.
 
 Tests should verify:
 

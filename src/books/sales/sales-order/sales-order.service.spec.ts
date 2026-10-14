@@ -1,0 +1,230 @@
+import { Prisma } from '@prisma/client';
+import { AppRole } from '../../../common/enums/app-role.enum';
+import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
+import { PrismaService } from '../../../prisma/prisma.service';
+import { ApprovalManagementService } from '../../../books/system-administration/approval-management/approval-management.service';
+import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+import { SalesOrderService } from './sales-order.service';
+
+jest.mock('../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper', () => ({
+  generateTemporaryTransactionNumberForCompanyBranch: jest.fn(),
+}));
+jest.mock('../../../common/utils/audit-trail.util', () => ({
+  getApprovalHistory: jest.fn(),
+  getAuditTrail: jest.fn(),
+  writeModuleAuditEvent: jest.fn().mockResolvedValue(undefined),
+}));
+
+describe('SalesOrderService', () => {
+  const user = { id: 9, companyId: 12, role: AppRole.SUPER_ADMIN } as AuthUser;
+  const generateTemporaryNumber = jest.mocked(generateTemporaryTransactionNumberForCompanyBranch);
+
+  beforeEach(() => {
+    generateTemporaryNumber.mockReset().mockResolvedValue('SO-TMP-000001');
+  });
+
+  it('creates the order in the resolved approval state and maps it to the client contract', async () => {
+    const createdOrder = {
+      id: 31n,
+      branchUnitId: 4,
+      companyId: 12,
+      customerName: 'Acme Trading',
+      formValues: { partyCode: 'CUS-1' },
+      grossAmount: new Prisma.Decimal(12500),
+      orderDate: new Date('2026-10-08T00:00:00.000Z'),
+      status: 'DRAFT',
+      temporaryId: 'SO-TMP-000001',
+      transactionNo: 'SO-TMP-000001',
+    };
+    const create = jest.fn().mockResolvedValue(createdOrder);
+    const update = jest.fn().mockResolvedValue({ ...createdOrder, status: 'FOR_APPROVAL' });
+    const deleteMany = jest.fn().mockResolvedValue({ count: 0 });
+    const createMany = jest.fn().mockResolvedValue({ count: 1 });
+    const discountFindFirst = jest.fn().mockResolvedValue({ id: 77n, valueType: 'PERCENTAGE', value: new Prisma.Decimal(10) });
+    const findUniqueOrThrow = jest.fn().mockResolvedValue({
+      ...createdOrder,
+      status: 'FOR_APPROVAL',
+      formValues: { partyCode: 'CUS-1' },
+      entries: [
+        {
+          id: 501n,
+          itemId: 'item-1',
+          itemCode: 'ITM-1',
+          barcode: null,
+          itemName: 'Test item',
+          itemCategory: null,
+          quantity: new Prisma.Decimal(2),
+          uom: 'PC',
+          itemPrice: new Prisma.Decimal(100),
+          grossAmount: new Prisma.Decimal(200),
+          discountMaintenanceId: 77n,
+          discountValueType: 'PERCENTAGE',
+          discountRate: new Prisma.Decimal(10),
+          discountAmount: new Prisma.Decimal(20),
+          grossAfterDiscount: new Prisma.Decimal(180),
+          vatable: true,
+          vatInclusive: false,
+          vatType: null,
+          vatAmount: new Prisma.Decimal(21.6),
+          ewtAmount: new Prisma.Decimal(0),
+          netOfVatAmount: new Prisma.Decimal(180),
+          netAmount: new Prisma.Decimal(201.6),
+          responsibilityCenter: null,
+        },
+      ],
+    });
+    const tx = {
+      salesOrder: { create, update, findUniqueOrThrow },
+      salesOrderEntry: { deleteMany, createMany },
+      discount: { findFirst: discountFindFirst },
+    };
+    const prisma = {
+      companyUnit: { findFirst: jest.fn().mockResolvedValue({ id: 4 }) },
+      $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
+    } as unknown as PrismaService;
+    const resolveSubmissionStatus = jest.fn().mockResolvedValue('FOR_APPROVAL');
+    const approvalManagement = { resolveSalesOrderSubmissionStatus: resolveSubmissionStatus } as unknown as ApprovalManagementService;
+    const service = new SalesOrderService(prisma, approvalManagement);
+
+    const result = await service.create(user, {
+      branchUnitId: 4,
+      customerName: '  Acme Trading  ',
+      orderDate: '2026-10-08',
+      grossAmount: 12500,
+      formValues: {
+        partyCode: 'CUS-1',
+        items: [
+          {
+            itemId: 'item-1',
+            itemCode: 'ITM-1',
+            itemName: 'Test item',
+            quantity: 2,
+            uom: 'PC',
+            itemPrice: 100,
+            discountMaintenanceId: '77',
+            discountValueType: 'Percentage',
+            discountPercent: 10,
+            ewtRate: 2,
+            vatable: 'True',
+            vatInclusive: 'False',
+            ewtAmount: 0,
+          },
+        ],
+      },
+    });
+
+    expect(generateTemporaryNumber).toHaveBeenCalledWith(tx, { branchUnitId: 4, companyId: 12, moduleCode: 'SO' });
+    expect(create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        branchUnitId: 4,
+        companyId: 12,
+        customerName: 'Acme Trading',
+        grossAmount: new Prisma.Decimal(12500),
+        formValues: { partyCode: 'CUS-1' },
+        status: 'DRAFT',
+        temporaryId: 'SO-TMP-000001',
+        transactionNo: 'SO-TMP-000001',
+      }),
+    });
+    expect(resolveSubmissionStatus).toHaveBeenCalledWith(tx, createdOrder);
+    expect(update).toHaveBeenCalledWith({ where: { id: 31n }, data: { status: 'FOR_APPROVAL' } });
+    expect(discountFindFirst).toHaveBeenCalledWith({
+      where: { id: 77n, companyId: 12, type: 'SALES', deletedAt: null },
+      select: { id: true, valueType: true, value: true },
+    });
+    expect(deleteMany).toHaveBeenCalledWith({ where: { salesOrderId: 31n } });
+    expect(createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          salesOrderId: 31n,
+          lineNo: 1,
+          discountMaintenanceId: 77n,
+          discountValueType: 'PERCENTAGE',
+          grossAmount: new Prisma.Decimal(200),
+          discountAmount: new Prisma.Decimal(20),
+          vatAmount: new Prisma.Decimal(21.6),
+          ewtRate: new Prisma.Decimal(2),
+          ewtAmount: new Prisma.Decimal(3.6),
+          netOfVatAmount: new Prisma.Decimal(180),
+          netAmount: new Prisma.Decimal(198),
+        }),
+      ],
+    });
+    expect(result.order).toMatchObject({
+      id: '31',
+      partyName: 'Acme Trading',
+      transNo: 'SO-TMP-000001',
+      status: 'For Approval',
+      items: [{ itemCode: 'ITM-1', discountMaintenanceId: '77', netAmount: 201.6 }],
+    });
+  });
+
+  it('calculates a manual fixed discount before extracting VAT from an inclusive SO line', async () => {
+    const createdOrder = {
+      id: 32n,
+      branchUnitId: 4,
+      companyId: 12,
+      customerName: 'Acme Trading',
+      formValues: {},
+      grossAmount: new Prisma.Decimal(100),
+      orderDate: new Date('2026-10-08T00:00:00.000Z'),
+      status: 'DRAFT',
+      temporaryId: 'SO-TMP-000001',
+      transactionNo: 'SO-TMP-000001',
+    };
+    const create = jest.fn().mockResolvedValue(createdOrder);
+    const createMany = jest.fn().mockResolvedValue({ count: 1 });
+    const tx = {
+      salesOrder: {
+        create,
+        findUniqueOrThrow: jest.fn().mockResolvedValue({ ...createdOrder, entries: [] }),
+      },
+      salesOrderEntry: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany },
+      discount: { findFirst: jest.fn() },
+    };
+    const prisma = {
+      companyUnit: { findFirst: jest.fn().mockResolvedValue({ id: 4 }) },
+      $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
+    } as unknown as PrismaService;
+    const approvalManagement = {
+      resolveSalesOrderSubmissionStatus: jest.fn().mockResolvedValue('DRAFT'),
+    } as unknown as ApprovalManagementService;
+    const service = new SalesOrderService(prisma, approvalManagement);
+
+    await service.create(user, {
+      branchUnitId: 4,
+      customerName: 'Acme Trading',
+      orderDate: '2026-10-08',
+      grossAmount: 100,
+      formValues: {
+        items: [
+          {
+            quantity: 1,
+            itemPrice: 100,
+            discountValueType: 'Fixed',
+            discountAmount: 25,
+            vatable: 'True',
+            vatInclusive: 'True',
+            ewtRate: 5,
+          },
+        ],
+      },
+    });
+
+    expect(createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          discountValueType: 'FIXED',
+          discountAmount: new Prisma.Decimal(25),
+          grossAfterDiscount: new Prisma.Decimal(75),
+          vatAmount: new Prisma.Decimal(8.04),
+          ewtRate: new Prisma.Decimal(5),
+          ewtAmount: new Prisma.Decimal(3.35),
+          netAmount: new Prisma.Decimal(71.65),
+        }),
+      ],
+    });
+    const savedEntry = createMany.mock.calls[0]?.[0].data[0];
+    expect(Number(savedEntry.netOfVatAmount)).toBeCloseTo(66.96, 4);
+  });
+});

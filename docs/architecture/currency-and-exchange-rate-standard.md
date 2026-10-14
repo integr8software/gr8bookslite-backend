@@ -10,7 +10,7 @@ The goal is to keep currency options and exchange-rate resolution consistent acr
 
 Stable currency identity and persistence validation:
 
-- Backend catalog: `src/modules/reference/reference.catalog.ts`
+- Backend catalog: `src/core/reference/reference.catalog.ts`
 - Backend API: `GET /api/v1/reference/currencies`
 - Frontend reference API: `app/src/services/shared/reference/ReferenceApi.ts`
 - Frontend reference hook: `app/src/hooks/onboarding/useOnboardingReferenceData.ts`

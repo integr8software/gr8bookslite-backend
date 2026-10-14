@@ -6,15 +6,15 @@ Backend:
 
 - `prisma/schema.prisma`
 - `prisma/migrations/20260716090000_refactor_responsibility_center_classification_types/migration.sql`
-- `src/modules/maintenance/responsibility-center/responsibility-center.controller.ts`
-- `src/modules/maintenance/responsibility-center/responsibility-center.service.ts`
-- `src/modules/maintenance/responsibility-center/dto/create-responsibility-center.dto.ts`
-- `src/modules/maintenance/responsibility-center/dto/get-responsibility-center-list-query.dto.ts`
-- `src/modules/maintenance/responsibility-center/mappers/responsibility-center.mapper.ts`
-- `src/modules/maintenance/responsibility-center/prisma/responsibility-center.include.ts`
-- `src/modules/maintenance/responsibility-center/seed/responsibility-center.seed.ts`
-- `src/modules/maintenance/responsibility-center/responsibility-center.service.spec.ts`
-- `src/modules/maintenance/responsibility-center/utils/responsibility-center-defaults.util.ts`
+- `src/books/maintenance/responsibility-center/responsibility-center.controller.ts`
+- `src/books/maintenance/responsibility-center/responsibility-center.service.ts`
+- `src/books/maintenance/responsibility-center/dto/create-responsibility-center.dto.ts`
+- `src/books/maintenance/responsibility-center/dto/get-responsibility-center-list-query.dto.ts`
+- `src/books/maintenance/responsibility-center/mappers/responsibility-center.mapper.ts`
+- `src/books/maintenance/responsibility-center/prisma/responsibility-center.include.ts`
+- `src/books/maintenance/responsibility-center/seed/responsibility-center.seed.ts`
+- `src/books/maintenance/responsibility-center/responsibility-center.service.spec.ts`
+- `src/books/maintenance/responsibility-center/utils/responsibility-center-defaults.util.ts`
 
 Frontend:
 
@@ -129,7 +129,7 @@ Behavior:
 Added dedicated backend unit tests in:
 
 ```text
-src/modules/maintenance/responsibility-center/responsibility-center.service.spec.ts
+src/books/maintenance/responsibility-center/responsibility-center.service.spec.ts
 ```
 
 Coverage added:
@@ -265,8 +265,8 @@ Backend:
 cd /d I:\Gr8BooksNeo\apps\backend-shared-dev
 git pull origin staging
 npm ci
-node scripts/run-with-env.cjs .env prisma migrate deploy
-node scripts/run-with-env.cjs .env prisma generate
+node scripts/shared/run-with-env.cjs .env prisma migrate deploy
+node scripts/shared/run-with-env.cjs .env prisma generate
 npm run build
 pm2 restart gr8booksneo-backend-shared-dev --update-env
 pm2 save

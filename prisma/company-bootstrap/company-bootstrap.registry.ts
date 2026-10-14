@@ -1,51 +1,51 @@
 import { CompanyUnitType, MembershipRole, MembershipStatus, type Prisma } from '@prisma/client';
 import { EntitlementService } from '../../src/common/access/entitlements/entitlement.service';
-import { seedCompanyBankAccountDefaults } from '../../src/modules/maintenance/bank-masterfile/seed/bank-masterfile.seed';
-import { seedCompanyChartAccountDefaults } from '../../src/modules/maintenance/chart-of-accounts/seed/chart-of-accounts.seed';
-import { StandardDefaultChartAccounts } from '../../src/modules/maintenance/chart-of-accounts/seed/chart-of-accounts-defaults.seed';
-import { seedCompanyCollectionTypes } from '../../src/modules/maintenance/collection-type/seed/collection-types.seed';
-import { StandardCollectionTypeTemplates } from '../../src/modules/maintenance/collection-type/seed/collection-type-defaults.seed';
-import { seedCompanyDisbursementTypes } from '../../src/modules/maintenance/disbursement-type/seed/disbursement-types.seed';
-import { findSystemAccountGroupOrThrow, SystemAccountGroups } from '../../src/modules/maintenance/chart-of-accounts/utils/system-account-groups.util';
-import { StandardDisbursementTypeTemplates } from '../../src/modules/maintenance/disbursement-type/seed/disbursement-type-defaults.seed';
+import { seedCompanyBankAccountDefaults } from '../../src/books/maintenance/bank-masterfile/seed/bank-masterfile.seed';
+import { seedCompanyChartAccountDefaults } from '../../src/books/maintenance/chart-of-accounts/seed/chart-of-accounts.seed';
+import { StandardDefaultChartAccounts } from '../../src/books/maintenance/chart-of-accounts/seed/chart-of-accounts-defaults.seed';
+import { seedCompanyCollectionTypes } from '../../src/books/maintenance/collection-type/seed/collection-types.seed';
+import { StandardCollectionTypeTemplates } from '../../src/books/maintenance/collection-type/seed/collection-type-defaults.seed';
+import { seedCompanyDisbursementTypes } from '../../src/books/maintenance/disbursement-type/seed/disbursement-types.seed';
+import { findSystemAccountGroupOrThrow, SystemAccountGroups } from '../../src/books/maintenance/chart-of-accounts/utils/system-account-groups.util';
+import { StandardDisbursementTypeTemplates } from '../../src/books/maintenance/disbursement-type/seed/disbursement-type-defaults.seed';
 import {
   PaymentTypeMaintenanceSeedRecords,
   seedCompanyPaymentTypeMaintenanceDefaults,
-} from '../../src/modules/maintenance/payment-type-maintenance/seed/payment-type-maintenance.seed';
+} from '../../src/books/maintenance/payment-type-maintenance/seed/payment-type-maintenance.seed';
 import {
   DiscountMaintenanceSeedRecords,
   seedCompanyDiscountMaintenanceDefaults,
-} from '../../src/modules/maintenance/discount-maintenance/seed/discount-maintenance.seed';
+} from '../../src/books/maintenance/discount-maintenance/seed/discount-maintenance.seed';
 import {
   ServicesMaintenanceSeedRecords,
   seedCompanyServicesMaintenanceDefaults,
-} from '../../src/modules/maintenance/services-maintenance/seed/services-maintenance.seed';
+} from '../../src/books/maintenance/services-maintenance/seed/services-maintenance.seed';
 import {
   ResponsibilityCenterSeedRecords,
   seedCompanyResponsibilityCenterDefaults,
-} from '../../src/modules/maintenance/responsibility-center/seed/responsibility-center.seed';
-import { ItemVariationSeedRecords, seedCompanyItemVariationDefaults } from '../../src/modules/maintenance/item-variations/seed/item-variations.seed';
+} from '../../src/books/maintenance/responsibility-center/seed/responsibility-center.seed';
+import { ItemVariationSeedRecords, seedCompanyItemVariationDefaults } from '../../src/books/maintenance/item-variations/seed/item-variations.seed';
 import {
   ItemCategorySeedRecords,
   createItemCategorySeedPathName,
   flattenItemCategorySeedRecords,
   flattenItemCategorySeedPaths,
   seedCompanyItemCategoryDefaults,
-} from '../../src/modules/maintenance/item-category/seed/item-category.seed';
-import { TermsMaintenanceSeedRecords, seedCompanyTermsMaintenanceDefaults } from '../../src/modules/maintenance/terms-maintenance/seed/terms-maintenance.seed';
+} from '../../src/books/maintenance/item-category/seed/item-category.seed';
+import { TermsMaintenanceSeedRecords, seedCompanyTermsMaintenanceDefaults } from '../../src/books/maintenance/terms-maintenance/seed/terms-maintenance.seed';
 import {
   WarehouseMaintenanceSeedRecords,
   seedCompanyWarehouseMaintenanceDefaults,
-} from '../../src/modules/maintenance/warehouse-maintenance/seed/warehouse-maintenance.seed';
+} from '../../src/books/maintenance/warehouse-maintenance/seed/warehouse-maintenance.seed';
 import {
   UnitOfMeasurementSeedRecords,
   seedCompanyUnitOfMeasurementDefaults,
-} from '../../src/modules/maintenance/unit-of-measurement/seed/unit-of-measurement.seed';
+} from '../../src/books/maintenance/unit-of-measurement/seed/unit-of-measurement.seed';
 import type { CompanyBootstrapBackup, CompanyBootstrapHandler, CompanyBootstrapInspection } from './company-bootstrap.types';
 import {
   CreditDebitMaintenanceDefaults,
   seedCompanyCreditDebitMaintenanceDefaults,
-} from '../../src/modules/maintenance/credit-debit-maintenance/seed/credit-debit-maintenance.seed';
+} from '../../src/books/maintenance/credit-debit-maintenance/seed/credit-debit-maintenance.seed';
 
 const UsableSubscriptionStatuses = EntitlementService.usableCompanySubscriptionStatuses();
 

@@ -30,11 +30,11 @@ and are retained as migration history.
 
 Backend files:
 
-- `gr8bookslite-backend/src/modules/auth/auth.controller.ts`
-- `gr8bookslite-backend/src/modules/auth/auth.service.ts`
-- `gr8bookslite-backend/src/modules/auth/strategies/jwt.strategy.ts`
-- `gr8bookslite-backend/src/modules/auth/utils/auth-cookie.util.ts`
-- `gr8bookslite-backend/src/modules/auth/services/google-oauth.service.ts`
+- `gr8bookslite-backend/src/core/auth/auth.controller.ts`
+- `gr8bookslite-backend/src/core/auth/auth.service.ts`
+- `gr8bookslite-backend/src/core/auth/strategies/jwt.strategy.ts`
+- `gr8bookslite-backend/src/core/auth/utils/auth-cookie.util.ts`
+- `gr8bookslite-backend/src/core/auth/services/google-oauth.service.ts`
 
 The backend uses:
 
@@ -576,7 +576,7 @@ Key files:
 - `gr8bookslite-frontend/app/src/services/shared/api/ApiClient.ts`
 - `gr8bookslite-frontend/app/src/data/auth/AuthSessionStorage.ts`
 - `gr8bookslite-frontend/app/src/services/auth/AuthProxyGuard.ts`
-- `gr8bookslite-backend/src/modules/auth/auth.controller.ts`
+- `gr8bookslite-backend/src/core/auth/auth.controller.ts`
 
 The browser never receives the Google-created access JWT.
 

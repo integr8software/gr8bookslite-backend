@@ -8,7 +8,7 @@ This change hardens the existing synchronous Gr8Books OCR path and removes dupli
 
 `OcrService` now checks the uploaded buffer with `file-type` before tenant configuration lookup, Sharp, or Textract. It accepts only detected `application/pdf`, `image/jpeg`, and `image/png` content. The declared MIME must match the detected type; `image/jpg` is accepted as the JPEG alias. Filename extensions do not participate in validation. Unknown, unsupported, or mismatched content returns a generic `400` response without internal implementation details.
 
-The existing 10 MiB upload ceiling is centralized in `src/modules/ocr/ocr-upload.config.ts` and continues to be applied by the multipart interceptor. The service also checks the actual in-memory buffer length. This matches the 10 MB synchronous document limit documented for [Amazon Textract AnalyzeExpense](https://docs.aws.amazon.com/textract/latest/APIReference/API_AnalyzeExpense.html). Textract supports TIFF as well, but this application intentionally continues to accept only PDF, JPEG, and PNG.
+The existing 10 MiB upload ceiling is centralized in `src/books/ocr/ocr-upload.config.ts` and continues to be applied by the multipart interceptor. The service also checks the actual in-memory buffer length. This matches the 10 MB synchronous document limit documented for [Amazon Textract AnalyzeExpense](https://docs.aws.amazon.com/textract/latest/APIReference/API_AnalyzeExpense.html). Textract supports TIFF as well, but this application intentionally continues to accept only PDF, JPEG, and PNG.
 
 Security settings are application configuration, not OCR Maintenance business configuration. The detected MIME is passed to preprocessing and recorded in extraction metadata. No temporary files or S3 uploads are used.
 
@@ -63,7 +63,7 @@ OCR-generated PR/PO rows now set UOM to an empty string. The user must select a 
 
 ## Files created
 
-* `src/modules/ocr/ocr-upload.config.ts`
+* `src/books/ocr/ocr-upload.config.ts`
 * `app/src/services/ocr/OcrMapperUtils.ts`
 * `app/src/services/ocr/OcrMapperUtils.test.ts`
 * `docs/modules/ocr/OCR_P1_SECURITY_AND_SHARED_MAPPER_REFACTOR.md`
@@ -73,9 +73,9 @@ OCR-generated PR/PO rows now set UOM to an empty string. The user must select a 
 Backend:
 
 * `package.json`, `package-lock.json` (direct `file-type` and `load-esm` dependencies)
-* `src/modules/ocr/ocr.service.ts`, `src/modules/ocr/ocr.service.spec.ts`
-* `src/modules/ocr/processors/ocr-image-preprocessor.service.ts`
-* `src/modules/ocr/processors/ocr-image-preprocessor.service.spec.ts`
+* `src/books/ocr/ocr.service.ts`, `src/books/ocr/ocr.service.spec.ts`
+* `src/books/ocr/processors/ocr-image-preprocessor.service.ts`
+* `src/books/ocr/processors/ocr-image-preprocessor.service.spec.ts`
 
 Frontend:
 
@@ -96,7 +96,7 @@ Frontend utility coverage includes attachment purpose/status filtering, numeric 
 
 Verification results:
 
-* Backend OCR and OCR Maintenance regression suites: **9 suites, 76 tests passed** with `NODE_OPTIONS=--experimental-vm-modules npx jest src/modules/ocr src/modules/system-administration/ocr-maintenance --runInBand`.
+* Backend OCR and OCR Maintenance regression suites: **9 suites, 76 tests passed** with `NODE_OPTIONS=--experimental-vm-modules npx jest src/books/ocr src/books/system-administration/ocr-maintenance --runInBand`.
 * Frontend shared utility: **4 tests passed**; APV: **11**; CV: **6**; PR: **7**; PO: **7**. All were run from their existing Node `node:test` files through `ts-node` with the frontend TS path aliases registered.
 * Backend `npm run typecheck`: **passed**.
 * Backend `npm run build`: **passed**.

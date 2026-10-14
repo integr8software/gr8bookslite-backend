@@ -1,18 +1,18 @@
 import { assertLocalDatabase } from './scripts/assertLocalDatabase';
 import { runSeedTask } from './scripts/runSeedTask';
-import { seedAddressReferences } from './seeds/seedAddressReferences';
-import { seedTaxes } from './seeds/seedTaxes';
+import { seedAddressReferences } from './core/seeds/seedAddressReferences';
+import { seedTaxes } from './books/seeds/seedTaxes';
 import { seedLocalFixtures } from './seeds/seedLocalFixtures';
-import { seedSubscriptionPlans } from './seeds/seedSubscriptionPlans';
-import { seedSuperAdmin } from './seeds/seedSuperAdmin';
-import { seedModules } from './seeds/seedModules';
+import { seedSubscriptionPlans } from './core/seeds/seedSubscriptionPlans';
+import { seedSuperAdmin } from './core/seeds/seedSuperAdmin';
+import { seedModules } from './core/seeds/seedModules';
 import { seedModuleFields } from './seeds/seedModuleFields';
-import { seedModuleSystems } from './seeds/seedModuleSystems';
-import { seedPartyEntityTypes } from './seeds/seedPartyEntityTypes';
+import { seedModuleSystems } from './core/seeds/seedModuleSystems';
+import { seedPartyEntityTypes } from './books/seeds/seedPartyEntityTypes';
 import { prisma } from './seeds/prismaClient';
-import { seedTaxPostingRules } from '../src/modules/tax/seed/tax.seed';
-import { seedCreditDebitMaintenance } from './seeds/seedCreditDebitMaintenance';
-import { seedMasterDefaultRoles } from './seeds/seedMasterDefaultRoles';
+import { seedTaxPostingRules } from '../src/books/tax/seed/tax.seed';
+import { seedCreditDebitMaintenance } from './books/seeds/seedCreditDebitMaintenance';
+import { seedMasterDefaultRoles } from './core/seeds/seedMasterDefaultRoles';
 
 void runSeedTask('Local Prisma seed', async () => {
   assertLocalDatabase();

@@ -259,10 +259,10 @@ npm run api:generate
 
 ## Files
 
-- Controller: `src/modules/tax/tax.controller.ts`
-- Module: `src/modules/tax/tax.module.ts`
-- Service: `src/modules/tax/tax.service.ts`
-- Prisma payload types: `src/modules/tax/types/tax-prisma-payload.type.ts`
-- Tax posting rule seed: `src/modules/tax/seed/tax.seed.ts`
-- Company TXM mapping seed: `src/modules/maintenance/chart-of-accounts/seed/chart-of-accounts.seed.ts`
-- Standard TXM mapping definitions: `src/modules/maintenance/chart-of-accounts/seed/chart-of-accounts-system-groups.seed.ts`
+- Controller: `src/books/tax/tax.controller.ts`
+- Module: `src/books/tax/tax.module.ts`
+- Service: `src/books/tax/tax.service.ts`
+- Prisma payload types: `src/books/tax/types/tax-prisma-payload.type.ts`
+- Tax posting rule seed: `src/books/tax/seed/tax.seed.ts`
+- Company TXM mapping seed: `src/books/maintenance/chart-of-accounts/seed/chart-of-accounts.seed.ts`
+- Standard TXM mapping definitions: `src/books/maintenance/chart-of-accounts/seed/chart-of-accounts-system-groups.seed.ts`
