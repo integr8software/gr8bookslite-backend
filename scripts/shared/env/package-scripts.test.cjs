@@ -81,14 +81,14 @@ test('migration history verification is available for every environment', () => 
 });
 
 test('sync scripts automate shared push and local pull workflows', () => {
-  assert.equal(
+  assert.match(
     scripts['sync:push'],
-    'corepack pnpm run db:verify-migrations:shared && corepack pnpm run db:migrate:shared && corepack pnpm run db:verify:shared',
+    /^(?:corepack )?pnpm run db:verify-migrations:shared && (?:corepack )?pnpm run db:migrate:shared && (?:corepack )?pnpm run db:verify:shared$/,
   );
 
-  assert.equal(
+  assert.match(
     scripts['sync:pull'],
-    'git pull && corepack pnpm install --frozen-lockfile --prod=false && corepack pnpm run db:migrate:local && corepack pnpm run db:verify:local && corepack pnpm run typecheck && corepack pnpm test && corepack pnpm run dev',
+    /^git pull && (?:corepack )?pnpm install --frozen-lockfile --prod=false && (?:corepack )?pnpm run db:migrate:local && (?:corepack )?pnpm run db:verify:local && (?:corepack )?pnpm run typecheck && (?:corepack )?pnpm test && (?:corepack )?pnpm run dev$/,
   );
 });
 
@@ -134,7 +134,7 @@ test('safe provisioning scripts are available without full db seed aliases', () 
     );
   }
 
-  assert.equal(scripts['db:provision'], 'corepack pnpm run db:provision:current');
+  assert.match(scripts['db:provision'], /^(?:corepack )?pnpm run db:provision:current$/);
 
   for (const scriptName of [
     'db:update:modules',

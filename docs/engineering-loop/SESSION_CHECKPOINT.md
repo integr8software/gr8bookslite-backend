@@ -1,27 +1,33 @@
 # Gr8 Neo Migration — Engineering Session Checkpoint
 
-**Timestamp:** 2026-10-16T15:10:00+08:00  
+**Timestamp:** 2026-10-16T15:55:00+08:00  
 **Repository Working Directory:** `/Volumes/MacMini4DevSSD/Developer/Projects/Gr8BooksLite/gr8bookslite-backend`  
-**Current Status:** **SEEDER ENVIRONMENT VALIDATION RESOLVED FOR 4-DATABASE ARCHITECTURE — `POSTGRES_URL` Fully Supported in Database Guard & Seeder Runner, Obsolete `DATABASE_URL` Requirement Removed, 8 Focused Guard Tests Added, 41/41 Foundation Tests Passing, 13/13 Domain Prisma Tests Passing, 208/208 Full Test Suites Passing (1,028 tests), 0 TS Errors, Production Build Passing**
+**Current Status:** **PLAIN `pnpm` COMPATIBILITY ENABLED (NO COREPACK PREFIX REQUIRED) — `pnpm` Shim Configured in `~/.local/bin`, All 25 `package.json` Scripts Migrated to Native `pnpm`, `package-scripts.test.cjs` Updated, 41/41 Foundation Tests Passing, 13/13 Domain Prisma Tests Passing, 208/208 Full Test Suites Passing (1,028 tests), 0 TS Errors, Production Build Passing**
 
 ---
 
 ## 1. Executive Summary
 
-1. **Seeder Environment Validation Resolved:**
-   - Addressed the error where running `corepack pnpm run db:seed:local` threw `DATABASE_URL is required.`
+1. **Native `pnpm` Compatibility Enabled (Without Requiring Corepack):**
+   - Enabled the `pnpm` binary shim in `/Users/integr8/.local/bin/pnpm` (which is in user `$PATH`), allowing developers to run `pnpm ...` directly without typing `corepack`.
+   - Updated all 25 script definitions in `package.json` that had hardcoded `corepack pnpm` to use standard `pnpm` (`"dev"`, `"start:dev"`, `"db:seed"`, `"sync:push"`, `"sync:pull"`, `"db:verify:*"`).
+   - Updated `scripts/shared/env/package-scripts.test.cjs` assertions to accept standard `pnpm` (while remaining backward-compatible with `corepack pnpm`).
+   - Verified that running `pnpm test`, `pnpm run typecheck`, `pnpm run build`, and `pnpm run test:prisma-foundation` succeeds 100% cleanly without `corepack`.
+
+2. **Seeder Environment Validation Resolved:**
+   - Addressed the error where running `db:seed:local` threw `DATABASE_URL is required.`
    - Updated `scripts/shared/env/database-guard.cjs` to support `POSTGRES_URL="postgresql://integr8@localhost:5432"` as the primary connection source.
    - Automatically derives `PRISMA_<DOMAIN>_DATABASE_URL` for `core`, `books`, `payroll`, and `crm` via `resolveDomainDatabaseUrl`.
    - Updated `scripts/shared/env/environment-rules.cjs` to include `gr8neo_core`, `gr8neo_books`, `gr8neo_payroll`, and `gr8neo_crm` in `allowedDatabaseNames`, and registered domain seed operations (`seed:all`, `seed:core`, `seed:books`, `seed:payroll`, `seed:crm`) in `allowedOperations`.
    - Enforced security: strict protocol checking (PostgreSQL only), host allowlist verification, prohibition of path/fragment on server URL, domain database mismatch detection, and blocking unapproved remote execution on non-local environments.
 
-2. **Database Seeder Architecture Fully Adapted:**
+3. **Database Seeder Architecture Fully Adapted:**
    - All database seeders have been audited, categorized, and adapted for the four-database modular monolith architecture (`gr8neo_core`, `gr8neo_books`, `gr8neo_payroll`, `gr8neo_crm`).
    - Replaced all legacy Prisma client proxy usage in seeders with domain clients: `corePrisma` (via `#gr8neo/prisma/core`) and `booksPrisma` (via `#gr8neo/prisma/books`).
    - Isolated cross-database operations: eliminated single Prisma `$transaction` calls that previously attempted to mutate models across both Core and Books. Operations now run in domain-isolated transactions.
    - Core Head Office lookup: resolved warehouse branch bindings in `scripts/books/seed-default-warehouses.ts` and `prisma/scripts/seed-accounting-inventory-admin.ts` by querying `corePrisma.companyUnit` outside the Books transaction and passing `headOffice.id` to `seedCompanyWarehouseMaintenanceDefaults`.
 
-3. **Domain Seed Entrypoints & Scripts:**
+4. **Domain Seed Entrypoints & Scripts:**
    - `prisma/core/seeds/seed-core.ts`: Runs all Core seeders.
    - `prisma/books/seeds/seed-books.ts`: Runs all Books seeders.
    - `prisma/payroll/seeds/seed-payroll.ts`: Domain entrypoint stub for Payroll.
@@ -29,7 +35,7 @@
    - `prisma/seed.ts`: Orchestrates multi-domain seeding (`seedCore()` -> `seedBooks()` -> local fixtures).
    - `package.json` scripts: `db:seed`, `db:seed:local`, `db:seed:core`, `db:seed:books`, `db:seed:payroll`, `db:seed:crm`.
 
-4. **Safety Commitments Strictly Honored:**
+5. **Safety Commitments Strictly Honored:**
    - **No seeders were executed against live databases.**
    - **No database records were created or modified.**
    - **No databases were dropped, truncated, or reset.**
