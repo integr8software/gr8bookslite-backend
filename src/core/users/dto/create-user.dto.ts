@@ -1,5 +1,5 @@
 import { IsEmail, IsEnum, IsOptional, IsString, MinLength } from 'class-validator';
-import { SystemRole } from '@prisma/client';
+import { SystemRole } from '#gr8neo/prisma/core';
 
 export class CreateUserDto {
   @IsString()

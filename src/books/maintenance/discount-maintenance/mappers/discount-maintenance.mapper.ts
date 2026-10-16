@@ -1,4 +1,4 @@
-import { DiscountType } from '@prisma/client';
+import { DiscountType } from '#gr8neo/prisma/books';
 import type { DiscountWithAccount } from '../types/discount-with-account.type';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 

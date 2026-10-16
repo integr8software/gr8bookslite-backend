@@ -1,4 +1,4 @@
-import type { UnitOfMeasurement } from '@prisma/client';
+import type { UnitOfMeasurement } from '#gr8neo/prisma/books';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 
 export function mapUnitOfMeasurement(unit: UnitOfMeasurement, userNames: Map<number, string>) {

@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import {
   PettyCashReplenishmentCopySourceService,
   formatPettyCashReplenishmentReference,
@@ -7,7 +8,7 @@ import {
 } from './petty-cash-replenishment-copy-source.service';
 
 describe('PettyCashReplenishmentCopySourceService', () => {
-  const service = new PettyCashReplenishmentCopySourceService({} as PrismaService);
+  const service = new PettyCashReplenishmentCopySourceService({ persistence: {} } as BooksPrismaService, {} as CoreLookupService);
 
   it('formats PCR reference correctly', () => {
     expect(formatPettyCashReplenishmentReference('PCR-2026-0001')).toBe('PCR:PCR-2026-0001');

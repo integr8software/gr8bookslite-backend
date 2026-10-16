@@ -1,18 +1,26 @@
+import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import { Injectable } from '@nestjs/common';
-import { ResponsibilityCenterStatus } from '@prisma/client';
+import { ResponsibilityCenterStatus } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { parsePositiveBigIntId } from '../../../../common/utils/id.util';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { GetResponsibilityCenterListQueryDto } from '../dto/get-responsibility-center-list-query.dto';
 
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
 @Injectable()
 export class ResponsibilityCenterLookupService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
+
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
 
   async findOptionsForCompanyUser(user: AuthUser, query: GetResponsibilityCenterListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
 
     return {
       responsibilityCenters: await this.findOptions({

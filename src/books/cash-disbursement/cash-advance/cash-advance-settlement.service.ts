@@ -1,6 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
-  AccessScopeLevel,
   CashAdvanceLiquidationStatus as L,
   CashAdvanceSettlementDocumentPurpose as Purpose,
   CashAdvanceStatus,
@@ -9,13 +8,16 @@ import {
   DisbursementVoucherStatus,
   PartyType,
   Prisma,
-} from '@prisma/client';
+} from '#gr8neo/prisma/books';
+import { AccessScopeLevel } from '#gr8neo/prisma/core';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
-import { ensureActiveCompanyAccess, getActiveCompanyId, hasReservedRoleAccess } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId, hasReservedRoleAccess } from '../../../common/utils/module-access.util';
 import { canAccessModuleAction, ensureModuleAction } from '../../../common/utils/module-permissions.util';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { writeAuditEvent } from '../../../common/utils/audit-trail.util';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import {
   CancelCashAdvanceReleaseDto,
   CashAdvanceLiquidationTransitionDto,
@@ -38,15 +40,22 @@ const positive = (value: string) => {
   return amount;
 };
 
-type Tx = Prisma.TransactionClient;
+type Tx = BooksPrismaService['persistence'] | Prisma.TransactionClient;
 
 @Injectable()
 export class CashAdvanceSettlementService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
 
   private async access(user: AuthUser, action: PermissionAction) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'CA', action, 'You do not have permission for this Cash Advance action.');
     return companyId;
   }
@@ -86,8 +95,18 @@ export class CashAdvanceSettlementService {
     );
   }
 
-  private audit(tx: Tx, user: AuthUser, advanceId: bigint, companyId: number, action: string, metadata: Prisma.InputJsonObject) {
-    return tx.auditLog.create({ data: { companyId, actorUserId: user.id, entityType: 'CashAdvance', entityId: advanceId.toString(), action, metadata } });
+  private async audit(tx: Tx, user: AuthUser, advanceId: bigint, companyId: number, action: string, metadata: Prisma.InputJsonObject) {
+    await writeAuditEvent(tx, {
+      user,
+      companyId,
+      entityType: 'CashAdvance',
+      entityId: advanceId,
+      action,
+      module: 'Cash Advance',
+      referenceNo: '',
+      description: typeof (metadata as any)?.description === 'string' ? (metadata as any).description : action,
+      details: metadata as Record<string, any>,
+    });
   }
 
   private async documents(tx: Tx, advanceId: bigint, companyId: number) {

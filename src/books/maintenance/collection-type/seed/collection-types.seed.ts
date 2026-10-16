@@ -1,5 +1,6 @@
-import { ChartAccountStatus, DefaultAccountTemplateType, Prisma } from '@prisma/client';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
+import { ChartAccountStatus, DefaultAccountTemplateType, Prisma } from '#gr8neo/prisma/books';
+
 import { StandardCollectionTypeTemplates } from './collection-type-defaults.seed';
 
 type ChartAccountReference = {
@@ -7,9 +8,9 @@ type ChartAccountReference = {
   status: ChartAccountStatus;
 };
 
-export async function seedCompanyCollectionTypes(tx: Prisma.TransactionClient | PrismaService, companyId: number) {
+export async function seedCompanyCollectionTypes(tx: BooksSeedTransaction, companyId: number) {
   const copiedChartAccountByCode = new Map<string, ChartAccountReference>();
-  const chartAccounts = await tx.chartAccount.findMany({
+  const chartAccountFindManyArgs1 = {
     where: {
       companyId,
       accountCode: { in: StandardCollectionTypeTemplates.map((template) => template.revenueAccountCode) },
@@ -19,7 +20,9 @@ export async function seedCompanyCollectionTypes(tx: Prisma.TransactionClient | 
       accountCode: true,
       status: true,
     },
-  });
+  } satisfies Prisma.ChartAccountFindManyArgs;
+  const findManyChartAccount1 = tx.chartAccount.findMany<typeof chartAccountFindManyArgs1>;
+  const chartAccounts = await findManyChartAccount1(chartAccountFindManyArgs1);
 
   for (const account of chartAccounts) {
     copiedChartAccountByCode.set(account.accountCode, {
@@ -33,7 +36,7 @@ export async function seedCompanyCollectionTypes(tx: Prisma.TransactionClient | 
     const templateStatus = revenueAccount.status === ChartAccountStatus.ACTIVE ? ChartAccountStatus.ACTIVE : ChartAccountStatus.INACTIVE;
     const templateDeletedAt = templateStatus === ChartAccountStatus.INACTIVE ? new Date() : null;
 
-    await tx.defaultAccount.upsert({
+    const defaultAccountUpsertArgs2 = {
       where: {
         companyId_type_name: {
           companyId,
@@ -58,7 +61,9 @@ export async function seedCompanyCollectionTypes(tx: Prisma.TransactionClient | 
         revenueCoaId: revenueAccount.id,
         deletedAt: templateDeletedAt,
       },
-    });
+    } satisfies Prisma.DefaultAccountUpsertArgs;
+    const upsertDefaultAccount2 = tx.defaultAccount.upsert<typeof defaultAccountUpsertArgs2>;
+    await upsertDefaultAccount2(defaultAccountUpsertArgs2);
   }
 }
 

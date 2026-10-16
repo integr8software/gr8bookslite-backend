@@ -1,5 +1,5 @@
 import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
-import { ItemAttributeValueStatus as ItemVariationValueStatus } from '@prisma/client';
+import { ItemAttributeValueStatus as ItemVariationValueStatus } from '#gr8neo/prisma/books';
 
 export class ItemVariationValueDto {
   @IsOptional()

@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsOptional, IsString } from 'class-validator';
-import { PettyCashVoucherStatus } from '@prisma/client';
+import { PettyCashVoucherStatus } from '#gr8neo/prisma/books';
 
 export class UpdatePettyCashVoucherStatusDto {
   @ApiProperty({ description: 'Target Petty Cash Voucher status', enum: PettyCashVoucherStatus, example: PettyCashVoucherStatus.SAVED })

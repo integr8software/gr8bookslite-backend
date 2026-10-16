@@ -1,3 +1,4 @@
+import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { ChartAccountStatus } from '@prisma/client';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { BankMasterfileService } from './bank-masterfile.service';
@@ -12,7 +13,7 @@ describe('BankMasterfileService bank options', () => {
 
     return {
       prisma,
-      service: new BankMasterfileService(prisma as never, {} as never, {} as never),
+      service: new BankMasterfileService(...booksPersistence(prisma), {} as never, {} as never),
     };
   }
 
@@ -126,7 +127,7 @@ describe('BankMasterfileService create', () => {
       validateLinkedPairOrThrow: jest.fn().mockResolvedValue(undefined),
     };
 
-    const service = new BankMasterfileService(prisma as never, chartAccountBankSyncService as never, support as never);
+    const service = new BankMasterfileService(...booksPersistence(prisma), chartAccountBankSyncService as never, support as never);
 
     const result = await service.create({ companyId: 11, id: 1, role: AppRole.SUPER_ADMIN } as never, {
       bankName: 'BDO',

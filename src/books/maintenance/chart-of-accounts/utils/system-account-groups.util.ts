@@ -1,6 +1,6 @@
-import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, Prisma } from '@prisma/client';
+import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
+import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, Prisma } from '#gr8neo/prisma/books';
 import { BadRequestException } from '@nestjs/common';
-import { PrismaService } from '../../../../prisma/prisma.service';
 
 export const SystemAccountGroupTags = {
   cashInBank: 'Cash in Bank',
@@ -117,10 +117,10 @@ type SystemAccountGroupDefinition = {
   accountNature: AccountNature;
 };
 
-type PrismaClientLike = Prisma.TransactionClient | PrismaService;
+type PrismaClientLike = BooksSeedTransaction;
 
 export async function findSystemAccountGroupOrThrow(tx: PrismaClientLike, companyId: number, definition: SystemAccountGroupDefinition) {
-  const candidates = await tx.chartAccount.findMany({
+  const chartAccountFindManyArgs1 = {
     where: {
       companyId,
       accountLevel: definition.requiredLevel,
@@ -131,7 +131,9 @@ export async function findSystemAccountGroupOrThrow(tx: PrismaClientLike, compan
       isPostingAccount: false,
     },
     orderBy: [{ accountCode: 'asc' }],
-  });
+  } satisfies Prisma.ChartAccountFindManyArgs;
+  const findManyChartAccount1 = tx.chartAccount.findMany<typeof chartAccountFindManyArgs1>;
+  const candidates = await findManyChartAccount1(chartAccountFindManyArgs1);
   const account = candidates.find((candidate) => accountGroupHasTag(candidate.accountGroup, definition.accountGroupIncludes));
 
   if (!account) {

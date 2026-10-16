@@ -1,4 +1,4 @@
-import { ChartAccountLevel, DefaultAccountUsageType } from '@prisma/client';
+import { ChartAccountLevel, DefaultAccountUsageType } from '#gr8neo/prisma/books';
 
 export const StandardDefaultAccountMappings = [
   {

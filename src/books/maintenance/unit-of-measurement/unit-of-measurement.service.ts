@@ -1,18 +1,18 @@
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, UnitOfMeasurement, UnitOfMeasurementQuantityMode, UnitOfMeasurementStatus } from '@prisma/client';
+import { Prisma, UnitOfMeasurement, UnitOfMeasurementQuantityMode, UnitOfMeasurementStatus } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { resolveAuditUserNames } from '../../../common/utils/audit-user.util';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CreateUnitOfMeasurementDto } from './dto/create-unit-of-measurement.dto';
 import { GetUnitOfMeasurementListQueryDto } from './dto/get-unit-of-measurement-list-query.dto';
 import { ImportUnitOfMeasurementsDto } from './dto/import-unit-of-measurements.dto';
 import { UpdateUnitOfMeasurementDto } from './dto/update-unit-of-measurement.dto';
 import { mapUnitOfMeasurement } from './mappers/unit-of-measurement.mapper';
 
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction, getModulePermissions } from '../../../common/utils/module-permissions.util';
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
 import { normalizeWhitespace } from '../../../common/utils/string-normalization.util';
@@ -20,11 +20,18 @@ const UnitOfMeasurementModuleCode = 'UOM';
 
 @Injectable()
 export class UnitOfMeasurementService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
+
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
 
   async findAll(user: AuthUser, query: GetUnitOfMeasurementListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, UnitOfMeasurementModuleCode, PermissionAction.VIEW, 'You do not have permission to manage units of measurement.');
 
     const page = query.page ?? DefaultPage;
@@ -59,7 +66,7 @@ export class UnitOfMeasurementService {
 
   async findOptions(user: AuthUser, query: GetUnitOfMeasurementListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const search = query.search?.trim();
 
     const units = await this.prisma.unitOfMeasurement.findMany({
@@ -97,7 +104,7 @@ export class UnitOfMeasurementService {
 
   async findOne(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, UnitOfMeasurementModuleCode, PermissionAction.VIEW, 'You do not have permission to manage units of measurement.');
     const unit = await this.findUnitOrThrow(companyId, parsePositiveBigIntId(id));
 
@@ -109,7 +116,7 @@ export class UnitOfMeasurementService {
 
   async create(user: AuthUser, dto: CreateUnitOfMeasurementDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, UnitOfMeasurementModuleCode, PermissionAction.CREATE, 'You do not have permission to manage units of measurement.');
 
     await this.ensureNameAvailable(companyId, dto.name);
@@ -137,7 +144,7 @@ export class UnitOfMeasurementService {
 
   async update(user: AuthUser, id: string, dto: UpdateUnitOfMeasurementDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, UnitOfMeasurementModuleCode, PermissionAction.UPDATE, 'You do not have permission to manage units of measurement.');
     const unitId = parsePositiveBigIntId(id);
 
@@ -173,7 +180,7 @@ export class UnitOfMeasurementService {
 
   async importUnits(user: AuthUser, dto: ImportUnitOfMeasurementsDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, UnitOfMeasurementModuleCode, PermissionAction.CREATE, 'You do not have permission to manage units of measurement.');
     this.ensureNoDuplicateImportValues(dto.units);
 
@@ -282,10 +289,7 @@ export class UnitOfMeasurementService {
   }
 
   private async mapUnitsWithAuditUsers(units: UnitOfMeasurement[]) {
-    const userNames = await resolveAuditUserNames(
-      this.prisma,
-      units.flatMap((unit) => [unit.createdByUserId, unit.updatedByUserId]),
-    );
+    const userNames = await this.core.auditUserNames(units.flatMap((unit) => [unit.createdByUserId, unit.updatedByUserId]));
 
     return units.map((unit) => mapUnitOfMeasurement(unit, userNames));
   }

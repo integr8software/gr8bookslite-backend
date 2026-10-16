@@ -1,5 +1,6 @@
-import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, Optional } from '@nestjs/common';
 import { PartyClassification, PartyStatus, PartyType, Prisma, TransactionNumberInputMode, TransactionNumberStatus } from '@prisma/client';
+import { BooksPrismaService } from '../../prisma/books-prisma.service';
 import { PartyTransactionModuleCode } from '../maintenance/party-maintenance/constants/party-maintenance.constants';
 import { syncCompanyParty } from '../maintenance/party-maintenance/seed/company-party.seed';
 import { ensureUserParty } from '../maintenance/party-maintenance/seed/user-party.seed';
@@ -21,7 +22,6 @@ import { seedCompanyWarehouseMaintenanceDefaults } from '../maintenance/warehous
 import {
   findTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
-  type TransactionNumberWriteClient,
 } from '../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 
 export type BooksProvisioningResult = { success: true } | { success: false; error: unknown };
@@ -41,40 +41,51 @@ export interface WorkspaceUserPartySelection {
 
 @Injectable()
 export class BooksCompanyProvisioningService {
-  async syncCompanyProfile(tx: Prisma.TransactionClient, company: CompanyPartyProfile): Promise<BooksProvisioningResult> {
-    return this.runProvisioning(() => syncCompanyParty(tx, company));
+  constructor(@Optional() private readonly booksPrismaProvider?: BooksPrismaService) {}
+
+  private getBooksClient(client?: unknown) {
+    if (client && typeof client === 'object' && ('party' in client || 'transactionNumberSequence' in client)) {
+      return client as Prisma.TransactionClient;
+    }
+    return (this.booksPrismaProvider?.persistence ?? client) as Prisma.TransactionClient;
+  }
+
+  async syncCompanyProfile(tx: unknown, company: CompanyPartyProfile): Promise<BooksProvisioningResult> {
+    const db = this.getBooksClient(tx);
+    return this.runProvisioning(() => syncCompanyParty(db, company));
   }
 
   /** Run the Books company setup in the caller's existing Prisma transaction. */
   async initializeCompany(
-    tx: Prisma.TransactionClient,
+    tx: unknown,
     input: { company: CompanyPartyProfile; userId: number; headOfficeId: number },
   ): Promise<BooksProvisioningResult> {
+    const db = this.getBooksClient(tx);
     return this.runProvisioning(async () => {
-      await syncCompanyParty(tx, input.company, input.headOfficeId);
-      await ensureUserParty(tx, input.company.id, input.userId, input.headOfficeId);
+      await syncCompanyParty(db, input.company, input.headOfficeId);
+      await ensureUserParty(db, input.company.id, input.userId, input.headOfficeId);
 
       // Keep the established company initialization order. Some defaults depend on earlier catalogs.
-      await seedCompanyTermsMaintenanceDefaults(tx, input.company.id);
-      await seedCompanyItemVariationDefaults(tx, input.company.id);
-      await seedCompanyUnitOfMeasurementDefaults(tx, input.company.id);
-      await seedCompanyPaymentTypeMaintenanceDefaults(tx, input.company.id);
-      await seedCompanyChartAccountDefaults(tx, input.company.id);
-      await seedCompanyServicesMaintenanceDefaults(tx, input.company.id);
-      await seedCompanyCreditDebitMaintenanceDefaults(tx, input.company.id);
-      await seedCompanyDisbursementTypes(tx, input.company.id);
-      await seedCompanyCollectionTypes(tx, input.company.id);
-      await seedCompanyItemCategoryDefaults(tx, input.company.id);
-      await seedCompanyDiscountMaintenanceDefaults(tx, input.company.id);
-      await seedCompanyResponsibilityCenterDefaults(tx, input.company.id);
-      await seedCompanyBankAccountDefaults(tx, input.company.id);
-      await seedCompanyWarehouseMaintenanceDefaults(tx, input.company.id);
+      await seedCompanyTermsMaintenanceDefaults(db, input.company.id);
+      await seedCompanyItemVariationDefaults(db, input.company.id);
+      await seedCompanyUnitOfMeasurementDefaults(db, input.company.id);
+      await seedCompanyPaymentTypeMaintenanceDefaults(db, input.company.id);
+      await seedCompanyChartAccountDefaults(db, input.company.id);
+      await seedCompanyServicesMaintenanceDefaults(db, input.company.id);
+      await seedCompanyCreditDebitMaintenanceDefaults(db, input.company.id);
+      await seedCompanyDisbursementTypes(db, input.company.id);
+      await seedCompanyCollectionTypes(db, input.company.id);
+      await seedCompanyItemCategoryDefaults(db, input.company.id);
+      await seedCompanyDiscountMaintenanceDefaults(db, input.company.id);
+      await seedCompanyResponsibilityCenterDefaults(db, input.company.id);
+      await seedCompanyBankAccountDefaults(db, input.company.id);
+      await seedCompanyWarehouseMaintenanceDefaults(db, input.company.id);
     });
   }
 
   /** Synchronize Books employee parties within the Core caller's transaction. */
   async syncWorkspaceUserParties(
-    tx: Prisma.TransactionClient,
+    tx: unknown,
     input: {
       userId: number;
       name: string;
@@ -84,6 +95,7 @@ export class BooksCompanyProvisioningService {
       partySelections?: WorkspaceUserPartySelection[];
     },
   ): Promise<BooksProvisioningResult> {
+    const db = this.getBooksClient(tx);
     return this.runProvisioning(async () => {
       const companyIds = input.assignments.map(({ companyId }) => companyId);
       const requested = new Map<number, { partyId?: bigint; partyCodeNo?: string }>();
@@ -99,14 +111,14 @@ export class BooksCompanyProvisioningService {
 
       for (const assignment of input.assignments) {
         const { companyId } = assignment;
-        const linked = await tx.party.findFirst({ where: { companyId, userId: input.userId, deletedAt: null } });
+        const linked = await db.party.findFirst({ where: { companyId, userId: input.userId, deletedAt: null } });
         const selectedId = requested.get(companyId)?.partyId;
-        const { defaultAccounts } = await findPartyAccountingAccountOptions(tx, companyId);
+        const { defaultAccounts } = await findPartyAccountingAccountOptions(db, companyId);
         const employeeAdvanceDisbursementTypeId = defaultAccounts.employeeAdvanceAccount ? BigInt(defaultAccounts.employeeAdvanceAccount) : null;
         const employeePayableAccountId = defaultAccounts.employeePayableAccount ? BigInt(defaultAccounts.employeePayableAccount) : null;
 
         if (selectedId) {
-          const selected = await tx.party.findFirst({
+          const selected = await db.party.findFirst({
             where: {
               id: selectedId,
               companyId,
@@ -119,9 +131,9 @@ export class BooksCompanyProvisioningService {
             throw new BadRequestException('Selected party is unavailable or already linked to another user.');
           }
           if (linked && linked.id !== selected.id) {
-            await tx.party.update({ where: { id: linked.id }, data: { userId: null } });
+            await db.party.update({ where: { id: linked.id }, data: { userId: null } });
           }
-          const result = await tx.party.updateMany({
+          const result = await db.party.updateMany({
             where: { id: selected.id, companyId, deletedAt: null, OR: [{ userId: null }, { userId: input.userId }] },
             data: {
               userId: input.userId,
@@ -141,7 +153,7 @@ export class BooksCompanyProvisioningService {
             (!linked.employeeAdvanceDisbursementTypeId && employeeAdvanceDisbursementTypeId) ||
             (!linked.employeePayableAccountId && employeePayableAccountId)
           ) {
-            await tx.party.update({
+            await db.party.update({
               where: { id: linked.id },
               data: {
                 employeeAdvanceDisbursementTypeId: linked.employeeAdvanceDisbursementTypeId ?? employeeAdvanceDisbursementTypeId,
@@ -155,21 +167,21 @@ export class BooksCompanyProvisioningService {
         const nameParts = input.name.trim().split(/\s+/);
         const lastName = nameParts.length > 1 ? nameParts.pop()! : null;
         const firstName = nameParts.join(' ');
-        const numberingSource = await this.resolvePartyNumberingSource(tx, companyId, assignment.unitIds[0]);
-        const partyCodeNo = await resolveTransactionNumberForCompanyBranch(tx, {
+        const numberingSource = await this.resolvePartyNumberingSource(db, companyId, assignment.unitIds[0]);
+        const partyCodeNo = await resolveTransactionNumberForCompanyBranch(db, {
           branchUnitId: numberingSource.branchUnitId,
           companyId,
           moduleCode: PartyTransactionModuleCode,
           requestedTransactionNumber: requested.get(companyId)?.partyCodeNo,
           isIssued: async (code) =>
             Boolean(
-              await tx.party.findFirst({
+              await db.party.findFirst({
                 where: { companyId, partyCodeNo: { equals: code, mode: 'insensitive' } },
                 select: { id: true },
               }),
             ),
         });
-        await tx.party.create({
+        await db.party.create({
           data: {
             companyId,
             userId: input.userId,
@@ -189,8 +201,36 @@ export class BooksCompanyProvisioningService {
     });
   }
 
-  async resolveWorkspaceUserPartyNumberingSource(tx: TransactionNumberWriteClient, companyId: number, branchUnitId: number) {
-    return this.resolvePartyNumberingSource(tx, companyId, branchUnitId);
+  async resolveWorkspaceUserPartyNumberingSource(tx: unknown, companyId: number, branchUnitId: number) {
+    const db = this.getBooksClient(tx);
+    return this.resolvePartyNumberingSource(db, companyId, branchUnitId);
+  }
+
+  async cleanupProvisionedCompany(companyId: number): Promise<void> {
+    const db = this.getBooksClient();
+    if (!db) return;
+    try {
+      const client = db as any;
+      if (typeof client.$transaction === 'function') {
+        await client.$transaction(async (tx: any) => {
+          await tx.defaultAccount?.deleteMany?.({ where: { companyId } });
+          await tx.chartAccount?.deleteMany?.({ where: { companyId } });
+          await tx.bankAccount?.deleteMany?.({ where: { companyId } });
+          await tx.responsibilityCenter?.deleteMany?.({ where: { companyId } });
+          await tx.warehouse?.deleteMany?.({ where: { companyId } });
+          await tx.itemCategory?.deleteMany?.({ where: { companyId } });
+          await tx.discount?.deleteMany?.({ where: { companyId } });
+          await tx.creditDebitMaintenance?.deleteMany?.({ where: { companyId } });
+          await tx.serviceMaintenance?.deleteMany?.({ where: { companyId } });
+          await tx.paymentType?.deleteMany?.({ where: { companyId } });
+          await tx.unitOfMeasurement?.deleteMany?.({ where: { companyId } });
+          await tx.itemAttribute?.deleteMany?.({ where: { companyId } });
+          await tx.term?.deleteMany?.({ where: { companyId } });
+        });
+      }
+    } catch {
+      // Best-effort cleanup
+    }
   }
 
   private async runProvisioning(operation: () => Promise<void>): Promise<BooksProvisioningResult> {
@@ -202,7 +242,7 @@ export class BooksCompanyProvisioningService {
     }
   }
 
-  private async resolvePartyNumberingSource(tx: TransactionNumberWriteClient, companyId: number, branchUnitId: number) {
+  private async resolvePartyNumberingSource(tx: Prisma.TransactionClient, companyId: number, branchUnitId: number) {
     const branchSetup = await findTransactionNumberForCompanyBranch(tx, { branchUnitId, companyId, moduleCode: PartyTransactionModuleCode });
     if (branchSetup) {
       return { branchUnitId, inputMode: branchSetup.inputMode };

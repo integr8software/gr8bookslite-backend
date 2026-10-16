@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 import { Type } from 'class-transformer';
-import { DiscountStatus, DiscountType, DiscountValueType } from '@prisma/client';
+import { DiscountStatus, DiscountType, DiscountValueType } from '#gr8neo/prisma/books';
 
 export class CreateDiscountDto {
   @ApiProperty({ maxLength: 150 })

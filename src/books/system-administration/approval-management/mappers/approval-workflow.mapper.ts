@@ -2,14 +2,6 @@ export const ApprovalRuleInclude = {
   approverSetup: {
     include: {
       approvers: {
-        include: {
-          user: {
-            select: {
-              id: true,
-              name: true,
-            },
-          },
-        },
         orderBy: {
           sequence: 'asc',
         },
@@ -44,10 +36,7 @@ export type ApprovalRulePayload = {
     approvers: Array<{
       userId: number;
       sequence: number;
-      user: {
-        id: number;
-        name: string;
-      };
+      user?: { id: number; name: string };
     }>;
   };
 };

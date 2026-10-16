@@ -1,45 +1,80 @@
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { BadRequestException, Inject, Injectable, NotFoundException } from '@nestjs/common';
-import { CompanyUnitType, Prisma } from '@prisma/client';
+import { CompanyUnitType } from '#gr8neo/prisma/core';
+import type { CompanyUnit, Module } from '#gr8neo/prisma/core';
+import { Prisma } from '#gr8neo/prisma/books';
 import type { Cache } from 'cache-manager';
 import { EntitlementService } from '../../../common/access/entitlements/entitlement.service';
 import { MaintenanceTransactionOptions } from '../../../common/constants/transaction.constant';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { cleanOptional } from '../../../common/utils/string-normalization.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { WorkspaceAuditLogsService } from '../../../core/workspace/audit-logs/workspace-audit-logs.service';
 import { SaveFormSignatoryDto } from './dto/save-form-signatory.dto';
 import { mapFormSignatorySetup } from './mappers/form-signatory.mapper';
 import { FormSignatorySetupInclude } from './prisma/form-signatory.include';
-import type { FormSignatorySetupPayload } from './types/form-signatory.type';
+import type { FormSignatorySetupPayload, FormSignatorySetupRecord } from './types/form-signatory.type';
 
-import { ensureActiveCompanyAccess, ensureActiveCompanyAdminAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 @Injectable()
 export class FormSignatoriesService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
     @Inject(CACHE_MANAGER) private readonly cacheManager: Cache,
     private readonly auditLogsService: WorkspaceAuditLogsService,
     private readonly entitlementService: EntitlementService,
   ) {}
 
+  private async enrichSetups(companyId: number, setups: FormSignatorySetupRecord[]) {
+    const unitIds = [...new Set(setups.map((setup) => setup.unitId))];
+    const moduleIds = [...new Set(setups.map((setup) => setup.moduleId))];
+    const [units, modules]: [Array<Pick<CompanyUnit, 'id' | 'companyId' | 'code' | 'name' | 'type'>>, Array<Pick<Module, 'id' | 'code' | 'name'>>] =
+      await Promise.all([
+        unitIds.length
+          ? this.core.findManyCompanyUnits({
+              where: { companyId, id: { in: unitIds } },
+              orderBy: [{ type: 'asc' }, { name: 'asc' }],
+              select: { id: true, companyId: true, code: true, name: true, type: true },
+            })
+          : [],
+        moduleIds.length
+          ? this.core.findManyModules({ where: { id: { in: moduleIds } }, orderBy: { name: 'asc' }, select: { id: true, code: true, name: true } })
+          : [],
+      ]);
+    const unitById = new Map<number, (typeof units)[number]>(units.map((unit) => [unit.id, unit] as [number, (typeof units)[number]]));
+    const moduleById = new Map<number, (typeof modules)[number]>(modules.map((module) => [module.id, module] as [number, (typeof modules)[number]]));
+    const enriched = setups.map((setup) => {
+      const unit = unitById.get(setup.unitId);
+      const module = moduleById.get(setup.moduleId);
+      if (!unit || !module) throw new NotFoundException('Form signatory setup references unavailable Core data.');
+      return { ...setup, unit, module };
+    });
+    return { setups: enriched, units, modules };
+  }
+
   async findAll(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
 
     return this.findAllForCompany(companyId);
   }
 
   async findOptions(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
 
     return this.findOptionsForCompany(companyId);
   }
 
   async findBootstrap(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const [optionsResponse, setupsResponse] = await Promise.all([this.findOptionsForCompany(companyId), this.findAllForCompany(companyId)]);
 
     return {
@@ -54,27 +89,19 @@ export class FormSignatoriesService {
         companyId,
       },
       include: FormSignatorySetupInclude,
-      orderBy: [
-        {
-          unit: {
-            type: 'asc',
-          },
-        },
-        {
-          unit: {
-            name: 'asc',
-          },
-        },
-        {
-          module: {
-            name: 'asc',
-          },
-        },
-      ],
     });
 
+    const enriched = await this.enrichSetups(companyId, setups);
+    const unitOrder = new Map<number, number>(enriched.units.map((unit, index) => [unit.id, index] as [number, number]));
+    const moduleOrder = new Map<number, number>(enriched.modules.map((module, index) => [module.id, index] as [number, number]));
+    const ordered = enriched.setups.sort(
+      (left, right) =>
+        (unitOrder.get(left.unitId) ?? Number.MAX_SAFE_INTEGER) - (unitOrder.get(right.unitId) ?? Number.MAX_SAFE_INTEGER) ||
+        (moduleOrder.get(left.moduleId) ?? Number.MAX_SAFE_INTEGER) - (moduleOrder.get(right.moduleId) ?? Number.MAX_SAFE_INTEGER),
+    );
+
     return {
-      setups: setups.map(mapFormSignatorySetup),
+      setups: ordered.map(mapFormSignatorySetup),
     };
   }
 
@@ -82,16 +109,7 @@ export class FormSignatoriesService {
     return this.cacheManager.wrap(
       `form-signatories:options:${companyId}`,
       async () => {
-        const [units, modules] = await Promise.all([
-          this.prisma.companyUnit.findMany({
-            where: {
-              companyId,
-              isActive: true,
-            },
-            orderBy: [{ type: 'asc' }, { name: 'asc' }],
-          }),
-          this.entitlementService.getCompanyAllowedModules(companyId),
-        ]);
+        const [units, modules] = await Promise.all([this.core.activeCompanyUnits(companyId), this.entitlementService.getCompanyAllowedModules(companyId)]);
         const sortedModules = [...modules].sort((left, right) => left.name.localeCompare(right.name) || left.code.localeCompare(right.code));
 
         return {
@@ -116,9 +134,9 @@ export class FormSignatoriesService {
 
   async findOne(user: AuthUser, setupId: number) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
 
-    const setup = await this.prisma.formSignatorySetup.findFirst({
+    const rawSetup = await this.prisma.formSignatorySetup.findFirst({
       where: {
         id: setupId,
         companyId,
@@ -126,9 +144,10 @@ export class FormSignatoriesService {
       include: FormSignatorySetupInclude,
     });
 
-    if (!setup) {
+    if (!rawSetup) {
       throw new NotFoundException('Form signatory setup not found.');
     }
+    const setup = (await this.enrichSetups(companyId, [rawSetup])).setups[0];
 
     return {
       setup: mapFormSignatorySetup(setup),
@@ -137,7 +156,7 @@ export class FormSignatoriesService {
 
   async resolve(user: AuthUser, unitId: number, moduleCodes: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     await this.ensureUnitBelongsToCompany(companyId, unitId);
     const codes = moduleCodes
       .split(',')
@@ -148,17 +167,7 @@ export class FormSignatoriesService {
       throw new BadRequestException('Select a module.');
     }
 
-    const modules = await this.prisma.module.findMany({
-      where: {
-        code: {
-          in: codes,
-        },
-        isActive: true,
-      },
-      select: {
-        id: true,
-      },
-    });
+    const modules = await this.core.findManyModules({ where: { code: { in: codes }, isActive: true }, select: { id: true } });
     const moduleIds = modules.map((module) => module.id);
 
     if (moduleIds.length === 0) {
@@ -180,7 +189,8 @@ export class FormSignatoriesService {
         updatedAt: 'desc',
       },
     });
-    const setup = setups.sort((left, right) => {
+    const enriched = (await this.enrichSetups(companyId, setups)).setups;
+    const setup = enriched.sort((left, right) => {
       const leftIndex = codes.indexOf(left.module.code);
       const rightIndex = codes.indexOf(right.module.code);
       const normalizedLeftIndex = leftIndex === -1 ? codes.length : leftIndex;
@@ -196,7 +206,7 @@ export class FormSignatoriesService {
 
   async save(user: AuthUser, dto: SaveFormSignatoryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAdminAccess(this.prisma, user, companyId, 'Admin access is required to manage form signatories.');
+    await this.core.assertCompanyAdminAccess(user, companyId, 'Admin access is required to manage form signatories.');
     await this.ensureUnitBelongsToCompany(companyId, dto.unitId);
     const module = await this.resolveModule(dto);
     const rows = this.normalizeRows(dto);
@@ -235,17 +245,18 @@ export class FormSignatoriesService {
       });
     }, MaintenanceTransactionOptions);
 
-    await this.recordFormSignatoryAudit(user, setup, 'CREATE');
+    const enrichedSetup = (await this.enrichSetups(companyId, [setup])).setups[0];
+    await this.recordFormSignatoryAudit(user, enrichedSetup, 'CREATE');
 
     return {
       message: 'Form signatory setup saved.',
-      setup: mapFormSignatorySetup(setup),
+      setup: mapFormSignatorySetup(enrichedSetup),
     };
   }
 
   async update(user: AuthUser, setupId: number, dto: SaveFormSignatoryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAdminAccess(this.prisma, user, companyId, 'Admin access is required to manage form signatories.');
+    await this.core.assertCompanyAdminAccess(user, companyId, 'Admin access is required to manage form signatories.');
     await this.ensureUnitBelongsToCompany(companyId, dto.unitId);
     const module = await this.resolveModule(dto);
     const rows = this.normalizeRows(dto);
@@ -321,11 +332,12 @@ export class FormSignatoriesService {
 
     const auditAction = rows.length < currentSetup._count.rows ? 'DELETE' : 'UPDATE';
 
-    await this.recordFormSignatoryAudit(user, setup, auditAction);
+    const enrichedSetup = (await this.enrichSetups(companyId, [setup])).setups[0];
+    await this.recordFormSignatoryAudit(user, enrichedSetup, auditAction);
 
     return {
       message: 'Form signatory setup saved.',
-      setup: mapFormSignatorySetup(setup),
+      setup: mapFormSignatorySetup(enrichedSetup),
     };
   }
 
@@ -446,17 +458,7 @@ export class FormSignatoriesService {
       throw new BadRequestException('Select a module.');
     }
 
-    const module = await this.prisma.module.findUnique({
-      where: {
-        code,
-      },
-      select: {
-        id: true,
-        code: true,
-        name: true,
-        isActive: true,
-      },
-    });
+    const module = await this.core.findUniqueModule({ where: { code }, select: { id: true, code: true, name: true, isActive: true } });
 
     if (!module?.isActive) {
       throw new BadRequestException('Select an active module.');
@@ -485,7 +487,7 @@ export class FormSignatoriesService {
   }
 
   private async ensureUnitBelongsToCompany(companyId: number, unitId: number) {
-    const unit = await this.prisma.companyUnit.findFirst({
+    const unit = await this.core.findFirstCompanyUnit({
       where: {
         id: unitId,
         companyId,
@@ -494,9 +496,7 @@ export class FormSignatoriesService {
           in: [CompanyUnitType.HEAD_OFFICE, CompanyUnitType.BRANCH, CompanyUnitType.SATELLITE],
         },
       },
-      select: {
-        id: true,
-      },
+      select: { id: true },
     });
 
     if (!unit) {

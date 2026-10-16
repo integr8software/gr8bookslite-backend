@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { ChartAccountStatus } from '@prisma/client';
+import { ChartAccountStatus } from '#gr8neo/prisma/books';
 import { describe, expect, it, jest } from '@jest/globals';
 import { PurchaseRequestItemDto } from './dto/purchase-request-item.dto';
 import { PurchaseRequestService, reconcilePurchaseRequestEntryIds } from './purchase-request.service';
@@ -47,7 +47,9 @@ describe('PurchaseRequestService entry source handling', () => {
       responsibilityCenter: { findFirst: findResponsibilityCenter },
       serviceMaintenance: { findFirst: findServiceMaintenance },
     };
-    const service = new PurchaseRequestService(prisma as never);
+    const prismaProvider = { persistence: prisma };
+    const core = {};
+    const service = new PurchaseRequestService(prismaProvider as never, core as never);
     const purchaseRequestService = service as unknown as { buildItemData: BuildItemData };
     const buildItemData: BuildItemData = (companyId, branchUnitId, items, purchaseType, allowIncomplete, vatInclusive) =>
       purchaseRequestService.buildItemData(companyId, branchUnitId, items, purchaseType, allowIncomplete, vatInclusive);

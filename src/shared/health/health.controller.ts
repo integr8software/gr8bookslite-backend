@@ -2,7 +2,7 @@ import { Controller, Get } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { SkipThrottle } from '@nestjs/throttler';
 import { Public } from '../../common/decorators/public.decorator';
-import { PrismaService } from '../../prisma/prisma.service';
+import { CorePrismaService } from '../../prisma/core-prisma.service';
 
 @Public()
 @SkipThrottle()
@@ -11,9 +11,13 @@ import { PrismaService } from '../../prisma/prisma.service';
   version: '1',
 })
 export class HealthController {
+  private get prisma() {
+    return this.prismaProvider?.persistence ?? (this.prismaProvider as unknown as CorePrismaService['persistence']);
+  }
+
   constructor(
     private readonly configService: ConfigService,
-    private readonly prisma: PrismaService,
+    private readonly prismaProvider: CorePrismaService,
   ) {}
 
   @Get()

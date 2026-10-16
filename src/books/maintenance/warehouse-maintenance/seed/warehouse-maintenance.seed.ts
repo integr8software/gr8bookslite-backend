@@ -1,7 +1,8 @@
-import { CompanyUnitType, Prisma, WarehouseBranchAvailabilityMode, WarehouseStatus } from '@prisma/client';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
+import { CompanyUnitType } from '#gr8neo/prisma/core';
+import { Prisma, WarehouseBranchAvailabilityMode, WarehouseStatus } from '#gr8neo/prisma/books';
 
-type WarehouseWriteClient = Pick<PrismaService, 'warehouse' | 'warehouseBranch' | 'companyUnit'> | Prisma.TransactionClient;
+type WarehouseWriteClient = BooksSeedTransaction;
 
 export const WarehouseMaintenanceSeedRecords = [
   {
@@ -11,18 +12,18 @@ export const WarehouseMaintenanceSeedRecords = [
   },
 ] as const;
 
-export async function seedCompanyWarehouseMaintenanceDefaults(tx: WarehouseWriteClient, companyId: number) {
-  const headOffice = await tx.companyUnit.findFirst({
-    where: {
-      companyId,
-      type: CompanyUnitType.HEAD_OFFICE,
-      isActive: true,
-    },
-    orderBy: { id: 'asc' },
-    select: { id: true },
-  });
+export async function seedCompanyWarehouseMaintenanceDefaults(tx: WarehouseWriteClient, companyId: number, coreHeadOfficeId?: number | null) {
+  let headOffice: { id: number } | null = coreHeadOfficeId ? { id: coreHeadOfficeId } : null;
+  if (coreHeadOfficeId === undefined) {
+    if (!('companyUnit' in tx)) throw new Error('A Core head office lookup is required for Books warehouse provisioning.');
+    headOffice = await tx.companyUnit.findFirst({
+      where: { companyId, type: CompanyUnitType.HEAD_OFFICE, isActive: true },
+      orderBy: { id: 'asc' },
+      select: { id: true },
+    });
+  }
 
-  const existingWarehouse = await tx.warehouse.findFirst({
+  const warehouseFindFirstArgs1 = {
     where: {
       companyId,
       deletedAt: null,
@@ -36,11 +37,13 @@ export async function seedCompanyWarehouseMaintenanceDefaults(tx: WarehouseWrite
       ],
     },
     select: { id: true },
-  });
+  } satisfies Prisma.WarehouseFindFirstArgs;
+  const findFirstWarehouse1 = tx.warehouse.findFirst<typeof warehouseFindFirstArgs1>;
+  const existingWarehouse = await findFirstWarehouse1(warehouseFindFirstArgs1);
 
-  const warehouse =
-    existingWarehouse ??
-    (await tx.warehouse.create({
+  let warehouse = existingWarehouse;
+  if (!warehouse) {
+    const args = {
       data: {
         companyId,
         code: WarehouseMaintenanceSeedRecords[0].code,
@@ -51,10 +54,13 @@ export async function seedCompanyWarehouseMaintenanceDefaults(tx: WarehouseWrite
         createdByUserId: null,
       },
       select: { id: true },
-    }));
+    } satisfies Prisma.WarehouseCreateArgs;
+    const create = tx.warehouse.create<typeof args>;
+    warehouse = await create(args);
+  }
 
   if (headOffice) {
-    await tx.warehouseBranch.upsert({
+    const warehouseBranchUpsertArgs2 = {
       where: {
         warehouseId_unitId: {
           warehouseId: warehouse.id,
@@ -66,7 +72,9 @@ export async function seedCompanyWarehouseMaintenanceDefaults(tx: WarehouseWrite
         warehouseId: warehouse.id,
         unitId: headOffice.id,
       },
-    });
+    } satisfies Prisma.WarehouseBranchUpsertArgs;
+    const upsertWarehouseBranch2 = tx.warehouseBranch.upsert<typeof warehouseBranchUpsertArgs2>;
+    await upsertWarehouseBranch2(warehouseBranchUpsertArgs2);
   }
 
   return existingWarehouse ? 0 : 1;

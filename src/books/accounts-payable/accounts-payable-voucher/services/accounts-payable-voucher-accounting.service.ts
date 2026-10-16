@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import type { AccountsPayableVoucherDetails } from '@prisma/client';
+import type { AccountsPayableVoucherDetails } from '#gr8neo/prisma/books';
 import type { AccountsPayableVoucherDetailsDto } from '../dto/accounts-payable-voucher-details.dto';
 import type { JournalEntryDto } from '../dto/journal-entry.dto';
 import type { AccountsPayableVoucherJournalEntry } from '../types/accounts-payable-voucher-with-details.type';

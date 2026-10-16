@@ -1,14 +1,14 @@
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, ProjectMaintenance, ProjectMaintenanceStatus } from '@prisma/client';
+import { Prisma, ProjectMaintenance, ProjectMaintenanceStatus } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction, getModulePermissions } from '../../../common/utils/module-permissions.util';
-import { resolveAuditUserNames } from '../../../common/utils/audit-user.util';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CreateProjectMaintenanceDto } from './dto/create-project-maintenance.dto';
 import { GetProjectMaintenanceListQueryDto } from './dto/get-project-maintenance-list-query.dto';
 import { UpdateProjectMaintenanceDto } from './dto/update-project-maintenance.dto';
@@ -19,11 +19,18 @@ const ProjectMaintenancePermissionMessage = 'You do not have permission to manag
 
 @Injectable()
 export class ProjectMaintenanceService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
+
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
 
   async findAll(user: AuthUser, query: GetProjectMaintenanceListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, ProjectMaintenanceModuleCode, PermissionAction.VIEW, ProjectMaintenancePermissionMessage);
 
     const page = query.page ?? DefaultPage;
@@ -58,7 +65,7 @@ export class ProjectMaintenanceService {
 
   async findOne(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, ProjectMaintenanceModuleCode, PermissionAction.VIEW, ProjectMaintenancePermissionMessage);
     const project = await this.findProjectOrThrow(companyId, parsePositiveBigIntId(id));
 
@@ -70,7 +77,7 @@ export class ProjectMaintenanceService {
 
   async getNextCode(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, ProjectMaintenanceModuleCode, PermissionAction.CREATE, ProjectMaintenancePermissionMessage);
 
     return {
@@ -80,7 +87,7 @@ export class ProjectMaintenanceService {
 
   async create(user: AuthUser, dto: CreateProjectMaintenanceDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, ProjectMaintenanceModuleCode, PermissionAction.CREATE, ProjectMaintenancePermissionMessage);
 
     await this.ensureProjectNameAvailable(companyId, dto.projectName);
@@ -109,7 +116,7 @@ export class ProjectMaintenanceService {
 
   async update(user: AuthUser, id: string, dto: UpdateProjectMaintenanceDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, ProjectMaintenanceModuleCode, PermissionAction.UPDATE, ProjectMaintenancePermissionMessage);
     const projectId = parsePositiveBigIntId(id);
 
@@ -164,10 +171,7 @@ export class ProjectMaintenanceService {
   }
 
   private async mapProjectsWithAuditUsers(projects: ProjectMaintenance[]) {
-    const userNames = await resolveAuditUserNames(
-      this.prisma,
-      projects.flatMap((project) => [project.createdByUserId, project.updatedByUserId]),
-    );
+    const userNames = await this.core.auditUserNames(projects.flatMap((project) => [project.createdByUserId, project.updatedByUserId]));
 
     return projects.map((project) => mapProjectMaintenance(project, userNames));
   }

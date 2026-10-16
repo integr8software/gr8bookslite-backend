@@ -1,14 +1,3 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
 
-export const WarehouseMaintenanceInclude = {
-  branches: {
-    include: {
-      unit: true,
-    },
-    orderBy: {
-      unit: {
-        name: 'asc',
-      },
-    },
-  },
-} satisfies Prisma.WarehouseInclude;
+export const WarehouseMaintenanceInclude = { branches: { orderBy: { id: 'asc' } } } satisfies Prisma.WarehouseInclude;

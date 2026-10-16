@@ -1,10 +1,11 @@
+import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { ItemAttributeStatus, ItemAttributeValueStatus } from '@prisma/client';
 import { ItemVariationsLookupService } from './item-variations-lookup.service';
 
 describe('ItemVariationsLookupService', () => {
   it('returns active variations and only requests active values', async () => {
     const prisma = { itemAttribute: { findMany: jest.fn() } };
-    const service = new ItemVariationsLookupService(prisma as never);
+    const service = new ItemVariationsLookupService(...booksPersistence(prisma));
     prisma.itemAttribute.findMany.mockResolvedValue([
       {
         id: 4n,

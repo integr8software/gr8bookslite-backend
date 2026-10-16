@@ -30,7 +30,7 @@ describe('PurchaseOrderService business logic', () => {
       party: { findFirst: partyFindFirst },
       purchaseRequest: { findFirst: purchaseRequestFindFirst },
     };
-    const service = new PurchaseOrderService(prisma as never) as unknown as {
+    const service = new PurchaseOrderService({ persistence: prisma } as never, {} as never) as unknown as {
       entries: BuildEntries;
       resolveReferences: ResolveReferences;
     };

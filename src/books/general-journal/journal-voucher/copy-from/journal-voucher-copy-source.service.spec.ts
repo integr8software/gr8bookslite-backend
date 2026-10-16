@@ -1,8 +1,9 @@
+import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { BadRequestException } from '@nestjs/common';
 import { JournalVoucherCopySourceService } from './journal-voucher-copy-source.service';
 
 describe('JournalVoucherCopySourceService', () => {
-  const service = new JournalVoucherCopySourceService({} as never);
+  const service = new JournalVoucherCopySourceService(...booksPersistence({}));
   const privateService = service as unknown as {
     getCopiedReferenceLines: (details: Array<Record<string, unknown>>, target: string) => Array<{ amount: number; reference: string }>;
     getTargetSide: (target: string) => 'debit' | 'credit';

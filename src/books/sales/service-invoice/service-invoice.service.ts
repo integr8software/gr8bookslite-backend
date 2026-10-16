@@ -2,9 +2,6 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import {
   ChartAccount,
   ChartAccountStatus,
-  CompanyUnitType,
-  MembershipRole,
-  MembershipStatus,
   Party,
   PartyAddress,
   PartyStatus,
@@ -15,15 +12,16 @@ import {
   ServiceInvoiceStatus,
   TermStatus,
   TransactionNumberInputMode,
-} from '@prisma/client';
+} from '#gr8neo/prisma/books';
+import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { resolveAuditUserNames } from '../../../common/utils/audit-user.util';
 import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import {
   findTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
@@ -46,7 +44,7 @@ const ServiceInvoiceReferenceType = 'SI';
 const JournalEntryNumberAdvisoryLockNamespace = 9081;
 const CustomerPartyTypes = new Set<PartyType>([PartyType.CUSTOMER, PartyType.MEMBER]);
 
-type PrismaWriteClient = PrismaService | Prisma.TransactionClient;
+type PrismaWriteClient = BooksPrismaService['persistence'] | Prisma.TransactionClient;
 type PartyWithAddresses = Party & { addresses: PartyAddress[] };
 
 type ResolvedDetailLine = {
@@ -62,8 +60,13 @@ type ResolvedJournalEntry = {
 
 @Injectable()
 export class ServiceInvoiceService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
     private readonly accountingService: ServiceInvoiceAccountingService,
   ) {}
 
@@ -121,8 +124,10 @@ export class ServiceInvoiceService {
     const record = await this.findInvoiceOrThrow(companyId, parsePositiveBigIntId(id));
     const approval = await this.prisma.approvalTransaction.findFirst({
       where: { companyId, moduleScope: ServiceInvoiceReferenceType, referenceNo: record.transactionNo },
-      include: { approvers: { include: { user: { select: { name: true } } }, orderBy: { sequence: 'asc' } } },
+      include: { approvers: { orderBy: { sequence: 'asc' } } },
     });
+    const approverUserIds = approval?.approvers.map((item) => item.userId).filter((uid): uid is number => typeof uid === 'number') ?? [];
+    const userMap = await this.core.auditUserNames(approverUserIds);
     return {
       history: {
         createdAt: record.createdAt.toISOString(),
@@ -132,7 +137,7 @@ export class ServiceInvoiceService {
         disapprovedAt: record.disapprovedAt?.toISOString() ?? null,
         approvers:
           approval?.approvers.map((item) => ({
-            name: item.user.name,
+            name: (item.userId ? userMap.get(item.userId) : null) ?? 'Unknown user',
             sequence: item.sequence,
             status: item.status,
             approvedAt: item.approvedAt?.toISOString() ?? null,
@@ -146,19 +151,20 @@ export class ServiceInvoiceService {
     const companyId = this.getActiveCompanyId(user);
     await this.ensureCompanyAccess(user, companyId);
     const record = await this.findInvoiceOrThrow(companyId, parsePositiveBigIntId(id));
-    const events = await this.prisma.auditLog.findMany({
+    const events = await this.core.findManyAuditLogs({
       where: { companyId, entityType: 'ServiceInvoice', entityId: record.id.toString() },
-      include: { actorUser: { select: { name: true } } },
       orderBy: { createdAt: 'desc' },
     });
+    const actorUserIds = events.map((e) => e.actorUserId).filter((uid): uid is number => typeof uid === 'number');
+    const userMap = await this.core.auditUserNames(actorUserIds);
     return {
       events: events.map((event) => ({
         action: event.action,
         description:
           event.metadata && typeof event.metadata === 'object' && !Array.isArray(event.metadata) && 'description' in event.metadata
-            ? event.metadata.description
+            ? ((event.metadata as Record<string, unknown>).description as string)
             : event.action,
-        actorName: event.actorUser?.name ?? 'System',
+        actorName: (event.actorUserId ? userMap.get(event.actorUserId) : null) ?? 'System',
         timestamp: event.createdAt.toISOString(),
       })),
     };
@@ -169,12 +175,16 @@ export class ServiceInvoiceService {
     await this.ensureCompanyAccess(user, companyId);
     this.ensureCan(user, companyId, PermissionAction.CREATE);
     const branchUnitId = await this.resolveBranchUnitId(companyId, requestedBranchUnitId);
-    const suggestion = await suggestTransactionNumberForCompanyBranch(this.prisma, {
-      branchUnitId,
-      companyId,
-      moduleCode: ServiceInvoiceModuleCode,
-      isIssued: (transactionNo, context) => this.isTransactionNoIssued(this.prisma, companyId, branchUnitId, transactionNo, context.scope),
-    });
+    const suggestion = await suggestTransactionNumberForCompanyBranch(
+      this.prisma,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: ServiceInvoiceModuleCode,
+        isIssued: (transactionNo, context) => this.isTransactionNoIssued(this.prisma, companyId, branchUnitId, transactionNo, context.scope),
+      },
+      this.core.numberingReferences(),
+    );
 
     return {
       branchUnitId,
@@ -530,10 +540,10 @@ export class ServiceInvoiceService {
   }
 
   private async mapInvoicesWithAuditUsers(invoices: ServiceInvoiceWithDetails[]) {
-    const userNames = await resolveAuditUserNames(
-      this.prisma,
-      invoices.flatMap((invoice) => [invoice.createdByUserId, invoice.updatedByUserId]),
-    );
+    const userIds = invoices
+      .flatMap((invoice) => [invoice.createdByUserId, invoice.updatedByUserId])
+      .filter((id): id is number => typeof id === 'number');
+    const userNames = await this.core.auditUserNames(userIds);
 
     return invoices.map((invoice) => mapServiceInvoice(invoice, userNames));
   }
@@ -752,13 +762,17 @@ export class ServiceInvoiceService {
     tx: Prisma.TransactionClient,
     { branchUnitId, companyId, requestedTransactionNo }: { branchUnitId: number; companyId: number; requestedTransactionNo?: string | null },
   ) {
-    return resolveTransactionNumberForCompanyBranch(tx, {
-      branchUnitId,
-      companyId,
-      moduleCode: ServiceInvoiceModuleCode,
-      requestedTransactionNumber: requestedTransactionNo,
-      isIssued: (transactionNo, context) => this.isTransactionNoIssued(tx, companyId, branchUnitId, transactionNo, context.scope),
-    });
+    return resolveTransactionNumberForCompanyBranch(
+      tx,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: ServiceInvoiceModuleCode,
+        requestedTransactionNumber: requestedTransactionNo,
+        isIssued: (transactionNo, context) => this.isTransactionNoIssued(tx, companyId, branchUnitId, transactionNo, context.scope),
+      },
+      this.core.numberingReferences(),
+    );
   }
 
   private async resolveTransactionNumberForUpdate(
@@ -783,21 +797,29 @@ export class ServiceInvoiceService {
       return currentTransactionNo;
     }
 
-    const sequence = await findTransactionNumberForCompanyBranch(tx, {
-      branchUnitId,
-      companyId,
-      moduleCode: ServiceInvoiceModuleCode,
-    });
+    const sequence = await findTransactionNumberForCompanyBranch(
+      tx,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: ServiceInvoiceModuleCode,
+      },
+      this.core.numberingReferences(),
+    );
 
     if (sequence?.inputMode !== TransactionNumberInputMode.MANUAL) {
       throw new BadRequestException('Service invoice transaction number is auto-generated for this branch and cannot be changed manually.');
     }
 
-    const sequenceScope = await resolveTransactionNumberScopeForCompanyBranch(tx, {
-      branchUnitId,
-      companyId,
-      moduleCode: ServiceInvoiceModuleCode,
-    });
+    const sequenceScope = await resolveTransactionNumberScopeForCompanyBranch(
+      tx,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: ServiceInvoiceModuleCode,
+      },
+      this.core.numberingReferences(),
+    );
 
     await this.ensureTransactionNoAvailable(tx, companyId, branchUnitId, nextTransactionNo, excludedInvoiceId, sequenceScope.scope);
     return nextTransactionNo;
@@ -954,8 +976,8 @@ export class ServiceInvoiceService {
       .then(Boolean);
   }
 
-  private async resolveBranchUnitId(companyId: number, branchUnitId?: number | null, tx: PrismaWriteClient = this.prisma) {
-    const branch = await tx.companyUnit.findFirst({
+  private async resolveBranchUnitId(companyId: number, branchUnitId?: number | null) {
+    const branch = await this.core.findFirstCompanyUnit({
       where: {
         companyId,
         isActive: true,
@@ -1105,7 +1127,7 @@ export class ServiceInvoiceService {
   }
 
   private async writeDocumentAudit(user: AuthUser, companyId: number, id: bigint, referenceNo: string, action: string, description: string, status: string) {
-    await this.prisma.auditLog.create({
+    await this.core.createAuditLog({
       data: {
         actorUserId: user.id,
         companyId,
@@ -1126,18 +1148,7 @@ export class ServiceInvoiceService {
   }
 
   private async ensureCompanyAccess(user: AuthUser, companyId: number) {
-    if (user.role === AppRole.SUPER_ADMIN) {
-      return;
-    }
-
-    const membership = await this.prisma.membership.findUnique({
-      where: { userId_companyId: { companyId, userId: user.id } },
-      select: { status: true },
-    });
-
-    if (!membership || membership.status !== MembershipStatus.ACTIVE) {
-      throw new NotFoundException('Company not found.');
-    }
+    await this.core.assertCompanyAccess(user, companyId);
   }
 
   private ensureCan(user: AuthUser, companyId: number, action: PermissionAction) {

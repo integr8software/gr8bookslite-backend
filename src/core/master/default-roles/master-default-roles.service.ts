@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { MasterDefaultRole, Prisma } from '@prisma/client';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { MasterDefaultRole, Prisma } from '#gr8neo/prisma/core';
+import { CorePrismaService } from '../../../prisma/core-prisma.service';
 import {
   CreateMasterDefaultRoleDto,
   QueryMasterDefaultRolesDto,
@@ -48,7 +48,11 @@ export type MasterDefaultRoleFormatted = {
 
 @Injectable()
 export class MasterDefaultRolesService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(private readonly prismaProvider: CorePrismaService) {}
 
   async listDefaultRoles(query?: QueryMasterDefaultRolesDto) {
     const roles = await this.prisma.masterDefaultRole.findMany({

@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
-import { CashAdvanceStatus, CashVoucherStatus, DisbursementVoucherStatus, Prisma } from '@prisma/client';
+import { CashAdvanceStatus, CashVoucherStatus, DisbursementVoucherStatus, Prisma } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
@@ -7,10 +7,11 @@ import { getCopiedDetailAmount, getCopiedDetailPayableAmount } from '../../../..
 import { toDateValue } from '../../../../common/utils/date.util';
 import { parsePositiveBigIntId } from '../../../../common/utils/id.util';
 import { roundMoney } from '../../../../common/utils/money.util';
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
 import { canAccessModuleAction } from '../../../../common/utils/module-permissions.util';
 import { cleanOptional } from '../../../../common/utils/string-normalization.util';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import type { CashAdvanceCopyFromTarget } from './dto/get-cash-advance-copy-from-candidates-query.dto';
 import { GetCashAdvanceCopyFromCandidatesQueryDto } from './dto/get-cash-advance-copy-from-candidates-query.dto';
 
@@ -22,7 +23,7 @@ const ActiveCashVoucherStatuses = [CashVoucherStatus.DRAFT, CashVoucherStatus.FO
 const ActiveDisbursementVoucherStatuses = [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.POSTED];
 const CopyableCashAdvanceStatuses: CashAdvanceStatus[] = [CashAdvanceStatus.POSTED];
 
-type PrismaWriteClient = PrismaService | Prisma.TransactionClient;
+type PrismaWriteClient = BooksPrismaService['persistence'] | Prisma.TransactionClient;
 
 type CashAdvanceSourceIdentity = {
   id: string;
@@ -56,11 +57,18 @@ type ValidateCopiedDetailsInput = {
 
 @Injectable()
 export class CashAdvanceCopySourceService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
 
   async findCandidates(user: AuthUser, query: GetCashAdvanceCopyFromCandidatesQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     this.ensureCanReadCashAdvance(user, companyId);
 
     const page = query.page ?? DefaultPage;

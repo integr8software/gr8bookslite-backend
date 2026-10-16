@@ -1,6 +1,7 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import type { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { resolveTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { ApprovalRulePayload } from './mappers/approval-workflow.mapper';
 import { ApprovalManagementService } from './approval-management.service';
@@ -9,6 +10,25 @@ jest.mock('../../../books/system-administration/transaction-number-sequences/tra
   ...jest.requireActual('../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper'),
   resolveTransactionNumberForCompanyBranch: jest.fn(),
 }));
+
+function createService(prisma: unknown = {}, core: unknown = {}) {
+  const booksPrisma = (
+    prisma && typeof prisma === 'object' && 'persistence' in (prisma as object)
+      ? prisma
+      : { persistence: prisma }
+  ) as BooksPrismaService;
+  const coreLookup = {
+    assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+    assertUsersBelongToCompany: jest.fn().mockResolvedValue(undefined),
+    auditUserNames: jest.fn().mockResolvedValue(new Map([[12, 'Approver User'], [22, 'Mara Santos'], [31, 'Other User']])),
+    findManyModules: jest.fn().mockResolvedValue([]),
+    findFirstModule: jest.fn().mockResolvedValue({ id: 1, name: 'Module' }),
+    createAuditLog: jest.fn().mockResolvedValue(undefined),
+    numberingReferences: jest.fn().mockReturnValue({}),
+    ...(core as object),
+  } as unknown as CoreLookupService;
+  return new ApprovalManagementService(booksPrisma, coreLookup);
+}
 
 type ApprovalTransactionApproverCreateInput = {
   sequence: number;
@@ -43,7 +63,7 @@ describe('ApprovalManagementService', () => {
       approvalTransaction: { create: createProgress },
       approvalRule: { findMany: jest.fn().mockResolvedValue([rule]) },
     } as unknown as Prisma.TransactionClient;
-    const service = new ApprovalManagementService({} as PrismaService);
+    const service = createService();
 
     const status = await service.resolveSalesQuotationSubmissionStatus(tx, {
       companyId: 7,
@@ -71,7 +91,7 @@ describe('ApprovalManagementService', () => {
         findFirst: jest.fn().mockResolvedValue(null),
       },
     } as unknown as Prisma.TransactionClient;
-    const service = new ApprovalManagementService({} as PrismaService);
+    const service = createService();
 
     const status = await service.resolveSalesQuotationSubmissionStatus(tx, {
       companyId: 7,
@@ -132,8 +152,8 @@ describe('ApprovalManagementService', () => {
       revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
       salesInvoice: { findMany: jest.fn().mockResolvedValue([invoice]) },
-    } as unknown as PrismaService;
-    const service = new ApprovalManagementService(prisma);
+    } as any;
+    const service = createService(prisma);
 
     const result = await service.findTransactions({ companyId: 7, id: 22 } as AuthUser);
 
@@ -217,8 +237,8 @@ describe('ApprovalManagementService', () => {
       cashAdvance: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
-    } as unknown as PrismaService;
-    const service = new ApprovalManagementService(prisma);
+    } as any;
+    const service = createService(prisma);
 
     const result = await service.findTransactions({ companyId: 7, id: 22 } as AuthUser);
 
@@ -313,8 +333,8 @@ describe('ApprovalManagementService', () => {
       pettyCashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
-    } as unknown as PrismaService;
-    const service = new ApprovalManagementService(prisma);
+    } as any;
+    const service = createService(prisma);
 
     const result = await service.findTransactions({ companyId: 7, id: 22 } as AuthUser);
 
@@ -348,8 +368,8 @@ describe('ApprovalManagementService', () => {
           status: 'Draft',
         }),
       },
-    } as unknown as PrismaService;
-    const service = new ApprovalManagementService(prisma);
+    } as any;
+    const service = createService(prisma);
 
     await expect(service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, '54')).rejects.toThrow('Billing record is no longer pending approval.');
   });
@@ -439,8 +459,8 @@ describe('ApprovalManagementService', () => {
       cashAdvance: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
-    } as unknown as PrismaService;
-    const service = new ApprovalManagementService(prisma);
+    } as any;
+    const service = createService(prisma);
 
     const result = await service.findTransactions({ companyId: 7, id: 22 } as AuthUser);
 
@@ -515,8 +535,8 @@ describe('ApprovalManagementService', () => {
           },
         ]),
       },
-    } as unknown as PrismaService;
-    const service = new ApprovalManagementService(prisma);
+    } as any;
+    const service = createService(prisma);
 
     const result = await service.findTransactions({ companyId: 7, id: 22 } as AuthUser);
 
@@ -609,8 +629,8 @@ describe('ApprovalManagementService', () => {
         findMany: jest.fn().mockResolvedValue([source]),
         updateMany: pettyCashVoucherUpdate,
       },
-    } as unknown as PrismaService;
-    const service = new ApprovalManagementService(prisma);
+    } as any;
+    const service = createService(prisma);
 
     const result = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'PCV:45');
 
@@ -624,6 +644,7 @@ describe('ApprovalManagementService', () => {
     expect(resolveTransactionNumberForCompanyBranch).toHaveBeenCalledWith(
       prisma,
       expect.objectContaining({ branchUnitId: 2, companyId: 7, moduleCode: 'PCV' }),
+      expect.anything(),
     );
     expect(journalEntryUpdate).not.toHaveBeenCalled();
     expect(result).toEqual(expect.objectContaining({ id: 'PCV:45', status: 'Approved' }));
@@ -681,8 +702,8 @@ describe('ApprovalManagementService', () => {
           },
         ]),
       },
-    } as unknown as PrismaService;
-    const service = new ApprovalManagementService(prisma);
+    } as any;
+    const service = createService(prisma);
 
     const result = await service.findTransactions({ companyId: 7, id: 22 } as AuthUser);
 
@@ -775,8 +796,8 @@ describe('ApprovalManagementService', () => {
         findMany: jest.fn().mockResolvedValue([source]),
         updateMany: pettyCashReplenishmentUpdate,
       },
-    } as unknown as PrismaService;
-    const service = new ApprovalManagementService(prisma);
+    } as any;
+    const service = createService(prisma);
 
     const result = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'PCR:88');
 
@@ -791,6 +812,7 @@ describe('ApprovalManagementService', () => {
     expect(resolveTransactionNumberForCompanyBranch).toHaveBeenCalledWith(
       prisma,
       expect.objectContaining({ branchUnitId: 2, companyId: 7, moduleCode: 'PCR' }),
+      expect.anything(),
     );
     expect(journalEntryUpdate).not.toHaveBeenCalled();
     expect(result).toEqual(expect.objectContaining({ id: 'PCR:88', status: 'Approved' }));
@@ -864,8 +886,8 @@ describe('ApprovalManagementService', () => {
         findMany: jest.fn().mockResolvedValue([source]),
         updateMany: pettyCashReplenishmentUpdate,
       },
-    } as unknown as PrismaService;
-    const service = new ApprovalManagementService(prisma);
+    } as any;
+    const service = createService(prisma);
 
     const result = await service.disapproveTransaction({ companyId: 7, id: 22 } as AuthUser, 'PCR:88', {
       remarks: 'Incomplete receipts',
@@ -931,8 +953,8 @@ describe('ApprovalManagementService', () => {
         ]),
       },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
-    } as unknown as PrismaService;
-    const service = new ApprovalManagementService(prisma);
+    } as any;
+    const service = createService(prisma);
 
     const result = await service.findTransactions({ companyId: 7, id: 22 } as AuthUser);
 
@@ -1073,8 +1095,8 @@ describe('ApprovalManagementService', () => {
         findMany: jest.fn().mockResolvedValue([rfSource]),
         updateMany: revolvingFundUpdate,
       },
-    } as unknown as PrismaService;
-    const service = new ApprovalManagementService(prisma);
+    } as any;
+    const service = createService(prisma);
 
     const rfResult = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'RF:12');
     const [rfUpdateArgs] = revolvingFundUpdate.mock.calls[0] ?? [];
@@ -1154,8 +1176,8 @@ describe('ApprovalManagementService', () => {
       pettyCashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
-    } as unknown as PrismaService;
-    const service = new ApprovalManagementService(prisma);
+    } as any;
+    const service = createService(prisma);
 
     const result = await service.findTransactions({ companyId: 7, id: 22 } as AuthUser);
 
@@ -1250,8 +1272,8 @@ describe('ApprovalManagementService', () => {
       },
       approvalTransactionApprover: { update: jest.fn().mockResolvedValue(undefined) },
       journalEntryHeader: { update: journalEntryUpdate },
-    } as unknown as PrismaService;
-    const service = new ApprovalManagementService(prisma);
+    } as any;
+    const service = createService(prisma);
 
     const caResult = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50');
     const [caUpdateArgs] = cashAdvanceUpdateMany.mock.calls[0] ?? [];
@@ -1343,8 +1365,8 @@ describe('ApprovalManagementService', () => {
       },
       approvalTransactionApprover: { update: jest.fn().mockResolvedValue(undefined) },
       journalEntryHeader: { update: journalEntryUpdate },
-    } as unknown as PrismaService;
-    const service = new ApprovalManagementService(prisma);
+    } as any;
+    const service = createService(prisma);
 
     const caResult = await service.disapproveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50', {
       remarks: 'Budget exceeded',

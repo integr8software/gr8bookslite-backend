@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { AdvancesToSuppliers } from '@prisma/client';
+import { AdvancesToSuppliers } from '#gr8neo/prisma/books';
 import { IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
 
 export class UpdateAdvanceToSupplierStatusDto {

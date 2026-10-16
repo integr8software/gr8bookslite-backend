@@ -1,11 +1,11 @@
 import { BadRequestException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
-import { Prisma, SystemRole, UserStatus } from '@prisma/client';
+import { Prisma, SystemRole, UserStatus } from '#gr8neo/prisma/core';
 import * as bcrypt from 'bcrypt';
 import { AppRole } from '../../common/enums/app-role.enum';
 import { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { sanitizeUser } from '../../common/mappers/user.mapper';
 import { normalizeEmail } from '../../common/utils/email.util';
-import { PrismaService } from '../../prisma/prisma.service';
+import { CorePrismaService } from '../../prisma/core-prisma.service';
 import { CreateUserDto } from './dto/create-user.dto';
 import { UpdateUserDto } from './dto/update-user.dto';
 import { UserAvatarStorageService } from './services/user-avatar-storage.service';
@@ -15,10 +15,14 @@ import { validateUserAvatarFile } from './utils/UserAvatarUpload.util';
 
 @Injectable()
 export class UsersService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
   private readonly logger = new Logger(UsersService.name);
 
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prismaProvider: CorePrismaService,
     private readonly userAvatarStorageService: UserAvatarStorageService,
   ) {}
 

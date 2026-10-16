@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsOptional, IsString, MaxLength, ValidateIf } from 'class-validator';
-import { ChartAccountStatus, ServiceAccountSetupMode, ServiceMaintenanceType } from '@prisma/client';
+import { ChartAccountStatus, ServiceAccountSetupMode, ServiceMaintenanceType } from '#gr8neo/prisma/books';
 
 export class CreateServiceMaintenanceDto {
   @ApiProperty({ maxLength: 150 })

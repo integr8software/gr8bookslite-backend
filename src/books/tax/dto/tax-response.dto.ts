@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { TaxAmountSource, TaxEntrySide, TaxPostingEvent, TaxStatus, TaxTransactionScope } from '@prisma/client';
+import { TaxAmountSource, TaxEntrySide, TaxPostingEvent, TaxStatus, TaxTransactionScope } from '#gr8neo/prisma/books';
 import { TaxDefaultAccountOptionClassifications } from './tax-default-account-options-query.dto';
 
 export class TaxResponseDto {

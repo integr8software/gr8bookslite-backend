@@ -1,7 +1,7 @@
-import { ChartAccountStatus, Prisma, ServiceAccountSetupMode, ServiceMaintenanceType } from '@prisma/client';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
+import { ChartAccountStatus, Prisma, ServiceAccountSetupMode, ServiceMaintenanceType } from '#gr8neo/prisma/books';
 
-type ServiceMaintenanceWriteClient = PrismaService | Prisma.TransactionClient;
+type ServiceMaintenanceWriteClient = BooksSeedTransaction;
 
 export const ServicesMaintenanceSeedRecords = [
   {
@@ -16,7 +16,7 @@ export async function seedCompanyServicesMaintenanceDefaults(tx: ServiceMaintena
   let createdCount = 0;
 
   for (const service of ServicesMaintenanceSeedRecords) {
-    const revenueAccount = await tx.chartAccount.findFirst({
+    const chartAccountFindFirstArgs1 = {
       where: {
         companyId,
         accountCode: service.revenueAccountCode,
@@ -27,13 +27,15 @@ export async function seedCompanyServicesMaintenanceDefaults(tx: ServiceMaintena
       select: {
         id: true,
       },
-    });
+    } satisfies Prisma.ChartAccountFindFirstArgs;
+    const findFirstChartAccount1 = tx.chartAccount.findFirst<typeof chartAccountFindFirstArgs1>;
+    const revenueAccount = await findFirstChartAccount1(chartAccountFindFirstArgs1);
 
     if (!revenueAccount) {
       throw new Error(`Services Maintenance default ${service.serviceName} references a missing account: ${service.revenueAccountCode}.`);
     }
 
-    const existingService = await tx.serviceMaintenance.findUnique({
+    const serviceMaintenanceFindUniqueArgs2 = {
       where: {
         companyId_serviceName: {
           companyId,
@@ -43,9 +45,11 @@ export async function seedCompanyServicesMaintenanceDefaults(tx: ServiceMaintena
       select: {
         id: true,
       },
-    });
+    } satisfies Prisma.ServiceMaintenanceFindUniqueArgs;
+    const findUniqueServiceMaintenance2 = tx.serviceMaintenance.findUnique<typeof serviceMaintenanceFindUniqueArgs2>;
+    const existingService = await findUniqueServiceMaintenance2(serviceMaintenanceFindUniqueArgs2);
 
-    await tx.serviceMaintenance.upsert({
+    const serviceMaintenanceUpsertArgs3 = {
       where: {
         companyId_serviceName: {
           companyId,
@@ -75,7 +79,9 @@ export async function seedCompanyServicesMaintenanceDefaults(tx: ServiceMaintena
       select: {
         id: true,
       },
-    });
+    } satisfies Prisma.ServiceMaintenanceUpsertArgs;
+    const upsertServiceMaintenance3 = tx.serviceMaintenance.upsert<typeof serviceMaintenanceUpsertArgs3>;
+    await upsertServiceMaintenance3(serviceMaintenanceUpsertArgs3);
 
     if (!existingService) {
       createdCount += 1;

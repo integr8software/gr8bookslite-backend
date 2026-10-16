@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsOptional, IsString, MaxLength, ValidateIf } from 'class-validator';
-import { ChartAccountStatus, DefaultAccountTemplateType, ServiceAccountSetupMode } from '@prisma/client';
+import { ChartAccountStatus, DefaultAccountTemplateType, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
 
 export class CreateDisbursementTypeDto {
   @ApiProperty({ enum: DefaultAccountTemplateType })

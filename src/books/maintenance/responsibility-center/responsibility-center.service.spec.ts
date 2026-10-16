@@ -1,3 +1,4 @@
+import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
 import {
   AccessScopeLevel,
@@ -242,7 +243,7 @@ function createService(prismaOverrides: Record<string, unknown> = {}) {
     ...prismaOverrides,
   };
 
-  return new ResponsibilityCenterService(prisma as never);
+  return new ResponsibilityCenterService(...booksPersistence(prisma));
 }
 
 function callPrivate<TReturn = unknown>(service: ResponsibilityCenterService, methodName: string, ...args: unknown[]): TReturn {

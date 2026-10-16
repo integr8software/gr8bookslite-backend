@@ -1,10 +1,11 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { getApprovalHistory, getAuditTrail, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { ApprovalManagementService } from '../../../books/system-administration/approval-management/approval-management.service';
 import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { SaveSalesQuotationDto } from './dto/save-sales-quotation.dto';
@@ -14,8 +15,13 @@ type SalesQuotationWithEntries = Prisma.SalesQuotationGetPayload<{ include: type
 
 @Injectable()
 export class SalesQuotationService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
     private readonly approvalManagement: ApprovalManagementService,
   ) {}
 
@@ -37,18 +43,22 @@ export class SalesQuotationService {
   async getApprovalHistory(user: AuthUser, id: string) {
     const companyId = await this.getCompanyId(user);
     const record = await this.findRecord(companyId, parsePositiveBigIntId(id));
-    return getApprovalHistory(this.prisma, {
-      companyId,
-      moduleScope: 'SQ',
-      referenceNo: record.transactionNo,
-      record,
-    });
+    return getApprovalHistory(
+      this.prisma,
+      {
+        companyId,
+        moduleScope: 'SQ',
+        referenceNo: record.transactionNo,
+        record,
+      },
+      this.core,
+    );
   }
 
   async getAuditTrail(user: AuthUser, id: string) {
     const companyId = await this.getCompanyId(user);
     const record = await this.findRecord(companyId, parsePositiveBigIntId(id));
-    const result = await getAuditTrail(this.prisma, {
+    const result = await getAuditTrail(this.core, {
       companyId,
       entityType: 'SalesQuotation',
       entityId: record.id,
@@ -72,11 +82,15 @@ export class SalesQuotationService {
     let quotation: SalesQuotationWithEntries;
     try {
       quotation = await this.prisma.$transaction(async (tx) => {
-        const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(tx, {
-          branchUnitId,
-          companyId,
-          moduleCode: 'SQ',
-        });
+        const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
+          tx,
+          {
+            branchUnitId,
+            companyId,
+            moduleCode: 'SQ',
+          },
+          this.core.numberingReferences(),
+        );
 
         const created = await tx.salesQuotation.create({
           data: {
@@ -95,24 +109,24 @@ export class SalesQuotationService {
         const status = await this.approvalManagement.resolveSalesQuotationSubmissionStatus(tx, created);
         const saved = status === created.status ? created : await tx.salesQuotation.update({ where: { id: created.id }, data: { status } });
         await this.replaceEntries(tx, companyId, branchUnitId, saved.id, dto.formValues.items);
-        await writeModuleAuditEvent(
-          tx,
-          { module: 'Sales Quotation', entityType: 'SalesQuotation' },
-          {
-            user,
-            companyId,
-            recordId: saved.id,
-            transNo: saved.transactionNo,
-            action: 'CREATE',
-            description: `Sales Quotation ${saved.transactionNo} was created.`,
-            details: { status: saved.status },
-          },
-        );
         return tx.salesQuotation.findUniqueOrThrow({ where: { id: saved.id }, include: salesQuotationInclude });
       });
     } catch (error) {
       this.throwIfDuplicateTransactionNumber(error);
     }
+    await writeModuleAuditEvent(
+      this.core,
+      { module: 'Sales Quotation', entityType: 'SalesQuotation' },
+      {
+        user,
+        companyId,
+        recordId: quotation.id,
+        transNo: quotation.transactionNo,
+        action: 'CREATE',
+        description: `Sales Quotation ${quotation.transactionNo} was created.`,
+        details: { status: quotation.status },
+      },
+    );
     return { quotation: this.map(quotation), message: 'Sales quotation created.' };
   }
 
@@ -126,11 +140,15 @@ export class SalesQuotationService {
       quotation = await this.prisma.$transaction(async (tx) => {
         const temporaryId =
           existing.temporaryId ??
-          (await generateTemporaryTransactionNumberForCompanyBranch(tx, {
-            branchUnitId,
-            companyId,
-            moduleCode: 'SQ',
-          }));
+          (await generateTemporaryTransactionNumberForCompanyBranch(
+            tx,
+            {
+              branchUnitId,
+              companyId,
+              moduleCode: 'SQ',
+            },
+            this.core.numberingReferences(),
+          ));
 
         const updated = await tx.salesQuotation.update({
           where: { id: quotationId },
@@ -149,24 +167,24 @@ export class SalesQuotationService {
         const status = await this.approvalManagement.resolveSalesQuotationSubmissionStatus(tx, updated);
         const saved = status === updated.status ? updated : await tx.salesQuotation.update({ where: { id: updated.id }, data: { status } });
         await this.replaceEntries(tx, companyId, branchUnitId, saved.id, dto.formValues.items);
-        await writeModuleAuditEvent(
-          tx,
-          { module: 'Sales Quotation', entityType: 'SalesQuotation' },
-          {
-            user,
-            companyId,
-            recordId: saved.id,
-            transNo: saved.transactionNo,
-            action: 'UPDATE',
-            description: `Sales Quotation ${saved.transactionNo} was updated.`,
-            details: { fromStatus: existing.status, status: saved.status },
-          },
-        );
         return tx.salesQuotation.findUniqueOrThrow({ where: { id: saved.id }, include: salesQuotationInclude });
       });
     } catch (error) {
       this.throwIfDuplicateTransactionNumber(error);
     }
+    await writeModuleAuditEvent(
+      this.core,
+      { module: 'Sales Quotation', entityType: 'SalesQuotation' },
+      {
+        user,
+        companyId,
+        recordId: quotation.id,
+        transNo: quotation.transactionNo,
+        action: 'UPDATE',
+        description: `Sales Quotation ${quotation.transactionNo} was updated.`,
+        details: { fromStatus: existing.status, status: quotation.status },
+      },
+    );
     return { quotation: this.map(quotation), message: 'Sales quotation updated.' };
   }
 
@@ -174,36 +192,34 @@ export class SalesQuotationService {
     const companyId = await this.getCompanyId(user);
     const quotationId = parsePositiveBigIntId(id);
     const existing = await this.findRecord(companyId, quotationId);
-    await this.prisma.$transaction(async (tx) => {
-      await tx.salesQuotation.update({
-        where: { id: quotationId },
-        data: { deletedAt: new Date(), updatedByUserId: user.id },
-      });
-      await writeModuleAuditEvent(
-        tx,
-        { module: 'Sales Quotation', entityType: 'SalesQuotation' },
-        {
-          user,
-          companyId,
-          recordId: existing.id,
-          transNo: existing.transactionNo,
-          action: 'DELETE',
-          description: `Draft Sales Quotation ${existing.transactionNo} was deleted.`,
-          details: { status: existing.status },
-        },
-      );
+    await this.prisma.salesQuotation.update({
+      where: { id: quotationId },
+      data: { deletedAt: new Date(), updatedByUserId: user.id },
     });
+    await writeModuleAuditEvent(
+      this.core,
+      { module: 'Sales Quotation', entityType: 'SalesQuotation' },
+      {
+        user,
+        companyId,
+        recordId: existing.id,
+        transNo: existing.transactionNo,
+        action: 'DELETE',
+        description: `Draft Sales Quotation ${existing.transactionNo} was deleted.`,
+        details: { status: existing.status },
+      },
+    );
     return { message: 'Sales quotation deleted.' };
   }
 
   private async getCompanyId(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     return companyId;
   }
 
   private async resolveBranch(companyId: number, branchUnitId: number) {
-    const branch = await this.prisma.companyUnit.findFirst({
+    const branch = await this.core.findFirstCompanyUnit({
       where: { id: branchUnitId, companyId, isActive: true },
       select: { id: true },
     });

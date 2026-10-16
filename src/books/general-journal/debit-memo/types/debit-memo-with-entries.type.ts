@@ -1,4 +1,4 @@
-import type { DebitMemo, JournalEntryDetail, ProjectMaintenance } from '@prisma/client';
+import type { DebitMemo, JournalEntryDetail, ProjectMaintenance } from '#gr8neo/prisma/books';
 
 export type DebitMemoJournalEntry = JournalEntryDetail & {
   currencyCode: string;

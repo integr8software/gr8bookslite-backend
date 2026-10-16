@@ -1,8 +1,9 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { ensureActiveCompanyAccess, ensureActiveCompanyAdminAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import type { PreviewCustomizedReportDto } from './dto/preview-customized-report.dto';
 import type { SaveCustomizedReportLayoutDto } from './dto/save-customized-report-layout.dto';
 
@@ -39,9 +40,63 @@ const SupportedReportModuleCodes = new Set([
 ]);
 const MaxLayoutBytes = 1_000_000;
 
+export type ReportCompany = {
+  name: string;
+  address?: string | null;
+  tin?: string | null;
+  contactNumber?: string | null;
+  email?: string | null;
+  website?: string | null;
+  logoPublicUrl?: string | null;
+  baseCurrencyCode?: string | null;
+};
+
 @Injectable()
 export class CustomizedReportsService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider?.persistence ?? (this.prismaProvider as unknown as BooksPrismaService['persistence']);
+  }
+
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
+
+  private async getCompanyProfile(companyId: number): Promise<ReportCompany> {
+    const company = await this.core.findFirstCompany({
+      where: { id: companyId },
+      select: {
+        id: true,
+        name: true,
+        address: true,
+        tin: true,
+        contactNumber: true,
+        email: true,
+        logoPublicUrl: true,
+        baseCurrencyCode: true,
+      },
+    });
+    return (
+      company ?? {
+        name: '',
+        address: '',
+        tin: '',
+        contactNumber: '',
+        email: '',
+        website: '',
+        logoPublicUrl: '',
+        baseCurrencyCode: 'PHP',
+      }
+    );
+  }
+
+  private async getBranchUnit(branchUnitId: number | null | undefined): Promise<{ name: string } | null> {
+    if (!branchUnitId) return null;
+    return this.core.findFirstCompanyUnit({
+      where: { id: branchUnitId },
+      select: { name: true },
+    });
+  }
 
   async findLayout(user: AuthUser, moduleCode: string, requestedBranchUnitId?: number) {
     const companyId = await this.authorizeRead(user);
@@ -154,7 +209,6 @@ export class CustomizedReportsService {
     const voucher = await this.prisma.cashVoucher.findFirst({
       where: { id: voucherId, companyId, deletedAt: null },
       include: {
-        company: true,
         details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, atcTax: true } },
       },
     });
@@ -176,10 +230,12 @@ export class CustomizedReportsService {
       throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
     }
 
+    const company = (voucher as any).company ?? (await this.getCompanyProfile(companyId));
+
     return {
       moduleCode,
       layout: this.mapLayout(layout),
-      data: this.mapCashVoucherData(voucher),
+      data: this.mapCashVoucherData({ ...voucher, company }),
     };
   }
 
@@ -187,7 +243,6 @@ export class CustomizedReportsService {
     const advanceId = this.parseTransactionId(dto.cashAdvanceId, 'cashAdvanceId');
     const advance = await this.prisma.cashAdvance.findFirst({
       where: { id: advanceId, companyId, deletedAt: null },
-      include: { company: true },
     });
 
     if (!advance) {
@@ -207,10 +262,12 @@ export class CustomizedReportsService {
       throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
     }
 
+    const company = (advance as any).company ?? (await this.getCompanyProfile(companyId));
+
     return {
       moduleCode,
       layout: this.mapLayout(layout),
-      data: this.mapCashAdvanceData(advance),
+      data: this.mapCashAdvanceData({ ...advance, company }),
     };
   }
 
@@ -219,7 +276,6 @@ export class CustomizedReportsService {
     const voucher = await this.prisma.pettyCashVoucher.findFirst({
       where: { id: voucherId, companyId, deletedAt: null },
       include: {
-        company: true,
         details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, atcTax: true } },
       },
     });
@@ -241,10 +297,12 @@ export class CustomizedReportsService {
       throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
     }
 
+    const company = (voucher as any).company ?? (await this.getCompanyProfile(companyId));
+
     return {
       moduleCode,
       layout: this.mapLayout(layout),
-      data: this.mapPettyCashVoucherData(voucher),
+      data: this.mapPettyCashVoucherData({ ...voucher, company }),
     };
   }
 
@@ -253,7 +311,6 @@ export class CustomizedReportsService {
     const replenishment = await this.prisma.pettyCashReplenishment.findFirst({
       where: { id: replenishmentId, companyId, deletedAt: null },
       include: {
-        company: true,
         details: { orderBy: { lineNumber: 'asc' } },
       },
     });
@@ -273,10 +330,12 @@ export class CustomizedReportsService {
       throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
     }
 
+    const company = (replenishment as any).company ?? (await this.getCompanyProfile(companyId));
+
     return {
       moduleCode,
       layout: this.mapLayout(layout),
-      data: this.mapPettyCashReplenishmentData(replenishment),
+      data: this.mapPettyCashReplenishmentData({ ...replenishment, company }),
     };
   }
 
@@ -285,7 +344,6 @@ export class CustomizedReportsService {
     const sheet = await this.prisma.pettyCashCountSheet.findFirst({
       where: { id: sheetId, companyId, deletedAt: null },
       include: {
-        company: true,
         denominations: { orderBy: { sortOrder: 'asc' } },
         checks: { orderBy: { sortOrder: 'asc' } },
         vouchers: { orderBy: { sortOrder: 'asc' } },
@@ -307,10 +365,12 @@ export class CustomizedReportsService {
       throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
     }
 
+    const company = (sheet as any).company ?? (await this.getCompanyProfile(companyId));
+
     return {
       moduleCode,
       layout: this.mapLayout(layout),
-      data: this.mapCountSheetData(sheet),
+      data: this.mapCountSheetData({ ...sheet, company }),
     };
   }
 
@@ -319,7 +379,6 @@ export class CustomizedReportsService {
     const fund = await this.prisma.revolvingFund.findFirst({
       where: { id: fundId, companyId, deletedAt: null },
       include: {
-        company: true,
         details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, atcTax: true } },
       },
     });
@@ -341,10 +400,12 @@ export class CustomizedReportsService {
       throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
     }
 
+    const company = (fund as any).company ?? (await this.getCompanyProfile(companyId));
+
     return {
       moduleCode,
       layout: this.mapLayout(layout),
-      data: this.mapRevolvingFundData(fund),
+      data: this.mapRevolvingFundData({ ...fund, company }),
     };
   }
 
@@ -353,7 +414,6 @@ export class CustomizedReportsService {
     const replenishment = await this.prisma.revolvingFundReplenishment.findFirst({
       where: { id: replenishmentId, companyId, deletedAt: null },
       include: {
-        company: true,
         details: { orderBy: { lineNumber: 'asc' } },
       },
     });
@@ -375,10 +435,12 @@ export class CustomizedReportsService {
       throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
     }
 
+    const company = (replenishment as any).company ?? (await this.getCompanyProfile(companyId));
+
     return {
       moduleCode,
       layout: this.mapLayout(layout),
-      data: this.mapRevolvingFundReplenishmentData(replenishment),
+      data: this.mapRevolvingFundReplenishmentData({ ...replenishment, company }),
     };
   }
 
@@ -387,7 +449,6 @@ export class CustomizedReportsService {
     const request = await this.prisma.requestForPayment.findFirst({
       where: { id: requestId, companyId, deletedAt: null },
       include: {
-        company: true,
         details: { orderBy: { lineNumber: 'asc' } },
       },
     });
@@ -409,10 +470,12 @@ export class CustomizedReportsService {
       throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
     }
 
+    const company = (request as any).company ?? (await this.getCompanyProfile(companyId));
+
     return {
       moduleCode,
       layout: this.mapLayout(layout),
-      data: this.mapRequestForPaymentData(request),
+      data: this.mapRequestForPaymentData({ ...request, company }),
     };
   }
 
@@ -420,7 +483,6 @@ export class CustomizedReportsService {
     const advanceId = this.parseTransactionId(dto.advancesToSuppliersId, 'advancesToSuppliersId');
     const advance = await this.prisma.advancesToSupplier.findFirst({
       where: { id: advanceId, companyId, deletedAt: null },
-      include: { company: true },
     });
 
     if (!advance) {
@@ -440,10 +502,12 @@ export class CustomizedReportsService {
       throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
     }
 
+    const company = (advance as any).company ?? (await this.getCompanyProfile(companyId));
+
     return {
       moduleCode,
       layout: this.mapLayout(layout),
-      data: this.mapAdvancesToSuppliersData(advance),
+      data: this.mapAdvancesToSuppliersData({ ...advance, company }),
     };
   }
 
@@ -469,7 +533,7 @@ export class CustomizedReportsService {
     const voucherId = this.parseTransactionId(dto.disbursementVoucherId, 'disbursementVoucherId');
     const voucher = await this.prisma.disbursementVoucher.findFirst({
       where: { id: voucherId, companyId, deletedAt: null },
-      include: { company: true, party: true, details: { orderBy: { lineNumber: 'asc' } } },
+      include: { party: true, details: { orderBy: { lineNumber: 'asc' } } },
     });
     if (!voucher) throw new NotFoundException('Disbursement voucher not found.');
     if (dto.branchUnitId && dto.branchUnitId !== voucher.branchUnitId) {
@@ -501,17 +565,18 @@ export class CustomizedReportsService {
     const totalCredit = voucher.details.reduce((sum, item) => sum + Number(item.credit), 0);
     const variance = Math.abs(totalDebit - totalCredit);
     const formatAmount = (amount: number) => amount.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const company = (voucher as any).company ?? (await this.getCompanyProfile(companyId));
     return {
       moduleCode,
       layout: this.mapLayout(layout),
       data: {
-        companyName: voucher.company.name,
-        companyAddress: voucher.company.address ?? '',
-        companyTin: voucher.company.tin ?? '',
-        companyContactLine: [voucher.company.contactNumber, voucher.company.website].filter(Boolean).join('  |  '),
-        companyWebsite: voucher.company.website ?? '',
+        companyName: company.name,
+        companyAddress: company.address ?? '',
+        companyTin: company.tin ?? '',
+        companyContactLine: [company.contactNumber, company.website].filter(Boolean).join('  |  '),
+        companyWebsite: company.website ?? '',
         companyTagline: '',
-        logoImageUrl: voucher.company.logoPublicUrl ?? '',
+        logoImageUrl: company.logoPublicUrl ?? '',
         reportTitle: 'DISBURSEMENT VOUCHER',
         documentSubtitle: voucher.details.find((item) => item.disbursementTypeSnapshot)?.disbursementTypeSnapshot ?? '',
         documentNo: voucher.temporaryTransactionNo ?? voucher.transactionNo,
@@ -558,8 +623,6 @@ export class CustomizedReportsService {
     const voucher = await this.prisma.accountsPayableVoucher.findFirst({
       where: { apvId: voucherId, companyId, deletedAt: null },
       include: {
-        branchUnit: true,
-        company: true,
         term: true,
         creditAccount: true,
         details: { orderBy: { lineNumber: 'asc' } },
@@ -586,10 +649,13 @@ export class CustomizedReportsService {
       orderBy: { id: 'asc' },
     });
 
+    const company = (voucher as any).company ?? (await this.getCompanyProfile(companyId));
+    const branchUnit = (voucher as any).branchUnit ?? (await this.getBranchUnit(voucher.branchUnitId));
+
     return {
       moduleCode,
       layout: this.mapLayout(layout),
-      data: this.mapAccountsPayableVoucherData(voucher, journalHeaders),
+      data: this.mapAccountsPayableVoucherData({ ...voucher, company, branchUnit }, journalHeaders),
     };
   }
 
@@ -598,8 +664,6 @@ export class CustomizedReportsService {
     const purchaseRequest = await this.prisma.purchaseRequest.findFirst({
       where: { id: requestId, companyId, deletedAt: null },
       include: {
-        branchUnit: true,
-        company: true,
         entries: {
           include: { responsibilityCenter: true },
           orderBy: { lineNo: 'asc' },
@@ -629,10 +693,13 @@ export class CustomizedReportsService {
       throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
     }
 
+    const company = (purchaseRequest as any).company ?? (await this.getCompanyProfile(companyId));
+    const branchUnit = (purchaseRequest as any).branchUnit ?? (await this.getBranchUnit(purchaseRequest.branchUnitId));
+
     return {
       moduleCode,
       layout: this.mapLayout(layout),
-      data: this.mapPurchaseRequestData(purchaseRequest),
+      data: this.mapPurchaseRequestData({ ...purchaseRequest, company, branchUnit }),
     };
   }
 
@@ -641,8 +708,6 @@ export class CustomizedReportsService {
     const purchaseOrder = await this.prisma.purchaseOrder.findFirst({
       where: { id: orderId, companyId, deletedAt: null },
       include: {
-        branchUnit: true,
-        company: true,
         purchaseRequest: { select: { transNo: true } },
         entries: {
           include: { responsibilityCenter: true },
@@ -673,22 +738,25 @@ export class CustomizedReportsService {
       throw new NotFoundException(`No customized report layout exists for module '${moduleCode}'.`);
     }
 
+    const company = (purchaseOrder as any).company ?? (await this.getCompanyProfile(companyId));
+    const branchUnit = (purchaseOrder as any).branchUnit ?? (await this.getBranchUnit(purchaseOrder.branchUnitId));
+
     return {
       moduleCode,
       layout: this.mapLayout(layout),
-      data: this.mapPurchaseOrderData(purchaseOrder),
+      data: this.mapPurchaseOrderData({ ...purchaseOrder, company, branchUnit }),
     };
   }
 
   private async authorizeRead(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     return companyId;
   }
 
   private async authorizeWrite(user: AuthUser) {
     const companyId = await this.authorizeRead(user);
-    await ensureActiveCompanyAdminAccess(this.prisma, user, companyId, 'You do not have permission to manage customized reports.');
+    await this.core.assertCompanyAdminAccess(user, companyId, 'You do not have permission to manage customized reports.');
     return companyId;
   }
 
@@ -710,7 +778,7 @@ export class CustomizedReportsService {
   }
 
   private async resolveBranchUnitId(companyId: number, requestedBranchUnitId?: number) {
-    const branch = await this.prisma.companyUnit.findFirst({
+    const branch = await this.core.findFirstCompanyUnit({
       where: {
         companyId,
         ...(requestedBranchUnitId ? { id: requestedBranchUnitId } : {}),
@@ -762,8 +830,8 @@ export class CustomizedReportsService {
 
   private mapCashVoucherData(
     record: Prisma.CashVoucherGetPayload<{
-      include: { company: true; details: { orderBy: { lineNumber: 'asc' } } };
-    }>,
+      include: { details: { orderBy: { lineNumber: 'asc' } } };
+    }> & { company: ReportCompany },
   ) {
     const items = record.details.map((detail) => ({
       lineNo: detail.lineNumber,
@@ -806,7 +874,7 @@ export class CustomizedReportsService {
     };
   }
 
-  private mapCashAdvanceData(record: Prisma.CashAdvanceGetPayload<{ include: { company: true } }>) {
+  private mapCashAdvanceData(record: Prisma.CashAdvanceGetPayload<Record<string, never>> & { company: ReportCompany }) {
     return {
       ...this.mapPreviewCompany(record.company),
       reportTitle: 'CASH ADVANCE',
@@ -838,8 +906,8 @@ export class CustomizedReportsService {
 
   private mapPettyCashVoucherData(
     record: Prisma.PettyCashVoucherGetPayload<{
-      include: { company: true; details: { orderBy: { lineNumber: 'asc' }; include: { vatTypeTax: true; atcTax: true } } };
-    }>,
+      include: { details: { orderBy: { lineNumber: 'asc' }; include: { vatTypeTax: true; atcTax: true } } };
+    }> & { company: ReportCompany },
   ) {
     const items = record.details.map((detail) => ({
       lineNo: detail.lineNumber,
@@ -914,8 +982,8 @@ export class CustomizedReportsService {
 
   private mapPettyCashReplenishmentData(
     record: Prisma.PettyCashReplenishmentGetPayload<{
-      include: { company: true; details: { orderBy: { lineNumber: 'asc' } } };
-    }>,
+      include: { details: { orderBy: { lineNumber: 'asc' } } };
+    }> & { company: ReportCompany },
   ) {
     const items = record.details.map((detail) => ({
       date: detail.pettyCashDate?.toISOString().slice(0, 10) ?? '',
@@ -990,12 +1058,11 @@ export class CustomizedReportsService {
   private mapCountSheetData(
     record: Prisma.PettyCashCountSheetGetPayload<{
       include: {
-        company: true;
         denominations: true;
         checks: true;
         vouchers: true;
       };
-    }>,
+    }> & { company: ReportCompany },
   ) {
     return {
       ...this.mapPreviewCompany(record.company),
@@ -1029,7 +1096,7 @@ export class CustomizedReportsService {
       preparedByName: record.preparedByName ?? '',
       witnessedByName: record.witnessedByName ?? '',
       approvedByName: record.approvedByName ?? '',
-      currency: record.company.baseCurrencyCode,
+      currency: record.company.baseCurrencyCode ?? 'PHP',
       items: record.denominations.map((d) => ({
         price: Number(d.denomination),
         qty: d.quantity,
@@ -1054,8 +1121,8 @@ export class CustomizedReportsService {
 
   private mapRevolvingFundData(
     record: Prisma.RevolvingFundGetPayload<{
-      include: { company: true; details: { orderBy: { lineNumber: 'asc' }; include: { vatTypeTax: true; atcTax: true } } };
-    }>,
+      include: { details: { orderBy: { lineNumber: 'asc' }; include: { vatTypeTax: true; atcTax: true } } };
+    }> & { company: ReportCompany },
   ) {
     const items = record.details.map((detail) => ({
       lineNo: detail.lineNumber,
@@ -1100,8 +1167,8 @@ export class CustomizedReportsService {
 
   private mapRevolvingFundReplenishmentData(
     record: Prisma.RevolvingFundReplenishmentGetPayload<{
-      include: { company: true; details: { orderBy: { lineNumber: 'asc' } } };
-    }>,
+      include: { details: { orderBy: { lineNumber: 'asc' } } };
+    }> & { company: ReportCompany },
   ) {
     const items = record.details.map((detail) => ({
       date: detail.revolvingFundDate?.toISOString().slice(0, 10) ?? '',
@@ -1138,8 +1205,8 @@ export class CustomizedReportsService {
 
   private mapRequestForPaymentData(
     record: Prisma.RequestForPaymentGetPayload<{
-      include: { company: true; details: { orderBy: { lineNumber: 'asc' } } };
-    }>,
+      include: { details: { orderBy: { lineNumber: 'asc' } } };
+    }> & { company: ReportCompany },
   ) {
     const items = record.details.map((detail) => ({
       lineNo: detail.lineNumber,
@@ -1174,7 +1241,7 @@ export class CustomizedReportsService {
     };
   }
 
-  private mapAdvancesToSuppliersData(record: Prisma.AdvancesToSupplierGetPayload<{ include: { company: true } }>) {
+  private mapAdvancesToSuppliersData(record: Prisma.AdvancesToSupplierGetPayload<Record<string, never>> & { company: ReportCompany }) {
     return {
       ...this.mapPreviewCompany(record.company),
       reportTitle: 'ADVANCES TO SUPPLIERS',
@@ -1200,7 +1267,7 @@ export class CustomizedReportsService {
     };
   }
 
-  private mapPreviewCompany(company: { name: string; address: string | null; tin: string | null; contactNumber: string | null; logoPublicUrl: string | null }) {
+  private mapPreviewCompany(company: ReportCompany) {
     return {
       companyName: company.name,
       companyAddress: company.address ?? '',
@@ -1212,8 +1279,8 @@ export class CustomizedReportsService {
 
   private mapAccountsPayableVoucherData(
     record: Prisma.AccountsPayableVoucherGetPayload<{
-      include: { branchUnit: true; company: true; term: true; creditAccount: true; details: { orderBy: { lineNumber: 'asc' } } };
-    }>,
+      include: { term: true; creditAccount: true; details: { orderBy: { lineNumber: 'asc' } } };
+    }> & { company: ReportCompany; branchUnit?: { name: string } | null },
     journalHeaders: Array<{
       currencyCode: string;
       exchangeRate: Prisma.Decimal;
@@ -1304,7 +1371,7 @@ export class CustomizedReportsService {
       purpose: record.remarks ?? record.term?.name ?? '',
       terms: record.term?.name ?? '',
       termsOfPayment: record.term?.name ?? '',
-      warehouse: record.branchUnit.name,
+      warehouse: record.branchUnit?.name ?? '',
       currency: record.currencyCode,
       exchangeRate: Number(record.exchangeRate),
       creditAccountCode: record.creditAccount.accountCode,
@@ -1338,8 +1405,8 @@ export class CustomizedReportsService {
     remarks: string | null;
     currencyCode: string;
     exchangeRate: Prisma.Decimal;
-    branchUnit: { name: string };
-    company: { name: string; address: string | null; contactNumber: string | null; tin: string | null; logoPublicUrl: string | null };
+    branchUnit?: { name: string } | null;
+    company: ReportCompany;
     entries: Array<{
       itemCode: string | null;
       barcode: string | null;
@@ -1396,7 +1463,7 @@ export class CustomizedReportsService {
       projectName: record.projectNameSnapshot ?? '',
       purpose: record.forDepartment ?? '',
       remarks: record.remarks ?? '',
-      warehouse: record.branchUnit.name,
+      warehouse: record.branchUnit?.name ?? '',
       currency: record.currencyCode,
       exchangeRate: Number(record.exchangeRate),
       preparedBy: '',
@@ -1424,8 +1491,8 @@ export class CustomizedReportsService {
     currencyCode: string;
     exchangeRate: Prisma.Decimal;
     remarks: string | null;
-    branchUnit: { name: string };
-    company: { name: string; address: string | null; contactNumber: string | null; tin: string | null; logoPublicUrl: string | null };
+    branchUnit?: { name: string } | null;
+    company: ReportCompany;
     purchaseRequest: { transNo: string } | null;
     entries: Array<{
       itemCode: string | null;
@@ -1501,7 +1568,7 @@ export class CustomizedReportsService {
       projectName: record.projectNameSnapshot ?? '',
       purpose: record.remarks ?? '',
       remarks: record.remarks ?? '',
-      warehouse: record.branchUnit.name,
+      warehouse: record.branchUnit?.name ?? '',
       termsOfPayment: record.termNameSnapshot ?? '',
       prNo: record.purchaseRequest?.transNo ?? '',
       currency: record.currencyCode,

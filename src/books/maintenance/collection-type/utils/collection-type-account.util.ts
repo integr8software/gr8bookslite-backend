@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType, Prisma } from '@prisma/client';
+import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType, Prisma } from '#gr8neo/prisma/books';
 import { generateNextAccountCodeFromSiblings } from '../../chart-of-accounts/utils/chart-account-code.util';
 import {
   findSystemAccountGroupOrThrow,

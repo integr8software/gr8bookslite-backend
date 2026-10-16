@@ -1,13 +1,18 @@
 import { Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
 import { cleanCurrencyCode } from '../utils/string-normalization.util';
-import { PrismaService } from '../../prisma/prisma.service';
+import { CorePrismaService } from '../../prisma/core-prisma.service';
 
-type PrismaClientLike = Prisma.TransactionClient | PrismaService;
+type PrismaClientLike = {
+  company: { findUnique(args: { where: { id: number }; select: { baseCurrencyCode: true } }): Promise<{ baseCurrencyCode: string | null } | null> };
+};
 
 @Injectable()
 export class CompanyCurrencyService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(private readonly prismaProvider: CorePrismaService) {}
 
   async getBaseCurrencyCode(companyId: number, client: PrismaClientLike = this.prisma) {
     const company = await client.company.findUnique({

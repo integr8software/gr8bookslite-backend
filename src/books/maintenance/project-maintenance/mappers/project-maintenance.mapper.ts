@@ -1,4 +1,4 @@
-import type { ProjectMaintenance } from '@prisma/client';
+import type { ProjectMaintenance } from '#gr8neo/prisma/books';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 
 export function mapProjectMaintenance(project: ProjectMaintenance, userNames: Map<number, string>) {

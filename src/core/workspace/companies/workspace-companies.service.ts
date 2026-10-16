@@ -12,11 +12,11 @@ import {
   MembershipStatus,
   SubscriptionStatus,
   TaxpayerType,
-} from '@prisma/client';
+} from '#gr8neo/prisma/core';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { MaintenanceTransactionOptions } from '../../../common/constants/transaction.constant';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { CorePrismaService } from '../../../prisma/core-prisma.service';
 import { BooksCompanyProvisioningService } from '../../../books/company-provisioning/books-company-provisioning.service';
 import { AuthMailService } from '../../auth/services/auth-mail.service';
 import { BillingService } from '../../billing/billing.service';
@@ -42,8 +42,12 @@ const WorkspaceCompanyProvisioningTransactionOptions = {
 export class WorkspaceCompaniesService {
   private readonly logger = new Logger(WorkspaceCompaniesService.name);
 
+  private get prisma() {
+    return this.prismaProvider?.persistence ?? (this.prismaProvider as unknown as CorePrismaService['persistence']);
+  }
+
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prismaProvider: CorePrismaService,
     private readonly authMailService: AuthMailService,
     private readonly billingService: BillingService,
     private readonly referenceService: ReferenceService,
@@ -1003,6 +1007,7 @@ export class WorkspaceCompaniesService {
 
   private async cleanupProvisionedCompany(companyId: number, error: unknown) {
     try {
+      await this.booksCompanyProvisioningService.cleanupProvisionedCompany(companyId);
       await this.prisma.$transaction(async (tx) => {
         await tx.companySubscription.deleteMany({ where: { companyId } });
         await tx.subscriptionInvoice.deleteMany({ where: { companyId } });
@@ -1011,19 +1016,6 @@ export class WorkspaceCompaniesService {
         await tx.billingPaymentMethod.deleteMany({ where: { companyId } });
         await tx.membership.deleteMany({ where: { companyId } });
         await tx.companyUnit.deleteMany({ where: { companyId } });
-        await tx.defaultAccount.deleteMany({ where: { companyId } });
-        await tx.chartAccount.deleteMany({ where: { companyId } });
-        await tx.bankAccount.deleteMany({ where: { companyId } });
-        await tx.responsibilityCenter.deleteMany({ where: { companyId } });
-        await tx.warehouse.deleteMany({ where: { companyId } });
-        await tx.itemCategory.deleteMany({ where: { companyId } });
-        await tx.discount.deleteMany({ where: { companyId } });
-        await tx.creditDebitMaintenance.deleteMany({ where: { companyId } });
-        await tx.serviceMaintenance.deleteMany({ where: { companyId } });
-        await tx.paymentType.deleteMany({ where: { companyId } });
-        await tx.unitOfMeasurement.deleteMany({ where: { companyId } });
-        await tx.itemAttribute.deleteMany({ where: { companyId } });
-        await tx.term.deleteMany({ where: { companyId } });
         await tx.company.delete({ where: { id: companyId } });
       });
       this.logger.log(`Successfully cleaned up provisioned company ${companyId} after billing setup failed.`);

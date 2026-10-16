@@ -1,4 +1,4 @@
-import type { JournalEntryDetail, Prisma } from '@prisma/client';
+import type { JournalEntryDetail, Prisma } from '#gr8neo/prisma/books';
 import { AccountsPayableVoucherInclude } from '../prisma/accounts-payable-voucher.include';
 
 export type AccountsPayableVoucherJournalEntry = JournalEntryDetail & {

@@ -1,4 +1,4 @@
-import type { ChartAccount, PartyAddress } from '@prisma/client';
+import type { ChartAccount, PartyAddress } from '#gr8neo/prisma/books';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 import type { PartyWithDetails } from '../types/party-with-details.type';
 import { normalizePartyPurchaseTypes } from '../utils/party-purchase-type.util';

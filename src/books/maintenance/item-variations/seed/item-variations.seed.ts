@@ -1,12 +1,12 @@
+import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
 import {
   ItemAttributeStatus as ItemVariationStatus,
   ItemAttributeUsage as ItemVariationUsage,
   ItemAttributeValueStatus as ItemVariationValueStatus,
   Prisma,
-} from '@prisma/client';
-import { PrismaService } from '../../../../prisma/prisma.service';
+} from '#gr8neo/prisma/books';
 
-type ItemVariationWriteClient = Pick<PrismaService, 'itemAttribute'> | Prisma.TransactionClient;
+type ItemVariationWriteClient = BooksSeedTransaction;
 
 type ItemVariationSeedRecord = {
   code: string;
@@ -61,7 +61,7 @@ export const ItemVariationSeedRecords: ItemVariationSeedRecord[] = [
 ];
 
 export async function seedCompanyItemVariationDefaults(tx: ItemVariationWriteClient, companyId: number) {
-  const existingVariations = await tx.itemAttribute.findMany({
+  const itemAttributeFindManyArgs1 = {
     where: {
       companyId,
       deletedAt: null,
@@ -71,7 +71,9 @@ export async function seedCompanyItemVariationDefaults(tx: ItemVariationWriteCli
       ],
     },
     select: { code: true, name: true },
-  });
+  } satisfies Prisma.ItemAttributeFindManyArgs;
+  const findManyItemAttribute1 = tx.itemAttribute.findMany<typeof itemAttributeFindManyArgs1>;
+  const existingVariations = await findManyItemAttribute1(itemAttributeFindManyArgs1);
   const existingCodes = new Set(existingVariations.map((variation) => variation.code.toUpperCase()));
   const existingNames = new Set(existingVariations.map((variation) => variation.name.toLowerCase()));
   const missingVariations = ItemVariationSeedRecords.filter(
@@ -79,7 +81,7 @@ export async function seedCompanyItemVariationDefaults(tx: ItemVariationWriteCli
   );
 
   for (const variation of missingVariations) {
-    await tx.itemAttribute.create({
+    const itemAttributeCreateArgs2 = {
       data: {
         companyId,
         code: variation.code,
@@ -98,7 +100,9 @@ export async function seedCompanyItemVariationDefaults(tx: ItemVariationWriteCli
           })),
         },
       },
-    });
+    } satisfies Prisma.ItemAttributeCreateArgs;
+    const createItemAttribute2 = tx.itemAttribute.create<typeof itemAttributeCreateArgs2>;
+    await createItemAttribute2(itemAttributeCreateArgs2);
   }
 
   return missingVariations.length;

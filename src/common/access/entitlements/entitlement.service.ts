@@ -1,6 +1,6 @@
 import { Injectable } from '@nestjs/common';
-import { Prisma, SubscriptionStatus } from '@prisma/client';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { Prisma, SubscriptionStatus } from '#gr8neo/prisma/core';
+import { CorePrismaService } from '../../../prisma/core-prisma.service';
 import { PermissionAction } from '../../enums/permission-action.enum';
 import type { EnabledModuleRecord, EntitledModuleRecord, PlanModuleEntitlementSource } from './entitlement.types';
 
@@ -86,7 +86,11 @@ export type CompanyPlanSidebarItem = CompanyPlanSidebarSubscription['plan']['sys
 
 @Injectable()
 export class EntitlementService {
-  constructor(private readonly prisma?: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider?.persistence;
+  }
+
+  constructor(private readonly prismaProvider?: CorePrismaService) {}
 
   static usableCompanySubscriptionStatuses(): SubscriptionStatus[] {
     return UsableCompanySubscriptionStatuses;
@@ -196,7 +200,7 @@ export class EntitlementService {
     const queryClient = client ?? this.prisma;
 
     if (!queryClient) {
-      throw new Error('EntitlementService requires PrismaService.');
+      throw new Error('EntitlementService requires a database client.');
     }
 
     return queryClient;

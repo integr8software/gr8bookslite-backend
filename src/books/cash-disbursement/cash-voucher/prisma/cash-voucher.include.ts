@@ -1,8 +1,6 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
 
 export const CashVoucherInclude = {
-  company: true,
-  branchUnit: true,
   party: true,
   creditAccount: true,
   project: true,

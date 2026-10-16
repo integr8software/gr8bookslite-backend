@@ -1,4 +1,4 @@
-import type { ServiceInvoiceDetails } from '@prisma/client';
+import type { ServiceInvoiceDetails } from '#gr8neo/prisma/books';
 import type { ServiceInvoiceDetailDto } from '../dto/service-invoice-detail.dto';
 import type { ServiceInvoiceJournalEntryDto } from '../dto/service-invoice-journal-entry.dto';
 import type { ServiceInvoiceJournalEntry } from '../types/service-invoice-with-details.type';

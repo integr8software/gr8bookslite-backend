@@ -1,11 +1,12 @@
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { ItemCategory, ItemCategoryAccountingSetupMode, ItemCategoryStatus, Prisma } from '@prisma/client';
+import { ItemCategory, ItemCategoryAccountingSetupMode, ItemCategoryStatus, Prisma } from '#gr8neo/prisma/books';
 import { MaintenanceTransactionOptions } from '../../../common/constants/transaction.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { resolveAuditUserNames } from '../../../common/utils/audit-user.util';
 import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../common/utils/id.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CreateItemCategoryDto } from './dto/create-item-category.dto';
 import { UpdateItemCategoryDto } from './dto/update-item-category.dto';
 import { mapItemCategory } from './mappers/item-category.mapper';
@@ -16,7 +17,7 @@ import {
   resolveItemCategoryAccountingAccounts,
 } from './utils/item-category-accounting.util';
 
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction, getModulePermissions } from '../../../common/utils/module-permissions.util';
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
 import { normalizeWhitespace } from '../../../common/utils/string-normalization.util';
@@ -36,11 +37,18 @@ type ItemCategoryEffectiveSetup = {
 
 @Injectable()
 export class ItemCategoryService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
 
   async findAll(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, ItemCategoryModuleCode, PermissionAction.VIEW, 'You do not have permission to manage item categories.');
 
     const [categories, statistics] = await Promise.all([
@@ -64,7 +72,7 @@ export class ItemCategoryService {
 
   async findOptions(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
 
     const categories = await this.prisma.itemCategory.findMany({
       where: {
@@ -101,7 +109,7 @@ export class ItemCategoryService {
 
   async create(user: AuthUser, dto: CreateItemCategoryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, ItemCategoryModuleCode, PermissionAction.CREATE, 'You do not have permission to manage item categories.');
 
     try {
@@ -155,7 +163,7 @@ export class ItemCategoryService {
 
   async update(user: AuthUser, id: string, dto: UpdateItemCategoryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, ItemCategoryModuleCode, PermissionAction.UPDATE, 'You do not have permission to manage item categories.');
     const categoryId = parsePositiveBigIntId(id);
 
@@ -223,7 +231,7 @@ export class ItemCategoryService {
     }
   }
 
-  private async findCategoryOrThrow(companyId: number, categoryId: bigint, tx: Prisma.TransactionClient | PrismaService = this.prisma) {
+  private async findCategoryOrThrow(companyId: number, categoryId: bigint, tx: Prisma.TransactionClient = this.prisma) {
     const category = await tx.itemCategory.findFirst({
       where: {
         id: categoryId,
@@ -373,7 +381,7 @@ export class ItemCategoryService {
     parentId: bigint | null,
     name: string,
     excludedCategoryId?: bigint,
-    tx: Prisma.TransactionClient | PrismaService = this.prisma,
+    tx: Prisma.TransactionClient = this.prisma,
   ) {
     if (!name) {
       throw new BadRequestException('Item category name is required.');
@@ -477,7 +485,7 @@ export class ItemCategoryService {
 
   private async mapCategoriesWithAuditUsers(categories: ItemCategoryWithAccounts[]) {
     const userNames = await resolveAuditUserNames(
-      this.prisma,
+      this.core,
       categories.flatMap((category) => [category.createdByUserId, category.updatedByUserId]),
     );
     const effectiveSetupById = this.resolveEffectiveAccountingSetups(categories);

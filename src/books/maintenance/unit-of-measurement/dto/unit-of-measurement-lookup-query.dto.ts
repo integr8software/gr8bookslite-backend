@@ -1,5 +1,5 @@
 import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
-import { UnitOfMeasurementQuantityMode } from '@prisma/client';
+import { UnitOfMeasurementQuantityMode } from '#gr8neo/prisma/books';
 
 export class UnitOfMeasurementLookupQueryDto {
   @IsOptional()

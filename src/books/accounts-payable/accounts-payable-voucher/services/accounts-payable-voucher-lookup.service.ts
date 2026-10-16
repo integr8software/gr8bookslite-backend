@@ -1,16 +1,24 @@
+import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import { ForbiddenException, Injectable } from '@nestjs/common';
-import { ChartAccountStatus, DefaultAccountTemplateType, PartyStatus, PartyType, ResponsibilityCenterStatus, TermStatus } from '@prisma/client';
+import { ChartAccountStatus, DefaultAccountTemplateType, PartyStatus, PartyType, ResponsibilityCenterStatus, TermStatus } from '#gr8neo/prisma/books';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { canAccessModuleAction } from '../../../../common/utils/module-permissions.util';
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../../common/utils/module-access.util';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
+import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { buildPartyAccountingAccountOptions } from '../../../../books/maintenance/party-maintenance/utils/party-accounting-account.util';
 
 const AccountsPayableVoucherModuleCode = 'APV';
 @Injectable()
 export class AccountsPayableVoucherLookupService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
 
   async findParties(user: AuthUser) {
     const companyId = await this.getAccessibleCompanyId(user);
@@ -296,7 +304,7 @@ export class AccountsPayableVoucherLookupService {
 
   private async getAccessibleCompanyId(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
 
     if (
       canAccessModuleAction(user, companyId, AccountsPayableVoucherModuleCode, PermissionAction.VIEW) ||

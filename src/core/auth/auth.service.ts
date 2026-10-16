@@ -1,3 +1,4 @@
+import { EmployeePartyLookupService } from '../../books/maintenance/party-maintenance/lookups/employee-party-lookup.service';
 import {
   BadRequestException,
   ConflictException,
@@ -14,13 +15,12 @@ import {
   CompanyStatus,
   MembershipStatus,
   MembershipRole,
-  PartyStatus,
   Prisma,
   SubscriptionStatus,
   SystemRole,
   UserStatus,
   VerificationPurpose,
-} from '@prisma/client';
+} from '#gr8neo/prisma/core';
 import * as bcrypt from 'bcrypt';
 import { createHash, randomBytes } from 'crypto';
 import { AccessControlService } from '../../common/access/access-control.service';
@@ -30,7 +30,7 @@ import { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { sanitizeUser } from '../../common/mappers/user.mapper';
 import { normalizeEmail } from '../../common/utils/email.util';
 import { getSubscriptionAccessDenialReason, resolveEffectiveSubscriptionStatus } from '../../common/utils/subscription-access.util';
-import { PrismaService } from '../../prisma/prisma.service';
+import { CorePrismaService } from '../../prisma/core-prisma.service';
 import type { UserWithMemberships } from '../users/types/user-with-memberships.type';
 import { UsersService } from '../users/users.service';
 import { ActivateWorkspaceUserDto } from './dto/activate-workspace-user.dto';
@@ -54,10 +54,14 @@ import type { WorkspaceInviteToken } from './types/workspace-invite-token.type';
 
 @Injectable()
 export class AuthService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
   private readonly logger = new Logger(AuthService.name);
 
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prismaProvider: CorePrismaService,
     private readonly usersService: UsersService,
     private readonly jwtService: JwtService,
     private readonly configService: ConfigService,
@@ -65,6 +69,7 @@ export class AuthService {
     private readonly googleOAuthService: GoogleOAuthService,
     private readonly otpService: OtpService,
     private readonly accessControlService: AccessControlService,
+    private readonly employeeParties: EmployeePartyLookupService,
   ) {}
 
   async register(dto: RegisterDto) {
@@ -838,21 +843,7 @@ export class AuthService {
   async getProfile(user: AuthUser) {
     const profileUser = await this.usersService.findById(user.id);
 
-    const activeParty =
-      user.companyId == null
-        ? null
-        : await this.prisma.party.findFirst({
-            where: { companyId: user.companyId, userId: user.id, status: PartyStatus.ACTIVE, deletedAt: null },
-            select: {
-              id: true,
-              partyCodeNo: true,
-              partyName: true,
-              firstName: true,
-              middleName: true,
-              lastName: true,
-              suffixName: true,
-            },
-          });
+    const activeParty = user.companyId == null ? null : await this.employeeParties.findActiveEmployeeParty(user.companyId, user.id);
 
     const memberships = await this.prisma.membership.findMany({
       where: { userId: user.id },

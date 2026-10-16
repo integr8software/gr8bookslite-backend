@@ -1,7 +1,7 @@
-import { Prisma, TermDateMode, TermStatus, TermType } from '@prisma/client';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
+import { Prisma, TermDateMode, TermStatus, TermType } from '#gr8neo/prisma/books';
 
-type TermWriteClient = Pick<PrismaService, 'term'> | Prisma.TransactionClient;
+type TermWriteClient = BooksSeedTransaction;
 
 export const TermsMaintenanceSeedRecords = [
   {
@@ -56,7 +56,7 @@ export const TermsMaintenanceSeedRecords = [
 ] as const;
 
 export async function seedCompanyTermsMaintenanceDefaults(tx: TermWriteClient, companyId: number) {
-  const existingTerms = await tx.term.findMany({
+  const termFindManyArgs1 = {
     where: {
       companyId,
       name: {
@@ -64,7 +64,9 @@ export async function seedCompanyTermsMaintenanceDefaults(tx: TermWriteClient, c
       },
     },
     select: { name: true },
-  });
+  } satisfies Prisma.TermFindManyArgs;
+  const findManyTerm1 = tx.term.findMany<typeof termFindManyArgs1>;
+  const existingTerms = await findManyTerm1(termFindManyArgs1);
   const existingNames = new Set(existingTerms.map((term) => term.name));
   const missingTerms = TermsMaintenanceSeedRecords.filter((term) => !existingNames.has(term.name));
 
@@ -72,7 +74,7 @@ export async function seedCompanyTermsMaintenanceDefaults(tx: TermWriteClient, c
     return 0;
   }
 
-  const result = await tx.term.createMany({
+  const termCreateManyArgs2 = {
     data: missingTerms.map((term) => ({
       companyId,
       name: term.name,
@@ -84,7 +86,9 @@ export async function seedCompanyTermsMaintenanceDefaults(tx: TermWriteClient, c
       createdByUserId: null,
     })),
     skipDuplicates: true,
-  });
+  } satisfies Prisma.TermCreateManyArgs;
+  const createManyTerm2 = tx.term.createMany<typeof termCreateManyArgs2>;
+  const result = await createManyTerm2(termCreateManyArgs2);
 
   return result.count;
 }

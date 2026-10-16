@@ -1,4 +1,4 @@
-import { ItemCategoryAccountingSetupMode } from '@prisma/client';
+import { ItemCategoryAccountingSetupMode } from '#gr8neo/prisma/books';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 import type { ItemCategoryWithAccounts } from '../types/item-category-with-accounts.type';
 

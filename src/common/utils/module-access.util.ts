@@ -1,8 +1,16 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { MembershipRole, MembershipStatus } from '@prisma/client';
+import { MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import { AppRole } from '../enums/app-role.enum';
 import type { AuthUser } from '../interfaces/auth-user.interface';
-import { PrismaService } from '../../prisma/prisma.service';
+
+export interface MembershipAccessClient {
+  membership: {
+    findUnique(args: {
+      where: { userId_companyId: { userId: number; companyId: number } };
+      select: { status: true; role?: true };
+    }): Promise<{ status: MembershipStatus; role?: MembershipRole } | null>;
+  };
+}
 
 export function getActiveCompanyId(user: AuthUser) {
   if (!user.companyId) {
@@ -12,7 +20,7 @@ export function getActiveCompanyId(user: AuthUser) {
   return user.companyId;
 }
 
-export async function ensureActiveCompanyAccess(prisma: PrismaService, user: AuthUser, companyId: number) {
+export async function ensureActiveCompanyAccess(prisma: MembershipAccessClient, user: AuthUser, companyId: number) {
   if (user.role === AppRole.SUPER_ADMIN) {
     return;
   }
@@ -46,7 +54,7 @@ export function hasReservedRoleAccess(user: AuthUser, companyId: number) {
   );
 }
 
-export async function ensureActiveCompanyAdminAccess(prisma: PrismaService, user: AuthUser, companyId: number, forbiddenMessage: string) {
+export async function ensureActiveCompanyAdminAccess(prisma: MembershipAccessClient, user: AuthUser, companyId: number, forbiddenMessage: string) {
   if (user.role === AppRole.SUPER_ADMIN) {
     return;
   }

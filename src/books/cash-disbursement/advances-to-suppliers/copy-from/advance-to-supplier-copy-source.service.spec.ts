@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import {
   AdvanceToSupplierCopySourceService,
   formatAdvanceToSupplierReference,
@@ -7,7 +8,7 @@ import {
 } from './advance-to-supplier-copy-source.service';
 
 describe('AdvanceToSupplierCopySourceService', () => {
-  const service = new AdvanceToSupplierCopySourceService({} as PrismaService);
+  const service = new AdvanceToSupplierCopySourceService({ persistence: {} } as BooksPrismaService, {} as CoreLookupService);
 
   it('formats ATS reference correctly', () => {
     expect(formatAdvanceToSupplierReference('ATS-2026-0001')).toBe('ATS:ATS-2026-0001');

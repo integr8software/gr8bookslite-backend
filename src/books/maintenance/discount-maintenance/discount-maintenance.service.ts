@@ -1,11 +1,12 @@
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { DiscountStatus, DiscountType, DiscountValueType, Prisma } from '@prisma/client';
+import { DiscountStatus, DiscountType, DiscountValueType, Prisma } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { resolveAuditUserNames } from '../../../common/utils/audit-user.util';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CreateDiscountDto } from './dto/create-discount.dto';
 import { GetDiscountListQueryDto } from './dto/get-discount-list-query.dto';
 import { ImportDiscountsDto } from './dto/import-discounts.dto';
@@ -16,17 +17,24 @@ import { DiscountLookupQueryDto } from './dto/discount-lookup-query.dto';
 import type { DiscountWithAccount } from './types/discount-with-account.type';
 import { getGeneratedDiscountAccountTitle, resolveDiscountChartAccount } from './utils/discount-chart-account.util';
 
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction, getModulePermissions } from '../../../common/utils/module-permissions.util';
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
 import { normalizeWhitespace } from '../../../common/utils/string-normalization.util';
 @Injectable()
 export class DiscountMaintenanceService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
 
   async findAll(user: AuthUser, query: GetDiscountListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'DSM', PermissionAction.VIEW, 'You do not have permission to manage discount definitions.');
 
     const page = query.page ?? DefaultPage;
@@ -62,7 +70,7 @@ export class DiscountMaintenanceService {
 
   async findOptions(user: AuthUser, query: DiscountLookupQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const search = query.search?.trim();
 
     const discounts = await this.prisma.discount.findMany({
@@ -99,7 +107,7 @@ export class DiscountMaintenanceService {
 
   async findOne(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'DSM', PermissionAction.VIEW, 'You do not have permission to manage discount definitions.');
     const discount = await this.findDiscountOrThrow(companyId, parsePositiveBigIntId(id));
 
@@ -111,7 +119,7 @@ export class DiscountMaintenanceService {
 
   async create(user: AuthUser, dto: CreateDiscountDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'DSM', PermissionAction.CREATE, 'You do not have permission to manage discount definitions.');
     this.validateDiscountValue(dto.valueType, dto.value);
     await this.ensureNameAvailable(companyId, dto.name);
@@ -154,7 +162,7 @@ export class DiscountMaintenanceService {
 
   async update(user: AuthUser, id: string, dto: UpdateDiscountDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'DSM', PermissionAction.UPDATE, 'You do not have permission to manage discount definitions.');
     const discountId = parsePositiveBigIntId(id);
     const current = await this.findDiscountOrThrow(companyId, discountId);
@@ -205,7 +213,7 @@ export class DiscountMaintenanceService {
 
   async importDiscounts(user: AuthUser, dto: ImportDiscountsDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'DSM', PermissionAction.CREATE, 'You do not have permission to manage discount definitions.');
     this.ensureNoDuplicateImportNames(dto.discounts);
 
@@ -346,7 +354,7 @@ export class DiscountMaintenanceService {
 
   private async mapDiscountsWithAuditUsers(discounts: DiscountWithAccount[]) {
     const userNames = await resolveAuditUserNames(
-      this.prisma,
+      this.core,
       discounts.flatMap((discount) => [discount.createdByUserId, discount.updatedByUserId]),
     );
 

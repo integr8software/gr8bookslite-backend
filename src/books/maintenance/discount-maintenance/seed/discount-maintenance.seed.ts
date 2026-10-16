@@ -1,8 +1,9 @@
-import { DiscountStatus, DiscountType, DiscountValueType, Prisma } from '@prisma/client';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
+import { DiscountStatus, DiscountType, DiscountValueType, Prisma } from '#gr8neo/prisma/books';
+
 import { resolveDiscountChartAccount } from '../utils/discount-chart-account.util';
 
-type DiscountWriteClient = PrismaService | Prisma.TransactionClient;
+type DiscountWriteClient = BooksSeedTransaction;
 
 export const DiscountMaintenanceSeedRecords = [
   {
@@ -128,7 +129,7 @@ export const DiscountMaintenanceSeedRecords = [
 ] as const;
 
 export async function seedCompanyDiscountMaintenanceDefaults(tx: DiscountWriteClient, companyId: number) {
-  const existingDiscounts = await tx.discount.findMany({
+  const discountFindManyArgs1 = {
     where: {
       companyId,
       name: {
@@ -136,7 +137,9 @@ export async function seedCompanyDiscountMaintenanceDefaults(tx: DiscountWriteCl
       },
     },
     select: { name: true },
-  });
+  } satisfies Prisma.DiscountFindManyArgs;
+  const findManyDiscount1 = tx.discount.findMany<typeof discountFindManyArgs1>;
+  const existingDiscounts = await findManyDiscount1(discountFindManyArgs1);
   const existingNames = new Set(existingDiscounts.map((discount) => discount.name));
   const missingDiscounts = DiscountMaintenanceSeedRecords.filter((discount) => !existingNames.has(discount.name));
 
@@ -150,7 +153,7 @@ export async function seedCompanyDiscountMaintenanceDefaults(tx: DiscountWriteCl
       createdByUserId: null,
     });
 
-    const created = await tx.discount.createMany({
+    const discountCreateManyArgs2 = {
       data: [
         {
           companyId,
@@ -165,7 +168,9 @@ export async function seedCompanyDiscountMaintenanceDefaults(tx: DiscountWriteCl
         },
       ],
       skipDuplicates: true,
-    });
+    } satisfies Prisma.DiscountCreateManyArgs;
+    const createManyDiscount2 = tx.discount.createMany<typeof discountCreateManyArgs2>;
+    const created = await createManyDiscount2(discountCreateManyArgs2);
     createdCount += created.count;
   }
 

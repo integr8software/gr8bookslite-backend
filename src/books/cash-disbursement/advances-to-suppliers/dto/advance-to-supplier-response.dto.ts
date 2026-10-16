@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { AdvancesToSuppliersPaymentType, AdvancesToSuppliers } from '@prisma/client';
+import { AdvancesToSuppliersPaymentType, AdvancesToSuppliers } from '#gr8neo/prisma/books';
 import { NavigablePaginationMetaDto } from '../../../../common/dto/pagination-meta.dto';
 
 export class AdvanceToSupplierResponseDto {

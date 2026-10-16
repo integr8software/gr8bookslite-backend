@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ChartAccountStatus, ChartAccountType, AccountNature, DefaultAccountTemplateType, ServiceAccountSetupMode } from '@prisma/client';
+import { ChartAccountStatus, ChartAccountType, AccountNature, DefaultAccountTemplateType, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
 
 export class GeneratedCollectionTypeResponseDto {
   @ApiProperty({ enum: ['EXPENSE', 'REVENUE'] })

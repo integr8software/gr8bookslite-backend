@@ -34,7 +34,7 @@ describe('MasterDefaultRolesService', () => {
         findMany: jest.fn(),
       },
     };
-    service = new MasterDefaultRolesService(prisma as never);
+    service = new MasterDefaultRolesService({ persistence: prisma as never } as never);
   });
 
   it('lists default roles with system names and company names mapped', async () => {

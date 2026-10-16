@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { RequestForPaymentStatus } from '@prisma/client';
+import { RequestForPaymentStatus } from '#gr8neo/prisma/books';
 import { Type } from 'class-transformer';
 import { IsDateString, IsEnum, IsNumber, IsOptional, IsString, Min } from 'class-validator';
 

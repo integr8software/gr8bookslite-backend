@@ -1,11 +1,11 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { AccountNature, ChartAccountLevel, ChartAccountType, Prisma } from '@prisma/client';
+import { AccountNature, ChartAccountLevel, ChartAccountType, Prisma } from '#gr8neo/prisma/books';
 import { CompanyCurrencyService } from '../../../../common/currency/company-currency.service';
 import { cleanCurrencyCode } from '../../../../common/utils/string-normalization.util';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { findSystemAccountGroupOrThrow, SystemAccountGroups } from '../utils/system-account-groups.util';
 
-type PrismaClientLike = Prisma.TransactionClient | PrismaService;
+type PrismaClientLike = Prisma.TransactionClient;
 
 type ChartAccountForSync = {
   id: bigint;
@@ -36,8 +36,12 @@ type BankAccountForSync = {
 
 @Injectable()
 export class ChartAccountBankSyncService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prismaProvider: BooksPrismaService,
     private readonly companyCurrencyService: CompanyCurrencyService,
   ) {}
 
@@ -80,7 +84,7 @@ export class ChartAccountBankSyncService {
       throw new BadRequestException('Cannot activate bank account. Bank Masterfile and Chart of Accounts are not linked.');
     }
 
-    const baseCurrencyCode = await this.companyCurrencyService.getBaseCurrencyCode(companyId, tx);
+    const baseCurrencyCode = await this.companyCurrencyService.getBaseCurrencyCode(companyId);
 
     this.validateBankMasterfileOrThrow(bankAccount, baseCurrencyCode);
     await this.validateChartAccountOrThrow(companyId, chartAccount, tx);

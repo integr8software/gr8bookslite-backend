@@ -1,17 +1,25 @@
+import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import { Injectable } from '@nestjs/common';
-import { AccountNature, ChartAccountStatus, DefaultAccountTemplateType } from '@prisma/client';
+import { AccountNature, ChartAccountStatus, DefaultAccountTemplateType } from '#gr8neo/prisma/books';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
 import { ensureModuleAction } from '../../../../common/utils/module-permissions.util';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { CollectionTypeOptionQueryDto } from '../dto/collection-type-option-query.dto';
 import { buildDefaultAccountOptionWhere } from '../utils/collection-type-data.util';
 import { findSelectableRevenueAccounts } from '../utils/collection-type-account.util';
 
 @Injectable()
 export class CollectionTypeLookupService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
 
   async findOptionsForCompanyUser(user: AuthUser, query: CollectionTypeOptionQueryDto) {
     const companyId = await this.ensureOptionAccess(user);
@@ -31,7 +39,7 @@ export class CollectionTypeLookupService {
 
   async findAccountOptionsForCompanyUser(user: AuthUser, context: { moduleCode: string; label: string }) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, context.moduleCode, PermissionAction.VIEW, `You do not have permission to view ${context.label}.`);
 
     const accounts = await findSelectableRevenueAccounts(companyId, this.prisma);
@@ -104,7 +112,7 @@ export class CollectionTypeLookupService {
 
   private async ensureOptionAccess(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     return companyId;
   }
 }

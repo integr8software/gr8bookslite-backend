@@ -1,5 +1,4 @@
-import type { BankAccountType, Prisma } from '@prisma/client';
-import type { PrismaService } from '../../../../prisma/prisma.service';
+import type { BankAccountType, Prisma } from '#gr8neo/prisma/books';
 import { BankAccountInclude } from '../prisma/bank-account.include';
 
 export type BankAccountPayload = Prisma.BankAccountGetPayload<{
@@ -22,4 +21,4 @@ export type BankAccountInput = {
   seriesDigits?: number | null;
 };
 
-export type BankMasterfilePrismaClient = Prisma.TransactionClient | PrismaService;
+export type BankMasterfilePrismaClient = Prisma.TransactionClient;

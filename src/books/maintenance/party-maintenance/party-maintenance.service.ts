@@ -1,3 +1,4 @@
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   ChartAccountStatus,
@@ -7,13 +8,13 @@ import {
   PartyType,
   TransactionNumberInputMode,
   Prisma,
-} from '@prisma/client';
+} from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { resolveAuditUserNames } from '../../../common/utils/audit-user.util';
 import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../common/utils/id.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { AddressService } from '../../../core/address/address.service';
 import {
   findTransactionNumberForCompanyBranch,
@@ -30,20 +31,25 @@ import { PartyInclude } from './prisma/party.include';
 import { normalizePartyPurchaseTypes } from './utils/party-purchase-type.util';
 import type { PartyWithDetails } from './types/party-with-details.type';
 
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction, getModulePermissions } from '../../../common/utils/module-permissions.util';
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
 import { normalizeWhitespace } from '../../../common/utils/string-normalization.util';
 @Injectable()
 export class PartyMaintenanceService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
     private readonly addressService: AddressService,
   ) {}
 
   async findAll(user: AuthUser, query: GetPartyListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'PM', PermissionAction.VIEW, 'You do not have permission to manage party records.');
 
     const page = query.page ?? DefaultPage;
@@ -80,7 +86,7 @@ export class PartyMaintenanceService {
 
   async findOne(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'PM', PermissionAction.VIEW, 'You do not have permission to manage party records.');
     const party = await this.findPartyOrThrow(companyId, parsePositiveBigIntId(id));
 
@@ -92,14 +98,18 @@ export class PartyMaintenanceService {
 
   async create(user: AuthUser, dto: CreatePartyDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'PM', PermissionAction.CREATE, 'You do not have permission to manage party records.');
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
-    const sequence = await findTransactionNumberForCompanyBranch(this.prisma, {
-      branchUnitId,
-      companyId,
-      moduleCode: PartyTransactionModuleCode,
-    });
+    const sequence = await findTransactionNumberForCompanyBranch(
+      this.prisma,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: PartyTransactionModuleCode,
+      },
+      this.core.numberingReferences(),
+    );
     const normalized = await this.normalizeCreateDto(companyId, dto, {
       requirePartyCode: sequence?.inputMode === TransactionNumberInputMode.MANUAL,
     });
@@ -142,7 +152,7 @@ export class PartyMaintenanceService {
 
   async update(user: AuthUser, id: string, dto: UpdatePartyDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'PM', PermissionAction.UPDATE, 'You do not have permission to manage party records.');
 
     const partyId = parsePositiveBigIntId(id);
@@ -187,15 +197,19 @@ export class PartyMaintenanceService {
 
   async importParties(user: AuthUser, dto: ImportPartiesDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'PM', PermissionAction.CREATE, 'You do not have permission to manage party records.');
 
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId ?? dto.parties[0]?.branchUnitId);
-    const sequence = await findTransactionNumberForCompanyBranch(this.prisma, {
-      branchUnitId,
-      companyId,
-      moduleCode: PartyTransactionModuleCode,
-    });
+    const sequence = await findTransactionNumberForCompanyBranch(
+      this.prisma,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: PartyTransactionModuleCode,
+      },
+      this.core.numberingReferences(),
+    );
     const isManual = sequence?.inputMode === TransactionNumberInputMode.MANUAL;
     const parties = await Promise.all(
       dto.parties.map((party) =>
@@ -379,7 +393,7 @@ export class PartyMaintenanceService {
 
   private async mapPartiesWithAuditUsers(parties: PartyWithDetails[]) {
     const userNames = await resolveAuditUserNames(
-      this.prisma,
+      this.core,
       parties.flatMap((party) => [party.createdByUserId, party.updatedByUserId]),
     );
 
@@ -585,12 +599,7 @@ export class PartyMaintenanceService {
     }
   }
 
-  private async ensureIdentityAvailable(
-    companyId: number,
-    dto: CreatePartyDto,
-    excludedPartyId?: bigint,
-    tx: Prisma.TransactionClient | PrismaService = this.prisma,
-  ) {
+  private async ensureIdentityAvailable(companyId: number, dto: CreatePartyDto, excludedPartyId?: bigint, tx: Prisma.TransactionClient = this.prisma) {
     if (dto.partyCodeNo) {
       const existingByCode = await tx.party.findFirst({
         where: {
@@ -731,17 +740,21 @@ export class PartyMaintenanceService {
       return dto.partyCodeNo;
     }
 
-    return resolveTransactionNumberForCompanyBranch(tx, {
-      branchUnitId,
-      companyId,
-      moduleCode: PartyTransactionModuleCode,
-      requestedTransactionNumber: dto.partyCodeNo,
-      isIssued: (transactionNumber) => this.isPartyCodeIssued(tx, companyId, transactionNumber),
-    });
+    return resolveTransactionNumberForCompanyBranch(
+      tx,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: PartyTransactionModuleCode,
+        requestedTransactionNumber: dto.partyCodeNo,
+        isIssued: (transactionNumber) => this.isPartyCodeIssued(tx, companyId, transactionNumber),
+      },
+      this.core.numberingReferences(),
+    );
   }
 
   private async resolveBranchUnitId(companyId: number, branchUnitId: number | null | undefined) {
-    const branch = await this.prisma.companyUnit.findFirst({
+    const branch = await this.core.findFirstCompanyUnit({
       where: {
         companyId,
         isActive: true,

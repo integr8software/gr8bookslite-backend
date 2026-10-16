@@ -1,14 +1,16 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { CompanyUnitType, Prisma, RevolvingFundStatus } from '@prisma/client';
+import { CompanyUnitType } from '#gr8neo/prisma/core';
+import { Prisma, RevolvingFundStatus } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction } from '../../../common/utils/module-permissions.util';
 import { roundMoney } from '../../../common/utils/money.util';
 import { cleanOptional } from '../../../common/utils/string-normalization.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
@@ -25,24 +27,39 @@ export const CountSheetModuleCode = 'CS';
 
 @Injectable()
 export class CountSheetService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
 
   async suggestSheetNumber(user: AuthUser, branchUnitId?: number) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const resolvedBranchUnitId = await this.resolveBranchUnitId(companyId, branchUnitId);
 
-    const suggestion = await suggestTransactionNumberForCompanyBranch(this.prisma, {
-      branchUnitId: resolvedBranchUnitId,
-      companyId,
-      moduleCode: CountSheetModuleCode,
-    });
+    const suggestion = await suggestTransactionNumberForCompanyBranch(
+      this.prisma,
+      {
+        branchUnitId: resolvedBranchUnitId,
+        companyId,
+        moduleCode: CountSheetModuleCode,
+      },
+      this.core.numberingReferences(),
+    );
 
-    const temporarySheetNo = await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
-      branchUnitId: resolvedBranchUnitId,
-      companyId,
-      moduleCode: CountSheetModuleCode,
-    });
+    const temporarySheetNo = await suggestTemporaryTransactionNumberForCompanyBranch(
+      this.prisma,
+      {
+        branchUnitId: resolvedBranchUnitId,
+        companyId,
+        moduleCode: CountSheetModuleCode,
+      },
+      this.core.numberingReferences(),
+    );
 
     return {
       branchUnitId: resolvedBranchUnitId,
@@ -54,7 +71,7 @@ export class CountSheetService {
 
   async getDefaultBank(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
 
     const defaultBank = await this.prisma.bankAccount.findFirst({
       where: {
@@ -89,7 +106,7 @@ export class CountSheetService {
 
   async findUnreimbursedPcvs(user: AuthUser, search?: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
 
     const cleanSearch = cleanOptional(search);
     const searchFilter: Prisma.PettyCashVoucherWhereInput | null = cleanSearch
@@ -136,7 +153,7 @@ export class CountSheetService {
 
   async findUnreimbursedRevolvingFunds(user: AuthUser, search?: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, CountSheetModuleCode, PermissionAction.VIEW, 'You do not have permission to view Count Sheet records.');
 
     const cleanSearch = cleanOptional(search);
@@ -173,7 +190,7 @@ export class CountSheetService {
 
   async findAll(user: AuthUser, query: GetCountSheetListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, CountSheetModuleCode, PermissionAction.VIEW, 'You do not have permission to view Count Sheet records.');
 
     const page = query.page ?? DefaultPage;
@@ -224,7 +241,7 @@ export class CountSheetService {
     ]);
 
     const actorIds = [...new Set(records.flatMap((record) => [record.createdByUserId, record.updatedByUserId]).filter((id): id is number => id !== null))];
-    const actors = actorIds.length ? await this.prisma.user.findMany({ where: { id: { in: actorIds } }, select: { id: true, name: true } }) : [];
+    const actors = actorIds.length ? await this.core.users(actorIds) : [];
     const actorNames = new Map(actors.map((actor) => [actor.id, actor.name]));
 
     return {
@@ -244,7 +261,7 @@ export class CountSheetService {
 
   async findOne(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, CountSheetModuleCode, PermissionAction.VIEW, 'You do not have permission to view Count Sheet records.');
 
     const sheetId = parsePositiveBigIntId(id);
@@ -266,7 +283,7 @@ export class CountSheetService {
 
   async create(user: AuthUser, dto: CreateCountSheetDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, CountSheetModuleCode, PermissionAction.CREATE, 'You do not have permission to create Count Sheet records.');
 
     // Compute Section A (Cash on Hand)
@@ -324,19 +341,27 @@ export class CountSheetService {
       const temporarySheetNo =
         dto.status === 'Submitted'
           ? null
-          : await generateTemporaryTransactionNumberForCompanyBranch(tx, {
-              branchUnitId,
-              companyId,
-              moduleCode: CountSheetModuleCode,
-            });
+          : await generateTemporaryTransactionNumberForCompanyBranch(
+              tx,
+              {
+                branchUnitId,
+                companyId,
+                moduleCode: CountSheetModuleCode,
+              },
+              this.core.numberingReferences(),
+            );
       const sheetNo =
         dto.status === 'Submitted'
-          ? await resolveTransactionNumberForCompanyBranch(tx, {
-              branchUnitId,
-              companyId,
-              moduleCode: CountSheetModuleCode,
-              requestedTransactionNumber: cleanOptional(dto.sheetNo)?.includes('TMP-') ? null : cleanOptional(dto.sheetNo),
-            })
+          ? await resolveTransactionNumberForCompanyBranch(
+              tx,
+              {
+                branchUnitId,
+                companyId,
+                moduleCode: CountSheetModuleCode,
+                requestedTransactionNumber: cleanOptional(dto.sheetNo)?.includes('TMP-') ? null : cleanOptional(dto.sheetNo),
+              },
+              this.core.numberingReferences(),
+            )
           : temporarySheetNo!;
 
       const created = await tx.pettyCashCountSheet.create({
@@ -392,7 +417,7 @@ export class CountSheetService {
 
   async update(user: AuthUser, id: string, dto: UpdateCountSheetDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, CountSheetModuleCode, PermissionAction.UPDATE, 'You do not have permission to update Count Sheet records.');
 
     const sheetId = parsePositiveBigIntId(id);
@@ -503,19 +528,27 @@ export class CountSheetService {
         targetStatus === 'Submitted'
           ? null
           : (existing.temporarySheetNo ??
-            (await generateTemporaryTransactionNumberForCompanyBranch(tx, {
-              branchUnitId,
-              companyId,
-              moduleCode: CountSheetModuleCode,
-            })));
+            (await generateTemporaryTransactionNumberForCompanyBranch(
+              tx,
+              {
+                branchUnitId,
+                companyId,
+                moduleCode: CountSheetModuleCode,
+              },
+              this.core.numberingReferences(),
+            )));
       const sheetNo =
         targetStatus === 'Submitted' && existing.temporarySheetNo
-          ? await resolveTransactionNumberForCompanyBranch(tx, {
-              branchUnitId,
-              companyId,
-              moduleCode: CountSheetModuleCode,
-              requestedTransactionNumber: cleanOptional(dto.sheetNo)?.includes('TMP-') ? null : cleanOptional(dto.sheetNo),
-            })
+          ? await resolveTransactionNumberForCompanyBranch(
+              tx,
+              {
+                branchUnitId,
+                companyId,
+                moduleCode: CountSheetModuleCode,
+                requestedTransactionNumber: cleanOptional(dto.sheetNo)?.includes('TMP-') ? null : cleanOptional(dto.sheetNo),
+              },
+              this.core.numberingReferences(),
+            )
           : targetStatus === 'Submitted'
             ? existing.sheetNo
             : temporarySheetNo!;
@@ -581,7 +614,7 @@ export class CountSheetService {
 
   async delete(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, CountSheetModuleCode, PermissionAction.CANCEL, 'You do not have permission to delete Count Sheet records.');
 
     const sheetId = parsePositiveBigIntId(id);
@@ -602,16 +635,18 @@ export class CountSheetService {
   }
 
   private async resolveBranchUnitId(companyId: number, branchUnitId?: number): Promise<number> {
-    const unit = await this.prisma.companyUnit.findFirst({
-      where: {
-        companyId,
-        isActive: true,
-        ...(branchUnitId !== undefined ? { id: branchUnitId } : {}),
-        type: { in: [CompanyUnitType.HEAD_OFFICE, CompanyUnitType.BRANCH, CompanyUnitType.SATELLITE] },
-      },
-      orderBy: [{ type: 'asc' }, { name: 'asc' }, { id: 'asc' }],
-      select: { id: true },
-    });
+    const unit = (
+      await this.core.findManyCompanyUnits({
+        where: {
+          companyId,
+          isActive: true,
+          ...(branchUnitId !== undefined ? { id: branchUnitId } : {}),
+          type: { in: [CompanyUnitType.HEAD_OFFICE, CompanyUnitType.BRANCH, CompanyUnitType.SATELLITE] },
+        },
+        orderBy: [{ type: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+        select: { id: true },
+      })
+    )[0];
     if (!unit) {
       throw new BadRequestException('Select an active branch.');
     }

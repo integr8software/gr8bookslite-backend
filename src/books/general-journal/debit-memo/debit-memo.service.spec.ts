@@ -1,6 +1,7 @@
+import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { DebitMemoStatus, Prisma } from '@prisma/client';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
-import { PrismaService } from '../../../prisma/prisma.service';
+
 import { DebitMemoService } from './debit-memo.service';
 import { DebitMemoAccountingService } from './services/debit-memo-accounting.service';
 
@@ -11,9 +12,10 @@ type DebitMemoServiceInternals = {
 
 describe('DebitMemoService', () => {
   const service = new DebitMemoService(
-    {} as PrismaService,
+    ...booksPersistence({}),
     {} as CompanyCurrencyService,
     {} as DebitMemoAccountingService,
+    {} as never,
   ) as unknown as DebitMemoServiceInternals;
 
   describe('getJournalEntryStatus', () => {

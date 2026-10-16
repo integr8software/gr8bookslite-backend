@@ -1,5 +1,5 @@
 import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
-import { PaymentTypeClassification } from '@prisma/client';
+import { PaymentTypeClassification } from '#gr8neo/prisma/books';
 
 export class PaymentTypeLookupQueryDto {
   @IsOptional()

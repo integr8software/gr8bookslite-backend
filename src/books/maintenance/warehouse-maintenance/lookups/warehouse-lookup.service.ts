@@ -1,18 +1,27 @@
+import { CompanyUnitType } from '#gr8neo/prisma/core';
+import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import { Injectable } from '@nestjs/common';
-import { Prisma, WarehouseBranchAvailabilityMode, WarehouseStatus } from '@prisma/client';
+import { Prisma, WarehouseBranchAvailabilityMode, WarehouseStatus } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { seedCompanyWarehouseMaintenanceDefaults } from '../seed/warehouse-maintenance.seed';
 import { WarehouseLookupQueryDto } from '../dto/warehouse-lookup-query.dto';
 
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
 @Injectable()
 export class WarehouseLookupService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
 
   async findOptionsForCompanyUser(user: AuthUser, query: WarehouseLookupQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     await this.ensureDefaultRows(companyId);
 
     return {
@@ -75,6 +84,11 @@ export class WarehouseLookupService {
   }
 
   private async ensureDefaultRows(companyId: number) {
-    await this.prisma.$transaction((tx) => seedCompanyWarehouseMaintenanceDefaults(tx, companyId));
+    const headOffice = await this.core.findFirstCompanyUnit({
+      where: { companyId, type: CompanyUnitType.HEAD_OFFICE, isActive: true },
+      orderBy: { id: 'asc' },
+      select: { id: true },
+    });
+    await this.prisma.$transaction((tx) => seedCompanyWarehouseMaintenanceDefaults(tx, companyId, headOffice?.id ?? null));
   }
 }

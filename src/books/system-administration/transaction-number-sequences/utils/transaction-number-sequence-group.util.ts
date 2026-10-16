@@ -1,4 +1,4 @@
-import { TransactionNumberInputMode, TransactionNumberStatus } from '@prisma/client';
+import { TransactionNumberInputMode, TransactionNumberStatus } from '#gr8neo/prisma/books';
 
 export function groupSequencesByModuleId<TSequence extends { moduleId: number }>(sequences: TSequence[]) {
   return sequences.reduce((groups, sequence) => {

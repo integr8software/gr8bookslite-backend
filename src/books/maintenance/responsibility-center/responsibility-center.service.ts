@@ -1,11 +1,11 @@
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, ResponsibilityCenterCategory, ResponsibilityCenterStatus } from '@prisma/client';
+import { Prisma, ResponsibilityCenterCategory, ResponsibilityCenterStatus } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { resolveAuditUserNames } from '../../../common/utils/audit-user.util';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CreateResponsibilityCenterDto } from './dto/create-responsibility-center.dto';
 import { GetResponsibilityCenterListQueryDto } from './dto/get-responsibility-center-list-query.dto';
 import { UpdateResponsibilityCenterStatusDto } from './dto/update-responsibility-center-status.dto';
@@ -19,18 +19,25 @@ import {
   ResponsibilityCenterTypeNameByCategory,
 } from './utils/responsibility-center-defaults.util';
 
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction, getModulePermissions } from '../../../common/utils/module-permissions.util';
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
 const ResponsibilityCenterPermissionModuleCode = 'RC';
 
 @Injectable()
 export class ResponsibilityCenterService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
+
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
 
   async findClassifications(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(
       user,
       companyId,
@@ -58,7 +65,7 @@ export class ResponsibilityCenterService {
 
   async findTypes(user: AuthUser, classificationId?: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(
       user,
       companyId,
@@ -85,7 +92,7 @@ export class ResponsibilityCenterService {
 
   async suggestCode(user: AuthUser, typeId: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(
       user,
       companyId,
@@ -103,7 +110,7 @@ export class ResponsibilityCenterService {
 
   async findAll(user: AuthUser, query: GetResponsibilityCenterListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(
       user,
       companyId,
@@ -145,7 +152,7 @@ export class ResponsibilityCenterService {
 
   async findOptions(user: AuthUser, query: GetResponsibilityCenterListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const search = query.search?.trim();
 
     const responsibilityCenters = await this.prisma.responsibilityCenter.findMany({
@@ -194,7 +201,7 @@ export class ResponsibilityCenterService {
 
   async findTree(user: AuthUser, query: GetResponsibilityCenterListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(
       user,
       companyId,
@@ -219,7 +226,7 @@ export class ResponsibilityCenterService {
 
   async findOne(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(
       user,
       companyId,
@@ -238,7 +245,7 @@ export class ResponsibilityCenterService {
 
   async create(user: AuthUser, dto: CreateResponsibilityCenterDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(
       user,
       companyId,
@@ -287,7 +294,7 @@ export class ResponsibilityCenterService {
 
   async update(user: AuthUser, id: string, dto: UpdateResponsibilityCenterDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(
       user,
       companyId,
@@ -354,7 +361,7 @@ export class ResponsibilityCenterService {
 
   async updateStatus(user: AuthUser, id: string, dto: UpdateResponsibilityCenterStatusDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(
       user,
       companyId,
@@ -466,10 +473,7 @@ export class ResponsibilityCenterService {
   }
 
   private async mapCentersWithAuditUsers(centers: ResponsibilityCenterWithRelations[]) {
-    const userNames = await resolveAuditUserNames(
-      this.prisma,
-      centers.flatMap((center) => [center.createdByUserId, center.updatedByUserId]),
-    );
+    const userNames = await this.core.auditUserNames(centers.flatMap((center) => [center.createdByUserId, center.updatedByUserId]));
 
     return centers.map((center) => mapResponsibilityCenter(center, userNames));
   }
@@ -543,7 +547,7 @@ export class ResponsibilityCenterService {
     companyId: number,
     code: string,
     excludedCenterId?: bigint,
-    client: Pick<PrismaService, 'responsibilityCenter'> | Prisma.TransactionClient = this.prisma,
+    client: Pick<Prisma.TransactionClient, 'responsibilityCenter'> = this.prisma,
   ) {
     const normalizedCode = code.trim().toUpperCase();
     const existingCenter = await client.responsibilityCenter.findFirst({

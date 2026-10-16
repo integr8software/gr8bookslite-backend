@@ -84,7 +84,7 @@ describe('BillingPaymentApplicationService', () => {
       }),
     };
 
-    const service = new BillingPaymentApplicationService(prismaMock as never);
+    const service = new BillingPaymentApplicationService({ persistence: prismaMock as never } as never);
 
     return { service, prisma: prismaMock, tx: txMock };
   }

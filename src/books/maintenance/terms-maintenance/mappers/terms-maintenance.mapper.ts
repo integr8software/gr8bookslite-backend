@@ -1,4 +1,4 @@
-import type { Term } from '@prisma/client';
+import type { Term } from '#gr8neo/prisma/books';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 
 export function mapTerm(term: Term, userNames: Map<number, string>) {

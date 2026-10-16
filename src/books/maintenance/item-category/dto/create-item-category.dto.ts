@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ArrayMinSize, IsArray, IsBoolean, IsEnum, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
-import { ItemCategoryAccountingSetupMode, ItemCategoryStatus } from '@prisma/client';
+import { ItemCategoryAccountingSetupMode, ItemCategoryStatus } from '#gr8neo/prisma/books';
 
 export const ItemCategoryBehaviorValues = [
   'Sellable Item',

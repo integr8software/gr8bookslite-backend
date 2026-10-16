@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { BankAccountType, ChartAccountStatus } from '@prisma/client';
+import { BankAccountType, ChartAccountStatus } from '#gr8neo/prisma/books';
 
 export class BankChartAccountResponseDto {
   @ApiProperty()

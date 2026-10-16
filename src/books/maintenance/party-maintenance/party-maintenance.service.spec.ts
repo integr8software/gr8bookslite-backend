@@ -1,3 +1,4 @@
+import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { NotFoundException } from '@nestjs/common';
 import { PartyClassification, PartyStatus, PartyType } from '@prisma/client';
 import { PartyMaintenanceService } from './party-maintenance.service';
@@ -10,7 +11,7 @@ describe('PartyMaintenanceService party ownership', () => {
       },
     };
 
-    return { prisma, service: new PartyMaintenanceService(prisma as never, {} as never) };
+    return { prisma, service: new PartyMaintenanceService(...booksPersistence(prisma), {} as never) };
   }
 
   it('resolves a party only inside the active company', async () => {
@@ -48,7 +49,7 @@ describe('PartyMaintenanceService party ownership', () => {
         findFirst: jest.fn().mockResolvedValue({ id: 5n }),
       },
     };
-    const service = new PartyMaintenanceService(prisma as never, {} as never);
+    const service = new PartyMaintenanceService(...booksPersistence(prisma), {} as never);
 
     await expect(callPrivate(service, 'ensureResponsibilityCenterBelongsToCompany', 11, 5n)).resolves.toBeUndefined();
     expect(prisma.responsibilityCenter.findFirst).toHaveBeenCalledWith({
@@ -63,7 +64,7 @@ describe('PartyMaintenanceService party ownership', () => {
         findFirst: jest.fn().mockResolvedValue(null),
       },
     };
-    const service = new PartyMaintenanceService(prisma as never, {} as never);
+    const service = new PartyMaintenanceService(...booksPersistence(prisma), {} as never);
 
     await expect(callPrivate(service, 'ensureResponsibilityCenterBelongsToCompany', 11, 99n)).rejects.toThrow('Selected responsibility center does not exist.');
   });
@@ -74,7 +75,7 @@ describe('PartyMaintenanceService party ownership', () => {
         findFirst: jest.fn().mockResolvedValue({ id: 7n }),
       },
     };
-    const service = new PartyMaintenanceService(prisma as never, {} as never);
+    const service = new PartyMaintenanceService(...booksPersistence(prisma), {} as never);
 
     await expect(callPrivate(service, 'ensurePaymentTypeBelongsToCompany', 11, 7n)).resolves.toBeUndefined();
     expect(prisma.paymentType.findFirst).toHaveBeenCalledWith({
@@ -89,7 +90,7 @@ describe('PartyMaintenanceService party ownership', () => {
         findFirst: jest.fn().mockResolvedValue(null),
       },
     };
-    const service = new PartyMaintenanceService(prisma as never, {} as never);
+    const service = new PartyMaintenanceService(...booksPersistence(prisma), {} as never);
 
     await expect(callPrivate(service, 'ensurePaymentTypeBelongsToCompany', 11, 99n)).rejects.toThrow('Selected payment type does not exist.');
   });

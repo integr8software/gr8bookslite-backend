@@ -1,10 +1,11 @@
+import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { ChartAccountLevel, ChartAccountStatus } from '@prisma/client';
 import { ChartOfAccountsLookupService } from './chart-of-accounts-lookup.service';
 
 describe('ChartOfAccountsLookupService', () => {
   it('parses filters, trims search, and maps ids', async () => {
     const prisma = { chartAccount: { findMany: jest.fn() } };
-    const service = new ChartOfAccountsLookupService(prisma as never);
+    const service = new ChartOfAccountsLookupService(...booksPersistence(prisma));
     prisma.chartAccount.findMany.mockResolvedValue([
       { id: 12n, accountCode: '1000', accountTitle: 'Cash', accountType: 'ASSET', accountNature: 'DEBIT', status: ChartAccountStatus.ACTIVE },
     ]);
@@ -30,7 +31,7 @@ describe('ChartOfAccountsLookupService', () => {
 
   it('forces posting-only and all-account variants', async () => {
     const prisma = { chartAccount: { findMany: jest.fn().mockResolvedValue([]) } };
-    const service = new ChartOfAccountsLookupService(prisma as never);
+    const service = new ChartOfAccountsLookupService(...booksPersistence(prisma));
 
     await service.findPostingOptions({ companyId: 11, query: {} });
     expect(prisma.chartAccount.findMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: expect.objectContaining({ isPostingAccount: true }) }));

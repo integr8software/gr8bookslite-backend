@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
-import { UnitOfMeasurementQuantityMode, UnitOfMeasurementStatus } from '@prisma/client';
+import { UnitOfMeasurementQuantityMode, UnitOfMeasurementStatus } from '#gr8neo/prisma/books';
 
 export class CreateUnitOfMeasurementDto {
   @ApiProperty({ maxLength: 150 })

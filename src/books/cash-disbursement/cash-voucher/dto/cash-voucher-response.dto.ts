@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { CashVoucherStatus } from '@prisma/client';
+import { CashVoucherStatus } from '#gr8neo/prisma/books';
 
 export class CashVoucherDetailResponseDto {
   @ApiProperty({ description: 'Detail Primary Key ID', example: '1' })

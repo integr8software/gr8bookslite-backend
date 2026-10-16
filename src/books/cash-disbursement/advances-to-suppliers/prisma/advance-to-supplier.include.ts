@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
 
 export const AdvanceToSupplierInclude = {
   party: {
@@ -22,12 +22,6 @@ export const AdvanceToSupplierInclude = {
       id: true,
       accountCode: true,
       accountTitle: true,
-    },
-  },
-  company: {
-    select: {
-      id: true,
-      name: true,
     },
   },
 } satisfies Prisma.AdvancesToSupplierInclude;

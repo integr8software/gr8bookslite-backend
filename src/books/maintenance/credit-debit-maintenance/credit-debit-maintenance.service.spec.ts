@@ -1,9 +1,9 @@
+import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { ForbiddenException, NotFoundException, ConflictException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
 import { CreditDebitMaintenanceService } from './credit-debit-maintenance.service';
 import { CreditDebitMaintenanceDefaults, seedCompanyCreditDebitMaintenanceDefaults } from './seed/credit-debit-maintenance.seed';
 import { MemoKind, MemoTypeStatus } from './dto/credit-debit-maintenance.dto';
-import { PrismaService } from '../../../prisma/prisma.service';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { AppRole } from '../../../common/enums/app-role.enum';
 
@@ -53,7 +53,7 @@ describe('CreditDebitMaintenanceService', () => {
         createMany: jest.fn().mockResolvedValue({ count: 20 }),
       },
     };
-    service = new CreditDebitMaintenanceService(prisma as unknown as PrismaService);
+    service = new CreditDebitMaintenanceService(...booksPersistence(prisma));
   });
 
   it('scopes list reads to the active company and serializes IDs', async () => {
@@ -108,7 +108,7 @@ describe('CreditDebitMaintenanceService', () => {
     expect(CreditDebitMaintenanceDefaults.filter((row) => row.memoKind === 'Credit')).toHaveLength(8);
     expect(CreditDebitMaintenanceDefaults.filter((row) => row.memoKind === 'Debit')).toHaveLength(12);
     expect(new Set(CreditDebitMaintenanceDefaults.map((row) => `${row.memoKind}:${row.normalizedName}`)).size).toBe(20);
-    await seedCompanyCreditDebitMaintenanceDefaults(prisma as unknown as PrismaService, 12);
+    await seedCompanyCreditDebitMaintenanceDefaults(prisma as any, 12);
     expect(prisma.creditDebitMaintenance.createMany).toHaveBeenCalledWith(
       expect.objectContaining({
         data: expect.arrayContaining([

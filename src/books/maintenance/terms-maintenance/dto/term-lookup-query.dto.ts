@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
-import { TermDateMode, TermType } from '@prisma/client';
+import { TermDateMode, TermType } from '#gr8neo/prisma/books';
 
 export class TermLookupQueryDto {
   @ApiPropertyOptional({ description: 'Search term name', maxLength: 120, example: 'Net 30' })

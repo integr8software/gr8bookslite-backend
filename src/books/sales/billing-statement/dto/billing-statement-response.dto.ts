@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { BillingStatementStatus } from '@prisma/client';
+import { BillingStatementStatus } from '#gr8neo/prisma/books';
 
 export class BillingStatementDetailResponseDto {
   @ApiProperty()

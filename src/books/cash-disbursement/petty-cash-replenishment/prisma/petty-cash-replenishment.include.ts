@@ -1,8 +1,6 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
 
 export const PettyCashReplenishmentInclude = {
-  company: true,
-  branchUnit: true,
   party: true,
   project: true,
   responsibilityCenter: true,

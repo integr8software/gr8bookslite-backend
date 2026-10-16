@@ -1,12 +1,16 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/core';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
-import { PrismaService } from '../../prisma/prisma.service';
+import { CorePrismaService } from '../../prisma/core-prisma.service';
 import { SaveTablePreferenceDto } from './dto/save-table-preference.dto';
 
 @Injectable()
 export class TablePreferencesService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(private readonly prismaProvider: CorePrismaService) {}
 
   async findOne(user: AuthUser, moduleKey: string) {
     const companyId = this.getCompanyId(user);

@@ -1,7 +1,8 @@
-import { CashAdvanceStatus } from '@prisma/client';
+import { CashAdvanceStatus } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import { CashAdvanceCopySourceService } from './cash-advance-copy-source.service';
 
 const authUser: AuthUser = {
@@ -60,9 +61,13 @@ function createPrismaMock() {
 }
 
 describe('CashAdvanceCopySourceService', () => {
+  const coreMock = {
+    assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+  } as unknown as CoreLookupService;
+
   it('returns a line-level source from the separate detail table', async () => {
     const prisma = createPrismaMock();
-    const service = new CashAdvanceCopySourceService(prisma as unknown as PrismaService);
+    const service = new CashAdvanceCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, coreMock);
     const result = await service.findCandidates(authUser, { target: 'cash-voucher' });
 
     expect(result.records[0]).toEqual(
@@ -78,7 +83,7 @@ describe('CashAdvanceCopySourceService', () => {
     const prisma = createPrismaMock();
     const rows = await prisma.cashAdvanceDetail.findMany();
     prisma.cashAdvanceDetail.findMany.mockResolvedValue([{ ...rows[0], cashAdvance: { ...rows[0].cashAdvance, transactionNo: 'ADV-000001' } }]);
-    const service = new CashAdvanceCopySourceService(prisma as unknown as PrismaService);
+    const service = new CashAdvanceCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, coreMock);
 
     const result = await service.findCandidates(authUser, { target: 'cash-voucher' });
 
@@ -92,7 +97,7 @@ describe('CashAdvanceCopySourceService', () => {
 
   it('does not restrict candidates by party when Party Name is empty', async () => {
     const prisma = createPrismaMock();
-    const service = new CashAdvanceCopySourceService(prisma as unknown as PrismaService);
+    const service = new CashAdvanceCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, coreMock);
 
     await service.findCandidates(authUser, {
       branchUnitId: 2,
@@ -117,7 +122,7 @@ describe('CashAdvanceCopySourceService', () => {
       { ...rows[0], id: 11n, lineNumber: 2, partyCodeSnapshot: 'PM-000004', partyNameSnapshot: 'Second Employee', amount: '250.00' },
       rows[0],
     ]);
-    const service = new CashAdvanceCopySourceService(prisma as unknown as PrismaService);
+    const service = new CashAdvanceCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, coreMock);
 
     const result = await service.findCandidates(authUser, {
       branchUnitId: 2,
@@ -155,7 +160,7 @@ describe('CashAdvanceCopySourceService', () => {
       cashVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
       disbursementVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
     };
-    const service = new CashAdvanceCopySourceService({} as PrismaService);
+    const service = new CashAdvanceCopySourceService({ persistence: {} } as BooksPrismaService, coreMock);
 
     await expect(
       service.validateCopiedDetails(tx as never, {

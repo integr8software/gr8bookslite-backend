@@ -1,7 +1,7 @@
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
-import type { WarehouseAccessWithRelations } from '../types/warehouse-access-with-relations.type';
+import type { WarehouseAccessWithUser } from '../types/warehouse-access-with-relations.type';
 
-export function mapWarehouseAccess(access: WarehouseAccessWithRelations, userNames: Map<number, string>) {
+export function mapWarehouseAccess(access: WarehouseAccessWithUser, userNames: Map<number, string>) {
   return {
     id: access.id.toString(),
     warehouseId: access.warehouseId.toString(),

@@ -1,9 +1,10 @@
+import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { ForbiddenException } from '@nestjs/common';
-import { ChartAccountStatus, DefaultAccountTemplateType, MembershipRole, MembershipStatus, TaxStatus } from '@prisma/client';
+import { ChartAccountStatus, DefaultAccountTemplateType, TaxStatus } from '#gr8neo/prisma/books';
+import { MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import { AppRole } from '../../../../common/enums/app-role.enum';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
-import { PrismaService } from '../../../../prisma/prisma.service';
 import { ChartOfAccountsLookupService } from '../../../../books/maintenance/chart-of-accounts/lookups/chart-of-accounts-lookup.service';
 import { PartyLookupService } from '../../../../books/maintenance/party-maintenance/lookups/party-lookup.service';
 import { ResponsibilityCenterLookupService } from '../../../../books/maintenance/responsibility-center/lookups/responsibility-center-lookup.service';
@@ -25,7 +26,7 @@ describe('JournalVoucherLookupService', () => {
     tax: {
       findMany: jest.fn(),
     },
-  } as unknown as PrismaService;
+  } as any;
 
   const chartOfAccountsLookupService = {
     findPostingOptionsForCompanyUser: jest.fn(),
@@ -52,7 +53,7 @@ describe('JournalVoucherLookupService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    service = new JournalVoucherLookupService(prisma, chartOfAccountsLookupService, partyLookupService, responsibilityCenterLookupService);
+    service = new JournalVoucherLookupService(...booksPersistence(prisma), chartOfAccountsLookupService, partyLookupService, responsibilityCenterLookupService);
     (prisma.membership.findUnique as jest.Mock).mockResolvedValue({ status: MembershipStatus.ACTIVE });
   });
 

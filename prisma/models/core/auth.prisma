@@ -1,0 +1,104 @@
+model User {
+  id                           Int                           @id @default(autoincrement())
+  email                        String                        @unique
+  passwordHash                 String?                       @map("password_hash")
+  name                         String
+  contactNumber                String?                       @map("contact_number")
+  avatarFileName               String?                       @map("avatar_file_name")
+  avatarMimeType               String?                       @map("avatar_mime_type")
+  avatarStoragePath            String?                       @map("avatar_storage_path")
+  avatarPublicUrl              String?                       @map("avatar_public_url")
+  systemRole                   SystemRole                    @default(STANDARD) @map("system_role")
+  status                       UserStatus                    @default(PENDING_VERIFICATION)
+  emailVerifiedAt              DateTime?                     @map("email_verified_at")
+  createdAt                    DateTime                      @default(now()) @map("created_at")
+  updatedAt                    DateTime?                     @updatedAt @map("updated_at")
+  verificationCodes            EmailVerificationCode[]
+  memberships                  Membership[]
+  invitedMemberships           Membership[]                  @relation("MembershipInvitedBy")
+  createdAuditLogs             AuditLog[]                    @relation("AuditActor")
+  onboardingDraft              UserOnboardingDraft?
+  authIdentities               UserAuthIdentity[]
+  billingCustomers             BillingCustomer[]
+  billingPaymentMethods        BillingPaymentMethod[]
+  billingPaymentAttempts       BillingPaymentAttempt[]
+  createdCompanies             Company[]                     @relation("CompanyCreatedBy")
+  tablePreferences             UserTablePreference[]
+  warehouseAccess              WarehouseAccess[]
+  approverSetups               ApproverSetupUser[]
+  approvalTransactionApprovers ApprovalTransactionApprover[]
+  employeeParties              Party[]
+
+  @@map("users")
+}
+
+model UserAuthIdentity {
+  id             Int          @id @default(autoincrement())
+  userId         Int          @map("user_id")
+  provider       AuthProvider
+  providerUserId String?      @map("provider_user_id")
+  email          String
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerUserId])
+  @@unique([userId, provider])
+  @@index([email])
+  @@map("user_auth_identities")
+}
+
+model AuthSessionHandoff {
+  id          Int       @id @default(autoincrement())
+  codeHash    String    @unique @map("code_hash")
+  accessToken String    @map("access_token")
+  expiresAt   DateTime  @map("expires_at")
+  consumedAt  DateTime? @map("consumed_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
+
+  @@index([expiresAt])
+  @@map("auth_session_handoffs")
+}
+
+model EmailVerificationCode {
+  id           Int                 @id @default(autoincrement())
+  userId       Int                 @map("user_id")
+  email        String
+  purpose      VerificationPurpose @default(SIGNUP)
+  codeHash     String              @map("code_hash")
+  expiresAt    DateTime            @map("expires_at")
+  consumedAt   DateTime?           @map("consumed_at")
+  resendCount  Int                 @default(0) @map("resend_count")
+  attemptCount Int                 @default(0) @map("attempt_count")
+  lastSentAt   DateTime            @default(now()) @map("last_sent_at")
+  createdAt    DateTime            @default(now()) @map("created_at")
+  updatedAt    DateTime            @updatedAt @map("updated_at")
+  user         User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([email])
+  @@index([purpose])
+  @@map("email_verification_codes")
+}
+
+enum SystemRole {
+  SUPER_ADMIN
+  STANDARD
+}
+
+enum UserStatus {
+  PENDING_VERIFICATION
+  ACTIVE
+  SUSPENDED
+}
+
+enum AuthProvider {
+  GOOGLE
+}
+
+enum VerificationPurpose {
+  SIGNUP
+  EMAIL_CHANGE
+  PASSWORD_RESET
+  WORKSPACE_INVITE
+}

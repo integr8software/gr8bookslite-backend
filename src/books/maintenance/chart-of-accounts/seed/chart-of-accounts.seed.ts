@@ -1,5 +1,8 @@
-import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, DefaultAccountUsageType, Prisma } from '@prisma/client';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import { Prisma as LegacyPrisma } from '@prisma/client';
+import { isBooksSeedTransaction } from '../../../../prisma/books-seed-client';
+import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
+import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, DefaultAccountUsageType, Prisma } from '#gr8neo/prisma/books';
+
 import { StandardDefaultChartAccounts } from './chart-of-accounts-defaults.seed';
 import { StandardDefaultAccountMappings } from './chart-of-accounts-system-groups.seed';
 import { mergeAccountGroupTags, normalizeAccountGroupTags, SystemAccountGroupTags } from '../utils/system-account-groups.util';
@@ -53,7 +56,7 @@ const AccountGroupTagsByAccountCode = buildAccountGroupTagsByAccountCode();
  * Seeds or synchronizes standard default Chart of Accounts for the given company.
  * Used during company onboarding, tenant provisioning, and maintenance seed tasks.
  */
-export async function seedCompanyChartAccountDefaults(tx: Prisma.TransactionClient | PrismaService, companyId: number) {
+export async function seedCompanyChartAccountDefaults(tx: BooksSeedTransaction, companyId: number) {
   const chartAccountIdByCode = new Map<string, bigint>();
 
   for (const defaultAccount of StandardDefaultChartAccounts as readonly StandardDefaultChartAccountSeed[]) {
@@ -66,7 +69,7 @@ export async function seedCompanyChartAccountDefaults(tx: Prisma.TransactionClie
 
     const seededStatus = getSeededChartAccountStatus(seededAccount);
     const seededDeletedAt = seededStatus === ChartAccountStatus.INACTIVE ? new Date() : null;
-    const savedAccount = await tx.chartAccount.upsert({
+    const chartAccountUpsertArgs1 = {
       where: {
         companyId_accountCode: {
           companyId,
@@ -114,7 +117,9 @@ export async function seedCompanyChartAccountDefaults(tx: Prisma.TransactionClie
         deletedAt: seededDeletedAt,
       },
       select: { id: true },
-    });
+    } satisfies Prisma.ChartAccountUpsertArgs;
+    const upsertChartAccount1 = tx.chartAccount.upsert<typeof chartAccountUpsertArgs1>;
+    const savedAccount = await upsertChartAccount1(chartAccountUpsertArgs1);
 
     chartAccountIdByCode.set(seededAccount.accountCode, savedAccount.id);
     chartAccountIdByCode.set(defaultAccount.accountCode, savedAccount.id);
@@ -132,11 +137,7 @@ export async function seedCompanyChartAccountDefaults(tx: Prisma.TransactionClie
   await clearLegacyItemCategoryParentAccountTags(tx, companyId);
 }
 
-async function seedCompanyTaxAccountMappings(
-  tx: Prisma.TransactionClient | PrismaService,
-  companyId: number,
-  chartAccountIdByCode: ReadonlyMap<string, bigint>,
-) {
+async function seedCompanyTaxAccountMappings(tx: BooksSeedTransaction, companyId: number, chartAccountIdByCode: ReadonlyMap<string, bigint>) {
   const mappings = StandardDefaultAccountMappings.filter(
     (mapping) => mapping.moduleCode === TaxModuleCode && mapping.usageType === DefaultAccountUsageType.POSTING,
   ).map((mapping) => ({
@@ -146,10 +147,12 @@ async function seedCompanyTaxAccountMappings(
     chartAccountId: chartAccountIdByCode.get(getCorrectedSeedAccountCode(mapping.accountCode))!,
   }));
 
-  await tx.companyAccountMapping.createMany({
+  const companyAccountMappingCreateManyArgs2 = {
     data: mappings,
     skipDuplicates: true,
-  });
+  } satisfies Prisma.CompanyAccountMappingCreateManyArgs;
+  const createManyCompanyAccountMapping2 = tx.companyAccountMapping.createMany<typeof companyAccountMappingCreateManyArgs2>;
+  await createManyCompanyAccountMapping2(companyAccountMappingCreateManyArgs2);
 }
 
 function getCorrectedSeedAccount(account: StandardDefaultChartAccountSeed): StandardDefaultChartAccountSeed {
@@ -190,8 +193,8 @@ function getSeededAccountGroupTags(account: StandardDefaultChartAccountSeed) {
   return mergeAccountGroupTags(account.accountGroup, getStructuralAccountGroupTag(account.accountTitle), mappingTags);
 }
 
-async function clearLegacyItemCategoryParentAccountTags(tx: Prisma.TransactionClient | PrismaService, companyId: number) {
-  const legacyAccounts = await tx.chartAccount.findMany({
+async function clearLegacyItemCategoryParentAccountTags(tx: BooksSeedTransaction, companyId: number) {
+  const chartAccountFindManyArgs3 = {
     where: {
       companyId,
       accountCode: {
@@ -202,7 +205,9 @@ async function clearLegacyItemCategoryParentAccountTags(tx: Prisma.TransactionCl
       id: true,
       accountGroup: true,
     },
-  });
+  } satisfies Prisma.ChartAccountFindManyArgs;
+  const findManyChartAccount3 = tx.chartAccount.findMany<typeof chartAccountFindManyArgs3>;
+  const legacyAccounts = await findManyChartAccount3(chartAccountFindManyArgs3);
 
   await Promise.all(
     legacyAccounts.map((account) => {
@@ -210,14 +215,15 @@ async function clearLegacyItemCategoryParentAccountTags(tx: Prisma.TransactionCl
         (tag) => !ItemCategoryParentAccountTags.includes(tag as (typeof ItemCategoryParentAccountTags)[number]),
       );
 
-      return tx.chartAccount.update({
-        where: {
-          id: account.id,
-        },
-        data: {
-          accountGroup: tags.length > 0 ? tags : Prisma.JsonNull,
-        },
-      });
+      if (!tags.length) {
+        if (isBooksSeedTransaction(tx)) {
+          return tx.chartAccount.update({ where: { id: account.id }, data: { accountGroup: Prisma.JsonNull } });
+        }
+        return tx.chartAccount.update({ where: { id: account.id }, data: { accountGroup: LegacyPrisma.JsonNull } });
+      }
+      const args = { where: { id: account.id }, data: { accountGroup: tags } } satisfies Prisma.ChartAccountUpdateArgs;
+      const update = tx.chartAccount.update<typeof args>;
+      return update(args);
     }),
   );
 }

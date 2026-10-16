@@ -1,5 +1,5 @@
 import { InternalServerErrorException } from '@nestjs/common';
-import type { OcrModuleConfig } from '@prisma/client';
+import type { OcrModuleConfig } from '#gr8neo/prisma/books';
 import type { OcrModuleConfigResponseDto } from '../dto/ocr-module-config-response.dto';
 import { OcrSupportedReviewPolicies } from '../dto/save-ocr-module-config.dto';
 import { parseOcrFieldRules } from '../ocr-field-rules.validation';

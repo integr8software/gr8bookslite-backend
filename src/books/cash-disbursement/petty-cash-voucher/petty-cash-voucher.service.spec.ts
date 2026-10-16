@@ -1,8 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
-import { PettyCashVoucherStatus, Prisma } from '@prisma/client';
+import { PettyCashVoucherStatus, Prisma } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { PettyCashVoucherService } from './petty-cash-voucher.service';
 import { PettyCashVoucherDetailDto } from './dto/petty-cash-voucher-detail.dto';
 
@@ -28,7 +29,7 @@ type PettyCashVoucherServiceInternals = {
 };
 
 describe('PettyCashVoucherService', () => {
-  const service = new PettyCashVoucherService({} as PrismaService, {} as CompanyCurrencyService) as unknown as PettyCashVoucherServiceInternals;
+  const service = new PettyCashVoucherService({ persistence: {} } as BooksPrismaService, {} as CoreLookupService, {} as CompanyCurrencyService) as unknown as PettyCashVoucherServiceInternals;
 
   it('treats only submitted statuses as requiring complete data', () => {
     expect(service.isSubmittedStatus(PettyCashVoucherStatus.FOR_APPROVAL)).toBe(true);
@@ -84,19 +85,28 @@ describe('PettyCashVoucherService', () => {
 
   it('keeps FOR_APPROVAL status only when an active approval workflow exists', async () => {
     const prismaWithWorkflow = {
-      approvalRule: {
-        findFirst: jest.fn().mockResolvedValue({ id: 'rule-pcv-1' }),
+      persistence: {
+        approvalRule: {
+          findFirst: jest.fn().mockResolvedValue({ id: 'rule-pcv-1' }),
+        },
       },
-    } as unknown as PrismaService;
-    const serviceWithWorkflow = new PettyCashVoucherService(prismaWithWorkflow, {} as CompanyCurrencyService) as unknown as PettyCashVoucherServiceInternals;
+    } as unknown as BooksPrismaService;
+    const serviceWithWorkflow = new PettyCashVoucherService(
+      prismaWithWorkflow,
+      {} as CoreLookupService,
+      {} as CompanyCurrencyService,
+    ) as unknown as PettyCashVoucherServiceInternals;
 
     const prismaWithoutWorkflow = {
-      approvalRule: {
-        findFirst: jest.fn().mockResolvedValue(null),
+      persistence: {
+        approvalRule: {
+          findFirst: jest.fn().mockResolvedValue(null),
+        },
       },
-    } as unknown as PrismaService;
+    } as unknown as BooksPrismaService;
     const serviceWithoutWorkflow = new PettyCashVoucherService(
       prismaWithoutWorkflow,
+      {} as CoreLookupService,
       {} as CompanyCurrencyService,
     ) as unknown as PettyCashVoucherServiceInternals;
 
@@ -145,18 +155,21 @@ describe('PettyCashVoucherService', () => {
       },
     ];
     const prisma = {
-      pettyCashVoucher: {
-        findFirst: jest.fn().mockResolvedValue(pcv),
+      persistence: {
+        pettyCashVoucher: {
+          findFirst: jest.fn().mockResolvedValue(pcv),
+        },
+        approvalTransaction: {
+          findFirst: jest.fn().mockResolvedValue(approvalTransaction),
+        },
       },
-      approvalTransaction: {
-        findFirst: jest.fn().mockResolvedValue(approvalTransaction),
-      },
-      auditLog: {
-        findMany: jest.fn().mockResolvedValue(auditLogs),
-        count: jest.fn().mockResolvedValue(1),
-      },
-    } as unknown as PrismaService;
-    const pcvService = new PettyCashVoucherService(prisma, {} as CompanyCurrencyService);
+    } as unknown as BooksPrismaService;
+    const core = {
+      assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+      findManyAuditLogs: jest.fn().mockResolvedValue(auditLogs),
+      countAuditLog: jest.fn().mockResolvedValue(1),
+    } as unknown as CoreLookupService;
+    const pcvService = new PettyCashVoucherService(prisma, core, {} as CompanyCurrencyService);
 
     const historyResult = await pcvService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '301');
     expect(historyResult.history.approvers).toHaveLength(1);

@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { Prisma } from '#gr8neo/prisma/core';
+import { CorePrismaService } from '../../../prisma/core-prisma.service';
 import {
   ModuleSystemSidebarItemDto,
   SaveModuleSystemModulesDto,
@@ -26,7 +26,11 @@ type ModuleSystemRecord = Prisma.ModuleSystemGetPayload<{
 
 @Injectable()
 export class ModuleSystemsService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(private readonly prismaProvider: CorePrismaService) {}
 
   async listSystems() {
     const systems = await this.prisma.moduleSystem.findMany({

@@ -1,3 +1,4 @@
+import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { BadRequestException } from '@nestjs/common';
 import { UnitOfMeasurementQuantityMode, UnitOfMeasurementStatus } from '@prisma/client';
 import { AppRole } from '../../../common/enums/app-role.enum';
@@ -11,7 +12,7 @@ describe('UnitOfMeasurementService unit options', () => {
       },
     };
 
-    return { prisma, service: new UnitOfMeasurementService(prisma as never) };
+    return { prisma, service: new UnitOfMeasurementService(...booksPersistence(prisma)) };
   }
 
   it('returns active fractional units matching a normalized search', async () => {

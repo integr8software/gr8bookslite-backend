@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from '#gr8neo/prisma/books';
 import type { DebitMemoLineDto } from '../dto/debit-memo-line.dto';
 import { amountsMatch, getDebitMemoTotals } from '../utils/debit-memo-totals.util';
 

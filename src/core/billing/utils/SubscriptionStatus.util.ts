@@ -1,4 +1,4 @@
-import { SubscriptionStatus } from '@prisma/client';
+import { SubscriptionStatus } from '#gr8neo/prisma/core';
 
 export function mapProviderSubscriptionStatus(status: string) {
   switch (status) {

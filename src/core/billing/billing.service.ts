@@ -14,12 +14,12 @@ import {
   SubscriptionInvoiceStatus,
   SubscriptionPlanScope,
   SubscriptionStatus,
-} from '@prisma/client';
+} from '#gr8neo/prisma/core';
 import type { Cache } from 'cache-manager';
 import { AppRole } from '../../common/enums/app-role.enum';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { normalizeEmail } from '../../common/utils/email.util';
-import { PrismaService } from '../../prisma/prisma.service';
+import { CorePrismaService } from '../../prisma/core-prisma.service';
 import { mapBillingPlan } from './mappers/BillingPlan.mapper';
 import { mapCompanySubscription } from './mappers/CompanySubscription.mapper';
 import { AttachCompanySubscriptionPaymentMethodDto } from './dto/attach-company-subscription-payment-method.dto';
@@ -42,10 +42,14 @@ import { mapProviderSubscriptionStatus } from './utils/SubscriptionStatus.util';
 
 @Injectable()
 export class BillingService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
   private readonly logger = new Logger(BillingService.name);
 
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prismaProvider: CorePrismaService,
     private readonly paymongoService: PaymongoService,
     private readonly paymentApplicationService: BillingPaymentApplicationService,
     private readonly configService: ConfigService,
@@ -1281,7 +1285,7 @@ export class BillingService {
   }
 
   private async upsertDefaultPaymentMethod(
-    prisma: PrismaService | Prisma.TransactionClient,
+    prisma: Prisma.TransactionClient,
     input: {
       companyId: number;
       ownerUserId: number;

@@ -6,15 +6,17 @@ import {
   DisbursementVoucherStatus,
   OfficialReceiptStatus,
   Prisma,
-} from '@prisma/client';
+} from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { roundMoney } from '../../../../common/utils/money.util';
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
 import { canAccessModuleAction } from '../../../../common/utils/module-permissions.util';
 import { cleanOptional } from '../../../../common/utils/string-normalization.util';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../../core/access/core-lookup.service';
+import type { JournalVoucherAllocationClient } from './journal-voucher-allocation-client';
 import type { GetJournalVoucherCopyFromCandidatesQueryDto, JournalVoucherCopyFromTarget } from './dto/get-journal-voucher-copy-from-candidates-query.dto';
 
 export const JournalVoucherCopySourceLabel = 'Journal Voucher';
@@ -64,11 +66,17 @@ type ValidateCopiedDetailsInput = {
 
 @Injectable()
 export class JournalVoucherCopySourceService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
 
   async findCandidates(user: AuthUser, query: GetJournalVoucherCopyFromCandidatesQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     this.ensureCanRead(user, companyId, query.target);
 
     const page = query.page ?? DefaultPage;
@@ -169,7 +177,7 @@ export class JournalVoucherCopySourceService {
     };
   }
 
-  async validateCopiedDetails(tx: Prisma.TransactionClient, input: ValidateCopiedDetailsInput) {
+  async validateCopiedDetails(tx: JournalVoucherAllocationClient, input: ValidateCopiedDetailsInput) {
     const allocations = this.getCopiedReferenceLines(input.details, input.target);
     if (allocations.length === 0) {
       return;
@@ -263,7 +271,7 @@ export class JournalVoucherCopySourceService {
   }
 
   private async getConsumedAmounts(
-    tx: PrismaService | Prisma.TransactionClient,
+    tx: JournalVoucherAllocationClient,
     companyId: number,
     references: string[],
     target: JournalVoucherCopyFromTarget,
@@ -385,7 +393,7 @@ export class JournalVoucherCopySourceService {
     };
   }
 
-  private async lockJournalVoucherAllocation(tx: Prisma.TransactionClient, voucherId: bigint) {
+  private async lockJournalVoucherAllocation(tx: JournalVoucherAllocationClient, voucherId: bigint) {
     const lockKey = (JournalVoucherAllocationLockNamespace << 32n) + voucherId;
     await tx.$executeRaw`SELECT pg_advisory_xact_lock(${lockKey})`;
   }

@@ -1,8 +1,8 @@
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { loadEsm } from 'load-esm';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../common/utils/module-access.util';
-import { PrismaService } from '../../prisma/prisma.service';
+import { getActiveCompanyId } from '../../common/utils/module-access.util';
+import { CoreLookupService } from '../../core/access/core-lookup.service';
 import { OcrMaintenanceService } from '../system-administration/ocr-maintenance/ocr-maintenance.service';
 import type { ExtractOcrRequestDto } from './dto/extract-ocr-request.dto';
 import type { OcrExtractionResultDto } from './dto/ocr-result.dto';
@@ -21,7 +21,7 @@ export class OcrService {
   private readonly logger = new Logger(OcrService.name);
 
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly core: CoreLookupService,
     private readonly ocrMaintenanceService: OcrMaintenanceService,
     private readonly awsTextractService: AwsTextractService,
     private readonly ocrNormalizer: OcrNormalizer,
@@ -59,7 +59,7 @@ export class OcrService {
 
     // 4. Resolve company exclusively from the authenticated user's active company
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
 
     // 5. Retrieve module OCR configuration for this company
     const config = await this.ocrMaintenanceService.findConfigByModuleCode(companyId, dto.moduleCode);

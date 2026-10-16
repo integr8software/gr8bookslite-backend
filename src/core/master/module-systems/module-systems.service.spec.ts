@@ -20,7 +20,7 @@ describe('ModuleSystemsService', () => {
         findMany: jest.fn(),
       },
     };
-    service = new ModuleSystemsService(prisma as never);
+    service = new ModuleSystemsService({ persistence: prisma as never } as never);
   });
 
   it('autogenerates system code from name when code is omitted during creation', async () => {

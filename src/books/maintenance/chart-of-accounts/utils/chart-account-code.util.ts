@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { ChartAccountLevel } from '@prisma/client';
+import { ChartAccountLevel } from '#gr8neo/prisma/books';
 import type { ParsedChartAccountCode } from '../types/chart-account-code.type';
 
 const AccountCodePattern = /^\d{10}$/;

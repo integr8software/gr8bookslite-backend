@@ -1,6 +1,6 @@
 const APP_ENVIRONMENTS = ['local', 'shared-dev', 'staging', 'production'];
 
-const COMMON_APPLICATION_OPERATIONS = ['app:start'];
+const COMMON_APPLICATION_OPERATIONS = ['app:start', 'audit:inspect', 'audit:reconcile'];
 const COMMON_READ_OPERATIONS = ['prisma:generate', 'prisma:format', 'prisma:validate', 'prisma:migrate:status', 'verify'];
 const SAFE_INFRASTRUCTURE_SEED_OPERATIONS = [
   'backfill:legacy-saas-access',
@@ -70,6 +70,10 @@ const ENVIRONMENT_RULES = {
       'verify',
     ],
     confirmationByOperation: {
+      'audit:reconcile': {
+        variable: 'CONFIRM_PRODUCTION_BOOKS_AUDIT_RECONCILIATION',
+        value: 'true',
+      },
       'seed:reference': {
         variable: 'CONFIRM_PRODUCTION_REFERENCE_SEED',
         value: 'true',

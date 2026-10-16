@@ -1,16 +1,24 @@
+import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import { Injectable } from '@nestjs/common';
-import { ItemAttributeStatus as ItemVariationStatus, ItemAttributeValueStatus as ItemVariationValueStatus } from '@prisma/client';
+import { ItemAttributeStatus as ItemVariationStatus, ItemAttributeValueStatus as ItemVariationValueStatus } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
 @Injectable()
 export class ItemVariationsLookupService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
+
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
 
   async findOptionsForCompanyUser(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
 
     return {
       variations: await this.findOptions({ companyId }),

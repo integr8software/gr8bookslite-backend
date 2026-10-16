@@ -1,10 +1,11 @@
+import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { CashAdvanceStatus, PartyClassification, PartyStatus, PartyType, Prisma } from '@prisma/client';
+import { CashAdvanceStatus, PartyClassification, PartyStatus, PartyType, Prisma } from '#gr8neo/prisma/books';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
 import { ensureModuleAction } from '../../../../common/utils/module-permissions.util';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { PartyOptionsQueryDto } from '../dto/party-options-query.dto';
 import { mapPartyAddress } from '../mappers/party-maintenance.mapper';
 import { PartyInclude } from '../prisma/party.include';
@@ -13,11 +14,18 @@ import { findPartyAccountingAccountOptions } from '../utils/party-accounting-acc
 
 @Injectable()
 export class PartyLookupService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
 
   async findOptionsForCompanyUser(user: AuthUser, query: PartyOptionsQueryDto = {}) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
 
     return {
       parties: await this.findOptions({
@@ -29,7 +37,7 @@ export class PartyLookupService {
 
   async findAccountingOptionsForCompanyUser(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'PM', PermissionAction.VIEW, 'You do not have permission to manage party records.');
 
     return this.findAccountingOptions({ companyId });

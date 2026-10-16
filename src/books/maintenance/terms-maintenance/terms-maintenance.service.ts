@@ -1,11 +1,11 @@
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma, Term, TermDateMode, TermStatus, TermType } from '@prisma/client';
+import { Prisma, Term, TermDateMode, TermStatus, TermType } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { resolveAuditUserNames } from '../../../common/utils/audit-user.util';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CreateTermDto } from './dto/create-term.dto';
 import { GetTermListQueryDto } from './dto/get-term-list-query.dto';
 import { ImportTermsDto } from './dto/import-terms.dto';
@@ -13,17 +13,24 @@ import { TermLookupQueryDto } from './dto/term-lookup-query.dto';
 import { UpdateTermDto } from './dto/update-term.dto';
 import { mapTerm } from './mappers/terms-maintenance.mapper';
 
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction, getModulePermissions } from '../../../common/utils/module-permissions.util';
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
 import { normalizeWhitespace } from '../../../common/utils/string-normalization.util';
 @Injectable()
 export class TermsMaintenanceService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
+
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
 
   async findAll(user: AuthUser, query: GetTermListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'TM', PermissionAction.VIEW, 'You do not have permission to manage term definitions.');
 
     const page = query.page ?? DefaultPage;
@@ -58,7 +65,7 @@ export class TermsMaintenanceService {
 
   async findOptions(user: AuthUser, query: TermLookupQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const search = query.search?.trim();
 
     const terms = await this.prisma.term.findMany({
@@ -95,7 +102,7 @@ export class TermsMaintenanceService {
 
   async findOne(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'TM', PermissionAction.VIEW, 'You do not have permission to manage term definitions.');
     const term = await this.findTermOrThrow(companyId, parsePositiveBigIntId(id));
 
@@ -107,7 +114,7 @@ export class TermsMaintenanceService {
 
   async create(user: AuthUser, dto: CreateTermDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'TM', PermissionAction.CREATE, 'You do not have permission to manage term definitions.');
 
     await this.ensureNameAvailable(companyId, dto.name);
@@ -134,7 +141,7 @@ export class TermsMaintenanceService {
 
   async update(user: AuthUser, id: string, dto: UpdateTermDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'TM', PermissionAction.UPDATE, 'You do not have permission to manage term definitions.');
     const termId = parsePositiveBigIntId(id);
 
@@ -167,7 +174,7 @@ export class TermsMaintenanceService {
 
   async importTerms(user: AuthUser, dto: ImportTermsDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'TM', PermissionAction.CREATE, 'You do not have permission to manage term definitions.');
     this.ensureNoDuplicateImportNames(dto.terms);
 
@@ -236,10 +243,7 @@ export class TermsMaintenanceService {
   }
 
   private async mapTermsWithAuditUsers(terms: Term[]) {
-    const userNames = await resolveAuditUserNames(
-      this.prisma,
-      terms.flatMap((term) => [term.createdByUserId, term.updatedByUserId]),
-    );
+    const userNames = await this.core.auditUserNames(terms.flatMap((term) => [term.createdByUserId, term.updatedByUserId]));
 
     return terms.map((term) => mapTerm(term, userNames));
   }

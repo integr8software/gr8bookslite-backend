@@ -25,7 +25,7 @@ describe('MasterPlanAndPackagesService', () => {
         findMany: jest.fn().mockResolvedValue([{ id: 1, code: 'ACCOUNTING' }]),
       },
     };
-    service = new MasterPlanAndPackagesService(prisma as never);
+    service = new MasterPlanAndPackagesService({ persistence: prisma as never } as never);
   });
 
   it('autogenerates a code from plan name when not provided and resolves scope ALL', async () => {

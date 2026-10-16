@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { ArrayUnique, IsArray, IsEnum, IsInt, IsOptional, IsString, Matches, MaxLength, Min } from 'class-validator';
-import { WarehouseBranchAvailabilityMode, WarehouseStatus } from '@prisma/client';
+import { WarehouseBranchAvailabilityMode, WarehouseStatus } from '#gr8neo/prisma/books';
 
 function toOptionalUnitIds(value: unknown) {
   if (value === undefined || value === null || value === '') {

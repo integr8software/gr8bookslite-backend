@@ -1,9 +1,10 @@
-import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, DiscountType, Prisma } from '@prisma/client';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
+import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, DiscountType, Prisma } from '#gr8neo/prisma/books';
+
 import { generateNextAccountCodeFromSiblings } from '../../chart-of-accounts/utils/chart-account-code.util';
 import { findSystemAccountGroupOrThrow, mergeAccountGroupTags, SystemAccountGroups } from '../../chart-of-accounts/utils/system-account-groups.util';
 
-type DiscountChartAccountWriteClient = PrismaService | Prisma.TransactionClient;
+type DiscountChartAccountWriteClient = BooksSeedTransaction;
 
 export async function resolveDiscountChartAccount(
   tx: DiscountChartAccountWriteClient,
@@ -21,7 +22,7 @@ export async function resolveDiscountChartAccount(
       ? SystemAccountGroups.discountManagement.purchaseDiscountParent
       : SystemAccountGroups.discountManagement.salesDiscountParent,
   );
-  const existing = await tx.chartAccount.findFirst({
+  const chartAccountFindFirstArgs1 = {
     where: {
       companyId: input.companyId,
       parentAccountId: parent.id,
@@ -31,13 +32,15 @@ export async function resolveDiscountChartAccount(
       },
       deletedAt: null,
     },
-  });
+  } satisfies Prisma.ChartAccountFindFirstArgs;
+  const findFirstChartAccount1 = tx.chartAccount.findFirst<typeof chartAccountFindFirstArgs1>;
+  const existing = await findFirstChartAccount1(chartAccountFindFirstArgs1);
 
   if (existing) {
     return existing;
   }
 
-  const siblingCodes = await tx.chartAccount.findMany({
+  const chartAccountFindManyArgs2 = {
     where: {
       companyId: input.companyId,
       parentAccountId: parent.id,
@@ -46,14 +49,16 @@ export async function resolveDiscountChartAccount(
     select: {
       accountCode: true,
     },
-  });
+  } satisfies Prisma.ChartAccountFindManyArgs;
+  const findManyChartAccount2 = tx.chartAccount.findMany<typeof chartAccountFindManyArgs2>;
+  const siblingCodes = await findManyChartAccount2(chartAccountFindManyArgs2);
   const accountCode = generateNextAccountCodeFromSiblings({
     parentCode: parent.accountCode,
     accountLevel: ChartAccountLevel.SPECIFIC,
     siblingCodes: siblingCodes.map((account) => account.accountCode),
   });
 
-  return tx.chartAccount.create({
+  const chartAccountCreateArgs3 = {
     data: {
       companyId: input.companyId,
       parentAccountId: parent.id,
@@ -74,7 +79,9 @@ export async function resolveDiscountChartAccount(
       currencyCode: parent.currencyCode,
       whoCreated: input.createdByUserId === null ? null : String(input.createdByUserId),
     },
-  });
+  } satisfies Prisma.ChartAccountCreateArgs;
+  const createChartAccount3 = tx.chartAccount.create<typeof chartAccountCreateArgs3>;
+  return createChartAccount3(chartAccountCreateArgs3);
 }
 
 export function getGeneratedDiscountAccountTitle(type: DiscountType, name: string) {

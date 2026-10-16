@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { DiscountStatus, DiscountType, DiscountValueType } from '@prisma/client';
+import { DiscountStatus, DiscountType, DiscountValueType } from '#gr8neo/prisma/books';
 
 export class DiscountResponseDto {
   @ApiProperty()

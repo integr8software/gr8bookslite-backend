@@ -1,4 +1,5 @@
-import { ChartAccount, ChartAccountStatus, DefaultAccountTemplateType, Prisma } from '@prisma/client';
+import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
+import { ChartAccount, ChartAccountStatus, DefaultAccountTemplateType, Prisma } from '#gr8neo/prisma/books';
 import { StandardDefaultAccountMappings } from '../../chart-of-accounts/seed/chart-of-accounts-system-groups.seed';
 import { accountGroupHasTag, SystemAccountGroupTags } from '../../chart-of-accounts/utils/system-account-groups.util';
 import type {
@@ -117,24 +118,28 @@ export function buildPartyAccountingAccountOptions(
   };
 }
 
-export async function findPartyAccountingAccountOptions(client: Prisma.TransactionClient, companyId: number) {
+export async function findPartyAccountingAccountOptions(client: BooksSeedTransaction, companyId: number) {
+  const chartAccountFindManyArgs1 = {
+    where: { companyId, status: ChartAccountStatus.ACTIVE, deletedAt: null },
+    orderBy: [{ accountCode: 'asc' }, { orderNo: 'asc' }, { accountTitle: 'asc' }],
+  } satisfies Prisma.ChartAccountFindManyArgs;
+  const findManyChartAccount1 = client.chartAccount.findMany<typeof chartAccountFindManyArgs1>;
+  const defaultAccountFindManyArgs2 = {
+    where: {
+      companyId,
+      type: DefaultAccountTemplateType.EXPENSE,
+      status: ChartAccountStatus.ACTIVE,
+      deletedAt: null,
+      expenseCoaId: { not: null },
+      expenseCoa: { status: ChartAccountStatus.ACTIVE, deletedAt: null },
+    },
+    select: { id: true, name: true, description: true, expenseCoa: true },
+    orderBy: [{ name: 'asc' }, { id: 'asc' }],
+  } satisfies Prisma.DefaultAccountFindManyArgs;
+  const findManyDefaultAccount2 = client.defaultAccount.findMany<typeof defaultAccountFindManyArgs2>;
   const [accounts, employeeAdvanceDisbursementTypes] = await Promise.all([
-    client.chartAccount.findMany({
-      where: { companyId, status: ChartAccountStatus.ACTIVE, deletedAt: null },
-      orderBy: [{ accountCode: 'asc' }, { orderNo: 'asc' }, { accountTitle: 'asc' }],
-    }),
-    client.defaultAccount.findMany({
-      where: {
-        companyId,
-        type: DefaultAccountTemplateType.EXPENSE,
-        status: ChartAccountStatus.ACTIVE,
-        deletedAt: null,
-        expenseCoaId: { not: null },
-        expenseCoa: { status: ChartAccountStatus.ACTIVE, deletedAt: null },
-      },
-      select: { id: true, name: true, description: true, expenseCoa: true },
-      orderBy: [{ name: 'asc' }, { id: 'asc' }],
-    }),
+    findManyChartAccount1(chartAccountFindManyArgs1),
+    findManyDefaultAccount2(defaultAccountFindManyArgs2),
   ]);
 
   return buildPartyAccountingAccountOptions(accounts, employeeAdvanceDisbursementTypes);

@@ -1,3 +1,5 @@
+import { CompanyUserDirectoryService } from '../../../../core/access/company-user-directory.service';
+import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { AccessScopeLevel, UserStatus } from '@prisma/client';
 import { WarehouseAccessLookupService } from './warehouse-access-lookup.service';
 
@@ -7,7 +9,7 @@ describe('WarehouseAccessLookupService', () => {
       membership: { findMany: jest.fn() },
       companyUnit: { findMany: jest.fn() },
     };
-    const service = new WarehouseAccessLookupService(prisma as never);
+    const service = new WarehouseAccessLookupService(new CompanyUserDirectoryService({ persistence: prisma } as never), booksPersistence(prisma)[1]);
     prisma.companyUnit.findMany.mockResolvedValue([
       { id: 2, name: 'North' },
       { id: 3, name: 'South' },

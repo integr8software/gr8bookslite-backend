@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { MasterDefaultRoleApplicability } from '@prisma/client';
+import { MasterDefaultRoleApplicability } from '#gr8neo/prisma/core';
 
 export class MasterDefaultRoleModuleItemDto {
   @ApiProperty({ example: 'GENERAL_LEDGER' })

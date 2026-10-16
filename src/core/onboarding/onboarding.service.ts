@@ -10,13 +10,13 @@ import {
   SubscriptionPlanScope,
   SubscriptionPlanStatus,
   SubscriptionStatus,
-} from '@prisma/client';
+} from '#gr8neo/prisma/core';
 import { AppRole } from '../../common/enums/app-role.enum';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
 import type { JwtPayload } from '../../common/interfaces/jwt-payload.interface';
 import { MaintenanceTransactionOptions } from '../../common/constants/transaction.constant';
 import { normalizeEmail } from '../../common/utils/email.util';
-import { PrismaService } from '../../prisma/prisma.service';
+import { CorePrismaService } from '../../prisma/core-prisma.service';
 import { BooksCompanyProvisioningService } from '../../books/company-provisioning/books-company-provisioning.service';
 import { BillingService } from '../billing/billing.service';
 import { AuthMailService } from '../auth/services/auth-mail.service';
@@ -76,8 +76,12 @@ type OnboardingSubscriptionPlan = Prisma.SubscriptionPlanGetPayload<{
 export class OnboardingService {
   private readonly logger = new Logger(OnboardingService.name);
 
+  private get prisma() {
+    return this.prismaProvider?.persistence ?? (this.prismaProvider as unknown as CorePrismaService['persistence']);
+  }
+
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prismaProvider: CorePrismaService,
     private readonly billingService: BillingService,
     private readonly onboardingLogoStorageService: OnboardingLogoStorageService,
     private readonly jwtService: JwtService,
@@ -921,7 +925,7 @@ export class OnboardingService {
     }
   }
 
-  private async generateUniqueCompanySlug(tx: Pick<PrismaService, 'company'> | Prisma.TransactionClient, companyName: string) {
+  private async generateUniqueCompanySlug(tx: { company: { findUnique: (args: any) => Promise<any> } }, companyName: string) {
     const baseSlug = buildSlugBase(companyName);
     let slug = baseSlug;
     let suffix = 2;

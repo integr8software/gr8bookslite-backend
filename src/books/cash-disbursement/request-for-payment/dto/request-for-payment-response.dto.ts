@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { RequestForPaymentStatus } from '@prisma/client';
+import { RequestForPaymentStatus } from '#gr8neo/prisma/books';
 import { NavigablePaginationMetaDto } from '../../../../common/dto/pagination-meta.dto';
 import { RequestForPaymentDetailDto } from './request-for-payment-detail.dto';
 

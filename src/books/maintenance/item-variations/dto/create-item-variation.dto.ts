@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { ArrayMaxSize, ArrayMinSize, IsArray, IsBoolean, IsEnum, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
-import { ItemAttributeStatus as ItemVariationStatus, ItemAttributeUsage as ItemVariationUsage } from '@prisma/client';
+import { ItemAttributeStatus as ItemVariationStatus, ItemAttributeUsage as ItemVariationUsage } from '#gr8neo/prisma/books';
 import { ItemVariationValueDto } from './item-variation-value.dto';
 
 export class CreateItemVariationDto {

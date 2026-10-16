@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform, Type } from 'class-transformer';
-import { ProjectMaintenanceStatus } from '@prisma/client';
+import { ProjectMaintenanceStatus } from '#gr8neo/prisma/books';
 import { IsEnum, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { normalizeCode, trimString } from '../../../../common/utils/dto-transform.util';
 

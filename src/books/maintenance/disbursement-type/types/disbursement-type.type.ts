@@ -1,12 +1,11 @@
-import type { AccountNature, ChartAccountLevel, ChartAccountType, Prisma } from '@prisma/client';
+import type { AccountNature, ChartAccountLevel, ChartAccountType, Prisma } from '#gr8neo/prisma/books';
 import { DisbursementTypeInclude } from '../prisma/disbursement-type-template.include';
-import type { PrismaService as AppPrismaService } from '../../../../prisma/prisma.service';
 
 export type DisbursementTypePayload = Prisma.DefaultAccountGetPayload<{
   include: typeof DisbursementTypeInclude;
 }>;
 
-export type DisbursementTypePrismaClient = Prisma.TransactionClient | AppPrismaService;
+export type DisbursementTypePrismaClient = Prisma.TransactionClient;
 
 export type GeneratedDefaultAccount = NonNullable<DisbursementTypePayload['expenseCoa']>;
 

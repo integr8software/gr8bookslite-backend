@@ -1,17 +1,25 @@
+import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import { Injectable } from '@nestjs/common';
-import { TermStatus } from '@prisma/client';
+import { TermStatus } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { TermLookupQueryDto } from '../dto/term-lookup-query.dto';
 
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
 @Injectable()
 export class TermsLookupService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
+
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
 
   async findOptionsForCompanyUser(user: AuthUser, query: TermLookupQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
 
     return {
       terms: await this.findOptions({

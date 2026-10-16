@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import type { AcknowledgementReceiptDetails } from '@prisma/client';
+import type { AcknowledgementReceiptDetails } from '#gr8neo/prisma/books';
 import type { AcknowledgementReceiptDetailDto } from '../dto/acknowledgement-receipt-detail.dto';
 import type { AcknowledgementReceiptJournalEntryDto } from '../dto/acknowledgement-receipt-journal-entry.dto';
 import type { AcknowledgementReceiptJournalEntry } from '../types/acknowledgement-receipt-with-details.type';

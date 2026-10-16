@@ -4,13 +4,14 @@ import {
   suggestTransactionNumberForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { AdvancesToSuppliers, Party, PartyStatus, Prisma, PurchaseOrderStatus, ProjectMaintenanceStatus } from '@prisma/client';
+import { AdvancesToSuppliers, Party, PartyStatus, Prisma, PurchaseOrderStatus, ProjectMaintenanceStatus } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { GetPurchaseOrderCopyFromCandidatesQueryDto } from './copy-from/dto/get-purchase-order-copy-from-candidates-query.dto';
 import { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
 import { GetPurchaseOrderListQueryDto } from './dto/get-purchase-order-list-query.dto';
@@ -31,11 +32,18 @@ const ActiveAdvanceToSupplierStatuses = [AdvancesToSuppliers.DRAFT, AdvancesToSu
 
 @Injectable()
 export class PurchaseOrderService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
 
   async findAll(user: AuthUser, query: GetPurchaseOrderListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const page = query.page ?? DefaultPage;
     const limit = query.limit ?? DefaultLimit;
     const where: Prisma.PurchaseOrderWhereInput = {
@@ -62,12 +70,16 @@ export class PurchaseOrderService {
       }),
       this.prisma.purchaseOrder.count({ where }),
     ]);
-    return { purchaseOrders: records.map((record) => this.map(record)), pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } };
+    const branchMap = await this.resolveBranchNames(records.map((record) => record.branchUnitId));
+    return {
+      purchaseOrders: records.map((record) => this.map(record, branchMap.get(record.branchUnitId))),
+      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
   }
 
   async findCopyFromCandidates(user: AuthUser, query: GetPurchaseOrderCopyFromCandidatesQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const page = query.page ?? DefaultPage;
     const limit = query.limit ?? DefaultLimit;
     const search = cleanOptional(query.search);
@@ -160,23 +172,26 @@ export class PurchaseOrderService {
 
   async findOne(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
-    return { purchaseOrder: this.map(await this.findOrThrow(companyId, parsePositiveBigIntId(id))) };
+    await this.core.assertCompanyAccess(user, companyId);
+    const record = await this.findOrThrow(companyId, parsePositiveBigIntId(id));
+    const branchName = await this.resolveBranchName(record.branchUnitId);
+    return { purchaseOrder: this.map(record, branchName) };
   }
 
   async getApprovalHistory(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const record = await this.findOrThrow(companyId, parsePositiveBigIntId(id));
     const approval = await this.prisma.approvalTransaction.findFirst({
       where: { companyId, moduleScope: 'PO', referenceNo: record.transNo },
       include: {
         approvers: {
-          include: { user: { select: { name: true } } },
           orderBy: { sequence: 'asc' },
         },
       },
     });
+    const approverUserIds = approval?.approvers.map((approver) => approver.userId) ?? [];
+    const userNames = await this.core.auditUserNames(approverUserIds);
 
     return {
       history: {
@@ -189,7 +204,7 @@ export class PurchaseOrderService {
         disapprovedAt: record.disapprovedAt?.toISOString() ?? null,
         approvers:
           approval?.approvers.map((approver) => ({
-            name: approver.user.name,
+            name: userNames.get(approver.userId) ?? 'System',
             sequence: approver.sequence,
             status: approver.status,
             approvedAt: approver.approvedAt?.toISOString() ?? null,
@@ -201,13 +216,17 @@ export class PurchaseOrderService {
 
   async create(user: AuthUser, dto: CreatePurchaseOrderDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
     const refs = await this.resolveReferences(companyId, dto);
     const status = dto.saveAsDraft ? PurchaseOrderStatus.DRAFT : await this.resolveApprovalAwareSubmissionStatus(companyId);
     const entries = await this.entries(companyId, branchUnitId, dto.items, refs.purchaseType, refs.purchaseRequest?.id, dto.saveAsDraft === true);
     const temporaryId = [PurchaseOrderStatus.DRAFT, PurchaseOrderStatus.FOR_APPROVAL].includes(status)
-      ? await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, { branchUnitId, companyId, moduleCode: 'PO' })
+      ? await generateTemporaryTransactionNumberForCompanyBranch(
+          this.prisma,
+          { branchUnitId, companyId, moduleCode: 'PO' },
+          this.core.numberingReferences(),
+        )
       : null;
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
@@ -216,13 +235,17 @@ export class PurchaseOrderService {
             await this.validatePurchaseRequestQuantities(companyId, dto.items, undefined, tx);
             const transNo =
               temporaryId ??
-              (await resolveTransactionNumberForCompanyBranch(tx, {
-                companyId,
-                branchUnitId,
-                moduleCode: 'PO',
-                requestedTransactionNumber: dto.transNo,
-                isIssued: (number, context) => this.isNumberIssued(tx, companyId, branchUnitId, number, context.scope),
-              }));
+              (await resolveTransactionNumberForCompanyBranch(
+                tx,
+                {
+                  companyId,
+                  branchUnitId,
+                  moduleCode: 'PO',
+                  requestedTransactionNumber: dto.transNo,
+                  isIssued: (number, context) => this.isNumberIssued(tx, companyId, branchUnitId, number, context.scope),
+                },
+                this.core.numberingReferences(),
+              ));
             const created = await tx.purchaseOrder.create({
               data: {
                 ...this.header(companyId, branchUnitId, { ...dto, transNo }, refs, user.id, status, temporaryId),
@@ -244,7 +267,8 @@ export class PurchaseOrderService {
           },
           { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
         );
-        return { purchaseOrder: this.map(record) };
+        const branchName = await this.resolveBranchName(record.branchUnitId);
+        return { purchaseOrder: this.map(record, branchName) };
       } catch (error) {
         if (error instanceof Prisma.PrismaClientKnownRequestError && ['P2002', 'P2034'].includes(error.code)) {
           if (attempt < 2) continue;
@@ -258,14 +282,18 @@ export class PurchaseOrderService {
 
   async suggestNumber(user: AuthUser, requestedBranchUnitId?: number) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const branchUnitId = await this.resolveBranch(companyId, requestedBranchUnitId);
-    const result = await suggestTransactionNumberForCompanyBranch(this.prisma, {
-      companyId,
-      branchUnitId,
-      moduleCode: 'PO',
-      isIssued: (number, context) => this.isNumberIssued(this.prisma, companyId, branchUnitId, number, context.scope),
-    });
+    const result = await suggestTransactionNumberForCompanyBranch(
+      this.prisma,
+      {
+        companyId,
+        branchUnitId,
+        moduleCode: 'PO',
+        isIssued: (number, context) => this.isNumberIssued(this.prisma, companyId, branchUnitId, number, context.scope),
+      },
+      this.core.numberingReferences(),
+    );
     return { transactionNo: result.transactionNumber, inputMode: result.inputMode, branchUnitId };
   }
 
@@ -280,7 +308,7 @@ export class PurchaseOrderService {
 
   async update(user: AuthUser, id: string, dto: UpdatePurchaseOrderDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const recordId = parsePositiveBigIntId(id);
     const old = await this.findOrThrow(companyId, recordId);
     const merged: CreatePurchaseOrderDto = {
@@ -353,7 +381,12 @@ export class PurchaseOrderService {
           : await this.resolveApprovalAwareSubmissionStatus(companyId);
     const temporaryId =
       status === PurchaseOrderStatus.DRAFT || status === PurchaseOrderStatus.FOR_APPROVAL
-        ? (old.temporaryId ?? (await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, { branchUnitId, companyId, moduleCode: 'PO' })))
+        ? (old.temporaryId ??
+            (await generateTemporaryTransactionNumberForCompanyBranch(
+              this.prisma,
+              { branchUnitId, companyId, moduleCode: 'PO' },
+              this.core.numberingReferences(),
+            )))
         : null;
     const updated = await this.prisma.$transaction(
       async (tx) => {
@@ -374,12 +407,13 @@ export class PurchaseOrderService {
       },
       { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
     );
-    return { purchaseOrder: this.map(updated) };
+    const branchName = await this.resolveBranchName(updated.branchUnitId);
+    return { purchaseOrder: this.map(updated, branchName) };
   }
 
   async remove(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const old = await this.findOrThrow(companyId, parsePositiveBigIntId(id));
     const record = await this.prisma.$transaction(async (tx) => {
       await this.writeAuditEvent(tx, user.id, companyId, old.id, old.transNo, 'DELETE', `Purchase Order ${old.transNo} was deleted.`, old.status);
@@ -389,11 +423,12 @@ export class PurchaseOrderService {
         include: this.include(),
       });
     });
-    return { purchaseOrder: this.map(record) };
+    const branchName = await this.resolveBranchName(record.branchUnitId);
+    return { purchaseOrder: this.map(record, branchName) };
   }
 
   private async writeAuditEvent(
-    client: Prisma.TransactionClient | PrismaService,
+    client: Prisma.TransactionClient | BooksPrismaService['persistence'],
     actorUserId: number,
     companyId: number,
     recordId: bigint,
@@ -402,7 +437,8 @@ export class PurchaseOrderService {
     description: string,
     status: PurchaseOrderStatus,
   ) {
-    await client.auditLog.create({
+    void client;
+    await this.core.createAuditLog({
       data: {
         actorUserId,
         companyId,
@@ -418,7 +454,7 @@ export class PurchaseOrderService {
     companyId: number,
     items: PurchaseOrderItemDto[],
     excludedPurchaseOrderId?: bigint,
-    client: Prisma.TransactionClient | PrismaService = this.prisma,
+    client: Prisma.TransactionClient | BooksPrismaService['persistence'] = this.prisma,
   ) {
     const requestedByEntry = new Map<bigint, number>();
     for (const item of items) {
@@ -650,10 +686,29 @@ export class PurchaseOrderService {
     return workflow ? PurchaseOrderStatus.FOR_APPROVAL : PurchaseOrderStatus.DRAFT;
   }
   private async resolveBranch(companyId: number, id?: number) {
-    const branch = await this.prisma.companyUnit.findFirst({ where: { companyId, id, isActive: true } });
+    const branch = await this.core.findFirstCompanyUnit({ where: { companyId, id, isActive: true } });
     if (!branch) throw new BadRequestException('Select a valid branch for this purchase order.');
     return branch.id;
   }
+
+  private async resolveBranchNames(branchUnitIds: number[]) {
+    const uniqueIds = [...new Set(branchUnitIds)];
+    if (!uniqueIds.length) return new Map<number, string>();
+    const branches = await this.core.findManyCompanyUnits({
+      where: { id: { in: uniqueIds } },
+      select: { id: true, name: true },
+    });
+    return new Map(branches.map((b) => [b.id, b.name]));
+  }
+
+  private async resolveBranchName(branchUnitId: number) {
+    const branch = await this.core.findFirstCompanyUnit({
+      where: { id: branchUnitId },
+      select: { name: true },
+    });
+    return branch?.name ?? 'Main Branch';
+  }
+
   private async ensureTransNo(companyId: number, branchUnitId: number, transNo: string, currentId?: bigint) {
     const found = await this.prisma.purchaseOrder.findFirst({
       where: { companyId, branchUnitId, transNo: transNo.trim(), ...(currentId ? { NOT: { id: currentId } } : {}) },
@@ -667,18 +722,20 @@ export class PurchaseOrderService {
   }
   private include() {
     return {
-      branchUnit: true,
       project: true,
       term: true,
       purchaseRequest: true,
       entries: { orderBy: { lineNo: 'asc' } },
     } as const satisfies Prisma.PurchaseOrderInclude;
   }
-  private map(r: Prisma.PurchaseOrderGetPayload<{ include: ReturnType<PurchaseOrderService['include']> }>) {
+  private map(
+    r: Prisma.PurchaseOrderGetPayload<{ include: ReturnType<PurchaseOrderService['include']> }>,
+    branchName?: string,
+  ) {
     return {
       id: r.id.toString(),
       branchUnitId: r.branchUnitId,
-      branchName: r.branchUnit.name,
+      branchName: branchName ?? 'Main Branch',
       partyId: r.partyId.toString(),
       partyCode: r.partyCodeSnapshot,
       partyName: r.partyNameSnapshot,

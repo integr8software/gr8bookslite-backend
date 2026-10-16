@@ -1,12 +1,16 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { BillingCycle, BillingIntervalUnit, Prisma, SubscriptionPlanStatus } from '@prisma/client';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BillingCycle, BillingIntervalUnit, Prisma, SubscriptionPlanStatus } from '#gr8neo/prisma/core';
+import { CorePrismaService } from '../../../prisma/core-prisma.service';
 import { CreateMasterPlanAndPackageDto } from './dto/create-master-plan-and-package.dto';
 import { mapMasterPlanAndPackage, masterPlanAndPackageInclude } from './mappers/MasterPlanAndPackage.mapper';
 
 @Injectable()
 export class MasterPlanAndPackagesService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(private readonly prismaProvider: CorePrismaService) {}
 
   async listPlans() {
     const plans = await this.prisma.subscriptionPlan.findMany({

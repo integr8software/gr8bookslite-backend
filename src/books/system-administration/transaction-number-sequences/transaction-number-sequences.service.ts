@@ -1,15 +1,17 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { MembershipRole, MembershipStatus, Prisma } from '@prisma/client';
+import { MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
+import { Prisma } from '#gr8neo/prisma/books';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { RegistryModuleTypeWhere, TransactionNumberBranchUnitTypes } from './constants/transaction-number-sequence.constants';
 import { UpdateTransactionNumberSequenceDto } from './dto/update-transaction-number-sequence.dto';
 import { mapModuleTransactionNumberSetup } from './mappers/transaction-number-sequence.mapper';
 import { groupSequencesByModuleId, mapTransactionNumberInputMode, mapTransactionNumberStatus } from './utils/transaction-number-sequence-group.util';
 import { generateTransactionNumberForCompanyBranch } from './transaction-number-sequence.helper';
 
-type SequenceWriteClient = PrismaService | Prisma.TransactionClient;
+type SequenceWriteClient = Prisma.TransactionClient;
 
 const TransactionNumberRecordSources: Record<string, { delegate: string; numberField: string; branchScoped: boolean }> = {
   APV: { delegate: 'accountsPayableVoucher', numberField: 'transactionNo', branchScoped: true },
@@ -49,7 +51,13 @@ export {
 
 @Injectable()
 export class TransactionNumberSequencesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
 
   async findBootstrap(user: AuthUser) {
     const companyId = this.getActiveCompanyId(user);
@@ -79,7 +87,7 @@ export class TransactionNumberSequencesService {
     await this.ensureCompanyAdminAccess(user, companyId);
     const [branches, module] = await Promise.all([
       this.findBranches(companyId),
-      this.prisma.module.findFirst({
+      this.core.findFirstModule({
         where: {
           OR: RegistryModuleTypeWhere,
           id: moduleId,
@@ -132,9 +140,7 @@ export class TransactionNumberSequencesService {
       this.prisma.transactionNumberSequence.deleteMany({
         where: {
           moduleId,
-          branchUnit: {
-            companyId,
-          },
+          AND: [{ branchUnitId: { in: (await this.core.units(companyId)).map((unit) => unit.id) } }],
           branchUnitId: {
             notIn: branchUnitIds,
           },
@@ -161,9 +167,7 @@ export class TransactionNumberSequencesService {
     const updatedSequences = await this.prisma.transactionNumberSequence.findMany({
       where: {
         moduleId,
-        branchUnit: {
-          companyId,
-        },
+        AND: [{ branchUnitId: { in: (await this.core.units(companyId)).map((unit) => unit.id) } }],
       },
       orderBy: {
         branchUnitId: 'asc',
@@ -183,7 +187,7 @@ export class TransactionNumberSequencesService {
   async validateStartingNumber(user: AuthUser, moduleId: number, dto: UpdateTransactionNumberSequenceDto) {
     const companyId = this.getActiveCompanyId(user);
     await this.ensureCompanyAdminAccess(user, companyId);
-    const module = await this.prisma.module.findFirst({
+    const module = await this.core.findFirstModule({
       where: { OR: RegistryModuleTypeWhere, id: moduleId, isActive: true },
       select: { code: true },
     });
@@ -214,7 +218,7 @@ export class TransactionNumberSequencesService {
     const companyId = this.getActiveCompanyId(user);
     await this.ensureCompanyAdminAccess(user, companyId);
 
-    const module = await this.prisma.module.findFirst({
+    const module = await this.core.findFirstModule({
       where: {
         OR: RegistryModuleTypeWhere,
         id: moduleId,
@@ -235,9 +239,7 @@ export class TransactionNumberSequencesService {
       const sequences = await tx.transactionNumberSequence.findMany({
         where: {
           moduleId,
-          branchUnit: {
-            companyId,
-          },
+          AND: [{ branchUnitId: { in: (await this.core.units(companyId)).map((unit) => unit.id) } }],
         },
         select: {
           branchUnitId: true,
@@ -268,9 +270,7 @@ export class TransactionNumberSequencesService {
       await tx.transactionNumberSequence.updateMany({
         where: {
           moduleId,
-          branchUnit: {
-            companyId,
-          },
+          AND: [{ branchUnitId: { in: (await this.core.units(companyId)).map((unit) => unit.id) } }],
         },
         data: {
           currentNumber: resetNumber,
@@ -282,9 +282,7 @@ export class TransactionNumberSequencesService {
       return tx.transactionNumberSequence.findMany({
         where: {
           moduleId,
-          branchUnit: {
-            companyId,
-          },
+          AND: [{ branchUnitId: { in: (await this.core.units(companyId)).map((unit) => unit.id) } }],
         },
         orderBy: {
           branchUnitId: 'asc',
@@ -307,18 +305,22 @@ export class TransactionNumberSequencesService {
   async generate(user: AuthUser, moduleId: number, branchUnitId: number) {
     const companyId = this.getActiveCompanyId(user);
     await this.ensureCompanyAccess(user, companyId);
-    const module = await this.prisma.module.findFirst({
+    const module = await this.core.findFirstModule({
       where: { OR: RegistryModuleTypeWhere, id: moduleId, isActive: true },
       select: { code: true },
     });
     if (!module) throw new NotFoundException('Transaction module not found.');
 
     return this.prisma.$transaction((tx) =>
-      generateTransactionNumberForCompanyBranch(tx, {
-        branchUnitId,
-        companyId,
-        moduleCode: module.code,
-      }),
+      generateTransactionNumberForCompanyBranch(
+        tx,
+        {
+          branchUnitId,
+          companyId,
+          moduleCode: module.code,
+        },
+        this.core.numberingReferences(),
+      ),
     );
   }
 
@@ -337,7 +339,7 @@ export class TransactionNumberSequencesService {
   }
 
   private async findBranches(companyId: number) {
-    return this.prisma.companyUnit.findMany({
+    return this.core.findManyCompanyUnits({
       where: {
         companyId,
         isActive: true,
@@ -350,7 +352,7 @@ export class TransactionNumberSequencesService {
   }
 
   private async findTransactionSubmodules() {
-    const modules = await this.prisma.module.findMany({
+    const modules = await this.core.findManyModules({
       where: {
         OR: RegistryModuleTypeWhere,
         isActive: true,
@@ -371,9 +373,7 @@ export class TransactionNumberSequencesService {
   private async findSequences(companyId: number) {
     return this.prisma.transactionNumberSequence.findMany({
       where: {
-        branchUnit: {
-          companyId,
-        },
+        AND: [{ branchUnitId: { in: (await this.core.units(companyId)).map((unit) => unit.id) } }],
       },
       orderBy: [{ moduleId: 'asc' }, { branchUnitId: 'asc' }],
     });
@@ -386,7 +386,7 @@ export class TransactionNumberSequencesService {
       throw new BadRequestException('Select one branch.');
     }
 
-    const branches = await this.prisma.companyUnit.findMany({
+    const branches = await this.core.findManyCompanyUnits({
       where: {
         id: {
           in: uniqueBranchUnitIds,
@@ -422,7 +422,7 @@ export class TransactionNumberSequencesService {
       return;
     }
 
-    const membership = await this.prisma.membership.findUnique({
+    const membership = await this.core.findUniqueMembership({
       where: {
         userId_companyId: {
           userId: user.id,
@@ -444,7 +444,7 @@ export class TransactionNumberSequencesService {
       return;
     }
 
-    const membership = await this.prisma.membership.findUnique({
+    const membership = await this.core.findUniqueMembership({
       where: {
         userId_companyId: {
           userId: user.id,

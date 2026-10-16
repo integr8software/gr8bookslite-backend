@@ -1,3 +1,4 @@
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   ItemAttributeStatus as ItemVariationStatus,
@@ -5,19 +6,18 @@ import {
   ItemAttributeValue as ItemVariationValue,
   ItemAttributeValueStatus as ItemVariationValueStatus,
   Prisma,
-} from '@prisma/client';
+} from '#gr8neo/prisma/books';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { resolveAuditUserNames } from '../../../common/utils/audit-user.util';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CreateItemVariationDto } from './dto/create-item-variation.dto';
 import { ItemVariationValueDto } from './dto/item-variation-value.dto';
 import { UpdateItemVariationDto } from './dto/update-item-variation.dto';
 import { mapItemVariation } from './mappers/item-variation.mapper';
 import { ItemVariationWithValues, ItemVariationWithValuesInclude } from './types/item-variation-with-values.type';
 
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction, getModulePermissions } from '../../../common/utils/module-permissions.util';
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
 import { normalizeWhitespace } from '../../../common/utils/string-normalization.util';
@@ -25,11 +25,18 @@ const ItemVariationsModuleCode = 'IV';
 
 @Injectable()
 export class ItemVariationsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
+
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
 
   async findAll(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, ItemVariationsModuleCode, PermissionAction.VIEW, 'You do not have permission to manage item variations.');
 
     const [variations, statistics] = await Promise.all([
@@ -53,7 +60,7 @@ export class ItemVariationsService {
 
   async findOptions(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
 
     const variations = await this.prisma.itemAttribute.findMany({
       where: {
@@ -94,7 +101,7 @@ export class ItemVariationsService {
 
   async create(user: AuthUser, dto: CreateItemVariationDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, ItemVariationsModuleCode, PermissionAction.CREATE, 'You do not have permission to manage item variations.');
 
     const values = dto.values ?? [];
@@ -132,7 +139,7 @@ export class ItemVariationsService {
 
   async update(user: AuthUser, id: string, dto: UpdateItemVariationDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, ItemVariationsModuleCode, PermissionAction.UPDATE, 'You do not have permission to manage item variations.');
     const variationId = parsePositiveBigIntId(id);
     const variation = await this.findVariationOrThrow(companyId, variationId);
@@ -240,10 +247,7 @@ export class ItemVariationsService {
   }
 
   private async mapVariationsWithAuditUsers(variations: ItemVariationWithValues[]) {
-    const userNames = await resolveAuditUserNames(
-      this.prisma,
-      variations.flatMap((variation) => [variation.createdByUserId, variation.updatedByUserId]),
-    );
+    const userNames = await this.core.auditUserNames(variations.flatMap((variation) => [variation.createdByUserId, variation.updatedByUserId]));
 
     return variations.map((variation) => mapItemVariation(variation, userNames));
   }

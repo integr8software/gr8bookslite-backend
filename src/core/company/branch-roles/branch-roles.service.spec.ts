@@ -40,7 +40,7 @@ describe('BranchRolesService permission architecture', () => {
     return {
       entitlementService,
       prisma,
-      service: new BranchRolesService(prisma as never, entitlementService as never),
+      service: new BranchRolesService({ persistence: prisma as never } as never, entitlementService as never),
     };
   }
 

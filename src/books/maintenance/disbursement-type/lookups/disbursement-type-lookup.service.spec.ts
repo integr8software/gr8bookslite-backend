@@ -1,3 +1,4 @@
+import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType } from '@prisma/client';
 import { AppRole } from '../../../../common/enums/app-role.enum';
 import { SystemAccountGroupTags } from '../../chart-of-accounts/utils/system-account-groups.util';
@@ -26,7 +27,7 @@ describe('DisbursementTypeLookupService', () => {
       },
     ]);
 
-    const result = await new DisbursementTypeLookupService(prisma as never).findExpenseOptionsForCompanyUser(user, { search: ' office ' });
+    const result = await new DisbursementTypeLookupService(...booksPersistence(prisma)).findExpenseOptionsForCompanyUser(user, { search: ' office ' });
 
     expect(prisma.defaultAccount.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -75,7 +76,7 @@ describe('DisbursementTypeLookupService', () => {
         },
       ]);
 
-    const result = await new DisbursementTypeLookupService(prisma as never).findExpenseParentOptionsForCompanyUser(user, {
+    const result = await new DisbursementTypeLookupService(...booksPersistence(prisma)).findExpenseParentOptionsForCompanyUser(user, {
       moduleCode: 'DTM',
       label: 'disbursement types',
     });

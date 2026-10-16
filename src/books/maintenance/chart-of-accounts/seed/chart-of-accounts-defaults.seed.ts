@@ -1,4 +1,4 @@
-import { AccountNature, ChartAccountLevel, ChartAccountType } from '@prisma/client';
+import { AccountNature, ChartAccountLevel, ChartAccountType } from '#gr8neo/prisma/books';
 
 export const StandardDefaultChartAccounts = [
   {

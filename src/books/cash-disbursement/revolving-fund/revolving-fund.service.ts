@@ -2,7 +2,6 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
 
 import {
-  CompanyUnitType,
   Party,
   PartyAddress,
   RevolvingFundReplenishmentStatus,
@@ -10,27 +9,20 @@ import {
   Prisma,
   ProjectMaintenance,
   ResponsibilityCenter,
-} from '@prisma/client';
+} from '#gr8neo/prisma/books';
+import { CompanyUnitType } from '#gr8neo/prisma/core';
 
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
-
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
-
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
-
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
-
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
-
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction } from '../../../common/utils/module-permissions.util';
-
 import { roundMoney } from '../../../common/utils/money.util';
-
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
-
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { resolveTaxId } from '../../../common/utils/tax.util';
 
@@ -41,30 +33,20 @@ import {
   suggestTemporaryTransactionNumberForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateRevolvingFundDto } from './dto/create-revolving-fund.dto';
-
 import { GetRevolvingFundCopyFromCandidatesQueryDto } from './copy-from/dto/get-revolving-fund-copy-from-candidates-query.dto';
-
 import { GetRevolvingFundListQueryDto } from './dto/get-revolving-fund-list-query.dto';
-
 import { RevolvingFundDetailDto } from './dto/revolving-fund-detail.dto';
-
 import { UpdateRevolvingFundDto } from './dto/update-revolving-fund.dto';
-
 import { UpdateRevolvingFundStatusDto } from './dto/update-revolving-fund-status.dto';
-
 import { RevolvingFundMapper } from './mappers/revolving-fund.mapper';
-
 import { RevolvingFundInclude } from './prisma/revolving-fund.include';
 
 export const RevolvingFundModuleCode = 'RF';
-
 export const RevolvingFundCopySourceLabel = 'Revolving Fund';
 
 const ActiveRevolvingFundReplenishmentStatuses = [
   RevolvingFundReplenishmentStatus.DRAFT,
-
   RevolvingFundReplenishmentStatus.FOR_APPROVAL,
-
   RevolvingFundReplenishmentStatus.SAVED,
 ];
 
@@ -78,17 +60,19 @@ function getRevolvingFundDetailConsumptionKey(sourceId: string, supplierCode?: s
 
 @Injectable()
 export class RevolvingFundService {
-  constructor(
-    private readonly prisma: PrismaService,
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
 
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
     private readonly companyCurrencyService: CompanyCurrencyService,
   ) {}
 
   async findAll(user: AuthUser, query: GetRevolvingFundListQueryDto) {
     const companyId = getActiveCompanyId(user);
-
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
-
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, RevolvingFundModuleCode, PermissionAction.VIEW, 'You do not have permission to view RevolvingFund records.');
 
     const branchUnitId = await this.resolveBranchUnitId(companyId, query.branchUnitId);
@@ -143,7 +127,7 @@ export class RevolvingFundService {
   async findOne(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
 
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
 
     ensureModuleAction(user, companyId, RevolvingFundModuleCode, PermissionAction.VIEW, 'You do not have permission to view RevolvingFund records.');
 
@@ -164,7 +148,7 @@ export class RevolvingFundService {
 
   async getApprovalHistory(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const recordId = parsePositiveBigIntId(id, 'Revolving Fund ID');
     const record = await this.prisma.revolvingFund.findFirst({
       where: { id: recordId, companyId, deletedAt: null },
@@ -175,18 +159,18 @@ export class RevolvingFundService {
       moduleScope: RevolvingFundModuleCode,
       referenceNo: record.transactionNo,
       record,
-    });
+    }, this.core);
   }
 
   async getAuditTrail(user: AuthUser, id: string, includeAll = false) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const recordId = parsePositiveBigIntId(id, 'Revolving Fund ID');
     const record = await this.prisma.revolvingFund.findFirst({
       where: { id: recordId, companyId, deletedAt: null },
     });
     if (!record) throw new NotFoundException('Revolving Fund record not found.');
-    return getAuditTrail(this.prisma, {
+    return getAuditTrail(this.core, {
       companyId,
       entityType: ['RevolvingFund', 'Transaction:RF'],
       entityId: recordId,
@@ -196,7 +180,7 @@ export class RevolvingFundService {
 
   async recordView(user: AuthUser, id: string, mode?: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const recordId = parsePositiveBigIntId(id, 'Revolving Fund ID');
     const record = await this.prisma.revolvingFund.findFirst({
       where: { id: recordId, companyId, deletedAt: null },
@@ -216,27 +200,23 @@ export class RevolvingFundService {
 
   async suggestTransactionNumber(user: AuthUser, branchUnitId?: number) {
     const companyId = getActiveCompanyId(user);
-
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
 
     const resolvedBranchId = await this.resolveBranchUnitId(companyId, branchUnitId);
 
     const suggestion = await suggestTransactionNumberForCompanyBranch(this.prisma, {
       branchUnitId: resolvedBranchId,
-
       companyId,
-
       moduleCode: RevolvingFundModuleCode,
-    });
+    }, this.core.numberingReferences());
 
     const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
       branchUnitId: resolvedBranchId,
       companyId,
       moduleCode: RevolvingFundModuleCode,
-    });
+    }, this.core.numberingReferences());
     return {
       branchUnitId: resolvedBranchId,
-
       inputMode: suggestion.inputMode,
       transactionNo: temporaryTransactionNo,
       temporaryTransactionNo,
@@ -245,8 +225,7 @@ export class RevolvingFundService {
 
   async findCopyFromCandidates(user: AuthUser, query: GetRevolvingFundCopyFromCandidatesQueryDto) {
     const companyId = getActiveCompanyId(user);
-
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
 
     ensureModuleAction(user, companyId, RevolvingFundModuleCode, PermissionAction.VIEW, 'You do not have permission to view RevolvingFund records.');
 
@@ -497,8 +476,7 @@ export class RevolvingFundService {
 
   async create(user: AuthUser, dto: CreateRevolvingFundDto) {
     const companyId = getActiveCompanyId(user);
-
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
 
     ensureModuleAction(user, companyId, RevolvingFundModuleCode, PermissionAction.CREATE, 'You do not have permission to create RevolvingFund records.');
 
@@ -511,19 +489,16 @@ export class RevolvingFundService {
       const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? RevolvingFundStatus.DRAFT);
       const temporaryTransactionNo =
         targetStatus === RevolvingFundStatus.DRAFT
-          ? await generateTemporaryTransactionNumberForCompanyBranch(tx, { branchUnitId, companyId, moduleCode: RevolvingFundModuleCode })
+          ? await generateTemporaryTransactionNumberForCompanyBranch(tx, { branchUnitId, companyId, moduleCode: RevolvingFundModuleCode }, this.core.numberingReferences())
           : null;
       const assignedNo =
         temporaryTransactionNo ??
         (await resolveTransactionNumberForCompanyBranch(tx, {
           branchUnitId,
-
           companyId,
-
           moduleCode: RevolvingFundModuleCode,
-
           requestedTransactionNumber: inputNo,
-        }));
+        }, this.core.numberingReferences()));
 
       const existing = await tx.revolvingFund.findFirst({
         where: { companyId, transactionNo: assignedNo, deletedAt: null },
@@ -621,7 +596,7 @@ export class RevolvingFundService {
   async update(user: AuthUser, id: string, dto: UpdateRevolvingFundDto) {
     const companyId = getActiveCompanyId(user);
 
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
 
     ensureModuleAction(user, companyId, RevolvingFundModuleCode, PermissionAction.UPDATE, 'You do not have permission to update RevolvingFund records.');
 
@@ -749,7 +724,7 @@ export class RevolvingFundService {
   async updateStatus(user: AuthUser, id: string, dto: UpdateRevolvingFundStatusDto) {
     const companyId = getActiveCompanyId(user);
 
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
 
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status);
     ensureModuleAction(
@@ -789,12 +764,16 @@ export class RevolvingFundService {
       updatedByUserId: user.id,
     };
     if (targetStatus !== RevolvingFundStatus.DRAFT && existing.temporaryTransactionNo) {
-      statusData.transactionNo = await resolveTransactionNumberForCompanyBranch(this.prisma, {
-        branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
-        companyId,
-        moduleCode: RevolvingFundModuleCode,
-        requestedTransactionNumber: null,
-      });
+      statusData.transactionNo = await resolveTransactionNumberForCompanyBranch(
+        this.prisma,
+        {
+          branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
+          companyId,
+          moduleCode: RevolvingFundModuleCode,
+          requestedTransactionNumber: null,
+        },
+        this.core.numberingReferences(),
+      );
       statusData.temporaryTransactionNo = null;
     }
 
@@ -836,7 +815,7 @@ export class RevolvingFundService {
   async remove(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
 
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
 
     ensureModuleAction(user, companyId, RevolvingFundModuleCode, PermissionAction.CANCEL, 'You do not have permission to cancel/delete RevolvingFund records.');
 
@@ -1362,7 +1341,7 @@ export class RevolvingFundService {
   }
 
   private async resolveBranchUnitId(companyId: number, branchUnitId?: number): Promise<number> {
-    const unit = await this.prisma.companyUnit.findFirst({
+    const unit = await this.core.findFirstCompanyUnit({
       where: {
         companyId,
 
@@ -1391,13 +1370,13 @@ export class RevolvingFundService {
     action?: string,
     description?: string,
     details?: AuditLogDetails,
-    client: Prisma.TransactionClient | PrismaService = this.prisma,
+    client?: Prisma.TransactionClient,
   ) {
     if ('user' in inputOrUser) {
-      return writeModuleAuditEvent(this.prisma, { module: 'Revolving Fund', entityType: 'RevolvingFund' }, inputOrUser);
+      return writeModuleAuditEvent(this.core, { module: 'Revolving Fund', entityType: 'RevolvingFund' }, inputOrUser);
     }
     return writeModuleAuditEvent(
-      this.prisma,
+      this.core,
       { module: 'Revolving Fund', entityType: 'RevolvingFund' },
       {
         user: inputOrUser,

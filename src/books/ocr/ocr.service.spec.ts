@@ -1,10 +1,10 @@
+import { booksPersistence } from '../../../test/helpers/books-persistence';
 import 'reflect-metadata';
 import { BadRequestException } from '@nestjs/common';
 import sharp from 'sharp';
 import { OcrImagePreprocessorService } from './processors/ocr-image-preprocessor.service';
 import { AppRole } from '../../common/enums/app-role.enum';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
-import type { PrismaService } from '../../prisma/prisma.service';
 import type { OcrModuleConfigResponseDto } from '../system-administration/ocr-maintenance/dto/ocr-module-config-response.dto';
 import type { OcrMaintenanceService } from '../system-administration/ocr-maintenance/ocr-maintenance.service';
 import type { OcrPolicyEvaluator } from './evaluators/ocr-policy.evaluator';
@@ -16,7 +16,7 @@ import type { OcrResultValidator } from './validators/ocr-result.validator';
 
 describe('OcrService', () => {
   let service: OcrService;
-  let mockPrisma: Partial<PrismaService>;
+  let mockPrisma: any;
   let mockOcrMaintenance: Partial<OcrMaintenanceService>;
   let mockTextractService: Partial<AwsTextractService>;
   let mockNormalizer: Partial<OcrNormalizer>;
@@ -62,7 +62,7 @@ describe('OcrService', () => {
     mockPrisma = {
       membership: {
         findUnique: jest.fn().mockResolvedValue({ status: 'ACTIVE' }),
-      } as unknown as PrismaService['membership'],
+      },
     };
 
     mockOcrMaintenance = {
@@ -109,7 +109,7 @@ describe('OcrService', () => {
     };
 
     service = new OcrService(
-      mockPrisma as PrismaService,
+      booksPersistence(mockPrisma)[1],
       mockOcrMaintenance as OcrMaintenanceService,
       mockTextractService as AwsTextractService,
       mockNormalizer as OcrNormalizer,
@@ -211,7 +211,7 @@ describe('OcrService', () => {
     unsafePng.writeUInt32BE(8, 20);
     const actualPreprocessor = new OcrImagePreprocessorService();
     service = new OcrService(
-      mockPrisma as PrismaService,
+      booksPersistence(mockPrisma)[1],
       mockOcrMaintenance as OcrMaintenanceService,
       mockTextractService as AwsTextractService,
       mockNormalizer as OcrNormalizer,
@@ -238,7 +238,7 @@ describe('OcrService', () => {
   it('does not send a recognized but corrupted JPEG to Textract', async () => {
     const actualPreprocessor = new OcrImagePreprocessorService();
     service = new OcrService(
-      mockPrisma as PrismaService,
+      booksPersistence(mockPrisma)[1],
       mockOcrMaintenance as OcrMaintenanceService,
       mockTextractService as AwsTextractService,
       mockNormalizer as OcrNormalizer,

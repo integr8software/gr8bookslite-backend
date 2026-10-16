@@ -1,9 +1,10 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
-const { assertDatabaseEnvironment } = require('./env/database-guard.cjs');
-const { resolveCommand } = require('./env/command-resolver.cjs');
-const { loadEnvFile } = require('./env/env-loader.cjs');
+const { assertDatabaseEnvironment } = require('./shared/env/database-guard.cjs');
+const { resolveCommand } = require('./shared/env/command-resolver.cjs');
+const { loadEnvFile } = require('./shared/env/env-loader.cjs');
+const { legacySchemaFiles } = require('./shared/legacy-prisma-schema.cjs');
 
 const [, , envFile] = process.argv;
 const projectRoot = process.cwd();
@@ -19,11 +20,11 @@ function readJson(filePath) {
 }
 
 function isPrismaClientCurrent() {
-  const schemaPath = path.resolve(projectRoot, 'prisma', 'schema.prisma');
-  const generatedClientPath = path.resolve(projectRoot, 'node_modules', '.prisma', 'client');
+  const installedClientPackagePath = path.resolve(projectRoot, 'node_modules', '@prisma', 'client', 'package.json');
+  const actualClientPackagePath = fs.realpathSync(installedClientPackagePath);
+  const generatedClientPath = path.resolve(actualClientPackagePath, '..', '..', '..', '.prisma', 'client');
   const generatedSchemaPath = path.join(generatedClientPath, 'schema.prisma');
   const generatedPackagePath = path.join(generatedClientPath, 'package.json');
-  const installedClientPackagePath = path.resolve(projectRoot, 'node_modules', '@prisma', 'client', 'package.json');
   const generatedEntryPath = path.join(generatedClientPath, 'index.js');
 
   if (
@@ -42,9 +43,9 @@ function isPrismaClientCurrent() {
     return false;
   }
 
-  const schemaContent = fs.readFileSync(schemaPath);
-  const generatedSchemaContent = fs.readFileSync(generatedSchemaPath);
-  return schemaContent.equals(generatedSchemaContent);
+  const generatedSchemaModifiedAt = fs.statSync(generatedSchemaPath).mtimeMs;
+  const schemaFiles = legacySchemaFiles(projectRoot);
+  return schemaFiles.length > 0 && schemaFiles.every((schemaFile) => fs.statSync(schemaFile).mtimeMs <= generatedSchemaModifiedAt);
 }
 
 function addWindowsPrismaEnginePaths(environment) {

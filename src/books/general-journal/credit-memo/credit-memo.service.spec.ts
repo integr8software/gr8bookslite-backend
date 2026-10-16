@@ -1,6 +1,7 @@
+import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { CreditMemoStatus, Prisma } from '@prisma/client';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
-import { PrismaService } from '../../../prisma/prisma.service';
+
 import { CreditMemoService } from './credit-memo.service';
 import { CreditMemoAccountingService } from './services/credit-memo-accounting.service';
 
@@ -11,9 +12,10 @@ type CreditMemoServiceInternals = {
 
 describe('CreditMemoService', () => {
   const service = new CreditMemoService(
-    {} as PrismaService,
+    ...booksPersistence({}),
     {} as CompanyCurrencyService,
     {} as CreditMemoAccountingService,
+    {} as never,
   ) as unknown as CreditMemoServiceInternals;
 
   describe('getJournalEntryStatus', () => {

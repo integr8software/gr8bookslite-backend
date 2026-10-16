@@ -1,8 +1,9 @@
 import { defineConfig, env } from 'prisma/config';
+import { prepareLegacySchema } from './scripts/shared/legacy-prisma-schema.cjs';
 
 export default defineConfig({
   engine: 'classic',
-  schema: 'prisma/schema.prisma',
+  schema: prepareLegacySchema(),
   migrations: {
     path: 'prisma/migrations',
     seed: 'ts-node prisma/seed.ts',

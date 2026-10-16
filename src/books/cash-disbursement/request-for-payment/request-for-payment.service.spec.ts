@@ -1,7 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
-import { Prisma, RequestForPaymentStatus } from '@prisma/client';
+import { Prisma, RequestForPaymentStatus } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { RequestForPaymentService } from './request-for-payment.service';
 
 type RequestForPaymentServiceInternals = {
@@ -21,7 +22,7 @@ type RequestForPaymentServiceInternals = {
 };
 
 describe('RequestForPaymentService', () => {
-  const service = new RequestForPaymentService({} as PrismaService) as unknown as RequestForPaymentServiceInternals;
+  const service = new RequestForPaymentService({ persistence: {} } as BooksPrismaService, {} as CoreLookupService) as unknown as RequestForPaymentServiceInternals;
 
   it('calculates the header amount from its request details', () => {
     expect(service.calculateAmount([{ amount: 1250 }, { amount: 3750 }, {}])).toBe(5000);
@@ -65,18 +66,28 @@ describe('RequestForPaymentService', () => {
 
   it('keeps FOR_APPROVAL status only when an active approval workflow exists', async () => {
     const prismaWithWorkflow = {
-      approvalRule: {
-        findFirst: jest.fn().mockResolvedValue({ id: 'rule-rfp-1' }),
+      persistence: {
+        approvalRule: {
+          findFirst: jest.fn().mockResolvedValue({ id: 'rule-rfp-1' }),
+        },
       },
-    } as unknown as PrismaService;
-    const serviceWithWorkflow = new RequestForPaymentService(prismaWithWorkflow) as unknown as RequestForPaymentServiceInternals;
+    } as unknown as BooksPrismaService;
+    const serviceWithWorkflow = new RequestForPaymentService(
+      prismaWithWorkflow,
+      {} as CoreLookupService,
+    ) as unknown as RequestForPaymentServiceInternals;
 
     const prismaWithoutWorkflow = {
-      approvalRule: {
-        findFirst: jest.fn().mockResolvedValue(null),
+      persistence: {
+        approvalRule: {
+          findFirst: jest.fn().mockResolvedValue(null),
+        },
       },
-    } as unknown as PrismaService;
-    const serviceWithoutWorkflow = new RequestForPaymentService(prismaWithoutWorkflow) as unknown as RequestForPaymentServiceInternals;
+    } as unknown as BooksPrismaService;
+    const serviceWithoutWorkflow = new RequestForPaymentService(
+      prismaWithoutWorkflow,
+      {} as CoreLookupService,
+    ) as unknown as RequestForPaymentServiceInternals;
 
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RequestForPaymentStatus.FOR_APPROVAL)).resolves.toBe(
       RequestForPaymentStatus.FOR_APPROVAL,
@@ -123,18 +134,21 @@ describe('RequestForPaymentService', () => {
       },
     ];
     const prisma = {
-      requestForPayment: {
-        findFirst: jest.fn().mockResolvedValue(rfp),
+      persistence: {
+        requestForPayment: {
+          findFirst: jest.fn().mockResolvedValue(rfp),
+        },
+        approvalTransaction: {
+          findFirst: jest.fn().mockResolvedValue(approvalTransaction),
+        },
       },
-      approvalTransaction: {
-        findFirst: jest.fn().mockResolvedValue(approvalTransaction),
-      },
-      auditLog: {
-        findMany: jest.fn().mockResolvedValue(auditLogs),
-        count: jest.fn().mockResolvedValue(1),
-      },
-    } as unknown as PrismaService;
-    const paymentService = new RequestForPaymentService(prisma);
+    } as unknown as BooksPrismaService;
+    const core = {
+      assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+      findManyAuditLogs: jest.fn().mockResolvedValue(auditLogs),
+      countAuditLog: jest.fn().mockResolvedValue(1),
+    } as unknown as CoreLookupService;
+    const paymentService = new RequestForPaymentService(prisma, core);
 
     const historyResult = await paymentService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '401');
     expect(historyResult.history.approvers).toHaveLength(1);

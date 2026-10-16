@@ -1,5 +1,4 @@
-import type { JournalEntryDetail, Prisma } from '@prisma/client';
-import { JournalVoucherInclude } from '../prisma/journal-voucher.include';
+import type { JournalEntryDetail, JournalVoucher, Prisma } from '#gr8neo/prisma/books';
 
 export type JournalVoucherJournalEntry = JournalEntryDetail & {
   currencyCode: string;
@@ -10,9 +9,7 @@ export type JournalVoucherJournalEntry = JournalEntryDetail & {
   referenceType: string;
 };
 
-export type JournalVoucherBase = Prisma.JournalVoucherGetPayload<{
-  include: typeof JournalVoucherInclude;
-}>;
+export type JournalVoucherBase = JournalVoucher;
 
 export type JournalVoucherWithEntries = JournalVoucherBase & {
   journalEntries: JournalVoucherJournalEntry[];

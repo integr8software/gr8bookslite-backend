@@ -1,5 +1,4 @@
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { PrismaService } from '../../../prisma/prisma.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
@@ -11,7 +10,6 @@ import { CreateCountSheetDto } from './dto/create-count-sheet.dto';
 import { CountSheetMapper } from './mappers/count-sheet.mapper';
 
 jest.mock('../../../common/utils/module-access.util', () => ({
-  ensureActiveCompanyAccess: jest.fn(),
   getActiveCompanyId: jest.fn(() => 7),
 }));
 jest.mock('../../../common/utils/module-permissions.util', () => ({
@@ -38,9 +36,18 @@ describe('CountSheetService numbering', () => {
     jest.mocked(resolveTransactionNumberForCompanyBranch).mockResolvedValue('CS000001');
   });
 
+  function core() {
+    return {
+      assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+      findManyCompanyUnits: jest.fn().mockResolvedValue([{ id: 3 }]),
+      users: jest.fn().mockResolvedValue([]),
+      numberingReferences: jest.fn(() => ({ modules: [], companyUnits: [], branches: [] })),
+    };
+  }
+
   it('shows the temporary registry number for Sheet No.', async () => {
-    const prisma = { companyUnit: { findFirst: jest.fn().mockResolvedValue({ id: 3 }) } };
-    const service = new CountSheetService(prisma as unknown as PrismaService);
+    const prisma = {};
+    const service = new CountSheetService({ persistence: prisma } as never, core() as never);
 
     await expect(service.suggestSheetNumber(user)).resolves.toMatchObject({
       branchUnitId: 3,
@@ -57,11 +64,10 @@ describe('CountSheetService numbering', () => {
     const create = jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...data, id: 1n }));
     const tx = { pettyCashCountSheet: { create } };
     const prisma = {
-      companyUnit: { findFirst: jest.fn().mockResolvedValue({ id: 3 }) },
       $transaction: jest.fn((callback) => callback(tx)),
     };
     const mapper = jest.spyOn(CountSheetMapper, 'toResponseDto').mockImplementation((record) => record as never);
-    const service = new CountSheetService(prisma as unknown as PrismaService);
+    const service = new CountSheetService({ persistence: prisma } as never, core() as never);
     const dto = {
       countDate: '2026-10-08',
       countTime: '02:00 PM',
@@ -88,6 +94,7 @@ describe('CountSheetService numbering', () => {
         expect(resolveTransactionNumberForCompanyBranch).toHaveBeenCalledWith(
           tx,
           expect.objectContaining({ moduleCode: 'CS', requestedTransactionNumber: null }),
+          expect.any(Object),
         );
       }
     } finally {
@@ -114,7 +121,7 @@ describe('CountSheetService numbering', () => {
       $transaction: jest.fn((callback) => callback(tx)),
     };
     const mapper = jest.spyOn(CountSheetMapper, 'toResponseDto').mockImplementation((record) => record as never);
-    const service = new CountSheetService(prisma as unknown as PrismaService);
+    const service = new CountSheetService({ persistence: prisma } as never, core() as never);
 
     try {
       await service.update(user, '1', { status: 'Submitted', sheetNo: 'CSTMP-000001' });
@@ -126,6 +133,7 @@ describe('CountSheetService numbering', () => {
       expect(resolveTransactionNumberForCompanyBranch).toHaveBeenCalledWith(
         tx,
         expect.objectContaining({ moduleCode: 'CS', requestedTransactionNumber: null }),
+        expect.any(Object),
       );
     } finally {
       mapper.mockRestore();

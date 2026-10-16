@@ -1,8 +1,9 @@
-import { ChartAccount, ChartAccountLevel, ChartAccountStatus, Prisma } from '@prisma/client';
+import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
+import { ChartAccount, ChartAccountLevel, ChartAccountStatus, Prisma } from '#gr8neo/prisma/books';
 import { generateNextAccountCodeFromSiblings } from '../../chart-of-accounts/utils/chart-account-code.util';
 import { findSystemAccountGroupOrThrow, SystemAccountGroups } from '../../chart-of-accounts/utils/system-account-groups.util';
 
-type PrismaClientLike = Prisma.TransactionClient;
+type PrismaClientLike = BooksSeedTransaction;
 
 type ItemCategoryAccountRole = 'inventory' | 'sales' | 'costOfSales' | 'expense';
 
@@ -104,7 +105,7 @@ async function resolvePostingAccount(
   const parentAccount = await findSystemAccountGroupOrThrow(tx, companyId, definition.parent);
   const accountTitle = getItemCategoryAccountTitle(definition.titlePrefix, categoryName);
   const generatedDescription = getItemCategoryAccountDescription(categoryName);
-  const existingAccount = await tx.chartAccount.findFirst({
+  const chartAccountFindFirstArgs1 = {
     where: {
       companyId,
       parentAccountId: parentAccount.id,
@@ -118,25 +119,29 @@ async function resolvePostingAccount(
       id: true,
       description: true,
     },
-  });
+  } satisfies Prisma.ChartAccountFindFirstArgs;
+  const findFirstChartAccount1 = tx.chartAccount.findFirst<typeof chartAccountFindFirstArgs1>;
+  const existingAccount = await findFirstChartAccount1(chartAccountFindFirstArgs1);
 
   if (existingAccount) {
     if (existingAccount.description === generatedDescription) {
-      await tx.chartAccount.update({
+      const chartAccountUpdateArgs2 = {
         where: {
           id: existingAccount.id,
         },
         data: {
           description: null,
         },
-      });
+      } satisfies Prisma.ChartAccountUpdateArgs;
+      const updateChartAccount2 = tx.chartAccount.update<typeof chartAccountUpdateArgs2>;
+      await updateChartAccount2(chartAccountUpdateArgs2);
     }
 
     return existingAccount.id;
   }
 
   const accountCode = await generateNextPostingAccountCode(tx, companyId, parentAccount);
-  const account = await tx.chartAccount.create({
+  const chartAccountCreateArgs3 = {
     data: {
       companyId,
       parentAccountId: parentAccount.id,
@@ -159,7 +164,9 @@ async function resolvePostingAccount(
     select: {
       id: true,
     },
-  });
+  } satisfies Prisma.ChartAccountCreateArgs;
+  const createChartAccount3 = tx.chartAccount.create<typeof chartAccountCreateArgs3>;
+  const account = await createChartAccount3(chartAccountCreateArgs3);
 
   return account.id;
 }
@@ -169,7 +176,7 @@ function getItemCategoryAccountDescription(categoryName: string) {
 }
 
 async function generateNextPostingAccountCode(tx: PrismaClientLike, companyId: number, parentAccount: Pick<ChartAccount, 'id' | 'accountCode'>) {
-  const siblings = await tx.chartAccount.findMany({
+  const chartAccountFindManyArgs4 = {
     where: {
       companyId,
       parentAccountId: parentAccount.id,
@@ -177,7 +184,9 @@ async function generateNextPostingAccountCode(tx: PrismaClientLike, companyId: n
     select: {
       accountCode: true,
     },
-  });
+  } satisfies Prisma.ChartAccountFindManyArgs;
+  const findManyChartAccount4 = tx.chartAccount.findMany<typeof chartAccountFindManyArgs4>;
+  const siblings = await findManyChartAccount4(chartAccountFindManyArgs4);
 
   return generateNextAccountCodeFromSiblings({
     parentCode: parentAccount.accountCode,

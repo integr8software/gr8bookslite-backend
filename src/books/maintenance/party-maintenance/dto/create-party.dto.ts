@@ -17,7 +17,7 @@ import {
   Min,
   ValidateNested,
 } from 'class-validator';
-import { PartyClassification, PartyStatus, PartyType } from '@prisma/client';
+import { PartyClassification, PartyStatus, PartyType } from '#gr8neo/prisma/books';
 import { PartyPurchaseTypeOptions } from '../utils/party-purchase-type.util';
 import { CreatePartyAddressDto } from './create-party-address.dto';
 

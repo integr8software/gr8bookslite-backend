@@ -1,10 +1,11 @@
+import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { ChartAccountStatus } from '@prisma/client';
 import { BankMasterfileLookupService } from './bank-masterfile-lookup.service';
 
 describe('BankMasterfileLookupService', () => {
   it('normalizes lookup filters and masks account numbers', async () => {
     const prisma = { bankAccount: { findMany: jest.fn() } };
-    const service = new BankMasterfileLookupService(prisma as never);
+    const service = new BankMasterfileLookupService(...booksPersistence(prisma));
     prisma.bankAccount.findMany.mockResolvedValue([
       { id: 10n, bankName: 'Demo Bank', accountName: 'Operating', accountNumber: ' 1234567890 ', currencyCode: 'PHP', status: ChartAccountStatus.ACTIVE },
     ]);
@@ -34,7 +35,7 @@ describe('BankMasterfileLookupService', () => {
           ]),
       },
     };
-    const service = new BankMasterfileLookupService(prisma as never);
+    const service = new BankMasterfileLookupService(...booksPersistence(prisma));
 
     await expect(service.findOptions({ companyId: 11 })).resolves.toEqual([expect.objectContaining({ maskedAccountNumber: '***' })]);
   });

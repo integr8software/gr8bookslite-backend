@@ -19,9 +19,11 @@ import {
   RevolvingFundReplenishmentStatus,
   RevolvingFundStatus,
   ServiceInvoiceStatus,
-} from '@prisma/client';
+} from '#gr8neo/prisma/books';
+import { Prisma as CorePrisma } from '#gr8neo/prisma/core';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { stringifyAuditMetadataValue } from '../../../common/utils/audit-metadata.util';
 import { resolveTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { ApprovalTransactionActionDto } from './dto/approval-transaction-action.dto';
@@ -30,10 +32,17 @@ import { ApprovalRuleInclude, ApprovalRulePayload, mapApprovalRulesToWorkflows }
 
 @Injectable()
 export class ApprovalManagementService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider?.persistence ?? (this.prismaProvider as unknown as BooksPrismaService['persistence']);
+  }
+
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
 
   async findTransactionModules() {
-    const modules = await this.prisma.module.findMany({
+    const modules = await this.core.findManyModules({
       where: {
         OR: TransactionModuleTypeWhere,
         isActive: true,
@@ -301,13 +310,29 @@ export class ApprovalManagementService {
     const apvAmounts = await this.findAccountsPayableVoucherAmounts(companyId, headers);
     const sourceReferenceNos = await this.findSourceTransactionReferenceNos(companyId, headers);
     const transactions: Array<ReturnType<typeof mapApprovalContext>> = [];
+    const contexts: ApprovalContext[] = [];
 
     for (const header of headers) {
       const context = await this.buildApprovalContext(this.prisma, companyId, header, rulesByScope, apvAmounts, sourceReferenceNos);
 
       if (context) {
-        transactions.push(mapApprovalContext(context, user.id));
+        contexts.push(context);
       }
+    }
+
+    const missingUserIds = [
+      ...new Set(
+        contexts.flatMap((c) =>
+          c.progress.approvers
+            .filter((a) => !a.user?.name)
+            .map((a) => a.userId),
+        ),
+      ),
+    ];
+    const userMap = missingUserIds.length > 0 && this.core ? await this.core.auditUserNames(missingUserIds) : new Map<number, string>();
+
+    for (const context of contexts) {
+      transactions.push(mapApprovalContext(context, user.id, userMap));
     }
 
     return { transactions };
@@ -321,17 +346,18 @@ export class ApprovalManagementService {
       throw new BadRequestException('Module ID and reference ID are required.');
     }
 
-    const logs = await this.prisma.auditLog.findMany({
+    const logs = await this.core.findManyAuditLogs({
       where: { companyId, entityType: `Transaction:${moduleScope}`, entityId: normalizedReferenceId },
-      include: { actorUser: { select: { name: true } } },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
+    const actorUserIds = logs.map((log) => log.actorUserId).filter((uid): uid is number => typeof uid === 'number');
+    const userMap = await this.core.auditUserNames(actorUserIds);
 
     return logs.map((log) => ({
       action: log.action,
       label:
         typeof log.metadata === 'object' && log.metadata !== null && 'label' in log.metadata ? stringifyAuditMetadataValue(log.metadata.label) : log.action,
-      actor: log.actorUser?.name ?? 'System',
+      actor: (log.actorUserId ? userMap.get(log.actorUserId) : null) ?? 'System',
       createdAt: log.createdAt,
       remarks: typeof log.metadata === 'object' && log.metadata !== null && 'remarks' in log.metadata ? stringifyAuditMetadataValue(log.metadata.remarks) : '',
     }));
@@ -427,7 +453,7 @@ export class ApprovalManagementService {
       if (willComplete) {
         await this.syncApprovedSourceTransaction(tx, context.header, user.id, now);
       }
-      await tx.auditLog.create({
+      await this.core.createAuditLog({
         data: {
           actorUserId: user.id,
           companyId,
@@ -439,7 +465,7 @@ export class ApprovalManagementService {
       });
       const auditTarget = getApprovalAuditTarget(context.header.referenceType);
       if (auditTarget) {
-        await tx.auditLog.create({
+        await this.core.createAuditLog({
           data: {
             actorUserId: user.id,
             companyId,
@@ -506,7 +532,7 @@ export class ApprovalManagementService {
       });
 
       await this.syncDisapprovedSourceTransaction(tx, context.header, user.id, now);
-      await tx.auditLog.create({
+      await this.core.createAuditLog({
         data: {
           actorUserId: user.id,
           companyId,
@@ -518,7 +544,7 @@ export class ApprovalManagementService {
       });
       const auditTarget = getApprovalAuditTarget(context.header.referenceType);
       if (auditTarget) {
-        await tx.auditLog.create({
+        await this.core.createAuditLog({
           data: {
             actorUserId: user.id,
             companyId,
@@ -540,7 +566,7 @@ export class ApprovalManagementService {
   }
 
   private async assertTransactionModuleExists(moduleCode: string) {
-    const module = await this.prisma.module.findFirst({
+    const module = await this.core.findFirstModule({
       where: {
         code: moduleCode,
         OR: TransactionModuleTypeWhere,
@@ -558,7 +584,7 @@ export class ApprovalManagementService {
 
   private async assertApproversBelongToCompany(companyId: number, dto: UpsertApprovalWorkflowDto) {
     const approverIds = [...new Set(dto.stages.flatMap((stage) => stage.approverIds))];
-    const users = await this.prisma.user.findMany({
+    const users = await this.core.findManyUsers({
       where: {
         id: {
           in: approverIds,
@@ -2022,7 +2048,7 @@ export class ApprovalManagementService {
     }
 
     if (isSequential && currentApprover.userId !== selectedApprover.userId) {
-      throw new BadRequestException(`Waiting for ${currentApprover.user.name} to approve first.`);
+      throw new BadRequestException(`Waiting for ${currentApprover.user?.name ?? 'previous approver'} to approve first.`);
     }
   }
 
@@ -2040,13 +2066,17 @@ export class ApprovalManagementService {
         throw new BadRequestException(`Cannot assign an official ${header.referenceType} number without a branch.`);
       }
 
-      const officialNumber = await resolveTransactionNumberForCompanyBranch(client as Prisma.TransactionClient, {
-        branchUnitId,
-        companyId: header.companyId,
-        moduleCode: header.referenceType === 'BILL' ? 'B' : header.referenceType === 'SALE' ? 'SI' : header.referenceType,
-        isIssued: (transactionNumber, context) =>
-          isApprovalSourceNumberIssued(db, header.referenceType, header.companyId, branchUnitId, transactionNumber, context.scope),
-      });
+      const officialNumber = await resolveTransactionNumberForCompanyBranch(
+        client as Prisma.TransactionClient,
+        {
+          branchUnitId,
+          companyId: header.companyId,
+          moduleCode: header.referenceType === 'BILL' ? 'B' : header.referenceType === 'SALE' ? 'SI' : header.referenceType,
+          isIssued: (transactionNumber, context) =>
+            isApprovalSourceNumberIssued(db, header.referenceType, header.companyId, branchUnitId, transactionNumber, context.scope),
+        },
+        this.core ? this.core.numberingReferences() : undefined,
+      );
       const sourcePurchaseOrder =
         header.referenceType === 'PO'
           ? await db.purchaseOrder.findFirst({
@@ -2180,6 +2210,15 @@ export class ApprovalManagementService {
       throw new NotFoundException('Approval transaction not found.');
     }
 
+    const missingUserIds = [
+      ...new Set(
+        updated.approvers
+          .filter((a) => !a.user?.name)
+          .map((a) => a.userId),
+      ),
+    ];
+    const userMap = missingUserIds.length > 0 && this.core ? await this.core.auditUserNames(missingUserIds) : new Map<number, string>();
+
     return mapApprovalContext(
       {
         amount: new Prisma.Decimal(updated.amount),
@@ -2189,10 +2228,14 @@ export class ApprovalManagementService {
         rule: updated.rule,
       },
       currentUserId,
+      userMap,
     );
   }
 
   private approvalDb(client: unknown) {
+    if (client && typeof client === 'object' && 'persistence' in client) {
+      return (client as { persistence: ApprovalManagementPrismaClient }).persistence;
+    }
     return client as ApprovalManagementPrismaClient;
   }
 }
@@ -2327,7 +2370,7 @@ function isSupportedApprovalSourceScope(referenceType: string): referenceType is
 const TransactionModuleTypeWhere = [
   { type: { array_contains: ['transaction'] } },
   { type: { array_contains: ['Transaction'] } },
-] satisfies Prisma.ModuleWhereInput[];
+] satisfies CorePrisma.ModuleWhereInput[];
 
 const JournalEntryHeaderSelect = {
   branchUnitId: true,
@@ -2346,14 +2389,6 @@ const JournalEntryHeaderSelect = {
 
 const ApprovalTransactionInclude = {
   approvers: {
-    include: {
-      user: {
-        select: {
-          id: true,
-          name: true,
-        },
-      },
-    },
     orderBy: {
       sequence: 'asc',
     },
@@ -2626,7 +2661,7 @@ type ApprovalTransactionApproverPayload = {
   remarks: string | null;
   sequence: number;
   status: string;
-  user: {
+  user?: {
     id: number;
     name: string;
   };
@@ -3295,7 +3330,7 @@ async function updateSourceTransaction(db: ApprovalManagementPrismaClient, heade
   }
 }
 
-function mapApprovalContext(context: ApprovalContext, currentUserId: number) {
+function mapApprovalContext(context: ApprovalContext, currentUserId: number, userMap?: Map<number, string>) {
   const approvers = [...context.progress.approvers].sort((first, second) => first.sequence - second.sequence);
   const isTerminal = isTerminalApprovalStatus(context.progress.status);
   const firstPendingApprover = isTerminal ? undefined : approvers.find((approver) => approver.status !== ApprovalStatusApproved);
@@ -3305,6 +3340,10 @@ function mapApprovalContext(context: ApprovalContext, currentUserId: number) {
     !isTerminal && selectedApprover?.status === ApprovalStatusPending && (!isSequential || firstPendingApprover?.userId === currentUserId),
   );
   const currentApprover = isSequential ? firstPendingApprover : canCurrentUserAct ? selectedApprover : firstPendingApprover;
+  const blockerName =
+    isSequential && !canCurrentUserAct
+      ? firstPendingApprover?.user?.name ?? (firstPendingApprover ? userMap?.get(firstPendingApprover.userId) : undefined)
+      : undefined;
 
   return {
     id:
@@ -3321,11 +3360,11 @@ function mapApprovalContext(context: ApprovalContext, currentUserId: number) {
     status: context.progress.status || context.header.status,
     canUpdateStatus: canCurrentUserAct,
     isSequential,
-    blockerName: isSequential && !canCurrentUserAct ? firstPendingApprover?.user.name : undefined,
+    blockerName,
     currentApproverId: currentApprover?.userId ?? null,
     approvers: approvers.map((approver) => ({
       approvedAt: approver.approvedAt,
-      name: approver.user.name,
+      name: approver.user?.name ?? userMap?.get(approver.userId) ?? 'Unknown user',
       remarks: approver.remarks,
       sequence: approver.sequence,
       status: approver.status,

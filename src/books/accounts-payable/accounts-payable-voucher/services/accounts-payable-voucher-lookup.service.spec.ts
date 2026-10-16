@@ -1,3 +1,4 @@
+import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { AccountNature, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType } from '@prisma/client';
 import { AppRole } from '../../../../common/enums/app-role.enum';
 import { AccountsPayableVoucherLookupService } from './accounts-payable-voucher-lookup.service';
@@ -26,7 +27,7 @@ describe('AccountsPayableVoucherLookupService', () => {
         ]),
       },
     };
-    const service = new AccountsPayableVoucherLookupService(prisma as never);
+    const service = new AccountsPayableVoucherLookupService(...booksPersistence(prisma));
 
     const result = await service.findExpenseTypes({ companyId: 11, id: 1, role: AppRole.SUPER_ADMIN, permissions: [] } as never);
 

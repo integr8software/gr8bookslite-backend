@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import {
   RevolvingFundReplenishmentCopySourceService,
   formatRevolvingFundReplenishmentReference,
@@ -7,7 +8,7 @@ import {
 } from './revolving-fund-replenishment-copy-source.service';
 
 describe('RevolvingFundReplenishmentCopySourceService', () => {
-  const service = new RevolvingFundReplenishmentCopySourceService({} as PrismaService);
+  const service = new RevolvingFundReplenishmentCopySourceService({ persistence: {} } as BooksPrismaService, {} as CoreLookupService);
 
   it('formats RFR reference correctly', () => {
     expect(formatRevolvingFundReplenishmentReference('RFR-2026-0001')).toBe('RFR:RFR-2026-0001');

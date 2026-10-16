@@ -1,3 +1,4 @@
+import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { Prisma } from '@prisma/client';
 import { AppRole } from '../../../../common/enums/app-role.enum';
 import { ItemsLookupService } from './items-lookup.service';
@@ -13,7 +14,7 @@ describe('ItemsLookupService', () => {
       },
     };
 
-    return { prisma, service: new ItemsLookupService(prisma as never) };
+    return { prisma, service: new ItemsLookupService(...booksPersistence(prisma)) };
   }
 
   it('returns active item options for the current company user', async () => {

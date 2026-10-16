@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { PurchaseRequestStatus } from '@prisma/client';
+import { PurchaseRequestStatus } from '#gr8neo/prisma/books';
 
 export class PurchaseRequestEntryResponseDto {
   @ApiProperty()

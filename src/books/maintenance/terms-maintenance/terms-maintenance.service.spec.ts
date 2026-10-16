@@ -1,3 +1,4 @@
+import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { TermDateMode, TermStatus, TermType } from '@prisma/client';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { TermsMaintenanceService } from './terms-maintenance.service';
@@ -10,7 +11,7 @@ describe('TermsMaintenanceService term options', () => {
       },
     };
 
-    return { prisma, service: new TermsMaintenanceService(prisma as never) };
+    return { prisma, service: new TermsMaintenanceService(...booksPersistence(prisma)) };
   }
 
   it('returns active day-based payment terms scoped to the company', async () => {
@@ -74,7 +75,7 @@ describe('TermsMaintenanceService term options', () => {
         findMany: jest.fn().mockResolvedValue([]),
       },
     };
-    const service = new TermsMaintenanceService(prisma as never);
+    const service = new TermsMaintenanceService(...booksPersistence(prisma));
 
     const result = await service.findAll({ companyId: 11, role: AppRole.SUPER_ADMIN, permissions: [] } as never, {
       termType: TermType.CREDIT,

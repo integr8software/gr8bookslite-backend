@@ -1,0 +1,1158 @@
+model ApproverSetup {
+  id                String              @id @default(uuid()) @db.Uuid
+  companyId         Int                 @map("company_id")
+  approverCondition String              @map("approver_condition")
+  levelName         String              @map("level_name")
+  type              String
+  status            String              @default("Active")
+  level             Int?
+  moduleScope       String              @map("module_scope")
+  validUntil        DateTime?           @map("valid_until")
+  createdAt         DateTime            @default(now()) @map("created_at")
+  updatedAt         DateTime            @updatedAt @map("updated_at")
+  company           Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  approvers         ApproverSetupUser[]
+  approvalRules     ApprovalRule[]
+
+  @@index([companyId])
+  @@index([moduleScope])
+  @@index([status])
+  @@map("approver_setups")
+}
+
+model ApproverSetupUser {
+  approverSetupId String        @map("approver_setup_id") @db.Uuid
+  userId          Int           @map("user_id")
+  sequence        Int           @default(1)
+  moduleScope     String        @default("") @map("module_scope")
+  approverSetup   ApproverSetup @relation(fields: [approverSetupId], references: [id], onDelete: Cascade)
+  user            User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([approverSetupId, userId])
+  @@index([userId])
+  @@map("approver_setup_users")
+}
+
+model ApprovalRule {
+  id                   String                @id @default(uuid()) @db.Uuid
+  companyId            Int                   @map("company_id")
+  approverSetupId      String                @map("approver_setup_id") @db.Uuid
+  ruleType             String                @map("rule_type")
+  routeName            String                @map("route_name")
+  amountRule           String                @map("amount_rule")
+  amount               String                @default("")
+  moduleScope          String                @map("module_scope")
+  moduleName           String                @default("") @map("module_name")
+  status               String                @default("Active")
+  description          String                @default("")
+  createdAt            DateTime              @default(now()) @map("created_at")
+  updatedAt            DateTime              @updatedAt @map("updated_at")
+  company              Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  approverSetup        ApproverSetup         @relation(fields: [approverSetupId], references: [id], onDelete: Cascade)
+  approvalTransactions ApprovalTransaction[]
+
+  @@index([approverSetupId])
+  @@index([companyId])
+  @@index([moduleScope])
+  @@index([status])
+  @@map("approval_rules")
+}
+
+model ApprovalTransaction {
+  id          String                        @id @default(uuid()) @db.Uuid
+  companyId   Int                           @map("company_id")
+  moduleScope String                        @map("module_scope")
+  referenceNo String                        @map("reference_no")
+  ruleId      String                        @map("rule_id") @db.Uuid
+  amount      Decimal                       @db.Decimal(18, 2)
+  status      String                        @default("For Approval")
+  createdAt   DateTime                      @default(now()) @map("created_at")
+  updatedAt   DateTime                      @updatedAt @map("updated_at")
+  company     Company                       @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  rule        ApprovalRule                  @relation(fields: [ruleId], references: [id], onDelete: Cascade)
+  approvers   ApprovalTransactionApprover[]
+
+  @@unique([companyId, moduleScope, referenceNo])
+  @@index([companyId])
+  @@index([moduleScope])
+  @@index([ruleId])
+  @@index([status])
+  @@map("approval_transactions")
+}
+
+model ApprovalTransactionApprover {
+  transactionId String              @map("transaction_id") @db.Uuid
+  userId        Int                 @map("user_id")
+  sequence      Int
+  status        String              @default("Pending")
+  approvedAt    DateTime?           @map("approved_at")
+  remarks       String?             @db.VarChar(500)
+  transaction   ApprovalTransaction @relation(fields: [transactionId], references: [id], onDelete: Cascade)
+  user          User                @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([transactionId, userId])
+  @@index([userId])
+  @@index([sequence])
+  @@index([status])
+  @@map("approval_transaction_approvers")
+}
+
+model ModuleField {
+  id              Int      @id @default(autoincrement())
+  moduleId        Int      @map("module_id")
+  fieldKey        String   @map("field_key")
+  label           String
+  sourcePath      String?  @map("source_path")
+  fieldType       String?  @map("field_type")
+  sortOrder       Int      @default(0) @map("sort_order")
+  isVisible       Boolean  @default(true) @map("is_visible")
+  isRequired      Boolean  @default(false) @map("is_required")
+  defaultVisible  Boolean  @default(true) @map("default_visible")
+  defaultRequired Boolean  @default(false) @map("default_required")
+  metadata        Json     @default("{}")
+  createdAt       DateTime @default(now()) @map("created_at")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+  module          Module   @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  @@unique([moduleId, fieldKey])
+  @@index([moduleId, isVisible, sortOrder])
+  @@map("module_fields")
+}
+
+model Tax {
+  id                                   Int                                @id @default(autoincrement())
+  sourceKey                            String                             @unique @map("source_key") @db.VarChar(40)
+  transactionType                      String                             @map("transaction_type") @db.VarChar(40)
+  taxType                              String                             @map("tax_type") @db.VarChar(40)
+  taxCode                              String                             @map("tax_code") @db.VarChar(40)
+  taxDescription                       String                             @map("tax_description")
+  taxRate                              Decimal                            @map("tax_rate") @db.Decimal(8, 4)
+  taxExempt                            Boolean                            @default(false) @map("tax_exempt")
+  taxAlias                             String?                            @map("tax_alias") @db.VarChar(40)
+  atc                                  String?                            @db.VarChar(40)
+  officialAtcCode                      String?                            @map("official_atc_code") @db.VarChar(40)
+  natureOfIncome                       String?                            @map("nature_of_income")
+  sortOrder                            Int                                @default(0) @map("sort_order")
+  status                               TaxStatus                          @default(ACTIVE)
+  createdAt                            DateTime                           @default(now()) @map("created_at")
+  updatedAt                            DateTime?                          @map("updated_at")
+  postingRules                         TaxPostingRule[]
+  cashVoucherVatDetails                CashVoucherDetail[]                @relation("CashVoucherVatTax")
+  cashVoucherAtcDetails                CashVoucherDetail[]                @relation("CashVoucherAtcTax")
+  disbursementVoucherVatDetails        DisbursementVoucherDetail[]        @relation("DisbursementVoucherVatTax")
+  disbursementVoucherAtcDetails        DisbursementVoucherDetail[]        @relation("DisbursementVoucherAtcTax")
+  pettyCashVoucherVatDetails           PettyCashVoucherDetail[]           @relation("PettyCashVoucherVatTax")
+  pettyCashVoucherAtcDetails           PettyCashVoucherDetail[]           @relation("PettyCashVoucherAtcTax")
+  pettyCashReplenishmentVatDetails     PettyCashReplenishmentDetail[]     @relation("PettyCashReplenishmentVatTax")
+  pettyCashReplenishmentAtcDetails     PettyCashReplenishmentDetail[]     @relation("PettyCashReplenishmentAtcTax")
+  revolvingFundVatDetails              RevolvingFundDetail[]              @relation("RevolvingFundVatTax")
+  revolvingFundAtcDetails              RevolvingFundDetail[]              @relation("RevolvingFundAtcTax")
+  revolvingFundReplenishmentVatDetails RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentVatTax")
+  revolvingFundReplenishmentAtcDetails RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentAtcTax")
+
+  @@index([transactionType])
+  @@index([taxType])
+  @@index([taxCode])
+  @@index([officialAtcCode])
+  @@index([status])
+  @@index([transactionType, taxType, sortOrder])
+  @@map("taxes")
+}
+
+model FormSignatorySetup {
+  id        Int                @id @default(autoincrement())
+  companyId Int                @map("company_id")
+  unitId    Int                @map("unit_id")
+  moduleId  Int                @map("module_id")
+  createdAt DateTime           @default(now()) @map("created_at")
+  updatedAt DateTime?          @map("updated_at")
+  company   Company            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  unit      CompanyUnit        @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  module    Module             @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  rows      FormSignatoryRow[]
+
+  @@unique([companyId, unitId, moduleId])
+  @@index([companyId])
+  @@index([unitId])
+  @@index([moduleId])
+  @@map("form_signatory_setups")
+}
+
+model FormSignatoryRow {
+  id                  Int                @id @default(autoincrement())
+  setupId             Int                @map("setup_id")
+  label               String
+  name                String
+  position            String?
+  signatureName       String?            @map("signature_name")
+  signatureImage      String?            @map("signature_image") @db.Text
+  signatureValidUntil DateTime?          @map("signature_valid_until")
+  isThisTemporary     Boolean?           @map("is_this_temporary")
+  createdAt           DateTime           @default(now()) @map("created_at")
+  updatedAt           DateTime?          @map("updated_at")
+  setup               FormSignatorySetup @relation(fields: [setupId], references: [id], onDelete: Cascade)
+
+  @@index([setupId])
+  @@map("form_signatory_rows")
+}
+
+model TransactionNumberSequence {
+  id                     Int                        @id @default(autoincrement())
+  branchUnitId           Int                        @map("branch_unit_id")
+  moduleId               Int                        @map("module_id")
+  inputMode              TransactionNumberInputMode @default(AUTO) @map("input_mode")
+  prefix                 String
+  suffix                 String                     @default("")
+  padding                Int                        @default(6)
+  startingNumber         Int                        @default(1) @map("starting_number")
+  currentNumber          Int                        @default(1) @map("current_number")
+  temporaryCurrentNumber Int                        @default(1) @map("temporary_current_number")
+  status                 TransactionNumberStatus    @default(ACTIVE)
+  createdAt              DateTime                   @default(now()) @map("created_at")
+  updatedAt              DateTime                   @updatedAt @map("updated_at")
+  branchUnit             CompanyUnit                @relation(fields: [branchUnitId], references: [id], onDelete: Cascade)
+  module                 Module                     @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  @@unique([moduleId, branchUnitId])
+  @@index([branchUnitId])
+  @@index([moduleId])
+  @@map("transaction_number_sequences")
+}
+
+model ChartAccount {
+  id                                       BigInt                             @id @default(autoincrement())
+  companyId                                Int                                @map("company_id")
+  parentAccountId                          BigInt?                            @map("parent_account_id")
+  accountCode                              String                             @map("account_code") @db.VarChar(20)
+  accountTitle                             String                             @map("account_title") @db.VarChar(250)
+  accountLevel                             ChartAccountLevel                  @map("account_level")
+  accountType                              ChartAccountType?                  @map("account_type")
+  accountNature                            AccountNature?                     @map("account_nature")
+  accountGroup                             Json?                              @map("account_group")
+  statementSection                         String?                            @map("statement_section") @db.VarChar(250)
+  reportAlias                              String?                            @map("report_alias") @db.VarChar(250)
+  description                              String?                            @db.VarChar(500)
+  isPostingAccount                         Boolean                            @default(false) @map("is_posting_account")
+  withSubsidiary                           Boolean                            @default(false) @map("with_subsidiary")
+  contraAccount                            Boolean                            @default(false) @map("contra_account")
+  showTotal                                Boolean                            @default(false) @map("show_total")
+  orderNo                                  Int?                               @map("order_no")
+  status                                   ChartAccountStatus                 @default(ACTIVE)
+  currencyCode                             String?                            @map("currency_code") @db.VarChar(10)
+  whoCreated                               String?                            @map("who_created") @db.VarChar(50)
+  whoModified                              String?                            @map("who_modified") @db.VarChar(50)
+  deletedAt                                DateTime?                          @map("deleted_at")
+  createdAt                                DateTime                           @default(now()) @map("created_at")
+  updatedAt                                DateTime?                          @map("updated_at")
+  company                                  Company                            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  parentAccount                            ChartAccount?                      @relation("ChartAccountHierarchy", fields: [parentAccountId], references: [id], onDelete: Restrict)
+  childAccounts                            ChartAccount[]                     @relation("ChartAccountHierarchy")
+  bankAccounts                             BankAccount[]
+  discounts                                Discount[]
+  partyDefaultReceivableAccounts           Party[]                            @relation("PartyDefaultReceivableAccount")
+  partyCustomerAdvanceAccounts             Party[]                            @relation("PartyCustomerAdvanceAccount")
+  partyDefaultPayableAccounts              Party[]                            @relation("PartyDefaultPayableAccount")
+  partyVendorAdvanceAccounts               Party[]                            @relation("PartyVendorAdvanceAccount")
+  partyEmployeeAdvanceAccounts             Party[]                            @relation("PartyEmployeeAdvanceAccount")
+  partyEmployeePayableAccounts             Party[]                            @relation("PartyEmployeePayableAccount")
+  defaultExpenseAccounts                   DefaultAccount[]                   @relation("DefaultAccountExpenseCoa")
+  defaultRevenueAccounts                   DefaultAccount[]                   @relation("DefaultAccountRevenueCoa")
+  defaultAssetAccounts                     DefaultAccount[]                   @relation("DefaultAccountAssetCoa")
+  defaultAccumulatedDepreciationAccounts   DefaultAccount[]                   @relation("DefaultAccountAccumulatedDepreciationCoa")
+  serviceMaintenanceRevenueAccounts        ServiceMaintenance[]               @relation("ServiceMaintenanceRevenueCoa")
+  itemCategoryInventoryAccounts            ItemCategory[]                     @relation("ItemCategoryInventoryAccount")
+  itemCategorySalesAccounts                ItemCategory[]                     @relation("ItemCategorySalesAccount")
+  itemCategoryCostOfSalesAccounts          ItemCategory[]                     @relation("ItemCategoryCostOfSalesAccount")
+  itemCategoryExpenseAccounts              ItemCategory[]                     @relation("ItemCategoryExpenseAccount")
+  companyAccountMappings                   CompanyAccountMapping[]
+  accountsPayableVouchers                  AccountsPayableVoucher[]
+  accountsPayableVoucherDetails            AccountsPayableVoucherDetails[]
+  officialReceipts                         OfficialReceipt[]
+  serviceInvoices                          ServiceInvoice[]
+  collectionReceipts                       CollectionReceipt[]
+  billingInvoices                          BillingInvoice[]
+  billings                                 Billing[]
+  billingStatements                        BillingStatement[]
+  journalEntryDetails                      JournalEntryDetail[]
+  acknowledgementReceipts                  AcknowledgementReceipt[]
+  provisionalReceipts                      ProvisionalReceipt[]
+  cashAdvances                             CashAdvance[]                      @relation("CashAdvanceDisbursementAccount")
+  advancesToSuppliers                      AdvancesToSupplier[]               @relation("AdvanceToSupplierDisbursementAccount")
+  cashVouchers                             CashVoucher[]
+  cashVoucherDetails                       CashVoucherDetail[]
+  disbursementVouchers                     DisbursementVoucher[]
+  disbursementVoucherDetails               DisbursementVoucherDetail[]
+  pettyCashVoucherExpenseDetails           PettyCashVoucherDetail[]           @relation("PettyCashVoucherDetailDisbursementAccount")
+  revolvingFundExpenseDetails              RevolvingFundDetail[]              @relation("RevolvingFundDetailDisbursementAccount")
+  pettyCashReplenishmentExpenseDetails     PettyCashReplenishmentDetail[]     @relation("PettyCashReplenishmentDetailDisbursementAccount")
+  revolvingFundReplenishmentExpenseDetails RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentDetailDisbursementAccount")
+
+  @@unique([companyId, accountCode], map: "chart_accounts_company_account_code_key")
+  @@index([parentAccountId], map: "chart_accounts_parent_account_id_idx")
+  @@index([status], map: "chart_accounts_status_idx")
+  @@index([companyId, status], map: "chart_accounts_company_status_idx")
+  @@map("chart_accounts")
+}
+
+model CompanyAccountMapping {
+  id              BigInt       @id @default(autoincrement())
+  companyId       Int          @map("company_id")
+  moduleCode      String       @map("module_code") @db.VarChar(20)
+  accountRole     String       @map("account_role") @db.VarChar(100)
+  chartAccountId  BigInt       @map("chart_account_id")
+  createdByUserId Int?         @map("created_by_user_id")
+  updatedByUserId Int?         @map("updated_by_user_id")
+  createdAt       DateTime     @default(now()) @map("created_at")
+  updatedAt       DateTime?    @map("updated_at")
+  company         Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  chartAccount    ChartAccount @relation(fields: [chartAccountId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, moduleCode, accountRole], map: "company_account_mappings_company_module_role_key")
+  @@index([chartAccountId], map: "company_account_mappings_chart_account_id_idx")
+  @@map("company_account_mappings")
+}
+
+model DefaultAccount {
+  id                                BigInt                             @id @default(autoincrement())
+  companyId                         Int                                @map("company_id")
+  type                              DefaultAccountTemplateType
+  name                              String                             @db.VarChar(250)
+  description                       String?                            @db.VarChar(500)
+  status                            ChartAccountStatus                 @default(ACTIVE)
+  accountSetupMode                  ServiceAccountSetupMode            @default(AUTO) @map("account_setup_mode")
+  expenseCoaId                      BigInt?                            @map("expense_coa_id")
+  revenueCoaId                      BigInt?                            @map("revenue_coa_id")
+  assetCoaId                        BigInt?                            @map("asset_coa_id")
+  accumulatedDepreciationCoaId      BigInt?                            @map("accumulated_depreciation_coa_id")
+  createdByUserId                   Int?                               @map("created_by_user_id")
+  updatedByUserId                   Int?                               @map("updated_by_user_id")
+  createdAt                         DateTime                           @default(now()) @map("created_at")
+  updatedAt                         DateTime?                          @map("updated_at")
+  deletedAt                         DateTime?                          @map("deleted_at")
+  company                           Company                            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  expenseCoa                        ChartAccount?                      @relation("DefaultAccountExpenseCoa", fields: [expenseCoaId], references: [id], onDelete: Restrict)
+  revenueCoa                        ChartAccount?                      @relation("DefaultAccountRevenueCoa", fields: [revenueCoaId], references: [id], onDelete: Restrict)
+  assetCoa                          ChartAccount?                      @relation("DefaultAccountAssetCoa", fields: [assetCoaId], references: [id], onDelete: Restrict)
+  accumulatedDepreciationCoa        ChartAccount?                      @relation("DefaultAccountAccumulatedDepreciationCoa", fields: [accumulatedDepreciationCoaId], references: [id], onDelete: Restrict)
+  pettyCashVoucherDetails           PettyCashVoucherDetail[]           @relation("PettyCashVoucherDetailDisbursementType")
+  cashVoucherDetails                CashVoucherDetail[]                @relation("CashVoucherDetailDisbursementType")
+  disbursementVoucherDetails        DisbursementVoucherDetail[]        @relation("DisbursementVoucherDetailDisbursementType")
+  revolvingFundDetails              RevolvingFundDetail[]              @relation("RevolvingFundDetailDisbursementType")
+  pettyCashReplenishmentDetails     PettyCashReplenishmentDetail[]     @relation("PettyCashReplenishmentDetailDisbursementType")
+  revolvingFundReplenishmentDetails RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentDetailDisbursementType")
+  cashAdvances                      CashAdvance[]                      @relation("CashAdvanceDisbursementType")
+  advancesToSuppliers               AdvancesToSupplier[]               @relation("AdvanceToSupplierDisbursementType")
+  employeeAdvanceParties            Party[]                            @relation("PartyEmployeeAdvanceDisbursementType")
+
+  @@unique([companyId, type, name], map: "default_accounts_company_type_name_key")
+  @@index([companyId, status], map: "default_accounts_company_status_idx")
+  @@index([expenseCoaId], map: "default_accounts_expense_coa_id_idx")
+  @@index([revenueCoaId], map: "default_accounts_revenue_coa_id_idx")
+  @@index([assetCoaId], map: "default_accounts_asset_coa_id_idx")
+  @@index([accumulatedDepreciationCoaId], map: "default_accounts_accumulated_depreciation_coa_id_idx")
+  @@map("default_accounts")
+}
+
+model BankAccount {
+  id                   BigInt              @id @default(autoincrement())
+  companyId            Int                 @map("company_id")
+  coaId                BigInt              @map("coa_id")
+  bankName             String              @map("bank_name") @db.VarChar(100)
+  branch               String?             @db.VarChar(100)
+  accountNumber        String              @map("account_number") @db.VarChar(100)
+  accountName          String              @map("account_name") @db.VarChar(250)
+  accountType          BankAccountType?    @map("account_type")
+  seriesStart          String?             @map("series_start") @db.VarChar(50)
+  seriesEnd            String?             @map("series_end") @db.VarChar(50)
+  seriesDigits         Int?                @map("series_digits")
+  currencyCode         String?             @map("currency_code") @db.VarChar(10)
+  currencyExchangeRate Decimal?            @map("currency_exchange_rate") @db.Decimal(18, 2)
+  isDefault            Boolean             @default(false) @map("is_default")
+  status               ChartAccountStatus  @default(ACTIVE)
+  createdByUserId      Int?                @map("created_by_user_id")
+  updatedByUserId      Int?                @map("updated_by_user_id")
+  createdAt            DateTime            @default(now()) @map("created_at")
+  updatedAt            DateTime?           @map("updated_at")
+  company              Company             @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  coa                  ChartAccount        @relation(fields: [coaId], references: [id], onDelete: Restrict)
+  defaultForParties    Party[]             @relation("PartyDefaultBankAccount")
+  requestForPayments   RequestForPayment[]
+
+  @@index([coaId], map: "bank_accounts_coa_id_idx")
+  @@index([status], map: "bank_accounts_status_idx")
+  @@index([companyId, status], map: "bank_accounts_company_status_idx")
+  @@index([companyId, bankName, branch, accountNumber], map: "bank_accounts_company_bank_branch_number_idx")
+  @@map("bank_accounts")
+}
+
+model ServiceMaintenance {
+  id                        BigInt                  @id @default(autoincrement())
+  companyId                 Int                     @map("company_id")
+  revenueCoaId              BigInt                  @map("revenue_coa_id")
+  serviceName               String                  @map("service_name") @db.VarChar(150)
+  serviceType               ServiceMaintenanceType  @default(SALES) @map("service_type")
+  description               String?                 @db.VarChar(500)
+  accountSetupMode          ServiceAccountSetupMode @default(AUTO) @map("account_setup_mode")
+  isGeneratedRevenueAccount Boolean                 @default(true) @map("is_generated_revenue_account")
+  status                    ChartAccountStatus      @default(ACTIVE)
+  createdByUserId           Int?                    @map("created_by_user_id")
+  updatedByUserId           Int?                    @map("updated_by_user_id")
+  createdAt                 DateTime                @default(now()) @map("created_at")
+  updatedAt                 DateTime?               @map("updated_at")
+  deletedAt                 DateTime?               @map("deleted_at")
+  company                   Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  revenueCoa                ChartAccount            @relation("ServiceMaintenanceRevenueCoa", fields: [revenueCoaId], references: [id], onDelete: Restrict)
+  purchaseRequestEntries    PurchaseRequestEntry[]
+  purchaseOrderEntries      PurchaseOrderEntry[]
+
+  @@unique([companyId, serviceName], map: "services_maintenance_company_service_name_unique")
+  @@index([companyId], map: "services_maintenance_company_id_idx")
+  @@index([companyId, status], map: "services_maintenance_company_status_idx")
+  @@index([revenueCoaId], map: "services_maintenance_revenue_coa_id_idx")
+  @@map("services_maintenance")
+}
+
+model Term {
+  id                      BigInt                   @id @default(autoincrement())
+  companyId               Int                      @map("company_id")
+  name                    String                   @db.VarChar(150)
+  termType                TermType                 @default(CREDIT) @map("term_type")
+  description             String?                  @db.VarChar(500)
+  dateMode                TermDateMode             @map("date_mode")
+  period                  Int
+  downpayment             Decimal                  @default(0) @map("downpayment") @db.Decimal(18, 2)
+  downpaymentType         String                   @default("PERCENTAGE") @map("downpayment_type") @db.VarChar(20)
+  status                  TermStatus               @default(ACTIVE)
+  createdByUserId         Int?                     @map("created_by_user_id")
+  updatedByUserId         Int?                     @map("updated_by_user_id")
+  deletedAt               DateTime?                @map("deleted_at")
+  createdAt               DateTime                 @default(now()) @map("created_at")
+  updatedAt               DateTime?                @map("updated_at")
+  company                 Company                  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  parties                 Party[]
+  accountsPayableVouchers AccountsPayableVoucher[]
+  serviceInvoices         ServiceInvoice[]
+  billingInvoices         BillingInvoice[]
+  billings                Billing[]
+  billingStatements       BillingStatement[]
+  purchaseOrders          PurchaseOrder[]
+  deliveryReceipts        DeliveryReceipt[]
+  salesInvoices           SalesInvoice[]
+
+  @@index([companyId], map: "terms_company_id_idx")
+  @@index([companyId, status], map: "terms_company_status_idx")
+  @@index([companyId, termType], map: "terms_company_term_type_idx")
+  @@map("terms")
+}
+
+model ProjectMaintenance {
+  id                          BigInt                       @id @default(autoincrement())
+  companyId                   Int                          @map("company_id")
+  projectCode                 String?                      @map("project_code") @db.VarChar(80)
+  projectName                 String                       @map("project_name") @db.VarChar(150)
+  projectBudget               Decimal                      @default(0) @map("project_budget") @db.Decimal(18, 2)
+  address                     String?                      @db.VarChar(500)
+  projectDescription          String?                      @map("project_description") @db.VarChar(500)
+  status                      ProjectMaintenanceStatus     @default(ACTIVE)
+  createdByUserId             Int?                         @map("created_by_user_id")
+  updatedByUserId             Int?                         @map("updated_by_user_id")
+  deletedAt                   DateTime?                    @map("deleted_at")
+  createdAt                   DateTime                     @default(now()) @map("created_at")
+  updatedAt                   DateTime?                    @map("updated_at")
+  company                     Company                      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  creditMemos                 CreditMemo[]                 @relation("CreditMemoProject")
+  debitMemos                  DebitMemo[]                  @relation("DebitMemoProject")
+  purchaseOrders              PurchaseOrder[]              @relation("PurchaseOrderProject")
+  purchaseRequests            PurchaseRequest[]            @relation("PurchaseRequestProject")
+  requestForPayments          RequestForPayment[]          @relation("RequestForPaymentProject")
+  pettyCashVouchers           PettyCashVoucher[]           @relation("PettyCashVoucherProject")
+  cashVouchers                CashVoucher[]                @relation("CashVoucherProject")
+  disbursementVouchers        DisbursementVoucher[]        @relation("DisbursementVoucherProject")
+  pettyCashReplenishments     PettyCashReplenishment[]     @relation("PettyCashReplenishmentProject")
+  revolvingFunds              RevolvingFund[]              @relation("RevolvingFundProject")
+  revolvingFundReplenishments RevolvingFundReplenishment[] @relation("RevolvingFundReplenishmentProject")
+  cashAdvances                CashAdvance[]                @relation("CashAdvanceProject")
+  advancesToSuppliers         AdvancesToSupplier[]         @relation("AdvanceToSupplierProject")
+  deliveryReceipts            DeliveryReceipt[]            @relation("DeliveryReceiptProject")
+  salesInvoices               SalesInvoice[]               @relation("SalesInvoiceProject")
+
+  @@unique([companyId, projectCode], map: "project_maintenance_company_project_code_key")
+  @@unique([companyId, projectName], map: "project_maintenance_company_project_name_key")
+  @@index([companyId], map: "project_maintenance_company_id_idx")
+  @@index([companyId, status], map: "project_maintenance_company_status_idx")
+  @@map("project_maintenance")
+}
+
+model PaymentType {
+  id                      BigInt                    @id @default(autoincrement())
+  companyId               Int                       @map("company_id")
+  name                    String                    @db.VarChar(150)
+  description             String?                   @db.VarChar(500)
+  classification          PaymentTypeClassification
+  sortOrder               Int                       @default(0) @map("sort_order")
+  status                  PaymentTypeStatus         @default(ACTIVE)
+  createdByUserId         Int?                      @map("created_by_user_id")
+  updatedByUserId         Int?                      @map("updated_by_user_id")
+  deletedAt               DateTime?                 @map("deleted_at")
+  createdAt               DateTime                  @default(now()) @map("created_at")
+  updatedAt               DateTime?                 @map("updated_at")
+  company                 Company                   @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  officialReceipts        OfficialReceipt[]
+  collectionReceipts      CollectionReceipt[]
+  provisionalReceipts     ProvisionalReceipt[]
+  acknowledgementReceipts AcknowledgementReceipt[]
+  parties                 Party[]                   @relation("PartyDefaultPaymentType")
+
+  @@unique([companyId, name], map: "payment_types_company_name_key")
+  @@index([companyId], map: "payment_types_company_id_idx")
+  @@index([companyId, sortOrder], map: "payment_types_company_sort_order_idx")
+  @@index([companyId, status], map: "payment_types_company_status_idx")
+  @@index([companyId, classification], map: "payment_types_company_classification_idx")
+  @@map("payment_types")
+}
+
+model Discount {
+  id                    BigInt                @id @default(autoincrement())
+  companyId             Int                   @map("company_id")
+  chartAccountId        BigInt                @map("chart_account_id")
+  name                  String                @db.VarChar(150)
+  description           String?               @db.VarChar(500)
+  type                  DiscountType
+  valueType             DiscountValueType     @map("value_type")
+  value                 Decimal               @db.Decimal(18, 4)
+  status                DiscountStatus        @default(ACTIVE)
+  createdByUserId       Int?                  @map("created_by_user_id")
+  updatedByUserId       Int?                  @map("updated_by_user_id")
+  deletedAt             DateTime?             @map("deleted_at")
+  createdAt             DateTime              @default(now()) @map("created_at")
+  updatedAt             DateTime?             @map("updated_at")
+  company               Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  chartAccount          ChartAccount          @relation(fields: [chartAccountId], references: [id], onDelete: Restrict)
+  salesQuotationEntries SalesQuotationEntry[]
+  salesOrderEntries     SalesOrderEntry[]
+
+  @@unique([companyId, name], map: "discounts_company_name_key")
+  @@unique([companyId, chartAccountId], map: "discounts_company_chart_account_key")
+  @@index([chartAccountId], map: "discounts_chart_account_id_idx")
+  @@index([companyId, status], map: "discounts_company_status_idx")
+  @@index([companyId, type], map: "discounts_company_type_idx")
+  @@map("discounts")
+}
+
+model ResponsibilityCenter {
+  itemBasicInfos                    ItemBasicInfo[]
+  id                                BigInt                             @id @default(autoincrement())
+  companyId                         Int                                @map("company_id")
+  typeId                            BigInt                             @map("type_id")
+  code                              String                             @db.VarChar(50)
+  name                              String                             @db.VarChar(150)
+  category                          ResponsibilityCenterCategory
+  financialType                     ResponsibilityCenterFinancialType  @map("financial_type")
+  manager                           String?                            @db.VarChar(150)
+  parentId                          BigInt?                            @map("parent_id")
+  status                            ResponsibilityCenterStatus         @default(ACTIVE)
+  description                       String?                            @db.VarChar(500)
+  createdByUserId                   Int?                               @map("created_by_user_id")
+  updatedByUserId                   Int?                               @map("updated_by_user_id")
+  deletedAt                         DateTime?                          @map("deleted_at")
+  createdAt                         DateTime                           @default(now()) @map("created_at")
+  updatedAt                         DateTime?                          @map("updated_at")
+  company                           Company                            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  type                              ResponsibilityCenterType           @relation(fields: [typeId], references: [id], onDelete: Restrict)
+  parent                            ResponsibilityCenter?              @relation("ResponsibilityCenterHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
+  children                          ResponsibilityCenter[]             @relation("ResponsibilityCenterHierarchy")
+  accountsPayableVoucherDetails     AccountsPayableVoucherDetails[]
+  accountsPayableVouchers           AccountsPayableVoucher[]           @relation("AccountsPayableVoucherResponsibilityCenter")
+  billings                          Billing[]                          @relation("BillingResponsibilityCenter")
+  officialReceiptDetails            OfficialReceiptDetails[]
+  serviceInvoiceDetails             ServiceInvoiceDetails[]
+  collectionReceiptDetails          CollectionReceiptDetails[]
+  billingInvoiceDetails             BillingInvoiceDetails[]
+  billingDetails                    BillingDetails[]
+  billingStatementDetails           BillingStatementDetails[]
+  journalEntryDetails               JournalEntryDetail[]
+  acknowledgementReceiptDetails     AcknowledgementReceiptDetails[]
+  provisionalReceiptDetails         ProvisionalReceiptDetails[]
+  cashVoucherDetails                CashVoucherDetail[]
+  disbursementVoucherDetails        DisbursementVoucherDetail[]
+  pettyCashVouchers                 PettyCashVoucher[]
+  pettyCashVoucherDetails           PettyCashVoucherDetail[]
+  pettyCashReplenishments           PettyCashReplenishment[]
+  pettyCashReplenishmentDetails     PettyCashReplenishmentDetail[]
+  revolvingFunds                    RevolvingFund[]
+  revolvingFundDetails              RevolvingFundDetail[]
+  revolvingFundReplenishments       RevolvingFundReplenishment[]
+  revolvingFundReplenishmentDetails RevolvingFundReplenishmentDetail[]
+  cashAdvances                      CashAdvance[]
+  cashAdvanceDetails                CashAdvanceDetail[]
+  requestsForPayment                RequestForPayment[]
+  requestForPaymentDetails          RequestForPaymentDetail[]
+  advancesToSuppliers               AdvancesToSupplier[]
+  purchaseRequestEntries            PurchaseRequestEntry[]
+  purchaseOrderEntries              PurchaseOrderEntry[]
+  parties                           Party[]                            @relation("PartyDefaultResponsibilityCenter")
+  creditMemos                       CreditMemo[]                       @relation("CreditMemoResponsibilityCenter")
+  debitMemos                        DebitMemo[]                        @relation("DebitMemoResponsibilityCenter")
+  deliveryReceipts                  DeliveryReceipt[]
+  salesInvoices                     SalesInvoice[]
+
+  @@unique([companyId, code], map: "responsibility_centers_company_code_key")
+  @@unique([companyId, name], map: "responsibility_centers_company_name_key")
+  @@index([companyId, typeId], map: "responsibility_centers_company_type_idx")
+  @@index([companyId, status], map: "responsibility_centers_company_status_idx")
+  @@index([companyId, category], map: "responsibility_centers_company_category_idx")
+  @@index([companyId, financialType], map: "responsibility_centers_company_financial_type_idx")
+  @@index([companyId, parentId], map: "responsibility_centers_company_parent_idx")
+  @@map("responsibility_centers")
+}
+
+model ResponsibilityCenterClassification {
+  id               BigInt                               @id @default(autoincrement())
+  code             String                               @unique @db.VarChar(10)
+  name             String                               @unique @db.VarChar(80)
+  trackingBehavior ResponsibilityCenterTrackingBehavior @map("tracking_behavior")
+  isSystem         Boolean                              @default(true) @map("is_system")
+  status           ResponsibilityCenterStatus           @default(ACTIVE)
+  createdAt        DateTime                             @default(now()) @map("created_at")
+  updatedAt        DateTime?                            @map("updated_at")
+  types            ResponsibilityCenterType[]
+
+  @@index([status], map: "responsibility_center_classifications_status_idx")
+  @@map("responsibility_center_classifications")
+}
+
+model ResponsibilityCenterType {
+  id               BigInt                             @id @default(autoincrement())
+  classificationId BigInt                             @map("classification_id")
+  name             String                             @db.VarChar(120)
+  codePrefix       String                             @map("code_prefix") @db.VarChar(20)
+  description      String?                            @db.VarChar(500)
+  sortOrder        Int                                @default(0) @map("sort_order")
+  isRequired       Boolean                            @default(false) @map("is_required")
+  status           ResponsibilityCenterStatus         @default(ACTIVE)
+  createdByUserId  Int?                               @map("created_by_user_id")
+  updatedByUserId  Int?                               @map("updated_by_user_id")
+  createdAt        DateTime                           @default(now()) @map("created_at")
+  updatedAt        DateTime?                          @map("updated_at")
+  classification   ResponsibilityCenterClassification @relation(fields: [classificationId], references: [id], onDelete: Restrict)
+  centers          ResponsibilityCenter[]
+
+  @@unique([classificationId, name], map: "responsibility_center_types_classification_name_key")
+  @@unique([classificationId, codePrefix], map: "responsibility_center_types_classification_prefix_key")
+  @@index([status], map: "responsibility_center_types_status_idx")
+  @@index([classificationId], map: "responsibility_center_types_classification_idx")
+  @@map("responsibility_center_types")
+}
+
+model Party {
+  itemSuppliers                              ItemSupplier[]
+  id                                         BigInt                             @id @default(autoincrement())
+  companyId                                  Int                                @map("company_id")
+  isCompanyParty                             Boolean                            @default(false) @map("is_company_party")
+  userId                                     Int?                               @map("user_id")
+  termId                                     BigInt?                            @map("term_id")
+  partyEntityTypeId                          BigInt?                            @map("party_entity_type_id")
+  defaultResponsibilityCenterId              BigInt?                            @map("default_responsibility_center_id")
+  defaultPaymentTypeId                       BigInt?                            @map("default_payment_type_id")
+  defaultBankAccountId                       BigInt?                            @map("default_bank_account_id")
+  partyCodeNo                                String                             @map("party_code_no") @db.VarChar(80)
+  classification                             PartyClassification
+  partyTypes                                 PartyType[]                        @map("party_types")
+  status                                     PartyStatus                        @default(ACTIVE)
+  partyName                                  String?                            @map("party_name") @db.VarChar(255)
+  tradeName                                  String?                            @map("trade_name") @db.VarChar(255)
+  firstName                                  String?                            @map("first_name") @db.VarChar(120)
+  middleName                                 String?                            @map("middle_name") @db.VarChar(120)
+  lastName                                   String?                            @map("last_name") @db.VarChar(120)
+  suffixName                                 String?                            @map("suffix_name") @db.VarChar(40)
+  honorific                                  String?                            @db.VarChar(80)
+  gender                                     String?                            @db.VarChar(40)
+  civilStatus                                String?                            @map("civil_status") @db.VarChar(40)
+  nationality                                String?                            @db.VarChar(80)
+  memberRegistrationDate                     DateTime?                          @map("member_registration_date")
+  defaultReceivableAccountId                 BigInt?                            @map("default_receivable_account_id")
+  customerAdvanceAccountId                   BigInt?                            @map("customer_advance_account_id")
+  defaultPayableAccountId                    BigInt?                            @map("default_payable_account_id")
+  vendorAdvanceAccountId                     BigInt?                            @map("vendor_advance_account_id")
+  purchaseType                               Json                               @default("[]") @map("purchase_type") @db.JsonB
+  employeeAdvanceAccountId                   BigInt?                            @map("employee_advance_account_id")
+  employeeAdvanceDisbursementTypeId          BigInt?                            @map("employee_advance_disbursement_type_id")
+  employeePayableAccountId                   BigInt?                            @map("employee_payable_account_id")
+  cashAdvanceLimit                           Decimal?                           @map("cash_advance_limit") @db.Decimal(18, 2)
+  tin                                        String?                            @db.VarChar(20)
+  atcCode                                    String?                            @map("atc_code") @db.VarChar(40)
+  defaultPurchaseInputVatTaxSourceKey        String?                            @map("default_purchase_input_vat_tax_source_key") @db.VarChar(40)
+  defaultPurchaseEwtTaxSourceKey             String?                            @map("default_purchase_ewt_tax_source_key") @db.VarChar(40)
+  defaultPurchaseFwtTaxSourceKey             String?                            @map("default_purchase_fwt_tax_source_key") @db.VarChar(40)
+  defaultPurchaseWvatTaxSourceKey            String?                            @map("default_purchase_wvat_tax_source_key") @db.VarChar(40)
+  defaultSalesOutputVatTaxSourceKey          String?                            @map("default_sales_output_vat_tax_source_key") @db.VarChar(40)
+  defaultSalesCwtTaxSourceKey                String?                            @map("default_sales_cwt_tax_source_key") @db.VarChar(40)
+  defaultSalesWvatTaxSourceKey               String?                            @map("default_sales_wvat_tax_source_key") @db.VarChar(40)
+  contactPerson                              String?                            @map("contact_person") @db.VarChar(255)
+  email                                      String?                            @db.VarChar(255)
+  contactNo                                  String?                            @map("contact_no") @db.VarChar(40)
+  landline                                   String?                            @db.VarChar(40)
+  createdByUserId                            Int?                               @map("created_by_user_id")
+  updatedByUserId                            Int?                               @map("updated_by_user_id")
+  deletedAt                                  DateTime?                          @map("deleted_at")
+  createdAt                                  DateTime                           @default(now()) @map("created_at")
+  updatedAt                                  DateTime?                          @map("updated_at")
+  company                                    Company                            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user                                       User?                              @relation(fields: [userId], references: [id], onDelete: SetNull)
+  partyEntityType                            PartyEntityType?                   @relation(fields: [partyEntityTypeId], references: [id], onDelete: Restrict)
+  term                                       Term?                              @relation(fields: [termId], references: [id], onDelete: SetNull)
+  defaultResponsibilityCenter                ResponsibilityCenter?              @relation("PartyDefaultResponsibilityCenter", fields: [defaultResponsibilityCenterId], references: [id], onDelete: SetNull)
+  defaultPaymentType                         PaymentType?                       @relation("PartyDefaultPaymentType", fields: [defaultPaymentTypeId], references: [id], onDelete: SetNull)
+  defaultBankAccount                         BankAccount?                       @relation("PartyDefaultBankAccount", fields: [defaultBankAccountId], references: [id], onDelete: SetNull)
+  defaultReceivableAccount                   ChartAccount?                      @relation("PartyDefaultReceivableAccount", fields: [defaultReceivableAccountId], references: [id], onDelete: Restrict)
+  customerAdvanceAccount                     ChartAccount?                      @relation("PartyCustomerAdvanceAccount", fields: [customerAdvanceAccountId], references: [id], onDelete: Restrict)
+  defaultPayableAccount                      ChartAccount?                      @relation("PartyDefaultPayableAccount", fields: [defaultPayableAccountId], references: [id], onDelete: Restrict)
+  vendorAdvanceAccount                       ChartAccount?                      @relation("PartyVendorAdvanceAccount", fields: [vendorAdvanceAccountId], references: [id], onDelete: Restrict)
+  employeeAdvanceAccount                     ChartAccount?                      @relation("PartyEmployeeAdvanceAccount", fields: [employeeAdvanceAccountId], references: [id], onDelete: Restrict)
+  employeeAdvanceDisbursementType            DefaultAccount?                    @relation("PartyEmployeeAdvanceDisbursementType", fields: [employeeAdvanceDisbursementTypeId], references: [id], onDelete: Restrict)
+  employeePayableAccount                     ChartAccount?                      @relation("PartyEmployeePayableAccount", fields: [employeePayableAccountId], references: [id], onDelete: Restrict)
+  addresses                                  PartyAddress[]
+  accountsPayableVouchers                    AccountsPayableVoucher[]
+  accountsPayableVoucherDetails              AccountsPayableVoucherDetails[]
+  cashAdvances                               CashAdvance[]
+  cashAdvanceDetails                         CashAdvanceDetail[]
+  requestsForPayment                         RequestForPayment[]
+  advancesToSuppliers                        AdvancesToSupplier[]
+  cashVouchers                               CashVoucher[]
+  cashVoucherDetails                         CashVoucherDetail[]
+  disbursementVouchers                       DisbursementVoucher[]
+  disbursementVoucherDetails                 DisbursementVoucherDetail[]
+  pettyCashVouchers                          PettyCashVoucher[]
+  pettyCashVoucherDetails                    PettyCashVoucherDetail[]
+  pettyCashReplenishments                    PettyCashReplenishment[]
+  pettyCashReplenishmentCustodianDetails     PettyCashReplenishmentDetail[]     @relation("PettyCashReplenishmentDetailCustodian")
+  pettyCashReplenishmentSupplierDetails      PettyCashReplenishmentDetail[]     @relation("PettyCashReplenishmentDetailSupplier")
+  revolvingFunds                             RevolvingFund[]
+  revolvingFundDetails                       RevolvingFundDetail[]
+  revolvingFundReplenishments                RevolvingFundReplenishment[]
+  revolvingFundReplenishmentCustodianDetails RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentDetailCustodian")
+  revolvingFundReplenishmentSupplierDetails  RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentDetailSupplier")
+  serviceInvoices                            ServiceInvoice[]
+  officialReceipts                           OfficialReceipt[]
+  collectionReceipts                         CollectionReceipt[]
+  acknowledgementReceipts                    AcknowledgementReceipt[]
+  provisionalReceipts                        ProvisionalReceipt[]
+  billingInvoices                            BillingInvoice[]
+  billings                                   Billing[]
+  billingStatements                          BillingStatement[]
+  purchaseRequests                           PurchaseRequest[]
+  purchaseOrders                             PurchaseOrder[]
+  creditMemos                                CreditMemo[]
+  debitMemos                                 DebitMemo[]
+  deliveryReceipts                           DeliveryReceipt[]                  @relation("DeliveryReceiptParty")
+  salesInvoices                              SalesInvoice[]                     @relation("SalesInvoiceParty")
+
+  @@unique([companyId, partyCodeNo], map: "parties_company_code_key")
+  @@unique([companyId, userId], map: "parties_company_user_key")
+  @@index([companyId], map: "parties_company_id_idx")
+  @@index([companyId, status], map: "parties_company_status_idx")
+  @@index([companyId, classification], map: "parties_company_classification_idx")
+  @@index([partyEntityTypeId], map: "parties_party_entity_type_id_idx")
+  @@index([termId], map: "parties_term_id_idx")
+  @@index([defaultResponsibilityCenterId], map: "parties_default_responsibility_center_id_idx")
+  @@index([defaultPaymentTypeId], map: "parties_default_payment_type_id_idx")
+  @@index([defaultBankAccountId], map: "parties_default_bank_account_id_idx")
+  @@index([defaultReceivableAccountId], map: "parties_default_receivable_account_id_idx")
+  @@index([customerAdvanceAccountId], map: "parties_customer_advance_account_id_idx")
+  @@index([defaultPayableAccountId], map: "parties_default_payable_account_id_idx")
+  @@index([vendorAdvanceAccountId], map: "parties_vendor_advance_account_id_idx")
+  @@index([employeeAdvanceAccountId], map: "parties_employee_advance_account_id_idx")
+  @@index([employeeAdvanceDisbursementTypeId], map: "parties_employee_advance_disbursement_type_id_idx")
+  @@index([employeePayableAccountId], map: "parties_employee_payable_account_id_idx")
+  @@map("parties")
+}
+
+model PartyEntityType {
+  id             BigInt              @id @default(autoincrement())
+  name           String              @unique(map: "party_entity_types_name_key") @db.VarChar(120)
+  description    String?             @db.VarChar(500)
+  classification PartyClassification
+  isGovernment   Boolean             @default(false) @map("is_government")
+  sortOrder      Int                 @default(0) @map("sort_order")
+  status         PartyStatus         @default(ACTIVE)
+  createdAt      DateTime            @default(now()) @map("created_at")
+  updatedAt      DateTime?           @map("updated_at")
+  parties        Party[]
+
+  @@index([classification, status, sortOrder], map: "party_entity_types_classification_status_sort_idx")
+  @@map("party_entity_types")
+}
+
+model PartyAddress {
+  id                   BigInt            @id @default(autoincrement())
+  partyId              BigInt            @map("party_id")
+  addressName          String            @map("address_name") @db.VarChar(120)
+  addressLine1         String            @map("address_line_1") @db.VarChar(255)
+  addressLine2         String            @map("address_line_2") @db.VarChar(255)
+  barangay             String?           @db.VarChar(120)
+  barangayCode         String?           @map("barangay_code") @db.VarChar(30)
+  cityMunicipality     String?           @map("city_municipality") @db.VarChar(120)
+  cityMunicipalityCode String?           @map("city_municipality_code") @db.VarChar(30)
+  province             String?           @db.VarChar(120)
+  provinceCode         String?           @map("province_code") @db.VarChar(30)
+  region               String?           @db.VarChar(120)
+  regionCode           String?           @map("region_code") @db.VarChar(30)
+  isBilling            Boolean           @default(false) @map("is_billing")
+  isBuilding           Boolean           @default(false) @map("is_building")
+  isDefault            Boolean           @default(false) @map("is_default")
+  isDelivery           Boolean           @default(false) @map("is_delivery")
+  isForeign            Boolean           @default(false) @map("is_foreign")
+  isHome               Boolean           @default(false) @map("is_home")
+  party                Party             @relation(fields: [partyId], references: [id], onDelete: Cascade)
+  deliveryReceipts     DeliveryReceipt[]
+  salesInvoices        SalesInvoice[]
+
+  @@index([partyId], map: "party_addresses_party_id_idx")
+  @@map("party_addresses")
+}
+
+model TaxPostingRule {
+  id               BigInt              @id @default(autoincrement())
+  taxId            Int                 @map("tax_id")
+  transactionScope TaxTransactionScope @map("transaction_scope")
+  postingEvent     TaxPostingEvent     @default(RECOGNITION) @map("posting_event")
+  accountRole      String              @map("account_role") @db.VarChar(100)
+  entrySide        TaxEntrySide        @map("entry_side")
+  amountSource     TaxAmountSource     @default(TAX_AMOUNT) @map("amount_source")
+  priority         Int                 @default(100)
+  isActive         Boolean             @default(true) @map("is_active")
+  createdAt        DateTime            @default(now()) @map("created_at")
+  updatedAt        DateTime?           @map("updated_at")
+  tax              Tax                 @relation(fields: [taxId], references: [id], onDelete: Cascade)
+
+  @@unique([taxId, transactionScope, postingEvent, accountRole], map: "tax_posting_rules_tax_scope_event_role_key")
+  @@index([taxId, transactionScope, postingEvent, isActive], map: "tax_posting_rules_resolution_idx")
+  @@map("tax_posting_rules")
+}
+
+model CreditDebitMaintenance {
+  id              BigInt                @id @default(autoincrement())
+  companyId       Int                   @map("company_id")
+  seedKey         String?               @map("seed_key") @db.VarChar(80)
+  memoKind        CreditDebitMemoKind   @map("memo_kind")
+  memoType        String                @map("memo_type") @db.VarChar(150)
+  normalizedName  String                @map("normalized_name") @db.VarChar(150)
+  purpose         String                @db.VarChar(500)
+  defaultAccount  String                @map("default_account") @db.VarChar(250)
+  status          CreditDebitMemoStatus @default(Active)
+  createdByUserId Int?                  @map("created_by_user_id")
+  updatedByUserId Int?                  @map("updated_by_user_id")
+  createdAt       DateTime              @default(now()) @map("created_at")
+  updatedAt       DateTime              @updatedAt @map("updated_at")
+  company         Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, memoKind, normalizedName], map: "credit_debit_maintenance_company_kind_name_key")
+  @@unique([companyId, seedKey], map: "credit_debit_maintenance_company_seed_key")
+  @@index([companyId, status])
+  @@map("credit_debit_maintenance")
+}
+
+model CustomizedReportLayout {
+  id           BigInt      @id @default(autoincrement())
+  companyId    Int         @map("company_id")
+  branchUnitId Int         @map("branch_unit_id")
+  moduleCode   String      @map("module_code") @db.VarChar(40)
+  layout       Json        @db.JsonB
+  version      Int         @default(1)
+  createdAt    DateTime    @default(now()) @map("created_at")
+  updatedAt    DateTime    @updatedAt @map("updated_at")
+  company      Company     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  branchUnit   CompanyUnit @relation(fields: [branchUnitId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, branchUnitId, moduleCode], map: "customized_report_layout_company_branch_module_key")
+  @@index([companyId, moduleCode], map: "customized_report_layout_company_module_idx")
+  @@map("customized_report_layouts")
+}
+
+model OcrModuleConfig {
+  id                         String   @id @default(uuid()) @db.Uuid
+  companyId                  Int      @map("company_id")
+  moduleCode                 String   @map("module_code") @db.VarChar(30)
+  moduleName                 String   @map("module_name") @db.VarChar(120)
+  documentType               String   @map("document_type") @db.VarChar(150)
+  category                   String   @db.VarChar(80)
+  ocrEnabled                 Boolean  @default(true) @map("ocr_enabled")
+  reviewPolicy               String   @default("Always Require Review") @map("review_policy") @db.VarChar(60)
+  defaultConfidenceThreshold Int      @default(85) @map("default_confidence_threshold")
+  extractLineItems           Boolean  @default(true) @map("extract_line_items")
+  status                     String   @default("Active") @db.VarChar(30)
+  fieldRules                 Json     @map("field_rules")
+  createdByUserId            Int?     @map("created_by_user_id")
+  updatedByUserId            Int?     @map("updated_by_user_id")
+  createdAt                  DateTime @default(now()) @map("created_at")
+  updatedAt                  DateTime @updatedAt @map("updated_at")
+  company                    Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, moduleCode], map: "ocr_module_configs_company_id_module_code_key")
+  @@map("ocr_module_configs")
+}
+
+enum TransactionNumberInputMode {
+  AUTO
+  MANUAL
+}
+
+enum TransactionNumberStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ChartAccountLevel {
+  MAJOR
+  SUB1
+  SUB2
+  SUB3
+  SPECIFIC
+}
+
+enum ChartAccountType {
+  ASSET
+  LIABILITY
+  EQUITY
+  REVENUE
+  EXPENSE
+}
+
+enum AccountNature {
+  DEBIT
+  CREDIT
+}
+
+enum ChartAccountStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ServiceAccountSetupMode {
+  AUTO
+  EXISTING
+}
+
+enum ServiceMaintenanceType {
+  PURCHASES
+  SALES
+}
+
+enum DefaultAccountUsageType {
+  PARENT
+  POSTING
+  SELECTION_GROUP
+}
+
+enum DefaultAccountTemplateType {
+  EXPENSE
+  COLLECTION
+  FIXED_ASSET
+}
+
+enum TermType {
+  CREDIT
+}
+
+enum TermDateMode {
+  DAY
+  MONTH
+  YEAR
+}
+
+enum TermStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ProjectMaintenanceStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ItemAttributeUsage {
+  ITEM_DETAIL
+  STOCK_CLASSIFICATION
+  VARIANT
+}
+
+enum ItemAttributeStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ItemAttributeValueStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ItemCategoryAccountingSetupMode {
+  INHERIT
+  AUTO_CREATE
+}
+
+enum ItemCategoryStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum WarehouseStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum WarehouseBranchAvailabilityMode {
+  ALL
+  SPECIFIC
+  EXCEPT
+}
+
+enum WarehouseAccessLevel {
+  VIEWER
+  PICKER
+  MANAGER
+}
+
+enum WarehouseAccessPermission {
+  VIEW_STOCK
+  RECEIVE_STOCK
+  ISSUE_STOCK
+  TRANSFER_STOCK
+  ADJUST_STOCK
+  MANAGE_LOCATIONS
+  VIEW_HISTORY
+}
+
+enum WarehouseAccessStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum UnitOfMeasurementQuantityMode {
+  INTEGER
+  FLOAT
+}
+
+enum UnitOfMeasurementStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum PaymentTypeClassification {
+  BANK_TRANSFER
+  CHECK
+  DIGITAL_WALLET
+  DEBIT_MEMO
+}
+
+enum PaymentTypeStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum BankAccountType {
+  CHECKING
+  SAVINGS
+  CURRENT
+  TIME_DEPOSIT
+  CREDIT_CARD
+}
+
+enum DiscountType {
+  SALES
+  PURCHASES
+}
+
+enum DiscountValueType {
+  PERCENTAGE
+  FIXED
+}
+
+enum DiscountStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum ResponsibilityCenterCategory {
+  CORPORATE
+  DIVISION
+  DEPARTMENT
+  SECTION
+  TEAM
+  BRANCH
+  BUILDING
+  PROJECT
+  BUSINESS_UNIT
+  REGION
+  SALESMAN
+  WAREHOUSE
+  OUTLET
+  SALES_TERRITORY
+  FLEET
+}
+
+enum ResponsibilityCenterFinancialType {
+  COST_CENTER
+  PROFIT_CENTER
+  REVENUE_CENTER
+  INVESTMENT_CENTER
+}
+
+enum ResponsibilityCenterTrackingBehavior {
+  EXPENSES
+  REVENUE
+  REVENUE_AND_EXPENSES
+  REVENUE_EXPENSES_AND_ASSETS
+}
+
+enum ResponsibilityCenterStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum PartyClassification {
+  INDIVIDUAL
+  NON_INDIVIDUAL
+}
+
+enum TaxStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum PartyType {
+  VENDOR
+  CUSTOMER
+  EMPLOYEE
+  MEMBER
+}
+
+enum PartyStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum TaxTransactionScope {
+  SALE
+  PURCHASE
+  BOTH
+}
+
+enum TaxPostingEvent {
+  RECOGNITION
+  SETTLEMENT
+  REFUND
+  REVERSAL
+  ADJUSTMENT
+}
+
+enum TaxEntrySide {
+  DEBIT
+  CREDIT
+}
+
+enum TaxAmountSource {
+  TAX_AMOUNT
+  RECOVERABLE_AMOUNT
+  WITHHELD_AMOUNT
+}

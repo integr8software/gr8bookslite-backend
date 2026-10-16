@@ -1,10 +1,17 @@
-import { BillingInvoiceStatus, BillingStatus, BillingStatementStatus } from '@prisma/client';
+import { BillingInvoiceStatus, BillingStatus, BillingStatementStatus } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import type { BooksPrismaService } from '../../../../prisma/books-prisma.service';
+import type { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import { CollectionReceiptCopySourceService } from './collection-receipt-copy-source.service';
 
 describe('CollectionReceiptCopySourceService', () => {
+  const createMockCore = () =>
+    ({
+      assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+      findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 7 }),
+    }) as unknown as CoreLookupService;
+
   it.each([
     ['billing', [BillingStatus.DRAFT, BillingStatus.FOR_APPROVAL, BillingStatus.POSTED]],
     ['billing-invoice', [BillingInvoiceStatus.DRAFT, BillingInvoiceStatus.FOR_APPROVAL, BillingInvoiceStatus.POSTED]],
@@ -16,9 +23,10 @@ describe('CollectionReceiptCopySourceService', () => {
       billing: model,
       billingInvoice: model,
       billingStatement: model,
-      companyUnit: { findFirst: jest.fn().mockResolvedValue({ id: 7 }) },
-    } as unknown as PrismaService;
-    const service = new CollectionReceiptCopySourceService(prisma);
+    };
+    const prismaProvider = { persistence: prisma } as unknown as BooksPrismaService;
+    const core = createMockCore();
+    const service = new CollectionReceiptCopySourceService(prismaProvider, core);
     const user = {
       companyId: 1,
       id: 1,
@@ -39,9 +47,10 @@ describe('CollectionReceiptCopySourceService', () => {
     const findMany = jest.fn().mockResolvedValue([]);
     const prisma = {
       salesInvoice: { count: jest.fn().mockResolvedValue(0), findMany },
-      companyUnit: { findFirst: jest.fn().mockResolvedValue({ id: 7 }) },
-    } as unknown as PrismaService;
-    const service = new CollectionReceiptCopySourceService(prisma);
+    };
+    const prismaProvider = { persistence: prisma } as unknown as BooksPrismaService;
+    const core = createMockCore();
+    const service = new CollectionReceiptCopySourceService(prismaProvider, core);
     const user = {
       companyId: 1,
       id: 1,
@@ -71,7 +80,6 @@ describe('CollectionReceiptCopySourceService', () => {
       },
     ]);
     const prisma = {
-      companyUnit: { findFirst: jest.fn().mockResolvedValue({ id: 7 }) },
       deliveryReceipt: {
         findMany: jest
           .fn()
@@ -88,8 +96,10 @@ describe('CollectionReceiptCopySourceService', () => {
       salesQuotation: {
         findMany: jest.fn().mockResolvedValue([{ id: 10n, quotationDate: new Date('2026-10-09T00:00:00.000Z'), transactionNo: 'SQ-00001' }]),
       },
-    } as unknown as PrismaService;
-    const service = new CollectionReceiptCopySourceService(prisma);
+    };
+    const prismaProvider = { persistence: prisma } as unknown as BooksPrismaService;
+    const core = createMockCore();
+    const service = new CollectionReceiptCopySourceService(prismaProvider, core);
     const user = {
       companyId: 1,
       id: 1,

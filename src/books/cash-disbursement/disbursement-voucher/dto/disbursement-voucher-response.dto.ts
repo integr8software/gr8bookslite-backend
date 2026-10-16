@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { DisbursementVoucherStatus } from '@prisma/client';
+import { DisbursementVoucherStatus } from '#gr8neo/prisma/books';
 
 export class DisbursementVoucherDetailResponseDto {
   @ApiProperty({ description: 'Detail Primary Key ID', example: '1' })

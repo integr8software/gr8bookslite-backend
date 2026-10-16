@@ -6,7 +6,7 @@ export function roundCurrency(value: number) {
   return Math.round(value * 100) / 100;
 }
 
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from '#gr8neo/prisma/books';
 
 type NumericValue = number | string | Prisma.Decimal;
 

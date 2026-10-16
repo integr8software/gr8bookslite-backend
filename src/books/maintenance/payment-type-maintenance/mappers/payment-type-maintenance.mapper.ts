@@ -1,4 +1,4 @@
-import type { PaymentType } from '@prisma/client';
+import type { PaymentType } from '#gr8neo/prisma/books';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 
 export function mapPaymentType(paymentType: PaymentType, userNames: Map<number, string>) {

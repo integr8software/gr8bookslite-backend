@@ -1,10 +1,11 @@
+import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { ProjectMaintenanceStatus } from '@prisma/client';
 import { ProjectMaintenanceLookupService } from './project-maintenance-lookup.service';
 
 describe('ProjectMaintenanceLookupService', () => {
   it('returns searchable active project options with project code and shared name field', async () => {
     const prisma = { projectMaintenance: { findMany: jest.fn() } };
-    const service = new ProjectMaintenanceLookupService(prisma as never);
+    const service = new ProjectMaintenanceLookupService(...booksPersistence(prisma));
     prisma.projectMaintenance.findMany.mockResolvedValue([
       {
         id: 20n,

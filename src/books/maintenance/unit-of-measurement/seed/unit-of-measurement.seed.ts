@@ -1,7 +1,7 @@
-import { Prisma, UnitOfMeasurementQuantityMode, UnitOfMeasurementStatus } from '@prisma/client';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
+import { Prisma, UnitOfMeasurementQuantityMode, UnitOfMeasurementStatus } from '#gr8neo/prisma/books';
 
-type UnitOfMeasurementWriteClient = Pick<PrismaService, 'unitOfMeasurement'> | Prisma.TransactionClient;
+type UnitOfMeasurementWriteClient = BooksSeedTransaction;
 
 export const UnitOfMeasurementSeedRecords = [
   { name: 'Piece', symbol: 'PC', quantityMode: UnitOfMeasurementQuantityMode.INTEGER },
@@ -57,7 +57,7 @@ export const UnitOfMeasurementSeedRecords = [
 ] as const;
 
 export async function seedCompanyUnitOfMeasurementDefaults(tx: UnitOfMeasurementWriteClient, companyId: number) {
-  const existingUnits = await tx.unitOfMeasurement.findMany({
+  const unitOfMeasurementFindManyArgs1 = {
     where: {
       companyId,
       OR: [
@@ -66,7 +66,9 @@ export async function seedCompanyUnitOfMeasurementDefaults(tx: UnitOfMeasurement
       ],
     },
     select: { name: true, symbol: true },
-  });
+  } satisfies Prisma.UnitOfMeasurementFindManyArgs;
+  const findManyUnitOfMeasurement1 = tx.unitOfMeasurement.findMany<typeof unitOfMeasurementFindManyArgs1>;
+  const existingUnits = await findManyUnitOfMeasurement1(unitOfMeasurementFindManyArgs1);
   const existingNames = new Set(existingUnits.map((unit) => unit.name.toLowerCase()));
   const existingSymbols = new Set(existingUnits.map((unit) => unit.symbol.toUpperCase()));
   const missingUnits = UnitOfMeasurementSeedRecords.filter(
@@ -77,7 +79,7 @@ export async function seedCompanyUnitOfMeasurementDefaults(tx: UnitOfMeasurement
     return 0;
   }
 
-  const result = await tx.unitOfMeasurement.createMany({
+  const unitOfMeasurementCreateManyArgs2 = {
     data: missingUnits.map((unit) => ({
       companyId,
       name: unit.name,
@@ -87,7 +89,9 @@ export async function seedCompanyUnitOfMeasurementDefaults(tx: UnitOfMeasurement
       createdByUserId: null,
     })),
     skipDuplicates: true,
-  });
+  } satisfies Prisma.UnitOfMeasurementCreateManyArgs;
+  const createManyUnitOfMeasurement2 = tx.unitOfMeasurement.createMany<typeof unitOfMeasurementCreateManyArgs2>;
+  const result = await createManyUnitOfMeasurement2(unitOfMeasurementCreateManyArgs2);
 
   return result.count;
 }

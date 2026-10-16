@@ -1,9 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
-import { PaymentTypeStatus } from '@prisma/client';
-import { CollectionReceiptStatus } from '@prisma/client';
-import type { PaymentType, Prisma } from '@prisma/client';
+import { CollectionReceiptStatus, PaymentTypeStatus } from '#gr8neo/prisma/books';
+import type { PaymentType, Prisma } from '#gr8neo/prisma/books';
 import type { CollectionReceiptDetailDto } from './dto/collection-receipt-detail.dto';
-import type { PrismaService } from '../../../prisma/prisma.service';
+import type { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import type { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { CollectionReceiptService, resolveCollectionReceiptNo } from './collection-receipt.service';
 import type { CollectionReceiptAccountingService } from './services/collection-receipt-accounting.service';
 
@@ -11,8 +11,10 @@ describe('CollectionReceiptService payment type resolution', () => {
   const findFirst = jest.fn();
   const prisma = {
     paymentType: { findFirst },
-  } as unknown as PrismaService;
-  const service = new CollectionReceiptService(prisma, {} as CollectionReceiptAccountingService);
+  };
+  const prismaProvider = { persistence: prisma } as unknown as BooksPrismaService;
+  const core = {} as CoreLookupService;
+  const service = new CollectionReceiptService(prismaProvider, core, {} as CollectionReceiptAccountingService);
 
   beforeEach(() => {
     findFirst.mockReset();
@@ -26,7 +28,7 @@ describe('CollectionReceiptService payment type resolution', () => {
     } as PaymentType;
     findFirst.mockResolvedValue(paymentType);
 
-    await expect(service['resolvePaymentType'](prisma, 12, '31')).resolves.toBe(paymentType);
+    await expect(service['resolvePaymentType'](prisma as never, 12, '31')).resolves.toBe(paymentType);
     expect(findFirst).toHaveBeenCalledWith({
       where: {
         companyId: 12,
@@ -38,14 +40,14 @@ describe('CollectionReceiptService payment type resolution', () => {
   });
 
   it('keeps payment type optional when no payment ID is supplied', async () => {
-    await expect(service['resolvePaymentType'](prisma, 12, null)).resolves.toBeNull();
+    await expect(service['resolvePaymentType'](prisma as never, 12, null)).resolves.toBeNull();
     expect(findFirst).not.toHaveBeenCalled();
   });
 
   it('rejects a payment ID that does not reference an active company payment type', async () => {
     findFirst.mockResolvedValue(null);
 
-    await expect(service['resolvePaymentType'](prisma, 12, '31')).rejects.toThrow(
+    await expect(service['resolvePaymentType'](prisma as never, 12, '31')).rejects.toThrow(
       new BadRequestException('Payment type must reference an active company payment type.'),
     );
   });
@@ -63,7 +65,7 @@ describe('collection receipt number resolution', () => {
 });
 
 describe('CollectionReceiptService approval transitions', () => {
-  const service = new CollectionReceiptService({} as PrismaService, {} as CollectionReceiptAccountingService);
+  const service = new CollectionReceiptService({ persistence: {} } as unknown as BooksPrismaService, {} as CoreLookupService, {} as CollectionReceiptAccountingService);
 
   it('allows a draft receipt to be submitted for approval', () => {
     expect(() => service['ensureStatusTransitionAllowed'](CollectionReceiptStatus.DRAFT, CollectionReceiptStatus.FOR_APPROVAL)).not.toThrow();
@@ -77,7 +79,7 @@ describe('CollectionReceiptService approval transitions', () => {
 });
 
 describe('CollectionReceiptService entry persistence', () => {
-  const service = new CollectionReceiptService({} as PrismaService, {} as CollectionReceiptAccountingService);
+  const service = new CollectionReceiptService({ persistence: {} } as unknown as BooksPrismaService, {} as CoreLookupService, {} as CollectionReceiptAccountingService);
 
   it('stores each collection item and its hidden columns in CollectionReceiptDetails', async () => {
     const createMany = jest.fn().mockResolvedValue({ count: 1 });

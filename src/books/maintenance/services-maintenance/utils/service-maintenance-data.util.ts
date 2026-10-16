@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { Prisma, ServiceAccountSetupMode, ServiceMaintenanceType } from '@prisma/client';
+import { Prisma, ServiceAccountSetupMode, ServiceMaintenanceType } from '#gr8neo/prisma/books';
 import { cleanOptional } from '../../../../common/utils/string-normalization.util';
 import { CreateServiceMaintenanceDto } from '../dto/create-service-maintenance.dto';
 import { GetServiceMaintenanceListQueryDto } from '../dto/get-service-maintenance-list-query.dto';

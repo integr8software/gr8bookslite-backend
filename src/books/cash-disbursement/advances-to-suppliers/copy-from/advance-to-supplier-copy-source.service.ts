@@ -1,13 +1,14 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { AdvancesToSuppliers, CashVoucherStatus, DisbursementVoucherStatus, Prisma } from '@prisma/client';
+import { AdvancesToSuppliers, CashVoucherStatus, DisbursementVoucherStatus, Prisma } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../../common/constants/pagination.constant';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { getCopiedDetailAmount, getCopiedDetailPayableAmount } from '../../../../common/utils/copy-from.util';
 import { parsePositiveBigIntId } from '../../../../common/utils/id.util';
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
 import { roundMoney } from '../../../../common/utils/money.util';
 import { cleanOptional } from '../../../../common/utils/string-normalization.util';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import { AdvanceToSupplierInclude } from '../prisma/advance-to-supplier.include';
 import type { AdvanceToSupplierCopyFromTarget } from './dto/get-advance-to-supplier-copy-from-candidates-query.dto';
 import { GetAdvanceToSupplierCopyFromCandidatesQueryDto } from './dto/get-advance-to-supplier-copy-from-candidates-query.dto';
@@ -19,7 +20,7 @@ const ActiveCashVoucherStatuses = [CashVoucherStatus.DRAFT, CashVoucherStatus.FO
 
 const ActiveDisbursementVoucherStatuses = [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.POSTED];
 
-type PrismaWriteClient = PrismaService | Prisma.TransactionClient;
+type PrismaWriteClient = BooksPrismaService['persistence'] | Prisma.TransactionClient;
 
 export type CopiedVoucherDetailInput = {
   accountName?: string | null;
@@ -47,11 +48,18 @@ export type ValidateAdvanceToSupplierCopiedDetailsInput = {
 
 @Injectable()
 export class AdvanceToSupplierCopySourceService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
 
   async findCandidates(user: AuthUser, query: GetAdvanceToSupplierCopyFromCandidatesQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
 
     const page = query.page ?? DefaultPage;
     const limit = query.limit ?? DefaultLimit;

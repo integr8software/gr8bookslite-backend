@@ -1,9 +1,11 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { AccessScopeLevel, CashAdvanceLiquidationStatus, CashAdvanceStatus, MembershipStatus, Prisma } from '@prisma/client';
+import { CashAdvanceLiquidationStatus, CashAdvanceStatus, Prisma } from '#gr8neo/prisma/books';
+import { AccessScopeLevel, MembershipStatus } from '#gr8neo/prisma/core';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { CashAdvanceSettlementService } from './cash-advance-settlement.service';
-import type { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 
 const user = { id: 2, companyId: 7, role: AppRole.USER, permissions: ['CA:update', 'CA:view'] } as AuthUser;
 const advance = {
@@ -22,6 +24,9 @@ const advance = {
 };
 
 function setup() {
+  const dummyCore = {
+    assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+  } as unknown as CoreLookupService;
   const tx = {
     cashAdvance: { findFirst: jest.fn().mockResolvedValue(advance), update: jest.fn() },
     cashAdvanceSettlementDocument: { findUnique: jest.fn(), findMany: jest.fn().mockResolvedValue([]), create: jest.fn() },
@@ -38,7 +43,7 @@ function setup() {
     membership: { findUnique: jest.fn().mockResolvedValue({ status: MembershipStatus.ACTIVE }) },
     $transaction: jest.fn((callback: (client: typeof tx) => Promise<unknown>) => callback(tx)),
   };
-  return { service: new CashAdvanceSettlementService(prisma as unknown as PrismaService), tx, prisma };
+  return { service: new CashAdvanceSettlementService({ persistence: prisma } as unknown as BooksPrismaService, dummyCore), tx, prisma };
 }
 
 describe('CashAdvanceSettlementService guards', () => {

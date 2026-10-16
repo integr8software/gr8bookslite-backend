@@ -1,3 +1,5 @@
+import { CollectionTypeLookupService } from './lookups/collection-type-lookup.service';
+import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { AccountNature, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType, ServiceAccountSetupMode } from '@prisma/client';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { CollectionTypeService } from './collection-type.service';
@@ -12,7 +14,7 @@ const context = {
 describe('CollectionTypeService account setup', () => {
   it('rejects existing account setup without an account', async () => {
     const prisma = createPrismaMock();
-    const service = new CollectionTypeService(prisma as never);
+    const service = new CollectionTypeService(...booksPersistence(prisma), new CollectionTypeLookupService(...booksPersistence(prisma)));
 
     await expect(
       service.create(
@@ -62,7 +64,7 @@ describe('CollectionTypeService account setup', () => {
     prisma.defaultAccount.findFirst.mockResolvedValue(null);
     prisma.$transaction.mockImplementation((callback: (client: typeof tx) => unknown) => Promise.resolve(callback(tx)));
 
-    const result = await new CollectionTypeService(prisma as never).create(
+    const result = await new CollectionTypeService(...booksPersistence(prisma), new CollectionTypeLookupService(...booksPersistence(prisma))).create(
       user,
       {
         type: DefaultAccountTemplateType.COLLECTION,
@@ -135,7 +137,7 @@ describe('CollectionTypeService account setup', () => {
     prisma.defaultAccount.findFirst.mockResolvedValue(null);
     prisma.$transaction.mockImplementation((callback: (client: typeof tx) => unknown) => Promise.resolve(callback(tx)));
 
-    await new CollectionTypeService(prisma as never).create(
+    await new CollectionTypeService(...booksPersistence(prisma), new CollectionTypeLookupService(...booksPersistence(prisma))).create(
       user,
       {
         type: DefaultAccountTemplateType.COLLECTION,

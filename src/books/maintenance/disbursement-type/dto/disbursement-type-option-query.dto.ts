@@ -1,6 +1,6 @@
 import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { ChartAccountStatus } from '@prisma/client';
+import { ChartAccountStatus } from '#gr8neo/prisma/books';
 
 export class DisbursementTypeOptionQueryDto {
   @ApiPropertyOptional({ description: 'Search across disbursement type name, description, or generated expense account', maxLength: 120, example: 'supplies' })

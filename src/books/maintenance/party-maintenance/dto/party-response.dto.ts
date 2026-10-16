@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { PartyClassification, PartyStatus, PartyType } from '@prisma/client';
+import { PartyClassification, PartyStatus, PartyType } from '#gr8neo/prisma/books';
 
 export class PartyAddressResponseDto {
   @ApiProperty()

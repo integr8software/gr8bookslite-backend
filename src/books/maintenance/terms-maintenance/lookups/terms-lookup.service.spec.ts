@@ -1,3 +1,4 @@
+import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { NotFoundException } from '@nestjs/common';
 import { MembershipRole, MembershipStatus, TermDateMode, TermStatus, TermType } from '@prisma/client';
 import { AppRole } from '../../../../common/enums/app-role.enum';
@@ -13,7 +14,7 @@ describe('TermsLookupService', () => {
       findMany: jest.fn(),
     },
   };
-  const service = new TermsLookupService(prisma as never);
+  const service = new TermsLookupService(...booksPersistence(prisma));
 
   const user: AuthUser = {
     id: 7,

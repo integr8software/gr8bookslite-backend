@@ -1,10 +1,11 @@
+import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { ItemCategoryStatus } from '@prisma/client';
 import { ItemCategoryLookupService } from './item-category-lookup.service';
 
 describe('ItemCategoryLookupService', () => {
   it('returns active categories with serialized parent ids', async () => {
     const prisma = { itemCategory: { findMany: jest.fn() } };
-    const service = new ItemCategoryLookupService(prisma as never);
+    const service = new ItemCategoryLookupService(...booksPersistence(prisma));
     prisma.itemCategory.findMany.mockResolvedValue([
       {
         id: 5n,

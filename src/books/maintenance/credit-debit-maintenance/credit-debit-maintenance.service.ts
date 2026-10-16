@@ -1,9 +1,10 @@
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { Injectable, NotFoundException } from '@nestjs/common';
-import type { CreditDebitMaintenance } from '@prisma/client';
-import { PrismaService } from '../../../prisma/prisma.service';
+import type { CreditDebitMaintenance } from '#gr8neo/prisma/books';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction, getModulePermissions } from '../../../common/utils/module-permissions.util';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
@@ -11,11 +12,18 @@ import { CreditDebitMaintenanceStatusDto, SaveCreditDebitMaintenanceDto } from '
 
 @Injectable()
 export class CreditDebitMaintenanceService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
+
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
 
   private async authorize(user: AuthUser, action: PermissionAction) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'CDM', action, 'You do not have permission to manage credit and debit memo types.');
     return companyId;
   }

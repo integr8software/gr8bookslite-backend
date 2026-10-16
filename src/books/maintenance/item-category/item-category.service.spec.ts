@@ -1,3 +1,4 @@
+import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { ItemCategoryStatus } from '@prisma/client';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { ItemCategoryService } from './item-category.service';
@@ -10,7 +11,7 @@ describe('ItemCategoryService category options', () => {
       },
     };
 
-    return { prisma, service: new ItemCategoryService(prisma as never) };
+    return { prisma, service: new ItemCategoryService(...booksPersistence(prisma)) };
   }
 
   it('returns active company categories with bigint identifiers serialized', async () => {

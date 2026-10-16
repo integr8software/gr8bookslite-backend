@@ -1,7 +1,8 @@
 import { BadRequestException } from '@nestjs/common';
-import { CashAdvanceStatus } from '@prisma/client';
+import { CashAdvanceStatus } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { CreateCashAdvanceDto } from './dto/cash-advance.dto';
 import { CashAdvanceService, getBatchTransNo } from './cash-advance.service';
 
@@ -12,7 +13,15 @@ type CashAdvanceServiceInternals = {
 };
 
 describe('CashAdvanceService', () => {
-  const service = new CashAdvanceService({} as PrismaService) as unknown as CashAdvanceServiceInternals;
+  const dummyCore = {
+    assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+    auditUserNames: jest.fn().mockResolvedValue(new Map()),
+    numberingReferences: jest.fn().mockReturnValue({}),
+    findManyAuditLogs: jest.fn().mockResolvedValue([]),
+    countAuditLog: jest.fn().mockResolvedValue(0),
+  } as unknown as CoreLookupService;
+
+  const service = new CashAdvanceService({ persistence: {} } as BooksPrismaService, dummyCore) as unknown as CashAdvanceServiceInternals;
 
   it('treats only submitted statuses as requiring complete data', () => {
     expect(service.isSubmittedStatus(CashAdvanceStatus.FOR_APPROVAL)).toBe(true);
@@ -47,7 +56,7 @@ describe('CashAdvanceService', () => {
   });
 
   it('returns a stable row ID separately from the displayed CA number', async () => {
-    const mappingService = new CashAdvanceService({} as PrismaService) as unknown as {
+    const mappingService = new CashAdvanceService({ persistence: {} } as BooksPrismaService, dummyCore) as unknown as {
       mapGroups: (rows: unknown[]) => Promise<Array<{ id: string; transactionNo: string }>>;
     };
     const records = await mappingService.mapGroups([
@@ -75,7 +84,7 @@ describe('CashAdvanceService', () => {
 
   it('includes advances with a configured transaction number prefix in the list', async () => {
     const findMany = jest.fn().mockResolvedValue([{ transactionNo: 'ADV-TMP-000001' }]);
-    const listService = new CashAdvanceService({ cashAdvance: { findMany } } as unknown as PrismaService);
+    const listService = new CashAdvanceService({ persistence: { cashAdvance: { findMany } } } as unknown as BooksPrismaService, dummyCore);
     jest
       .spyOn(listService as unknown as { mapGroups: (rows: unknown[]) => Promise<unknown[]> }, 'mapGroups')
       .mockResolvedValue([{ id: '91', transactionNo: 'ADV-TMP-000001', createdAt: '2026-10-07T00:00:00.000Z' }]);
@@ -87,16 +96,14 @@ describe('CashAdvanceService', () => {
   });
 
   it('resolves approval-aware submission status based on active workflow presence', async () => {
-    const serviceWithWorkflow = new CashAdvanceService({
-      approvalRule: {
-        findFirst: jest.fn().mockResolvedValue({ id: 'rule-ca-1' }),
-      },
-    } as unknown as PrismaService) as unknown as CashAdvanceServiceInternals;
-    const serviceWithoutWorkflow = new CashAdvanceService({
-      approvalRule: {
-        findFirst: jest.fn().mockResolvedValue(null),
-      },
-    } as unknown as PrismaService) as unknown as CashAdvanceServiceInternals;
+    const serviceWithWorkflow = new CashAdvanceService(
+      { persistence: { approvalRule: { findFirst: jest.fn().mockResolvedValue({ id: 'rule-ca-1' }) } } } as unknown as BooksPrismaService,
+      dummyCore,
+    ) as unknown as CashAdvanceServiceInternals;
+    const serviceWithoutWorkflow = new CashAdvanceService(
+      { persistence: { approvalRule: { findFirst: jest.fn().mockResolvedValue(null) } } } as unknown as BooksPrismaService,
+      dummyCore,
+    ) as unknown as CashAdvanceServiceInternals;
 
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, CashAdvanceStatus.FOR_APPROVAL)).resolves.toBe(CashAdvanceStatus.FOR_APPROVAL);
     await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, CashAdvanceStatus.FOR_APPROVAL)).resolves.toBe(CashAdvanceStatus.POSTED);
@@ -111,7 +118,7 @@ describe('CashAdvanceService', () => {
     const prisma = {
       party: { findFirst: jest.fn().mockResolvedValue(null) },
     };
-    const persistenceService = new CashAdvanceService(prisma as unknown as PrismaService) as unknown as {
+    const persistenceService = new CashAdvanceService({ persistence: prisma } as unknown as BooksPrismaService, dummyCore) as unknown as {
       createRows: (...args: unknown[]) => Promise<void>;
     };
 
@@ -182,12 +189,13 @@ describe('CashAdvanceService', () => {
       approvalTransaction: {
         findFirst: jest.fn().mockResolvedValue(approvalTransaction),
       },
-      auditLog: {
-        findMany: jest.fn().mockResolvedValue(auditLogs),
-        count: jest.fn().mockResolvedValue(1),
-      },
-    } as unknown as PrismaService;
-    const caService = new CashAdvanceService(prisma);
+    };
+    const coreMock = {
+      ...dummyCore,
+      findManyAuditLogs: jest.fn().mockResolvedValue(auditLogs),
+      countAuditLog: jest.fn().mockResolvedValue(1),
+    } as unknown as CoreLookupService;
+    const caService = new CashAdvanceService({ persistence: prisma } as unknown as BooksPrismaService, coreMock);
 
     const historyResult = await caService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, 'CA-000001');
     expect(historyResult.history.approvers).toHaveLength(1);

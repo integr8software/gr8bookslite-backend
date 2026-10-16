@@ -1,7 +1,7 @@
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
-import type { WarehouseMaintenanceWithBranches } from '../types/warehouse-maintenance-with-branches.type';
+import type { WarehouseMaintenanceWithCoreBranches } from '../types/warehouse-maintenance-with-branches.type';
 
-export function mapWarehouse(warehouse: WarehouseMaintenanceWithBranches, userNames: Map<number, string>) {
+export function mapWarehouse(warehouse: WarehouseMaintenanceWithCoreBranches, userNames: Map<number, string>) {
   const branches = warehouse.branches.map((branch) => ({
     id: branch.unit.id.toString(),
     code: branch.unit.code ?? '',

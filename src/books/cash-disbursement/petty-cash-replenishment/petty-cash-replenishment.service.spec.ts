@@ -1,8 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
-import { PettyCashReplenishmentStatus, Prisma } from '@prisma/client';
+import { PettyCashReplenishmentStatus, Prisma } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { PettyCashReplenishmentDetailDto } from './dto/petty-cash-replenishment-detail.dto';
 import { PettyCashReplenishmentService } from './petty-cash-replenishment.service';
 
@@ -39,6 +40,15 @@ type PettyCashReplenishmentServiceInternals = {
 };
 
 describe('PettyCashReplenishmentService', () => {
+  const dummyCore = {
+    assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+    auditUserNames: jest.fn().mockResolvedValue(new Map()),
+    numberingReferences: jest.fn().mockReturnValue({}),
+    findManyAuditLogs: jest.fn().mockResolvedValue([]),
+    countAuditLog: jest.fn().mockResolvedValue(0),
+    findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 10 }),
+  } as unknown as CoreLookupService;
+
   it('stores the selected disbursement type ID and its separate account snapshots', async () => {
     const create = jest.fn().mockResolvedValue({ id: 1n });
     const findFirst = jest.fn().mockResolvedValue({
@@ -48,7 +58,11 @@ describe('PettyCashReplenishmentService', () => {
       expenseCoa: { accountCode: '5201', accountTitle: 'Vehicle Fuel' },
     });
     const tx = { defaultAccount: { findFirst }, pettyCashReplenishmentDetail: { create } };
-    const writeService = new PettyCashReplenishmentService({} as PrismaService, {} as CompanyCurrencyService) as unknown as {
+    const writeService = new PettyCashReplenishmentService(
+      { persistence: {} } as unknown as BooksPrismaService,
+      dummyCore,
+      {} as CompanyCurrencyService,
+    ) as unknown as {
       createDetails: (tx: unknown, companyId: number, branchUnitId: number | null, id: bigint, details: unknown[]) => Promise<void>;
     };
 
@@ -67,7 +81,11 @@ describe('PettyCashReplenishmentService', () => {
       }),
     );
   });
-  const service = new PettyCashReplenishmentService({} as PrismaService, {} as CompanyCurrencyService) as unknown as PettyCashReplenishmentServiceInternals;
+  const service = new PettyCashReplenishmentService(
+    { persistence: {} } as unknown as BooksPrismaService,
+    dummyCore,
+    {} as CompanyCurrencyService,
+  ) as unknown as PettyCashReplenishmentServiceInternals;
 
   it('treats only submitted statuses as requiring complete data', () => {
     expect(service.isSubmittedStatus(PettyCashReplenishmentStatus.FOR_APPROVAL)).toBe(true);
@@ -228,9 +246,10 @@ describe('PettyCashReplenishmentService', () => {
       approvalRule: {
         findFirst: jest.fn().mockResolvedValue({ id: 'rule-1' }),
       },
-    } as unknown as PrismaService;
+    };
     const serviceWithWorkflow = new PettyCashReplenishmentService(
-      prismaWithWorkflow,
+      { persistence: prismaWithWorkflow } as unknown as BooksPrismaService,
+      dummyCore,
       {} as CompanyCurrencyService,
     ) as unknown as PettyCashReplenishmentServiceInternals;
 
@@ -238,9 +257,10 @@ describe('PettyCashReplenishmentService', () => {
       approvalRule: {
         findFirst: jest.fn().mockResolvedValue(null),
       },
-    } as unknown as PrismaService;
+    };
     const serviceWithoutWorkflow = new PettyCashReplenishmentService(
-      prismaWithoutWorkflow,
+      { persistence: prismaWithoutWorkflow } as unknown as BooksPrismaService,
+      dummyCore,
       {} as CompanyCurrencyService,
     ) as unknown as PettyCashReplenishmentServiceInternals;
 
@@ -297,12 +317,17 @@ describe('PettyCashReplenishmentService', () => {
       approvalTransaction: {
         findFirst: jest.fn().mockResolvedValue(approvalTransaction),
       },
-      auditLog: {
-        findMany: jest.fn().mockResolvedValue(auditLogs),
-        count: jest.fn().mockResolvedValue(1),
-      },
-    } as unknown as PrismaService;
-    const pcrService = new PettyCashReplenishmentService(prisma, {} as CompanyCurrencyService);
+    };
+    const coreMock = {
+      ...dummyCore,
+      findManyAuditLogs: jest.fn().mockResolvedValue(auditLogs),
+      countAuditLog: jest.fn().mockResolvedValue(1),
+    } as unknown as CoreLookupService;
+    const pcrService = new PettyCashReplenishmentService(
+      { persistence: prisma } as unknown as BooksPrismaService,
+      coreMock,
+      {} as CompanyCurrencyService,
+    );
 
     const historyResult = await pcrService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '501');
     expect(historyResult.history.approvers).toHaveLength(1);

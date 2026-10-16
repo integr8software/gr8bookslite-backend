@@ -1,4 +1,4 @@
-import type { JournalEntryDetail, Prisma } from '@prisma/client';
+import type { JournalEntryDetail, Prisma } from '#gr8neo/prisma/books';
 import { BillingInvoiceInclude } from '../prisma/billing-invoice.include';
 
 export type BillingInvoiceJournalEntry = JournalEntryDetail & {

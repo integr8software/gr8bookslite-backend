@@ -1,18 +1,31 @@
 import { BadRequestException } from '@nestjs/common';
-import { PaymentTypeStatus } from '@prisma/client';
-import type { PaymentType, Prisma } from '@prisma/client';
+import { PaymentTypeStatus } from '#gr8neo/prisma/books';
+import type { PaymentType, Prisma } from '#gr8neo/prisma/books';
 import type { AcknowledgementReceiptDetailDto } from './dto/acknowledgement-receipt-detail.dto';
-import type { PrismaService } from '../../../prisma/prisma.service';
+import type { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import type { CoreLookupService } from '../../../core/access/core-lookup.service';
 import type { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
 import { AcknowledgementReceiptService } from './acknowledgement-receipt.service';
 import type { AcknowledgementReceiptAccountingService } from './services/acknowledgement-receipt-accounting.service';
+
+const dummyCore = {
+  assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+  auditUserNames: jest.fn().mockResolvedValue(new Map()),
+  numberingReferences: jest.fn().mockReturnValue({}),
+  findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 10 }),
+} as unknown as CoreLookupService;
 
 describe('AcknowledgementReceiptService payment type resolution', () => {
   const findFirst = jest.fn();
   const prisma = {
     paymentType: { findFirst },
-  } as unknown as PrismaService;
-  const service = new AcknowledgementReceiptService(prisma, {} as AcknowledgementReceiptAccountingService, {} as JournalVoucherCopySourceService);
+  } as unknown as Prisma.TransactionClient;
+  const service = new AcknowledgementReceiptService(
+    { persistence: prisma } as unknown as BooksPrismaService,
+    dummyCore,
+    {} as AcknowledgementReceiptAccountingService,
+    {} as JournalVoucherCopySourceService,
+  );
 
   beforeEach(() => {
     findFirst.mockReset();
@@ -52,7 +65,12 @@ describe('AcknowledgementReceiptService payment type resolution', () => {
 });
 
 describe('AcknowledgementReceiptService entry persistence', () => {
-  const service = new AcknowledgementReceiptService({} as PrismaService, {} as AcknowledgementReceiptAccountingService, {} as JournalVoucherCopySourceService);
+  const service = new AcknowledgementReceiptService(
+    { persistence: {} } as unknown as BooksPrismaService,
+    dummyCore,
+    {} as AcknowledgementReceiptAccountingService,
+    {} as JournalVoucherCopySourceService,
+  );
 
   it('stores each collection item and its hidden columns in AcknowledgementReceiptDetails', async () => {
     const createMany = jest.fn().mockResolvedValue({ count: 1 });

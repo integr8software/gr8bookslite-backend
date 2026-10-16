@@ -1,0 +1,121 @@
+model Module {
+  id                    Int                         @id @default(autoincrement())
+  code                  String                      @unique
+  name                  String
+  description           String?
+  icon                  String?                     @map("default_icon_name")
+  category              ModuleCategory              @default(STANDARD)
+  type                  Json                        @default("[]") @map("module_types")
+  isActive              Boolean                     @default(true) @map("is_active")
+  createdAt             DateTime                    @default(now()) @map("created_at")
+  updatedAt             DateTime                    @updatedAt @map("updated_at")
+  permissions           Permission[]
+  subscriptionPlanLinks SubscriptionPlanModule[]
+  systemLinks           ModuleSystemModule[]
+  systemSidebar         ModuleSystemSidebar[]
+
+  @@map("modules")
+}
+
+model ModuleSystem {
+  id           Int                      @id @default(autoincrement())
+  code         String                   @unique
+  name         String
+  description  String?
+  sortOrder    Int                      @default(0) @map("sort_order")
+  isActive     Boolean                  @default(true) @map("is_active")
+  createdAt    DateTime                 @default(now()) @map("created_at")
+  updatedAt    DateTime                 @updatedAt @map("updated_at")
+  modules      ModuleSystemModule[]
+  planLinks    SubscriptionPlanSystem[]
+  sidebarItems ModuleSystemSidebar[]
+
+  @@index([isActive, sortOrder])
+  @@map("module_systems")
+}
+
+model ModuleSystemModule {
+  id        Int          @id @default(autoincrement())
+  systemId  Int          @map("system_id")
+  moduleId  Int          @map("module_id")
+  sortOrder Int          @default(0) @map("sort_order")
+  isActive  Boolean      @default(true) @map("is_active")
+  createdAt DateTime     @default(now()) @map("created_at")
+  updatedAt DateTime     @updatedAt @map("updated_at")
+  system    ModuleSystem @relation(fields: [systemId], references: [id], onDelete: Cascade)
+  module    Module       @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+
+  @@unique([systemId, moduleId])
+  @@index([moduleId, isActive])
+  @@index([systemId, isActive, sortOrder])
+  @@map("module_system_modules")
+}
+
+model ModuleSystemSidebar {
+  id          Int                   @id @default(autoincrement())
+  systemId    Int                   @map("system_id")
+  parentId    Int?                  @map("parent_id")
+  moduleId    Int?                  @map("module_id")
+  itemType    SidebarItemType       @map("item_type")
+  key         String
+  label       String
+  description String?
+  iconName    String?               @map("icon_name")
+  sortOrder   Int                   @default(0) @map("sort_order")
+  isVisible   Boolean               @default(true) @map("is_visible")
+  createdAt   DateTime              @default(now()) @map("created_at")
+  updatedAt   DateTime              @updatedAt @map("updated_at")
+  system      ModuleSystem          @relation(fields: [systemId], references: [id], onDelete: Cascade)
+  module      Module?               @relation(fields: [moduleId], references: [id], onDelete: Restrict)
+  parent      ModuleSystemSidebar?  @relation("ModuleSystemSidebarTree", fields: [parentId], references: [id], onDelete: Cascade)
+  children    ModuleSystemSidebar[] @relation("ModuleSystemSidebarTree")
+
+  @@unique([systemId, key])
+  @@index([systemId, parentId, sortOrder])
+  @@index([moduleId])
+  @@map("module_system_sidebar")
+}
+
+model PlatformVersion {
+  id             Int      @id @default(1)
+  currentVersion String   @map("current_version")
+  checksum       String
+  status         String   @default("APPLIED")
+  appliedBy      String?  @map("applied_by")
+  appliedAt      DateTime @default(now()) @map("applied_at")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  @@map("platform_versions")
+}
+
+model Permission {
+  id                     Int                     @id @default(autoincrement())
+  moduleId               Int                     @map("module_id")
+  code                   String                  @unique
+  name                   String
+  description            String?
+  scopeLevel             AccessScopeLevel        @default(COMPANY) @map("scope_level")
+  requiresCompanyContext Boolean                 @default(true) @map("requires_company_context")
+  isActive               Boolean                 @default(true) @map("is_active")
+  createdAt              DateTime                @default(now()) @map("created_at")
+  updatedAt              DateTime                @updatedAt @map("updated_at")
+  module                 Module                  @relation(fields: [moduleId], references: [id], onDelete: Cascade)
+  rolePermissions        CompanyRolePermission[]
+  membershipOverrides    MembershipPermission[]
+
+  @@index([moduleId, isActive])
+  @@map("permissions")
+}
+
+enum SidebarItemType {
+  SECTION
+  CONTAINER
+  LINK
+}
+
+enum ModuleCategory {
+  MASTER
+  WORKSPACE
+  STANDARD
+}

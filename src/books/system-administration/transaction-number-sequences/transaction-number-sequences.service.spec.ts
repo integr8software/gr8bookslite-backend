@@ -1,7 +1,7 @@
+import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { describe, expect, it, jest } from '@jest/globals';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import type { PrismaService } from '../../../prisma/prisma.service';
 import { TransactionNumberSequencesService } from './transaction-number-sequences.service';
 
 describe('TransactionNumberSequencesService', () => {
@@ -19,8 +19,8 @@ describe('TransactionNumberSequencesService', () => {
       purchaseOrder: {
         count: purchaseOrderCount,
       },
-    } as unknown as PrismaService;
-    const service = new TransactionNumberSequencesService(prisma);
+    } as any;
+    const service = new TransactionNumberSequencesService(...booksPersistence(prisma));
     const user = { companyId: 7, id: 1, role: AppRole.SUPER_ADMIN } as AuthUser;
 
     await expect(
@@ -48,11 +48,11 @@ describe('TransactionNumberSequencesService', () => {
     const collectionReceiptCount = jest.fn<(args: { where: Record<string, unknown> }) => Promise<number>>().mockResolvedValue(1);
     const prisma = {
       collectionReceipt: { count: collectionReceiptCount },
-    } as unknown as PrismaService;
-    const service = new TransactionNumberSequencesService(prisma);
+    } as any;
+    const service = new TransactionNumberSequencesService(...booksPersistence(prisma));
 
     const serviceWithCounter = service as unknown as {
-      countIssuedNumber: (client: PrismaService, companyId: number, moduleCode: string, branchUnitIds: number[], candidate: string) => Promise<number>;
+      countIssuedNumber: (client: any, companyId: number, moduleCode: string, branchUnitIds: number[], candidate: string) => Promise<number>;
     };
     await expect(serviceWithCounter.countIssuedNumber(prisma, 7, 'CR', [3], 'CR-000001')).resolves.toBe(1);
     expect(collectionReceiptCount).toHaveBeenCalledWith({

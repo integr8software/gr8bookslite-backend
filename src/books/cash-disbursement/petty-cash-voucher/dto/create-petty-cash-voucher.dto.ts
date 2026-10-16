@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsArray, IsDateString, IsEnum, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
-import { PettyCashVoucherStatus } from '@prisma/client';
+import { PettyCashVoucherStatus } from '#gr8neo/prisma/books';
 import { PettyCashVoucherDetailDto } from './petty-cash-voucher-detail.dto';
 
 export class CreatePettyCashVoucherDto {

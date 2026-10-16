@@ -1,6 +1,6 @@
 import { Transform } from 'class-transformer';
 import { IsEnum, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
-import { PaymentTypeClassification, PaymentTypeStatus } from '@prisma/client';
+import { PaymentTypeClassification, PaymentTypeStatus } from '#gr8neo/prisma/books';
 import { toOptionalInt } from '../../../../common/utils/dto-transform.util';
 
 export class GetPaymentTypeListQueryDto {

@@ -1,10 +1,10 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { AccessScopeLevel, CompanyRoleType, MembershipRole, MembershipStatus, Prisma } from '@prisma/client';
+import { AccessScopeLevel, CompanyRoleType, MembershipRole, MembershipStatus, Prisma } from '#gr8neo/prisma/core';
 import { ActivePermissionActions } from '../../../common/constants/active-permission-actions.constant';
 import { EntitlementService } from '../../../common/access/entitlements/entitlement.service';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { CorePrismaService } from '../../../prisma/core-prisma.service';
 import { BranchRolePermissionDto } from './dto/branch-role-permission.dto';
 import { CreateBranchRoleDto } from './dto/create-branch-role.dto';
 import { UpdateBranchRoleStatusDto } from './dto/update-branch-role-status.dto';
@@ -60,8 +60,12 @@ const LegacyAccountsPayableVoucherPermissionCode = 'accounts-payable-accounts-pa
 
 @Injectable()
 export class BranchRolesService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prismaProvider: CorePrismaService,
     private readonly entitlementService: EntitlementService,
   ) {}
 

@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/core';
 
 export const masterPlanAndPackageInclude = Prisma.validator<Prisma.SubscriptionPlanInclude>()({
   prices: {

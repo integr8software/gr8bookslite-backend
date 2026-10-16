@@ -1,5 +1,6 @@
+import { EmployeePartyLookupService } from '../../books/maintenance/party-maintenance/lookups/employee-party-lookup.service';
 import { ConflictException, UnauthorizedException } from '@nestjs/common';
-import { CompanyStatus, MembershipRole, MembershipStatus, Prisma, SubscriptionStatus, SystemRole, UserStatus } from '@prisma/client';
+import { CompanyStatus, MembershipRole, MembershipStatus, Prisma, SubscriptionStatus, SystemRole, UserStatus } from '#gr8neo/prisma/core';
 import * as bcrypt from 'bcrypt';
 import { AuthService } from './auth.service';
 
@@ -16,7 +17,8 @@ describe('AuthService active party profile', () => {
     });
     const service = Object.create(AuthService.prototype) as AuthService;
     Object.assign(service, {
-      prisma: { party: { findFirst }, membership: { findMany: jest.fn().mockResolvedValue([]) } },
+      prismaProvider: { persistence: { membership: { findMany: jest.fn().mockResolvedValue([]) } } },
+      employeeParties: new EmployeePartyLookupService({ persistence: { party: { findFirst } } } as never),
       usersService: { findById: jest.fn().mockResolvedValue({ id: 7, name: 'Ana Santos' }) },
       buildOnboardingStateFromMemberships: jest.fn().mockReturnValue({}),
     });
@@ -104,7 +106,7 @@ function createRegistrationHarness(failure?: RegistrationFailure) {
   const service = Object.create(AuthService.prototype) as AuthService;
 
   Object.assign(service, {
-    prisma: { $transaction: transaction },
+    prismaProvider: { persistence: { $transaction: transaction } },
     usersService,
     configService: { get: jest.fn().mockReturnValue(300) },
     authMailService: { sendVerificationCode },

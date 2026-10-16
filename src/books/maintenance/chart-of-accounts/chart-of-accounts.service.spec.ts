@@ -1,3 +1,4 @@
+import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { ConflictException } from '@nestjs/common';
 import { ChartOfAccountsService } from './chart-of-accounts.service';
 
@@ -11,7 +12,7 @@ describe('ChartOfAccountsService account title ownership', () => {
 
     return {
       prisma,
-      service: new ChartOfAccountsService(prisma as never, {} as never),
+      service: new ChartOfAccountsService(...booksPersistence(prisma), {} as never),
     };
   }
 

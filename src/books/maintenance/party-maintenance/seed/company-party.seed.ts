@@ -1,4 +1,7 @@
-import { CompanyUnitType, PartyClassification, PartyStatus, Prisma, TaxpayerType } from '@prisma/client';
+import type { TransactionNumberReferences } from '../../../system-administration/transaction-number-sequences/types/transaction-number-sequence-runtime.types';
+import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
+import { CompanyUnitType, TaxpayerType } from '#gr8neo/prisma/core';
+import { PartyClassification, PartyStatus, Prisma } from '#gr8neo/prisma/books';
 import { resolveSeedPartyCode } from './party-code.seed';
 
 type CompanyPartyProfile = {
@@ -15,7 +18,12 @@ type CompanyPartyProfile = {
 };
 
 /** Keep the tenant's own party in sync with its company profile. */
-export async function syncCompanyParty(tx: Prisma.TransactionClient, company: CompanyPartyProfile, branchUnitId?: number) {
+export async function syncCompanyParty(
+  tx: BooksSeedTransaction,
+  company: CompanyPartyProfile,
+  branchUnitId?: number,
+  references?: TransactionNumberReferences,
+) {
   const isIndividual = company.taxpayerType === TaxpayerType.INDIVIDUAL;
   const data = {
     classification: isIndividual ? PartyClassification.INDIVIDUAL : PartyClassification.NON_INDIVIDUAL,
@@ -27,26 +35,32 @@ export async function syncCompanyParty(tx: Prisma.TransactionClient, company: Co
     email: company.email,
     contactNo: company.contactNumber,
   };
-  const existing = await tx.party.findFirst({ where: { companyId: company.id, isCompanyParty: true } });
+  const partyFindFirstArgs1 = { where: { companyId: company.id, isCompanyParty: true } } satisfies Prisma.PartyFindFirstArgs;
+  const findFirstParty1 = tx.party.findFirst<typeof partyFindFirstArgs1>;
+  const existing = await findFirstParty1(partyFindFirstArgs1);
   if (existing) {
-    await tx.party.update({ where: { id: existing.id }, data });
+    const partyUpdateArgs2 = { where: { id: existing.id }, data } satisfies Prisma.PartyUpdateArgs;
+    const updateParty2 = tx.party.update<typeof partyUpdateArgs2>;
+    await updateParty2(partyUpdateArgs2);
     return;
   }
 
-  const branchId =
-    branchUnitId ??
-    (
+  let branchId = branchUnitId;
+  if (branchId === undefined) {
+    if (!('companyUnit' in tx)) throw new Error('A Core-verified head office is required for Books company provisioning.');
+    branchId = (
       await tx.companyUnit.findFirst({
         where: { companyId: company.id, type: CompanyUnitType.HEAD_OFFICE, isActive: true },
         select: { id: true },
       })
     )?.id;
+  }
   if (!branchId) {
     throw new Error(`Active head office not found for company ${company.id}.`);
   }
-  const partyCodeNo = await resolveSeedPartyCode(tx, company.id, branchId);
+  const partyCodeNo = await resolveSeedPartyCode(tx, company.id, branchId, references);
 
-  await tx.party.create({
+  const partyCreateArgs3 = {
     data: {
       companyId: company.id,
       isCompanyParty: true,
@@ -55,5 +69,7 @@ export async function syncCompanyParty(tx: Prisma.TransactionClient, company: Co
       status: PartyStatus.ACTIVE,
       ...data,
     },
-  });
+  } satisfies Prisma.PartyCreateArgs;
+  const createParty3 = tx.party.create<typeof partyCreateArgs3>;
+  await createParty3(partyCreateArgs3);
 }

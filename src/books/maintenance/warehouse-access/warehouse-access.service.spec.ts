@@ -1,3 +1,6 @@
+import { CompanyUserDirectoryService } from '../../../core/access/company-user-directory.service';
+import { WarehouseAccessLookupService } from './lookups/warehouse-access-lookup.service';
+import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { AccessScopeLevel, MembershipStatus, UserStatus } from '@prisma/client';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { WarehouseAccessService } from './warehouse-access.service';
@@ -13,7 +16,13 @@ describe('WarehouseAccessService company directory', () => {
       },
     };
 
-    return { prisma, service: new WarehouseAccessService(prisma as never) };
+    return {
+      prisma,
+      service: new WarehouseAccessService(
+        ...booksPersistence(prisma),
+        new WarehouseAccessLookupService(new CompanyUserDirectoryService({ persistence: prisma } as never), booksPersistence(prisma)[1]),
+      ),
+    };
   }
 
   it('maps company-wide members to every active branch', async () => {

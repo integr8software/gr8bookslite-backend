@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsInt, IsOptional, IsString, MaxLength, Min } from 'class-validator';
-import { PaymentTypeClassification, PaymentTypeStatus } from '@prisma/client';
+import { PaymentTypeClassification, PaymentTypeStatus } from '#gr8neo/prisma/books';
 
 export class CreatePaymentTypeDto {
   @ApiProperty({ maxLength: 150 })

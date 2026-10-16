@@ -16,6 +16,9 @@ function classifyOperation(commandParts) {
   }
 
   if (command === 'ts-node') {
+    if (firstArgument?.endsWith('reconcile-books-audit.ts')) {
+      return commandParts.includes('--apply') ? 'audit:reconcile' : 'audit:inspect';
+    }
     if (
       firstArgument?.endsWith('verifyMigrationHistory.ts') ||
       firstArgument?.endsWith('verifyPermissionArchitecture.ts') ||
@@ -125,7 +128,7 @@ function parseDatabaseUrl(variableName, value) {
   };
 }
 
-function assertDatabaseEnvironment(environment, commandParts) {
+function assertDatabaseEnvironmentWithRule(environment, commandParts, domainRule) {
   const appEnvironment = environment.APP_ENV;
 
   if (!APP_ENVIRONMENTS.includes(appEnvironment)) {
@@ -139,7 +142,7 @@ function assertDatabaseEnvironment(environment, commandParts) {
     );
   }
 
-  const rule = ENVIRONMENT_RULES[appEnvironment];
+  const rule = domainRule || ENVIRONMENT_RULES[appEnvironment];
   if (!rule.allowedOperations.includes(operation)) {
     throw new Error(
       `Operation "${operation}" is forbidden when APP_ENV=${appEnvironment}.`,
@@ -191,8 +194,35 @@ function assertDatabaseEnvironment(environment, commandParts) {
   };
 }
 
+function assertDatabaseEnvironment(environment, commandParts) {
+  return assertDatabaseEnvironmentWithRule(environment, commandParts);
+}
+
+function assertDomainDatabaseEnvironment(environment, domain, databaseUrl, commandParts) {
+  if (!['core', 'books', 'payroll', 'crm'].includes(domain)) {
+    throw new Error('Unknown Prisma domain.');
+  }
+  const expectedDatabaseName = `gr8neo_${domain}`;
+  if (parseDatabaseUrl('POSTGRES_URL', databaseUrl).databaseName !== expectedDatabaseName) {
+    throw new Error('Derived database name does not match the requested domain.');
+  }
+  const originalRule = ENVIRONMENT_RULES[environment.APP_ENV];
+  if (!originalRule) throw new Error('Invalid APP_ENV for domain Prisma command.');
+  // Keep the existing host/operation/confirmation rules. Only local/shared-dev
+  // have fixed legacy names that need a domain-specific name instead.
+  const rule = originalRule.allowedDatabaseNamesFromEnvironment
+    ? originalRule
+    : { ...originalRule, allowedDatabaseNames: [expectedDatabaseName] };
+  return assertDatabaseEnvironmentWithRule(
+    { ...environment, DATABASE_URL: databaseUrl, DIRECT_URL: databaseUrl },
+    commandParts,
+    rule,
+  );
+}
+
 module.exports = {
   assertDatabaseEnvironment,
+  assertDomainDatabaseEnvironment,
   classifyOperation,
   parseDatabaseUrl,
 };

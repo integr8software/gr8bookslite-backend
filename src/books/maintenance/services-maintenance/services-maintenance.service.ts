@@ -1,3 +1,4 @@
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   AccountNature,
@@ -7,13 +8,13 @@ import {
   Prisma,
   ServiceAccountSetupMode,
   ServiceMaintenanceType,
-} from '@prisma/client';
+} from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { MaintenanceTransactionOptions } from '../../../common/constants/transaction.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { generateNextAccountCodeFromSiblings } from '../chart-of-accounts/utils/chart-account-code.util';
 import { CreateServiceMaintenanceDto } from './dto/create-service-maintenance.dto';
 import { GetServiceMaintenanceListQueryDto } from './dto/get-service-maintenance-list-query.dto';
@@ -37,7 +38,7 @@ import {
   generateNextServiceRevenueAccountCode,
 } from './utils/service-maintenance-account.util';
 
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction, getModulePermissions } from '../../../common/utils/module-permissions.util';
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
 import { normalizeWhitespace } from '../../../common/utils/string-normalization.util';
@@ -45,11 +46,18 @@ const ServicesMaintenanceModuleCode = 'SM';
 
 @Injectable()
 export class ServicesMaintenanceService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
 
   async findAll(user: AuthUser, query: GetServiceMaintenanceListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, ServicesMaintenanceModuleCode, PermissionAction.VIEW, 'You do not have permission to manage service records.');
 
     const page = query.page ?? DefaultPage;
@@ -71,7 +79,7 @@ export class ServicesMaintenanceService {
     ]);
 
     return {
-      services: await mapServicesMaintenanceWithAuditUsers(this.prisma, services),
+      services: await mapServicesMaintenanceWithAuditUsers(this.core, services),
       statistics,
       pagination: {
         page,
@@ -85,7 +93,7 @@ export class ServicesMaintenanceService {
 
   async findOptions(user: AuthUser, query: GetServiceMaintenanceListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const search = query.search?.trim();
 
     const services = await this.prisma.serviceMaintenance.findMany({
@@ -117,19 +125,19 @@ export class ServicesMaintenanceService {
 
   async findOne(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, ServicesMaintenanceModuleCode, PermissionAction.VIEW, 'You do not have permission to manage service records.');
     const service = await this.findServiceOrThrow(companyId, parsePositiveBigIntId(id));
 
     return {
-      service: (await mapServicesMaintenanceWithAuditUsers(this.prisma, [service]))[0],
+      service: (await mapServicesMaintenanceWithAuditUsers(this.core, [service]))[0],
       permissions: getModulePermissions(user, companyId, ServicesMaintenanceModuleCode, { includeImport: true }),
     };
   }
 
   async getAccountOptions(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, ServicesMaintenanceModuleCode, PermissionAction.VIEW, 'You do not have permission to manage service records.');
 
     return {
@@ -139,7 +147,7 @@ export class ServicesMaintenanceService {
 
   async getNextAccountCode(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, ServicesMaintenanceModuleCode, PermissionAction.CREATE, 'You do not have permission to manage service records.');
 
     const parent = await findServiceRevenueParentOrThrow(companyId, this.prisma);
@@ -156,7 +164,7 @@ export class ServicesMaintenanceService {
 
   async create(user: AuthUser, dto: CreateServiceMaintenanceDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, ServicesMaintenanceModuleCode, PermissionAction.CREATE, 'You do not have permission to manage service records.');
     validateServiceMaintenanceInput(dto);
     const serviceName = this.validateServiceName(dto.serviceName);
@@ -182,7 +190,7 @@ export class ServicesMaintenanceService {
         });
       }, MaintenanceTransactionOptions);
 
-      const mappedService = (await mapServicesMaintenanceWithAuditUsers(this.prisma, [service]))[0];
+      const mappedService = (await mapServicesMaintenanceWithAuditUsers(this.core, [service]))[0];
       const message =
         dto.accountSetupMode === ServiceAccountSetupMode.AUTO && mappedService.revenueAccountCode
           ? `Service created successfully. Saved with Account Code - Account Title: ${mappedService.revenueAccountCode} - ${mappedService.revenueAccountTitle}.`
@@ -200,7 +208,7 @@ export class ServicesMaintenanceService {
 
   async update(user: AuthUser, id: string, dto: UpdateServiceMaintenanceDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, ServicesMaintenanceModuleCode, PermissionAction.UPDATE, 'You do not have permission to manage service records.');
     validateServiceMaintenanceInput(dto);
     const serviceId = parsePositiveBigIntId(id);
@@ -298,7 +306,7 @@ export class ServicesMaintenanceService {
 
       return {
         message: 'Service updated successfully.',
-        service: (await mapServicesMaintenanceWithAuditUsers(this.prisma, [service]))[0],
+        service: (await mapServicesMaintenanceWithAuditUsers(this.core, [service]))[0],
       };
     } catch (error) {
       throwConflictOnPrismaUniqueError(error, 'A service with this name already exists.');
@@ -308,7 +316,7 @@ export class ServicesMaintenanceService {
 
   async updateStatus(user: AuthUser, id: string, dto: UpdateServiceMaintenanceStatusDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, ServicesMaintenanceModuleCode, PermissionAction.UPDATE, 'You do not have permission to manage service records.');
     const serviceId = parsePositiveBigIntId(id);
     const currentService = await this.findServiceOrThrow(companyId, serviceId);
@@ -337,7 +345,7 @@ export class ServicesMaintenanceService {
 
     return {
       message: dto.status === ChartAccountStatus.ACTIVE ? 'Service activated successfully.' : 'Service inactivated successfully.',
-      service: (await mapServicesMaintenanceWithAuditUsers(this.prisma, [service]))[0],
+      service: (await mapServicesMaintenanceWithAuditUsers(this.core, [service]))[0],
     };
   }
 

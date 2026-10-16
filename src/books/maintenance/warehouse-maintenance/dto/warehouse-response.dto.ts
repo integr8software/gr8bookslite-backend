@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { WarehouseBranchAvailabilityMode, WarehouseStatus } from '@prisma/client';
+import { WarehouseBranchAvailabilityMode, WarehouseStatus } from '#gr8neo/prisma/books';
 
 export class WarehouseBranchResponseDto {
   @ApiProperty()

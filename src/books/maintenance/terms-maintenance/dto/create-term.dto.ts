@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min, ValidateIf } from 'class-validator';
-import { TermDateMode, TermStatus, TermType } from '@prisma/client';
+import { TermDateMode, TermStatus, TermType } from '#gr8neo/prisma/books';
 
 export class CreateTermDto {
   @ApiProperty({ maxLength: 150 }) @IsString() @MaxLength(150) name!: string;

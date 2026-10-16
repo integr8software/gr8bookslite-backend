@@ -1,4 +1,4 @@
-import { ResponsibilityCenterCategory, ResponsibilityCenterFinancialType, ResponsibilityCenterTrackingBehavior } from '@prisma/client';
+import { ResponsibilityCenterCategory, ResponsibilityCenterFinancialType, ResponsibilityCenterTrackingBehavior } from '#gr8neo/prisma/books';
 
 export const ResponsibilityCenterClassificationDefaults = [
   {

@@ -1,7 +1,8 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import type { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { ApprovalManagementService } from '../../../books/system-administration/approval-management/approval-management.service';
 import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { SalesOrderService } from './sales-order.service';
@@ -79,12 +80,19 @@ describe('SalesOrderService', () => {
       discount: { findFirst: discountFindFirst },
     };
     const prisma = {
-      companyUnit: { findFirst: jest.fn().mockResolvedValue({ id: 4 }) },
-      $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
-    } as unknown as PrismaService;
+      persistence: {
+        $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
+      },
+    } as unknown as BooksPrismaService;
+    const core = {
+      assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+      findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 4 }),
+      createAuditLog: jest.fn().mockResolvedValue({}),
+      numberingReferences: jest.fn().mockReturnValue({}),
+    } as unknown as CoreLookupService;
     const resolveSubmissionStatus = jest.fn().mockResolvedValue('FOR_APPROVAL');
     const approvalManagement = { resolveSalesOrderSubmissionStatus: resolveSubmissionStatus } as unknown as ApprovalManagementService;
-    const service = new SalesOrderService(prisma, approvalManagement);
+    const service = new SalesOrderService(prisma, core, approvalManagement);
 
     const result = await service.create(user, {
       branchUnitId: 4,
@@ -113,7 +121,7 @@ describe('SalesOrderService', () => {
       },
     });
 
-    expect(generateTemporaryNumber).toHaveBeenCalledWith(tx, { branchUnitId: 4, companyId: 12, moduleCode: 'SO' });
+    expect(generateTemporaryNumber).toHaveBeenCalledWith(tx, { branchUnitId: 4, companyId: 12, moduleCode: 'SO' }, expect.anything());
     expect(create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         branchUnitId: 4,
@@ -183,13 +191,20 @@ describe('SalesOrderService', () => {
       discount: { findFirst: jest.fn() },
     };
     const prisma = {
-      companyUnit: { findFirst: jest.fn().mockResolvedValue({ id: 4 }) },
-      $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
-    } as unknown as PrismaService;
+      persistence: {
+        $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
+      },
+    } as unknown as BooksPrismaService;
+    const core = {
+      assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+      findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 4 }),
+      createAuditLog: jest.fn().mockResolvedValue({}),
+      numberingReferences: jest.fn().mockReturnValue({}),
+    } as unknown as CoreLookupService;
     const approvalManagement = {
       resolveSalesOrderSubmissionStatus: jest.fn().mockResolvedValue('DRAFT'),
     } as unknown as ApprovalManagementService;
-    const service = new SalesOrderService(prisma, approvalManagement);
+    const service = new SalesOrderService(prisma, core, approvalManagement);
 
     await service.create(user, {
       branchUnitId: 4,

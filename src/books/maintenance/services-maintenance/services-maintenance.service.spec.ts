@@ -1,3 +1,4 @@
+import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { ChartAccountStatus, ServiceMaintenanceType } from '@prisma/client';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { ServicesMaintenanceService } from './services-maintenance.service';
@@ -10,7 +11,7 @@ describe('ServicesMaintenanceService service options', () => {
       },
     };
 
-    return { prisma, service: new ServicesMaintenanceService(prisma as never) };
+    return { prisma, service: new ServicesMaintenanceService(...booksPersistence(prisma)) };
   }
 
   it('returns active services using the backend service name', async () => {

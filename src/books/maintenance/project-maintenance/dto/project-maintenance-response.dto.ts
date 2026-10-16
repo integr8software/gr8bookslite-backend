@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ProjectMaintenanceStatus } from '@prisma/client';
+import { ProjectMaintenanceStatus } from '#gr8neo/prisma/books';
 
 export class ProjectMaintenanceResponseDto {
   @ApiProperty()

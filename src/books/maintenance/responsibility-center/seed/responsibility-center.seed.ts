@@ -1,5 +1,6 @@
-import { Prisma, ResponsibilityCenterCategory, ResponsibilityCenterFinancialType, ResponsibilityCenterStatus } from '@prisma/client';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
+import { Prisma, ResponsibilityCenterCategory, ResponsibilityCenterFinancialType, ResponsibilityCenterStatus } from '#gr8neo/prisma/books';
+
 import {
   getClassificationDefaultByFinancialType,
   ResponsibilityCenterClassificationDefaults,
@@ -7,9 +8,7 @@ import {
   ResponsibilityCenterTypePrefixByCategory,
 } from '../utils/responsibility-center-defaults.util';
 
-type ResponsibilityCenterWriteClient =
-  | Pick<PrismaService, 'responsibilityCenter' | 'responsibilityCenterClassification' | 'responsibilityCenterType'>
-  | Prisma.TransactionClient;
+type ResponsibilityCenterWriteClient = BooksSeedTransaction;
 
 export const ResponsibilityCenterSeedRecords = [
   {
@@ -124,7 +123,7 @@ export const ResponsibilityCenterSeedRecords = [
 
 export async function seedCompanyResponsibilityCenterDefaults(tx: ResponsibilityCenterWriteClient, companyId: number) {
   const typeIdByRecordKey = await seedResponsibilityCenterTypes(tx);
-  const existingCenters = await tx.responsibilityCenter.findMany({
+  const responsibilityCenterFindManyArgs1 = {
     where: {
       companyId,
       deletedAt: null,
@@ -133,7 +132,9 @@ export async function seedCompanyResponsibilityCenterDefaults(tx: Responsibility
       },
     },
     select: { id: true, code: true },
-  });
+  } satisfies Prisma.ResponsibilityCenterFindManyArgs;
+  const findManyResponsibilityCenter1 = tx.responsibilityCenter.findMany<typeof responsibilityCenterFindManyArgs1>;
+  const existingCenters = await findManyResponsibilityCenter1(responsibilityCenterFindManyArgs1);
   const centerIdByCode = new Map(existingCenters.map((center) => [center.code, center.id]));
 
   if (centerIdByCode.size === ResponsibilityCenterSeedRecords.length) {
@@ -154,7 +155,7 @@ export async function seedCompanyResponsibilityCenterDefaults(tx: Responsibility
       continue;
     }
 
-    const center = await tx.responsibilityCenter.create({
+    const responsibilityCenterCreateArgs2 = {
       data: {
         companyId,
         typeId,
@@ -169,7 +170,9 @@ export async function seedCompanyResponsibilityCenterDefaults(tx: Responsibility
         createdByUserId: null,
       },
       select: { id: true },
-    });
+    } satisfies Prisma.ResponsibilityCenterCreateArgs;
+    const createResponsibilityCenter2 = tx.responsibilityCenter.create<typeof responsibilityCenterCreateArgs2>;
+    const center = await createResponsibilityCenter2(responsibilityCenterCreateArgs2);
 
     centerIdByCode.set(record.code, center.id);
     createdCount += 1;
@@ -182,7 +185,7 @@ async function seedResponsibilityCenterTypes(tx: ResponsibilityCenterWriteClient
   const classificationIdByFinancialType = new Map<ResponsibilityCenterFinancialType, bigint>();
 
   for (const classification of ResponsibilityCenterClassificationDefaults) {
-    const savedClassification = await tx.responsibilityCenterClassification.upsert({
+    const responsibilityCenterClassificationUpsertArgs3 = {
       where: { code: classification.code },
       update: {
         name: classification.name,
@@ -198,7 +201,9 @@ async function seedResponsibilityCenterTypes(tx: ResponsibilityCenterWriteClient
         status: ResponsibilityCenterStatus.ACTIVE,
       },
       select: { id: true },
-    });
+    } satisfies Prisma.ResponsibilityCenterClassificationUpsertArgs;
+    const upsertResponsibilityCenterClassification3 = tx.responsibilityCenterClassification.upsert<typeof responsibilityCenterClassificationUpsertArgs3>;
+    const savedClassification = await upsertResponsibilityCenterClassification3(responsibilityCenterClassificationUpsertArgs3);
 
     classificationIdByFinancialType.set(classification.financialType, savedClassification.id);
   }
@@ -220,7 +225,7 @@ async function seedResponsibilityCenterTypes(tx: ResponsibilityCenterWriteClient
 
     const typeName = ResponsibilityCenterTypeNameByCategory[record.category];
     const codePrefix = ResponsibilityCenterTypePrefixByCategory[record.category];
-    const type = await tx.responsibilityCenterType.upsert({
+    const responsibilityCenterTypeUpsertArgs4 = {
       where: {
         classificationId_name: {
           classificationId,
@@ -242,7 +247,9 @@ async function seedResponsibilityCenterTypes(tx: ResponsibilityCenterWriteClient
         status: ResponsibilityCenterStatus.ACTIVE,
       },
       select: { id: true },
-    });
+    } satisfies Prisma.ResponsibilityCenterTypeUpsertArgs;
+    const upsertResponsibilityCenterType4 = tx.responsibilityCenterType.upsert<typeof responsibilityCenterTypeUpsertArgs4>;
+    const type = await upsertResponsibilityCenterType4(responsibilityCenterTypeUpsertArgs4);
 
     typeIdByRecordKey.set(key, type.id);
   }

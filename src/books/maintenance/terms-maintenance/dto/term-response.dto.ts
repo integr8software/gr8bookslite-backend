@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { TermDateMode, TermStatus, TermType } from '@prisma/client';
+import { TermDateMode, TermStatus, TermType } from '#gr8neo/prisma/books';
 
 export class TermResponseDto {
   @ApiProperty()

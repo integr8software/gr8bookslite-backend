@@ -1,12 +1,14 @@
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { CompanyUnitType, Prisma, TransactionNumberInputMode, WarehouseBranchAvailabilityMode, WarehouseStatus } from '@prisma/client';
+import { CompanyUnitType } from '#gr8neo/prisma/core';
+import { Prisma, TransactionNumberInputMode, WarehouseBranchAvailabilityMode, WarehouseStatus } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { resolveAuditUserNames } from '../../../common/utils/audit-user.util';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { cleanOptional } from '../../../common/utils/string-normalization.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CreateWarehouseDto } from './dto/create-warehouse.dto';
 import { GetWarehouseListQueryDto } from './dto/get-warehouse-list-query.dto';
 import { UpdateWarehouseDto } from './dto/update-warehouse.dto';
@@ -19,25 +21,32 @@ import {
   generateTransactionNumberForCompanyBranch,
 } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction, getModulePermissions } from '../../../common/utils/module-permissions.util';
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
 const WarehouseMaintenanceModuleCode = 'WM';
 
 @Injectable()
 export class WarehouseMaintenanceService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
 
   async findAll(user: AuthUser, query: GetWarehouseListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, WarehouseMaintenanceModuleCode, PermissionAction.VIEW, 'You do not have permission to manage warehouses.');
     await this.ensureDefaultRows(companyId);
 
     const page = query.page ?? DefaultPage;
     const limit = query.limit ?? DefaultLimit;
     const skip = (page - 1) * limit;
-    const where = this.buildListWhere(companyId, query);
+    const where = await this.buildListWhere(companyId, query);
     const orderBy = this.buildOrderBy(query);
 
     const [warehouses, total, statistics] = await Promise.all([
@@ -67,7 +76,7 @@ export class WarehouseMaintenanceService {
 
   async findOptions(user: AuthUser, query: GetWarehouseListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     await this.ensureDefaultRows(companyId);
     const search = query.search?.trim();
     const filters: Prisma.WarehouseWhereInput[] = [];
@@ -122,7 +131,7 @@ export class WarehouseMaintenanceService {
 
   async findOne(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, WarehouseMaintenanceModuleCode, PermissionAction.VIEW, 'You do not have permission to manage warehouses.');
     await this.ensureDefaultRows(companyId);
 
@@ -136,7 +145,7 @@ export class WarehouseMaintenanceService {
 
   async create(user: AuthUser, dto: CreateWarehouseDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, WarehouseMaintenanceModuleCode, PermissionAction.CREATE, 'You do not have permission to manage warehouses.');
     await this.ensureDefaultRows(companyId);
 
@@ -149,7 +158,7 @@ export class WarehouseMaintenanceService {
     try {
       const warehouse = await this.prisma.$transaction(async (tx) => {
         const code = await this.resolveWarehouseCodeForCreate(tx, {
-          branchUnitId: await this.resolveNumberingBranchUnitId(tx, companyId, branchUnitIds),
+          branchUnitId: await this.resolveNumberingBranchUnitId(companyId, branchUnitIds),
           companyId,
           requestedCode: dto.code,
         });
@@ -189,7 +198,7 @@ export class WarehouseMaintenanceService {
 
   async update(user: AuthUser, id: string, dto: UpdateWarehouseDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, WarehouseMaintenanceModuleCode, PermissionAction.UPDATE, 'You do not have permission to manage warehouses.');
     await this.ensureDefaultRows(companyId);
     const warehouseId = parsePositiveBigIntId(id);
@@ -257,7 +266,7 @@ export class WarehouseMaintenanceService {
     }
   }
 
-  private buildListWhere(companyId: number, query: GetWarehouseListQueryDto): Prisma.WarehouseWhereInput {
+  private async buildListWhere(companyId: number, query: GetWarehouseListQueryDto): Promise<Prisma.WarehouseWhereInput> {
     const search = query.search?.trim();
     const filters: Prisma.WarehouseWhereInput[] = [];
 
@@ -296,8 +305,10 @@ export class WarehouseMaintenanceService {
           {
             branches: {
               some: {
-                unit: {
-                  name: { contains: search, mode: 'insensitive' },
+                unitId: {
+                  in: (
+                    await this.core.findManyCompanyUnits({ where: { companyId, name: { contains: search, mode: 'insensitive' } }, select: { id: true } })
+                  ).map((unit) => unit.id),
                 },
               },
             },
@@ -352,15 +363,37 @@ export class WarehouseMaintenanceService {
 
   private async mapWarehousesWithAuditUsers(warehouses: WarehouseMaintenanceWithBranches[]) {
     const userNames = await resolveAuditUserNames(
-      this.prisma,
+      this.core,
       warehouses.flatMap((warehouse) => [warehouse.createdByUserId, warehouse.updatedByUserId]),
     );
 
-    return warehouses.map((warehouse) => mapWarehouse(warehouse, userNames));
+    const units = await this.core.findManyCompanyUnits({
+      where: {
+        companyId: { in: [...new Set(warehouses.map((row) => row.companyId))] },
+        id: { in: [...new Set(warehouses.flatMap((row) => row.branches.map((branch) => branch.unitId)))] },
+      },
+      orderBy: { name: 'asc' },
+    });
+    const byId = new Map(units.map((unit, rank) => [unit.id, { unit, rank }]));
+    return warehouses.map((warehouse) => {
+      const branches = warehouse.branches
+        .map((branch) => {
+          const match = byId.get(branch.unitId);
+          if (!match || match.unit.companyId !== warehouse.companyId) throw new Error('Warehouse branch is missing from its Core company.');
+          return { ...branch, ...match };
+        })
+        .sort((a, b) => a.rank - b.rank);
+      return mapWarehouse({ ...warehouse, branches }, userNames);
+    });
   }
 
   private async ensureDefaultRows(companyId: number) {
-    await this.prisma.$transaction((tx) => seedCompanyWarehouseMaintenanceDefaults(tx, companyId));
+    const headOffice = await this.core.findFirstCompanyUnit({
+      where: { companyId, type: CompanyUnitType.HEAD_OFFICE, isActive: true },
+      orderBy: { id: 'asc' },
+      select: { id: true },
+    });
+    await this.prisma.$transaction((tx) => seedCompanyWarehouseMaintenanceDefaults(tx, companyId, headOffice?.id ?? null));
   }
 
   private async resolveBranchUnitIds(companyId: number, branchUnitIds: number[] | undefined, branchAvailabilityMode: WarehouseBranchAvailabilityMode) {
@@ -378,7 +411,7 @@ export class WarehouseMaintenanceService {
       return [];
     }
 
-    const units = await this.prisma.companyUnit.findMany({
+    const units = await this.core.findManyCompanyUnits({
       where: {
         id: { in: requestedUnitIds },
         companyId,
@@ -395,14 +428,14 @@ export class WarehouseMaintenanceService {
     return requestedUnitIds;
   }
 
-  private async resolveNumberingBranchUnitId(tx: Prisma.TransactionClient, companyId: number, branchUnitIds: number[]) {
+  private async resolveNumberingBranchUnitId(companyId: number, branchUnitIds: number[]) {
     const requestedBranchUnitId = branchUnitIds[0];
 
     if (requestedBranchUnitId) {
       return requestedBranchUnitId;
     }
 
-    const headOffice = await tx.companyUnit.findFirst({
+    const headOffice = await this.core.findFirstCompanyUnit({
       where: {
         companyId,
         type: CompanyUnitType.HEAD_OFFICE,
@@ -431,11 +464,15 @@ export class WarehouseMaintenanceService {
       requestedCode?: string;
     },
   ): Promise<string> {
-    const sequence = await findTransactionNumberForCompanyBranch(tx, {
-      branchUnitId,
-      companyId,
-      moduleCode: WarehouseMaintenanceModuleCode,
-    });
+    const sequence = await findTransactionNumberForCompanyBranch(
+      tx,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: WarehouseMaintenanceModuleCode,
+      },
+      this.core.numberingReferences(),
+    );
 
     if (sequence?.inputMode === TransactionNumberInputMode.MANUAL) {
       const normalizedCode = requestedCode?.trim() ?? '';
@@ -448,35 +485,49 @@ export class WarehouseMaintenanceService {
       return normalizedCode;
     }
 
-    const generated = await generateTransactionNumberForCompanyBranch(tx, {
-      branchUnitId,
-      createDefaultIfMissing: true,
-      companyId,
-      moduleCode: WarehouseMaintenanceModuleCode,
-      isIssued: (transactionNumber) =>
-        tx.warehouse
-          .findFirst({
-            where: {
-              companyId,
-              code: { equals: transactionNumber, mode: 'insensitive' },
-            },
-            select: { id: true },
-          })
-          .then(Boolean),
-    });
+    const generated = await generateTransactionNumberForCompanyBranch(
+      tx,
+      {
+        branchUnitId,
+        createDefaultIfMissing: true,
+        companyId,
+        moduleCode: WarehouseMaintenanceModuleCode,
+        isIssued: (transactionNumber) =>
+          tx.warehouse
+            .findFirst({
+              where: {
+                companyId,
+                code: { equals: transactionNumber, mode: 'insensitive' },
+              },
+              select: { id: true },
+            })
+            .then(Boolean),
+      },
+      this.core.numberingReferences(),
+    );
 
     return generated.transactionNumber;
   }
 
   private async ensureWarehouseCodeCanBeUpdated(companyId: number, warehouse: WarehouseMaintenanceWithBranches, requestedCode: string, warehouseId: bigint) {
-    const branchUnitId = warehouse.branches[0]?.unitId;
+    const branchUnitId = (
+      await this.core.findFirstCompanyUnit({
+        where: { companyId, id: { in: warehouse.branches.map((branch) => branch.unitId) } },
+        orderBy: { name: 'asc' },
+        select: { id: true },
+      })
+    )?.id;
 
     if (branchUnitId) {
-      const sequence = await findTransactionNumberForCompanyBranch(this.prisma, {
-        branchUnitId,
-        companyId,
-        moduleCode: WarehouseMaintenanceModuleCode,
-      });
+      const sequence = await findTransactionNumberForCompanyBranch(
+        this.prisma,
+        {
+          branchUnitId,
+          companyId,
+          moduleCode: WarehouseMaintenanceModuleCode,
+        },
+        this.core.numberingReferences(),
+      );
 
       if (sequence?.inputMode === TransactionNumberInputMode.AUTO) {
         throw new BadRequestException('Warehouse code is auto-generated by Maintenance Registry and cannot be changed manually.');

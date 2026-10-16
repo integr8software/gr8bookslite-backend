@@ -1,3 +1,4 @@
+import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { BadRequestException } from '@nestjs/common';
 import { PartyClassification, PartyStatus, PartyType, Prisma } from '@prisma/client';
 import { PartyInclude } from '../prisma/party.include';
@@ -12,7 +13,7 @@ describe('PartyLookupService', () => {
       findMany: jest.fn(),
     },
   };
-  const service = new PartyLookupService(prisma as never);
+  const service = new PartyLookupService(...booksPersistence(prisma));
 
   const basicParty = {
     id: 51n,

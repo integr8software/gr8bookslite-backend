@@ -1,6 +1,8 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
-import { PrismaService } from '../../../prisma/prisma.service';
+import type { ModuleField } from '#gr8neo/prisma/books';
+import { Prisma } from '#gr8neo/prisma/core';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CreateModuleFieldDto, SaveModuleFieldsDto } from './dto/field-management.dto';
 
 const moduleSelect = Prisma.validator<Prisma.ModuleSelect>()({
@@ -10,25 +12,39 @@ const moduleSelect = Prisma.validator<Prisma.ModuleSelect>()({
   description: true,
   icon: true,
   isActive: true,
-  fields: {
-    orderBy: [{ label: 'asc' }, { fieldKey: 'asc' }],
-  },
 });
 
-type ModuleWithFields = Prisma.ModuleGetPayload<{ select: typeof moduleSelect }>;
+type ModuleWithFields = Prisma.ModuleGetPayload<{ select: typeof moduleSelect }> & { fields: ModuleField[] };
 
 @Injectable()
 export class FieldManagementService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
+
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  private async attachFields(modules: Prisma.ModuleGetPayload<{ select: typeof moduleSelect }>[]): Promise<ModuleWithFields[]> {
+    const fields = await this.prisma.moduleField.findMany({
+      where: { moduleId: { in: modules.map((module) => module.id) } },
+      orderBy: [{ label: 'asc' }, { fieldKey: 'asc' }],
+    });
+    const grouped = new Map<number, ModuleField[]>();
+    for (const field of fields) grouped.set(field.moduleId, [...(grouped.get(field.moduleId) ?? []), field]);
+    return modules.map((module) => ({ ...module, fields: grouped.get(module.id) ?? [] }));
+  }
 
   async findAll() {
-    const modules = await this.prisma.module.findMany({
+    const modules = await this.core.findManyModules({
       where: { isActive: true },
       orderBy: [{ name: 'asc' }, { code: 'asc' }],
       select: moduleSelect,
     });
 
-    return { modules: modules.map((module) => this.mapModule(module)) };
+    return { modules: (await this.attachFields(modules)).map((module) => this.mapModule(module)) };
   }
 
   async saveModuleFields(moduleId: number, dto: SaveModuleFieldsDto) {
@@ -86,18 +102,18 @@ export class FieldManagementService {
   }
 
   private async assertModule(moduleId: number) {
-    const module = await this.prisma.module.findUnique({ where: { id: moduleId }, select: { id: true } });
+    const module = await this.core.findUniqueModule({ where: { id: moduleId }, select: { id: true } });
     if (!module) throw new NotFoundException('Module not found.');
   }
 
   private async findModule(moduleId: number) {
-    const module = await this.prisma.module.findUnique({
+    const module = await this.core.findUniqueModule({
       where: { id: moduleId },
       select: moduleSelect,
     });
 
     if (!module) throw new NotFoundException('Module not found.');
-    return module;
+    return (await this.attachFields([module]))[0];
   }
 
   private mapModule(module: ModuleWithFields) {

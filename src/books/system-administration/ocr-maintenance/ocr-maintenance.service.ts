@@ -1,9 +1,10 @@
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { randomUUID } from 'node:crypto';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { ensureActiveCompanyAccess, ensureActiveCompanyAdminAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { SystemDefaultOcrModuleConfigs } from './defaults/ocr-maintenance.defaults';
 import type { OcrModuleConfigContainerResponseDto, OcrModuleConfigListResponseDto, OcrModuleConfigResponseDto } from './dto/ocr-module-config-response.dto';
 import type { SaveOcrModuleConfigDto } from './dto/save-ocr-module-config.dto';
@@ -13,18 +14,25 @@ import { mapOcrModuleConfig } from './mappers/ocr-maintenance.mapper';
 
 @Injectable()
 export class OcrMaintenanceService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
+
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
 
   private async authorizeRead(user: AuthUser): Promise<number> {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     return companyId;
   }
 
   private async authorizeWrite(user: AuthUser): Promise<number> {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
-    await ensureActiveCompanyAdminAccess(this.prisma, user, companyId, 'You do not have permission to manage OCR configurations.');
+    await this.core.assertCompanyAccess(user, companyId);
+    await this.core.assertCompanyAdminAccess(user, companyId, 'You do not have permission to manage OCR configurations.');
     return companyId;
   }
 

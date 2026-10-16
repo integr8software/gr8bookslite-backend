@@ -1,3 +1,4 @@
+import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { AccountNature, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType } from '@prisma/client';
 import { AppRole } from '../../../../common/enums/app-role.enum';
 import { CollectionTypeLookupService } from './collection-type-lookup.service';
@@ -25,7 +26,7 @@ describe('CollectionTypeLookupService', () => {
       },
     ]);
 
-    const result = await new CollectionTypeLookupService(prisma as never).findCollectionOptionsForCompanyUser(user, { search: ' tuition ' });
+    const result = await new CollectionTypeLookupService(...booksPersistence(prisma)).findCollectionOptionsForCompanyUser(user, { search: ' tuition ' });
 
     expect(prisma.defaultAccount.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
@@ -69,7 +70,7 @@ describe('CollectionTypeLookupService', () => {
       },
     ]);
 
-    const result = await new CollectionTypeLookupService(prisma as never).findAccountOptionsForCompanyUser(user, {
+    const result = await new CollectionTypeLookupService(...booksPersistence(prisma)).findAccountOptionsForCompanyUser(user, {
       moduleCode: 'CTM',
       label: 'collection types',
     });

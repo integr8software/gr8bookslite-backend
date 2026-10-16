@@ -145,7 +145,7 @@ function createResolver({
     },
   };
   return {
-    resolver: new CompanyAccessResolver(prisma as never),
+    resolver: new CompanyAccessResolver({ persistence: prisma as never } as never),
     prisma,
   };
 }

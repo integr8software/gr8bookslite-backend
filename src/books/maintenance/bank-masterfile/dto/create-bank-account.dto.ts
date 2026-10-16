@@ -1,7 +1,7 @@
 import { Transform } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsBoolean, IsEnum, IsInt, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, Min } from 'class-validator';
-import { BankAccountType, ChartAccountStatus } from '@prisma/client';
+import { BankAccountType, ChartAccountStatus } from '#gr8neo/prisma/books';
 
 export class CreateBankAccountDto {
   @ApiProperty({ maxLength: 100 })

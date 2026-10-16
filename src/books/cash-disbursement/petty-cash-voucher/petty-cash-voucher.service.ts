@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
+import { CompanyUnitType } from '#gr8neo/prisma/core';
 import {
-  CompanyUnitType,
   Party,
   PartyAddress,
   PettyCashVoucherStatus,
@@ -9,19 +9,20 @@ import {
   Prisma,
   ProjectMaintenance,
   ResponsibilityCenter,
-} from '@prisma/client';
+} from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { stringifyAuditMetadataValue } from '../../../common/utils/audit-metadata.util';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction } from '../../../common/utils/module-permissions.util';
 import { roundMoney } from '../../../common/utils/money.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { resolveTaxId } from '../../../common/utils/tax.util';
 import {
   resolveTransactionNumberForCompanyBranch,
@@ -54,14 +55,19 @@ type PartyWithAddresses = Party & { addresses: PartyAddress[] };
 
 @Injectable()
 export class PettyCashVoucherService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
     private readonly companyCurrencyService: CompanyCurrencyService,
   ) {}
 
   async findAll(user: AuthUser, query: GetPettyCashVoucherListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, PettyCashVoucherModuleCode, PermissionAction.VIEW, 'You do not have permission to view PettyCashVoucher records.');
     const branchUnitId = await this.resolveBranchUnitId(companyId, query.branchUnitId);
 
@@ -107,7 +113,7 @@ export class PettyCashVoucherService {
 
   async findOne(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, PettyCashVoucherModuleCode, PermissionAction.VIEW, 'You do not have permission to view PettyCashVoucher records.');
 
     const recordId = parsePositiveBigIntId(id, 'PettyCashVoucher ID');
@@ -125,7 +131,7 @@ export class PettyCashVoucherService {
 
   async getApprovalHistory(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const recordId = parsePositiveBigIntId(id, 'PettyCashVoucher ID');
     const record = await this.prisma.pettyCashVoucher.findFirst({
       where: { id: recordId, companyId, deletedAt: null },
@@ -136,18 +142,18 @@ export class PettyCashVoucherService {
       moduleScope: PettyCashVoucherModuleCode,
       referenceNo: record.transactionNo,
       record,
-    });
+    }, this.core);
   }
 
   async getAuditTrail(user: AuthUser, id: string, includeAll = false) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const recordId = parsePositiveBigIntId(id, 'PettyCashVoucher ID');
     const record = await this.prisma.pettyCashVoucher.findFirst({
       where: { id: recordId, companyId, deletedAt: null },
     });
     if (!record) throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
-    return getAuditTrail(this.prisma, {
+    return getAuditTrail(this.core, {
       companyId,
       entityType: ['PettyCashVoucher', 'Transaction:PCV'],
       entityId: recordId,
@@ -157,7 +163,7 @@ export class PettyCashVoucherService {
 
   async recordView(user: AuthUser, id: string, mode?: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const recordId = parsePositiveBigIntId(id, 'PettyCashVoucher ID');
     const record = await this.prisma.pettyCashVoucher.findFirst({
       where: { id: recordId, companyId, deletedAt: null },
@@ -177,13 +183,13 @@ export class PettyCashVoucherService {
 
   async findAuditTrail(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, PettyCashVoucherModuleCode, PermissionAction.VIEW, 'You do not have permission to view PettyCashVoucher records.');
     const recordId = parsePositiveBigIntId(id, 'PettyCashVoucher ID');
     const record = await this.prisma.pettyCashVoucher.findFirst({ where: { id: recordId, companyId }, select: { id: true, transactionNo: true } });
     if (!record) throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
 
-    const logs = await this.prisma.auditLog.findMany({
+    const logs = await this.core.findManyAuditLogs({
       where: { companyId, entityType: { in: ['PettyCashVoucher', 'Transaction:PCV'] }, entityId: recordId.toString() },
       include: { actorUser: { select: { name: true } } },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
@@ -209,20 +215,28 @@ export class PettyCashVoucherService {
 
   async suggestTransactionNumber(user: AuthUser, branchUnitId?: number) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const resolvedBranchId = await this.resolveBranchUnitId(companyId, branchUnitId);
 
-    const suggestion = await suggestTransactionNumberForCompanyBranch(this.prisma, {
-      branchUnitId: resolvedBranchId,
-      companyId,
-      moduleCode: PettyCashVoucherModuleCode,
-    });
+    const suggestion = await suggestTransactionNumberForCompanyBranch(
+      this.prisma,
+      {
+        branchUnitId: resolvedBranchId,
+        companyId,
+        moduleCode: PettyCashVoucherModuleCode,
+      },
+      this.core.numberingReferences(),
+    );
 
-    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
-      branchUnitId: resolvedBranchId,
-      companyId,
-      moduleCode: PettyCashVoucherModuleCode,
-    });
+    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(
+      this.prisma,
+      {
+        branchUnitId: resolvedBranchId,
+        companyId,
+        moduleCode: PettyCashVoucherModuleCode,
+      },
+      this.core.numberingReferences(),
+    );
     return {
       branchUnitId: resolvedBranchId,
       inputMode: suggestion.inputMode,
@@ -233,7 +247,7 @@ export class PettyCashVoucherService {
 
   async findCopyFromCandidates(user: AuthUser, query: GetPettyCashVoucherCopyFromCandidatesQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     // Copy From is part of creating a Petty Cash Replenishment, so authorize it
     // with PCR Add instead of requiring a separate PCV View permission.
     ensureModuleAction(user, companyId, 'PCR', PermissionAction.CREATE, 'You do not have permission to add PettyCashReplenishment records.');
@@ -356,7 +370,7 @@ export class PettyCashVoucherService {
 
   async create(user: AuthUser, dto: CreatePettyCashVoucherDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, PettyCashVoucherModuleCode, PermissionAction.CREATE, 'You do not have permission to create PettyCashVoucher records.');
 
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
@@ -367,16 +381,24 @@ export class PettyCashVoucherService {
       const inputNo = cleanOptional(dto.transactionNo);
       const temporaryTransactionNo =
         targetStatus === PettyCashVoucherStatus.DRAFT
-          ? await generateTemporaryTransactionNumberForCompanyBranch(tx, { branchUnitId, companyId, moduleCode: PettyCashVoucherModuleCode })
+          ? await generateTemporaryTransactionNumberForCompanyBranch(
+              tx,
+              { branchUnitId, companyId, moduleCode: PettyCashVoucherModuleCode },
+              this.core.numberingReferences(),
+            )
           : null;
       const assignedNo =
         temporaryTransactionNo ??
-        (await resolveTransactionNumberForCompanyBranch(tx, {
-          branchUnitId,
-          companyId,
-          moduleCode: PettyCashVoucherModuleCode,
-          requestedTransactionNumber: inputNo,
-        }));
+        (await resolveTransactionNumberForCompanyBranch(
+          tx,
+          {
+            branchUnitId,
+            companyId,
+            moduleCode: PettyCashVoucherModuleCode,
+            requestedTransactionNumber: inputNo,
+          },
+          this.core.numberingReferences(),
+        ));
 
       const existing = await tx.pettyCashVoucher.findFirst({
         where: { companyId, transactionNo: assignedNo, deletedAt: null },
@@ -452,7 +474,7 @@ export class PettyCashVoucherService {
 
   async update(user: AuthUser, id: string, dto: UpdatePettyCashVoucherDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, PettyCashVoucherModuleCode, PermissionAction.UPDATE, 'You do not have permission to update PettyCashVoucher records.');
 
     const recordId = parsePositiveBigIntId(id, 'PettyCashVoucher ID');
@@ -491,22 +513,30 @@ export class PettyCashVoucherService {
       const temporaryTransactionNo =
         targetStatus === PettyCashVoucherStatus.DRAFT
           ? (existing.temporaryTransactionNo ??
-            (await generateTemporaryTransactionNumberForCompanyBranch(tx, {
-              branchUnitId: numberingBranchUnitId,
-              companyId,
-              moduleCode: PettyCashVoucherModuleCode,
-            })))
+            (await generateTemporaryTransactionNumberForCompanyBranch(
+              tx,
+              {
+                branchUnitId: numberingBranchUnitId,
+                companyId,
+                moduleCode: PettyCashVoucherModuleCode,
+              },
+              this.core.numberingReferences(),
+            )))
           : null;
       const transactionNo =
         targetStatus === PettyCashVoucherStatus.DRAFT
           ? temporaryTransactionNo!
           : existing.temporaryTransactionNo || dto.transactionNo
-            ? await resolveTransactionNumberForCompanyBranch(tx, {
-                branchUnitId: numberingBranchUnitId,
-                companyId,
-                moduleCode: PettyCashVoucherModuleCode,
-                requestedTransactionNumber: cleanOptional(dto.transactionNo),
-              })
+            ? await resolveTransactionNumberForCompanyBranch(
+                tx,
+                {
+                  branchUnitId: numberingBranchUnitId,
+                  companyId,
+                  moduleCode: PettyCashVoucherModuleCode,
+                  requestedTransactionNumber: cleanOptional(dto.transactionNo),
+                },
+                this.core.numberingReferences(),
+              )
             : existing.transactionNo;
 
       await tx.pettyCashVoucher.update({
@@ -577,7 +607,7 @@ export class PettyCashVoucherService {
 
   async updateStatus(user: AuthUser, id: string, dto: UpdatePettyCashVoucherStatusDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status);
     ensureModuleAction(
       user,
@@ -650,7 +680,7 @@ export class PettyCashVoucherService {
 
   async remove(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(
       user,
       companyId,
@@ -1034,7 +1064,7 @@ export class PettyCashVoucherService {
   }
 
   private async resolveBranchUnitId(companyId: number, branchUnitId?: number): Promise<number> {
-    const unit = await this.prisma.companyUnit.findFirst({
+    const unit = await this.core.findFirstCompanyUnit({
       where: {
         companyId,
         isActive: true,
@@ -1042,6 +1072,7 @@ export class PettyCashVoucherService {
         type: { in: [CompanyUnitType.HEAD_OFFICE, CompanyUnitType.BRANCH, CompanyUnitType.SATELLITE] },
       },
       orderBy: [{ type: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+      select: { id: true },
     });
     if (!unit) {
       throw new BadRequestException('Select an active branch.');
@@ -1058,13 +1089,13 @@ export class PettyCashVoucherService {
     action?: string,
     description?: string,
     details?: AuditLogDetails,
-    client: Prisma.TransactionClient | PrismaService = this.prisma,
+    client?: Prisma.TransactionClient,
   ) {
     if ('user' in inputOrUser) {
-      return writeModuleAuditEvent(this.prisma, { module: 'Petty Cash Voucher', entityType: 'PettyCashVoucher' }, inputOrUser);
+      return writeModuleAuditEvent(this.core, { module: 'Petty Cash Voucher', entityType: 'PettyCashVoucher' }, inputOrUser);
     }
     return writeModuleAuditEvent(
-      this.prisma,
+      this.core,
       { module: 'Petty Cash Voucher', entityType: 'PettyCashVoucher' },
       {
         user: inputOrUser,

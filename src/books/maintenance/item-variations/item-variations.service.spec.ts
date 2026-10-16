@@ -1,3 +1,4 @@
+import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { ItemAttributeStatus, ItemAttributeUsage, ItemAttributeValueStatus } from '@prisma/client';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { ItemVariationsService } from './item-variations.service';
@@ -10,7 +11,7 @@ describe('ItemVariationsService variation options', () => {
       },
     };
 
-    return { prisma, service: new ItemVariationsService(prisma as never) };
+    return { prisma, service: new ItemVariationsService(...booksPersistence(prisma)) };
   }
 
   it('returns active variations and their active values', async () => {

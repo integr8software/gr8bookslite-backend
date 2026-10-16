@@ -1,6 +1,7 @@
 import { BadRequestException } from '@nestjs/common';
-import { AdvancesToSuppliers, Prisma } from '@prisma/client';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { AdvancesToSuppliers, Prisma } from '#gr8neo/prisma/books';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { AdvancesToSuppliersService } from './advances-to-suppliers.service';
 
@@ -17,7 +18,13 @@ type AdvancesToSuppliersServiceInternals = {
 };
 
 describe('AdvancesToSuppliersService', () => {
-  const service = new AdvancesToSuppliersService({} as PrismaService) as unknown as AdvancesToSuppliersServiceInternals;
+  const dummyCore = {
+    assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+    auditUserNames: jest.fn().mockResolvedValue(new Map()),
+    numberingReferences: jest.fn().mockReturnValue({}),
+  } as unknown as CoreLookupService;
+
+  const service = new AdvancesToSuppliersService({ persistence: {} } as BooksPrismaService, dummyCore) as unknown as AdvancesToSuppliersServiceInternals;
 
   it('treats only submitted statuses as requiring complete data', () => {
     expect(service.isSubmittedStatus(AdvancesToSuppliers.FOR_APPROVAL)).toBe(true);
@@ -53,15 +60,21 @@ describe('AdvancesToSuppliersService', () => {
       approvalRule: {
         findFirst: jest.fn().mockResolvedValue({ id: 'rule-ats-1' }),
       },
-    } as unknown as PrismaService;
-    const serviceWithWorkflow = new AdvancesToSuppliersService(prismaWithWorkflow) as unknown as AdvancesToSuppliersServiceInternals;
+    };
+    const serviceWithWorkflow = new AdvancesToSuppliersService(
+      { persistence: prismaWithWorkflow } as unknown as BooksPrismaService,
+      dummyCore,
+    ) as unknown as AdvancesToSuppliersServiceInternals;
 
     const prismaWithoutWorkflow = {
       approvalRule: {
         findFirst: jest.fn().mockResolvedValue(null),
       },
-    } as unknown as PrismaService;
-    const serviceWithoutWorkflow = new AdvancesToSuppliersService(prismaWithoutWorkflow) as unknown as AdvancesToSuppliersServiceInternals;
+    };
+    const serviceWithoutWorkflow = new AdvancesToSuppliersService(
+      { persistence: prismaWithoutWorkflow } as unknown as BooksPrismaService,
+      dummyCore,
+    ) as unknown as AdvancesToSuppliersServiceInternals;
 
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, AdvancesToSuppliers.FOR_APPROVAL)).resolves.toBe(AdvancesToSuppliers.FOR_APPROVAL);
     await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, AdvancesToSuppliers.FOR_APPROVAL)).resolves.toBe(AdvancesToSuppliers.POSTED);
@@ -104,7 +117,7 @@ describe('AdvancesToSuppliersService', () => {
         }),
       ),
     };
-    const writeService = new AdvancesToSuppliersService(prisma as unknown as PrismaService);
+    const writeService = new AdvancesToSuppliersService({ persistence: prisma } as unknown as BooksPrismaService, dummyCore);
     await writeService.update({ companyId: 1, id: 7 } as AuthUser, '11', { advancePaymentAmount: '300.00' });
 
     expect(update).toHaveBeenCalledWith(

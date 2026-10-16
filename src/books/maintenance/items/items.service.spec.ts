@@ -1,3 +1,4 @@
+import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { AppRole } from '../../../common/enums/app-role.enum';
@@ -30,7 +31,7 @@ describe('ItemsService', () => {
       },
     };
 
-    return { prisma, service: new ItemsService(prisma as never) };
+    return { prisma, service: new ItemsService(...booksPersistence(prisma)) };
   }
 
   const mockUser = {

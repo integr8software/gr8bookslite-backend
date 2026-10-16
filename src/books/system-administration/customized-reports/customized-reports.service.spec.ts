@@ -1,8 +1,19 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { Prisma } from '#gr8neo/prisma/books';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import type { CoreLookupService } from '../../../core/access/core-lookup.service';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { CustomizedReportsService } from './customized-reports.service';
+
+function createService(prisma: unknown = {}, core: unknown = {}) {
+  const booksPrisma = (
+    prisma && typeof prisma === 'object' && 'persistence' in (prisma as object)
+      ? prisma
+      : { persistence: prisma }
+  ) as BooksPrismaService;
+  const coreLookup = (core ?? {}) as CoreLookupService;
+  return new CustomizedReportsService(booksPrisma, coreLookup);
+}
 
 type CustomizedReportsServiceInternals = {
   normalizeModuleCode: (moduleCode: string) => string;
@@ -22,7 +33,7 @@ type CustomizedReportsServiceInternals = {
 };
 
 describe('CustomizedReportsService', () => {
-  const service = new CustomizedReportsService({} as PrismaService) as unknown as CustomizedReportsServiceInternals;
+  const service = createService() as unknown as CustomizedReportsServiceInternals;
 
   it('normalizes supported report module codes and rejects unsupported modules', () => {
     expect(service.normalizeModuleCode(' pr ')).toBe('PR');
@@ -37,7 +48,7 @@ describe('CustomizedReportsService', () => {
 
   it('returns an empty PCR layout on first load while preserving missing-layout errors for existing modules', async () => {
     const prisma = { customizedReportLayout: { findUnique: jest.fn().mockResolvedValue(null) } };
-    const lookupService = new CustomizedReportsService(prisma as unknown as PrismaService) as unknown as {
+    const lookupService = createService(prisma) as unknown as {
       findLayout: CustomizedReportsService['findLayout'];
       authorizeRead: jest.Mock;
       resolveBranchUnitId: jest.Mock;
@@ -67,7 +78,7 @@ describe('CustomizedReportsService', () => {
         }),
       },
     };
-    const sqService = new CustomizedReportsService(prisma as unknown as PrismaService) as unknown as CustomizedReportsServiceInternals & {
+    const sqService = createService(prisma) as unknown as CustomizedReportsServiceInternals & {
       resolveBranchUnitId: jest.Mock;
     };
     sqService.resolveBranchUnitId = jest.fn().mockResolvedValue(3);
@@ -126,7 +137,7 @@ describe('CustomizedReportsService', () => {
         }),
       },
     };
-    const pcrService = new CustomizedReportsService(prisma as unknown as PrismaService) as unknown as CustomizedReportsServiceInternals;
+    const pcrService = createService(prisma) as unknown as CustomizedReportsServiceInternals;
     const result = await pcrService.getPettyCashReplenishmentPreview(2, 'PCR', { pettyCashReplenishmentId: '12', branchUnitId: 3 });
 
     expect(prisma.customizedReportLayout.findUnique).toHaveBeenCalledWith({
@@ -190,10 +201,10 @@ describe('CustomizedReportsService', () => {
       createdAt: new Date('2026-10-01T00:00:00.000Z'),
       updatedAt: new Date('2026-10-01T00:00:00.000Z'),
     });
-    const reportService = new CustomizedReportsService({
+    const reportService = createService({
       pettyCashVoucher: { findFirst: findVoucher },
       customizedReportLayout: { findUnique: findLayout },
-    } as unknown as PrismaService);
+    });
     const internals = reportService as unknown as { authorizeRead: jest.Mock };
     internals.authorizeRead = jest.fn().mockResolvedValue(2);
 
@@ -226,7 +237,7 @@ describe('CustomizedReportsService', () => {
       createdAt: new Date('2026-10-05T00:00:00.000Z'),
       updatedAt: new Date('2026-10-05T00:00:00.000Z'),
     });
-    const reportService = new CustomizedReportsService({ customizedReportLayout: { upsert } } as unknown as PrismaService);
+    const reportService = createService({ customizedReportLayout: { upsert } });
     const internals = reportService as unknown as { authorizeWrite: jest.Mock; resolveBranchUnitId: jest.Mock };
     internals.authorizeWrite = jest.fn().mockResolvedValue(7);
     internals.resolveBranchUnitId = jest.fn().mockResolvedValue(3);
@@ -290,10 +301,10 @@ describe('CustomizedReportsService', () => {
       createdAt: new Date('2026-10-05T00:00:00.000Z'),
       updatedAt: new Date('2026-10-05T00:00:00.000Z'),
     });
-    const reportService = new CustomizedReportsService({
+    const reportService = createService({
       disbursementVoucher: { findFirst: findVoucher },
       customizedReportLayout: { findUnique: findLayout },
-    } as unknown as PrismaService);
+    });
     const internals = reportService as unknown as { authorizeRead: jest.Mock; resolveBranchUnitId: jest.Mock };
     internals.authorizeRead = jest.fn().mockResolvedValue(7);
     internals.resolveBranchUnitId = jest.fn().mockResolvedValue(3);

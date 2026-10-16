@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from '#gr8neo/prisma/books';
 import type { CreditMemoLineDto } from '../dto/credit-memo-line.dto';
 import { amountsMatch, getCreditMemoTotals } from '../utils/credit-memo-totals.util';
 

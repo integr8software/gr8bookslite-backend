@@ -1,4 +1,4 @@
-import { CompanyUnitType, Prisma } from '@prisma/client';
+import { CompanyUnitType, Prisma } from '#gr8neo/prisma/core';
 
 export const TransactionNumberBranchUnitTypes: CompanyUnitType[] = [CompanyUnitType.HEAD_OFFICE, CompanyUnitType.BRANCH, CompanyUnitType.SATELLITE];
 

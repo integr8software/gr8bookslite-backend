@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
 import { CashVoucherInclude } from '../prisma/cash-voucher.include';
 
 export type CashVoucherJournalEntry = {

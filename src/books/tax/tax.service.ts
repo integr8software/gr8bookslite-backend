@@ -1,8 +1,8 @@
+import { CoreLookupService } from '../../core/access/core-lookup.service';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { MembershipStatus, Prisma, TaxPostingEvent } from '@prisma/client';
-import { AppRole } from '../../common/enums/app-role.enum';
+import { Prisma, TaxPostingEvent } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
-import { PrismaService } from '../../prisma/prisma.service';
+import { BooksPrismaService } from '../../prisma/books-prisma.service';
 import type { TaxDefaultAccountOptionClassification } from './dto/tax-default-account-options-query.dto';
 import { TaxListQueryDto } from './dto/tax-list-query.dto';
 import { mapTax, mapTaxAutocomplete } from './mappers/tax-code.mapper';
@@ -121,7 +121,14 @@ const PartyDefaultClassifications = [
 
 @Injectable()
 export class TaxService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
+
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
 
   async listTaxes(query: TaxListQueryDto = {}) {
     const page = query.page ?? 1;
@@ -425,25 +432,7 @@ export class TaxService {
   }
 
   private async ensureCompanyAccess(user: AuthUser, companyId: number) {
-    if (user.role === AppRole.SUPER_ADMIN) {
-      return;
-    }
-
-    const membership = await this.prisma.membership.findUnique({
-      where: {
-        userId_companyId: {
-          userId: user.id,
-          companyId,
-        },
-      },
-      select: {
-        status: true,
-      },
-    });
-
-    if (!membership || membership.status === MembershipStatus.REMOVED) {
-      throw new NotFoundException('Company not found.');
-    }
+    await this.core.assertNotRemovedCompanyMembership(user, companyId);
   }
 
   private buildWhereInput(query: TaxListQueryDto): Prisma.TaxWhereInput {

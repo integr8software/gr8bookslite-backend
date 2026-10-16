@@ -1,7 +1,8 @@
 import { Test, TestingModule } from '@nestjs/testing';
 import { INestApplication, ValidationPipe, VersioningType } from '@nestjs/common';
 import { AppModule } from './../src/app.module';
-import { PrismaService } from './../src/prisma/prisma.service';
+import { CorePrismaService } from './../src/prisma/core-prisma.service';
+import { BooksPrismaService } from './../src/prisma/books-prisma.service';
 
 describe('App bootstrap (e2e)', () => {
   let app: INestApplication;
@@ -10,10 +11,13 @@ describe('App bootstrap (e2e)', () => {
     const moduleFixture: TestingModule = await Test.createTestingModule({
       imports: [AppModule],
     })
-      .overrideProvider(PrismaService)
+      .overrideProvider(CorePrismaService)
       .useValue({
-        $connect: jest.fn(),
-        $disconnect: jest.fn(),
+        onModuleDestroy: jest.fn(),
+      })
+      .overrideProvider(BooksPrismaService)
+      .useValue({
+        onModuleDestroy: jest.fn(),
       })
       .compile();
 

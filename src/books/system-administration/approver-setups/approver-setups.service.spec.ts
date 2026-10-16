@@ -1,7 +1,7 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { ApproverSetupsService } from './approver-setups.service';
 import type { CreateApproverSetupDto } from './dto/create-approver-setup.dto';
 
@@ -35,9 +35,27 @@ describe('ApproverSetupsService', () => {
     validUntil: null,
     createdAt: new Date('2026-09-08T00:00:00.000Z'),
     updatedAt: new Date('2026-09-08T00:00:00.000Z'),
-    approvers: [{ user: { id: 10, name: 'Approver One', email: 'one@example.com' } }, { user: { id: 20, name: 'Approver Two', email: 'two@example.com' } }],
+    approvers: [
+      { userId: 10, sequence: 1, moduleScope: 'APV' },
+      { userId: 20, sequence: 2, moduleScope: 'APV' },
+    ],
     ...overrides,
   });
+
+  const makeService = (prisma: unknown, coreOverrides: Record<string, jest.Mock> = {}) => {
+    const core = {
+      findManyModules: jest.fn().mockResolvedValue([]),
+      findFirstModule: jest.fn().mockResolvedValue({ name: 'Accounts Payable Voucher' }),
+      findManyUsers: jest.fn(async (args: any) => {
+        const ids = args.where?.id?.in ?? [10, 20];
+        return ids.map((id: number) => ({ id, name: id === 10 ? 'Approver One' : 'Approver Two', email: `${id}@example.com` }));
+      }),
+      ...coreOverrides,
+    };
+    const legacyShapedMock = prisma as Record<string, unknown>;
+    const client = (legacyShapedMock.persistence ?? legacyShapedMock) as Record<string, unknown>;
+    return new ApproverSetupsService({ persistence: client } as unknown as BooksPrismaService, core as any);
+  };
 
   describe('create', () => {
     it('rejects creating duplicate approver setup with the same module scope and assignment type for a company', async () => {
@@ -49,9 +67,9 @@ describe('ApproverSetupsService', () => {
         user: {
           findMany: jest.fn().mockResolvedValue([{ id: 10 }, { id: 20 }]),
         },
-      } as unknown as PrismaService;
+      };
 
-      const service = new ApproverSetupsService(prisma);
+      const service = makeService(prisma);
 
       await expect(service.create(user, dto)).rejects.toThrow(BadRequestException);
       await expect(service.create(user, dto)).rejects.toThrow('Approver setup for module "APV" with type "Level-based" already exists.');
@@ -90,9 +108,9 @@ describe('ApproverSetupsService', () => {
           findMany: jest.fn().mockResolvedValue([{ id: 10 }, { id: 20 }]),
         },
         $transaction: jest.fn(async (cb: (client: typeof tx) => Promise<any>) => cb(tx)),
-      } as unknown as PrismaService;
+      };
 
-      const service = new ApproverSetupsService(prisma);
+      const service = makeService(prisma);
       const result = await service.create(user, dto);
 
       expect(txApproverSetupCreate).toHaveBeenCalledWith(
@@ -152,9 +170,9 @@ describe('ApproverSetupsService', () => {
           findMany: jest.fn().mockResolvedValue([{ id: 10 }, { id: 20 }]),
         },
         $transaction: jest.fn(async (cb: (client: typeof tx) => Promise<any>) => cb(tx)),
-      } as unknown as PrismaService;
+      };
 
-      const service = new ApproverSetupsService(prisma);
+      const service = makeService(prisma);
       const result = await service.create(user, dto);
 
       expect(txApproverSetupCreate).toHaveBeenCalled();
@@ -168,9 +186,11 @@ describe('ApproverSetupsService', () => {
         user: {
           findMany: jest.fn().mockResolvedValue([{ id: 10 }]),
         },
-      } as unknown as PrismaService;
+      };
 
-      const service = new ApproverSetupsService(prisma);
+      const service = makeService(prisma, {
+        findManyUsers: jest.fn().mockResolvedValue([{ id: 10, name: 'Approver One', email: '10@example.com' }]),
+      });
 
       await expect(service.create(user, dto)).rejects.toThrow(BadRequestException);
       await expect(service.create(user, dto)).rejects.toThrow('Approver user ids do not belong to this company: 999');
@@ -190,9 +210,9 @@ describe('ApproverSetupsService', () => {
             approverSetup: { create: jest.fn() },
           }),
         ),
-      } as unknown as PrismaService;
+      };
 
-      const service = new ApproverSetupsService(prisma);
+      const service = makeService(prisma);
 
       await expect(service.create(user, dto)).rejects.toThrow(BadRequestException);
       await expect(service.create(user, dto)).rejects.toThrow('Enter a valid until date.');
@@ -217,9 +237,9 @@ describe('ApproverSetupsService', () => {
         user: {
           findMany: jest.fn().mockResolvedValue([{ id: 10 }, { id: 20 }]),
         },
-      } as unknown as PrismaService;
+      };
 
-      const service = new ApproverSetupsService(prisma);
+      const service = makeService(prisma);
 
       await expect(service.update(user, 'target-setup-id', dto)).rejects.toThrow(BadRequestException);
       await expect(service.update(user, 'target-setup-id', dto)).rejects.toThrow('Approver setup for module "APV" with type "Level-based" already exists.');
@@ -250,9 +270,9 @@ describe('ApproverSetupsService', () => {
           findMany: jest.fn().mockResolvedValue([{ id: 10 }, { id: 20 }]),
         },
         $transaction: jest.fn(async (cb: (client: typeof tx) => Promise<any>) => cb(tx)),
-      } as unknown as PrismaService;
+      };
 
-      const service = new ApproverSetupsService(prisma);
+      const service = makeService(prisma);
       const result = await service.update(user, 'target-setup-id', dto);
 
       expect(txApproverSetupUserDeleteMany).toHaveBeenCalledWith({
@@ -282,9 +302,9 @@ describe('ApproverSetupsService', () => {
         user: {
           findMany: jest.fn().mockResolvedValue([{ id: 10 }, { id: 20 }]),
         },
-      } as unknown as PrismaService;
+      };
 
-      const service = new ApproverSetupsService(prisma);
+      const service = makeService(prisma);
 
       await expect(service.update(user, 'missing-setup-id', dto)).rejects.toThrow(NotFoundException);
       await expect(service.update(user, 'missing-setup-id', dto)).rejects.toThrow('Approver setup not found.');
@@ -298,9 +318,9 @@ describe('ApproverSetupsService', () => {
           findFirst: jest.fn().mockResolvedValue({ id: 'target-setup-id' }),
           delete: jest.fn().mockResolvedValue({ id: 'target-setup-id' }),
         },
-      } as unknown as PrismaService;
+      };
 
-      const service = new ApproverSetupsService(prisma);
+      const service = makeService(prisma);
       const result = await service.remove(user, 'target-setup-id');
 
       expect(prisma.approverSetup.findFirst).toHaveBeenCalledWith({
@@ -324,9 +344,9 @@ describe('ApproverSetupsService', () => {
           findFirst: jest.fn().mockResolvedValue(null),
           delete: jest.fn(),
         },
-      } as unknown as PrismaService;
+      };
 
-      const service = new ApproverSetupsService(prisma);
+      const service = makeService(prisma);
 
       await expect(service.remove(user, 'missing-setup-id')).rejects.toThrow(NotFoundException);
       expect(prisma.approverSetup.delete).not.toHaveBeenCalled();
@@ -341,9 +361,9 @@ describe('ApproverSetupsService', () => {
           findFirst: jest.fn().mockResolvedValue({ id: 'target-setup-id' }),
           update: jest.fn().mockResolvedValue(updatedRecord),
         },
-      } as unknown as PrismaService;
+      };
 
-      const service = new ApproverSetupsService(prisma);
+      const service = makeService(prisma);
       const result = await service.updateStatus(user, 'target-setup-id', 'Expired');
 
       expect(prisma.approverSetup.update).toHaveBeenCalledWith(
@@ -356,4 +376,45 @@ describe('ApproverSetupsService', () => {
       expect(result.setup.status).toBe('Expired');
     });
   });
+
+  describe('Core lookups', () => {
+    it('loads transaction modules through CoreLookupService', async () => {
+      const findManyModules = jest.fn().mockResolvedValue([{ id: 3, code: 'APV', name: 'Accounts Payable Voucher' }]);
+      const prisma = {};
+      const service = makeService(prisma, { findManyModules });
+
+      await expect(service.findModules()).resolves.toEqual({
+        modules: [{ id: 3, code: 'APV', name: 'Accounts Payable Voucher' }],
+      });
+      expect(findManyModules).toHaveBeenCalledWith({
+        where: {
+          OR: ApproverSetupModuleTypeWhere,
+          isActive: true,
+        },
+        select: { code: true, id: true, name: true },
+        orderBy: { name: 'asc' },
+      });
+    });
+
+    it('keeps company membership search, ordering and pagination in Core', async () => {
+      const findManyUsers = jest.fn().mockResolvedValue([{ id: 10, name: 'Approver One', email: '10@example.com' }]);
+      const service = makeService({}, { findManyUsers });
+
+      await expect(service.findCompanyUsers(user, { page: 2, limit: 5, search: 'approver' })).resolves.toEqual([
+        { id: 10, name: 'Approver One', email: '10@example.com' },
+      ]);
+      expect(findManyUsers).toHaveBeenCalledWith({
+        where: {
+          memberships: { some: { companyId: 7 } },
+          OR: [{ name: { contains: 'approver', mode: 'insensitive' } }, { email: { contains: 'approver', mode: 'insensitive' } }],
+        },
+        select: { id: true, name: true, email: true },
+        orderBy: { name: 'asc' },
+        skip: 5,
+        take: 5,
+      });
+    });
+  });
 });
+
+const ApproverSetupModuleTypeWhere = [{ type: { array_contains: ['transaction'] } }, { type: { array_contains: ['Transaction'] } }];

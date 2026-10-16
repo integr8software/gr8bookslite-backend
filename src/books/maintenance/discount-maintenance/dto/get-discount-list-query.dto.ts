@@ -1,6 +1,6 @@
 import { Transform } from 'class-transformer';
 import { IsEnum, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
-import { DiscountStatus, DiscountType, DiscountValueType } from '@prisma/client';
+import { DiscountStatus, DiscountType, DiscountValueType } from '#gr8neo/prisma/books';
 import { toOptionalInt } from '../../../../common/utils/dto-transform.util';
 
 export class GetDiscountListQueryDto {

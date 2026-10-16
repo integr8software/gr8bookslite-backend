@@ -1,7 +1,8 @@
+import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { BadRequestException } from '@nestjs/common';
 import { JournalVoucherStatus, Prisma } from '@prisma/client';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
-import { PrismaService } from '../../../prisma/prisma.service';
+
 import { JournalVoucherService } from './journal-voucher.service';
 import { GetJournalVoucherListQueryDto } from './dto/get-journal-voucher-list-query.dto';
 import { JournalVoucherAccountingService } from './services/journal-voucher-accounting.service';
@@ -15,9 +16,10 @@ type JournalVoucherServiceInternals = {
 
 describe('JournalVoucherService', () => {
   const service = new JournalVoucherService(
-    {} as PrismaService,
+    ...booksPersistence({}),
     {} as CompanyCurrencyService,
     {} as JournalVoucherAccountingService,
+    {} as never,
   ) as unknown as JournalVoucherServiceInternals;
 
   it('allows only JV lifecycle transitions supported by the workflow', () => {

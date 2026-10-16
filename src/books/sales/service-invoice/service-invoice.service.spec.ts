@@ -1,6 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { Prisma, ServiceInvoiceStatus } from '@prisma/client';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { Prisma, ServiceInvoiceStatus } from '#gr8neo/prisma/books';
 import { ServiceInvoiceService } from './service-invoice.service';
 import { ServiceInvoiceAccountingService } from './services/service-invoice-accounting.service';
 
@@ -11,7 +10,11 @@ type ServiceInvoiceServiceInternals = {
 };
 
 describe('ServiceInvoiceService', () => {
-  const service = new ServiceInvoiceService({} as PrismaService, {} as ServiceInvoiceAccountingService) as unknown as ServiceInvoiceServiceInternals;
+  const service = new ServiceInvoiceService(
+    { persistence: {} } as never,
+    {} as never,
+    {} as ServiceInvoiceAccountingService,
+  ) as unknown as ServiceInvoiceServiceInternals;
 
   it('allows only service invoice lifecycle transitions supported by the workflow', () => {
     const allowedTransitions: Array<[ServiceInvoiceStatus, ServiceInvoiceStatus]> = [

@@ -1,12 +1,13 @@
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType } from '@prisma/client';
+import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { MaintenanceTransactionOptions } from '../../../common/constants/transaction.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { cleanCurrencyCode } from '../../../common/utils/string-normalization.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { ChartAccountBankSyncService } from '../chart-of-accounts/services/chart-account-bank-sync.service';
 import { mergeAccountGroupTags } from '../chart-of-accounts/utils/system-account-groups.util';
 import { CreateBankAccountDto } from './dto/create-bank-account.dto';
@@ -30,22 +31,27 @@ import {
   validateBankInput,
 } from './utils/bank-account-data.util';
 
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction, getModulePermissions } from '../../../common/utils/module-permissions.util';
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
 const CashInBankGroup = 'Cash in Bank';
 
 @Injectable()
 export class BankMasterfileService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
     private readonly chartAccountBankSyncService: ChartAccountBankSyncService,
     private readonly support: BankMasterfileSupportService,
   ) {}
 
   async findAll(user: AuthUser, query: GetBankAccountListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'BM', PermissionAction.VIEW, 'You do not have permission to manage bank masterfile records.');
 
     const page = query.page ?? DefaultPage;
@@ -67,7 +73,7 @@ export class BankMasterfileService {
     ]);
 
     return {
-      bankAccounts: await mapBankAccountsWithAuditUsers(this.prisma, bankAccounts),
+      bankAccounts: await mapBankAccountsWithAuditUsers(this.core, bankAccounts),
       statistics,
       pagination: {
         page,
@@ -81,7 +87,7 @@ export class BankMasterfileService {
 
   async findOptions(user: AuthUser, query: GetBankAccountListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const search = query.search?.trim();
     const currencyCode = query.currencyCode ? cleanCurrencyCode(query.currencyCode) : undefined;
 
@@ -125,7 +131,7 @@ export class BankMasterfileService {
 
   async getNextAccountCode(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'BM', PermissionAction.CREATE, 'You do not have permission to manage bank masterfile records.');
 
     const cashInBankAccount = await this.support.findCashInBankParentOrThrow(companyId);
@@ -140,19 +146,19 @@ export class BankMasterfileService {
 
   async findOne(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'BM', PermissionAction.VIEW, 'You do not have permission to manage bank masterfile records.');
     const bankAccount = await this.support.findBankAccountOrThrow(companyId, parsePositiveBigIntId(id));
 
     return {
-      bankAccount: (await mapBankAccountsWithAuditUsers(this.prisma, [bankAccount]))[0],
+      bankAccount: (await mapBankAccountsWithAuditUsers(this.core, [bankAccount]))[0],
       permissions: getModulePermissions(user, companyId, 'BM', { includeImport: true }),
     };
   }
 
   async create(user: AuthUser, dto: CreateBankAccountDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'BM', PermissionAction.CREATE, 'You do not have permission to manage bank masterfile records.');
     validateBankInput(dto);
 
@@ -243,7 +249,7 @@ export class BankMasterfileService {
 
       return {
         message,
-        bankAccount: (await mapBankAccountsWithAuditUsers(this.prisma, [bankAccount]))[0],
+        bankAccount: (await mapBankAccountsWithAuditUsers(this.core, [bankAccount]))[0],
       };
     } catch (error) {
       throwConflictOnPrismaUniqueError(error, 'This bank masterfile record already exists.');
@@ -253,7 +259,7 @@ export class BankMasterfileService {
 
   async importBankAccounts(user: AuthUser, dto: ImportBankAccountsDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'BM', PermissionAction.CREATE, 'You do not have permission to manage bank masterfile records.');
 
     dto.banks.forEach(validateBankInput);
@@ -341,7 +347,7 @@ export class BankMasterfileService {
 
       return {
         message: `${bankAccounts.length} bank account${bankAccounts.length === 1 ? '' : 's'} imported successfully.`,
-        bankAccounts: await mapBankAccountsWithAuditUsers(this.prisma, bankAccounts),
+        bankAccounts: await mapBankAccountsWithAuditUsers(this.core, bankAccounts),
       };
     } catch (error) {
       throwConflictOnPrismaUniqueError(error, 'This bank masterfile record already exists.');
@@ -350,7 +356,7 @@ export class BankMasterfileService {
   }
   async update(user: AuthUser, id: string, dto: UpdateBankAccountDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'BM', PermissionAction.UPDATE, 'You do not have permission to manage bank masterfile records.');
     const bankAccountId = parsePositiveBigIntId(id);
     const currentBankAccount = await this.support.findBankAccountOrThrow(companyId, bankAccountId);
@@ -412,7 +418,7 @@ export class BankMasterfileService {
 
       return {
         message: 'Bank account updated successfully.',
-        bankAccount: (await mapBankAccountsWithAuditUsers(this.prisma, [bankAccount]))[0],
+        bankAccount: (await mapBankAccountsWithAuditUsers(this.core, [bankAccount]))[0],
       };
     } catch (error) {
       throwConflictOnPrismaUniqueError(error, 'This bank masterfile record already exists.');
@@ -422,7 +428,7 @@ export class BankMasterfileService {
 
   async updateStatus(user: AuthUser, id: string, dto: UpdateBankAccountStatusDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'BM', PermissionAction.UPDATE, 'You do not have permission to manage bank masterfile records.');
     const bankAccountId = parsePositiveBigIntId(id);
     const currentBankAccount = await this.support.findBankAccountOrThrow(companyId, bankAccountId);
@@ -458,7 +464,7 @@ export class BankMasterfileService {
 
     return {
       message: dto.status === ChartAccountStatus.ACTIVE ? 'Bank account activated successfully.' : 'Bank account inactivated successfully.',
-      bankAccount: (await mapBankAccountsWithAuditUsers(this.prisma, [bankAccount]))[0],
+      bankAccount: (await mapBankAccountsWithAuditUsers(this.core, [bankAccount]))[0],
     };
   }
 

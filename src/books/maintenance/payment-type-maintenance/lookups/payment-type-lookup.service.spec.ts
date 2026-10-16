@@ -1,10 +1,11 @@
+import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { PaymentTypeClassification, PaymentTypeStatus } from '@prisma/client';
 import { PaymentTypeLookupService } from './payment-type-lookup.service';
 
 describe('PaymentTypeLookupService', () => {
   it('filters active options and maps database ids to strings', async () => {
     const prisma = { paymentType: { findMany: jest.fn() } };
-    const service = new PaymentTypeLookupService(prisma as never);
+    const service = new PaymentTypeLookupService(...booksPersistence(prisma));
     prisma.paymentType.findMany.mockResolvedValue([
       { id: 7n, name: 'Check', classification: PaymentTypeClassification.CHECK, sortOrder: 1, status: PaymentTypeStatus.ACTIVE },
     ]);

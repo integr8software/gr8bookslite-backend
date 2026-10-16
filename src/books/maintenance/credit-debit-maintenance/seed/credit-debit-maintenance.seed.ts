@@ -1,4 +1,5 @@
-import type { Prisma, PrismaClient } from '@prisma/client';
+import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
+import type { Prisma, PrismaClient } from '#gr8neo/prisma/books';
 
 export const CreditDebitMaintenanceDefaults = [
   {
@@ -183,6 +184,11 @@ export const CreditDebitMaintenanceDefaults = [
   },
 ] as const;
 
-export async function seedCompanyCreditDebitMaintenanceDefaults(tx: Prisma.TransactionClient | PrismaClient, companyId: number) {
-  await tx.creditDebitMaintenance.createMany({ data: CreditDebitMaintenanceDefaults.map((row) => ({ ...row, companyId })), skipDuplicates: true });
+export async function seedCompanyCreditDebitMaintenanceDefaults(tx: BooksSeedTransaction | PrismaClient, companyId: number) {
+  const creditDebitMaintenanceCreateManyArgs1 = {
+    data: CreditDebitMaintenanceDefaults.map((row) => ({ ...row, companyId })),
+    skipDuplicates: true,
+  } satisfies Prisma.CreditDebitMaintenanceCreateManyArgs;
+  const createManyCreditDebitMaintenance1 = tx.creditDebitMaintenance.createMany<typeof creditDebitMaintenanceCreateManyArgs1>;
+  await createManyCreditDebitMaintenance1(creditDebitMaintenanceCreateManyArgs1);
 }

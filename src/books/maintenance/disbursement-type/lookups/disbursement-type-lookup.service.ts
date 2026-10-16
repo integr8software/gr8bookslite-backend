@@ -1,17 +1,25 @@
+import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import { Injectable } from '@nestjs/common';
-import { AccountNature, ChartAccountStatus, DefaultAccountTemplateType } from '@prisma/client';
+import { AccountNature, ChartAccountStatus, DefaultAccountTemplateType } from '#gr8neo/prisma/books';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
 import { ensureModuleAction } from '../../../../common/utils/module-permissions.util';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { DisbursementTypeOptionQueryDto } from '../dto/disbursement-type-option-query.dto';
 import { buildDefaultAccountOptionWhere } from '../utils/disbursement-type-data.util';
 import { getExpenseParentOptions, findSelectableExpenseAccounts } from '../utils/disbursement-type-account.util';
 
 @Injectable()
 export class DisbursementTypeLookupService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
 
   async findOptionsForCompanyUser(user: AuthUser, query: DisbursementTypeOptionQueryDto) {
     const companyId = await this.ensureOptionAccess(user);
@@ -31,7 +39,7 @@ export class DisbursementTypeLookupService {
 
   async findExpenseParentOptionsForCompanyUser(user: AuthUser, context: { moduleCode: string; label: string }) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, context.moduleCode, PermissionAction.VIEW, `You do not have permission to view ${context.label}.`);
 
     const parentOptions = await getExpenseParentOptions(companyId, this.prisma);
@@ -49,7 +57,7 @@ export class DisbursementTypeLookupService {
 
   async findAccountOptionsForCompanyUser(user: AuthUser, context: { moduleCode: string; label: string }) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, context.moduleCode, PermissionAction.VIEW, `You do not have permission to view ${context.label}.`);
 
     const accounts = await findSelectableExpenseAccounts(companyId, this.prisma);
@@ -122,7 +130,7 @@ export class DisbursementTypeLookupService {
 
   private async ensureOptionAccess(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     return companyId;
   }
 }

@@ -1,14 +1,15 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
-import { BillingInvoiceStatus, BillingStatus, BillingStatementStatus, Prisma } from '@prisma/client';
+import { BillingInvoiceStatus, BillingStatus, BillingStatementStatus, Prisma } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { toDateValue } from '../../../../common/utils/date.util';
 import { parsePositiveBigIntId } from '../../../../common/utils/id.util';
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
 import { canAccessModuleAction } from '../../../../common/utils/module-permissions.util';
 import { cleanOptional } from '../../../../common/utils/string-normalization.util';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import type { CollectionReceiptCopyFromCandidatesResponseDto } from './dto/collection-receipt-copy-from-candidate.dto';
 import type { CollectionReceiptBillingSource } from './dto/get-collection-receipt-copy-from-candidates-query.dto';
 import { GetCollectionReceiptCopyFromCandidatesQueryDto } from './dto/get-collection-receipt-copy-from-candidates-query.dto';
@@ -67,11 +68,18 @@ type CollectionReceiptSourceReference = {
 
 @Injectable()
 export class CollectionReceiptCopySourceService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
 
   async findCandidates(user: AuthUser, query: GetCollectionReceiptCopyFromCandidatesQueryDto): Promise<CollectionReceiptCopyFromCandidatesResponseDto> {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     this.ensureCanPrepareCollectionReceipt(user, companyId);
     this.ensureCanReadBillingSource(user, companyId, query.source);
 
@@ -346,7 +354,7 @@ export class CollectionReceiptCopySourceService {
 
   private async resolveBranchUnitId(companyId: number, requestedBranchUnitId?: number) {
     if (!requestedBranchUnitId) {
-      const branch = await this.prisma.companyUnit.findFirst({
+      const branch = await this.core.findFirstCompanyUnit({
         where: { companyId, isActive: true },
         orderBy: { id: 'asc' },
         select: { id: true },
@@ -355,7 +363,7 @@ export class CollectionReceiptCopySourceService {
       return branch.id;
     }
 
-    const branch = await this.prisma.companyUnit.findFirst({
+    const branch = await this.core.findFirstCompanyUnit({
       where: { id: requestedBranchUnitId, companyId, isActive: true },
       select: { id: true },
     });

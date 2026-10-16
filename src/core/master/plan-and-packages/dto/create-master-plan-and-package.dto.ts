@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ArrayNotEmpty, IsArray, IsEnum, IsInt, IsOptional, IsString, Max, MaxLength, Min, MinLength, ValidateNested } from 'class-validator';
 import { Type } from 'class-transformer';
-import { BillingCycle, BillingIntervalUnit, SubscriptionPlanScope, SubscriptionPlanStatus, SubscriptionUsageMetric } from '@prisma/client';
+import { BillingCycle, BillingIntervalUnit, SubscriptionPlanScope, SubscriptionPlanStatus, SubscriptionUsageMetric } from '#gr8neo/prisma/core';
 
 export class MasterPlanPriceDto {
   @ApiProperty({ enum: BillingCycle })

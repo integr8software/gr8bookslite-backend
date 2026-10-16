@@ -1,17 +1,30 @@
 import { BadRequestException } from '@nestjs/common';
-import { PaymentTypeStatus } from '@prisma/client';
-import type { PaymentType } from '@prisma/client';
-import type { PrismaService } from '../../../prisma/prisma.service';
+import { PaymentTypeStatus } from '#gr8neo/prisma/books';
+import type { PaymentType, Prisma } from '#gr8neo/prisma/books';
+import type { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import type { CoreLookupService } from '../../../core/access/core-lookup.service';
 import type { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
 import { OfficialReceiptService } from './official-receipt.service';
 import type { OfficialReceiptAccountingService } from './services/official-receipt-accounting.service';
+
+const dummyCore = {
+  assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+  auditUserNames: jest.fn().mockResolvedValue(new Map()),
+  numberingReferences: jest.fn().mockReturnValue({}),
+  findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 10 }),
+} as unknown as CoreLookupService;
 
 describe('OfficialReceiptService payment type resolution', () => {
   const findFirst = jest.fn();
   const prisma = {
     paymentType: { findFirst },
-  } as unknown as PrismaService;
-  const service = new OfficialReceiptService(prisma, {} as OfficialReceiptAccountingService, {} as JournalVoucherCopySourceService);
+  } as unknown as Prisma.TransactionClient;
+  const service = new OfficialReceiptService(
+    { persistence: prisma } as unknown as BooksPrismaService,
+    dummyCore,
+    {} as OfficialReceiptAccountingService,
+    {} as JournalVoucherCopySourceService,
+  );
 
   beforeEach(() => {
     findFirst.mockReset();

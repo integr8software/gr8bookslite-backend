@@ -1,3 +1,5 @@
+import { DisbursementTypeLookupService } from './lookups/disbursement-type-lookup.service';
+import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { AccountNature, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType, ServiceAccountSetupMode } from '@prisma/client';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { DisbursementTypeService } from './disbursement-type.service';
@@ -12,7 +14,7 @@ const context = {
 describe('DisbursementTypeService account setup', () => {
   it('rejects existing account setup without an account', async () => {
     const prisma = createPrismaMock();
-    const service = new DisbursementTypeService(prisma as never);
+    const service = new DisbursementTypeService(...booksPersistence(prisma), new DisbursementTypeLookupService(...booksPersistence(prisma)));
 
     await expect(
       service.create(
@@ -59,7 +61,7 @@ describe('DisbursementTypeService account setup', () => {
     prisma.defaultAccount.findFirst.mockResolvedValue(null);
     prisma.$transaction.mockImplementation((callback: (client: typeof tx) => unknown) => Promise.resolve(callback(tx)));
 
-    const result = await new DisbursementTypeService(prisma as never).create(
+    const result = await new DisbursementTypeService(...booksPersistence(prisma), new DisbursementTypeLookupService(...booksPersistence(prisma))).create(
       user,
       {
         type: DefaultAccountTemplateType.EXPENSE,

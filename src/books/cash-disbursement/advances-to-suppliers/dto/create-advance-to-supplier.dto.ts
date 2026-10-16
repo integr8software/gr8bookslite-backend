@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { AdvancesToSuppliersPaymentType, AdvancesToSuppliers } from '@prisma/client';
+import { AdvancesToSuppliersPaymentType, AdvancesToSuppliers } from '#gr8neo/prisma/books';
 import { Transform, Type } from 'class-transformer';
 import { IsDateString, IsEnum, IsInt, IsNotEmpty, IsNumberString, IsOptional, IsString, Min } from 'class-validator';
 import { normalizeNumberStringInput } from '../../../../common/utils/dto-transform.util';

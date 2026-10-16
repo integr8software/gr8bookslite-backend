@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import type { Prisma } from '@prisma/client';
+import type { Prisma } from '#gr8neo/prisma/books';
 import type { JournalVoucherLineDto } from '../dto/journal-voucher-line.dto';
 import type { JournalVoucherJournalEntry } from '../types/journal-voucher-with-entries.type';
 import { amountsMatch, getJournalVoucherTotals } from '../utils/journal-voucher-totals.util';

@@ -1,10 +1,11 @@
+import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import { ForbiddenException, Injectable } from '@nestjs/common';
-import { ChartAccountStatus, DefaultAccountTemplateType, TaxStatus } from '@prisma/client';
+import { ChartAccountStatus, DefaultAccountTemplateType, TaxStatus } from '#gr8neo/prisma/books';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
 import { canAccessModuleAction } from '../../../../common/utils/module-permissions.util';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { ChartOfAccountsLookupService } from '../../../../books/maintenance/chart-of-accounts/lookups/chart-of-accounts-lookup.service';
 import { PartyLookupService } from '../../../../books/maintenance/party-maintenance/lookups/party-lookup.service';
 import { ResponsibilityCenterLookupService } from '../../../../books/maintenance/responsibility-center/lookups/responsibility-center-lookup.service';
@@ -19,8 +20,13 @@ const JournalVoucherTaxOptionFilters = [
 
 @Injectable()
 export class JournalVoucherLookupService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
     private readonly chartOfAccountsLookupService: ChartOfAccountsLookupService,
     private readonly partyLookupService: PartyLookupService,
     private readonly responsibilityCenterLookupService: ResponsibilityCenterLookupService,
@@ -28,7 +34,7 @@ export class JournalVoucherLookupService {
 
   async findOptions(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
 
     const canPrepare = [PermissionAction.VIEW, PermissionAction.CREATE, PermissionAction.UPDATE].some((action) =>
       canAccessModuleAction(user, companyId, JournalVoucherModuleCode, action),
@@ -55,7 +61,7 @@ export class JournalVoucherLookupService {
 
   async findMaintenanceTypes(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const canPrepare = ['JV', 'APV', 'CV', 'DV'].some((moduleCode) =>
       [PermissionAction.VIEW, PermissionAction.CREATE, PermissionAction.UPDATE].some((action) => canAccessModuleAction(user, companyId, moduleCode, action)),
     );

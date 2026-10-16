@@ -1,0 +1,226 @@
+model ItemAttribute {
+  id              BigInt               @id @default(autoincrement())
+  companyId       Int                  @map("company_id")
+  code            String               @db.VarChar(30)
+  name            String               @db.VarChar(150)
+  usage           ItemAttributeUsage   @default(ITEM_DETAIL)
+  requiredOnItem  Boolean              @default(false) @map("required_on_item")
+  affectsStock    Boolean              @default(false) @map("affects_stock")
+  status          ItemAttributeStatus  @default(ACTIVE)
+  createdByUserId Int?                 @map("created_by_user_id")
+  updatedByUserId Int?                 @map("updated_by_user_id")
+  deletedAt       DateTime?            @map("deleted_at")
+  createdAt       DateTime             @default(now()) @map("created_at")
+  updatedAt       DateTime?            @map("updated_at")
+  values          ItemAttributeValue[]
+
+  @@unique([companyId, code], map: "item_attributes_company_code_key")
+  @@unique([companyId, name], map: "item_attributes_company_name_key")
+  @@index([companyId], map: "item_attributes_company_id_idx")
+  @@index([companyId, status], map: "item_attributes_company_status_idx")
+  @@index([companyId, usage], map: "item_attributes_company_usage_idx")
+  @@map("item_attributes")
+}
+
+model ItemAttributeValue {
+  id          BigInt                   @id @default(autoincrement())
+  attributeId BigInt                   @map("attribute_id")
+  label       String                   @db.VarChar(150)
+  sortOrder   Int                      @default(0) @map("sort_order")
+  isUsed      Boolean                  @default(false) @map("is_used")
+  status      ItemAttributeValueStatus @default(ACTIVE)
+  deletedAt   DateTime?                @map("deleted_at")
+  createdAt   DateTime                 @default(now()) @map("created_at")
+  updatedAt   DateTime?                @map("updated_at")
+  attribute   ItemAttribute            @relation(fields: [attributeId], references: [id], onDelete: Cascade)
+
+  @@index([attributeId], map: "item_attribute_values_attribute_id_idx")
+  @@index([attributeId, status], map: "item_attribute_values_attribute_status_idx")
+  @@index([attributeId, sortOrder], map: "item_attribute_values_attribute_sort_idx")
+  @@map("item_attribute_values")
+}
+
+model ItemCategory {
+  itemBasicInfos             ItemBasicInfo[]
+  id                         BigInt                          @id @default(autoincrement())
+  companyId                  Int                             @map("company_id")
+  parentId                   BigInt?                         @map("parent_id")
+  code                       String                          @db.VarChar(30)
+  name                       String                          @db.VarChar(150)
+  description                String?                         @db.VarChar(500)
+  accountingSetupMode        ItemCategoryAccountingSetupMode @default(AUTO_CREATE) @map("accounting_setup_mode")
+  inventoryAccountId         BigInt?                         @map("inventory_account_id")
+  salesAccountId             BigInt?                         @map("sales_account_id")
+  costOfSalesAccountId       BigInt?                         @map("cost_of_sales_account_id")
+  expenseAccountId           BigInt?                         @map("expense_account_id")
+  requiresInventoryAccount   Boolean                         @default(true) @map("requires_inventory_account")
+  requiresSalesAccount       Boolean                         @default(true) @map("requires_sales_account")
+  requiresCostOfSalesAccount Boolean                         @default(true) @map("requires_cost_of_sales_account")
+  requiresExpenseAccount     Boolean                         @default(true) @map("requires_expense_account")
+  behaviors                  String[]                        @default(["Finished Goods"])
+  allowSubCategory           Boolean                         @default(true) @map("allow_sub_category")
+  parentInactiveSourceIds    Json?                           @map("parent_inactive_source_ids")
+  statusBeforeParentInactive ItemCategoryStatus?             @map("status_before_parent_inactive")
+  status                     ItemCategoryStatus              @default(ACTIVE)
+  createdByUserId            Int?                            @map("created_by_user_id")
+  updatedByUserId            Int?                            @map("updated_by_user_id")
+  deletedAt                  DateTime?                       @map("deleted_at")
+  createdAt                  DateTime                        @default(now()) @map("created_at")
+  updatedAt                  DateTime?                       @map("updated_at")
+  parent                     ItemCategory?                   @relation("ItemCategoryHierarchy", fields: [parentId], references: [id], onDelete: Restrict)
+  children                   ItemCategory[]                  @relation("ItemCategoryHierarchy")
+  inventoryAccount           ChartAccount?                   @relation("ItemCategoryInventoryAccount", fields: [inventoryAccountId], references: [id], onDelete: Restrict)
+  salesAccount               ChartAccount?                   @relation("ItemCategorySalesAccount", fields: [salesAccountId], references: [id], onDelete: Restrict)
+  costOfSalesAccount         ChartAccount?                   @relation("ItemCategoryCostOfSalesAccount", fields: [costOfSalesAccountId], references: [id], onDelete: Restrict)
+  expenseAccount             ChartAccount?                   @relation("ItemCategoryExpenseAccount", fields: [expenseAccountId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, code], map: "item_categories_company_code_key")
+  @@index([companyId], map: "item_categories_company_id_idx")
+  @@index([companyId, status], map: "item_categories_company_status_idx")
+  @@index([companyId, accountingSetupMode], map: "item_categories_company_accounting_setup_mode_idx")
+  @@index([companyId, parentId, name], map: "item_categories_company_parent_name_idx")
+  @@index([parentId], map: "item_categories_parent_id_idx")
+  @@map("item_categories")
+}
+
+model Warehouse {
+  id                     BigInt                          @id @default(autoincrement())
+  companyId              Int                             @map("company_id")
+  code                   String                          @db.VarChar(80)
+  name                   String                          @db.VarChar(180)
+  managerName            String?                         @map("manager_name") @db.VarChar(180)
+  status                 WarehouseStatus                 @default(ACTIVE)
+  branchAvailabilityMode WarehouseBranchAvailabilityMode @default(SPECIFIC) @map("branch_availability_mode")
+  address                String?                         @db.VarChar(500)
+  contactNo              String?                         @map("contact_no") @db.VarChar(40)
+  description            String?                         @db.VarChar(500)
+  createdByUserId        Int?                            @map("created_by_user_id")
+  updatedByUserId        Int?                            @map("updated_by_user_id")
+  deletedAt              DateTime?                       @map("deleted_at")
+  createdAt              DateTime                        @default(now()) @map("created_at")
+  updatedAt              DateTime?                       @map("updated_at")
+  branches               WarehouseBranch[]
+  access                 WarehouseAccess[]
+  deliveryReceipts       DeliveryReceipt[]
+
+  @@unique([companyId, code], map: "warehouses_company_code_key")
+  @@unique([companyId, name], map: "warehouses_company_name_key")
+  @@index([companyId], map: "warehouses_company_id_idx")
+  @@index([companyId, status], map: "warehouses_company_status_idx")
+  @@map("warehouses")
+}
+
+model WarehouseBranch {
+  id          BigInt      @id @default(autoincrement())
+  warehouseId BigInt      @map("warehouse_id")
+  unitId      Int         @map("unit_id")
+  warehouse   Warehouse   @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+
+  @@unique([warehouseId, unitId], map: "warehouse_branches_warehouse_unit_key")
+  @@index([unitId], map: "warehouse_branches_unit_id_idx")
+  @@map("warehouse_branches")
+}
+
+model WarehouseAccess {
+  id              BigInt                      @id @default(autoincrement())
+  companyId       Int                         @map("company_id")
+  warehouseId     BigInt                      @map("warehouse_id")
+  userId          Int                         @map("user_id")
+  accessLevel     WarehouseAccessLevel        @default(VIEWER) @map("access_level")
+  permissions     WarehouseAccessPermission[]
+  status          WarehouseAccessStatus       @default(ACTIVE)
+  createdByUserId Int?                        @map("created_by_user_id")
+  updatedByUserId Int?                        @map("updated_by_user_id")
+  createdAt       DateTime                    @default(now()) @map("created_at")
+  updatedAt       DateTime?                   @map("updated_at")
+  warehouse       Warehouse                   @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, warehouseId, userId], map: "warehouse_access_company_warehouse_user_key")
+  @@index([companyId, warehouseId], map: "warehouse_access_company_warehouse_idx")
+  @@index([companyId, userId], map: "warehouse_access_company_user_idx")
+  @@index([companyId, status], map: "warehouse_access_company_status_idx")
+  @@map("warehouse_access")
+}
+
+model UnitOfMeasurement {
+  itemBasicInfos  ItemBasicInfo[]
+  id              BigInt                        @id @default(autoincrement())
+  companyId       Int                           @map("company_id")
+  name            String                        @db.VarChar(150)
+  symbol          String                        @db.VarChar(30)
+  quantityMode    UnitOfMeasurementQuantityMode @map("quantity_mode")
+  status          UnitOfMeasurementStatus       @default(ACTIVE)
+  createdByUserId Int?                          @map("created_by_user_id")
+  updatedByUserId Int?                          @map("updated_by_user_id")
+  deletedAt       DateTime?                     @map("deleted_at")
+  createdAt       DateTime                      @default(now()) @map("created_at")
+  updatedAt       DateTime?                     @map("updated_at")
+
+  @@unique([companyId, name], map: "unit_of_measurements_company_name_key")
+  @@unique([companyId, symbol], map: "unit_of_measurements_company_symbol_key")
+  @@index([companyId], map: "unit_of_measurements_company_id_idx")
+  @@index([companyId, status], map: "unit_of_measurements_company_status_idx")
+  @@index([companyId, quantityMode], map: "unit_of_measurements_company_quantity_mode_idx")
+  @@map("unit_of_measurements")
+}
+
+model ItemBasicInfo {
+  id                     BigInt                @id @default(autoincrement())
+  companyId              Int                   @map("company_id")
+  code                   String                @map("item_code") @db.VarChar(50)
+  skuCode                String?               @map("sku_code") @db.VarChar(100)
+  name                   String                @map("item_name") @db.VarChar(150)
+  barcode                String?               @db.VarChar(100)
+  categoryId             BigInt                @map("category_id")
+  unitOfMeasurementId    BigInt                @map("unit_of_measurement_id")
+  brand                  String?               @db.VarChar(150)
+  model                  String?               @db.VarChar(150)
+  externalReferenceCode  String?               @map("external_reference_code") @db.VarChar(100)
+  responsibilityCenterId BigInt?               @map("responsibility_center_id")
+  description            String?               @db.VarChar(500)
+  tags                   Json                  @default("[]")
+  status                 ItemBasicInfoStatus   @default(ACTIVE)
+  createdByUserId        Int?                  @map("created_by_user_id")
+  updatedByUserId        Int?                  @map("updated_by_user_id")
+  createdAt              DateTime              @default(now()) @map("created_at")
+  updatedAt              DateTime?             @map("updated_at")
+  deletedAt              DateTime?             @map("deleted_at")
+  category               ItemCategory          @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  unitOfMeasurement      UnitOfMeasurement     @relation(fields: [unitOfMeasurementId], references: [id], onDelete: Restrict)
+  responsibilityCenter   ResponsibilityCenter? @relation(fields: [responsibilityCenterId], references: [id], onDelete: Restrict)
+  pricing                ItemPricing?
+  suppliers              ItemSupplier[]
+
+  @@unique([companyId, code], map: "item_basic_info_company_code_key")
+  @@index([companyId, status], map: "item_basic_info_company_status_idx")
+  @@index([categoryId])
+  @@index([unitOfMeasurementId])
+  @@index([responsibilityCenterId])
+  @@map("item_basic_info")
+}
+
+model ItemPricing {
+  id              BigInt    @id @default(autoincrement())
+  companyId       Int       @map("company_id")
+  itemId          BigInt    @unique @map("item_id")
+  cost            Decimal   @default(0) @db.Decimal(18, 4)
+  sellingPrice    Decimal   @default(0) @map("selling_price") @db.Decimal(18, 4)
+  suggestedPrice  Decimal   @default(0) @map("suggested_price") @db.Decimal(18, 4)
+  taxTreatment    String?   @map("tax_treatment") @db.VarChar(100)
+  createdByUserId Int?      @map("created_by_user_id")
+  updatedByUserId Int?      @map("updated_by_user_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime? @map("updated_at")
+  deletedAt       DateTime? @map("deleted_at")
+
+  item    ItemBasicInfo @relation(fields: [itemId], references: [id], onDelete: Cascade)
+
+  @@unique([companyId, itemId], map: "item_pricing_company_item_id_key")
+  @@index([companyId])
+  @@map("item_pricing")
+}
+
+enum ItemBasicInfoStatus {
+  ACTIVE
+  INACTIVE
+}

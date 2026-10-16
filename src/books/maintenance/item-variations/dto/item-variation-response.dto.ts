@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { ItemAttributeStatus, ItemAttributeUsage, ItemAttributeValueStatus } from '@prisma/client';
+import { ItemAttributeStatus, ItemAttributeUsage, ItemAttributeValueStatus } from '#gr8neo/prisma/books';
 
 export class ItemVariationValueResponseDto {
   @ApiProperty()

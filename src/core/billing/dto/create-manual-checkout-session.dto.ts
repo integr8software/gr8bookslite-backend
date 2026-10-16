@@ -1,4 +1,4 @@
-import { BillingCycle, BillingPaymentPurpose } from '@prisma/client';
+import { BillingCycle, BillingPaymentPurpose } from '#gr8neo/prisma/core';
 import { IsEnum, IsInt, IsOptional, IsString, IsUrl, Min } from 'class-validator';
 
 export class CreateManualCheckoutSessionDto {

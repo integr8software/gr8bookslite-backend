@@ -2,7 +2,6 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
 import {
   CashVoucherStatus,
-  CompanyUnitType,
   DisbursementVoucherStatus,
   Party,
   PartyAddress,
@@ -11,17 +10,19 @@ import {
   Prisma,
   ProjectMaintenance,
   ResponsibilityCenter,
-} from '@prisma/client';
+} from '#gr8neo/prisma/books';
+import { CompanyUnitType } from '#gr8neo/prisma/core';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction } from '../../../common/utils/module-permissions.util';
 import { roundMoney } from '../../../common/utils/money.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { resolveTaxId } from '../../../common/utils/tax.util';
 import {
@@ -47,7 +48,8 @@ export {
 } from './copy-from/revolving-fund-replenishment-copy-source.service';
 export const RevolvingFundReplenishmentModuleCode = 'RFR';
 type PartyWithAddresses = Party & { addresses: PartyAddress[] };
-type PrismaWriteClient = PrismaService | Prisma.TransactionClient;
+type PrismaWriteClient = BooksPrismaService['persistence'] | Prisma.TransactionClient;
+
 const RevolvingFundSourceAllocationLockNamespace = 7095n;
 const ActiveRevolvingFundReplenishmentStatuses = [
   RevolvingFundReplenishmentStatus.DRAFT,
@@ -63,13 +65,18 @@ const ProtectedRevolvingFundReplenishmentStatuses: RevolvingFundReplenishmentSta
 ];
 @Injectable()
 export class RevolvingFundReplenishmentService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
     private readonly companyCurrencyService: CompanyCurrencyService,
   ) {}
   async findAll(user: AuthUser, query: GetRevolvingFundReplenishmentListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(
       user,
       companyId,
@@ -108,7 +115,7 @@ export class RevolvingFundReplenishmentService {
   }
   async findOne(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(
       user,
       companyId,
@@ -129,29 +136,33 @@ export class RevolvingFundReplenishmentService {
 
   async getApprovalHistory(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const recordId = parsePositiveBigIntId(id, 'Revolving Fund Replenishment ID');
     const record = await this.prisma.revolvingFundReplenishment.findFirst({
       where: { id: recordId, companyId, deletedAt: null },
     });
     if (!record) throw new NotFoundException('Revolving Fund Replenishment record not found.');
-    return getApprovalHistory(this.prisma, {
-      companyId,
-      moduleScope: RevolvingFundReplenishmentModuleCode,
-      referenceNo: record.transactionNo,
-      record,
-    });
+    return getApprovalHistory(
+      this.prisma,
+      {
+        companyId,
+        moduleScope: RevolvingFundReplenishmentModuleCode,
+        referenceNo: record.transactionNo,
+        record,
+      },
+      this.core,
+    );
   }
 
   async getAuditTrail(user: AuthUser, id: string, includeAll = false) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const recordId = parsePositiveBigIntId(id, 'Revolving Fund Replenishment ID');
     const record = await this.prisma.revolvingFundReplenishment.findFirst({
       where: { id: recordId, companyId, deletedAt: null },
     });
     if (!record) throw new NotFoundException('Revolving Fund Replenishment record not found.');
-    return getAuditTrail(this.prisma, {
+    return getAuditTrail(this.core, {
       companyId,
       entityType: ['RevolvingFundReplenishment', 'Transaction:RFR'],
       entityId: recordId,
@@ -161,7 +172,7 @@ export class RevolvingFundReplenishmentService {
 
   async recordView(user: AuthUser, id: string, mode?: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const recordId = parsePositiveBigIntId(id, 'Revolving Fund Replenishment ID');
     const record = await this.prisma.revolvingFundReplenishment.findFirst({
       where: { id: recordId, companyId, deletedAt: null },
@@ -181,18 +192,26 @@ export class RevolvingFundReplenishmentService {
 
   async suggestTransactionNumber(user: AuthUser, branchUnitId?: number) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const resolvedBranchId = await this.resolveBranchUnitId(companyId, branchUnitId);
-    const suggestion = await suggestTransactionNumberForCompanyBranch(this.prisma, {
-      branchUnitId: resolvedBranchId,
-      companyId,
-      moduleCode: RevolvingFundReplenishmentModuleCode,
-    });
-    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
-      branchUnitId: resolvedBranchId,
-      companyId,
-      moduleCode: RevolvingFundReplenishmentModuleCode,
-    });
+    const suggestion = await suggestTransactionNumberForCompanyBranch(
+      this.prisma,
+      {
+        branchUnitId: resolvedBranchId,
+        companyId,
+        moduleCode: RevolvingFundReplenishmentModuleCode,
+      },
+      this.core.numberingReferences(),
+    );
+    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(
+      this.prisma,
+      {
+        branchUnitId: resolvedBranchId,
+        companyId,
+        moduleCode: RevolvingFundReplenishmentModuleCode,
+      },
+      this.core.numberingReferences(),
+    );
     return {
       branchUnitId: resolvedBranchId,
       inputMode: suggestion.inputMode,
@@ -202,7 +221,7 @@ export class RevolvingFundReplenishmentService {
   }
   async create(user: AuthUser, dto: CreateRevolvingFundReplenishmentDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(
       user,
       companyId,
@@ -217,16 +236,24 @@ export class RevolvingFundReplenishmentService {
       const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? RevolvingFundReplenishmentStatus.DRAFT);
       const temporaryTransactionNo =
         targetStatus === RevolvingFundReplenishmentStatus.DRAFT
-          ? await generateTemporaryTransactionNumberForCompanyBranch(tx, { branchUnitId, companyId, moduleCode: RevolvingFundReplenishmentModuleCode })
+          ? await generateTemporaryTransactionNumberForCompanyBranch(
+              tx,
+              { branchUnitId, companyId, moduleCode: RevolvingFundReplenishmentModuleCode },
+              this.core.numberingReferences(),
+            )
           : null;
       const assignedNo =
         temporaryTransactionNo ??
-        (await resolveTransactionNumberForCompanyBranch(tx, {
-          branchUnitId,
-          companyId,
-          moduleCode: RevolvingFundReplenishmentModuleCode,
-          requestedTransactionNumber: inputNo,
-        }));
+        (await resolveTransactionNumberForCompanyBranch(
+          tx,
+          {
+            branchUnitId,
+            companyId,
+            moduleCode: RevolvingFundReplenishmentModuleCode,
+            requestedTransactionNumber: inputNo,
+          },
+          this.core.numberingReferences(),
+        ));
       const existing = await tx.revolvingFundReplenishment.findFirst({
         where: { companyId, transactionNo: assignedNo, deletedAt: null },
       });
@@ -301,7 +328,7 @@ export class RevolvingFundReplenishmentService {
   }
   async update(user: AuthUser, id: string, dto: UpdateRevolvingFundReplenishmentDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(
       user,
       companyId,
@@ -403,7 +430,7 @@ export class RevolvingFundReplenishmentService {
   }
   async updateStatus(user: AuthUser, id: string, dto: UpdateRevolvingFundReplenishmentStatusDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status);
     ensureModuleAction(
       user,
@@ -434,12 +461,16 @@ export class RevolvingFundReplenishmentService {
       updatedByUserId: user.id,
     };
     if (targetStatus !== RevolvingFundReplenishmentStatus.DRAFT && existing.temporaryTransactionNo) {
-      statusData.transactionNo = await resolveTransactionNumberForCompanyBranch(this.prisma, {
-        branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
-        companyId,
-        moduleCode: RevolvingFundReplenishmentModuleCode,
-        requestedTransactionNumber: null,
-      });
+      statusData.transactionNo = await resolveTransactionNumberForCompanyBranch(
+        this.prisma,
+        {
+          branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
+          companyId,
+          moduleCode: RevolvingFundReplenishmentModuleCode,
+          requestedTransactionNumber: null,
+        },
+        this.core.numberingReferences(),
+      );
       statusData.temporaryTransactionNo = null;
     }
     if (targetStatus === RevolvingFundReplenishmentStatus.SAVED) {
@@ -472,7 +503,7 @@ export class RevolvingFundReplenishmentService {
   }
   async remove(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(
       user,
       companyId,
@@ -968,7 +999,7 @@ export class RevolvingFundReplenishmentService {
     return { party, project, responsibilityCenter };
   }
   private async resolveBranchUnitId(companyId: number, branchUnitId?: number): Promise<number> {
-    const unit = await this.prisma.companyUnit.findFirst({
+    const unit = await this.core.findFirstCompanyUnit({
       where: {
         companyId,
         isActive: true,
@@ -991,13 +1022,13 @@ export class RevolvingFundReplenishmentService {
     action?: string,
     description?: string,
     details?: AuditLogDetails,
-    client: Prisma.TransactionClient | PrismaService = this.prisma,
+    client?: Prisma.TransactionClient,
   ) {
     if ('user' in inputOrUser) {
-      return writeModuleAuditEvent(this.prisma, { module: 'Revolving Fund Replenishment', entityType: 'RevolvingFundReplenishment' }, inputOrUser);
+      return writeModuleAuditEvent(this.core, { module: 'Revolving Fund Replenishment', entityType: 'RevolvingFundReplenishment' }, inputOrUser);
     }
     return writeModuleAuditEvent(
-      this.prisma,
+      this.core,
       { module: 'Revolving Fund Replenishment', entityType: 'RevolvingFundReplenishment' },
       {
         user: inputOrUser,

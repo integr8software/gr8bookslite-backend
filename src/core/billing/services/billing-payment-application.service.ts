@@ -7,14 +7,18 @@ import {
   CompanyStatus,
   SubscriptionInvoiceStatus,
   SubscriptionStatus,
-} from '@prisma/client';
-import { PrismaService } from '../../../prisma/prisma.service';
+} from '#gr8neo/prisma/core';
+import { CorePrismaService } from '../../../prisma/core-prisma.service';
 
 @Injectable()
 export class BillingPaymentApplicationService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
   private readonly logger = new Logger(BillingPaymentApplicationService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prismaProvider: CorePrismaService) {}
 
   async applyPaidAttempt(attemptId: number) {
     const attempt = await this.prisma.billingPaymentAttempt.findUnique({

@@ -25,7 +25,7 @@
     "postinstall": "node scripts/generate-prisma-client.cjs",
     "db:generate:local": "node scripts/shared/run-with-env.cjs .env prisma generate",
     "db:validate:local": "node scripts/shared/run-with-env.cjs .env prisma validate",
-    "db:format": "node scripts/shared/run-with-env.cjs .env prisma format",
+    "db:format": "node scripts/shared/format-legacy-prisma.cjs",
     "db:migrate:local": "node scripts/shared/run-with-env.cjs .env prisma migrate dev",
     "db:migrate:create:local": "node scripts/shared/run-with-env.cjs .env prisma migrate dev --create-only",
     "db:migrate:shared": "corepack pnpm run db:verify-migrations:shared && node scripts/shared/run-with-env.cjs .env.shared-dev prisma migrate deploy",
@@ -171,7 +171,25 @@
     "test:debug": "node --inspect-brk -r tsconfig-paths/register -r ts-node/register node_modules/.bin/jest --runInBand",
     "test:e2e": "jest --config ./test/jest-e2e.json",
     "typecheck": "tsc --noEmit -p tsconfig.json",
-    "typecheck:clean": "rm -f tsconfig.tsbuildinfo && corepack pnpm run typecheck"
+    "typecheck:clean": "rm -f tsconfig.tsbuildinfo && corepack pnpm run typecheck",
+    "db:validate:core": "ts-node scripts/shared/run-domain-prisma.ts core validate",
+    "db:generate:core": "ts-node scripts/shared/run-domain-prisma.ts core generate",
+    "db:migrate:core:local": "ts-node scripts/shared/run-domain-prisma.ts core migrate-dev",
+    "db:migrate:core:deploy": "ts-node scripts/shared/run-domain-prisma.ts core migrate-deploy",
+    "db:validate:books": "ts-node scripts/shared/run-domain-prisma.ts books validate",
+    "db:generate:books": "ts-node scripts/shared/run-domain-prisma.ts books generate",
+    "db:migrate:books:local": "ts-node scripts/shared/run-domain-prisma.ts books migrate-dev",
+    "db:migrate:books:deploy": "ts-node scripts/shared/run-domain-prisma.ts books migrate-deploy",
+    "db:validate:payroll": "ts-node scripts/shared/run-domain-prisma.ts payroll validate",
+    "db:generate:payroll": "ts-node scripts/shared/run-domain-prisma.ts payroll generate",
+    "db:migrate:payroll:local": "ts-node scripts/shared/run-domain-prisma.ts payroll migrate-dev",
+    "db:migrate:payroll:deploy": "ts-node scripts/shared/run-domain-prisma.ts payroll migrate-deploy",
+    "db:validate:crm": "ts-node scripts/shared/run-domain-prisma.ts crm validate",
+    "db:generate:crm": "ts-node scripts/shared/run-domain-prisma.ts crm generate",
+    "db:migrate:crm:local": "ts-node scripts/shared/run-domain-prisma.ts crm migrate-dev",
+    "db:migrate:crm:deploy": "ts-node scripts/shared/run-domain-prisma.ts crm migrate-deploy",
+    "test:prisma-foundation": "node --test scripts/shared/prisma-foundation.test.cjs scripts/shared/env/command-resolver.test.cjs scripts/shared/env/database-guard.test.cjs scripts/shared/env/env-loader.test.cjs scripts/shared/env/package-scripts.test.cjs",
+    "db:audit:books-outbox": "ts-node scripts/books/reconcile-books-audit.ts"
   },
   "dependencies": {
     "@aws-sdk/client-textract": "^3.1132.0",
@@ -260,5 +278,9 @@
       "bcrypt",
       "prisma"
     ]
+  },
+  "imports": {
+    "#gr8neo/prisma/core": "./generated/prisma/core/index.js",
+    "#gr8neo/prisma/books": "./generated/prisma/books/index.js"
   }
 }

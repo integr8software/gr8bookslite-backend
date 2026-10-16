@@ -1,3 +1,4 @@
+import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { Prisma, ProjectMaintenanceStatus } from '@prisma/client';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { ProjectMaintenanceService } from './project-maintenance.service';
@@ -10,7 +11,7 @@ describe('ProjectMaintenanceService', () => {
         findMany: jest.fn().mockResolvedValue([{ projectCode: `PRJ-${year}-001` }, { projectCode: `PRJ-${year}-010` }, { projectCode: 'LEGACY-001' }]),
       },
     };
-    const service = new ProjectMaintenanceService(prisma as never);
+    const service = new ProjectMaintenanceService(...booksPersistence(prisma));
 
     const result = await service.getNextCode({ companyId: 11, id: 1, role: AppRole.SUPER_ADMIN, permissions: [] } as never);
 
@@ -41,7 +42,7 @@ describe('ProjectMaintenanceService', () => {
         findMany: jest.fn().mockResolvedValue([{ id: 1, name: 'Bay' }]),
       },
     };
-    const service = new ProjectMaintenanceService(prisma as never);
+    const service = new ProjectMaintenanceService(...booksPersistence(prisma));
 
     const result = await service.findAll({ companyId: 11, id: 1, role: AppRole.SUPER_ADMIN, permissions: [] } as never, {
       search: ' portal ',

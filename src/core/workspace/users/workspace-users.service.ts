@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   AccessScopeLevel,
@@ -6,19 +6,19 @@ import {
   CompanyUnitType,
   MembershipRole,
   MembershipStatus,
-  PartyClassification,
-  PartyType,
   Prisma,
   SubscriptionStatus,
   SystemRole,
   UserStatus,
-} from '@prisma/client';
+} from '#gr8neo/prisma/core';
+import { PartyClassification, PartyType } from '#gr8neo/prisma/books';
 
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { normalizeEmail } from '../../../common/utils/email.util';
 import { cleanOptional } from '../../../common/utils/string-normalization.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { CorePrismaService } from '../../../prisma/core-prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { AuthService } from '../../auth/auth.service';
 import { AuthMailService } from '../../auth/services/auth-mail.service';
 import { BooksCompanyProvisioningService } from '../../../books/company-provisioning/books-company-provisioning.service';
@@ -32,13 +32,22 @@ import { WorkspaceUserMembershipInclude } from './prisma/workspace-user.include'
 export class WorkspaceUsersService {
   private readonly logger = new Logger(WorkspaceUsersService.name);
 
+  private get prisma() {
+    return this.prismaProvider?.persistence ?? (this.prismaProvider as unknown as CorePrismaService['persistence']);
+  }
+
+  private get booksPrisma() {
+    return this.booksPrismaProvider?.persistence ?? (this.booksPrismaProvider as unknown as BooksPrismaService['persistence']);
+  }
+
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prismaProvider: CorePrismaService,
     private readonly configService: ConfigService,
     private readonly authService: AuthService,
     private readonly authMailService: AuthMailService,
     private readonly auditLogsService: WorkspaceAuditLogsService,
     private readonly booksCompanyProvisioningService: BooksCompanyProvisioningService,
+    @Optional() private readonly booksPrismaProvider?: BooksPrismaService,
   ) {}
 
   async findAll(user: AuthUser) {
@@ -66,17 +75,18 @@ export class WorkspaceUsersService {
 
   async findAvailableEmployeeParties(user: AuthUser, companyId: number, branchUnitId: number) {
     await this.ensureCanManageCompanies(user, [companyId]);
+    const partyClient = (this.booksPrismaProvider ? this.booksPrisma : this.prisma) as any;
     const [parties, numberingSource] = await Promise.all([
-      this.prisma.party.findMany({
+      partyClient.party.findMany({
         where: { companyId, deletedAt: null, userId: null, classification: PartyClassification.INDIVIDUAL },
         select: { id: true, partyCodeNo: true, partyName: true, firstName: true, middleName: true, lastName: true, suffixName: true, partyTypes: true },
         orderBy: [{ lastName: 'asc' }, { firstName: 'asc' }, { id: 'asc' }],
       }),
-      this.booksCompanyProvisioningService.resolveWorkspaceUserPartyNumberingSource(this.prisma, companyId, branchUnitId),
+      this.booksCompanyProvisioningService.resolveWorkspaceUserPartyNumberingSource(partyClient, companyId, branchUnitId),
     ]);
     return {
       inputMode: numberingSource.inputMode,
-      parties: parties.map((party) => ({
+      parties: parties.map((party: any) => ({
         id: party.id.toString(),
         companyId,
         code: party.partyCodeNo,

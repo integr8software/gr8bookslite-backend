@@ -1,9 +1,10 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { SaveSalesInvoiceDto } from './dto/save-sales-invoice.dto';
 
@@ -11,7 +12,14 @@ const SalesInvoiceStatuses = new Set(['Active', 'Approved', 'Cancelled', 'Closed
 
 @Injectable()
 export class SalesInvoiceService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
 
   async findAll(user: AuthUser) {
     const companyId = await this.getCompanyId(user);
@@ -34,11 +42,15 @@ export class SalesInvoiceService {
     const record = await this.prisma.$transaction(async (tx) => {
       const deliveryReceipts = await this.validateReferencedDeliveryReceipts(tx, companyId, branchUnitId, dto.formValues);
       const headerReferences = await this.resolveHeaderReferences(tx, companyId, dto.formValues);
-      const temporaryNumber = await generateTemporaryTransactionNumberForCompanyBranch(tx, {
-        branchUnitId,
-        companyId,
-        moduleCode: 'SI',
-      });
+      const temporaryNumber = await generateTemporaryTransactionNumberForCompanyBranch(
+        tx,
+        {
+          branchUnitId,
+          companyId,
+          moduleCode: 'SI',
+        },
+        this.core.numberingReferences(),
+      );
       const formValues = {
         ...dto.formValues,
         invoiceNo: temporaryNumber,
@@ -66,9 +78,9 @@ export class SalesInvoiceService {
           skipDuplicates: true,
         });
       }
-      await this.writeAudit(tx, user, companyId, created.id, created.transactionNo, 'CREATE', `${created.transactionNo} was created.`, created.status);
       return created;
     });
+    await this.writeAudit(user, companyId, record.id, record.transactionNo, 'CREATE', `${record.transactionNo} was created.`, record.status);
     return { invoice: this.map(record), message: 'Sales invoice created.' };
   }
 
@@ -104,9 +116,9 @@ export class SalesInvoiceService {
           skipDuplicates: true,
         });
       }
-      await this.writeAudit(tx, user, companyId, saved.id, saved.transactionNo, 'UPDATE', `${saved.transactionNo} was updated.`, saved.status);
       return saved;
     });
+    await this.writeAudit(user, companyId, record.id, record.transactionNo, 'UPDATE', `${record.transactionNo} was updated.`, record.status);
     return { invoice: this.map(record), message: 'Sales invoice updated.' };
   }
 
@@ -119,19 +131,17 @@ export class SalesInvoiceService {
       if (status === 'Active' || status === 'Approved') {
         await this.validateReferencedDeliveryReceipts(tx, companyId, existing.branchUnitId, existing.formValues as Record<string, unknown>);
       }
-      const updated = await tx.salesInvoice.update({ where: { id: recordId }, data: { status, updatedByUserId: user.id } });
-      await this.writeAudit(
-        tx,
-        user,
-        companyId,
-        updated.id,
-        updated.transactionNo,
-        'STATUS_CHANGE',
-        `${updated.transactionNo} status changed from ${existing.status} to ${status}.`,
-        status,
-      );
-      return updated;
+      return tx.salesInvoice.update({ where: { id: recordId }, data: { status, updatedByUserId: user.id } });
     });
+    await this.writeAudit(
+      user,
+      companyId,
+      saved.id,
+      saved.transactionNo,
+      'STATUS_CHANGE',
+      `${saved.transactionNo} status changed from ${existing.status} to ${status}.`,
+      status,
+    );
     return { invoice: this.map(saved), message: 'Sales invoice status updated.' };
   }
 
@@ -144,9 +154,11 @@ export class SalesInvoiceService {
         moduleScope: { in: ['SI', 'SALE'] },
         OR: [{ referenceNo: `SALE-${record.id.toString()}` }, { referenceNo: record.transactionNo }],
       },
-      include: { approvers: { include: { user: { select: { name: true } } }, orderBy: { sequence: 'asc' } } },
+      include: { approvers: { orderBy: { sequence: 'asc' } } },
       orderBy: { createdAt: 'desc' },
     });
+    const approverUserIds = approval?.approvers.map((item) => item.userId).filter((uid): uid is number => typeof uid === 'number') ?? [];
+    const userMap = await this.core.auditUserNames(approverUserIds);
     return {
       history: {
         createdAt: record.createdAt.toISOString(),
@@ -156,7 +168,7 @@ export class SalesInvoiceService {
         disapprovedAt: record.status === 'Disapproved' ? record.updatedAt.toISOString() : null,
         approvers:
           approval?.approvers.map((item) => ({
-            name: item.user.name,
+            name: (item.userId ? userMap.get(item.userId) : null) ?? 'Unknown user',
             sequence: item.sequence,
             status: item.status,
             approvedAt: item.approvedAt?.toISOString() ?? null,
@@ -169,16 +181,17 @@ export class SalesInvoiceService {
   async getAuditTrail(user: AuthUser, id: string) {
     const companyId = await this.getCompanyId(user);
     const record = await this.findRecord(companyId, parsePositiveBigIntId(id));
-    const events = await this.prisma.auditLog.findMany({
+    const events = await this.core.findManyAuditLogs({
       where: { companyId, entityType: 'SalesInvoice', entityId: record.id.toString() },
-      include: { actorUser: { select: { name: true } } },
       orderBy: { createdAt: 'desc' },
     });
+    const actorUserIds = events.map((e) => e.actorUserId).filter((uid): uid is number => typeof uid === 'number');
+    const userMap = await this.core.auditUserNames(actorUserIds);
     return {
       events: events.map((event) => ({
         action: event.action,
         description: this.getDescription(event.metadata) ?? event.action,
-        actorName: event.actorUser?.name ?? 'System',
+        actorName: (event.actorUserId ? userMap.get(event.actorUserId) : null) ?? 'System',
         timestamp: event.createdAt.toISOString(),
       })),
     };
@@ -186,12 +199,12 @@ export class SalesInvoiceService {
 
   private async getCompanyId(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     return companyId;
   }
 
   private async resolveBranch(companyId: number, branchUnitId: number) {
-    const branch = await this.prisma.companyUnit.findFirst({ where: { id: branchUnitId, companyId, isActive: true }, select: { id: true } });
+    const branch = await this.core.findFirstCompanyUnit({ where: { id: branchUnitId, companyId, isActive: true }, select: { id: true } });
     if (!branch) throw new BadRequestException('Select a valid active branch.');
     return branch.id;
   }
@@ -325,7 +338,6 @@ export class SalesInvoiceService {
   }
 
   private async writeAudit(
-    tx: Prisma.TransactionClient,
     user: AuthUser,
     companyId: number,
     id: bigint,
@@ -334,7 +346,7 @@ export class SalesInvoiceService {
     description: string,
     status: string,
   ) {
-    await tx.auditLog.create({
+    await this.core.createAuditLog({
       data: {
         actorUserId: user.id,
         companyId,

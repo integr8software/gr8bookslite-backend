@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
 
 export const CountSheetInclude: Prisma.PettyCashCountSheetInclude = {
   denominations: {
@@ -10,7 +10,6 @@ export const CountSheetInclude: Prisma.PettyCashCountSheetInclude = {
   vouchers: {
     orderBy: { sortOrder: 'asc' },
   },
-  branchUnit: true,
 };
 
 export type CountSheetWithRelations = Prisma.PettyCashCountSheetGetPayload<{

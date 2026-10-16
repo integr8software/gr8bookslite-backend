@@ -1,9 +1,10 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { ApprovalManagementService } from '../../system-administration/approval-management/approval-management.service';
 import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { SaveDeliveryReceiptDto } from './dto/save-delivery-receipt.dto';
@@ -11,8 +12,13 @@ import { UpdateDeliveryReceiptStatusDto } from './dto/update-delivery-receipt-st
 
 @Injectable()
 export class DeliveryReceiptService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
     private readonly approvalManagement: ApprovalManagementService,
   ) {}
 
@@ -36,11 +42,15 @@ export class DeliveryReceiptService {
     const headerFields = await this.resolveHeaderFields(companyId, branchUnitId, dto.formValues);
     try {
       const receipt = await this.prisma.$transaction(async (tx) => {
-        const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(tx, {
-          branchUnitId,
-          companyId,
-          moduleCode: 'DR',
-        });
+        const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
+          tx,
+          {
+            branchUnitId,
+            companyId,
+            moduleCode: 'DR',
+          },
+          this.core.numberingReferences(),
+        );
         const formValues = { ...dto.formValues, transactionNo: temporaryId, status: 'Draft' };
         const created = await tx.deliveryReceipt.create({
           data: {
@@ -139,12 +149,12 @@ export class DeliveryReceiptService {
 
   private async getCompanyId(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     return companyId;
   }
 
   private async resolveBranch(companyId: number, branchUnitId: number) {
-    const branch = await this.prisma.companyUnit.findFirst({
+    const branch = await this.core.findFirstCompanyUnit({
       where: { id: branchUnitId, companyId, isActive: true },
       select: { id: true },
     });

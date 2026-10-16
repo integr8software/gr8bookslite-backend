@@ -1,4 +1,4 @@
-import { AccessScopeLevel, MembershipRole, MembershipStatus, SystemRole } from '@prisma/client';
+import { AccessScopeLevel, MembershipRole, MembershipStatus, SystemRole } from '#gr8neo/prisma/core';
 import { AppRole } from '../enums/app-role.enum';
 
 export interface AuthUserModuleItem {

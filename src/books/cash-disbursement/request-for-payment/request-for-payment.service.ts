@@ -1,15 +1,17 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
-import { CompanyUnitType, Prisma, RequestForPaymentStatus } from '@prisma/client';
+import { CompanyUnitType } from '#gr8neo/prisma/core';
+import { Prisma, RequestForPaymentStatus } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction } from '../../../common/utils/module-permissions.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
@@ -32,21 +34,36 @@ type RequestForPaymentWithDetails = Prisma.RequestForPaymentGetPayload<{ include
 
 @Injectable()
 export class RequestForPaymentService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
 
   async suggestTransactionNumber(user: AuthUser, branchUnitId?: number) {
     const companyId = await this.authorize(user, PermissionAction.VIEW);
     const resolvedBranchId = await this.resolveBranchUnitId(companyId, branchUnitId);
-    const suggestion = await suggestTransactionNumberForCompanyBranch(this.prisma, {
-      branchUnitId: resolvedBranchId,
-      companyId,
-      moduleCode: RequestForPaymentModuleCode,
-    });
-    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
-      branchUnitId: resolvedBranchId,
-      companyId,
-      moduleCode: RequestForPaymentModuleCode,
-    });
+    const suggestion = await suggestTransactionNumberForCompanyBranch(
+      this.prisma,
+      {
+        branchUnitId: resolvedBranchId,
+        companyId,
+        moduleCode: RequestForPaymentModuleCode,
+      },
+      this.core.numberingReferences(),
+    );
+    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(
+      this.prisma,
+      {
+        branchUnitId: resolvedBranchId,
+        companyId,
+        moduleCode: RequestForPaymentModuleCode,
+      },
+      this.core.numberingReferences(),
+    );
     return {
       branchUnitId: resolvedBranchId,
       inputMode: suggestion.inputMode,
@@ -92,13 +109,13 @@ export class RequestForPaymentService {
       moduleScope: RequestForPaymentModuleCode,
       referenceNo: record.transactionNo,
       record,
-    });
+    }, this.core);
   }
 
   async getAuditTrail(user: AuthUser, id: string, includeAll = false) {
     const companyId = await this.authorize(user, PermissionAction.VIEW);
     const record = await this.findRecord(companyId, id);
-    return getAuditTrail(this.prisma, {
+    return getAuditTrail(this.core, {
       companyId,
       entityType: ['RequestForPayment', 'Transaction:RFP'],
       entityId: record.id,
@@ -129,16 +146,24 @@ export class RequestForPaymentService {
       const status = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus);
       const temporaryTransactionNo =
         status === RequestForPaymentStatus.DRAFT
-          ? await generateTemporaryTransactionNumberForCompanyBranch(tx, { branchUnitId, companyId, moduleCode: RequestForPaymentModuleCode })
+          ? await generateTemporaryTransactionNumberForCompanyBranch(
+              tx,
+              { branchUnitId, companyId, moduleCode: RequestForPaymentModuleCode },
+              this.core.numberingReferences(),
+            )
           : null;
       const transactionNo =
         temporaryTransactionNo ??
-        (await resolveTransactionNumberForCompanyBranch(tx, {
-          branchUnitId,
-          companyId,
-          moduleCode: RequestForPaymentModuleCode,
-          requestedTransactionNumber: cleanOptional(dto.transactionNo),
-        }));
+        (await resolveTransactionNumberForCompanyBranch(
+          tx,
+          {
+            branchUnitId,
+            companyId,
+            moduleCode: RequestForPaymentModuleCode,
+            requestedTransactionNumber: cleanOptional(dto.transactionNo),
+          },
+          this.core.numberingReferences(),
+        ));
       const duplicate = await tx.requestForPayment.findFirst({ where: { companyId, transactionNo, deletedAt: null } });
       if (duplicate) throw new ConflictException(`Request for Payment number "${transactionNo}" already exists.`);
 
@@ -185,12 +210,16 @@ export class RequestForPaymentService {
     return this.prisma.$transaction(async (tx) => {
       const finalizedTransactionNo =
         status !== RequestForPaymentStatus.DRAFT && existing.temporaryTransactionNo
-          ? await resolveTransactionNumberForCompanyBranch(tx, {
-              branchUnitId: branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
-              companyId,
-              moduleCode: RequestForPaymentModuleCode,
-              requestedTransactionNumber: null,
-            })
+          ? await resolveTransactionNumberForCompanyBranch(
+              tx,
+              {
+                branchUnitId: branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
+                companyId,
+                moduleCode: RequestForPaymentModuleCode,
+                requestedTransactionNumber: null,
+              },
+              this.core.numberingReferences(),
+            )
           : undefined;
       if (dto.projectId) {
         const project = await tx.projectMaintenance.findFirst({
@@ -287,7 +316,7 @@ export class RequestForPaymentService {
 
   private async authorize(user: AuthUser, action: PermissionAction) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(
       user,
       companyId,
@@ -501,7 +530,7 @@ export class RequestForPaymentService {
   }
 
   private async resolveBranchUnitId(companyId: number, branchUnitId?: number): Promise<number> {
-    const unit = await this.prisma.companyUnit.findFirst({
+    const unit = await this.core.findFirstCompanyUnit({
       where: {
         companyId,
         isActive: true,
@@ -509,6 +538,7 @@ export class RequestForPaymentService {
         type: { in: [CompanyUnitType.HEAD_OFFICE, CompanyUnitType.BRANCH, CompanyUnitType.SATELLITE] },
       },
       orderBy: [{ type: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+      select: { id: true },
     });
     if (!unit) throw new BadRequestException('Select an active branch.');
     return unit.id;
@@ -547,13 +577,13 @@ export class RequestForPaymentService {
     action?: string,
     description?: string,
     details?: AuditLogDetails,
-    client: Prisma.TransactionClient | PrismaService = this.prisma,
+    client?: Prisma.TransactionClient,
   ) {
     if ('user' in inputOrUser) {
-      return writeModuleAuditEvent(this.prisma, { module: 'Request for Payment', entityType: 'RequestForPayment' }, inputOrUser);
+      return writeModuleAuditEvent(this.core, { module: 'Request for Payment', entityType: 'RequestForPayment' }, inputOrUser);
     }
     return writeModuleAuditEvent(
-      this.prisma,
+      this.core,
       { module: 'Request for Payment', entityType: 'RequestForPayment' },
       {
         user: inputOrUser,

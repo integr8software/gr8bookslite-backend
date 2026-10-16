@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { RequestForPaymentStatus } from '@prisma/client';
+import { RequestForPaymentStatus } from '#gr8neo/prisma/books';
 import { Type } from 'class-transformer';
 import { IsArray, IsDateString, IsEnum, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 import { RequestForPaymentDetailDto } from './request-for-payment-detail.dto';

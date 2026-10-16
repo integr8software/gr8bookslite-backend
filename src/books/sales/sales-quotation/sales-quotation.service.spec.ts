@@ -1,7 +1,8 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import type { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { ApprovalManagementService } from '../../../books/system-administration/approval-management/approval-management.service';
 import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { SalesQuotationService } from './sales-quotation.service';
@@ -45,12 +46,19 @@ describe('SalesQuotationService', () => {
       auditLog: { create: auditCreate },
     };
     const prisma = {
-      companyUnit: { findFirst: jest.fn().mockResolvedValue({ id: 4 }) },
-      $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
-    } as unknown as PrismaService;
+      persistence: {
+        $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
+      },
+    } as unknown as BooksPrismaService;
+    const core = {
+      assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+      findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 4 }),
+      createAuditLog: auditCreate,
+      numberingReferences: jest.fn().mockReturnValue({}),
+    } as unknown as CoreLookupService;
     const resolveSubmissionStatus = jest.fn().mockResolvedValue('FOR_APPROVAL');
     const approvalManagement = { resolveSalesQuotationSubmissionStatus: resolveSubmissionStatus } as unknown as ApprovalManagementService;
-    const service = new SalesQuotationService(prisma, approvalManagement);
+    const service = new SalesQuotationService(prisma, core, approvalManagement);
 
     const result = await service.create(user, {
       branchUnitId: 4,
@@ -62,7 +70,7 @@ describe('SalesQuotationService', () => {
       formValues: { items: [{ itemCode: 'ITM-1' }] },
     });
 
-    expect(generateTemporaryNumber).toHaveBeenCalledWith(tx, { branchUnitId: 4, companyId: 12, moduleCode: 'SQ' });
+    expect(generateTemporaryNumber).toHaveBeenCalledWith(tx, { branchUnitId: 4, companyId: 12, moduleCode: 'SQ' }, expect.anything());
     expect(create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         branchUnitId: 4,
@@ -97,7 +105,7 @@ describe('SalesQuotationService', () => {
       salesQuotationEntry: { deleteMany, createMany },
       discount: { findFirst: findDiscount },
     };
-    const service = new SalesQuotationService({} as PrismaService, {} as ApprovalManagementService) as unknown as {
+    const service = new SalesQuotationService({ persistence: {} } as never, {} as never, {} as ApprovalManagementService) as unknown as {
       replaceEntries: (client: typeof tx, companyId: number, branchUnitId: number, salesQuotationId: bigint, items: unknown) => Promise<void>;
     };
 

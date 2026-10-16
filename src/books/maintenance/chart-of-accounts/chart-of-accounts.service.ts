@@ -1,10 +1,11 @@
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, Prisma } from '@prisma/client';
+import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, Prisma } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { MaintenanceTransactionOptions } from '../../../common/constants/transaction.constant';
 import { parseOptionalPositiveBigIntIdOrUndefined, parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { resolveAuditUserNames } from '../../../common/utils/audit-user.util';
 import { CreateChartAccountDto } from './dto/create-chart-account.dto';
 import { GetChartAccountListQueryDto } from './dto/get-chart-account-list-query.dto';
@@ -18,18 +19,23 @@ import { assertCanCreateAccountLevel, generateNextAccountCodeFromSiblings } from
 import { toAccountGroupJson } from './utils/system-account-groups.util';
 import { ChartAccountBankSyncService } from './services/chart-account-bank-sync.service';
 
-import { ensureActiveCompanyAccess, ensureActiveCompanyAdminAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
 @Injectable()
 export class ChartOfAccountsService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
     private readonly chartAccountBankSyncService: ChartAccountBankSyncService,
   ) {}
 
   async findAll(user: AuthUser, query: GetChartAccountListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const parentAccountId = parseOptionalPositiveBigIntIdOrUndefined(query.parentAccountId, 'parentAccountId');
     const search = query.search?.trim();
 
@@ -72,7 +78,7 @@ export class ChartOfAccountsService {
 
   async findPostingAccountOptions(user: AuthUser, query: GetChartAccountListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
 
     return {
       accounts: await this.findAccountOptions({
@@ -87,7 +93,7 @@ export class ChartOfAccountsService {
 
   async findAllAccountOptions(user: AuthUser, query: GetChartAccountListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
 
     return {
       accounts: await this.findAccountOptions({
@@ -102,7 +108,7 @@ export class ChartOfAccountsService {
 
   async findTree(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const accounts = await this.prisma.chartAccount.findMany({
       where: {
         companyId,
@@ -118,7 +124,7 @@ export class ChartOfAccountsService {
 
   async findOne(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const account = await this.findAccountOrThrow(companyId, parsePositiveBigIntId(id));
 
     return {
@@ -128,7 +134,7 @@ export class ChartOfAccountsService {
 
   async findNextCode(user: AuthUser, query: GetNextChartAccountCodeQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const parentAccountId = parseOptionalPositiveBigIntIdOrUndefined(query.parentAccountId, 'parentAccountId');
     const parentAccount = parentAccountId ? await this.findActiveParentAccount(companyId, parentAccountId) : null;
 
@@ -147,7 +153,7 @@ export class ChartOfAccountsService {
 
   async create(user: AuthUser, dto: CreateChartAccountDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAdminAccess(this.prisma, user, companyId, 'Admin access is required to manage chart accounts.');
+    await this.core.assertCompanyAdminAccess(user, companyId, 'Admin access is required to manage chart accounts.');
     const parentAccountId = parseOptionalPositiveBigIntIdOrUndefined(dto.parentAccountId, 'parentAccountId');
 
     try {
@@ -247,7 +253,7 @@ export class ChartOfAccountsService {
 
   async update(user: AuthUser, id: string, dto: UpdateChartAccountDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAdminAccess(this.prisma, user, companyId, 'Admin access is required to manage chart accounts.');
+    await this.core.assertCompanyAdminAccess(user, companyId, 'Admin access is required to manage chart accounts.');
     const accountId = parsePositiveBigIntId(id);
     const existingAccount = await this.findAccountOrThrow(companyId, accountId);
     this.assertCompanyEditableAccount(existingAccount);
@@ -325,7 +331,7 @@ export class ChartOfAccountsService {
 
   async updateStatus(user: AuthUser, id: string, dto: UpdateChartAccountStatusDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAdminAccess(this.prisma, user, companyId, 'Admin access is required to manage chart accounts.');
+    await this.core.assertCompanyAdminAccess(user, companyId, 'Admin access is required to manage chart accounts.');
     const accountId = parsePositiveBigIntId(id);
     const existingAccount = await this.findAccountOrThrow(companyId, accountId);
     this.assertCompanyEditableAccount(existingAccount);
@@ -447,7 +453,7 @@ export class ChartOfAccountsService {
 
   private async getChartAccountAuditUserNames(accounts: ChartAccountPayload[]) {
     return resolveAuditUserNames(
-      this.prisma,
+      this.core,
       accounts.flatMap((account) => [parseChartAccountAuditUserId(account.whoCreated), parseChartAccountAuditUserId(account.whoModified)]),
     );
   }
@@ -465,7 +471,7 @@ export class ChartOfAccountsService {
     parentAccountCode: string | null;
     accountLevel: ChartAccountLevel;
     excludeAccountId?: bigint;
-    tx?: Prisma.TransactionClient | PrismaService;
+    tx?: Prisma.TransactionClient;
   }) {
     const siblings = await tx.chartAccount.findMany({
       where: {
@@ -495,7 +501,7 @@ export class ChartOfAccountsService {
     });
   }
 
-  private async findAccountOrThrow(companyId: number, accountId: bigint, tx: Prisma.TransactionClient | PrismaService = this.prisma) {
+  private async findAccountOrThrow(companyId: number, accountId: bigint, tx: Prisma.TransactionClient = this.prisma) {
     const account = await tx.chartAccount.findFirst({
       where: {
         id: accountId,
@@ -511,7 +517,7 @@ export class ChartOfAccountsService {
     return account;
   }
 
-  private async findActiveParentAccount(companyId: number, parentAccountId: bigint, tx: Prisma.TransactionClient | PrismaService = this.prisma) {
+  private async findActiveParentAccount(companyId: number, parentAccountId: bigint, tx: Prisma.TransactionClient = this.prisma) {
     const parentAccount = await this.findAccountOrThrow(companyId, parentAccountId, tx);
 
     if (parentAccount.status !== ChartAccountStatus.ACTIVE) {
@@ -532,7 +538,7 @@ export class ChartOfAccountsService {
     parentAccountId: bigint | null;
     accountTitle: string;
     excludeAccountId?: bigint;
-    tx?: Prisma.TransactionClient | PrismaService;
+    tx?: Prisma.TransactionClient;
   }) {
     const normalizedTitle = accountTitle.trim();
 
@@ -594,7 +600,7 @@ export class ChartOfAccountsService {
     };
   }
 
-  private async isCashInBankParent(companyId: number, parentAccountId: bigint, tx: Prisma.TransactionClient | PrismaService) {
+  private async isCashInBankParent(companyId: number, parentAccountId: bigint, tx: Prisma.TransactionClient) {
     const cashInBankParent = await this.chartAccountBankSyncService.findCashInBankParent(companyId, tx);
 
     return cashInBankParent?.id === parentAccountId;

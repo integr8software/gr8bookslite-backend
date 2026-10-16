@@ -1,3 +1,4 @@
+import { booksPersistence } from '../../../test/helpers/books-persistence';
 import {
   AccountNature,
   ChartAccountStatus,
@@ -30,7 +31,7 @@ describe('TaxService', () => {
       },
     };
 
-    return { prisma, service: new TaxService(prisma as never) };
+    return { prisma, service: new TaxService(...booksPersistence(prisma)) };
   }
 
   function createTax(overrides: Partial<Record<string, unknown>> = {}) {

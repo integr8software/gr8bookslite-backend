@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsEnum, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
-import { TermDateMode, TermStatus, TermType } from '@prisma/client';
+import { TermDateMode, TermStatus, TermType } from '#gr8neo/prisma/books';
 import { toOptionalInt } from '../../../../common/utils/dto-transform.util';
 
 export const TermSortFields = ['name', 'termType', 'dateMode', 'period', 'status', 'createdAt', 'updatedAt'] as const;

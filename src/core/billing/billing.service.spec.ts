@@ -15,7 +15,7 @@ describe('BillingService', () => {
     const cacheManager = {
       wrap: jest.fn(async (_key: string, factory: () => Promise<unknown>) => factory()),
     };
-    const service = new BillingService(prisma as never, {} as never, {} as never, {} as never, cacheManager as never);
+    const service = new BillingService({ persistence: prisma as never } as never, {} as never, {} as never, {} as never, cacheManager as never);
 
     return { cacheManager, prisma, service };
   }

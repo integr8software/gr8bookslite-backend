@@ -1,7 +1,8 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import type { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { SalesInvoiceService } from './sales-invoice.service';
 
@@ -47,14 +48,20 @@ describe('SalesInvoiceService', () => {
     const auditLogCreate = jest.fn().mockResolvedValue({});
     const transactionClient = {
       salesInvoice: { create: salesInvoiceCreate },
-      auditLog: { create: auditLogCreate },
     };
     const transaction = jest.fn(async (callback: (tx: typeof transactionClient) => Promise<unknown>) => callback(transactionClient));
     const prisma = {
-      companyUnit: { findFirst: jest.fn().mockResolvedValue({ id: 7 }) },
-      $transaction: transaction,
-    } as unknown as PrismaService;
-    const service = new SalesInvoiceService(prisma);
+      persistence: {
+        $transaction: transaction,
+      },
+    } as unknown as BooksPrismaService;
+    const core = {
+      assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+      findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 7 }),
+      createAuditLog: auditLogCreate,
+      numberingReferences: jest.fn().mockReturnValue({}),
+    } as unknown as CoreLookupService;
+    const service = new SalesInvoiceService(prisma, core);
     const user = { id: 5, companyId: 3, role: AppRole.SUPER_ADMIN } as AuthUser;
 
     const result = await service.create(user, {
@@ -88,7 +95,7 @@ describe('SalesInvoiceService', () => {
         action: 'CREATE',
       }),
     });
-    expect(generateTemporaryNumber).toHaveBeenCalledWith(transactionClient, { branchUnitId: 7, companyId: 3, moduleCode: 'SI' });
+    expect(generateTemporaryNumber).toHaveBeenCalledWith(transactionClient, { branchUnitId: 7, companyId: 3, moduleCode: 'SI' }, expect.anything());
     expect(result).toMatchObject({ message: 'Sales invoice created.', invoice: { id: '21', transactionNo: 'SI-TMP-000021' } });
     expect(result.invoice.formValues).toMatchObject({ invoiceNo: 'SI-TMP-000021', transNo: 'SI-TMP-000021' });
   });
@@ -101,10 +108,17 @@ describe('SalesInvoiceService', () => {
       salesInvoice: { create: salesInvoiceCreate },
     };
     const prisma = {
-      companyUnit: { findFirst: jest.fn().mockResolvedValue({ id: 7 }) },
-      $transaction: jest.fn(async (callback: (tx: typeof transactionClient) => Promise<unknown>) => callback(transactionClient)),
-    } as unknown as PrismaService;
-    const service = new SalesInvoiceService(prisma);
+      persistence: {
+        $transaction: jest.fn(async (callback: (tx: typeof transactionClient) => Promise<unknown>) => callback(transactionClient)),
+      },
+    } as unknown as BooksPrismaService;
+    const core = {
+      assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+      findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 7 }),
+      createAuditLog: jest.fn().mockResolvedValue({}),
+      numberingReferences: jest.fn().mockReturnValue({}),
+    } as unknown as CoreLookupService;
+    const service = new SalesInvoiceService(prisma, core);
     const user = { id: 5, companyId: 3, role: AppRole.SUPER_ADMIN } as AuthUser;
 
     await expect(

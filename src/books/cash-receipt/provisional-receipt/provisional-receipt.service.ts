@@ -2,9 +2,6 @@ import { BadRequestException, ConflictException, ForbiddenException, Injectable,
 import {
   ChartAccount,
   ChartAccountStatus,
-  CompanyUnitType,
-  MembershipRole,
-  MembershipStatus,
   Party,
   PartyStatus,
   PartyType,
@@ -15,15 +12,16 @@ import {
   ResponsibilityCenterStatus,
   ProvisionalReceiptStatus,
   TransactionNumberInputMode,
-} from '@prisma/client';
+} from '#gr8neo/prisma/books';
+import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { resolveAuditUserNames } from '../../../common/utils/audit-user.util';
 import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import {
   findTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
@@ -46,7 +44,7 @@ const ProvisionalReceiptReferenceType = 'PVR';
 const JournalEntryNumberAdvisoryLockNamespace = 9081;
 const CustomerPartyTypes = new Set<PartyType>([PartyType.CUSTOMER, PartyType.MEMBER]);
 
-type PrismaWriteClient = PrismaService | Prisma.TransactionClient;
+type PrismaWriteClient = Prisma.TransactionClient;
 
 type ResolvedDetailLine = {
   input: ProvisionalReceiptDetailDto;
@@ -61,8 +59,13 @@ type ResolvedJournalEntry = {
 
 @Injectable()
 export class ProvisionalReceiptService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
     private readonly accountingService: ProvisionalReceiptAccountingService,
   ) {}
 
@@ -119,12 +122,16 @@ export class ProvisionalReceiptService {
     await this.ensureCompanyAccess(user, companyId);
     this.ensureCan(user, companyId, PermissionAction.CREATE);
     const branchUnitId = await this.resolveBranchUnitId(companyId, requestedBranchUnitId);
-    const suggestion = await suggestTransactionNumberForCompanyBranch(this.prisma, {
-      branchUnitId,
-      companyId,
-      moduleCode: ProvisionalReceiptModuleCode,
-      isIssued: (transactionNo, context) => this.isTransactionNoIssued(this.prisma, companyId, branchUnitId, transactionNo, context.scope),
-    });
+    const suggestion = await suggestTransactionNumberForCompanyBranch(
+      this.prisma,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: ProvisionalReceiptModuleCode,
+        isIssued: (transactionNo, context) => this.isTransactionNoIssued(this.prisma, companyId, branchUnitId, transactionNo, context.scope),
+      },
+      this.core.numberingReferences(),
+    );
 
     return {
       branchUnitId,
@@ -433,8 +440,7 @@ export class ProvisionalReceiptService {
   }
 
   private async mapReceiptsWithAuditUsers(receipts: ProvisionalReceiptWithDetails[]) {
-    const userNames = await resolveAuditUserNames(
-      this.prisma,
+    const userNames = await this.core.auditUserNames(
       receipts.flatMap((receipt) => [receipt.createdByUserId, receipt.updatedByUserId]),
     );
 
@@ -657,13 +663,17 @@ export class ProvisionalReceiptService {
     tx: Prisma.TransactionClient,
     { branchUnitId, companyId, requestedTransactionNo }: { branchUnitId: number; companyId: number; requestedTransactionNo?: string | null },
   ) {
-    return resolveTransactionNumberForCompanyBranch(tx, {
-      branchUnitId,
-      companyId,
-      moduleCode: ProvisionalReceiptModuleCode,
-      requestedTransactionNumber: requestedTransactionNo,
-      isIssued: (transactionNo, context) => this.isTransactionNoIssued(tx, companyId, branchUnitId, transactionNo, context.scope),
-    });
+    return resolveTransactionNumberForCompanyBranch(
+      tx,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: ProvisionalReceiptModuleCode,
+        requestedTransactionNumber: requestedTransactionNo,
+        isIssued: (transactionNo, context) => this.isTransactionNoIssued(tx, companyId, branchUnitId, transactionNo, context.scope),
+      },
+      this.core.numberingReferences(),
+    );
   }
 
   private async resolveTransactionNumberForUpdate(
@@ -688,21 +698,29 @@ export class ProvisionalReceiptService {
       return currentTransactionNo;
     }
 
-    const sequence = await findTransactionNumberForCompanyBranch(tx, {
-      branchUnitId,
-      companyId,
-      moduleCode: ProvisionalReceiptModuleCode,
-    });
+    const sequence = await findTransactionNumberForCompanyBranch(
+      tx,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: ProvisionalReceiptModuleCode,
+      },
+      this.core.numberingReferences(),
+    );
 
     if (sequence?.inputMode !== TransactionNumberInputMode.MANUAL) {
       throw new BadRequestException('Provisional receipt transaction number is auto-generated for this branch and cannot be changed manually.');
     }
 
-    const sequenceScope = await resolveTransactionNumberScopeForCompanyBranch(tx, {
-      branchUnitId,
-      companyId,
-      moduleCode: ProvisionalReceiptModuleCode,
-    });
+    const sequenceScope = await resolveTransactionNumberScopeForCompanyBranch(
+      tx,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: ProvisionalReceiptModuleCode,
+      },
+      this.core.numberingReferences(),
+    );
 
     await this.ensureTransactionNoAvailable(tx, companyId, branchUnitId, nextTransactionNo, excludedReceiptId, sequenceScope.scope);
     return nextTransactionNo;
@@ -859,8 +877,8 @@ export class ProvisionalReceiptService {
       .then(Boolean);
   }
 
-  private async resolveBranchUnitId(companyId: number, branchUnitId?: number | null, tx: PrismaWriteClient = this.prisma) {
-    const branch = await tx.companyUnit.findFirst({
+  private async resolveBranchUnitId(companyId: number, branchUnitId?: number | null) {
+    const branch = await this.core.findFirstCompanyUnit({
       where: {
         companyId,
         isActive: true,
@@ -1005,18 +1023,7 @@ export class ProvisionalReceiptService {
   }
 
   private async ensureCompanyAccess(user: AuthUser, companyId: number) {
-    if (user.role === AppRole.SUPER_ADMIN) {
-      return;
-    }
-
-    const membership = await this.prisma.membership.findUnique({
-      where: { userId_companyId: { companyId, userId: user.id } },
-      select: { status: true },
-    });
-
-    if (!membership || membership.status !== MembershipStatus.ACTIVE) {
-      throw new NotFoundException('Company not found.');
-    }
+    await this.core.assertCompanyAccess(user, companyId);
   }
 
   private ensureCan(user: AuthUser, companyId: number, action: PermissionAction) {

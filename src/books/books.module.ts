@@ -1,3 +1,4 @@
+import { BooksAuditModule } from './audit/books-audit.module';
 import { Module } from '@nestjs/common';
 import { AccountsPayableModule } from './accounts-payable/accounts-payable.module';
 import { CashDisbursementModule } from './cash-disbursement/cash-disbursement.module';
@@ -39,6 +40,7 @@ import { BooksCompanyProvisioningModule } from './company-provisioning/books-com
 
 @Module({
   imports: [
+    BooksAuditModule,
     BooksCompanyProvisioningModule,
     ItemsModule,
     FormSignatoriesModule,

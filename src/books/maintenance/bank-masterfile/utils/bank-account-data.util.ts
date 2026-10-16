@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
 import { cleanCurrencyCode, cleanOptional, normalizeIdentityValue } from '../../../../common/utils/string-normalization.util';
 import { CreateBankAccountDto } from '../dto/create-bank-account.dto';
 import { GetBankAccountListQueryDto } from '../dto/get-bank-account-list-query.dto';

@@ -1,15 +1,19 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { AccessScopeLevel, CompanyRoleType, MembershipRole, MembershipStatus } from '@prisma/client';
+import { AccessScopeLevel, CompanyRoleType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { CorePrismaService } from '../../../prisma/core-prisma.service';
 import { UpdateBranchUserRoleDto } from './dto/update-branch-user-role.dto';
 import { mapBranchUser, mapBranchUserRole } from './mappers/branch-user.mapper';
 import { BranchUserMembershipInclude, BranchUserRoleInclude } from './prisma/branch-user.include';
 
 @Injectable()
 export class BranchUsersService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(private readonly prismaProvider: CorePrismaService) {}
 
   async findAll(user: AuthUser, unitId: number) {
     const unit = await this.getUnitOrThrow(unitId);

@@ -8,7 +8,7 @@ import {
   BillingProvider,
   SubscriptionInvoiceStatus,
   SubscriptionStatus,
-} from '@prisma/client';
+} from '#gr8neo/prisma/core';
 
 export class BillingPlanPriceResponseDto {
   @ApiProperty()

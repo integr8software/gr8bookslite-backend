@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { DisbursementVoucherStatus } from '@prisma/client';
+import { DisbursementVoucherStatus } from '#gr8neo/prisma/books';
 import { Type } from 'class-transformer';
 import { IsArray, IsDateString, IsEnum, IsInt, IsNumber, IsObject, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 import { DisbursementVoucherDetailDto } from './disbursement-voucher-detail.dto';

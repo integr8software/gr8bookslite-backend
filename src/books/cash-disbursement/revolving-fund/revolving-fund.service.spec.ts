@@ -1,8 +1,9 @@
 import { BadRequestException } from '@nestjs/common';
-import { Prisma, RevolvingFundStatus } from '@prisma/client';
+import { Prisma, RevolvingFundStatus } from '#gr8neo/prisma/books';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
 import { AppRole } from '../../../common/enums/app-role.enum';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { RevolvingFundService } from './revolving-fund.service';
 
 type RevolvingFundServiceInternals = {
@@ -24,7 +25,20 @@ type RevolvingFundServiceInternals = {
 };
 
 describe('RevolvingFundService', () => {
-  const service = new RevolvingFundService({} as PrismaService, {} as CompanyCurrencyService) as unknown as RevolvingFundServiceInternals;
+  const dummyCore = {
+    assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+    auditUserNames: jest.fn().mockResolvedValue(new Map()),
+    numberingReferences: jest.fn().mockReturnValue({}),
+    findManyAuditLogs: jest.fn().mockResolvedValue([]),
+    countAuditLog: jest.fn().mockResolvedValue(0),
+    findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 10 }),
+  } as unknown as CoreLookupService;
+
+  const service = new RevolvingFundService(
+    { persistence: {} } as unknown as BooksPrismaService,
+    dummyCore,
+    {} as CompanyCurrencyService,
+  ) as unknown as RevolvingFundServiceInternals;
 
   it('treats only submitted statuses as requiring complete data', () => {
     expect(service.isSubmittedStatus(RevolvingFundStatus.FOR_APPROVAL)).toBe(true);
@@ -67,15 +81,23 @@ describe('RevolvingFundService', () => {
       approvalRule: {
         findFirst: jest.fn().mockResolvedValue({ id: 'rule-rf-1' }),
       },
-    } as unknown as PrismaService;
-    const serviceWithWorkflow = new RevolvingFundService(prismaWithWorkflow, {} as CompanyCurrencyService) as unknown as RevolvingFundServiceInternals;
+    };
+    const serviceWithWorkflow = new RevolvingFundService(
+      { persistence: prismaWithWorkflow } as unknown as BooksPrismaService,
+      dummyCore,
+      {} as CompanyCurrencyService,
+    ) as unknown as RevolvingFundServiceInternals;
 
     const prismaWithoutWorkflow = {
       approvalRule: {
         findFirst: jest.fn().mockResolvedValue(null),
       },
-    } as unknown as PrismaService;
-    const serviceWithoutWorkflow = new RevolvingFundService(prismaWithoutWorkflow, {} as CompanyCurrencyService) as unknown as RevolvingFundServiceInternals;
+    };
+    const serviceWithoutWorkflow = new RevolvingFundService(
+      { persistence: prismaWithoutWorkflow } as unknown as BooksPrismaService,
+      dummyCore,
+      {} as CompanyCurrencyService,
+    ) as unknown as RevolvingFundServiceInternals;
 
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.FOR_APPROVAL)).resolves.toBe(RevolvingFundStatus.FOR_APPROVAL);
     await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.FOR_APPROVAL)).resolves.toBe(RevolvingFundStatus.SAVED);
@@ -136,12 +158,16 @@ describe('RevolvingFundService', () => {
       revolvingFundReplenishmentDetail: {
         findMany: jest.fn().mockResolvedValue([]),
       },
-    } as unknown as PrismaService;
-    const copyFromService = new RevolvingFundService(prisma, {} as CompanyCurrencyService);
+    };
+    const copyFromService = new RevolvingFundService(
+      { persistence: prisma } as unknown as BooksPrismaService,
+      dummyCore,
+      {} as CompanyCurrencyService,
+    );
 
     const result = await copyFromService.findCopyFromCandidates({ companyId: 7, id: 1, permissions: [], role: AppRole.SUPER_ADMIN } as never, {});
 
-    expect((prisma as unknown as { revolvingFund: { findMany: jest.Mock } }).revolvingFund.findMany).toHaveBeenCalledWith(
+    expect(prisma.revolvingFund.findMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: expect.objectContaining({ status: RevolvingFundStatus.SAVED }) }),
     );
     expect(result.records[0]?.details[0]).toEqual(expect.objectContaining({ disbursementType: 'Electricity' }));
@@ -189,12 +215,17 @@ describe('RevolvingFundService', () => {
       approvalTransaction: {
         findFirst: jest.fn().mockResolvedValue(approvalTransaction),
       },
-      auditLog: {
-        findMany: jest.fn().mockResolvedValue(auditLogs),
-        count: jest.fn().mockResolvedValue(1),
-      },
-    } as unknown as PrismaService;
-    const rfService = new RevolvingFundService(prisma, {} as CompanyCurrencyService);
+    };
+    const coreMock = {
+      ...dummyCore,
+      findManyAuditLogs: jest.fn().mockResolvedValue(auditLogs),
+      countAuditLog: jest.fn().mockResolvedValue(1),
+    } as unknown as CoreLookupService;
+    const rfService = new RevolvingFundService(
+      { persistence: prisma } as unknown as BooksPrismaService,
+      coreMock,
+      {} as CompanyCurrencyService,
+    );
 
     const historyResult = await rfService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '601');
     expect(historyResult.history.approvers).toHaveLength(1);

@@ -1,4 +1,4 @@
-import { PettyCashVoucherStatus, Prisma } from '@prisma/client';
+import { PettyCashVoucherStatus, Prisma } from '#gr8neo/prisma/books';
 import { calculatePettyCashVoucherAggregates, PettyCashVoucherMapper } from './petty-cash-voucher.mapper';
 import type { PettyCashVoucherWithDetails } from '../types/petty-cash-voucher-with-details.type';
 

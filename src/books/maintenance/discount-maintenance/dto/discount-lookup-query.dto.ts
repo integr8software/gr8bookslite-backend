@@ -1,5 +1,5 @@
 import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
-import { DiscountType, DiscountValueType } from '@prisma/client';
+import { DiscountType, DiscountValueType } from '#gr8neo/prisma/books';
 
 export class DiscountLookupQueryDto {
   @IsOptional()

@@ -1,12 +1,16 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
-import { CompanyStatus } from '@prisma/client';
+import { CompanyStatus } from '#gr8neo/prisma/core';
 import { AppRole } from '../../common/enums/app-role.enum';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
-import { PrismaService } from '../../prisma/prisma.service';
+import { CorePrismaService } from '../../prisma/core-prisma.service';
 
 @Injectable()
 export class DashboardService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(private readonly prismaProvider: CorePrismaService) {}
 
   async getWorkspaceOverview(user: AuthUser) {
     this.ensureWorkspaceDashboardAccess(user);

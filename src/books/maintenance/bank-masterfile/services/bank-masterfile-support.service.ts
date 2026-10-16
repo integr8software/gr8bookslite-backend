@@ -1,8 +1,8 @@
 import { ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { ChartAccountLevel, ChartAccountStatus } from '@prisma/client';
+import { ChartAccountLevel, ChartAccountStatus } from '#gr8neo/prisma/books';
 import { parsePositiveBigIntId } from '../../../../common/utils/id.util';
 import { cleanOptional } from '../../../../common/utils/string-normalization.util';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { ChartAccountBankSyncService } from '../../chart-of-accounts/services/chart-account-bank-sync.service';
 import { generateNextAccountCodeFromSiblings } from '../../chart-of-accounts/utils/chart-account-code.util';
 import { CreateBankAccountDto } from '../dto/create-bank-account.dto';
@@ -13,8 +13,12 @@ import { getBankAccountIdentityKey } from '../utils/bank-account-data.util';
 
 @Injectable()
 export class BankMasterfileSupportService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prismaProvider: BooksPrismaService,
     private readonly chartAccountBankSyncService: ChartAccountBankSyncService,
   ) {}
 

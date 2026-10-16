@@ -1,3 +1,4 @@
+import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { FormSignatoriesLookupService } from './form-signatories-lookup.service';
 
 describe('FormSignatoriesLookupService', () => {
@@ -14,7 +15,7 @@ describe('FormSignatoriesLookupService', () => {
         { id: 1, code: 'A', name: 'Accounting' },
       ]),
     };
-    const service = new FormSignatoriesLookupService(prisma as never, cacheManager as never, entitlementService as never);
+    const service = new FormSignatoriesLookupService(booksPersistence(prisma)[1], cacheManager as never, entitlementService as never);
 
     const result = await service.findOptionsForCompany(11);
 

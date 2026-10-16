@@ -8,9 +8,9 @@ import {
   SubscriptionInvoiceStatus,
   SubscriptionStatus,
   WebhookProcessingStatus,
-} from '@prisma/client';
+} from '#gr8neo/prisma/core';
 import * as crypto from 'crypto';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { CorePrismaService } from '../../../prisma/core-prisma.service';
 import { PaymongoWebhookEventEnvelope } from '../types/paymongo-webhook-event.type';
 import { readFirstProviderArrayObject, readProviderNumber, readProviderObject, readProviderString, readProviderUnixDate } from '../utils/ProviderPayload.util';
 import { deriveSubscriptionStatusFromWebhookEvent, mapProviderSubscriptionStatus } from '../utils/SubscriptionStatus.util';
@@ -19,10 +19,14 @@ import { PaymongoService } from './paymongo.service';
 
 @Injectable()
 export class PaymongoWebhookService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
   private readonly logger = new Logger(PaymongoWebhookService.name);
 
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prismaProvider: CorePrismaService,
     private readonly paymongoService: PaymongoService,
     private readonly paymentApplicationService: BillingPaymentApplicationService,
   ) {}

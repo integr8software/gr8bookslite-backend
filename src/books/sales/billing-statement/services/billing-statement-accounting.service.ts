@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import type { BillingStatementDetails } from '@prisma/client';
+import type { BillingStatementDetails } from '#gr8neo/prisma/books';
 import type { BillingStatementDetailDto } from '../dto/billing-statement-detail.dto';
 import type { BillingStatementJournalEntryDto } from '../dto/billing-statement-journal-entry.dto';
 import type { BillingStatementJournalEntry } from '../types/billing-statement-with-details.type';

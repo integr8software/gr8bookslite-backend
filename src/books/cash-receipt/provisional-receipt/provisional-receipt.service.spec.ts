@@ -1,17 +1,29 @@
 import { BadRequestException } from '@nestjs/common';
-import { PaymentTypeStatus } from '@prisma/client';
-import type { PaymentType, Prisma } from '@prisma/client';
+import { PaymentTypeStatus } from '#gr8neo/prisma/books';
+import type { PaymentType, Prisma } from '#gr8neo/prisma/books';
 import type { ProvisionalReceiptDetailDto } from './dto/provisional-receipt-detail.dto';
-import type { PrismaService } from '../../../prisma/prisma.service';
+import type { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import type { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { ProvisionalReceiptService } from './provisional-receipt.service';
 import type { ProvisionalReceiptAccountingService } from './services/provisional-receipt-accounting.service';
+
+const dummyCore = {
+  assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+  auditUserNames: jest.fn().mockResolvedValue(new Map()),
+  numberingReferences: jest.fn().mockReturnValue({}),
+  findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 10 }),
+} as unknown as CoreLookupService;
 
 describe('ProvisionalReceiptService payment type resolution', () => {
   const findFirst = jest.fn();
   const prisma = {
     paymentType: { findFirst },
-  } as unknown as PrismaService;
-  const service = new ProvisionalReceiptService(prisma, {} as ProvisionalReceiptAccountingService);
+  } as unknown as Prisma.TransactionClient;
+  const service = new ProvisionalReceiptService(
+    { persistence: prisma } as unknown as BooksPrismaService,
+    dummyCore,
+    {} as ProvisionalReceiptAccountingService,
+  );
 
   beforeEach(() => {
     findFirst.mockReset();
@@ -51,7 +63,11 @@ describe('ProvisionalReceiptService payment type resolution', () => {
 });
 
 describe('ProvisionalReceiptService entry persistence', () => {
-  const service = new ProvisionalReceiptService({} as PrismaService, {} as ProvisionalReceiptAccountingService);
+  const service = new ProvisionalReceiptService(
+    { persistence: {} } as unknown as BooksPrismaService,
+    dummyCore,
+    {} as ProvisionalReceiptAccountingService,
+  );
 
   it('stores each collection item and its hidden columns in ProvisionalReceiptDetails', async () => {
     const createMany = jest.fn().mockResolvedValue({ count: 1 });

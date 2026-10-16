@@ -1,7 +1,8 @@
-import { CashVoucherStatus, Prisma } from '@prisma/client';
+import { CashVoucherStatus, Prisma } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { AccountsPayableVoucherCopySourceService } from '../../accounts-payable/accounts-payable-voucher/copy-from/accounts-payable-voucher-copy-source.service';
 import { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
 import { AdvanceToSupplierCopySourceService } from '../advances-to-suppliers/copy-from/advance-to-supplier-copy-source.service';
@@ -190,18 +191,20 @@ describe('CashVoucherService', () => {
         metadata: { description: 'Cash Voucher updated' },
       },
     ];
-    const service = createService({
-      cashVoucher: {
-        findFirst: jest.fn().mockResolvedValue(voucher),
+    const service = createService(
+      {
+        cashVoucher: {
+          findFirst: jest.fn().mockResolvedValue(voucher),
+        },
+        journalEntryHeader: {
+          findMany: jest.fn().mockResolvedValue([]),
+        },
       },
-      journalEntryHeader: {
-        findMany: jest.fn().mockResolvedValue([]),
+      {
+        findManyAuditLogs: jest.fn().mockResolvedValue(auditLogs),
+        countAuditLog: jest.fn().mockResolvedValue(1),
       },
-      auditLog: {
-        findMany: jest.fn().mockResolvedValue(auditLogs),
-        count: jest.fn().mockResolvedValue(1),
-      },
-    });
+    );
 
     const result = await service.getAuditTrail({ id: 1, companyId: 17, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '201');
 
@@ -215,9 +218,19 @@ describe('CashVoucherService', () => {
   });
 });
 
-function createService(prisma: Record<string, unknown> = {}) {
+function createService(prisma: Record<string, unknown> = {}, core: Record<string, unknown> = {}) {
+  const coreLookup = {
+    assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+    findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 1 }),
+    auditUserNames: jest.fn().mockResolvedValue(new Map()),
+    findManyAuditLogs: jest.fn().mockResolvedValue([]),
+    countAuditLog: jest.fn().mockResolvedValue(0),
+    numberingReferences: jest.fn().mockReturnValue(undefined),
+    ...core,
+  };
   return new CashVoucherService(
-    prisma as unknown as PrismaService,
+    { persistence: prisma } as unknown as BooksPrismaService,
+    coreLookup as unknown as CoreLookupService,
     {} as CompanyCurrencyService,
     {} as CashVoucherAccountingService,
     {} as AccountsPayableVoucherCopySourceService,

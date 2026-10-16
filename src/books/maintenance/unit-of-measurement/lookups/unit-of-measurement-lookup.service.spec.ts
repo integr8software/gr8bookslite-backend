@@ -1,10 +1,11 @@
+import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { UnitOfMeasurementQuantityMode, UnitOfMeasurementStatus } from '@prisma/client';
 import { UnitOfMeasurementLookupService } from './unit-of-measurement-lookup.service';
 
 describe('UnitOfMeasurementLookupService', () => {
   it('builds the searchable active-unit lookup and maps its result', async () => {
     const prisma = { unitOfMeasurement: { findMany: jest.fn() } };
-    const service = new UnitOfMeasurementLookupService(prisma as never);
+    const service = new UnitOfMeasurementLookupService(...booksPersistence(prisma));
     prisma.unitOfMeasurement.findMany.mockResolvedValue([
       { id: 2n, name: 'Piece', symbol: 'pc', quantityMode: UnitOfMeasurementQuantityMode.INTEGER, status: UnitOfMeasurementStatus.ACTIVE },
     ]);

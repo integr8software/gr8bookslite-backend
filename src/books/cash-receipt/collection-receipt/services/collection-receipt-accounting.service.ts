@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import type { CollectionReceiptDetails } from '@prisma/client';
+import type { CollectionReceiptDetails } from '#gr8neo/prisma/books';
 import type { CollectionReceiptDetailDto } from '../dto/collection-receipt-detail.dto';
 import type { CollectionReceiptJournalEntryDto } from '../dto/collection-receipt-journal-entry.dto';
 import type { CollectionReceiptJournalEntry } from '../types/collection-receipt-with-details.type';

@@ -1,10 +1,11 @@
+import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { ChartAccountStatus, ServiceMaintenanceType } from '@prisma/client';
 import { ServicesLookupService } from './services-lookup.service';
 
 describe('ServicesLookupService', () => {
   it('returns searchable active service options with the shared name field', async () => {
     const prisma = { serviceMaintenance: { findMany: jest.fn() } };
-    const service = new ServicesLookupService(prisma as never);
+    const service = new ServicesLookupService(...booksPersistence(prisma));
     prisma.serviceMaintenance.findMany.mockResolvedValue([
       { id: 14n, serviceName: 'Consulting', serviceType: ServiceMaintenanceType.SALES, status: ChartAccountStatus.ACTIVE },
     ]);

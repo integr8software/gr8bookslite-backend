@@ -1,3 +1,4 @@
+import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { BadRequestException } from '@nestjs/common';
 import { DiscountStatus, DiscountType, DiscountValueType } from '@prisma/client';
 import { AppRole } from '../../../common/enums/app-role.enum';
@@ -11,7 +12,7 @@ describe('DiscountMaintenanceService discount options', () => {
       },
     };
 
-    return { prisma, service: new DiscountMaintenanceService(prisma as never) };
+    return { prisma, service: new DiscountMaintenanceService(...booksPersistence(prisma)) };
   }
 
   it('returns active percentage discounts scoped to the company', async () => {

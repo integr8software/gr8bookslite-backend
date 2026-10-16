@@ -1,4 +1,4 @@
-import type { Tax } from '@prisma/client';
+import type { Tax } from '#gr8neo/prisma/books';
 
 export function mapTax(tax: Tax) {
   return {

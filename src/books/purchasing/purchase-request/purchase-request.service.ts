@@ -8,13 +8,14 @@ import {
   ResponsibilityCenterStatus,
   ProjectMaintenance,
   ProjectMaintenanceStatus,
-} from '@prisma/client';
+} from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { parsePositiveBigIntId, parseOptionalPositiveBigIntId } from '../../../common/utils/id.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreatePurchaseRequestDto } from './dto/create-purchase-request.dto';
 import { GetPurchaseRequestListQueryDto } from './dto/get-purchase-request-list-query.dto';
@@ -52,11 +53,18 @@ export function reconcilePurchaseRequestEntryIds(
 
 @Injectable()
 export class PurchaseRequestService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
 
   async findAll(user: AuthUser, query: GetPurchaseRequestListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const branchUnitId = query.branchUnitId ? await this.resolveBranchUnitId(companyId, query.branchUnitId) : undefined;
     const page = query.page ?? DefaultPage;
     const limit = query.limit ?? DefaultLimit;
@@ -86,8 +94,10 @@ export class PurchaseRequestService {
       this.prisma.purchaseRequest.count({ where }),
     ]);
 
+    const branchMap = await this.resolveBranchNames(records.map((record) => record.branchUnitId));
+
     return {
-      purchaseRequests: records.map((record) => this.map(record)),
+      purchaseRequests: records.map((record) => this.map(record, branchMap.get(record.branchUnitId))),
       pagination: {
         page,
         limit,
@@ -99,25 +109,28 @@ export class PurchaseRequestService {
 
   async findOne(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const record = await this.findRecordOrThrow(companyId, parsePositiveBigIntId(id));
+    const branchName = await this.resolveBranchName(record.branchUnitId);
 
-    return { purchaseRequest: this.map(record) };
+    return { purchaseRequest: this.map(record, branchName) };
   }
 
   async getApprovalHistory(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const record = await this.findRecordOrThrow(companyId, parsePositiveBigIntId(id));
     const approval = await this.prisma.approvalTransaction.findFirst({
       where: { companyId, moduleScope: 'PR', referenceNo: record.transNo },
       include: {
         approvers: {
-          include: { user: { select: { name: true } } },
           orderBy: { sequence: 'asc' },
         },
       },
     });
+
+    const approverUserIds = approval?.approvers.map((a) => a.userId).filter((uid): uid is number => typeof uid === 'number') ?? [];
+    const userMap = await this.core.auditUserNames(approverUserIds);
 
     return {
       history: {
@@ -130,7 +143,7 @@ export class PurchaseRequestService {
         disapprovedAt: record.disapprovedAt?.toISOString() ?? null,
         approvers:
           approval?.approvers.map((approver) => ({
-            name: approver.user.name,
+            name: (approver.userId ? userMap.get(approver.userId) : null) ?? 'Unknown user',
             sequence: approver.sequence,
             status: approver.status,
             approvedAt: approver.approvedAt?.toISOString() ?? null,
@@ -142,7 +155,7 @@ export class PurchaseRequestService {
 
   async findPurchaseTypes(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     return {
       purchaseTypes: DefaultPurchaseRequestTypes.map((name) => ({
         id: name.toUpperCase(),
@@ -155,11 +168,15 @@ export class PurchaseRequestService {
 
   async create(user: AuthUser, dto: CreatePurchaseRequestDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const references = await this.resolveReferences(companyId, dto);
     const status = dto.saveAsDraft ? PurchaseRequestStatus.DRAFT : await this.resolveApprovalAwareSubmissionStatus(companyId);
-    const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, { branchUnitId, companyId, moduleCode: 'PR' });
+    const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
+      this.prisma,
+      { branchUnitId, companyId, moduleCode: 'PR' },
+      this.core.numberingReferences(),
+    );
 
     await this.ensureTransactionNoAvailable(companyId, branchUnitId, dto.transNo);
 
@@ -182,17 +199,17 @@ export class PurchaseRequestService {
         'CREATE',
         `Purchase Request ${created.transNo} was created${dto.saveAsDraft ? ' as a draft' : ' and submitted'}.`,
         { status: created.status },
-        tx,
       );
       return created;
     });
 
-    return { purchaseRequest: this.map(record) };
+    const branchName = await this.resolveBranchName(record.branchUnitId);
+    return { purchaseRequest: this.map(record, branchName) };
   }
 
   async update(user: AuthUser, id: string, dto: UpdatePurchaseRequestDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const recordId = parsePositiveBigIntId(id);
     const existing = await this.findRecordOrThrow(companyId, recordId);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId ?? existing.branchUnitId);
@@ -237,7 +254,12 @@ export class PurchaseRequestService {
     const references = await this.resolveReferences(companyId, merged);
     const status = dto.saveAsDraft ? PurchaseRequestStatus.DRAFT : await this.resolveApprovalAwareSubmissionStatus(companyId);
     const temporaryId =
-      existing.temporaryId ?? (await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, { branchUnitId, companyId, moduleCode: 'PR' }));
+      existing.temporaryId ??
+      (await generateTemporaryTransactionNumberForCompanyBranch(
+        this.prisma,
+        { branchUnitId, companyId, moduleCode: 'PR' },
+        this.core.numberingReferences(),
+      ));
 
     if (merged.transNo !== existing.transNo || branchUnitId !== existing.branchUnitId) {
       await this.ensureTransactionNoAvailable(companyId, branchUnitId, merged.transNo, recordId);
@@ -311,17 +333,17 @@ export class PurchaseRequestService {
         'UPDATE',
         `Purchase Request ${saved.transNo} was saved.`,
         { fromStatus: existing.status, saveAsDraft: dto.saveAsDraft === true, status: saved.status },
-        tx,
       );
       return saved;
     });
 
-    return { purchaseRequest: this.map(updated) };
+    const branchName = await this.resolveBranchName(updated.branchUnitId);
+    return { purchaseRequest: this.map(updated, branchName) };
   }
 
   async updateStatus(user: AuthUser, id: string, dto: UpdatePurchaseRequestStatusDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const record = await this.findRecordOrThrow(companyId, parsePositiveBigIntId(id));
     const now = new Date();
     const userId = user.id;
@@ -348,17 +370,17 @@ export class PurchaseRequestService {
         'STATUS_CHANGE',
         `Purchase Request ${saved.transNo} status changed from ${record.status} to ${saved.status}.`,
         { fromStatus: record.status, status: saved.status },
-        tx,
       );
       return saved;
     });
 
-    return { purchaseRequest: this.map(updated) };
+    const branchName = await this.resolveBranchName(updated.branchUnitId);
+    return { purchaseRequest: this.map(updated, branchName) };
   }
 
   async deleteDraft(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const recordId = parsePositiveBigIntId(id);
     const existing = await this.findRecordOrThrow(companyId, recordId);
 
@@ -383,7 +405,6 @@ export class PurchaseRequestService {
           'DELETE',
           `Draft Purchase Request ${existing.transNo} was deleted.`,
           { status: existing.status },
-          tx,
         );
       });
     } catch (error) {
@@ -399,7 +420,7 @@ export class PurchaseRequestService {
 
   async recordView(user: AuthUser, id: string, mode?: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const record = await this.findRecordOrThrow(companyId, parsePositiveBigIntId(id));
     await this.writeAuditEvent(
       user,
@@ -416,29 +437,31 @@ export class PurchaseRequestService {
 
   async getAuditTrail(user: AuthUser, id: string, includeAll = false) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const recordId = parsePositiveBigIntId(id);
     await this.findRecordOrThrow(companyId, recordId);
     const where = { companyId, entityType: 'PurchaseRequest', entityId: recordId.toString() };
     const [events, total] = await Promise.all([
-      this.prisma.auditLog.findMany({
+      this.core.findManyAuditLogs({
         where,
-        include: { actorUser: { select: { name: true } } },
         orderBy: { createdAt: 'desc' },
         ...(includeAll ? {} : { take: 6 }),
       }),
-      this.prisma.auditLog.count({ where }),
+      this.core.countAuditLog({ where }),
     ]);
+
+    const actorUserIds = events.map((e) => e.actorUserId).filter((id): id is number => typeof id === 'number');
+    const userMap = await this.core.auditUserNames(actorUserIds);
 
     return {
       events: events.map((event) => {
-        const metadata = event.metadata && typeof event.metadata === 'object' && !Array.isArray(event.metadata) ? event.metadata : {};
+        const metadata = event.metadata && typeof event.metadata === 'object' && !Array.isArray(event.metadata) ? (event.metadata as Record<string, unknown>) : {};
         const description = 'description' in metadata && typeof metadata.description === 'string' ? metadata.description : event.action;
 
         return {
           id: event.id.toString(),
           action: event.action,
-          actorName: event.actorUser?.name ?? 'Unknown user',
+          actorName: (event.actorUserId ? userMap.get(event.actorUserId) : null) ?? 'Unknown user',
           description,
           createdAt: event.createdAt.toISOString(),
         };
@@ -455,9 +478,8 @@ export class PurchaseRequestService {
     action: string,
     description: string,
     details: Record<string, string | number | boolean | null>,
-    client: Prisma.TransactionClient | PrismaService = this.prisma,
   ) {
-    await client.auditLog.create({
+    await this.core.createAuditLog({
       data: {
         actorUserId: user.id,
         companyId,
@@ -682,8 +704,28 @@ export class PurchaseRequestService {
     return workflow ? PurchaseRequestStatus.FOR_APPROVAL : PurchaseRequestStatus.DRAFT;
   }
 
+  private async resolveBranchNames(branchUnitIds: number[]) {
+    const uniqueIds = [...new Set(branchUnitIds.filter((id): id is number => typeof id === 'number'))];
+    if (uniqueIds.length === 0) {
+      return new Map<number, string>();
+    }
+    const branches = await this.core.findManyCompanyUnits({
+      where: { id: { in: uniqueIds } },
+      select: { id: true, name: true },
+    });
+    return new Map(branches.map((b) => [b.id, b.name]));
+  }
+
+  private async resolveBranchName(branchUnitId: number) {
+    const branch = await this.core.findFirstCompanyUnit({
+      where: { id: branchUnitId },
+      select: { name: true },
+    });
+    return branch?.name ?? 'Main Branch';
+  }
+
   private async resolveBranchUnitId(companyId: number, branchUnitId?: number) {
-    const branch = await this.prisma.companyUnit.findFirst({
+    const branch = await this.core.findFirstCompanyUnit({
       where: {
         companyId,
         id: branchUnitId,
@@ -731,7 +773,6 @@ export class PurchaseRequestService {
 
   private include() {
     return {
-      branchUnit: true,
       entries: {
         include: { responsibilityCenter: true },
         orderBy: { lineNo: 'asc' },
@@ -741,11 +782,11 @@ export class PurchaseRequestService {
     } satisfies Prisma.PurchaseRequestInclude;
   }
 
-  private map(record: Prisma.PurchaseRequestGetPayload<{ include: ReturnType<PurchaseRequestService['include']> }>) {
+  private map(record: Prisma.PurchaseRequestGetPayload<{ include: ReturnType<PurchaseRequestService['include']> }>, branchName?: string) {
     return {
       id: record.id.toString(),
       branchUnitId: record.branchUnitId,
-      branchName: record.branchUnit.name,
+      branchName: branchName ?? 'Main Branch',
       transNo: record.transNo,
       temporaryId: record.temporaryId,
       prDate: record.prDate.toISOString(),

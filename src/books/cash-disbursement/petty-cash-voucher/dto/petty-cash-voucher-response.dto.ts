@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { PettyCashVoucherStatus } from '@prisma/client';
+import { PettyCashVoucherStatus } from '#gr8neo/prisma/books';
 import { PettyCashVoucherDetailDto } from './petty-cash-voucher-detail.dto';
 
 export class PettyCashVoucherResponseDto {

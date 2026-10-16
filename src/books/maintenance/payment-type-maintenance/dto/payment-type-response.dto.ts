@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { PaymentTypeClassification, PaymentTypeStatus } from '@prisma/client';
+import { PaymentTypeClassification, PaymentTypeStatus } from '#gr8neo/prisma/books';
 
 export class PaymentTypeResponseDto {
   @ApiProperty()

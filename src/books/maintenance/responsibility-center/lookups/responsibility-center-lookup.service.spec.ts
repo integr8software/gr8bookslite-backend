@@ -1,10 +1,11 @@
+import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { ResponsibilityCenterStatus } from '@prisma/client';
 import { ResponsibilityCenterLookupService } from './responsibility-center-lookup.service';
 
 describe('ResponsibilityCenterLookupService', () => {
   it('parses relationship filters and maps the center type name', async () => {
     const prisma = { responsibilityCenter: { findMany: jest.fn() } };
-    const service = new ResponsibilityCenterLookupService(prisma as never);
+    const service = new ResponsibilityCenterLookupService(...booksPersistence(prisma));
     prisma.responsibilityCenter.findMany.mockResolvedValue([
       { id: 6n, code: 'OPS', name: 'Operations', status: ResponsibilityCenterStatus.ACTIVE, type: { name: 'Department' } },
     ]);

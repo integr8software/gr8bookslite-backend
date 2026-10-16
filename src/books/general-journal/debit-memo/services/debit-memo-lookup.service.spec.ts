@@ -1,3 +1,4 @@
+import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { ForbiddenException } from '@nestjs/common';
 import { MembershipStatus } from '@prisma/client';
 import { AppRole } from '../../../../common/enums/app-role.enum';
@@ -50,7 +51,7 @@ describe('DebitMemoLookupService', () => {
   };
 
   const service = new DebitMemoLookupService(
-    mockPrisma as never,
+    ...booksPersistence(mockPrisma),
     mockChartOfAccountsLookupService as never,
     mockPartyLookupService as never,
     mockResponsibilityCenterLookupService as never,

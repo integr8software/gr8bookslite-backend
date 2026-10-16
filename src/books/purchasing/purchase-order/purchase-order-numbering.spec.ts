@@ -1,9 +1,10 @@
 import { afterEach, describe, expect, it, jest } from '@jest/globals';
 import { ConflictException } from '@nestjs/common';
-import { Prisma, PurchaseOrderStatus } from '@prisma/client';
+import { Prisma, PurchaseOrderStatus } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import type { PrismaService } from '../../../prisma/prisma.service';
+import type { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import type { CoreLookupService } from '../../../core/access/core-lookup.service';
 import * as numbering from '../../../books/system-administration/transaction-number-sequences/services/transaction-number-sequence-generator.service';
 import type { CreatePurchaseOrderDto } from './dto/create-purchase-order.dto';
 import { PurchaseOrderService } from './purchase-order.service';
@@ -28,11 +29,18 @@ describe('Purchase order number allocation', () => {
     const findFirst = jest.fn<(args?: unknown) => Promise<{ id: bigint } | null>>().mockResolvedValue({ id: 3n });
     const create = jest.fn<() => Promise<typeof saved>>().mockResolvedValue(saved);
     const auditLogCreate = jest.fn<(args: unknown) => Promise<unknown>>().mockResolvedValue({});
-    const tx = { purchaseOrder: { findFirst, create }, auditLog: { create: auditLogCreate } };
+    const tx = { purchaseOrder: { findFirst, create } };
     const transaction = jest
       .fn<(callback: (client: typeof tx) => Promise<unknown>, options?: unknown) => Promise<unknown>>()
       .mockImplementation((callback) => callback(tx));
-    const service = new PurchaseOrderService({ $transaction: transaction, purchaseOrder: { findFirst } } as unknown as PrismaService);
+    const prismaProvider = { persistence: { $transaction: transaction, purchaseOrder: { findFirst } } } as unknown as BooksPrismaService;
+    const core = {
+      assertCompanyAccess: jest.fn<any>().mockResolvedValue(undefined),
+      createAuditLog: auditLogCreate,
+      findFirstCompanyUnit: jest.fn<any>().mockResolvedValue({ id: 2, name: 'Main Branch' }),
+      numberingReferences: jest.fn<any>().mockReturnValue({}),
+    } as unknown as CoreLookupService;
+    const service = new PurchaseOrderService(prismaProvider, core);
     const internals = service as unknown as ServiceInternals;
     jest.spyOn(internals, 'resolveApprovalAwareSubmissionStatus').mockResolvedValue(PurchaseOrderStatus.POSTED as never);
     jest.spyOn(internals, 'resolveBranch').mockResolvedValue(2);
@@ -56,7 +64,7 @@ describe('Purchase order number allocation', () => {
     const result = await service.create(user, dto);
     expect(result.purchaseOrder.transNo).toBe('PO-000004');
     expect(header).toHaveBeenCalledWith(1, 2, expect.objectContaining({ transNo: 'PO-000004' }), expect.anything(), 1, PurchaseOrderStatus.POSTED, null);
-    expect(resolve).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ moduleCode: 'PO', requestedTransactionNumber: dto.transNo }));
+    expect(resolve).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ moduleCode: 'PO', requestedTransactionNumber: dto.transNo }), expect.anything());
     expect(transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     expect(findFirst).toHaveBeenCalledWith({ where: { companyId: 1, branchUnitId: 2, transNo: 'PO-000003' }, select: { id: true } });
     expect(auditLogCreate).toHaveBeenCalledWith({

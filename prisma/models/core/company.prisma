@@ -1,0 +1,222 @@
+model Company {
+  itemBasicInfos                    ItemBasicInfo[]
+  itemPricings                      ItemPricing[]
+  id                                Int                                @id @default(autoincrement())
+  name                              String
+  slug                              String                             @unique
+  legalName                         String?                            @map("legal_name")
+  companyCode                       String?                            @unique @map("company_code")
+  taxpayerType                      TaxpayerType?                      @map("taxpayer_type")
+  ownerLastName                     String?                            @map("owner_last_name")
+  ownerFirstName                    String?                            @map("owner_first_name")
+  ownerMiddleName                   String?                            @map("owner_middle_name")
+  organizationType                  String?                            @map("organization_type")
+  organizationTypeOther             String?                            @map("organization_type_other")
+  logoFileName                      String?                            @map("logo_file_name")
+  logoMimeType                      String?                            @map("logo_mime_type")
+  logoStoragePath                   String?                            @map("logo_storage_path")
+  logoPublicUrl                     String?                            @map("logo_public_url")
+  address                           String?
+  tin                               String?
+  email                             String?
+  website                           String?
+  contactNumber                     String?                            @map("contact_number")
+  countryCode                       String                             @default("PH") @map("country_code") @db.VarChar(2)
+  baseCurrencyCode                  String                             @default("PHP") @map("base_currency_code") @db.VarChar(3)
+  reportStartDate                   DateTime?                          @map("report_start_date")
+  reportEndDate                     DateTime?                          @map("report_end_date")
+  createdByUserId                   Int?                               @map("created_by_user_id")
+  isActive                          Boolean                            @default(true) @map("is_active")
+  status                            CompanyStatus                      @default(PENDING)
+  createdAt                         DateTime                           @default(now()) @map("created_at")
+  updatedAt                         DateTime                           @updatedAt @map("updated_at")
+  subscriptions                     CompanySubscription[]
+  billingCustomers                  BillingCustomer[]
+  billingPaymentMethods             BillingPaymentMethod[]
+  billingPaymentAttempts            BillingPaymentAttempt[]
+  memberships                       Membership[]
+  roles                             CompanyRole[]
+  units                             CompanyUnit[]
+  formSignatorySetups               FormSignatorySetup[]
+  chartAccounts                     ChartAccount[]
+  accountMappings                   CompanyAccountMapping[]
+  bankAccounts                      BankAccount[]
+  defaultAccounts                   DefaultAccount[]
+  creditDebitMaintenances           CreditDebitMaintenance[]
+  serviceMaintenances               ServiceMaintenance[]
+  terms                             Term[]
+  projects                          ProjectMaintenance[]
+  itemAttributes                    ItemAttribute[]
+  itemCategories                    ItemCategory[]
+  unitOfMeasurements                UnitOfMeasurement[]
+  paymentTypes                      PaymentType[]
+  discounts                         Discount[]
+  salesQuotationEntries             SalesQuotationEntry[]
+  salesOrderEntries                 SalesOrderEntry[]
+  responsibilityCenters             ResponsibilityCenter[]
+  parties                           Party[]
+  accountsPayableVouchers           AccountsPayableVoucher[]
+  accountsPayableVoucherDetails     AccountsPayableVoucherDetails[]
+  journalVouchers                   JournalVoucher[]
+  officialReceipts                  OfficialReceipt[]
+  serviceInvoices                   ServiceInvoice[]
+  salesInvoices                     SalesInvoice[]
+  salesQuotations                   SalesQuotation[]
+  salesOrders                       SalesOrder[]
+  deliveryReceipts                  DeliveryReceipt[]
+  collectionReceipts                CollectionReceipt[]
+  billingInvoices                   BillingInvoice[]
+  officialReceiptDetails            OfficialReceiptDetails[]
+  serviceInvoiceDetails             ServiceInvoiceDetails[]
+  collectionReceiptDetails          CollectionReceiptDetails[]
+  billingInvoiceDetails             BillingInvoiceDetails[]
+  billings                          Billing[]
+  billingDetails                    BillingDetails[]
+  billingStatements                 BillingStatement[]
+  billingStatementDetails           BillingStatementDetails[]
+  journalEntryHeaders               JournalEntryHeader[]
+  creditMemos                       CreditMemo[]
+  debitMemos                        DebitMemo[]
+  warehouses                        Warehouse[]
+  warehouseAccess                   WarehouseAccess[]
+  approverSetups                    ApproverSetup[]
+  approvalRules                     ApprovalRule[]
+  approvalTransactions              ApprovalTransaction[]
+  userTablePreferences              UserTablePreference[]
+  auditLogs                         AuditLog[]
+  onboardingDrafts                  UserOnboardingDraft[]              @relation("ProvisionedOnboardingCompany")
+  createdByUser                     User?                              @relation("CompanyCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
+  acknowledgementReceipts           AcknowledgementReceipt[]
+  acknowledgementReceiptDetails     AcknowledgementReceiptDetails[]
+  provisionalReceipts               ProvisionalReceipt[]
+  provisionalReceiptDetails         ProvisionalReceiptDetails[]
+  cashVouchers                      CashVoucher[]
+  cashVoucherDetails                CashVoucherDetail[]
+  disbursementVouchers              DisbursementVoucher[]
+  disbursementVoucherDetails        DisbursementVoucherDetail[]
+  cashAdvances                      CashAdvance[]
+  cashAdvanceDetails                CashAdvanceDetail[]
+  pettyCashVouchers                 PettyCashVoucher[]
+  pettyCashVoucherDetails           PettyCashVoucherDetail[]
+  pettyCashReplenishments           PettyCashReplenishment[]
+  pettyCashReplenishmentDetails     PettyCashReplenishmentDetail[]
+  pettyCashCountSheets              PettyCashCountSheet[]
+  revolvingFunds                    RevolvingFund[]
+  revolvingFundDetails              RevolvingFundDetail[]
+  revolvingFundReplenishments       RevolvingFundReplenishment[]
+  revolvingFundReplenishmentDetails RevolvingFundReplenishmentDetail[]
+  requestsForPayment                RequestForPayment[]
+  requestForPaymentDetails          RequestForPaymentDetail[]
+  advancesToSuppliers               AdvancesToSupplier[]
+  purchaseRequests                  PurchaseRequest[]
+  purchaseRequestEntries            PurchaseRequestEntry[]
+  purchaseOrders                    PurchaseOrder[]
+  purchaseOrderEntries              PurchaseOrderEntry[]
+  ocrModuleConfigs                  OcrModuleConfig[]
+  customizedReportLayouts           CustomizedReportLayout[]
+
+  @@index([createdByUserId])
+  @@map("companies")
+}
+
+model CompanyUnit {
+  id                                Int                                @id @default(autoincrement())
+  companyId                         Int                                @map("company_id")
+  parentUnitId                      Int?                               @map("parent_unit_id")
+  type                              CompanyUnitType
+  code                              String?
+  name                              String
+  tin                               String?
+  address                           String?
+  contactNumber                     String?                            @map("contact_number")
+  email                             String?
+  isActive                          Boolean                            @default(true) @map("is_active")
+  inheritsCompanyProfile            Boolean                            @default(false) @map("inherits_company_profile")
+  canTransactSales                  Boolean                            @default(false) @map("can_transact_sales")
+  canHoldInventory                  Boolean                            @default(false) @map("can_hold_inventory")
+  createdAt                         DateTime                           @default(now()) @map("created_at")
+  updatedAt                         DateTime                           @updatedAt @map("updated_at")
+  company                           Company                            @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  parentUnit                        CompanyUnit?                       @relation("CompanyUnitHierarchy", fields: [parentUnitId], references: [id], onDelete: SetNull)
+  childUnits                        CompanyUnit[]                      @relation("CompanyUnitHierarchy")
+  membershipAccess                  MembershipUnitAccess[]
+  formSignatorySetups               FormSignatorySetup[]
+  transactionNumbers                TransactionNumberSequence[]
+  roles                             CompanyRole[]
+  warehouseBranches                 WarehouseBranch[]
+  accountsPayableVouchers           AccountsPayableVoucher[]
+  accountsPayableVoucherDetails     AccountsPayableVoucherDetails[]
+  journalVouchers                   JournalVoucher[]
+  officialReceipts                  OfficialReceipt[]
+  serviceInvoices                   ServiceInvoice[]
+  salesInvoices                     SalesInvoice[]
+  salesQuotations                   SalesQuotation[]
+  salesQuotationEntries             SalesQuotationEntry[]
+  salesOrderEntries                 SalesOrderEntry[]
+  salesOrders                       SalesOrder[]
+  deliveryReceipts                  DeliveryReceipt[]
+  collectionReceipts                CollectionReceipt[]
+  billingInvoices                   BillingInvoice[]
+  officialReceiptDetails            OfficialReceiptDetails[]
+  serviceInvoiceDetails             ServiceInvoiceDetails[]
+  collectionReceiptDetails          CollectionReceiptDetails[]
+  billingInvoiceDetails             BillingInvoiceDetails[]
+  billings                          Billing[]
+  billingDetails                    BillingDetails[]
+  billingStatements                 BillingStatement[]
+  billingStatementDetails           BillingStatementDetails[]
+  journalEntryHeaders               JournalEntryHeader[]
+  creditMemos                       CreditMemo[]
+  debitMemos                        DebitMemo[]
+  acknowledgementReceipts           AcknowledgementReceipt[]
+  acknowledgementReceiptDetails     AcknowledgementReceiptDetails[]
+  provisionalReceipts               ProvisionalReceipt[]
+  provisionalReceiptDetails         ProvisionalReceiptDetails[]
+  cashVouchers                      CashVoucher[]
+  cashVoucherDetails                CashVoucherDetail[]
+  disbursementVouchers              DisbursementVoucher[]
+  disbursementVoucherDetails        DisbursementVoucherDetail[]
+  cashAdvances                      CashAdvance[]
+  cashAdvanceDetails                CashAdvanceDetail[]
+  requestsForPayment                RequestForPayment[]
+  requestForPaymentDetails          RequestForPaymentDetail[]
+  pettyCashVouchers                 PettyCashVoucher[]
+  pettyCashVoucherDetails           PettyCashVoucherDetail[]
+  pettyCashReplenishments           PettyCashReplenishment[]
+  pettyCashReplenishmentDetails     PettyCashReplenishmentDetail[]
+  pettyCashCountSheets              PettyCashCountSheet[]
+  revolvingFunds                    RevolvingFund[]
+  revolvingFundDetails              RevolvingFundDetail[]
+  revolvingFundReplenishments       RevolvingFundReplenishment[]
+  revolvingFundReplenishmentDetails RevolvingFundReplenishmentDetail[]
+  advancesToSuppliers               AdvancesToSupplier[]
+  purchaseRequests                  PurchaseRequest[]
+  purchaseRequestEntries            PurchaseRequestEntry[]
+  purchaseOrders                    PurchaseOrder[]
+  purchaseOrderEntries              PurchaseOrderEntry[]
+  customizedReportLayouts           CustomizedReportLayout[]
+
+  @@unique([companyId, code])
+  @@index([companyId])
+  @@index([parentUnitId])
+  @@map("company_units")
+}
+
+enum CompanyUnitType {
+  HEAD_OFFICE
+  BRANCH
+  SATELLITE
+}
+
+enum CompanyStatus {
+  PENDING
+  PROVISIONING
+  ACTIVE
+  FAILED
+  SUSPENDED
+}
+
+enum TaxpayerType {
+  INDIVIDUAL
+  NON_INDIVIDUAL
+}

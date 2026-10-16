@@ -1,6 +1,6 @@
 import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { ChartAccountStatus } from '@prisma/client';
+import { ChartAccountStatus } from '#gr8neo/prisma/books';
 
 export class CollectionTypeOptionQueryDto {
   @ApiPropertyOptional({ description: 'Search across collection type name, description, or generated revenue account', maxLength: 120, example: 'tuition' })

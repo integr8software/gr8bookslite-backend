@@ -1,4 +1,4 @@
-import type { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, Prisma } from '@prisma/client';
+import type { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, Prisma } from '#gr8neo/prisma/books';
 import { ChartAccountInclude } from '../prisma/chart-account.include';
 
 export type ChartAccountPayload = Prisma.ChartAccountGetPayload<{

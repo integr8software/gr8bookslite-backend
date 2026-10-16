@@ -1,3 +1,4 @@
+import { EmployeePartyLookupModule } from '../../books/maintenance/party-maintenance/lookups/employee-party-lookup.module';
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
 import { JwtModule } from '@nestjs/jwt';
@@ -15,6 +16,7 @@ import { getJwtExpiresInSeconds, getJwtSecret } from './utils/jwt-config.util';
 
 @Module({
   imports: [
+    EmployeePartyLookupModule,
     ConfigModule,
     AccessControlModule,
     UsersModule,

@@ -1,7 +1,23 @@
-import type { Prisma, TransactionNumberSequence } from '@prisma/client';
-import type { PrismaService } from '../../../../prisma/prisma.service';
+import type { Prisma, TransactionNumberSequence } from '#gr8neo/prisma/books';
 
-export type TransactionNumberWriteClient = PrismaService | Prisma.TransactionClient;
+// Scalar-only capabilities keep guarded legacy seed commands compatible without
+// exposing Core relations through the independent Books client.
+type SequenceWhere = { id?: { in: number[] }; branchUnitId?: number | { in: number[] }; moduleId?: number; status?: TransactionNumberSequence['status'] };
+export interface TransactionNumberWriteClient {
+  transactionNumberSequence: {
+    findFirst(args: { where: SequenceWhere }): PromiseLike<TransactionNumberSequence | null>;
+    findMany(args: { where: SequenceWhere }): PromiseLike<TransactionNumberSequence[]>;
+    findUnique(args: { where: { moduleId_branchUnitId: { moduleId: number; branchUnitId: number } } }): PromiseLike<TransactionNumberSequence | null>;
+    count(args: { where: SequenceWhere }): PromiseLike<number>;
+    updateMany(args: { where: SequenceWhere; data: { currentNumber?: number; temporaryCurrentNumber?: number } }): PromiseLike<{ count: number }>;
+    createMany(args: { data: Prisma.TransactionNumberSequenceCreateManyInput[]; skipDuplicates: boolean }): PromiseLike<{ count: number }>;
+  };
+}
+export interface TransactionNumberReferences {
+  module(code: string): PromiseLike<{ id: number } | null>;
+  units(companyId: number, activeOnly: boolean): PromiseLike<Array<{ id: number }>>;
+  branch(companyId: number, branchUnitId: number): PromiseLike<{ id: number } | null>;
+}
 
 export type TransactionNumberScope = 'all' | 'branch';
 

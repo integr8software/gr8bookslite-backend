@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { ChartAccountStatus, DefaultAccountTemplateType, Prisma, ServiceAccountSetupMode } from '@prisma/client';
+import { ChartAccountStatus, DefaultAccountTemplateType, Prisma, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
 import { CollectionTypeOptionQueryDto } from '../dto/collection-type-option-query.dto';
 import { GetCollectionTypeDto } from '../dto/get-collection-type.dto';
 

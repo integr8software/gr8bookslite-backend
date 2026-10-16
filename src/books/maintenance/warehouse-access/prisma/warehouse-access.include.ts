@@ -1,18 +1,3 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
 
-export const WarehouseAccessInclude = {
-  warehouse: {
-    select: {
-      id: true,
-      code: true,
-      name: true,
-    },
-  },
-  user: {
-    select: {
-      id: true,
-      name: true,
-      email: true,
-    },
-  },
-} satisfies Prisma.WarehouseAccessInclude;
+export const WarehouseAccessInclude = { warehouse: { select: { id: true, code: true, name: true } } } satisfies Prisma.WarehouseAccessInclude;

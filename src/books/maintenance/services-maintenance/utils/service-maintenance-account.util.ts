@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { ChartAccountLevel, ChartAccountStatus, ServiceMaintenanceType } from '@prisma/client';
+import { ChartAccountLevel, ChartAccountStatus, ServiceMaintenanceType } from '#gr8neo/prisma/books';
 import { parsePositiveBigIntId } from '../../../../common/utils/id.util';
 import { generateNextAccountCodeFromSiblings } from '../../chart-of-accounts/utils/chart-account-code.util';
 import {

@@ -1,10 +1,11 @@
+import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { WarehouseBranchAvailabilityMode, WarehouseStatus } from '@prisma/client';
 import { WarehouseLookupService } from './warehouse-lookup.service';
 
 describe('WarehouseLookupService', () => {
   it('combines branch visibility and search filters for active warehouses', async () => {
     const prisma = { warehouse: { findMany: jest.fn() } };
-    const service = new WarehouseLookupService(prisma as never);
+    const service = new WarehouseLookupService(...booksPersistence(prisma));
     prisma.warehouse.findMany.mockResolvedValue([{ id: 20n, code: 'MAIN', name: 'Main Warehouse', status: WarehouseStatus.ACTIVE }]);
 
     const result = await service.findOptions({ companyId: 11, branchUnitId: 4, search: ' main ' });

@@ -1,3 +1,4 @@
+import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { PaymentTypeClassification, PaymentTypeStatus } from '@prisma/client';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { PaymentTypeMaintenanceService } from './payment-type-maintenance.service';
@@ -10,7 +11,7 @@ describe('PaymentTypeMaintenanceService payment type options', () => {
       },
     };
 
-    return { prisma, service: new PaymentTypeMaintenanceService(prisma as never) };
+    return { prisma, service: new PaymentTypeMaintenanceService(...booksPersistence(prisma)) };
   }
 
   it('returns active payment types for the requested classification', async () => {

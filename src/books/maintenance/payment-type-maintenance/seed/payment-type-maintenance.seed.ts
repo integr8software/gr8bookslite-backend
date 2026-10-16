@@ -1,7 +1,7 @@
-import { PaymentTypeClassification, PaymentTypeStatus, Prisma } from '@prisma/client';
-import { PrismaService } from '../../../../prisma/prisma.service';
+import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
+import { PaymentTypeClassification, PaymentTypeStatus, Prisma } from '#gr8neo/prisma/books';
 
-type PaymentTypeWriteClient = Pick<PrismaService, 'paymentType'> | Prisma.TransactionClient;
+type PaymentTypeWriteClient = BooksSeedTransaction;
 
 export const PaymentTypeMaintenanceSeedRecords = [
   {
@@ -55,7 +55,7 @@ export const PaymentTypeMaintenanceSeedRecords = [
 ] as const;
 
 export async function seedCompanyPaymentTypeMaintenanceDefaults(tx: PaymentTypeWriteClient, companyId: number) {
-  const existingPaymentTypes = await tx.paymentType.findMany({
+  const paymentTypeFindManyArgs1 = {
     where: {
       companyId,
       name: {
@@ -63,7 +63,9 @@ export async function seedCompanyPaymentTypeMaintenanceDefaults(tx: PaymentTypeW
       },
     },
     select: { name: true },
-  });
+  } satisfies Prisma.PaymentTypeFindManyArgs;
+  const findManyPaymentType1 = tx.paymentType.findMany<typeof paymentTypeFindManyArgs1>;
+  const existingPaymentTypes = await findManyPaymentType1(paymentTypeFindManyArgs1);
   const existingNames = new Set(existingPaymentTypes.map((paymentType) => paymentType.name));
   const missingPaymentTypes = PaymentTypeMaintenanceSeedRecords.filter((paymentType) => !existingNames.has(paymentType.name));
 
@@ -71,7 +73,7 @@ export async function seedCompanyPaymentTypeMaintenanceDefaults(tx: PaymentTypeW
     return 0;
   }
 
-  const result = await tx.paymentType.createMany({
+  const paymentTypeCreateManyArgs2 = {
     data: missingPaymentTypes.map((paymentType) => ({
       companyId,
       name: paymentType.name,
@@ -82,7 +84,9 @@ export async function seedCompanyPaymentTypeMaintenanceDefaults(tx: PaymentTypeW
       createdByUserId: null,
     })),
     skipDuplicates: true,
-  });
+  } satisfies Prisma.PaymentTypeCreateManyArgs;
+  const createManyPaymentType2 = tx.paymentType.createMany<typeof paymentTypeCreateManyArgs2>;
+  const result = await createManyPaymentType2(paymentTypeCreateManyArgs2);
 
   return result.count;
 }

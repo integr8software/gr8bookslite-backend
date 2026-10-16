@@ -1,14 +1,22 @@
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType, ServiceAccountSetupMode } from '@prisma/client';
+import {
+  AccountNature,
+  ChartAccountLevel,
+  ChartAccountStatus,
+  ChartAccountType,
+  DefaultAccountTemplateType,
+  ServiceAccountSetupMode,
+} from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { MaintenanceTransactionOptions } from '../../../common/constants/transaction.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction, getModulePermissions } from '../../../common/utils/module-permissions.util';
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { SystemAccountGroupTags } from '../chart-of-accounts/utils/system-account-groups.util';
 import { CollectionTypeOptionQueryDto } from './dto/collection-type-option-query.dto';
 import { CreateCollectionTypeDto } from './dto/create-collection-type.dto';
@@ -45,14 +53,19 @@ export type CollectionTypeMaintenanceContext = {
 
 @Injectable()
 export class CollectionTypeService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly lookupService: CollectionTypeLookupService = new CollectionTypeLookupService(prisma),
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+    private readonly lookupService: CollectionTypeLookupService,
   ) {}
 
   async findAll(user: AuthUser, query: GetCollectionTypeDto, context: CollectionTypeMaintenanceContext) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const moduleCode = context.moduleCode;
     const label = context.label;
     ensureModuleAction(user, companyId, moduleCode, PermissionAction.VIEW, `You do not have permission to view ${label}.`);
@@ -78,7 +91,7 @@ export class CollectionTypeService {
     ]);
 
     return {
-      defaultAccounts: await mapCollectionTypesWithAuditUsers(this.prisma, defaultAccounts),
+      defaultAccounts: await mapCollectionTypesWithAuditUsers(this.core, defaultAccounts),
       statistics,
       pagination: {
         page,
@@ -92,14 +105,14 @@ export class CollectionTypeService {
 
   async findOne(user: AuthUser, id: string, context: CollectionTypeMaintenanceContext) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const moduleCode = context.moduleCode;
     const label = context.label;
     ensureModuleAction(user, companyId, moduleCode, PermissionAction.VIEW, `You do not have permission to view ${label}.`);
     const template = await this.findTemplateOrThrow(companyId, parsePositiveBigIntId(id), context.type);
 
     return {
-      defaultAccount: (await mapCollectionTypesWithAuditUsers(this.prisma, [template]))[0],
+      defaultAccount: (await mapCollectionTypesWithAuditUsers(this.core, [template]))[0],
       permissions: getModulePermissions(user, companyId, moduleCode, { includeCancel: true, includeImport: true }),
     };
   }
@@ -114,7 +127,7 @@ export class CollectionTypeService {
 
   async create(user: AuthUser, dto: CreateCollectionTypeDto, context: CollectionTypeMaintenanceContext) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const moduleCode = context.moduleCode;
     const label = context.label;
     ensureModuleAction(user, companyId, moduleCode, PermissionAction.CREATE, `You do not have permission to add ${label}.`);
@@ -160,7 +173,7 @@ export class CollectionTypeService {
         });
       }, MaintenanceTransactionOptions);
 
-      const mappedAccount = (await mapCollectionTypesWithAuditUsers(this.prisma, [template]))[0];
+      const mappedAccount = (await mapCollectionTypesWithAuditUsers(this.core, [template]))[0];
       const firstGenerated = mappedAccount.generatedAccounts?.[0];
       const message = firstGenerated
         ? `Collection type created successfully. Saved with Account Code - Account Title: ${firstGenerated.accountCode} - ${firstGenerated.accountTitle}.`
@@ -178,7 +191,7 @@ export class CollectionTypeService {
 
   async update(user: AuthUser, id: string, dto: UpdateCollectionTypeDto, context: CollectionTypeMaintenanceContext) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const moduleCode = context.moduleCode;
     const label = context.label;
     ensureModuleAction(user, companyId, moduleCode, PermissionAction.UPDATE, `You do not have permission to edit ${label}.`);
@@ -280,7 +293,7 @@ export class CollectionTypeService {
 
       return {
         message: 'Collection type updated successfully.',
-        defaultAccount: (await mapCollectionTypesWithAuditUsers(this.prisma, [template]))[0],
+        defaultAccount: (await mapCollectionTypesWithAuditUsers(this.core, [template]))[0],
       };
     } catch (error) {
       throwConflictOnPrismaUniqueError(error, 'Collection Type Name already exists.');
@@ -290,7 +303,7 @@ export class CollectionTypeService {
 
   async updateStatus(user: AuthUser, id: string, dto: UpdateStatusCollectionTypeDto, context: CollectionTypeMaintenanceContext) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const moduleCode = context.moduleCode;
     const label = context.label;
     ensureModuleAction(user, companyId, moduleCode, PermissionAction.CANCEL, `You do not have permission to inactivate ${label}.`);
@@ -314,7 +327,7 @@ export class CollectionTypeService {
 
     return {
       message: dto.status === ChartAccountStatus.ACTIVE ? 'Collection type activated successfully.' : 'Collection type inactivated successfully.',
-      defaultAccount: (await mapCollectionTypesWithAuditUsers(this.prisma, [template]))[0],
+      defaultAccount: (await mapCollectionTypesWithAuditUsers(this.core, [template]))[0],
     };
   }
 

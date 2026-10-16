@@ -1,11 +1,11 @@
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { PaymentType, PaymentTypeClassification, PaymentTypeStatus, Prisma } from '@prisma/client';
+import { PaymentType, PaymentTypeClassification, PaymentTypeStatus, Prisma } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { resolveAuditUserNames } from '../../../common/utils/audit-user.util';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CreatePaymentTypeDto } from './dto/create-payment-type.dto';
 import { GetPaymentTypeListQueryDto } from './dto/get-payment-type-list-query.dto';
 import { ImportPaymentTypesDto } from './dto/import-payment-types.dto';
@@ -13,17 +13,24 @@ import { PaymentTypeLookupQueryDto } from './dto/payment-type-lookup-query.dto';
 import { UpdatePaymentTypeDto } from './dto/update-payment-type.dto';
 import { mapPaymentType } from './mappers/payment-type-maintenance.mapper';
 
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction, getModulePermissions } from '../../../common/utils/module-permissions.util';
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
 import { normalizeWhitespace } from '../../../common/utils/string-normalization.util';
 @Injectable()
 export class PaymentTypeMaintenanceService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
+
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
 
   async findAll(user: AuthUser, query: GetPaymentTypeListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'PT', PermissionAction.VIEW, 'You do not have permission to manage payment types.');
 
     const page = query.page ?? DefaultPage;
@@ -58,7 +65,7 @@ export class PaymentTypeMaintenanceService {
 
   async findOptions(user: AuthUser, query: PaymentTypeLookupQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const search = query.search?.trim();
 
     const paymentTypes = await this.prisma.paymentType.findMany({
@@ -92,7 +99,7 @@ export class PaymentTypeMaintenanceService {
 
   async findOne(user: AuthUser, id: string) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'PT', PermissionAction.VIEW, 'You do not have permission to manage payment types.');
     const paymentType = await this.findPaymentTypeOrThrow(companyId, parsePositiveBigIntId(id));
 
@@ -104,7 +111,7 @@ export class PaymentTypeMaintenanceService {
 
   async create(user: AuthUser, dto: CreatePaymentTypeDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'PT', PermissionAction.CREATE, 'You do not have permission to manage payment types.');
 
     await this.ensureNameAvailable(companyId, dto.name);
@@ -133,7 +140,7 @@ export class PaymentTypeMaintenanceService {
 
   async update(user: AuthUser, id: string, dto: UpdatePaymentTypeDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'PT', PermissionAction.UPDATE, 'You do not have permission to manage payment types.');
     const paymentTypeId = parsePositiveBigIntId(id);
 
@@ -166,7 +173,7 @@ export class PaymentTypeMaintenanceService {
 
   async importPaymentTypes(user: AuthUser, dto: ImportPaymentTypesDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'PT', PermissionAction.CREATE, 'You do not have permission to manage payment types.');
     this.ensureNoDuplicateImportNames(dto.paymentTypes);
 
@@ -292,10 +299,7 @@ export class PaymentTypeMaintenanceService {
   }
 
   private async mapPaymentTypesWithAuditUsers(paymentTypes: PaymentType[]) {
-    const userNames = await resolveAuditUserNames(
-      this.prisma,
-      paymentTypes.flatMap((paymentType) => [paymentType.createdByUserId, paymentType.updatedByUserId]),
-    );
+    const userNames = await this.core.auditUserNames(paymentTypes.flatMap((paymentType) => [paymentType.createdByUserId, paymentType.updatedByUserId]));
 
     return paymentTypes.map((paymentType) => mapPaymentType(paymentType, userNames));
   }

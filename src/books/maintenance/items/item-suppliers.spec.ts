@@ -1,3 +1,4 @@
+import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { ItemSupplierDto } from './dto/item-supplier.dto';
@@ -52,7 +53,7 @@ describe('Item supplier persistence', () => {
       party: { count: jest.fn().mockResolvedValue(1) },
       itemBasicInfo: { findFirst: jest.fn().mockResolvedValue(saved), update: jest.fn().mockResolvedValue(saved) },
     };
-    return { prisma, service: new ItemsService(prisma as never) };
+    return { prisma, service: new ItemsService(...booksPersistence(prisma)) };
   }
 
   it.each([[{ ...row, isDefault: false }], [row, { ...row, supplierId: '3' }], [row, { ...row, isDefault: false }]])(

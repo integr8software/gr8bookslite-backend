@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { ItemCategoryAccountingSetupMode, ItemCategoryStatus } from '@prisma/client';
+import { ItemCategoryAccountingSetupMode, ItemCategoryStatus } from '#gr8neo/prisma/books';
 
 export class ItemCategoryAccountingSetupResponseDto {
   @ApiProperty()

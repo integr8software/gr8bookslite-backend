@@ -1,7 +1,9 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
+import { Prisma as CorePrisma } from '#gr8neo/prisma/core';
 import { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { CreateApproverSetupDto } from './dto/create-approver-setup.dto';
 import {
   ApproverSetupModulesResponse,
@@ -14,27 +16,22 @@ import { mapApproverSetup } from './mappers/approver-setup.mapper';
 
 const ApproverSetupInclude = {
   approvers: {
-    include: {
-      user: {
-        select: {
-          id: true,
-          name: true,
-          email: true,
-        },
-      },
-    },
     orderBy: {
       sequence: 'asc',
     },
   },
 } satisfies Prisma.ApproverSetupInclude;
+type ApproverSetupWithApprovers = Prisma.ApproverSetupGetPayload<{ include: typeof ApproverSetupInclude }>;
 
 @Injectable()
 export class ApproverSetupsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: BooksPrismaService,
+    private readonly core: CoreLookupService,
+  ) {}
 
   async findModules(): Promise<ApproverSetupModulesResponse> {
-    const modules = await this.prisma.module.findMany({
+    const modules = await this.core.findManyModules({
       where: {
         OR: ApproverSetupModuleTypeWhere,
         isActive: true,
@@ -57,8 +54,12 @@ export class ApproverSetupsService {
     const approverUserIds = await this.getValidApproverUserIds(companyId, dto.approverUserIds);
     const moduleScope = dto.moduleScope.trim();
     const type = dto.type.trim();
+    const moduleInfo = await this.core.findFirstModule({
+      where: { code: moduleScope },
+      select: { name: true },
+    });
 
-    const existing = await this.prisma.approverSetup.findFirst({
+    const existing = await this.prisma.persistence.approverSetup.findFirst({
       where: {
         companyId,
         moduleScope,
@@ -70,7 +71,7 @@ export class ApproverSetupsService {
       throw new BadRequestException(`Approver setup for module "${moduleScope}" with type "${type}" already exists.`);
     }
 
-    const setup = await this.prisma.$transaction(async (tx) => {
+    const setup = await this.prisma.persistence.$transaction(async (tx) => {
       const createdSetup = await tx.approverSetup.create({
         data: {
           companyId,
@@ -101,11 +102,6 @@ export class ApproverSetupsService {
       });
 
       if (!existingRule) {
-        const moduleInfo = await tx.module.findFirst({
-          where: { code: moduleScope },
-          select: { name: true },
-        });
-
         await tx.approvalRule.create({
           data: {
             amount: '',
@@ -127,7 +123,7 @@ export class ApproverSetupsService {
 
     return {
       message: 'Approver setup created.',
-      setup: mapApproverSetup(setup),
+      setup: await this.mapSetup(setup),
     };
   }
 
@@ -138,7 +134,7 @@ export class ApproverSetupsService {
     const moduleScope = dto.moduleScope.trim();
     const type = dto.type.trim();
 
-    const duplicate = await this.prisma.approverSetup.findFirst({
+    const duplicate = await this.prisma.persistence.approverSetup.findFirst({
       where: {
         companyId,
         moduleScope,
@@ -151,7 +147,7 @@ export class ApproverSetupsService {
       throw new BadRequestException(`Approver setup for module "${moduleScope}" with type "${type}" already exists.`);
     }
 
-    const setup = await this.prisma.$transaction(async (tx) => {
+    const setup = await this.prisma.persistence.$transaction(async (tx) => {
       await tx.approverSetupUser.deleteMany({
         where: {
           approverSetupId: setupId,
@@ -184,7 +180,7 @@ export class ApproverSetupsService {
 
     return {
       message: 'Approver setup updated.',
-      setup: mapApproverSetup(setup),
+      setup: await this.mapSetup(setup),
     };
   }
 
@@ -192,7 +188,7 @@ export class ApproverSetupsService {
     const companyId = this.getCompanyContext(user);
     await this.assertSetupBelongsToCompany(companyId, setupId);
 
-    const setup = await this.prisma.approverSetup.update({
+    const setup = await this.prisma.persistence.approverSetup.update({
       where: {
         id: setupId,
       },
@@ -204,7 +200,7 @@ export class ApproverSetupsService {
 
     return {
       message: 'Approver setup status updated.',
-      setup: mapApproverSetup(setup),
+      setup: await this.mapSetup(setup),
     };
   }
 
@@ -212,7 +208,7 @@ export class ApproverSetupsService {
     const companyId = this.getCompanyContext(user);
     await this.assertSetupBelongsToCompany(companyId, setupId);
 
-    await this.prisma.approverSetup.delete({
+    await this.prisma.persistence.approverSetup.delete({
       where: {
         id: setupId,
       },
@@ -232,8 +228,8 @@ export class ApproverSetupsService {
       companyId,
     };
 
-    const [items, total] = await this.prisma.$transaction([
-      this.prisma.approverSetup.findMany({
+    const [items, total] = await this.prisma.persistence.$transaction([
+      this.prisma.persistence.approverSetup.findMany({
         where,
         include: ApproverSetupInclude,
         orderBy: {
@@ -242,11 +238,11 @@ export class ApproverSetupsService {
         skip: (page - 1) * limit,
         take: limit,
       }),
-      this.prisma.approverSetup.count({ where }),
+      this.prisma.persistence.approverSetup.count({ where }),
     ]);
 
     return {
-      items: items.map(mapApproverSetup),
+      items: await Promise.all(items.map((item) => this.mapSetup(item))),
       page,
       limit,
       total,
@@ -259,34 +255,32 @@ export class ApproverSetupsService {
     const page = Math.max(query.page, 1);
     const limit = Math.min(Math.max(query.limit, 1), 100);
     const search = query.search?.trim();
-    const where: Prisma.UserWhereInput = {
-      memberships: {
-        some: {
-          companyId,
+    const users = await this.core.findManyUsers({
+      where: {
+        memberships: {
+          some: {
+            companyId,
+          },
         },
+        ...(search
+          ? {
+              OR: [
+                {
+                  name: {
+                    contains: search,
+                    mode: 'insensitive',
+                  },
+                },
+                {
+                  email: {
+                    contains: search,
+                    mode: 'insensitive',
+                  },
+                },
+              ],
+            }
+          : {}),
       },
-      ...(search
-        ? {
-            OR: [
-              {
-                name: {
-                  contains: search,
-                  mode: 'insensitive',
-                },
-              },
-              {
-                email: {
-                  contains: search,
-                  mode: 'insensitive',
-                },
-              },
-            ],
-          }
-        : {}),
-    };
-
-    const users = await this.prisma.user.findMany({
-      where,
       select: {
         id: true,
         name: true,
@@ -311,7 +305,7 @@ export class ApproverSetupsService {
   }
 
   private async assertSetupBelongsToCompany(companyId: number, setupId: string) {
-    const setup = await this.prisma.approverSetup.findFirst({
+    const setup = await this.prisma.persistence.approverSetup.findFirst({
       where: {
         id: setupId,
         companyId,
@@ -328,16 +322,10 @@ export class ApproverSetupsService {
 
   private async getValidApproverUserIds(companyId: number, userIds: number[]) {
     const approverUserIds = [...new Set(userIds)];
-    const existingUsers = await this.prisma.user.findMany({
+    const existingUsers = await this.core.findManyUsers({
       where: {
-        id: {
-          in: approverUserIds,
-        },
-        memberships: {
-          some: {
-            companyId,
-          },
-        },
+        id: { in: approverUserIds },
+        memberships: { some: { companyId } },
       },
       select: {
         id: true,
@@ -352,12 +340,32 @@ export class ApproverSetupsService {
 
     return approverUserIds;
   }
+
+  private async mapSetup(setup: ApproverSetupWithApprovers) {
+    const userIds = setup.approvers.map((approver) => approver.userId);
+    const users = await this.core.findManyUsers({
+      where: { id: { in: userIds } },
+      select: { id: true, name: true, email: true },
+    });
+    const userById = new Map(users.map((user) => [user.id, user] as const));
+    const missingIds = userIds.filter((id) => !userById.has(id));
+    if (missingIds.length) {
+      throw new NotFoundException(`Approver user records are unavailable: ${missingIds.join(', ')}`);
+    }
+
+    return mapApproverSetup({
+      ...setup,
+      approvers: setup.approvers.map((approver) => ({
+        user: userById.get(approver.userId)!,
+      })),
+    });
+  }
 }
 
 const ApproverSetupModuleTypeWhere = [
   { type: { array_contains: ['transaction'] } },
   { type: { array_contains: ['Transaction'] } },
-] satisfies Prisma.ModuleWhereInput[];
+] satisfies CorePrisma.ModuleWhereInput[];
 
 function getApproverSetupValidUntil(dto: CreateApproverSetupDto) {
   if (dto.type.trim() !== 'Temporary') {

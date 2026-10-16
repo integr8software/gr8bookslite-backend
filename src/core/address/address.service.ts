@@ -1,6 +1,6 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
-import { PrismaService } from '../../prisma/prisma.service';
+import { Prisma } from '#gr8neo/prisma/core';
+import { CorePrismaService } from '../../prisma/core-prisma.service';
 import { AddressAutocompleteQueryDto } from './dto/address-autocomplete-query.dto';
 import { BarangayListQueryDto } from './dto/barangay-list-query.dto';
 import { mapAddressAutocomplete, mapBarangay, mapCityMunicipality, mapProvince, mapRegion } from './mappers/address.mapper';
@@ -9,7 +9,11 @@ import type { AddressNameResolutionInput, AddressNameResolutionResult } from './
 
 @Injectable()
 export class AddressService {
-  constructor(private readonly prisma: PrismaService) {}
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(private readonly prismaProvider: CorePrismaService) {}
 
   async listRegions() {
     const regions = await this.prisma.region.findMany({

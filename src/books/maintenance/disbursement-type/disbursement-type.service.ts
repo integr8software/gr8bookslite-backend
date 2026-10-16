@@ -1,14 +1,15 @@
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { AccountNature, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType, ServiceAccountSetupMode } from '@prisma/client';
+import { AccountNature, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { MaintenanceTransactionOptions } from '../../../common/constants/transaction.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction, getModulePermissions } from '../../../common/utils/module-permissions.util';
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CreateChartAccountDto } from '../chart-of-accounts/dto/create-chart-account.dto';
 import { assertCanCreateAccountLevel } from '../chart-of-accounts/utils/chart-account-code.util';
 import { mergeAccountGroupTags } from '../chart-of-accounts/utils/system-account-groups.util';
@@ -49,14 +50,19 @@ export type DisbursementTypeMaintenanceContext = {
 
 @Injectable()
 export class DisbursementTypeService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
   constructor(
-    private readonly prisma: PrismaService,
-    private readonly lookupService: DisbursementTypeLookupService = new DisbursementTypeLookupService(prisma),
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+    private readonly lookupService: DisbursementTypeLookupService,
   ) {}
 
   async findAll(user: AuthUser, query: GetDisbursementTypeDto, context: DisbursementTypeMaintenanceContext) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const moduleCode = context.moduleCode;
     const label = context.label;
     ensureModuleAction(user, companyId, moduleCode, PermissionAction.VIEW, `You do not have permission to view ${label}.`);
@@ -82,7 +88,7 @@ export class DisbursementTypeService {
     ]);
 
     return {
-      defaultAccounts: await mapDisbursementTypesWithAuditUsers(this.prisma, defaultAccounts),
+      defaultAccounts: await mapDisbursementTypesWithAuditUsers(this.core, defaultAccounts),
       statistics,
       pagination: {
         page,
@@ -96,14 +102,14 @@ export class DisbursementTypeService {
 
   async findOne(user: AuthUser, id: string, context: DisbursementTypeMaintenanceContext) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const moduleCode = context.moduleCode;
     const label = context.label;
     ensureModuleAction(user, companyId, moduleCode, PermissionAction.VIEW, `You do not have permission to view ${label}.`);
     const template = await this.findTemplateOrThrow(companyId, parsePositiveBigIntId(id), context.type);
 
     return {
-      defaultAccount: (await mapDisbursementTypesWithAuditUsers(this.prisma, [template]))[0],
+      defaultAccount: (await mapDisbursementTypesWithAuditUsers(this.core, [template]))[0],
       permissions: getModulePermissions(user, companyId, moduleCode, { includeCancel: true, includeImport: true }),
     };
   }
@@ -126,7 +132,7 @@ export class DisbursementTypeService {
 
   async createExpenseSubAccount(user: AuthUser, dto: CreateChartAccountDto, context: DisbursementTypeMaintenanceContext) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const moduleCode = context.moduleCode;
     const label = context.label;
     ensureModuleAction(user, companyId, moduleCode, PermissionAction.CREATE, `You do not have permission to add ${label}.`);
@@ -180,7 +186,7 @@ export class DisbursementTypeService {
 
   async create(user: AuthUser, dto: CreateDisbursementTypeDto, context: DisbursementTypeMaintenanceContext) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const moduleCode = context.moduleCode;
     const label = context.label;
     ensureModuleAction(user, companyId, moduleCode, PermissionAction.CREATE, `You do not have permission to add ${label}.`);
@@ -222,7 +228,7 @@ export class DisbursementTypeService {
         });
       }, MaintenanceTransactionOptions);
 
-      const mappedAccount = (await mapDisbursementTypesWithAuditUsers(this.prisma, [template]))[0];
+      const mappedAccount = (await mapDisbursementTypesWithAuditUsers(this.core, [template]))[0];
       const firstGenerated = mappedAccount.generatedAccounts?.[0];
       const message = firstGenerated
         ? `Disbursement type created successfully. Saved with Account Code - Account Title: ${firstGenerated.accountCode} - ${firstGenerated.accountTitle}.`
@@ -240,7 +246,7 @@ export class DisbursementTypeService {
 
   async update(user: AuthUser, id: string, dto: UpdateDisbursementTypeDto, context: DisbursementTypeMaintenanceContext) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const moduleCode = context.moduleCode;
     const label = context.label;
     ensureModuleAction(user, companyId, moduleCode, PermissionAction.UPDATE, `You do not have permission to edit ${label}.`);
@@ -338,7 +344,7 @@ export class DisbursementTypeService {
 
       return {
         message: 'Disbursement type updated successfully.',
-        defaultAccount: (await mapDisbursementTypesWithAuditUsers(this.prisma, [template]))[0],
+        defaultAccount: (await mapDisbursementTypesWithAuditUsers(this.core, [template]))[0],
       };
     } catch (error) {
       throwConflictOnPrismaUniqueError(error, 'Disbursement Type Name already exists.');
@@ -348,7 +354,7 @@ export class DisbursementTypeService {
 
   async updateStatus(user: AuthUser, id: string, dto: UpdateStatusDisbursementTypeDto, context: DisbursementTypeMaintenanceContext) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const moduleCode = context.moduleCode;
     const label = context.label;
     ensureModuleAction(user, companyId, moduleCode, PermissionAction.CANCEL, `You do not have permission to inactivate ${label}.`);
@@ -372,7 +378,7 @@ export class DisbursementTypeService {
 
     return {
       message: dto.status === ChartAccountStatus.ACTIVE ? 'Disbursement type activated successfully.' : 'Disbursement type inactivated successfully.',
-      defaultAccount: (await mapDisbursementTypesWithAuditUsers(this.prisma, [template]))[0],
+      defaultAccount: (await mapDisbursementTypesWithAuditUsers(this.core, [template]))[0],
     };
   }
 

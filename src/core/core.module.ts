@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { BooksContextModule } from './access/books-context.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { BranchRolesModule } from './company/branch-roles/branch-roles.module';
 import { BranchUsersModule } from './company/branch-users/branch-users.module';
@@ -18,6 +19,7 @@ import { TablePreferencesModule } from './table-preferences/table-preferences.mo
 
 @Module({
   imports: [
+    BooksContextModule,
     AuthModule,
     UsersModule,
     WorkspaceCompaniesModule,
@@ -35,6 +37,6 @@ import { TablePreferencesModule } from './table-preferences/table-preferences.mo
     ReferenceModule,
     TablePreferencesModule,
   ],
-  exports: [AuthModule, UsersModule, BillingModule],
+  exports: [AuthModule, UsersModule, BillingModule, BooksContextModule],
 })
 export class CoreModule {}

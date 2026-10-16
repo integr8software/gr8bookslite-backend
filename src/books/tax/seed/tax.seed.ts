@@ -1,12 +1,19 @@
-import { TaxAmountSource, TaxEntrySide, TaxPostingEvent, TaxTransactionScope } from '@prisma/client';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { Prisma, TaxAmountSource, TaxEntrySide, TaxPostingEvent, TaxTransactionScope } from '#gr8neo/prisma/books';
 
-type TaxPostingRuleWriteClient =
-  | Pick<PrismaService, 'tax' | 'taxPostingRule'>
-  | {
-      tax: PrismaService['tax'];
-      taxPostingRule: PrismaService['taxPostingRule'];
-    };
+type TaxPostingRuleWriteClient = {
+  tax: {
+    findMany(args?: {
+      select?: {
+        id?: boolean;
+        taxType?: boolean;
+        transactionType?: boolean;
+      };
+    }): Promise<Array<{ id: number; taxType: string; transactionType: string }>>;
+  };
+  taxPostingRule: {
+    upsert(args: any): Promise<unknown>;
+  };
+};
 
 type PostingRuleSeed = {
   taxId: number;
@@ -41,7 +48,7 @@ export async function seedTaxPostingRules(tx: TaxPostingRuleWriteClient) {
         isActive: true,
       },
       create: {
-        taxId: rule.taxId,
+        tax: { connect: { id: rule.taxId } },
         transactionScope: rule.transactionScope,
         postingEvent: TaxPostingEvent.RECOGNITION,
         accountRole: rule.accountRole,

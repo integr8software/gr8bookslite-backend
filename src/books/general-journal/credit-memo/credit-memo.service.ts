@@ -1,15 +1,19 @@
+import { BooksAuditTransactionService } from '../../audit/books-audit-transaction.service';
+import { writeCapturedTransactionAudit } from '../../../common/audit/transaction-audit-context';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { ChartAccount, CompanyUnitType, CreditMemo, CreditMemoStatus, Party, Prisma, ResponsibilityCenter } from '@prisma/client';
+import { CompanyUnitType } from '#gr8neo/prisma/core';
+import { ChartAccount, CreditMemo, CreditMemoStatus, Party, Prisma, ResponsibilityCenter } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
 import { resolveAuditUserNames } from '../../../common/utils/audit-user.util';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
-import { ensureActiveCompanyAccess, getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction, getModulePermissions } from '../../../common/utils/module-permissions.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import {
   resolveTransactionNumberForCompanyBranch,
   suggestTransactionNumberForCompanyBranch,
@@ -37,15 +41,43 @@ type ResolvedLine = {
 
 @Injectable()
 export class CreditMemoService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
     private readonly companyCurrencyService: CompanyCurrencyService,
     private readonly accountingService: CreditMemoAccountingService,
+    private readonly auditTransactions: BooksAuditTransactionService,
   ) {}
+
+  private recordFinancialAudit(
+    tx: Prisma.TransactionClient,
+    user: AuthUser,
+    companyId: number,
+    record: { id: bigint; transactionNo: string; status: string },
+    action: string,
+  ) {
+    writeCapturedTransactionAudit(tx, {
+      actorUserId: user.id,
+      companyId,
+      entityType: 'CreditMemo',
+      entityId: record.id.toString(),
+      action,
+      metadata: {
+        module: 'Credit memo',
+        referenceNo: record.transactionNo,
+        description: `Credit memo ${record.transactionNo} ${action.toLowerCase()}.`,
+        status: record.status,
+      },
+    });
+  }
 
   async findAll(user: AuthUser, query: GetCreditMemoListQueryDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, CreditMemoModuleCode, PermissionAction.VIEW, 'You do not have permission to view credit memos.');
 
     const branchUnitId = await this.resolveBranchUnitId(companyId, query.branchUnitId);
@@ -117,7 +149,7 @@ export class CreditMemoService {
 
   async findOne(user: AuthUser, id: string, branchUnitId?: number) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, CreditMemoModuleCode, PermissionAction.VIEW, 'You do not have permission to view credit memos.');
 
     const memoId = parsePositiveBigIntId(id, 'credit memo ID');
@@ -132,19 +164,23 @@ export class CreditMemoService {
 
   async suggestTransactionNumber(user: AuthUser, branchUnitId?: number) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     const resolvedBranchUnitId = await this.resolveBranchUnitId(companyId, branchUnitId);
 
-    return suggestTransactionNumberForCompanyBranch(this.prisma, {
-      branchUnitId: resolvedBranchUnitId,
-      companyId,
-      moduleCode: CreditMemoModuleCode,
-    });
+    return suggestTransactionNumberForCompanyBranch(
+      this.prisma,
+      {
+        branchUnitId: resolvedBranchUnitId,
+        companyId,
+        moduleCode: CreditMemoModuleCode,
+      },
+      this.core.numberingReferences(),
+    );
   }
 
   async create(user: AuthUser, dto: CreateCreditMemoDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, CreditMemoModuleCode, PermissionAction.CREATE, 'You do not have permission to create credit memos.');
 
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
@@ -159,79 +195,85 @@ export class CreditMemoService {
 
     const totals = getCreditMemoTotals(dto.lines);
 
-    const memo = await this.prisma.$transaction(async (tx) => {
-      const lines = await this.resolveLines(tx, companyId, dto.lines);
-      const party = await tx.party.findFirst({
-        where: { companyId, partyCodeNo: dto.partyCode.trim(), deletedAt: null },
-      });
-      const rc = dto.rcCode
-        ? await tx.responsibilityCenter.findFirst({
-            where: { companyId, code: dto.rcCode.trim(), deletedAt: null },
-          })
-        : null;
-      const project = dto.projectId
-        ? await tx.projectMaintenance.findFirst({
-            where: { companyId, id: parsePositiveBigIntId(String(dto.projectId), 'project ID'), deletedAt: null },
-          })
-        : null;
+    return await this.auditTransactions.create(
+      user,
+      CreditMemoModuleCode,
+      dto,
+      async (tx) => {
+        const lines = await this.resolveLines(tx, companyId, dto.lines);
+        const party = await tx.party.findFirst({
+          where: { companyId, partyCodeNo: dto.partyCode.trim(), deletedAt: null },
+        });
+        const rc = dto.rcCode
+          ? await tx.responsibilityCenter.findFirst({
+              where: { companyId, code: dto.rcCode.trim(), deletedAt: null },
+            })
+          : null;
+        const project = dto.projectId
+          ? await tx.projectMaintenance.findFirst({
+              where: { companyId, id: parsePositiveBigIntId(String(dto.projectId), 'project ID'), deletedAt: null },
+            })
+          : null;
 
-      const transactionNo = await this.resolveTransactionNumberForCreate(tx, {
-        branchUnitId,
-        companyId,
-        requestedTransactionNo: dto.transactionNo,
-      });
-
-      const created = await tx.creditMemo.create({
-        data: {
+        const transactionNo = await this.resolveTransactionNumberForCreate(tx, {
           branchUnitId,
           companyId,
-          creditMemoType: dto.creditMemoType.trim(),
+          requestedTransactionNo: dto.transactionNo,
+        });
+
+        const created = await tx.creditMemo.create({
+          data: {
+            branchUnitId,
+            companyId,
+            creditMemoType: dto.creditMemoType.trim(),
+            currencyCode,
+            documentDate: new Date(dto.documentDate),
+            exchangeRate,
+            partyCodeSnapshot: dto.partyCode.trim(),
+            partyId: party?.id ?? null,
+            partyNameSnapshot: dto.partyName.trim(),
+            projectId: project?.id ?? null,
+            rcCodeSnapshot: cleanOptional(dto.rcCode),
+            rcNameSnapshot: cleanOptional(dto.rcName),
+            remarks: cleanOptional(dto.remarks),
+            responsibilityCenterId: rc?.id ?? null,
+            status: CreditMemoStatus.FOR_APPROVAL,
+            totalAmount: totals.debit,
+            transactionNo,
+            createdByUserId: user.id,
+            submittedAt: new Date(),
+            submittedByUserId: user.id,
+          },
+        });
+
+        await this.replaceJournalEntries(tx, {
+          branchUnitId,
+          companyId,
           currencyCode,
           documentDate: new Date(dto.documentDate),
           exchangeRate,
-          partyCodeSnapshot: dto.partyCode.trim(),
-          partyId: party?.id ?? null,
-          partyNameSnapshot: dto.partyName.trim(),
-          projectId: project?.id ?? null,
-          rcCodeSnapshot: cleanOptional(dto.rcCode),
-          rcNameSnapshot: cleanOptional(dto.rcName),
+          lines,
+          memoId: created.id,
           remarks: cleanOptional(dto.remarks),
-          responsibilityCenterId: rc?.id ?? null,
           status: CreditMemoStatus.FOR_APPROVAL,
-          totalAmount: totals.debit,
           transactionNo,
-          createdByUserId: user.id,
-          submittedAt: new Date(),
-          submittedByUserId: user.id,
-        },
-      });
+        });
 
-      await this.replaceJournalEntries(tx, {
-        branchUnitId,
-        companyId,
-        currencyCode,
-        documentDate: new Date(dto.documentDate),
-        exchangeRate,
-        lines,
-        memoId: created.id,
-        remarks: cleanOptional(dto.remarks),
-        status: CreditMemoStatus.FOR_APPROVAL,
-        transactionNo,
-      });
-
-      return (await this.attachJournalEntries([created], tx))[0];
-    });
-
-    return {
-      message: 'Credit memo created successfully.',
-      memo: await this.mapMemoWithAuditUsers(memo),
-      permissions: this.getPermissions(user, companyId),
-    };
+        this.recordFinancialAudit(tx, user, companyId, created, 'CREATE');
+        const memo = (await this.attachJournalEntries([created], tx))[0];
+        return {
+          message: 'Credit memo created successfully.',
+          memo: await this.mapMemoWithAuditUsers(memo),
+          permissions: this.getPermissions(user, companyId),
+        };
+      },
+      { companyUnitId: branchUnitId },
+    );
   }
 
   async update(user: AuthUser, id: string, dto: UpdateCreditMemoDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, CreditMemoModuleCode, PermissionAction.UPDATE, 'You do not have permission to update credit memos.');
 
     const memoId = parsePositiveBigIntId(id, 'credit memo ID');
@@ -256,58 +298,64 @@ export class CreditMemoService {
 
     const totals = linesInput ? getCreditMemoTotals(linesInput) : { debit: Number(existing.totalAmount), credit: Number(existing.totalAmount) };
 
-    const memo = await this.prisma.$transaction(async (tx) => {
-      const party = dto.partyCode ? await tx.party.findFirst({ where: { companyId, partyCodeNo: dto.partyCode.trim(), deletedAt: null } }) : null;
-      const rc = dto.rcCode ? await tx.responsibilityCenter.findFirst({ where: { companyId, code: dto.rcCode.trim(), deletedAt: null } }) : null;
-      const shouldUpdateProject = dto.projectId !== undefined;
-      const project = shouldUpdateProject
-        ? dto.projectId
-          ? await tx.projectMaintenance.findFirst({
-              where: { companyId, id: parsePositiveBigIntId(String(dto.projectId), 'project ID'), deletedAt: null },
-            })
-          : null
-        : null;
+    const memo = await this.auditTransactions.run(
+      user,
+      CreditMemoModuleCode,
+      async (tx) => {
+        const party = dto.partyCode ? await tx.party.findFirst({ where: { companyId, partyCodeNo: dto.partyCode.trim(), deletedAt: null } }) : null;
+        const rc = dto.rcCode ? await tx.responsibilityCenter.findFirst({ where: { companyId, code: dto.rcCode.trim(), deletedAt: null } }) : null;
+        const shouldUpdateProject = dto.projectId !== undefined;
+        const project = shouldUpdateProject
+          ? dto.projectId
+            ? await tx.projectMaintenance.findFirst({
+                where: { companyId, id: parsePositiveBigIntId(String(dto.projectId), 'project ID'), deletedAt: null },
+              })
+            : null
+          : null;
 
-      const resolvedLines = linesInput ? await this.resolveLines(tx, companyId, linesInput) : null;
+        const resolvedLines = linesInput ? await this.resolveLines(tx, companyId, linesInput) : null;
 
-      const updated = await tx.creditMemo.update({
-        where: { id: memoId },
-        data: {
-          branchUnitId,
-          creditMemoType: dto.creditMemoType?.trim() ?? existing.creditMemoType,
-          currencyCode,
-          documentDate: dto.documentDate ? new Date(dto.documentDate) : existing.documentDate,
-          exchangeRate,
-          partyCodeSnapshot: dto.partyCode?.trim() ?? existing.partyCodeSnapshot,
-          partyId: party !== null ? (party?.id ?? null) : existing.partyId,
-          partyNameSnapshot: dto.partyName?.trim() ?? existing.partyNameSnapshot,
-          projectId: shouldUpdateProject ? (project?.id ?? null) : existing.projectId,
-          rcCodeSnapshot: dto.rcCode !== undefined ? cleanOptional(dto.rcCode) : existing.rcCodeSnapshot,
-          rcNameSnapshot: dto.rcName !== undefined ? cleanOptional(dto.rcName) : existing.rcNameSnapshot,
-          remarks: dto.remarks !== undefined ? cleanOptional(dto.remarks) : existing.remarks,
-          responsibilityCenterId: rc !== null ? (rc?.id ?? null) : existing.responsibilityCenterId,
-          totalAmount: totals.debit,
-          updatedByUserId: user.id,
-        },
-      });
-
-      if (resolvedLines) {
-        await this.replaceJournalEntries(tx, {
-          branchUnitId,
-          companyId,
-          currencyCode,
-          documentDate: updated.documentDate,
-          exchangeRate,
-          lines: resolvedLines,
-          memoId: updated.id,
-          remarks: updated.remarks,
-          status: updated.status,
-          transactionNo: updated.transactionNo,
+        const updated = await tx.creditMemo.update({
+          where: { id: memoId },
+          data: {
+            branchUnitId,
+            creditMemoType: dto.creditMemoType?.trim() ?? existing.creditMemoType,
+            currencyCode,
+            documentDate: dto.documentDate ? new Date(dto.documentDate) : existing.documentDate,
+            exchangeRate,
+            partyCodeSnapshot: dto.partyCode?.trim() ?? existing.partyCodeSnapshot,
+            partyId: party !== null ? (party?.id ?? null) : existing.partyId,
+            partyNameSnapshot: dto.partyName?.trim() ?? existing.partyNameSnapshot,
+            projectId: shouldUpdateProject ? (project?.id ?? null) : existing.projectId,
+            rcCodeSnapshot: dto.rcCode !== undefined ? cleanOptional(dto.rcCode) : existing.rcCodeSnapshot,
+            rcNameSnapshot: dto.rcName !== undefined ? cleanOptional(dto.rcName) : existing.rcNameSnapshot,
+            remarks: dto.remarks !== undefined ? cleanOptional(dto.remarks) : existing.remarks,
+            responsibilityCenterId: rc !== null ? (rc?.id ?? null) : existing.responsibilityCenterId,
+            totalAmount: totals.debit,
+            updatedByUserId: user.id,
+          },
         });
-      }
 
-      return (await this.attachJournalEntries([updated], tx))[0];
-    });
+        if (resolvedLines) {
+          await this.replaceJournalEntries(tx, {
+            branchUnitId,
+            companyId,
+            currencyCode,
+            documentDate: updated.documentDate,
+            exchangeRate,
+            lines: resolvedLines,
+            memoId: updated.id,
+            remarks: updated.remarks,
+            status: updated.status,
+            transactionNo: updated.transactionNo,
+          });
+        }
+
+        this.recordFinancialAudit(tx, user, companyId, updated, 'UPDATE');
+        return (await this.attachJournalEntries([updated], tx))[0];
+      },
+      { companyUnitId: branchUnitId },
+    );
 
     return {
       message: 'Credit memo updated successfully.',
@@ -318,12 +366,14 @@ export class CreditMemoService {
 
   async updateStatus(user: AuthUser, id: string, dto: UpdateCreditMemoStatusDto) {
     const companyId = getActiveCompanyId(user);
-    await ensureActiveCompanyAccess(this.prisma, user, companyId);
+    await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, CreditMemoModuleCode, PermissionAction.UPDATE, 'You do not have permission to change credit memo status.');
 
     const memoId = parsePositiveBigIntId(id, 'credit memo ID');
     const existing = await this.findMemoOrThrow(companyId, memoId);
     const targetStatus = dto.status;
+
+    await this.auditTransactions.retryEntityAudits(user, CreditMemoModuleCode, 'CreditMemo', memoId);
 
     if (existing.status === targetStatus) {
       const withEntries = (await this.attachJournalEntries([existing]))[0];
@@ -334,33 +384,39 @@ export class CreditMemoService {
       };
     }
 
-    const memo = await this.prisma.$transaction(async (tx) => {
-      const updated = await tx.creditMemo.update({
-        where: { id: memoId },
-        data: {
-          status: targetStatus,
-          updatedByUserId: user.id,
-          ...(targetStatus === CreditMemoStatus.POSTED
-            ? { postedAt: new Date(), postedByUserId: user.id }
-            : targetStatus === CreditMemoStatus.CANCELLED
-              ? { cancelledAt: new Date(), cancelledByUserId: user.id }
-              : targetStatus === CreditMemoStatus.DISAPPROVED
-                ? { disapprovedAt: new Date(), disapprovedByUserId: user.id }
-                : {}),
-        },
-      });
+    const memo = await this.auditTransactions.run(
+      user,
+      CreditMemoModuleCode,
+      async (tx) => {
+        const updated = await tx.creditMemo.update({
+          where: { id: memoId },
+          data: {
+            status: targetStatus,
+            updatedByUserId: user.id,
+            ...(targetStatus === CreditMemoStatus.POSTED
+              ? { postedAt: new Date(), postedByUserId: user.id }
+              : targetStatus === CreditMemoStatus.CANCELLED
+                ? { cancelledAt: new Date(), cancelledByUserId: user.id }
+                : targetStatus === CreditMemoStatus.DISAPPROVED
+                  ? { disapprovedAt: new Date(), disapprovedByUserId: user.id }
+                  : {}),
+          },
+        });
 
-      await tx.journalEntryHeader.updateMany({
-        where: {
-          companyId,
-          referenceId: memoId,
-          referenceType: CreditMemoReferenceType,
-        },
-        data: { status: this.getJournalEntryStatus(targetStatus) },
-      });
+        await tx.journalEntryHeader.updateMany({
+          where: {
+            companyId,
+            referenceId: memoId,
+            referenceType: CreditMemoReferenceType,
+          },
+          data: { status: this.getJournalEntryStatus(targetStatus) },
+        });
 
-      return (await this.attachJournalEntries([updated], tx))[0];
-    });
+        this.recordFinancialAudit(tx, user, companyId, updated, 'STATUS_CHANGE');
+        return (await this.attachJournalEntries([updated], tx))[0];
+      },
+      { companyUnitId: existing.branchUnitId },
+    );
 
     return {
       message: 'Credit memo status updated successfully.',
@@ -495,7 +551,7 @@ export class CreditMemoService {
     return resolved;
   }
 
-  private async attachJournalEntries(memos: CreditMemo[], client: PrismaService | Prisma.TransactionClient = this.prisma): Promise<CreditMemoWithEntries[]> {
+  private async attachJournalEntries(memos: CreditMemo[], client: Prisma.TransactionClient = this.prisma): Promise<CreditMemoWithEntries[]> {
     if (memos.length === 0) return [];
 
     const headers = await client.journalEntryHeader.findMany({
@@ -553,7 +609,7 @@ export class CreditMemoService {
   }
 
   private async mapMemoWithAuditUsers(memo: CreditMemoWithEntries) {
-    const userNames = await resolveAuditUserNames(this.prisma, [
+    const userNames = await resolveAuditUserNames(this.core, [
       memo.createdByUserId,
       memo.updatedByUserId,
       memo.submittedByUserId,
@@ -567,19 +623,19 @@ export class CreditMemoService {
 
   private async resolveBranchUnitId(companyId: number, branchUnitId?: number) {
     if (branchUnitId) {
-      const unit = await this.prisma.companyUnit.findFirst({
+      const unit = await this.core.findFirstCompanyUnit({
         where: { companyId, id: branchUnitId, isActive: true },
       });
       if (unit) return unit.id;
     }
 
-    const headOffice = await this.prisma.companyUnit.findFirst({
+    const headOffice = await this.core.findFirstCompanyUnit({
       where: { companyId, type: CompanyUnitType.HEAD_OFFICE, isActive: true },
     });
 
     if (headOffice) return headOffice.id;
 
-    const fallback = await this.prisma.companyUnit.findFirst({
+    const fallback = await this.core.findFirstCompanyUnit({
       where: { companyId, isActive: true },
       orderBy: { id: 'asc' },
     });
@@ -592,23 +648,27 @@ export class CreditMemoService {
     tx: Prisma.TransactionClient,
     { branchUnitId, companyId, requestedTransactionNo }: { branchUnitId: number; companyId: number; requestedTransactionNo?: string | null },
   ) {
-    return resolveTransactionNumberForCompanyBranch(tx, {
-      branchUnitId,
-      companyId,
-      moduleCode: CreditMemoModuleCode,
-      requestedTransactionNumber: requestedTransactionNo,
-      isIssued: async (transactionNo, context) => {
-        const existing = await tx.creditMemo.findFirst({
-          where: {
-            ...(context.scope === 'branch' ? { branchUnitId } : {}),
-            companyId,
-            transactionNo: { equals: transactionNo, mode: 'insensitive' },
-          },
-          select: { id: true },
-        });
-        return Boolean(existing);
+    return resolveTransactionNumberForCompanyBranch(
+      tx,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: CreditMemoModuleCode,
+        requestedTransactionNumber: requestedTransactionNo,
+        isIssued: async (transactionNo, context) => {
+          const existing = await tx.creditMemo.findFirst({
+            where: {
+              ...(context.scope === 'branch' ? { branchUnitId } : {}),
+              companyId,
+              transactionNo: { equals: transactionNo, mode: 'insensitive' },
+            },
+            select: { id: true },
+          });
+          return Boolean(existing);
+        },
       },
-    });
+      this.core.numberingReferences(),
+    );
   }
 
   private getJournalEntryStatus(status: CreditMemoStatus): string {

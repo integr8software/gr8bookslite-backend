@@ -1,4 +1,4 @@
-import type { JournalEntryDetail, Prisma } from '@prisma/client';
+import type { JournalEntryDetail, Prisma } from '#gr8neo/prisma/books';
 import { ProvisionalReceiptInclude } from '../prisma/provisional-receipt.include';
 
 export type ProvisionalReceiptJournalEntry = JournalEntryDetail & {

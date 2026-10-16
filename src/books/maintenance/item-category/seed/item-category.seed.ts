@@ -1,7 +1,8 @@
-import { ItemCategoryAccountingSetupMode, ItemCategoryStatus, Prisma } from '@prisma/client';
+import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
+import { ItemCategoryAccountingSetupMode, ItemCategoryStatus, Prisma } from '#gr8neo/prisma/books';
 import { resolveItemCategoryAccountingAccounts } from '../utils/item-category-accounting.util';
 
-type ItemCategoryWriteClient = Prisma.TransactionClient;
+type ItemCategoryWriteClient = BooksSeedTransaction;
 
 type ItemCategorySeedRecord = {
   name: string;
@@ -258,7 +259,7 @@ async function upsertSeedCategory(
   parentId: bigint | null,
   preferredCode: string,
 ) {
-  const existingCategory = await tx.itemCategory.findFirst({
+  const itemCategoryFindFirstArgs1 = {
     where: {
       companyId,
       parentId,
@@ -276,13 +277,15 @@ async function upsertSeedCategory(
       inventoryAccountId: true,
       salesAccountId: true,
     },
-  });
+  } satisfies Prisma.ItemCategoryFindFirstArgs;
+  const findFirstItemCategory1 = tx.itemCategory.findFirst<typeof itemCategoryFindFirstArgs1>;
+  const existingCategory = await findFirstItemCategory1(itemCategoryFindFirstArgs1);
 
   if (existingCategory) {
     if (parentId === null && needsRootAccountingSetup(existingCategory)) {
       const accountIds = await resolveItemCategoryAccountingAccounts(tx, companyId, record.name);
 
-      await tx.itemCategory.update({
+      const itemCategoryUpdateArgs2 = {
         where: { id: existingCategory.id },
         data: {
           accountingSetupMode: ItemCategoryAccountingSetupMode.AUTO_CREATE,
@@ -291,7 +294,9 @@ async function upsertSeedCategory(
           costOfSalesAccountId: existingCategory.costOfSalesAccountId ?? accountIds.costOfSalesAccountId,
           expenseAccountId: existingCategory.expenseAccountId ?? accountIds.expenseAccountId,
         },
-      });
+      } satisfies Prisma.ItemCategoryUpdateArgs;
+      const updateItemCategory2 = tx.itemCategory.update<typeof itemCategoryUpdateArgs2>;
+      await updateItemCategory2(itemCategoryUpdateArgs2);
     }
 
     return { id: existingCategory.id, created: false };
@@ -307,7 +312,7 @@ async function upsertSeedCategory(
           costOfSalesAccountId: null,
           expenseAccountId: null,
         };
-  const category = await tx.itemCategory.create({
+  const itemCategoryCreateArgs3 = {
     data: {
       companyId,
       parentId,
@@ -323,7 +328,9 @@ async function upsertSeedCategory(
     select: {
       id: true,
     },
-  });
+  } satisfies Prisma.ItemCategoryCreateArgs;
+  const createItemCategory3 = tx.itemCategory.create<typeof itemCategoryCreateArgs3>;
+  const category = await createItemCategory3(itemCategoryCreateArgs3);
 
   return { id: category.id, created: true };
 }
@@ -357,7 +364,7 @@ function parseSeedCode(seedCode: string) {
 }
 
 async function createAvailableSeedCode(tx: ItemCategoryWriteClient, companyId: number, preferredCode: string) {
-  const existingPreferred = await tx.itemCategory.findFirst({
+  const itemCategoryFindFirstArgs4 = {
     where: {
       companyId,
       code: {
@@ -368,13 +375,15 @@ async function createAvailableSeedCode(tx: ItemCategoryWriteClient, companyId: n
     select: {
       id: true,
     },
-  });
+  } satisfies Prisma.ItemCategoryFindFirstArgs;
+  const findFirstItemCategory4 = tx.itemCategory.findFirst<typeof itemCategoryFindFirstArgs4>;
+  const existingPreferred = await findFirstItemCategory4(itemCategoryFindFirstArgs4);
 
   if (!existingPreferred) {
     return preferredCode;
   }
 
-  const existingCodes = await tx.itemCategory.findMany({
+  const itemCategoryFindManyArgs5 = {
     where: {
       companyId,
       code: {
@@ -385,7 +394,9 @@ async function createAvailableSeedCode(tx: ItemCategoryWriteClient, companyId: n
     select: {
       code: true,
     },
-  });
+  } satisfies Prisma.ItemCategoryFindManyArgs;
+  const findManyItemCategory5 = tx.itemCategory.findMany<typeof itemCategoryFindManyArgs5>;
+  const existingCodes = await findManyItemCategory5(itemCategoryFindManyArgs5);
   const codeNumbers = existingCodes
     .map((category) => /^IC-(\d+)$/i.exec(category.code)?.[1])
     .filter((codeNumber): codeNumber is string => codeNumber !== undefined)

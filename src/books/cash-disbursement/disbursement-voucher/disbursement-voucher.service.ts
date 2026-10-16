@@ -1,12 +1,10 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
+import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import {
   DisbursementVoucherStatus,
   ChartAccount,
   ChartAccountStatus,
-  CompanyUnitType,
-  MembershipRole,
-  MembershipStatus,
   Party,
   PartyAddress,
   PartyStatus,
@@ -15,7 +13,7 @@ import {
   DefaultAccount,
   ResponsibilityCenter,
   ResponsibilityCenterStatus,
-} from '@prisma/client';
+} from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
@@ -26,7 +24,8 @@ import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../c
 import { toJsonInput } from '../../../common/utils/prisma-json.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { resolveTaxId } from '../../../common/utils/tax.util';
 import {
   AccountsPayableVoucherCopySourceLabel,
@@ -58,7 +57,7 @@ import type { DisbursementVoucherJournalEntry, DisbursementVoucherWithDetails } 
 import { roundCurrency } from './utils/disbursement-voucher-totals.util';
 
 const JournalEntryNumberAdvisoryLockNamespace = 7082;
-type PrismaWriteClient = PrismaService | Prisma.TransactionClient;
+type PrismaWriteClient = BooksPrismaService['persistence'] | Prisma.TransactionClient;
 type PartyWithAddresses = Party & { addresses: PartyAddress[] };
 
 type ResolvedVoucherReferences = {
@@ -86,8 +85,13 @@ type ResolvedJournalEntry = {
 
 @Injectable()
 export class DisbursementVoucherService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
   constructor(
-    private readonly prisma: PrismaService,
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
     private readonly companyCurrencyService: CompanyCurrencyService,
     private readonly accountingService: DisbursementVoucherAccountingService,
     private readonly accountsPayableVoucherCopySourceService: AccountsPayableVoucherCopySourceService,
@@ -163,12 +167,16 @@ export class DisbursementVoucherService {
     const companyId = this.getActiveCompanyId(user);
     await this.ensureCompanyAccess(user, companyId);
     const voucher = await this.findVoucherOrThrow(companyId, parsePositiveBigIntId(id));
-    return getApprovalHistory(this.prisma, {
-      companyId,
-      moduleScope: DisbursementVoucherModuleCode,
-      referenceNo: voucher.transactionNo,
-      record: voucher,
-    });
+    return getApprovalHistory(
+      this.prisma,
+      {
+        companyId,
+        moduleScope: DisbursementVoucherModuleCode,
+        referenceNo: voucher.transactionNo,
+        record: voucher,
+      },
+      this.core,
+    );
   }
 
   async getAuditTrail(user: AuthUser, id: string, includeAll = false) {
@@ -176,7 +184,7 @@ export class DisbursementVoucherService {
     await this.ensureCompanyAccess(user, companyId);
     const voucherId = parsePositiveBigIntId(id);
     await this.findVoucherOrThrow(companyId, voucherId);
-    return getAuditTrail(this.prisma, {
+    return getAuditTrail(this.core, {
       companyId,
       entityType: 'DisbursementVoucher',
       entityId: voucherId,
@@ -207,18 +215,26 @@ export class DisbursementVoucherService {
     this.ensureCan(user, companyId, PermissionAction.CREATE);
     const branchUnitId = await this.resolveBranchUnitId(companyId, requestedBranchUnitId);
 
-    const suggestion = await suggestTransactionNumberForCompanyBranch(this.prisma, {
-      branchUnitId,
-      companyId,
-      moduleCode: DisbursementVoucherModuleCode,
-      isIssued: (transactionNo, context) => this.isTransactionNoIssued(this.prisma, companyId, branchUnitId, transactionNo, context.scope),
-    });
+    const suggestion = await suggestTransactionNumberForCompanyBranch(
+      this.prisma,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: DisbursementVoucherModuleCode,
+        isIssued: (transactionNo, context) => this.isTransactionNoIssued(this.prisma, companyId, branchUnitId, transactionNo, context.scope),
+      },
+      this.core.numberingReferences(),
+    );
 
-    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
-      branchUnitId,
-      companyId,
-      moduleCode: DisbursementVoucherModuleCode,
-    });
+    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(
+      this.prisma,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: DisbursementVoucherModuleCode,
+      },
+      this.core.numberingReferences(),
+    );
     return {
       branchUnitId,
       inputMode: suggestion.inputMode,
@@ -238,11 +254,15 @@ export class DisbursementVoucherService {
     const temporaryTransactionNo =
       targetStatus !== DisbursementVoucherStatus.DRAFT
         ? null
-        : await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, {
-            branchUnitId,
-            companyId,
-            moduleCode: DisbursementVoucherModuleCode,
-          });
+        : await generateTemporaryTransactionNumberForCompanyBranch(
+            this.prisma,
+            {
+              branchUnitId,
+              companyId,
+              moduleCode: DisbursementVoucherModuleCode,
+            },
+            this.core.numberingReferences(),
+          );
     const details = this.normalizeAccountsPayableVoucherCopiedDetails(dto.details ?? [], normalized.amount, dto.referenceModule, dto.voucherReferenceNo);
     const effectiveDto = { ...dto, details };
 
@@ -459,11 +479,15 @@ export class DisbursementVoucherService {
       targetStatus !== DisbursementVoucherStatus.DRAFT
         ? null
         : (current.temporaryTransactionNo ??
-          (await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, {
-            branchUnitId,
-            companyId,
-            moduleCode: DisbursementVoucherModuleCode,
-          })));
+          (await generateTemporaryTransactionNumberForCompanyBranch(
+            this.prisma,
+            {
+              branchUnitId,
+              companyId,
+              moduleCode: DisbursementVoucherModuleCode,
+            },
+            this.core.numberingReferences(),
+          )));
     const referenceModule = dto.referenceModule ?? current.referenceModule;
     const details = this.normalizeAccountsPayableVoucherCopiedDetails(
       dto.details ?? [],
@@ -959,7 +983,7 @@ export class DisbursementVoucherService {
       if (record.cancelledByUserId) userIds.add(record.cancelledByUserId);
     }
 
-    const userNames = await resolveAuditUserNames(this.prisma, Array.from(userIds));
+    const userNames = await resolveAuditUserNames(this.core, Array.from(userIds));
     return records.map((record) => mapDisbursementVoucher(record, userNames));
   }
 
@@ -1501,13 +1525,17 @@ export class DisbursementVoucherService {
     tx: Prisma.TransactionClient,
     { branchUnitId, companyId, requestedTransactionNo }: { branchUnitId: number; companyId: number; requestedTransactionNo?: string | null },
   ) {
-    const transactionNumber = await resolveTransactionNumberForCompanyBranch(tx, {
-      branchUnitId,
-      companyId,
-      moduleCode: DisbursementVoucherModuleCode,
-      requestedTransactionNumber: cleanOptional(requestedTransactionNo),
-      isIssued: (transactionNo, context) => this.isTransactionNoIssued(tx, companyId, branchUnitId, transactionNo, context.scope),
-    });
+    const transactionNumber = await resolveTransactionNumberForCompanyBranch(
+      tx,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: DisbursementVoucherModuleCode,
+        requestedTransactionNumber: cleanOptional(requestedTransactionNo),
+        isIssued: (transactionNo, context) => this.isTransactionNoIssued(tx, companyId, branchUnitId, transactionNo, context.scope),
+      },
+      this.core.numberingReferences(),
+    );
 
     return transactionNumber;
   }
@@ -1533,11 +1561,15 @@ export class DisbursementVoucherService {
       return currentTransactionNo;
     }
 
-    const sequenceScope = await resolveTransactionNumberScopeForCompanyBranch(tx, {
-      branchUnitId,
-      companyId,
-      moduleCode: DisbursementVoucherModuleCode,
-    });
+    const sequenceScope = await resolveTransactionNumberScopeForCompanyBranch(
+      tx,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: DisbursementVoucherModuleCode,
+      },
+      this.core.numberingReferences(),
+    );
 
     const isDuplicate = await this.isTransactionNoIssued(tx, companyId, branchUnitId, normalizedRequested, sequenceScope.scope, excludedVoucherId);
 
@@ -1570,7 +1602,7 @@ export class DisbursementVoucherService {
   }
 
   private async resolveBranchUnitId(companyId: number, requestedBranchUnitId?: number | null): Promise<number> {
-    const branch = await this.prisma.companyUnit.findFirst({
+    const branch = await this.core.findFirstCompanyUnit({
       where: {
         companyId,
         isActive: true,
@@ -1740,23 +1772,7 @@ export class DisbursementVoucherService {
   }
 
   private async ensureCompanyAccess(user: AuthUser, companyId: number) {
-    if (user.role === AppRole.SUPER_ADMIN) {
-      return;
-    }
-
-    const membership = await this.prisma.membership.findUnique({
-      where: {
-        userId_companyId: {
-          userId: user.id,
-          companyId,
-        },
-      },
-      select: { status: true },
-    });
-
-    if (!membership || membership.status !== MembershipStatus.ACTIVE) {
-      throw new NotFoundException('Company not found.');
-    }
+    await this.core.assertCompanyAccess(user, companyId);
   }
 
   private ensureCan(user: AuthUser, companyId: number, action: PermissionAction) {
@@ -1820,13 +1836,13 @@ export class DisbursementVoucherService {
     action?: string,
     description?: string,
     details?: AuditLogDetails,
-    client: Prisma.TransactionClient | PrismaService = this.prisma,
+    client: Prisma.TransactionClient | BooksPrismaService['persistence'] = this.prisma,
   ) {
     if ('user' in inputOrUser) {
-      return writeModuleAuditEvent(this.prisma, { module: 'Disbursement Voucher', entityType: 'DisbursementVoucher' }, inputOrUser);
+      return writeModuleAuditEvent(this.core, { module: 'Disbursement Voucher', entityType: 'DisbursementVoucher' }, inputOrUser);
     }
     return writeModuleAuditEvent(
-      this.prisma,
+      this.core,
       { module: 'Disbursement Voucher', entityType: 'DisbursementVoucher' },
       {
         user: inputOrUser,

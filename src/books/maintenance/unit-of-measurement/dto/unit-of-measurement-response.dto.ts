@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { UnitOfMeasurementQuantityMode, UnitOfMeasurementStatus } from '@prisma/client';
+import { UnitOfMeasurementQuantityMode, UnitOfMeasurementStatus } from '#gr8neo/prisma/books';
 
 export class UnitOfMeasurementResponseDto {
   @ApiProperty()
