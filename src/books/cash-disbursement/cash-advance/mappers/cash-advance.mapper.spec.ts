@@ -1,4 +1,4 @@
-import { CashAdvanceStatus, Prisma } from '@prisma/client';
+import { CashAdvanceStatus, Prisma } from '#gr8neo/prisma/books';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 import type { CashAdvanceWithPayload } from '../prisma/cash-advance.include';
 import { mapCashAdvance } from './cash-advance.mapper';

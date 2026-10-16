@@ -1,5 +1,5 @@
 import { booksPersistence } from '../../../../../test/helpers/books-persistence';
-import { UnitOfMeasurementQuantityMode, UnitOfMeasurementStatus } from '@prisma/client';
+import { UnitOfMeasurementQuantityMode, UnitOfMeasurementStatus } from '#gr8neo/prisma/books';
 import { UnitOfMeasurementLookupService } from './unit-of-measurement-lookup.service';
 
 describe('UnitOfMeasurementLookupService', () => {

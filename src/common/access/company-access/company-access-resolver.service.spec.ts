@@ -1,5 +1,5 @@
 import { UnauthorizedException } from '@nestjs/common';
-import { AccessScopeLevel, CompanyStatus, MembershipRole, MembershipStatus, SubscriptionStatus, SystemRole, UserStatus } from '@prisma/client';
+import { AccessScopeLevel, CompanyStatus, MembershipRole, MembershipStatus, SubscriptionStatus, SystemRole, UserStatus } from '#gr8neo/prisma/core';
 import { AppRole } from '../../enums/app-role.enum';
 import { CompanyAccessResolver } from './company-access-resolver.service';
 

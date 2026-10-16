@@ -1,5 +1,4 @@
-import { BooksAuditTransactionService } from '../../audit/books-audit-transaction.service';
-import { writeCapturedTransactionAudit } from '../../../common/audit/transaction-audit-context';
+import { writeAuditEvent } from '../../../common/utils/audit-trail.util';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
@@ -50,7 +49,6 @@ export class DebitMemoService {
     private readonly core: CoreLookupService,
     private readonly companyCurrencyService: CompanyCurrencyService,
     private readonly accountingService: DebitMemoAccountingService,
-    private readonly auditTransactions: BooksAuditTransactionService,
   ) {}
 
   private recordFinancialAudit(
@@ -60,16 +58,17 @@ export class DebitMemoService {
     record: { id: bigint; transactionNo: string; status: string },
     action: string,
   ) {
-    writeCapturedTransactionAudit(tx, {
+    const auditClient = 'auditLog' in tx || 'createAuditLog' in tx ? tx : this.core;
+    return writeAuditEvent(auditClient, {
       actorUserId: user.id,
       companyId,
       entityType: 'DebitMemo',
       entityId: record.id.toString(),
       action,
-      metadata: {
-        module: 'Debit memo',
-        referenceNo: record.transactionNo,
-        description: `Debit memo ${record.transactionNo} ${action.toLowerCase()}.`,
+      module: 'Debit memo',
+      referenceNo: record.transactionNo,
+      description: `Debit memo ${record.transactionNo} ${action.toLowerCase()}.`,
+      details: {
         status: record.status,
       },
     });
@@ -195,10 +194,7 @@ export class DebitMemoService {
 
     const totals = getDebitMemoTotals(dto.lines);
 
-    return await this.auditTransactions.create(
-      user,
-      DebitMemoModuleCode,
-      dto,
+    return await this.prisma.$transaction(
       async (tx) => {
         const lines = await this.resolveLines(tx, companyId, dto.lines);
         const party = await tx.party.findFirst({
@@ -263,7 +259,6 @@ export class DebitMemoService {
         const memo = (await this.attachJournalEntries([created], tx))[0];
         return { message: 'Debit memo created successfully.', memo: await this.mapMemoWithAuditUsers(memo), permissions: this.getPermissions(user, companyId) };
       },
-      { companyUnitId: branchUnitId },
     );
   }
 
@@ -294,9 +289,7 @@ export class DebitMemoService {
 
     const totals = linesInput ? getDebitMemoTotals(linesInput) : { debit: Number(existing.totalAmount), credit: Number(existing.totalAmount) };
 
-    const memo = await this.auditTransactions.run(
-      user,
-      DebitMemoModuleCode,
+    const memo = await this.prisma.$transaction(
       async (tx) => {
         const party = dto.partyCode ? await tx.party.findFirst({ where: { companyId, partyCodeNo: dto.partyCode.trim(), deletedAt: null } }) : null;
         const rc = dto.rcCode ? await tx.responsibilityCenter.findFirst({ where: { companyId, code: dto.rcCode.trim(), deletedAt: null } }) : null;
@@ -350,7 +343,6 @@ export class DebitMemoService {
         this.recordFinancialAudit(tx, user, companyId, updated, 'UPDATE');
         return (await this.attachJournalEntries([updated], tx))[0];
       },
-      { companyUnitId: branchUnitId },
     );
 
     return {
@@ -369,8 +361,6 @@ export class DebitMemoService {
     const existing = await this.findMemoOrThrow(companyId, memoId);
     const targetStatus = dto.status;
 
-    await this.auditTransactions.retryEntityAudits(user, DebitMemoModuleCode, 'DebitMemo', memoId);
-
     if (existing.status === targetStatus) {
       const withEntries = (await this.attachJournalEntries([existing]))[0];
       return {
@@ -380,9 +370,7 @@ export class DebitMemoService {
       };
     }
 
-    const memo = await this.auditTransactions.run(
-      user,
-      DebitMemoModuleCode,
+    const memo = await this.prisma.$transaction(
       async (tx) => {
         const updated = await tx.debitMemo.update({
           where: { id: memoId },
@@ -411,7 +399,6 @@ export class DebitMemoService {
         this.recordFinancialAudit(tx, user, companyId, updated, 'STATUS_CHANGE');
         return (await this.attachJournalEntries([updated], tx))[0];
       },
-      { companyUnitId: existing.branchUnitId },
     );
 
     return {

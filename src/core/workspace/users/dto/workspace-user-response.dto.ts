@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { CompanyUnitType } from '@prisma/client';
+import { CompanyUnitType } from '#gr8neo/prisma/core';
 
 export class WorkspaceUserAssignedUnitResponseDto {
   @ApiProperty()

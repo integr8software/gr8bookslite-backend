@@ -6,9 +6,6 @@ export type AppEnvironment = (typeof AppEnvironments)[number];
 type StorageProvider = (typeof StorageProviders)[number];
 
 export function validateEnvironment(environment: Record<string, unknown>): Record<string, unknown> {
-  if (environment.PRISMA_PERSISTENCE_MODE !== undefined && environment.PRISMA_PERSISTENCE_MODE !== 'legacy') {
-    throw new Error('Independent database cutover is not enabled in this revision. Keep PRISMA_PERSISTENCE_MODE unset or legacy.');
-  }
   const appEnvironment = environment.APP_ENV;
 
   if (typeof appEnvironment !== 'string' || appEnvironment.trim() === '') {

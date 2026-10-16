@@ -1,4 +1,4 @@
-import { BillingCycle, CompanyStatus, CompanyUnitType, TaxpayerType } from '@prisma/client';
+import { BillingCycle, CompanyStatus, CompanyUnitType, TaxpayerType } from '#gr8neo/prisma/core';
 import { mapWorkspaceCompany } from './workspace-company.mapper';
 
 describe('mapWorkspaceCompany', () => {

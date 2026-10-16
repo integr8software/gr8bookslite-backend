@@ -1,4 +1,4 @@
-import type { BillingCycle, CompanyStatus, CompanyUnitType, SubscriptionStatus, TaxpayerType } from '@prisma/client';
+import type { BillingCycle, CompanyStatus, CompanyUnitType, SubscriptionStatus, TaxpayerType } from '#gr8neo/prisma/core';
 
 export interface CompanyUnitResponse {
   id: number;

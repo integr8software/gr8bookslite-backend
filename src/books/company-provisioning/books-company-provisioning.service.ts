@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, Optional } from '@nestjs/common';
-import { PartyClassification, PartyStatus, PartyType, Prisma, TransactionNumberInputMode, TransactionNumberStatus } from '@prisma/client';
+import { PartyClassification, PartyStatus, PartyType, Prisma, TransactionNumberInputMode, TransactionNumberStatus } from '#gr8neo/prisma/books';
 import { BooksPrismaService } from '../../prisma/books-prisma.service';
 import { PartyTransactionModuleCode } from '../maintenance/party-maintenance/constants/party-maintenance.constants';
 import { syncCompanyParty } from '../maintenance/party-maintenance/seed/company-party.seed';
@@ -24,6 +24,8 @@ import {
   resolveTransactionNumberForCompanyBranch,
 } from '../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 
+import { CoreLookupService } from '../../core/access/core-lookup.service';
+
 export type BooksProvisioningResult = { success: true } | { success: false; error: unknown };
 
 type CompanyPartyProfile = Parameters<typeof syncCompanyParty>[1];
@@ -41,7 +43,10 @@ export interface WorkspaceUserPartySelection {
 
 @Injectable()
 export class BooksCompanyProvisioningService {
-  constructor(@Optional() private readonly booksPrismaProvider?: BooksPrismaService) {}
+  constructor(
+    @Optional() private readonly booksPrismaProvider?: BooksPrismaService,
+    @Optional() private readonly core?: CoreLookupService,
+  ) {}
 
   private getBooksClient(client?: unknown) {
     if (client && typeof client === 'object' && ('party' in client || 'transactionNumberSequence' in client)) {
@@ -213,19 +218,25 @@ export class BooksCompanyProvisioningService {
       const client = db as any;
       if (typeof client.$transaction === 'function') {
         await client.$transaction(async (tx: any) => {
-          await tx.defaultAccount?.deleteMany?.({ where: { companyId } });
-          await tx.chartAccount?.deleteMany?.({ where: { companyId } });
+          await tx.partyAddress?.deleteMany?.({ where: { party: { companyId } } });
+          await tx.party?.deleteMany?.({ where: { companyId } });
           await tx.bankAccount?.deleteMany?.({ where: { companyId } });
-          await tx.responsibilityCenter?.deleteMany?.({ where: { companyId } });
-          await tx.warehouse?.deleteMany?.({ where: { companyId } });
           await tx.itemCategory?.deleteMany?.({ where: { companyId } });
           await tx.discount?.deleteMany?.({ where: { companyId } });
           await tx.creditDebitMaintenance?.deleteMany?.({ where: { companyId } });
           await tx.serviceMaintenance?.deleteMany?.({ where: { companyId } });
           await tx.paymentType?.deleteMany?.({ where: { companyId } });
+          await tx.responsibilityCenter?.deleteMany?.({ where: { companyId } });
+          await tx.warehouseStorage?.deleteMany?.({ where: { companyId } });
+          await tx.warehouseBranch?.deleteMany?.({ where: { warehouse: { companyId } } });
+          await tx.warehouse?.deleteMany?.({ where: { companyId } });
           await tx.unitOfMeasurement?.deleteMany?.({ where: { companyId } });
+          await tx.itemAttributeValue?.deleteMany?.({ where: { itemAttribute: { companyId } } });
           await tx.itemAttribute?.deleteMany?.({ where: { companyId } });
           await tx.term?.deleteMany?.({ where: { companyId } });
+          await tx.defaultAccount?.deleteMany?.({ where: { companyId } });
+          await tx.chartAccount?.updateMany?.({ where: { companyId }, data: { parentAccountId: null } });
+          await tx.chartAccount?.deleteMany?.({ where: { companyId } });
         });
       }
     } catch {
@@ -243,23 +254,52 @@ export class BooksCompanyProvisioningService {
   }
 
   private async resolvePartyNumberingSource(tx: Prisma.TransactionClient, companyId: number, branchUnitId: number) {
-    const branchSetup = await findTransactionNumberForCompanyBranch(tx, { branchUnitId, companyId, moduleCode: PartyTransactionModuleCode });
+    const branchSetup = await findTransactionNumberForCompanyBranch(
+      tx,
+      { branchUnitId, companyId, moduleCode: PartyTransactionModuleCode },
+      this.core?.numberingReferences(),
+    );
     if (branchSetup) {
       return { branchUnitId, inputMode: branchSetup.inputMode };
     }
 
-    const companySetup = await tx.transactionNumberSequence.findFirst({
-      where: {
-        branchUnit: { companyId, isActive: true },
-        module: { code: PartyTransactionModuleCode, isActive: true },
-        status: TransactionNumberStatus.ACTIVE,
-      },
-      select: { branchUnitId: true, inputMode: true },
-      orderBy: { branchUnitId: 'asc' },
-    });
+    if (this.core) {
+      const module = await this.core.numberingReferences().module(PartyTransactionModuleCode);
+      if (module) {
+        const companySetup = await tx.transactionNumberSequence.findFirst({
+          where: {
+            moduleId: module.id,
+            status: TransactionNumberStatus.ACTIVE,
+          },
+          select: { branchUnitId: true, inputMode: true },
+          orderBy: { branchUnitId: 'asc' },
+        });
+        if (companySetup) {
+          return {
+            branchUnitId: companySetup.branchUnitId,
+            inputMode: companySetup.inputMode ?? TransactionNumberInputMode.AUTO,
+          };
+        }
+      }
+    } else {
+      const companySetup = await (tx as any).transactionNumberSequence?.findFirst?.({
+        where: {
+          status: TransactionNumberStatus.ACTIVE,
+        },
+        select: { branchUnitId: true, inputMode: true },
+        orderBy: { branchUnitId: 'asc' },
+      });
+      if (companySetup) {
+        return {
+          branchUnitId: companySetup.branchUnitId,
+          inputMode: companySetup.inputMode ?? TransactionNumberInputMode.AUTO,
+        };
+      }
+    }
+
     return {
-      branchUnitId: companySetup?.branchUnitId ?? branchUnitId,
-      inputMode: companySetup?.inputMode ?? TransactionNumberInputMode.AUTO,
+      branchUnitId,
+      inputMode: TransactionNumberInputMode.AUTO,
     };
   }
 }

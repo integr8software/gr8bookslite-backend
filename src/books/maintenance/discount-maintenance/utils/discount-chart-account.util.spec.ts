@@ -1,4 +1,4 @@
-import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, DiscountType } from '@prisma/client';
+import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, DiscountType } from '#gr8neo/prisma/books';
 import { getGeneratedDiscountAccountTitle, resolveDiscountChartAccount } from './discount-chart-account.util';
 
 describe('discount-chart-account.util', () => {

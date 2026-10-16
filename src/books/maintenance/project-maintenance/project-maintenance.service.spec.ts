@@ -1,5 +1,5 @@
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
-import { Prisma, ProjectMaintenanceStatus } from '@prisma/client';
+import { Prisma, ProjectMaintenanceStatus } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { ProjectMaintenanceService } from './project-maintenance.service';
 

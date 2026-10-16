@@ -49,7 +49,7 @@ export async function syncCompanyParty(
   if (branchId === undefined) {
     if (!('companyUnit' in tx)) throw new Error('A Core-verified head office is required for Books company provisioning.');
     branchId = (
-      await tx.companyUnit.findFirst({
+      await (tx as any).companyUnit.findFirst({
         where: { companyId: company.id, type: CompanyUnitType.HEAD_OFFICE, isActive: true },
         select: { id: true },
       })

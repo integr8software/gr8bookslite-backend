@@ -11,11 +11,11 @@ import { seedCompanyServicesMaintenanceDefaults } from '../../src/books/maintena
 import { seedCompanyTermsMaintenanceDefaults } from '../../src/books/maintenance/terms-maintenance/seed/terms-maintenance.seed';
 import { seedCompanyUnitOfMeasurementDefaults } from '../../src/books/maintenance/unit-of-measurement/seed/unit-of-measurement.seed';
 import { seedCompanyWarehouseMaintenanceDefaults } from '../../src/books/maintenance/warehouse-maintenance/seed/warehouse-maintenance.seed';
-import { prisma } from '../../prisma/seeds/prismaClient';
+import { corePrisma, booksPrisma } from '../../prisma/seeds/prismaClient';
 import { runSeedTask } from '../../prisma/scripts/runSeedTask';
 
-void runSeedTask('All maintenance defaults seed', async () => {
-  const companies = await prisma.company.findMany({
+export async function seedAllCompanyMaintenanceDefaults() {
+  const companies = await corePrisma.company.findMany({
     select: { id: true, name: true },
     orderBy: { id: 'asc' },
   });
@@ -23,7 +23,12 @@ void runSeedTask('All maintenance defaults seed', async () => {
   for (const company of companies) {
     console.log(`\n--- Seeding maintenance defaults for ${company.name} (${company.id}) ---`);
 
-    await prisma.$transaction(async (tx) => {
+    const headOffice = await corePrisma.companyUnit.findFirst({
+      where: { companyId: company.id, type: 'HEAD_OFFICE', isActive: true },
+      select: { id: true },
+    });
+
+    await booksPrisma.$transaction(async (tx) => {
       await seedCompanyChartAccountDefaults(tx, company.id);
       await seedCompanyBankAccountDefaults(tx, company.id);
       await seedCompanyCollectionTypes(tx, company.id);
@@ -36,9 +41,13 @@ void runSeedTask('All maintenance defaults seed', async () => {
       await seedCompanyServicesMaintenanceDefaults(tx, company.id);
       await seedCompanyTermsMaintenanceDefaults(tx, company.id);
       await seedCompanyUnitOfMeasurementDefaults(tx, company.id);
-      await seedCompanyWarehouseMaintenanceDefaults(tx, company.id);
+      await seedCompanyWarehouseMaintenanceDefaults(tx, company.id, headOffice?.id);
     });
 
     console.log(`Completed maintenance defaults for ${company.name} (${company.id}).`);
   }
-});
+}
+
+if (require.main === module) {
+  void runSeedTask('All maintenance defaults seed', seedAllCompanyMaintenanceDefaults);
+}

@@ -1,5 +1,4 @@
-import { BooksAuditTransactionService } from '../../audit/books-audit-transaction.service';
-import { writeCapturedTransactionAudit } from '../../../common/audit/transaction-audit-context';
+import { writeAuditEvent } from '../../../common/utils/audit-trail.util';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
@@ -50,7 +49,6 @@ export class CreditMemoService {
     private readonly core: CoreLookupService,
     private readonly companyCurrencyService: CompanyCurrencyService,
     private readonly accountingService: CreditMemoAccountingService,
-    private readonly auditTransactions: BooksAuditTransactionService,
   ) {}
 
   private recordFinancialAudit(
@@ -60,16 +58,17 @@ export class CreditMemoService {
     record: { id: bigint; transactionNo: string; status: string },
     action: string,
   ) {
-    writeCapturedTransactionAudit(tx, {
+    const auditClient = 'auditLog' in tx || 'createAuditLog' in tx ? tx : this.core;
+    return writeAuditEvent(auditClient, {
       actorUserId: user.id,
       companyId,
       entityType: 'CreditMemo',
       entityId: record.id.toString(),
       action,
-      metadata: {
-        module: 'Credit memo',
-        referenceNo: record.transactionNo,
-        description: `Credit memo ${record.transactionNo} ${action.toLowerCase()}.`,
+      module: 'Credit memo',
+      referenceNo: record.transactionNo,
+      description: `Credit memo ${record.transactionNo} ${action.toLowerCase()}.`,
+      details: {
         status: record.status,
       },
     });
@@ -195,10 +194,7 @@ export class CreditMemoService {
 
     const totals = getCreditMemoTotals(dto.lines);
 
-    return await this.auditTransactions.create(
-      user,
-      CreditMemoModuleCode,
-      dto,
+    return await this.prisma.$transaction(
       async (tx) => {
         const lines = await this.resolveLines(tx, companyId, dto.lines);
         const party = await tx.party.findFirst({
@@ -267,7 +263,6 @@ export class CreditMemoService {
           permissions: this.getPermissions(user, companyId),
         };
       },
-      { companyUnitId: branchUnitId },
     );
   }
 
@@ -298,9 +293,7 @@ export class CreditMemoService {
 
     const totals = linesInput ? getCreditMemoTotals(linesInput) : { debit: Number(existing.totalAmount), credit: Number(existing.totalAmount) };
 
-    const memo = await this.auditTransactions.run(
-      user,
-      CreditMemoModuleCode,
+    const memo = await this.prisma.$transaction(
       async (tx) => {
         const party = dto.partyCode ? await tx.party.findFirst({ where: { companyId, partyCodeNo: dto.partyCode.trim(), deletedAt: null } }) : null;
         const rc = dto.rcCode ? await tx.responsibilityCenter.findFirst({ where: { companyId, code: dto.rcCode.trim(), deletedAt: null } }) : null;
@@ -354,7 +347,6 @@ export class CreditMemoService {
         this.recordFinancialAudit(tx, user, companyId, updated, 'UPDATE');
         return (await this.attachJournalEntries([updated], tx))[0];
       },
-      { companyUnitId: branchUnitId },
     );
 
     return {
@@ -373,8 +365,6 @@ export class CreditMemoService {
     const existing = await this.findMemoOrThrow(companyId, memoId);
     const targetStatus = dto.status;
 
-    await this.auditTransactions.retryEntityAudits(user, CreditMemoModuleCode, 'CreditMemo', memoId);
-
     if (existing.status === targetStatus) {
       const withEntries = (await this.attachJournalEntries([existing]))[0];
       return {
@@ -384,9 +374,7 @@ export class CreditMemoService {
       };
     }
 
-    const memo = await this.auditTransactions.run(
-      user,
-      CreditMemoModuleCode,
+    const memo = await this.prisma.$transaction(
       async (tx) => {
         const updated = await tx.creditMemo.update({
           where: { id: memoId },
@@ -415,7 +403,6 @@ export class CreditMemoService {
         this.recordFinancialAudit(tx, user, companyId, updated, 'STATUS_CHANGE');
         return (await this.attachJournalEntries([updated], tx))[0];
       },
-      { companyUnitId: existing.branchUnitId },
     );
 
     return {

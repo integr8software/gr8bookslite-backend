@@ -1,6 +1,6 @@
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { BadRequestException } from '@nestjs/common';
-import { WarehouseBranchAvailabilityMode } from '@prisma/client';
+import { WarehouseBranchAvailabilityMode } from '#gr8neo/prisma/books';
 import { WarehouseMaintenanceService } from './warehouse-maintenance.service';
 
 describe('WarehouseMaintenanceService branch ownership', () => {

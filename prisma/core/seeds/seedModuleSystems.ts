@@ -1,4 +1,4 @@
-import { prisma } from '../../seeds/prismaClient';
+import { corePrisma } from '../../seeds/prismaClient';
 import {
   collectModuleCodes,
   ModuleSystemCatalog,
@@ -8,7 +8,7 @@ import {
 export async function seedModuleSystems() {
   const systemCodes = ModuleSystemCatalog.map((system) => system.code);
 
-  await prisma.moduleSystem.updateMany({
+  await corePrisma.moduleSystem.updateMany({
     where: {
       code: { notIn: [...systemCodes] },
     },
@@ -16,7 +16,7 @@ export async function seedModuleSystems() {
   });
 
   for (const system of ModuleSystemCatalog) {
-    const moduleSystem = await prisma.moduleSystem.upsert({
+    const moduleSystem = await corePrisma.moduleSystem.upsert({
       where: { code: system.code },
       update: {
         name: system.name,
@@ -34,17 +34,17 @@ export async function seedModuleSystems() {
     });
 
     const moduleCodes = system.moduleCodes ?? collectModuleCodes(system.sidebar);
-    const modules = await prisma.module.findMany({
+    const modules = await corePrisma.module.findMany({
       where: { code: { in: moduleCodes } },
       select: { id: true, code: true, name: true, description: true },
     });
-    const moduleIdByCode = new Map(
-      modules.map((module) => [module.code, module.id]),
+    const moduleIdByCode = new Map<string, number>(
+      modules.map((module: any) => [module.code, module.id]),
     );
-    const moduleByCode = new Map(modules.map((module) => [module.code, module]));
+    const moduleByCode = new Map<string, any>(modules.map((module: any) => [module.code, module]));
     const selectedModuleIds = new Set(modules.map((module) => module.id));
 
-    await prisma.moduleSystemModule.deleteMany({
+    await corePrisma.moduleSystemModule.deleteMany({
       where: {
         systemId: moduleSystem.id,
         moduleId: { notIn: Array.from(selectedModuleIds) },
@@ -55,7 +55,7 @@ export async function seedModuleSystems() {
       const moduleId = moduleIdByCode.get(moduleCode);
       if (!moduleId) continue;
 
-      await prisma.moduleSystemModule.upsert({
+      await corePrisma.moduleSystemModule.upsert({
         where: {
           systemId_moduleId: {
             systemId: moduleSystem.id,
@@ -75,7 +75,7 @@ export async function seedModuleSystems() {
       });
     }
 
-    await prisma.moduleSystemSidebar.deleteMany({
+    await corePrisma.moduleSystemSidebar.deleteMany({
       where: { systemId: moduleSystem.id },
     });
 
@@ -116,7 +116,7 @@ async function createSidebarItem({
 
   if (item.itemType === 'LINK' && !moduleId) return;
 
-  const created = await prisma.moduleSystemSidebar.create({
+  const created = await corePrisma.moduleSystemSidebar.create({
     data: {
       systemId,
       parentId,

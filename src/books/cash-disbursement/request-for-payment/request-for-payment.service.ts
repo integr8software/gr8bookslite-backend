@@ -263,12 +263,16 @@ export class RequestForPaymentService {
     const now = new Date();
     const data: Prisma.RequestForPaymentUncheckedUpdateInput = { status: targetStatus, updatedByUserId: user.id };
     if (targetStatus !== RequestForPaymentStatus.DRAFT && existing.temporaryTransactionNo) {
-      data.transactionNo = await resolveTransactionNumberForCompanyBranch(this.prisma, {
-        branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
-        companyId,
-        moduleCode: RequestForPaymentModuleCode,
-        requestedTransactionNumber: null,
-      });
+      data.transactionNo = await resolveTransactionNumberForCompanyBranch(
+        this.prisma,
+        {
+          branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
+          companyId,
+          moduleCode: RequestForPaymentModuleCode,
+          requestedTransactionNumber: null,
+        },
+        this.core.numberingReferences(),
+      );
       data.temporaryTransactionNo = null;
     }
     if (targetStatus === RequestForPaymentStatus.APPROVED) {

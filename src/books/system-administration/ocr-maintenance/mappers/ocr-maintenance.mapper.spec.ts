@@ -1,4 +1,4 @@
-import type { OcrModuleConfig } from '@prisma/client';
+import type { OcrModuleConfig } from '#gr8neo/prisma/books';
 import { mapOcrModuleConfig } from './ocr-maintenance.mapper';
 import type { OcrFieldRuleDto } from '../dto/save-ocr-module-config.dto';
 import { SystemDefaultOcrModuleConfigs } from '../defaults/ocr-maintenance.defaults';

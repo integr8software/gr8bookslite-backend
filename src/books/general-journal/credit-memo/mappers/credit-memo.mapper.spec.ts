@@ -1,4 +1,4 @@
-import { CreditMemoStatus, Prisma } from '@prisma/client';
+import { CreditMemoStatus, Prisma } from '#gr8neo/prisma/books';
 import { mapCreditMemo, mapCreditMemoListItem } from './credit-memo.mapper';
 import type { CreditMemoWithEntries, CreditMemoWithRelations } from '../types/credit-memo-with-entries.type';
 

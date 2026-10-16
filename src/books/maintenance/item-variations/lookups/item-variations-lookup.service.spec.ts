@@ -1,5 +1,5 @@
 import { booksPersistence } from '../../../../../test/helpers/books-persistence';
-import { ItemAttributeStatus, ItemAttributeValueStatus } from '@prisma/client';
+import { ItemAttributeStatus, ItemAttributeValueStatus } from '#gr8neo/prisma/books';
 import { ItemVariationsLookupService } from './item-variations-lookup.service';
 
 describe('ItemVariationsLookupService', () => {

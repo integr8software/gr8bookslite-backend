@@ -1,6 +1,5 @@
 import type { Prisma as CorePrisma } from '#gr8neo/prisma/core';
 import type { Prisma as BooksPrisma } from '#gr8neo/prisma/books';
-import { writeCapturedTransactionAudit } from '../audit/transaction-audit-context';
 import type { AuthUser } from '../interfaces/auth-user.interface';
 
 export type AuditWriteClient =
@@ -90,28 +89,22 @@ export async function writeAuditEvent(client: AuditWriteClient, input: WriteAudi
     return;
   }
 
-  if (!('auditLog' in client)) {
-    const metadata = Object.fromEntries(Object.entries(data.metadata).filter(([, value]) => value !== undefined)) as CorePrisma.InputJsonObject;
-    writeCapturedTransactionAudit(client, {
-      actorUserId: data.actorUserId,
-      companyId: data.companyId,
-      entityType: data.entityType,
-      entityId: data.entityId,
-      action: data.action,
-      metadata,
+  if ('auditLog' in client && client.auditLog && typeof (client as any).auditLog.create === 'function') {
+    await (client as any).auditLog.create({
+      data: {
+        ...data,
+      },
     });
     return;
   }
-
-  await (client as any).auditLog.create({
-    data: {
-      ...data,
-    },
-  });
 }
 
 export async function writeModuleAuditEvent(defaultClient: AuditWriteClient, config: ModuleAuditConfig, input: ServiceAuditInput): Promise<void> {
-  await writeAuditEvent(input.client ?? defaultClient, {
+  const client =
+    input.client && typeof input.client === 'object' && ('auditLog' in input.client || 'createAuditLog' in input.client)
+      ? input.client
+      : defaultClient;
+  await writeAuditEvent(client, {
     user: input.user,
     companyId: input.companyId,
     entityType: config.entityType,

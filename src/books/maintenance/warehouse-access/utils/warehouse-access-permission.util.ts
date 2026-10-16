@@ -1,4 +1,4 @@
-import { WarehouseAccessLevel, WarehouseAccessPermission } from '@prisma/client';
+import { WarehouseAccessLevel, WarehouseAccessPermission } from '#gr8neo/prisma/books';
 
 export const ManagerWarehouseAccessPermissions = [
   WarehouseAccessPermission.VIEW_STOCK,

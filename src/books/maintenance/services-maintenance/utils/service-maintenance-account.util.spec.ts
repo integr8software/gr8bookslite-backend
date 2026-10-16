@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { ChartAccountLevel, ChartAccountType, ServiceMaintenanceType } from '@prisma/client';
+import { ChartAccountLevel, ChartAccountType, ServiceMaintenanceType } from '#gr8neo/prisma/books';
 import {
   buildServiceRevenueAccountGroupTags,
   findSelectableServiceAccountOrThrow,

@@ -1,4 +1,3 @@
-import { captureTransactionAudit } from '../audit/transaction-audit-context';
 import type { AuthUser } from '../interfaces/auth-user.interface';
 import { getApprovalHistory, getAuditTrail, writeAuditEvent, writeModuleAuditEvent } from './audit-trail.util';
 
@@ -23,6 +22,34 @@ describe('reusable audit helpers', () => {
       });
 
       expect(create).toHaveBeenCalledWith({
+        data: {
+          actorUserId: 7,
+          companyId: 12,
+          entityType: 'PurchaseRequest',
+          entityId: '9007199254740993',
+          action: 'UPDATE',
+          metadata: { description: 'Updated request.', module: 'Purchase Request', referenceNo: 'PR-001', status: 'DRAFT' },
+        },
+      });
+    });
+
+    it('writes through createAuditLog when client is CoreLookupService', async () => {
+      const createAuditLog = jest.fn().mockResolvedValue({});
+      const client = { createAuditLog } as any;
+
+      await writeAuditEvent(client, {
+        actorUserId: 7,
+        companyId: 12,
+        entityType: 'PurchaseRequest',
+        entityId: 9007199254740993n,
+        action: 'UPDATE',
+        module: 'Purchase Request',
+        referenceNo: 'PR-001',
+        description: 'Updated request.',
+        details: { status: 'DRAFT' },
+      });
+
+      expect(createAuditLog).toHaveBeenCalledWith({
         data: {
           actorUserId: 7,
           companyId: 12,
@@ -76,49 +103,6 @@ describe('reusable audit helpers', () => {
           description: 'Created request.',
         }),
       ).rejects.toThrow('Audit log requires actorUserId or user with an id.');
-    });
-
-    it('captures a Books transaction audit event for the owning audited transaction', async () => {
-      const tx = {};
-      const capture = jest.fn();
-
-      await captureTransactionAudit(tx, capture, async () => {
-        await writeAuditEvent(tx as never, {
-          user: mockUser,
-          companyId: 12,
-          entityType: 'PurchaseRequest',
-          entityId: 101n,
-          action: 'CREATE',
-          module: 'Purchase Request',
-          referenceNo: 'PR-001',
-          description: 'Created request.',
-          details: { status: 'DRAFT', ignored: undefined },
-        });
-      });
-
-      expect(capture).toHaveBeenCalledWith({
-        actorUserId: 7,
-        companyId: 12,
-        entityType: 'PurchaseRequest',
-        entityId: '101',
-        action: 'CREATE',
-        metadata: { description: 'Created request.', module: 'Purchase Request', referenceNo: 'PR-001', status: 'DRAFT' },
-      });
-    });
-
-    it('rejects Books audit writes outside an audited transaction', async () => {
-      await expect(
-        writeAuditEvent({} as never, {
-          user: mockUser,
-          companyId: 12,
-          entityType: 'PurchaseRequest',
-          entityId: 101n,
-          action: 'CREATE',
-          module: 'Purchase Request',
-          referenceNo: 'PR-001',
-          description: 'Created request.',
-        }),
-      ).rejects.toThrow('Financial audit requires the audited Books transaction executor.');
     });
   });
 

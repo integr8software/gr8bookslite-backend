@@ -2,7 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { spawnSync } from 'node:child_process';
 import { config as loadEnvironment } from 'dotenv';
-import { domainDatabaseUrlVariable, isPrismaDomain, resolveDomainDatabaseUrl } from '../../src/prisma/postgres-url';
+import { deriveServerUrl, domainDatabaseUrlVariable, isPrismaDomain, resolveDomainDatabaseUrl } from '../../src/prisma/postgres-url';
 import { assertDomainDatabaseEnvironment } from './env/database-guard.cjs';
 
 const projectRoot = path.resolve(__dirname, '../..');
@@ -21,7 +21,8 @@ export function buildDomainPrismaCommand(
     'migrate-deploy': ['migrate', 'deploy'],
   };
   if (!Object.prototype.hasOwnProperty.call(commands, action)) throw new Error('Unsupported domain Prisma action.');
-  const url = resolveDomainDatabaseUrl(environment.POSTGRES_URL, domain);
+  const serverUrl = environment.POSTGRES_URL ?? deriveServerUrl(environment.DATABASE_URL);
+  const url = resolveDomainDatabaseUrl(serverUrl, domain);
   const args = [...commands[action]];
   assertDomainDatabaseEnvironment(environment, domain, url, ['prisma', ...args]);
   if (action.startsWith('migrate-')) {

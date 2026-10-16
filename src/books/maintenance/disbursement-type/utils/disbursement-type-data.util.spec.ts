@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { ChartAccountStatus, DefaultAccountTemplateType, ServiceAccountSetupMode } from '@prisma/client';
+import { ChartAccountStatus, DefaultAccountTemplateType, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
 import {
   buildDefaultAccountOptionWhere,
   buildDisbursementTypeListWhere,

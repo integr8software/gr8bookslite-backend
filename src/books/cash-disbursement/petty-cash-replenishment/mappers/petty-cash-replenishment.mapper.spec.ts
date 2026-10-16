@@ -1,4 +1,4 @@
-import { PettyCashReplenishmentStatus, Prisma } from '@prisma/client';
+import { PettyCashReplenishmentStatus, Prisma } from '#gr8neo/prisma/books';
 import { PettyCashReplenishmentMapper } from './petty-cash-replenishment.mapper';
 import type { PettyCashReplenishmentWithDetails } from '../types/petty-cash-replenishment-with-details.type';
 

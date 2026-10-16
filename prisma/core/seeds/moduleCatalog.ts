@@ -1,4 +1,4 @@
-import { ModuleCategory } from '@prisma/client';
+import { ModuleCategory } from '#gr8neo/prisma/core';
 
 export type ModuleCatalogEntry = {
   code: string;

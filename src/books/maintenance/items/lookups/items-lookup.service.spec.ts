@@ -1,5 +1,5 @@
 import { booksPersistence } from '../../../../../test/helpers/books-persistence';
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../../common/enums/app-role.enum';
 import { ItemsLookupService } from './items-lookup.service';
 

@@ -1,4 +1,4 @@
-import type { PrismaClient } from '@prisma/client';
+import type { PrismaClient } from '#gr8neo/prisma/core';
 
 export type PermissionArchitectureMetrics = {
   platformVersion: string | null;

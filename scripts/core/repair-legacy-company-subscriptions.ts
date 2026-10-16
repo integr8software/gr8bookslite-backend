@@ -1,13 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import {
-  BillingProvider,
-  BillingCycle,
-  CompanyStatus,
-  SubscriptionPlanScope,
-  SubscriptionPlanStatus,
-  SubscriptionStatus,
-} from '@prisma/client';
+import { BillingProvider, BillingCycle, CompanyStatus, SubscriptionPlanScope, SubscriptionPlanStatus, SubscriptionStatus } from '#gr8neo/prisma/core';
 import { prisma } from '../../prisma/seeds/prismaClient';
 import { EntitlementService } from '../../src/common/access/entitlements/entitlement.service';
 

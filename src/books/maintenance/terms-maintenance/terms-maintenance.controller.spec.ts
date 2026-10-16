@@ -1,4 +1,4 @@
-import { TermDateMode } from '@prisma/client';
+import { TermDateMode } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { TermsLookupService } from './lookups/terms-lookup.service';
 import { TermsMaintenanceController } from './terms-maintenance.controller';

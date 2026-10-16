@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { BillingCycle, BillingMode, SubscriptionStatus } from '@prisma/client';
+import { BillingCycle, BillingMode, SubscriptionStatus } from '#gr8neo/prisma/core';
 
 export class OnboardingPlanPriceSummaryResponseDto {
   @ApiProperty()

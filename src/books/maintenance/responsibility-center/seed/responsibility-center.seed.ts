@@ -135,7 +135,7 @@ export async function seedCompanyResponsibilityCenterDefaults(tx: Responsibility
   } satisfies Prisma.ResponsibilityCenterFindManyArgs;
   const findManyResponsibilityCenter1 = tx.responsibilityCenter.findMany<typeof responsibilityCenterFindManyArgs1>;
   const existingCenters = await findManyResponsibilityCenter1(responsibilityCenterFindManyArgs1);
-  const centerIdByCode = new Map(existingCenters.map((center) => [center.code, center.id]));
+  const centerIdByCode = new Map<string, bigint>(existingCenters.map((center) => [center.code, center.id]));
 
   if (centerIdByCode.size === ResponsibilityCenterSeedRecords.length) {
     return 0;
@@ -148,7 +148,7 @@ export async function seedCompanyResponsibilityCenterDefaults(tx: Responsibility
       continue;
     }
 
-    const parentId = record.parentCode ? (centerIdByCode.get(record.parentCode) ?? null) : null;
+    const parentId: bigint | null = record.parentCode ? (centerIdByCode.get(record.parentCode) ?? null) : null;
     const typeId = typeIdByRecordKey.get(createTypeRecordKey(record));
 
     if (!typeId) {

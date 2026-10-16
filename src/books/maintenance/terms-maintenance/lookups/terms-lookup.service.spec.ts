@@ -1,6 +1,7 @@
 import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { NotFoundException } from '@nestjs/common';
-import { MembershipRole, MembershipStatus, TermDateMode, TermStatus, TermType } from '@prisma/client';
+import { MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
+import { TermDateMode, TermStatus, TermType } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { TermsLookupService } from './terms-lookup.service';

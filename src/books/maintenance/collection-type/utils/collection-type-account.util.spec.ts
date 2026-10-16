@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType } from '@prisma/client';
+import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType } from '#gr8neo/prisma/books';
 import {
   createGeneratedAccounts,
   findSelectableRevenueAccountOrThrow,

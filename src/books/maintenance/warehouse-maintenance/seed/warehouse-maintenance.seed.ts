@@ -16,7 +16,7 @@ export async function seedCompanyWarehouseMaintenanceDefaults(tx: WarehouseWrite
   let headOffice: { id: number } | null = coreHeadOfficeId ? { id: coreHeadOfficeId } : null;
   if (coreHeadOfficeId === undefined) {
     if (!('companyUnit' in tx)) throw new Error('A Core head office lookup is required for Books warehouse provisioning.');
-    headOffice = await tx.companyUnit.findFirst({
+    headOffice = await (tx as any).companyUnit.findFirst({
       where: { companyId, type: CompanyUnitType.HEAD_OFFICE, isActive: true },
       orderBy: { id: 'asc' },
       select: { id: true },

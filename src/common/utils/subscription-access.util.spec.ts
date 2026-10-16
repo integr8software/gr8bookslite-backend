@@ -1,4 +1,4 @@
-import { SubscriptionStatus } from '@prisma/client';
+import { SubscriptionStatus } from '#gr8neo/prisma/core';
 import { getSubscriptionAccessDenialReason, resolveEffectiveSubscriptionStatus } from './subscription-access.util';
 
 describe('subscription-access.util', () => {

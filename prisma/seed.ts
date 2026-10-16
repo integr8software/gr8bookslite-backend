@@ -1,31 +1,18 @@
 import { assertLocalDatabase } from './scripts/assertLocalDatabase';
 import { runSeedTask } from './scripts/runSeedTask';
-import { seedAddressReferences } from './core/seeds/seedAddressReferences';
-import { seedTaxes } from './books/seeds/seedTaxes';
+import { seedCore } from './core/seeds/seed-core';
+import { seedBooks } from './books/seeds/seed-books';
 import { seedLocalFixtures } from './seeds/seedLocalFixtures';
-import { seedSubscriptionPlans } from './core/seeds/seedSubscriptionPlans';
-import { seedSuperAdmin } from './core/seeds/seedSuperAdmin';
-import { seedModules } from './core/seeds/seedModules';
-import { seedModuleFields } from './seeds/seedModuleFields';
-import { seedModuleSystems } from './core/seeds/seedModuleSystems';
-import { seedPartyEntityTypes } from './books/seeds/seedPartyEntityTypes';
-import { prisma } from './seeds/prismaClient';
-import { seedTaxPostingRules } from '../src/books/tax/seed/tax.seed';
-import { seedCreditDebitMaintenance } from './books/seeds/seedCreditDebitMaintenance';
-import { seedMasterDefaultRoles } from './core/seeds/seedMasterDefaultRoles';
 
-void runSeedTask('Local Prisma seed', async () => {
+export async function seedAll() {
   assertLocalDatabase();
-  await seedSuperAdmin();
-  await seedAddressReferences();
-  await seedPartyEntityTypes();
-  await seedTaxes();
-  await seedModules();
-  await seedModuleFields();
-  await seedModuleSystems();
-  await seedTaxPostingRules(prisma);
-  await seedSubscriptionPlans();
+  console.log('--- Starting Gr8 Neo Multi-Domain Seed ---');
+  await seedCore();
+  await seedBooks();
   await seedLocalFixtures();
-  await seedCreditDebitMaintenance();
-  await seedMasterDefaultRoles();
-});
+  console.log('--- Multi-Domain Seed Completed Successfully ---');
+}
+
+if (require.main === module) {
+  void runSeedTask('Local multi-domain Prisma seed', seedAll);
+}

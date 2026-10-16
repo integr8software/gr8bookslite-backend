@@ -1,5 +1,5 @@
 import { booksPersistence } from '../../../../../test/helpers/books-persistence';
-import { ChartAccountStatus } from '@prisma/client';
+import { ChartAccountStatus } from '#gr8neo/prisma/books';
 import { BankMasterfileLookupService } from './bank-masterfile-lookup.service';
 
 describe('BankMasterfileLookupService', () => {

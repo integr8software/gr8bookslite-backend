@@ -1,4 +1,5 @@
-import { PartyClassification, TaxpayerType } from '@prisma/client';
+import { TaxpayerType } from '#gr8neo/prisma/core';
+import { PartyClassification } from '#gr8neo/prisma/books';
 import { syncCompanyParty } from './company-party.seed';
 
 jest.mock('./party-code.seed', () => ({ resolveSeedPartyCode: jest.fn().mockResolvedValue('PM000001') }));

@@ -1,5 +1,5 @@
 import { ForbiddenException } from '@nestjs/common';
-import { MembershipRole, MembershipStatus } from '@prisma/client';
+import { MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import { AppRole } from '../enums/app-role.enum';
 import { PermissionAction } from '../enums/permission-action.enum';
 import type { AuthUser } from '../interfaces/auth-user.interface';

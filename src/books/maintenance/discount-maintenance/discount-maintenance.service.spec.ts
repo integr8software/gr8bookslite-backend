@@ -1,6 +1,6 @@
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { BadRequestException } from '@nestjs/common';
-import { DiscountStatus, DiscountType, DiscountValueType } from '@prisma/client';
+import { DiscountStatus, DiscountType, DiscountValueType } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { DiscountMaintenanceService } from './discount-maintenance.service';
 

@@ -1,6 +1,6 @@
 import { IsEnum, IsEmail, IsIn, IsInt, IsOptional, IsString, Matches, Max, Min, MinLength, ValidateNested, ValidateIf } from 'class-validator';
 import { Type } from 'class-transformer';
-import { BillingCycle, BillingMode } from '@prisma/client';
+import { BillingCycle, BillingMode } from '#gr8neo/prisma/core';
 import { ApiProperty } from '@nestjs/swagger';
 
 const NamePattern = /^[\p{L}\p{M}]+(?:[ .'-]+[\p{L}\p{M}]+)*$/u;

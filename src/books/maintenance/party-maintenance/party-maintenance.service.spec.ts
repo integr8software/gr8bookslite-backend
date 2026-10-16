@@ -1,6 +1,6 @@
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { NotFoundException } from '@nestjs/common';
-import { PartyClassification, PartyStatus, PartyType } from '@prisma/client';
+import { PartyClassification, PartyStatus, PartyType } from '#gr8neo/prisma/books';
 import { PartyMaintenanceService } from './party-maintenance.service';
 
 describe('PartyMaintenanceService party ownership', () => {

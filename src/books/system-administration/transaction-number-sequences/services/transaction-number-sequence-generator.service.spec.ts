@@ -1,4 +1,4 @@
-import { TransactionNumberInputMode, TransactionNumberStatus } from '@prisma/client';
+import { TransactionNumberInputMode, TransactionNumberStatus } from '#gr8neo/prisma/books';
 import { generateTemporaryTransactionNumberForCompanyBranch } from './transaction-number-sequence-generator.service';
 
 describe('generateTemporaryTransactionNumberForCompanyBranch', () => {

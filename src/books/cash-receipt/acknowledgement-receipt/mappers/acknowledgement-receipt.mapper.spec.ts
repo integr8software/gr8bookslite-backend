@@ -1,4 +1,4 @@
-import { AcknowledgementReceiptStatus } from '@prisma/client';
+import { AcknowledgementReceiptStatus } from '#gr8neo/prisma/books';
 import { mapAcknowledgementReceipt } from './acknowledgement-receipt.mapper';
 import type { AcknowledgementReceiptWithDetails } from '../types/acknowledgement-receipt-with-details.type';
 

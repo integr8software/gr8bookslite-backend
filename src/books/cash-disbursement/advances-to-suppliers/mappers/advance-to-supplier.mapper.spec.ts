@@ -1,4 +1,4 @@
-import { AdvancesToSuppliersPaymentType, AdvancesToSuppliers, Prisma } from '@prisma/client';
+import { AdvancesToSuppliersPaymentType, AdvancesToSuppliers, Prisma } from '#gr8neo/prisma/books';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 import type { AdvanceToSupplierWithPayload } from '../prisma/advance-to-supplier.include';
 import { mapAdvanceToSupplier } from './advance-to-supplier.mapper';

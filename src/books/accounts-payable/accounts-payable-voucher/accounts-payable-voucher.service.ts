@@ -1,6 +1,4 @@
-import { activePersistenceOptions } from '../../../prisma/persistence-target';
-import { BooksAuditTransactionService } from '../../audit/books-audit-transaction.service';
-import { writeCapturedTransactionAudit } from '../../../common/audit/transaction-audit-context';
+import { writeAuditEvent } from '../../../common/utils/audit-trail.util';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
@@ -93,7 +91,6 @@ export class AccountsPayableVoucherService {
     private readonly companyCurrencyService: CompanyCurrencyService,
     private readonly accountingService: AccountsPayableVoucherAccountingService,
     private readonly journalVoucherCopySourceService: JournalVoucherCopySourceService,
-    private readonly auditTransactions: BooksAuditTransactionService,
   ) {}
 
   async findAll(user: AuthUser, query: GetAccountsPayableVoucherListQueryDto) {
@@ -177,18 +174,15 @@ export class AccountsPayableVoucherService {
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const normalized = await this.normalizeVoucherInput(companyId, dto);
     const saveStatus = AccountsPayableVoucherStatus.FOR_APPROVAL;
-    const legacyTemporaryId =
-      activePersistenceOptions('books').target === 'legacy'
-        ? await generateTemporaryTransactionNumberForCompanyBranch(
-            this.prisma,
-            {
-              branchUnitId,
-              companyId,
-              moduleCode: AccountsPayableVoucherModuleCode,
-            },
-            this.core.numberingReferences(),
-          )
-        : undefined;
+    const legacyTemporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
+      this.prisma,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: AccountsPayableVoucherModuleCode,
+      },
+      this.core.numberingReferences(),
+    );
     this.accountingService.validateSubmittedPayload({
       currencyCode: normalized.currencyCode,
       details: dto.details,
@@ -198,10 +192,7 @@ export class AccountsPayableVoucherService {
     });
 
     try {
-      return await this.auditTransactions.create(
-        user,
-        AccountsPayableVoucherModuleCode,
-        dto,
+      return await this.prisma.$transaction(
         async (tx) => {
           const temporaryId =
             legacyTemporaryId ??
@@ -293,7 +284,6 @@ export class AccountsPayableVoucherService {
             permissions: this.getPermissions(user, companyId),
           };
         },
-        { companyUnitId: branchUnitId },
       );
     } catch (error) {
       this.throwFriendlyPrismaError(error);
@@ -339,9 +329,7 @@ export class AccountsPayableVoucherService {
     });
 
     try {
-      const voucher = await this.auditTransactions.run(
-        user,
-        AccountsPayableVoucherModuleCode,
+      const voucher = await this.prisma.$transaction(
         async (tx) => {
           const references = await this.resolveVoucherReferences(tx, companyId, dto, apvId);
           await this.ensureUniqueSupplierInvoice(tx, companyId, references.party.id, dto.supplierInvoiceNo, apvId);
@@ -421,7 +409,6 @@ export class AccountsPayableVoucherService {
 
           return (await this.attachJournalEntries([saved], tx))[0];
         },
-        { companyUnitId: branchUnitId },
       );
 
       return {
@@ -445,8 +432,6 @@ export class AccountsPayableVoucherService {
     const apvId = parsePositiveBigIntId(id);
     const current = await this.findVoucherOrThrow(companyId, apvId);
 
-    await this.auditTransactions.retryEntityAudits(user, AccountsPayableVoucherModuleCode, 'AccountsPayableVoucher', apvId);
-
     if (current.status === targetStatus) {
       return {
         message: 'Accounts payable voucher status is already up to date.',
@@ -465,9 +450,7 @@ export class AccountsPayableVoucherService {
       });
     }
 
-    const voucher = await this.auditTransactions.run(
-      user,
-      AccountsPayableVoucherModuleCode,
+    const voucher = await this.prisma.$transaction(
       async (tx) => {
         const saved = await tx.accountsPayableVoucher.update({
           where: { apvId },
@@ -491,7 +474,6 @@ export class AccountsPayableVoucherService {
         );
         return saved;
       },
-      { companyUnitId: current.branchUnitId },
     );
     const saved = (await this.attachJournalEntries([voucher]))[0];
 
@@ -512,15 +494,18 @@ export class AccountsPayableVoucherService {
     description: string,
     status: AccountsPayableVoucherStatus,
   ) {
-    writeCapturedTransactionAudit(client, {
+    const auditClient = 'auditLog' in client || 'createAuditLog' in client ? client : this.core;
+    return writeAuditEvent(auditClient, {
       actorUserId,
       companyId,
       action,
       entityType: 'AccountsPayableVoucher',
       entityId: recordId.toString(),
-      metadata: { description, module: 'Accounts Payable Voucher', referenceNo, status },
+      module: 'Accounts Payable Voucher',
+      referenceNo,
+      description,
+      details: { status },
     });
-    return Promise.resolve();
   }
 
   private buildListWhere(companyId: number, branchUnitId: number, query: GetAccountsPayableVoucherListQueryDto): Prisma.AccountsPayableVoucherWhereInput {

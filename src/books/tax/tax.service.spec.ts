@@ -1,16 +1,6 @@
 import { booksPersistence } from '../../../test/helpers/books-persistence';
-import {
-  AccountNature,
-  ChartAccountStatus,
-  ChartAccountType,
-  MembershipStatus,
-  Prisma,
-  TaxAmountSource,
-  TaxEntrySide,
-  TaxPostingEvent,
-  TaxStatus,
-  TaxTransactionScope,
-} from '@prisma/client';
+import { MembershipStatus } from '#gr8neo/prisma/core';
+import { AccountNature, ChartAccountStatus, ChartAccountType, Prisma, TaxAmountSource, TaxEntrySide, TaxPostingEvent, TaxStatus, TaxTransactionScope } from '#gr8neo/prisma/books';
 import { BadRequestException, NotFoundException } from '@nestjs/common';
 import { AppRole } from '../../common/enums/app-role.enum';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';

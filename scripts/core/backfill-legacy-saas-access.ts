@@ -1,4 +1,4 @@
-import { CompanyStatus, SubscriptionStatus } from '@prisma/client';
+import { CompanyStatus, SubscriptionStatus } from '#gr8neo/prisma/core';
 import { prisma } from '../../prisma/seeds/prismaClient';
 import {
   collectLegacySaasAccessAudit,

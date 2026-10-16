@@ -5,10 +5,9 @@ async function generatePrismaClient() {
   const nodePath = await import('node:path');
   const prismaCliPath = nodePath.resolve(projectRoot, 'node_modules', 'prisma', 'build', 'index.js');
   const generationOnlyDatabaseUrl = 'postgresql://prisma:generate@127.0.0.1:5432/prisma_generate?schema=public';
-  const configurations = [null, 'core', 'books'];
+  const configurations = ['core', 'books', 'payroll', 'crm'];
   for (const domain of configurations) {
-    const args = [prismaCliPath, 'generate'];
-    if (domain) args.push('--config', nodePath.join(projectRoot, 'prisma', domain, 'prisma.config.ts'));
+    const args = [prismaCliPath, 'generate', '--config', nodePath.join(projectRoot, 'prisma', domain, 'prisma.config.ts')];
     const child = spawn(process.execPath, args, {
       cwd: projectRoot,
       stdio: 'inherit',

@@ -1,4 +1,4 @@
-import type { CompanyUnitType, MembershipRole } from '@prisma/client';
+import type { CompanyUnitType, MembershipRole } from '#gr8neo/prisma/core';
 
 export interface WorkspaceUserAssignedUnitResponse {
   id: number;

@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsDateString, IsEnum, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
-import { PettyCashReplenishmentStatus } from '@prisma/client';
+import { PettyCashReplenishmentStatus } from '#gr8neo/prisma/books';
 
 export class GetPettyCashReplenishmentListQueryDto {
   @ApiPropertyOptional({ description: 'Petty Cash Voucher source ID', example: '1' })

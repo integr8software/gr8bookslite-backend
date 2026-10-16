@@ -1,5 +1,5 @@
-import { PartyClassification, PartyStatus } from '@prisma/client';
-import { prisma } from '../../seeds/prismaClient';
+import { PartyClassification, PartyStatus } from '#gr8neo/prisma/books';
+import { booksPrisma } from '../../seeds/prismaClient';
 
 type PartyEntityTypeSeedRow = {
   classification: PartyClassification;
@@ -140,7 +140,7 @@ const PartyEntityTypeSeedRows: PartyEntityTypeSeedRow[] = [
 
 export async function seedPartyEntityTypes() {
   for (const row of PartyEntityTypeSeedRows) {
-    await prisma.partyEntityType.upsert({
+    await booksPrisma.partyEntityType.upsert({
       where: { name: row.name },
       update: {
         classification: row.classification,

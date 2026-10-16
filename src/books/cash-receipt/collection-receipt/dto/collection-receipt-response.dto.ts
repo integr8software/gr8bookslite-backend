@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { CollectionReceiptStatus } from '@prisma/client';
+import { CollectionReceiptStatus } from '#gr8neo/prisma/books';
 
 export class CollectionReceiptDetailResponseDto {
   @ApiProperty()

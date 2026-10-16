@@ -1,4 +1,5 @@
-import { CompanyUnitType, MembershipRole, MembershipStatus, type Prisma } from '@prisma/client';
+import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
+import type { BootstrapTransaction } from './company-bootstrap.types';
 import { EntitlementService } from '../../src/common/access/entitlements/entitlement.service';
 import { seedCompanyBankAccountDefaults } from '../../src/books/maintenance/bank-masterfile/seed/bank-masterfile.seed';
 import { seedCompanyChartAccountDefaults } from '../../src/books/maintenance/chart-of-accounts/seed/chart-of-accounts.seed';
@@ -66,7 +67,7 @@ function warning(summary: string, details?: Record<string, unknown>): CompanyBoo
   return { status: 'warning', summary, actions: [], details };
 }
 
-async function getLatestUsableSubscription(companyId: number, tx: Prisma.TransactionClient) {
+async function getLatestUsableSubscription(companyId: number, tx: BootstrapTransaction) {
   return tx.companySubscription.findFirst({
     where: {
       companyId,
@@ -77,7 +78,7 @@ async function getLatestUsableSubscription(companyId: number, tx: Prisma.Transac
   });
 }
 
-async function getPlanRuntimeCounts(subscriptionPlanId: number, tx: Prisma.TransactionClient) {
+async function getPlanRuntimeCounts(subscriptionPlanId: number, tx: BootstrapTransaction) {
   const rows = await tx.$queryRaw<RuntimeCountRow[]>`
     SELECT
       COUNT(DISTINCT msm.module_id) AS module_count,
@@ -108,7 +109,7 @@ async function getPlanRuntimeCounts(subscriptionPlanId: number, tx: Prisma.Trans
   };
 }
 
-async function getHeadOffice(companyId: number, tx: Prisma.TransactionClient) {
+async function getHeadOffice(companyId: number, tx: BootstrapTransaction) {
   return tx.companyUnit.findFirst({
     where: {
       companyId,
@@ -119,7 +120,13 @@ async function getHeadOffice(companyId: number, tx: Prisma.TransactionClient) {
   });
 }
 
-async function backupCounts(key: string, companyId: number, tx: Prisma.TransactionClient): Promise<CompanyBootstrapBackup> {
+async function backupCounts(key: string, companyId: number, tx: BootstrapTransaction): Promise<CompanyBootstrapBackup> {
+  const branchUnits = await tx.companyUnit.findMany({
+    where: { companyId },
+    select: { id: true },
+  });
+  const branchUnitIds = branchUnits.map((u) => u.id);
+
   const [
     chartAccounts,
     defaultAccounts,
@@ -149,7 +156,7 @@ async function backupCounts(key: string, companyId: number, tx: Prisma.Transacti
     countForBackup(
       'transaction_number_sequences',
       tx.transactionNumberSequence.count({
-        where: { branchUnit: { companyId } },
+        where: { branchUnitId: { in: branchUnitIds } },
       }),
     ),
     countForBackup('form_signatory_setups', tx.formSignatorySetup.count({ where: { companyId } })),
@@ -806,20 +813,21 @@ export const CompanyBootstrapHandlers: CompanyBootstrapHandler[] = [
     key: 'transaction-number-sequences',
     label: 'Transaction number sequences audit',
     async inspect(companyId, tx) {
-      const [sequenceCount, branchCount] = await Promise.all([
-        tx.transactionNumberSequence.count({
-          where: { branchUnit: { companyId } },
-        }),
-        tx.companyUnit.count({
-          where: {
-            companyId,
-            isActive: true,
-            type: {
-              in: [CompanyUnitType.HEAD_OFFICE, CompanyUnitType.BRANCH, CompanyUnitType.SATELLITE],
-            },
+      const branchUnits = await tx.companyUnit.findMany({
+        where: {
+          companyId,
+          isActive: true,
+          type: {
+            in: [CompanyUnitType.HEAD_OFFICE, CompanyUnitType.BRANCH, CompanyUnitType.SATELLITE],
           },
-        }),
-      ]);
+        },
+        select: { id: true },
+      });
+      const branchUnitIds = branchUnits.map((u) => u.id);
+      const sequenceCount = await tx.transactionNumberSequence.count({
+        where: { branchUnitId: { in: branchUnitIds } },
+      });
+      const branchCount = branchUnits.length;
 
       if (sequenceCount === 0 && branchCount > 0) {
         return warning('No transaction number sequences found. No safe default helper exists yet.', { sequenceCount, branchCount });

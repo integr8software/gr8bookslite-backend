@@ -1,16 +1,16 @@
 import { seedCompanyChartAccountDefaults } from '../../src/books/maintenance/chart-of-accounts/seed/chart-of-accounts.seed';
 import { seedCompanyItemCategoryDefaults } from '../../src/books/maintenance/item-category/seed/item-category.seed';
-import { prisma } from '../../prisma/seeds/prismaClient';
+import { corePrisma, booksPrisma } from '../../prisma/seeds/prismaClient';
 import { runSeedTask } from '../../prisma/scripts/runSeedTask';
 
 void runSeedTask('Default item category seed', async () => {
-  const companies = await prisma.company.findMany({
+  const companies = await corePrisma.company.findMany({
     select: { id: true, name: true },
     orderBy: { id: 'asc' },
   });
 
   for (const company of companies) {
-    const createdCount = await prisma.$transaction(async (tx) => {
+    const createdCount = await booksPrisma.$transaction(async (tx) => {
       await seedCompanyChartAccountDefaults(tx, company.id);
 
       return seedCompanyItemCategoryDefaults(tx, company.id);

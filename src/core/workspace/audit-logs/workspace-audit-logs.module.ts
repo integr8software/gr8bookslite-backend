@@ -1,4 +1,3 @@
-import { BooksAuditDeliveryService } from './books-audit-delivery.service';
 import { Module } from '@nestjs/common';
 import { AccessControlModule } from '../../../common/access/access-control.module';
 import { PrismaModule } from '../../../prisma/prisma.module';
@@ -9,7 +8,7 @@ import { WorkspaceAuditLogsService } from './workspace-audit-logs.service';
 @Module({
   imports: [PrismaModule, AccessControlModule, AuthModule],
   controllers: [WorkspaceAuditLogsController],
-  providers: [WorkspaceAuditLogsService, BooksAuditDeliveryService],
-  exports: [WorkspaceAuditLogsService, BooksAuditDeliveryService],
+  providers: [WorkspaceAuditLogsService],
+  exports: [WorkspaceAuditLogsService],
 })
 export class WorkspaceAuditLogsModule {}

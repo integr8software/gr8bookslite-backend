@@ -1,5 +1,5 @@
 import { booksPersistence } from '../../../../../test/helpers/books-persistence';
-import { WarehouseBranchAvailabilityMode, WarehouseStatus } from '@prisma/client';
+import { WarehouseBranchAvailabilityMode, WarehouseStatus } from '#gr8neo/prisma/books';
 import { WarehouseLookupService } from './warehouse-lookup.service';
 
 describe('WarehouseLookupService', () => {

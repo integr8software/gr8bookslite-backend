@@ -1,9 +1,9 @@
 import { MasterDefaultRoleCatalog } from './masterDefaultRoleCatalog';
-import { prisma } from '../../seeds/prismaClient';
+import { corePrisma } from '../../seeds/prismaClient';
 
 export async function seedMasterDefaultRoles() {
   for (const role of MasterDefaultRoleCatalog) {
-    await prisma.masterDefaultRole.upsert({
+    await corePrisma.masterDefaultRole.upsert({
       where: { code: role.code },
       update: {
         name: role.name,

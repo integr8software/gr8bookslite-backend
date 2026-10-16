@@ -1,6 +1,6 @@
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { BadRequestException } from '@nestjs/common';
-import { UnitOfMeasurementQuantityMode, UnitOfMeasurementStatus } from '@prisma/client';
+import { UnitOfMeasurementQuantityMode, UnitOfMeasurementStatus } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { UnitOfMeasurementService } from './unit-of-measurement.service';
 

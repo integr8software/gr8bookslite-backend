@@ -1,6 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { CompanyStatus } from '@prisma/client';
+import { CompanyStatus } from '#gr8neo/prisma/core';
 import {
   getCompanyBootstrapHandlerKeys,
   getCompanyBootstrapHandlers,

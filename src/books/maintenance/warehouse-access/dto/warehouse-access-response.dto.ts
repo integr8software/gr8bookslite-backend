@@ -1,5 +1,6 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { UserStatus, WarehouseAccessLevel, WarehouseAccessPermission, WarehouseAccessStatus } from '@prisma/client';
+import { UserStatus } from '#gr8neo/prisma/core';
+import { WarehouseAccessLevel, WarehouseAccessPermission, WarehouseAccessStatus } from '#gr8neo/prisma/books';
 
 export class WarehouseAccessResponseDto {
   @ApiProperty()

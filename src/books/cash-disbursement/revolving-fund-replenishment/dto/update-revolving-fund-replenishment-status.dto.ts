@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEnum, IsNotEmpty, IsOptional, IsString } from 'class-validator';
-import { RevolvingFundReplenishmentStatus } from '@prisma/client';
+import { RevolvingFundReplenishmentStatus } from '#gr8neo/prisma/books';
 
 export class UpdateRevolvingFundReplenishmentStatusDto {
   // prettier-ignore

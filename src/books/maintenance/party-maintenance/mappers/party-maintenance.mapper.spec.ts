@@ -1,4 +1,4 @@
-import { PartyClassification, PartyStatus, PartyType } from '@prisma/client';
+import { PartyClassification, PartyStatus, PartyType } from '#gr8neo/prisma/books';
 import { mapParty, mapPartyAddress } from './party-maintenance.mapper';
 import type { PartyWithDetails } from '../types/party-with-details.type';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';

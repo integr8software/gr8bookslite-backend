@@ -1,4 +1,4 @@
-import { CollectionReceiptStatus } from '@prisma/client';
+import { CollectionReceiptStatus } from '#gr8neo/prisma/books';
 import { mapCollectionReceipt } from './collection-receipt.mapper';
 import type { CollectionReceiptWithDetails } from '../types/collection-receipt-with-details.type';
 

@@ -1,5 +1,5 @@
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
-import { CreditMemoStatus, Prisma } from '@prisma/client';
+import { CreditMemoStatus, Prisma } from '#gr8neo/prisma/books';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
 
 import { CreditMemoService } from './credit-memo.service';
@@ -15,7 +15,6 @@ describe('CreditMemoService', () => {
     ...booksPersistence({}),
     {} as CompanyCurrencyService,
     {} as CreditMemoAccountingService,
-    {} as never,
   ) as unknown as CreditMemoServiceInternals;
 
   describe('getJournalEntryStatus', () => {

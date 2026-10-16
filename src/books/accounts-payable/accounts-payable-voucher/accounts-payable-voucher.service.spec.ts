@@ -1,7 +1,6 @@
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
-import type { BooksAuditTransactionService } from '../../audit/books-audit-transaction.service';
 import { BadRequestException } from '@nestjs/common';
-import { AccountsPayableVoucherStatus, Prisma } from '@prisma/client';
+import { AccountsPayableVoucherStatus, Prisma } from '#gr8neo/prisma/books';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
 
 import { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
@@ -20,7 +19,6 @@ describe('AccountsPayableVoucherService', () => {
     {} as CompanyCurrencyService,
     {} as AccountsPayableVoucherAccountingService,
     {} as JournalVoucherCopySourceService,
-    {} as BooksAuditTransactionService,
   ) as unknown as AccountsPayableVoucherServiceInternals;
 
   it('allows only APV lifecycle transitions supported by the workflow', () => {

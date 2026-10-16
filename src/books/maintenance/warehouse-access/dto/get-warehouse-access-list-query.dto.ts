@@ -1,6 +1,6 @@
 import { Transform } from 'class-transformer';
 import { IsEnum, IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
-import { WarehouseAccessPermission, WarehouseAccessStatus } from '@prisma/client';
+import { WarehouseAccessPermission, WarehouseAccessStatus } from '#gr8neo/prisma/books';
 import { toOptionalInt } from '../../../../common/utils/dto-transform.util';
 
 export class GetWarehouseAccessListQueryDto {

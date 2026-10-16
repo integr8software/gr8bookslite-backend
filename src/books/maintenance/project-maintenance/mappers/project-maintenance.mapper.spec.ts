@@ -1,4 +1,4 @@
-import { Prisma, ProjectMaintenanceStatus } from '@prisma/client';
+import { Prisma, ProjectMaintenanceStatus } from '#gr8neo/prisma/books';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 import { mapProjectMaintenance } from './project-maintenance.mapper';
 

@@ -1,14 +1,7 @@
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { BadRequestException, ConflictException, NotFoundException } from '@nestjs/common';
-import {
-  AccessScopeLevel,
-  MembershipRole,
-  MembershipStatus,
-  ResponsibilityCenterCategory,
-  ResponsibilityCenterFinancialType,
-  ResponsibilityCenterStatus,
-  SystemRole,
-} from '@prisma/client';
+import { AccessScopeLevel, MembershipRole, MembershipStatus, SystemRole } from '#gr8neo/prisma/core';
+import { ResponsibilityCenterCategory, ResponsibilityCenterFinancialType, ResponsibilityCenterStatus } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { ResponsibilityCenterService } from './responsibility-center.service';

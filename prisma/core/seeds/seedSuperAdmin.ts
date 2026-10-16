@@ -1,7 +1,7 @@
-import { SystemRole, UserStatus } from '@prisma/client';
+import { SystemRole, UserStatus } from '#gr8neo/prisma/core';
 import * as bcrypt from 'bcrypt';
 
-import { prisma } from '../../seeds/prismaClient';
+import { corePrisma } from '../../seeds/prismaClient';
 
 export async function seedSuperAdmin() {
   const email = process.env.SUPERADMIN_EMAIL?.trim().toLowerCase();
@@ -24,12 +24,12 @@ export async function seedSuperAdmin() {
   const passwordHash = await bcrypt.hash(password, 10);
   const now = new Date();
 
-  const existingUser = await prisma.user.findUnique({
+  const existingUser = await corePrisma.user.findUnique({
     where: { email },
   });
 
   if (existingUser) {
-    await prisma.user.update({
+    await corePrisma.user.update({
       where: { id: existingUser.id },
       data: {
         name,
@@ -44,7 +44,7 @@ export async function seedSuperAdmin() {
     return;
   }
 
-  await prisma.user.create({
+  await corePrisma.user.create({
     data: {
       email,
       name,

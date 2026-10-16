@@ -1,4 +1,5 @@
-import type { Module, TransactionNumberSequence } from '@prisma/client';
+import type { Module } from '#gr8neo/prisma/core';
+import type { TransactionNumberSequence } from '#gr8neo/prisma/books';
 
 type ModuleSummary = Pick<Module, 'code' | 'id' | 'name'>;
 type SequenceSummary = Pick<

@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsDateString, IsEnum, IsNumber, IsOptional, IsString, Min } from 'class-validator';
-import { RevolvingFundStatus } from '@prisma/client';
+import { RevolvingFundStatus } from '#gr8neo/prisma/books';
 
 export class GetRevolvingFundListQueryDto {
   @ApiPropertyOptional({ description: 'Page number', default: 1, example: 1 })

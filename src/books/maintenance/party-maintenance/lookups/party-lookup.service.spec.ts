@@ -1,6 +1,6 @@
 import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { BadRequestException } from '@nestjs/common';
-import { PartyClassification, PartyStatus, PartyType, Prisma } from '@prisma/client';
+import { PartyClassification, PartyStatus, PartyType, Prisma } from '#gr8neo/prisma/books';
 import { PartyInclude } from '../prisma/party.include';
 import { PartyLookupService } from './party-lookup.service';
 

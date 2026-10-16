@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
 
 export function calculateLiquidationNet(lines: Array<{ amount: Prisma.Decimal; entrySide: string }>) {
   return lines.reduce((sum, line) => (line.entrySide === 'CREDIT' ? sum.minus(line.amount) : sum.plus(line.amount)), new Prisma.Decimal(0));

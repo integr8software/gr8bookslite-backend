@@ -1,14 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import {
-  BillingCycle,
-  BillingMode,
-  BillingProvider,
-  CompanyStatus,
-  SubscriptionPlanScope,
-  SubscriptionPlanStatus,
-  SubscriptionStatus,
-  TaxpayerType,
-} from '@prisma/client';
+import { BillingCycle, BillingMode, BillingProvider, CompanyStatus, SubscriptionPlanScope, SubscriptionPlanStatus, SubscriptionStatus, TaxpayerType } from '#gr8neo/prisma/core';
 import { AppRole } from '../../common/enums/app-role.enum';
 import { OnboardingService } from './onboarding.service';
 import { BooksCompanyProvisioningService } from '../../books/company-provisioning/books-company-provisioning.service';

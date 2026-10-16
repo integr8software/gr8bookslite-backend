@@ -1,4 +1,4 @@
-import type { Term } from '@prisma/client';
+import type { Term } from '#gr8neo/prisma/books';
 import { mapTerm } from './terms-maintenance.mapper';
 
 describe('terms-maintenance.mapper', () => {

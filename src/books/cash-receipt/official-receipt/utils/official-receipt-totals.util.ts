@@ -1,4 +1,4 @@
-import type { OfficialReceiptDetails } from '@prisma/client';
+import type { OfficialReceiptDetails } from '#gr8neo/prisma/books';
 import type { OfficialReceiptDetailDto } from '../dto/official-receipt-detail.dto';
 import type { OfficialReceiptJournalEntryDto } from '../dto/official-receipt-journal-entry.dto';
 import type { OfficialReceiptJournalEntry } from '../types/official-receipt-with-details.type';

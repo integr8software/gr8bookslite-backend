@@ -1,4 +1,4 @@
-import { DebitMemoStatus, Prisma } from '@prisma/client';
+import { DebitMemoStatus, Prisma } from '#gr8neo/prisma/books';
 import { mapDebitMemo, mapDebitMemoListItem } from './debit-memo.mapper';
 import type { DebitMemoWithEntries, DebitMemoWithRelations } from '../types/debit-memo-with-entries.type';
 

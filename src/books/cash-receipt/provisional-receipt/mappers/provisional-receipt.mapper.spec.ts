@@ -1,4 +1,4 @@
-import { ProvisionalReceiptStatus } from '@prisma/client';
+import { ProvisionalReceiptStatus } from '#gr8neo/prisma/books';
 import { mapProvisionalReceipt } from './provisional-receipt.mapper';
 import type { ProvisionalReceiptWithDetails } from '../types/provisional-receipt-with-details.type';
 

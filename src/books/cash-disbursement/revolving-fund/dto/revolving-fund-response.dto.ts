@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { RevolvingFundStatus } from '@prisma/client';
+import { RevolvingFundStatus } from '#gr8neo/prisma/books';
 import { RevolvingFundDetailDto } from './revolving-fund-detail.dto';
 
 export class RevolvingFundResponseDto {

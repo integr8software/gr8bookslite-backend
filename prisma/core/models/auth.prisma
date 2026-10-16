@@ -1,29 +1,29 @@
 model User {
-  id                           Int                           @id @default(autoincrement())
-  email                        String                        @unique
-  passwordHash                 String?                       @map("password_hash")
-  name                         String
-  contactNumber                String?                       @map("contact_number")
-  avatarFileName               String?                       @map("avatar_file_name")
-  avatarMimeType               String?                       @map("avatar_mime_type")
-  avatarStoragePath            String?                       @map("avatar_storage_path")
-  avatarPublicUrl              String?                       @map("avatar_public_url")
-  systemRole                   SystemRole                    @default(STANDARD) @map("system_role")
-  status                       UserStatus                    @default(PENDING_VERIFICATION)
-  emailVerifiedAt              DateTime?                     @map("email_verified_at")
-  createdAt                    DateTime                      @default(now()) @map("created_at")
-  updatedAt                    DateTime?                     @updatedAt @map("updated_at")
-  verificationCodes            EmailVerificationCode[]
-  memberships                  Membership[]
-  invitedMemberships           Membership[]                  @relation("MembershipInvitedBy")
-  createdAuditLogs             AuditLog[]                    @relation("AuditActor")
-  onboardingDraft              UserOnboardingDraft?
-  authIdentities               UserAuthIdentity[]
-  billingCustomers             BillingCustomer[]
-  billingPaymentMethods        BillingPaymentMethod[]
-  billingPaymentAttempts       BillingPaymentAttempt[]
-  createdCompanies             Company[]                     @relation("CompanyCreatedBy")
-  tablePreferences             UserTablePreference[]
+  id                     Int                     @id @default(autoincrement())
+  email                  String                  @unique
+  passwordHash           String?                 @map("password_hash")
+  name                   String
+  contactNumber          String?                 @map("contact_number")
+  avatarFileName         String?                 @map("avatar_file_name")
+  avatarMimeType         String?                 @map("avatar_mime_type")
+  avatarStoragePath      String?                 @map("avatar_storage_path")
+  avatarPublicUrl        String?                 @map("avatar_public_url")
+  systemRole             SystemRole              @default(STANDARD) @map("system_role")
+  status                 UserStatus              @default(PENDING_VERIFICATION)
+  emailVerifiedAt        DateTime?               @map("email_verified_at")
+  createdAt              DateTime                @default(now()) @map("created_at")
+  updatedAt              DateTime?               @updatedAt @map("updated_at")
+  verificationCodes      EmailVerificationCode[]
+  memberships            Membership[]
+  invitedMemberships     Membership[]            @relation("MembershipInvitedBy")
+  createdAuditLogs       AuditLog[]              @relation("AuditActor")
+  onboardingDraft        UserOnboardingDraft?
+  authIdentities         UserAuthIdentity[]
+  billingCustomers       BillingCustomer[]
+  billingPaymentMethods  BillingPaymentMethod[]
+  billingPaymentAttempts BillingPaymentAttempt[]
+  createdCompanies       Company[]               @relation("CompanyCreatedBy")
+  tablePreferences       UserTablePreference[]
 
   @@map("users")
 }

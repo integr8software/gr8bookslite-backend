@@ -1,5 +1,4 @@
-import { BooksAuditTransactionService } from '../../audit/books-audit-transaction.service';
-import { writeCapturedTransactionAudit } from '../../../common/audit/transaction-audit-context';
+import { writeAuditEvent } from '../../../common/utils/audit-trail.util';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
@@ -70,7 +69,6 @@ export class JournalVoucherService {
     private readonly core: CoreLookupService,
     private readonly companyCurrencyService: CompanyCurrencyService,
     private readonly accountingService: JournalVoucherAccountingService,
-    private readonly auditTransactions: BooksAuditTransactionService,
   ) {}
 
   private recordFinancialAudit(
@@ -80,16 +78,17 @@ export class JournalVoucherService {
     record: { id: bigint; transactionNo: string; status: string },
     action: string,
   ) {
-    writeCapturedTransactionAudit(tx, {
+    const auditClient = 'auditLog' in tx || 'createAuditLog' in tx ? tx : this.core;
+    return writeAuditEvent(auditClient, {
       actorUserId: user.id,
       companyId,
       entityType: 'JournalVoucher',
       entityId: record.id.toString(),
       action,
-      metadata: {
-        module: 'Journal voucher',
-        referenceNo: record.transactionNo,
-        description: `Journal voucher ${record.transactionNo} ${action.toLowerCase()}.`,
+      module: 'Journal voucher',
+      referenceNo: record.transactionNo,
+      description: `Journal voucher ${record.transactionNo} ${action.toLowerCase()}.`,
+      details: {
         status: record.status,
       },
     });
@@ -182,10 +181,7 @@ export class JournalVoucherService {
     });
 
     try {
-      return await this.auditTransactions.create(
-        user,
-        JournalVoucherModuleCode,
-        dto,
+      return await this.prisma.$transaction(
         async (tx) => {
           const lines = await this.resolveJournalVoucherLines(tx, companyId, dto.lines);
           const transactionNo = await this.resolveTransactionNumberForCreate(tx, {
@@ -236,7 +232,6 @@ export class JournalVoucherService {
             permissions: this.getPermissions(user, companyId),
           };
         },
-        { companyUnitId: branchUnitId },
       );
     } catch (error) {
       this.throwFriendlyPrismaError(error);
@@ -269,9 +264,7 @@ export class JournalVoucherService {
     });
 
     try {
-      const voucher = await this.auditTransactions.run(
-        user,
-        JournalVoucherModuleCode,
+      const voucher = await this.prisma.$transaction(
         async (tx) => {
           const lines = await this.resolveJournalVoucherLines(tx, companyId, dto.lines);
           const transactionNo = await this.resolveTransactionNumberForUpdate(tx, {
@@ -317,7 +310,6 @@ export class JournalVoucherService {
           this.recordFinancialAudit(tx, user, companyId, saved, 'UPDATE');
           return (await this.attachJournalEntries([saved], tx))[0];
         },
-        { companyUnitId: current.branchUnitId },
       );
 
       return {
@@ -345,8 +337,6 @@ export class JournalVoucherService {
           : PermissionAction.UPDATE;
     ensureModuleAction(user, companyId, JournalVoucherModuleCode, requiredAction, 'You do not have permission to change journal voucher status.');
 
-    await this.auditTransactions.retryEntityAudits(user, JournalVoucherModuleCode, 'JournalVoucher', voucherId);
-
     if (current.status === targetStatus) {
       const withEntries = (await this.attachJournalEntries([current]))[0];
 
@@ -359,9 +349,7 @@ export class JournalVoucherService {
 
     this.ensureStatusTransitionAllowed(current.status, targetStatus);
 
-    const voucher = await this.auditTransactions.run(
-      user,
-      JournalVoucherModuleCode,
+    const voucher = await this.prisma.$transaction(
       async (tx) => {
         const currentInTransaction = await tx.journalVoucher.findFirst({
           where: { id: voucherId, companyId },
@@ -398,7 +386,6 @@ export class JournalVoucherService {
         this.recordFinancialAudit(tx, user, companyId, updated, 'STATUS_CHANGE');
         return (await this.attachJournalEntries([updated], tx))[0];
       },
-      { companyUnitId: current.branchUnitId },
     );
 
     return {

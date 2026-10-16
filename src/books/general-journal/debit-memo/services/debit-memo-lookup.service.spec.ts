@@ -1,6 +1,6 @@
 import { booksPersistence } from '../../../../../test/helpers/books-persistence';
 import { ForbiddenException } from '@nestjs/common';
-import { MembershipStatus } from '@prisma/client';
+import { MembershipStatus } from '#gr8neo/prisma/core';
 import { AppRole } from '../../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { DebitMemoLookupService } from './debit-memo-lookup.service';

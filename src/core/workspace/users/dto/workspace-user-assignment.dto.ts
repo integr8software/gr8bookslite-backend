@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { ArrayMinSize, IsArray, IsEnum, IsInt, IsOptional, Min, ValidateNested } from 'class-validator';
-import { MembershipRole } from '@prisma/client';
+import { MembershipRole } from '#gr8neo/prisma/core';
 
 export class WorkspaceUserUnitAssignmentDto {
   @Type(() => Number)

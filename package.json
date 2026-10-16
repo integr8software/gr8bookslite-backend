@@ -25,7 +25,7 @@
     "postinstall": "node scripts/generate-prisma-client.cjs",
     "db:generate:local": "node scripts/shared/run-with-env.cjs .env prisma generate",
     "db:validate:local": "node scripts/shared/run-with-env.cjs .env prisma validate",
-    "db:format": "node scripts/shared/format-legacy-prisma.cjs",
+    "db:format": "npx prisma format --config prisma/core/prisma.config.ts && npx prisma format --config prisma/books/prisma.config.ts && npx prisma format --config prisma/payroll/prisma.config.ts && npx prisma format --config prisma/crm/prisma.config.ts",
     "db:migrate:local": "node scripts/shared/run-with-env.cjs .env prisma migrate dev",
     "db:migrate:create:local": "node scripts/shared/run-with-env.cjs .env prisma migrate dev --create-only",
     "db:migrate:shared": "corepack pnpm run db:verify-migrations:shared && node scripts/shared/run-with-env.cjs .env.shared-dev prisma migrate deploy",
@@ -34,8 +34,12 @@
     "db:status:local": "node scripts/shared/run-with-env.cjs .env prisma migrate status",
     "db:reset:local": "node scripts/shared/run-with-env.cjs .env prisma migrate reset --force",
     "db:rebuild:local": "corepack pnpm run db:reset:local -- --skip-seed && corepack pnpm run db:generate:local && corepack pnpm run db:seed:local",
-    "db:prepare:local": "corepack pnpm run db:format && corepack pnpm run db:validate:local && corepack pnpm run db:generate:local",
-    "db:seed:local": "node scripts/shared/run-with-env.cjs .env prisma db seed",
+    "db:seed": "corepack pnpm run db:seed:local",
+    "db:seed:local": "node scripts/shared/run-with-env.cjs .env ts-node prisma/seed.ts",
+    "db:seed:core": "node scripts/shared/run-with-env.cjs .env ts-node prisma/core/seeds/seed-core.ts",
+    "db:seed:books": "node scripts/shared/run-with-env.cjs .env ts-node prisma/books/seeds/seed-books.ts",
+    "db:seed:payroll": "node scripts/shared/run-with-env.cjs .env ts-node prisma/payroll/seeds/seed-payroll.ts",
+    "db:seed:crm": "node scripts/shared/run-with-env.cjs .env ts-node prisma/crm/seeds/seed-crm.ts",
     "db:provision": "corepack pnpm run db:provision:current",
     "db:provision:current": "node scripts/shared/run-with-env.cjs .env ts-node prisma/scripts/provision-platform.ts",
     "db:provision:local": "node scripts/shared/run-with-env.cjs .env ts-node prisma/scripts/provision-platform.ts",
@@ -188,8 +192,7 @@
     "db:generate:crm": "ts-node scripts/shared/run-domain-prisma.ts crm generate",
     "db:migrate:crm:local": "ts-node scripts/shared/run-domain-prisma.ts crm migrate-dev",
     "db:migrate:crm:deploy": "ts-node scripts/shared/run-domain-prisma.ts crm migrate-deploy",
-    "test:prisma-foundation": "node --test scripts/shared/prisma-foundation.test.cjs scripts/shared/env/command-resolver.test.cjs scripts/shared/env/database-guard.test.cjs scripts/shared/env/env-loader.test.cjs scripts/shared/env/package-scripts.test.cjs",
-    "db:audit:books-outbox": "ts-node scripts/books/reconcile-books-audit.ts"
+    "test:prisma-foundation": "node --test scripts/shared/prisma-foundation.test.cjs scripts/shared/env/command-resolver.test.cjs scripts/shared/env/database-guard.test.cjs scripts/shared/env/env-loader.test.cjs scripts/shared/env/package-scripts.test.cjs"
   },
   "dependencies": {
     "@aws-sdk/client-textract": "^3.1132.0",
@@ -281,6 +284,8 @@
   },
   "imports": {
     "#gr8neo/prisma/core": "./generated/prisma/core/index.js",
-    "#gr8neo/prisma/books": "./generated/prisma/books/index.js"
+    "#gr8neo/prisma/books": "./generated/prisma/books/index.js",
+    "#gr8neo/prisma/payroll": "./generated/prisma/payroll/index.js",
+    "#gr8neo/prisma/crm": "./generated/prisma/crm/index.js"
   }
 }

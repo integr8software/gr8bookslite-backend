@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { Prisma, TaxStatus } from '@prisma/client';
-import { prisma } from '../../seeds/prismaClient';
+import { Prisma, TaxStatus } from '#gr8neo/prisma/books';
+import { booksPrisma } from '../../seeds/prismaClient';
 
 type TaxSeedRow = {
   atc: string | null;
@@ -25,7 +25,7 @@ export async function seedTaxes() {
   const rows = readTaxRows();
 
   for (const row of rows) {
-    await prisma.tax.upsert({
+    await booksPrisma.tax.upsert({
       create: row,
       update: {
         atc: row.atc,

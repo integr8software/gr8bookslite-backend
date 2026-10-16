@@ -392,3 +392,164 @@ test('rejects missing APP_ENV and unknown commands', () => {
     /Cannot classify guarded command/,
   );
 });
+
+test('allows POSTGRES_URL for local multi-domain seed (prisma/seed.ts)', () => {
+  const env = {
+    APP_ENV: 'local',
+    POSTGRES_URL: 'postgresql://integr8@localhost:5432',
+  };
+
+  const result = assertDatabaseEnvironment(env, [
+    'ts-node',
+    'prisma/seed.ts',
+  ]);
+
+  assert.equal(result.operation, 'seed:all');
+  assert.equal(
+    env.PRISMA_CORE_DATABASE_URL,
+    'postgresql://integr8@localhost:5432/gr8neo_core',
+  );
+  assert.equal(
+    env.PRISMA_BOOKS_DATABASE_URL,
+    'postgresql://integr8@localhost:5432/gr8neo_books',
+  );
+  assert.equal(
+    env.PRISMA_PAYROLL_DATABASE_URL,
+    'postgresql://integr8@localhost:5432/gr8neo_payroll',
+  );
+  assert.equal(
+    env.PRISMA_CRM_DATABASE_URL,
+    'postgresql://integr8@localhost:5432/gr8neo_crm',
+  );
+});
+
+test('allows POSTGRES_URL for domain seeds (core, books, payroll, crm)', () => {
+  const domainSeeds = [
+    ['prisma/core/seeds/seed-core.ts', 'seed:core'],
+    ['prisma/books/seeds/seed-books.ts', 'seed:books'],
+    ['prisma/payroll/seeds/seed-payroll.ts', 'seed:payroll'],
+    ['prisma/crm/seeds/seed-crm.ts', 'seed:crm'],
+  ];
+
+  for (const [script, expectedOp] of domainSeeds) {
+    const env = {
+      APP_ENV: 'local',
+      POSTGRES_URL: 'postgresql://integr8@localhost:5432',
+    };
+    const result = assertDatabaseEnvironment(env, ['ts-node', script]);
+    assert.equal(result.operation, expectedOp);
+  }
+});
+
+test('rejects remote host in POSTGRES_URL when APP_ENV is local', () => {
+  assert.throws(
+    () =>
+      assertDatabaseEnvironment(
+        {
+          APP_ENV: 'local',
+          POSTGRES_URL: 'postgresql://integr8@server1.integr8.com.ph:5432',
+        },
+        ['ts-node', 'prisma/seed.ts'],
+      ),
+    /POSTGRES_URL host "server1\.integr8\.com\.ph" is not allowed for APP_ENV=local/,
+  );
+});
+
+test('rejects non-PostgreSQL protocol in POSTGRES_URL', () => {
+  assert.throws(
+    () =>
+      assertDatabaseEnvironment(
+        {
+          APP_ENV: 'local',
+          POSTGRES_URL: 'mysql://integr8@localhost:3306',
+        },
+        ['ts-node', 'prisma/seed.ts'],
+      ),
+    /POSTGRES_URL must use the PostgreSQL protocol/,
+  );
+});
+
+test('rejects database path or fragment in POSTGRES_URL', () => {
+  assert.throws(
+    () =>
+      assertDatabaseEnvironment(
+        {
+          APP_ENV: 'local',
+          POSTGRES_URL: 'postgresql://localhost:5432/some_db',
+        },
+        ['ts-node', 'prisma/seed.ts'],
+      ),
+    /POSTGRES_URL must omit database path and fragment/,
+  );
+});
+
+test('rejects incorrect database targeting when DATABASE_URL does not match domain seed target', () => {
+  assert.throws(
+    () =>
+      assertDatabaseEnvironment(
+        {
+          APP_ENV: 'local',
+          POSTGRES_URL: 'postgresql://localhost:5432',
+          DATABASE_URL: 'postgresql://localhost:5432/gr8neo_books',
+        },
+        ['ts-node', 'prisma/core/seeds/seed-core.ts'],
+      ),
+    /does not match target domain "core" \(expected "gr8neo_core"\)/,
+  );
+
+  assert.throws(
+    () =>
+      assertDatabaseEnvironment(
+        {
+          APP_ENV: 'local',
+          POSTGRES_URL: 'postgresql://localhost:5432',
+          DATABASE_URL: 'postgresql://localhost:5432/gr8neo_core',
+        },
+        ['ts-node', 'prisma/books/seeds/seed-books.ts'],
+      ),
+    /does not match target domain "books" \(expected "gr8neo_books"\)/,
+  );
+});
+
+test('rejects execution when neither POSTGRES_URL nor DATABASE_URL is provided', () => {
+  assert.throws(
+    () =>
+      assertDatabaseEnvironment(
+        {
+          APP_ENV: 'local',
+        },
+        ['ts-node', 'prisma/seed.ts'],
+      ),
+    /POSTGRES_URL or DATABASE_URL is required/,
+  );
+});
+
+test('blocks full multi-domain and domain seeds remotely on shared-dev', () => {
+  const remoteEnv = {
+    APP_ENV: 'shared-dev',
+    POSTGRES_URL: 'postgresql://integr8@server1.integr8.com.ph:5432',
+  };
+
+  assert.throws(
+    () =>
+      assertDatabaseEnvironment(remoteEnv, ['ts-node', 'prisma/seed.ts']),
+    /forbidden when APP_ENV=shared-dev/,
+  );
+  assert.throws(
+    () =>
+      assertDatabaseEnvironment(remoteEnv, [
+        'ts-node',
+        'prisma/core/seeds/seed-core.ts',
+      ]),
+    /forbidden when APP_ENV=shared-dev/,
+  );
+  assert.throws(
+    () =>
+      assertDatabaseEnvironment(remoteEnv, [
+        'ts-node',
+        'prisma/books/seeds/seed-books.ts',
+      ]),
+    /forbidden when APP_ENV=shared-dev/,
+  );
+});
+

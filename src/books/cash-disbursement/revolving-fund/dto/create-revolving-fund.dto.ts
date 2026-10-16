@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsArray, IsDateString, IsEnum, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
-import { RevolvingFundStatus } from '@prisma/client';
+import { RevolvingFundStatus } from '#gr8neo/prisma/books';
 import { RevolvingFundDetailDto } from './revolving-fund-detail.dto';
 
 export class CreateRevolvingFundDto {

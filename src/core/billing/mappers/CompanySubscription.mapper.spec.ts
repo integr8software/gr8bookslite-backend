@@ -1,4 +1,4 @@
-import { BillingCycle, BillingMode, BillingProvider, SubscriptionStatus } from '@prisma/client';
+import { BillingCycle, BillingMode, BillingProvider, SubscriptionStatus } from '#gr8neo/prisma/core';
 import { mapCompanySubscription } from './CompanySubscription.mapper';
 
 describe('mapCompanySubscription', () => {

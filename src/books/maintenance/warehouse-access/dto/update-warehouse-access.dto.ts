@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { ArrayNotEmpty, IsArray, IsEnum, IsOptional } from 'class-validator';
-import { WarehouseAccessLevel, WarehouseAccessPermission, WarehouseAccessStatus } from '@prisma/client';
+import { WarehouseAccessLevel, WarehouseAccessPermission, WarehouseAccessStatus } from '#gr8neo/prisma/books';
 
 export class UpdateWarehouseAccessDto {
   @ApiPropertyOptional({ enum: WarehouseAccessLevel })

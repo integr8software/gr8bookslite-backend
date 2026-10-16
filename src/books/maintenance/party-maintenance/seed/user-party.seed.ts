@@ -20,8 +20,9 @@ export async function ensureUserParty(
   let user = profile;
   if (!user) {
     if (!('user' in tx)) throw new Error('A Core user profile is required for Books employee provisioning.');
-    user = await tx.user.findUniqueOrThrow({ where: { id: userId }, select: { name: true, email: true, contactNumber: true } });
+    user = await (tx as any).user.findUniqueOrThrow({ where: { id: userId }, select: { name: true, email: true, contactNumber: true } });
   }
+  if (!user) throw new Error(`User not found for ID ${userId}`);
   const nameParts = user.name.trim().split(/\s+/);
   const lastName = nameParts.length > 1 ? nameParts.pop()! : null;
   const partyCodeNo = await resolveSeedPartyCode(tx, companyId, branchUnitId, references);

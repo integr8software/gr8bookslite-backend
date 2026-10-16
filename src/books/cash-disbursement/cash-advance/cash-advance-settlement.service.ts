@@ -96,7 +96,7 @@ export class CashAdvanceSettlementService {
   }
 
   private async audit(tx: Tx, user: AuthUser, advanceId: bigint, companyId: number, action: string, metadata: Prisma.InputJsonObject) {
-    await writeAuditEvent(tx, {
+    await writeAuditEvent('auditLog' in tx ? tx : this.core, {
       user,
       companyId,
       entityType: 'CashAdvance',

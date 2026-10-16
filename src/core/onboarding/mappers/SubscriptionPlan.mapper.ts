@@ -1,4 +1,4 @@
-import { Prisma, SubscriptionPlan } from '@prisma/client';
+import { Prisma, SubscriptionPlan } from '#gr8neo/prisma/core';
 import { getSubscriptionPlanPriceSummary } from '../../../common/utils/SubscriptionPlanPricing.util';
 import { formatPhpAmount } from '../utils/Pricing.util';
 

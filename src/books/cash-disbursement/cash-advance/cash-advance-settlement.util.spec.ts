@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
 import { calculateCashAdvanceSettlement, calculateLiquidationNet, calculateLiquidationPosting } from './cash-advance-settlement.util';
 
 const D = (value: string) => new Prisma.Decimal(value);

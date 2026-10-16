@@ -1,6 +1,6 @@
 import { CompanyUserDirectoryService } from '../../../../core/access/company-user-directory.service';
 import { booksPersistence } from '../../../../../test/helpers/books-persistence';
-import { AccessScopeLevel, UserStatus } from '@prisma/client';
+import { AccessScopeLevel, UserStatus } from '#gr8neo/prisma/core';
 import { WarehouseAccessLookupService } from './warehouse-access-lookup.service';
 
 describe('WarehouseAccessLookupService', () => {

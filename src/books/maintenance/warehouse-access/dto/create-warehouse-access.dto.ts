@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { ArrayNotEmpty, IsArray, IsEnum, IsInt, IsOptional, IsString, ValidateNested } from 'class-validator';
-import { WarehouseAccessLevel, WarehouseAccessPermission, WarehouseAccessStatus } from '@prisma/client';
+import { WarehouseAccessLevel, WarehouseAccessPermission, WarehouseAccessStatus } from '#gr8neo/prisma/books';
 
 export class CreateWarehouseAccessAssignmentDto {
   @ApiProperty()

@@ -16,6 +16,22 @@ export function isPrismaDomain(value: string): value is PrismaDomain {
   return Object.hasOwn(DomainDatabaseNames, value);
 }
 
+export function deriveServerUrl(databaseUrl: string | undefined): string | undefined {
+  if (!databaseUrl || typeof databaseUrl !== 'string') return undefined;
+  try {
+    const url = new URL(databaseUrl.trim());
+    if (!['postgres:', 'postgresql:'].includes(url.protocol) || !url.hostname) return undefined;
+    url.pathname = '';
+    url.hash = '';
+    url.searchParams.delete('schema');
+    url.searchParams.delete('dbname');
+    url.searchParams.delete('database');
+    return url.toString();
+  } catch {
+    return undefined;
+  }
+}
+
 /** POSTGRES_URL is a server URL: credentials must be URL-encoded. */
 export function resolveDomainDatabaseUrl(baseUrl: string | undefined, domain: string): string {
   if (!isPrismaDomain(domain)) {
@@ -50,5 +66,5 @@ export function resolveDomainDatabaseUrl(baseUrl: string | undefined, domain: st
 
 /** Future clients can consume this without connecting or changing process.env. */
 export function domainPrismaClientOptions(domain: PrismaDomain, environment: NodeJS.ProcessEnv = process.env) {
-  return { datasources: { db: { url: resolveDomainDatabaseUrl(environment.POSTGRES_URL, domain) } } };
+  return { datasources: { db: { url: resolveDomainDatabaseUrl(environment.POSTGRES_URL ?? deriveServerUrl(environment.DATABASE_URL), domain) } } };
 }

@@ -1,15 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
-import {
-  AccessScopeLevel,
-  CompanyStatus,
-  CompanyUnitType,
-  MembershipRole,
-  MembershipStatus,
-  PartyType,
-  SubscriptionStatus,
-  TransactionNumberInputMode,
-  UserStatus,
-} from '@prisma/client';
+import { AccessScopeLevel, CompanyStatus, CompanyUnitType, MembershipRole, MembershipStatus, SubscriptionStatus, UserStatus } from '#gr8neo/prisma/core';
+import { PartyType, TransactionNumberInputMode } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import type { CreateWorkspaceUserDto } from './dto/create-workspace-user.dto';

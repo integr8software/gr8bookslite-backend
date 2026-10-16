@@ -1,4 +1,4 @@
-import { prisma } from '../../seeds/prismaClient';
+import { corePrisma } from '../../seeds/prismaClient';
 
 const plans = [
   {
@@ -67,7 +67,7 @@ const plans = [
 const activePlanCodes = plans.map((plan) => plan.code);
 
 export async function seedSubscriptionPlans() {
-  await prisma.subscriptionPlan.updateMany({
+  await corePrisma.subscriptionPlan.updateMany({
     where: {
       code: { notIn: [...activePlanCodes] },
     },
@@ -79,7 +79,7 @@ export async function seedSubscriptionPlans() {
 
   for (const plan of plans) {
     const { monthlyPriceInCents, yearlyPriceInCents, monthlyCompareAtInCents, yearlyCompareAtInCents, systemCodes, ...planData } = plan;
-    const subscriptionPlan = await prisma.subscriptionPlan.upsert({
+    const subscriptionPlan = await corePrisma.subscriptionPlan.upsert({
       where: {
         code: plan.code,
       },
@@ -97,7 +97,7 @@ export async function seedSubscriptionPlans() {
     });
 
     await Promise.all([
-      prisma.subscriptionPlanPrice.upsert({
+      corePrisma.subscriptionPlanPrice.upsert({
         where: {
           subscriptionPlanId_billingCycle: {
             subscriptionPlanId: subscriptionPlan.id,
@@ -121,7 +121,7 @@ export async function seedSubscriptionPlans() {
           isActive: true,
         },
       }),
-      prisma.subscriptionPlanPrice.upsert({
+      corePrisma.subscriptionPlanPrice.upsert({
         where: {
           subscriptionPlanId_billingCycle: {
             subscriptionPlanId: subscriptionPlan.id,
@@ -147,13 +147,13 @@ export async function seedSubscriptionPlans() {
       }),
     ]);
 
-    const systems = await prisma.moduleSystem.findMany({
+    const systems = await corePrisma.moduleSystem.findMany({
       where: { code: { in: [...systemCodes] }, isActive: true },
       select: { id: true, code: true },
     });
     const systemIdByCode = new Map(systems.map((system) => [system.code, system.id]));
 
-    await prisma.subscriptionPlanSystem.deleteMany({
+    await corePrisma.subscriptionPlanSystem.deleteMany({
       where: {
         subscriptionPlanId: subscriptionPlan.id,
         systemId: {
@@ -166,7 +166,7 @@ export async function seedSubscriptionPlans() {
       const systemId = systemIdByCode.get(systemCode);
       if (!systemId) continue;
 
-      await prisma.subscriptionPlanSystem.upsert({
+      await corePrisma.subscriptionPlanSystem.upsert({
         where: {
           subscriptionPlanId_systemId: {
             subscriptionPlanId: subscriptionPlan.id,

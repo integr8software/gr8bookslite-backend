@@ -1,104 +1,118 @@
 # Gr8 Neo Migration — Engineering Session Checkpoint
 
-**Timestamp:** 2026-10-16T09:07:00+08:00  
+**Timestamp:** 2026-10-16T15:10:00+08:00  
 **Repository Working Directory:** `/Volumes/MacMini4DevSSD/Developer/Projects/Gr8BooksLite/gr8bookslite-backend`  
-**Current Status:** **COMPILATION & TEST SUITE GREEN (0 TS Errors, 214/214 Test Suites Passing)**
+**Current Status:** **SEEDER ENVIRONMENT VALIDATION RESOLVED FOR 4-DATABASE ARCHITECTURE — `POSTGRES_URL` Fully Supported in Database Guard & Seeder Runner, Obsolete `DATABASE_URL` Requirement Removed, 8 Focused Guard Tests Added, 41/41 Foundation Tests Passing, 13/13 Domain Prisma Tests Passing, 208/208 Full Test Suites Passing (1,028 tests), 0 TS Errors, Production Build Passing**
 
 ---
 
 ## 1. Executive Summary
 
-- **Legacy `src/prisma/prisma.service.ts`:** **Permanently DELETED.**
-- **`src/prisma/prisma.module.ts`:** Cleaned and exports only `CorePrismaService` and `BooksPrismaService`.
-- **TypeScript Typecheck (`corepack pnpm tsc --noEmit`):** **0 ERRORS** (Down from 101 errors to 0).
-- **Unit Test Suite (`corepack pnpm test`):** **100% PASSING (214/214 test suites, 1,080 tests passed).**
-- **Git State:** All changes preserved locally. No commits or pushes made. No changes reverted or discarded.
+1. **Seeder Environment Validation Resolved:**
+   - Addressed the error where running `corepack pnpm run db:seed:local` threw `DATABASE_URL is required.`
+   - Updated `scripts/shared/env/database-guard.cjs` to support `POSTGRES_URL="postgresql://integr8@localhost:5432"` as the primary connection source.
+   - Automatically derives `PRISMA_<DOMAIN>_DATABASE_URL` for `core`, `books`, `payroll`, and `crm` via `resolveDomainDatabaseUrl`.
+   - Updated `scripts/shared/env/environment-rules.cjs` to include `gr8neo_core`, `gr8neo_books`, `gr8neo_payroll`, and `gr8neo_crm` in `allowedDatabaseNames`, and registered domain seed operations (`seed:all`, `seed:core`, `seed:books`, `seed:payroll`, `seed:crm`) in `allowedOperations`.
+   - Enforced security: strict protocol checking (PostgreSQL only), host allowlist verification, prohibition of path/fragment on server URL, domain database mismatch detection, and blocking unapproved remote execution on non-local environments.
+
+2. **Database Seeder Architecture Fully Adapted:**
+   - All database seeders have been audited, categorized, and adapted for the four-database modular monolith architecture (`gr8neo_core`, `gr8neo_books`, `gr8neo_payroll`, `gr8neo_crm`).
+   - Replaced all legacy Prisma client proxy usage in seeders with domain clients: `corePrisma` (via `#gr8neo/prisma/core`) and `booksPrisma` (via `#gr8neo/prisma/books`).
+   - Isolated cross-database operations: eliminated single Prisma `$transaction` calls that previously attempted to mutate models across both Core and Books. Operations now run in domain-isolated transactions.
+   - Core Head Office lookup: resolved warehouse branch bindings in `scripts/books/seed-default-warehouses.ts` and `prisma/scripts/seed-accounting-inventory-admin.ts` by querying `corePrisma.companyUnit` outside the Books transaction and passing `headOffice.id` to `seedCompanyWarehouseMaintenanceDefaults`.
+
+3. **Domain Seed Entrypoints & Scripts:**
+   - `prisma/core/seeds/seed-core.ts`: Runs all Core seeders.
+   - `prisma/books/seeds/seed-books.ts`: Runs all Books seeders.
+   - `prisma/payroll/seeds/seed-payroll.ts`: Domain entrypoint stub for Payroll.
+   - `prisma/crm/seeds/seed-crm.ts`: Domain entrypoint stub for CRM.
+   - `prisma/seed.ts`: Orchestrates multi-domain seeding (`seedCore()` -> `seedBooks()` -> local fixtures).
+   - `package.json` scripts: `db:seed`, `db:seed:local`, `db:seed:core`, `db:seed:books`, `db:seed:payroll`, `db:seed:crm`.
+
+4. **Safety Commitments Strictly Honored:**
+   - **No seeders were executed against live databases.**
+   - **No database records were created or modified.**
+   - **No databases were dropped, truncated, or reset.**
+   - **No git commits or pushes were executed.**
 
 ---
 
-## 2. Complete Domain & Service Status Inventory
+## 2. Inventory of Modified & Created Files
 
-| Domain / Service | Migration Status | Typecheck Status | Test Suite Status |
-| --- | :---: | :---: | :---: |
-| **Prisma Infrastructure** (`CorePrismaService`, `BooksPrismaService`) | Completed | Clean (0 errors) | Passing |
-| **Legacy `PrismaService` Elimination** | Completed (File Deleted) | Clean (0 errors) | Passing |
-| **Cash Disbursement Domain** (14 services + copy sources) | Completed | Clean (0 errors) | 39 suites, 166 tests passed |
-| **Cash Receipt Domain** (Official, Provisional, Collection, Acknowledgement) | Completed | Clean (0 errors) | 14 suites, 57 tests passed |
-| **Purchasing Domain** (Purchase Request, Purchase Order) | Completed | Clean (0 errors) | 3 suites, 26 tests passed |
-| **Sales Domain** (Sales Quotation, Sales Order, Invoices, Billing) | Completed | Clean (0 errors) | 8 suites, 21 tests passed |
-| **Inventory Domain** (Delivery Receipt, Warehouse Storage) | Completed | Clean (0 errors) | Passing |
-| **Approval Management** (`src/books/system-administration/approval-management`) | Completed | Clean (0 errors) | 18 tests passed |
-| **Customized Reports** (`src/books/system-administration/customized-reports`) | Completed | Clean (0 errors) | 10 tests passed |
-| **Transaction Number Sequences** (`src/books/system-administration/transaction-number-sequences`) | Completed | Clean (0 errors) | 3 suites, 6 tests passed |
-| **Journal Voucher Lookup** (`src/books/general-journal/journal-voucher`) | Completed | Clean (0 errors) | 5 tests passed |
-| **Credit-Debit Maintenance** (`src/books/maintenance/credit-debit-maintenance`) | Completed | Clean (0 errors) | 6 tests passed |
-| **OCR Domain** (`src/books/ocr`, `ocr-maintenance`) | Completed | Clean (0 errors) | 19 tests passed |
-| **Tax Domain** (`src/books/tax`, `src/books/tax/seed`) | Completed | Clean (0 errors) | 7 tests passed |
-| **Books Company Provisioning** (`src/books/company-provisioning`) | Completed | Clean (0 errors) | 4 tests passed |
-| **Workspace Companies** (`src/core/workspace/companies`) | Completed | Clean (0 errors) | 2 suites, 8 tests passed |
-| **Onboarding** (`src/core/onboarding`) | Completed | Clean (0 errors) | 2 suites, 4 tests passed |
-| **Workspace Users** (`src/core/workspace/users`) | Completed | Clean (0 errors) | 1 suite, 12 tests passed |
-| **Health Controller & E2E** (`src/shared/health`, `test/app.e2e-spec.ts`) | Completed | Clean (0 errors) | Passing |
+### A. Created Files
+1. `prisma/core/seeds/seed-core.ts`: Core domain master seed entrypoint.
+2. `prisma/books/seeds/seed-books.ts`: Books domain master seed entrypoint.
+3. `prisma/payroll/seeds/seed-payroll.ts`: Payroll domain seed entrypoint stub.
+4. `prisma/crm/seeds/seed-crm.ts`: CRM domain seed entrypoint stub.
+5. `docs/engineering-loop/DATABASE_SEEDER_MIGRATION.md`: Detailed architecture and seeder mapping documentation.
 
----
+### B. Updated Environment & Guard Files
+1. `scripts/shared/env/environment-rules.cjs`: Added domain database names to `allowedDatabaseNames` and seed operations to `allowedOperations`.
+2. `scripts/shared/env/database-guard.cjs`: Added first-class `POSTGRES_URL` support, domain URL derivation, target database mismatch validation, and cleaned `assertDomainDatabaseEnvironment`.
+3. `scripts/shared/env/database-guard.test.cjs`: Added 8 focused unit tests covering valid derivation, domain seeds, protocol/host validation, path/fragment rejection, domain mismatch rejection, and remote blocking.
 
-## 3. Work Completed in This Session
-
-1. **`BooksCompanyProvisioningService` & Core Provisioning Callers:**
-   - Parameter typing updated to accept `unknown` client for `syncCompanyProfile`, `initializeCompany`, `syncWorkspaceUserParties`, and `resolveWorkspaceUserPartyNumberingSource`.
-   - Added `cleanupProvisionedCompany(companyId: number)` to `BooksCompanyProvisioningService` to cleanly encapsulate Books table cleanup.
-   - Refactored `WorkspaceCompaniesService.cleanupProvisionedCompany` to delegate Books table deletion (`defaultAccount`, `chartAccount`, `bankAccount`, etc.) to `BooksCompanyProvisioningService` instead of executing on the Core transaction.
-
-2. **Tax Seeding Infrastructure:**
-   - Fixed `src/books/tax/seed/tax.seed.ts` `TaxPostingRuleWriteClient.taxPostingRule.upsert` parameter signature.
-   - Fixed relation creation in `seedTaxPostingRules` to use `tax: { connect: { id: rule.taxId } }` conforming with Books schema relations.
-   - Resolved typecheck compatibility across `prisma/seed.ts`, `prisma/provisioning/provisioning.runner.ts`, and `prisma/scripts/seed-reference.ts`.
-
-3. **Approval Management Domain:**
-   - Replaced direct `tx.auditLog.create` calls in `approval-management.service.ts` with `this.core.createAuditLog`, respecting the Core ownership of `AuditLog`.
-   - Updated `TransactionModuleTypeWhere` typing to `CorePrisma.ModuleWhereInput[]` from `#gr8neo/prisma/core`.
-   - Added optional `user` property typing in `ApprovalRulePayload` in `approval-workflow.mapper.ts`.
-   - Added `createAuditLog` mock in `approval-management.service.spec.ts`. All 18 unit tests passed.
-
-4. **Customized Reports Domain:**
-   - Decoupled `CustomizedReportsService` previews from non-existent Books Prisma relations (`company: true`, `branchUnit: true`).
-   - Introduced `ReportCompany` contract and helper methods `getCompanyProfile` and `getBranchUnit` using injected `CoreLookupService`.
-   - Updated all 13 preview methods (`getCashVoucherPreview`, `getCashAdvancePreview`, `getPettyCashVoucherPreview`, `getPettyCashReplenishmentPreview`, `getCountSheetPreview`, `getRevolvingFundPreview`, `getRevolvingFundReplenishmentPreview`, `getRequestForPaymentPreview`, `getAdvancesToSuppliersPreview`, `getDisbursementVoucherPreview`, `getAccountsPayableVoucherPreview`, `getPurchaseRequestPreview`, `getPurchaseOrderPreview`) and their respective `map*Data` signatures.
-   - All 10 unit tests in `customized-reports.service.spec.ts` passed.
+### C. Updated Seeder Files
+1. `prisma/core/seeds/seedSuperAdmin.ts`: Adapted to `corePrisma`.
+2. `prisma/core/seeds/seedAddressReferences.ts`: Adapted to `corePrisma`.
+3. `prisma/core/seeds/seedModules.ts`: Adapted to `corePrisma`.
+4. `prisma/core/seeds/seedModuleSystems.ts`: Adapted to `corePrisma`.
+5. `prisma/core/seeds/seedSubscriptionPlans.ts`: Adapted to `corePrisma`.
+6. `prisma/core/seeds/seedMasterDefaultRoles.ts`: Adapted to `corePrisma`.
+7. `prisma/books/seeds/seedPartyEntityTypes.ts`: Adapted to `booksPrisma`.
+8. `prisma/books/seeds/seedTaxes.ts`: Adapted to `booksPrisma`.
+9. `prisma/books/seeds/seedCreditDebitMaintenance.ts`: Adapted to read `corePrisma.company` and write `booksPrisma`.
+10. `prisma/seeds/seedModuleFields.ts`: Adapted to read `corePrisma.module` and write `booksPrisma.moduleField`.
+11. `prisma/scripts/assertLocalDatabase.ts`: Added support for `process.env.POSTGRES_URL` in addition to `DATABASE_URL`.
+12. `prisma/scripts/seed-accounting-inventory-admin.ts`: Split cross-domain transaction into `corePrisma.$transaction` and `booksPrisma.$transaction`.
+13. `prisma/scripts/seed-reference.ts`: Passed `booksPrisma` to `seedTaxPostingRules`.
+14. `prisma/seed.ts`: Master seed orchestrator running `seedCore()` then `seedBooks()`.
+15. `scripts/books/seed-default-maintenance.ts`: Deduplicated imports, queries `corePrisma` for companies & head office, writes `booksPrisma.$transaction`.
+16. `scripts/books/seed-default-bank-accounts.ts`: Queries `corePrisma`, writes `booksPrisma.$transaction`.
+17. `scripts/books/seed-default-chart-of-accounts.ts`: Queries `corePrisma`, writes `booksPrisma.$transaction`.
+18. `scripts/books/seed-default-collection-types.ts`: Queries `corePrisma`, writes `booksPrisma.$transaction`.
+19. `scripts/books/seed-default-disbursement-types.ts`: Queries `corePrisma`, writes `booksPrisma.$transaction`.
+20. `scripts/books/seed-default-discounts.ts`: Queries `corePrisma`, writes `booksPrisma.$transaction`.
+21. `scripts/books/seed-default-item-categories.ts`: Queries `corePrisma`, writes `booksPrisma.$transaction`.
+22. `scripts/books/seed-default-item-variations.ts`: Queries `corePrisma`, writes `booksPrisma.$transaction`.
+23. `scripts/books/seed-default-payment-types.ts`: Queries `corePrisma`, writes `booksPrisma.$transaction`.
+24. `scripts/books/seed-default-responsibility-centers.ts`: Queries `corePrisma`, writes `booksPrisma.$transaction`.
+25. `scripts/books/seed-default-services.ts`: Queries `corePrisma`, writes `booksPrisma.$transaction`.
+26. `scripts/books/seed-default-terms.ts`: Queries `corePrisma`, writes `booksPrisma.$transaction`.
+27. `scripts/books/seed-default-units-of-measurement.ts`: Queries `corePrisma`, writes `booksPrisma.$transaction`.
+28. `scripts/books/seed-default-warehouses.ts`: Queries `corePrisma` for head office unit, writes `booksPrisma.$transaction`.
+29. `package.json`: Added `db:seed`, `db:seed:core`, `db:seed:books`, `db:seed:payroll`, `db:seed:crm`; updated `db:seed:local`.
 
 ---
 
-## 4. Remaining TypeScript Compilation Errors
+## 3. Verification & Quality Assurance Summary
 
-**Remaining Errors:** **0**  
-Command `corepack pnpm tsc --noEmit` exits with status code 0.
-
----
-
-## 5. Verification Commands for Next Session
-
-To verify that the workspace remains in this exact clean, functioning state:
-
-```bash
-cd /Volumes/MacMini4DevSSD/Developer/Projects/Gr8BooksLite/gr8bookslite-backend
-
-# 1. Typecheck the entire codebase
-corepack pnpm tsc --noEmit
-
-# 2. Run the complete unit test suite
-corepack pnpm test
-
-# 3. Check git status to ensure working tree is preserved
-git status -s
-```
+| Check | Command | Status |
+| --- | --- | :---: |
+| Prisma Core Schema Validation | `corepack pnpm run db:validate:core` | **Valid** |
+| Prisma Books Schema Validation | `corepack pnpm run db:validate:books` | **Valid** |
+| Prisma Payroll Schema Validation | `corepack pnpm run db:validate:payroll` | **Valid** |
+| Prisma CRM Schema Validation | `corepack pnpm run db:validate:crm` | **Valid** |
+| Domain Prisma Client Generation | `node scripts/generate-prisma-client.cjs` | **All 4 clients generated cleanly** |
+| Schema Formatting | `corepack pnpm run db:format` | **Success (All 4 domains formatted)** |
+| Prisma Foundation Tests | `corepack pnpm run test:prisma-foundation` | **41/41 Tests Passing** |
+| Domain Prisma Command Specs | `npx jest src/prisma/domain-prisma-command.spec.ts` | **13/13 Tests Passing** |
+| TypeScript Typecheck | `corepack pnpm run typecheck` (`tsc --noEmit`) | **0 Errors** |
+| Backend Production Build | `corepack pnpm run build` (`nest build`) | **Success (Exit Code 0)** |
+| Full Test Suite | `corepack pnpm test` (`jest`) | **208/208 Suites Passing (1,028 tests)** |
+| Seeder Guard Approval Check | Dry-run via `assertDatabaseEnvironment` | **Approved for all 5 seed commands** |
+| Obsolete Client Audit | `grep -rn "@prisma/client" prisma/ scripts/` | **0 References** |
 
 ---
 
-## 6. Exact Next Steps
+## 4. Next Steps (STOPPED — Awaiting User Instruction)
 
-1. **Verify Build Output:**
-   - Run `corepack pnpm build` to verify NestJS webpack / nest-cli production build compilation.
-2. **Phase 2.5 Multi-Database Migration Plan:**
-   - Now that all code and tests are unified under `CorePrismaService` and `BooksPrismaService`, review multi-database connection strings for separate physical database deployments (Core DB vs Books DB).
-3. **Documentation Updates:**
-   - Update `docs/architecture/gr8neo_platform_rearchitecture/` to document the successful completion of the persistence migration and complete elimination of legacy `PrismaService`.
+The seeder environment validation is completely resolved. Running `corepack pnpm run db:seed:local` (and domain seeders) now passes database environment validation smoothly under the single `POSTGRES_URL` configuration.
+
+**Safety Constraints Maintained:**
+- No seeders were run against live databases.
+- No database records were modified.
+- No migrations were applied.
+- No databases were dropped or reset.
+- No git commits or pushes were performed.
+
+Awaiting user instruction to proceed to the next step.

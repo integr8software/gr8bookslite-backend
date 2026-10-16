@@ -1,5 +1,5 @@
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
-import { ItemAttributeStatus, ItemAttributeUsage, ItemAttributeValueStatus } from '@prisma/client';
+import { ItemAttributeStatus, ItemAttributeUsage, ItemAttributeValueStatus } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { ItemVariationsService } from './item-variations.service';
 

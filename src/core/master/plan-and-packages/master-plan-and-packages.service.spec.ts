@@ -1,4 +1,4 @@
-import { BillingCycle, BillingIntervalUnit, SubscriptionPlanScope, SubscriptionPlanStatus } from '@prisma/client';
+import { BillingCycle, BillingIntervalUnit, SubscriptionPlanScope, SubscriptionPlanStatus } from '#gr8neo/prisma/core';
 import { MasterPlanAndPackagesService } from './master-plan-and-packages.service';
 
 describe('MasterPlanAndPackagesService', () => {

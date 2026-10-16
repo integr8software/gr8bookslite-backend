@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/core';
 import { WorkspaceCompanyDetailsInclude, WorkspaceCompanyListInclude } from '../prisma/workspace-company.include';
 
 export type WorkspaceCompanyListRecord = Prisma.CompanyGetPayload<{

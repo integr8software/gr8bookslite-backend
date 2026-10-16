@@ -111,10 +111,10 @@ model Warehouse {
 }
 
 model WarehouseBranch {
-  id          BigInt      @id @default(autoincrement())
-  warehouseId BigInt      @map("warehouse_id")
-  unitId      Int         @map("unit_id")
-  warehouse   Warehouse   @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
+  id          BigInt    @id @default(autoincrement())
+  warehouseId BigInt    @map("warehouse_id")
+  unitId      Int       @map("unit_id")
+  warehouse   Warehouse @relation(fields: [warehouseId], references: [id], onDelete: Cascade)
 
   @@unique([warehouseId, unitId], map: "warehouse_branches_warehouse_unit_key")
   @@index([unitId], map: "warehouse_branches_unit_id_idx")
@@ -213,7 +213,7 @@ model ItemPricing {
   updatedAt       DateTime? @map("updated_at")
   deletedAt       DateTime? @map("deleted_at")
 
-  item    ItemBasicInfo @relation(fields: [itemId], references: [id], onDelete: Cascade)
+  item ItemBasicInfo @relation(fields: [itemId], references: [id], onDelete: Cascade)
 
   @@unique([companyId, itemId], map: "item_pricing_company_item_id_key")
   @@index([companyId])

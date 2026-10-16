@@ -1,4 +1,4 @@
-import { OfficialReceiptStatus } from '@prisma/client';
+import { OfficialReceiptStatus } from '#gr8neo/prisma/books';
 import { mapOfficialReceipt } from './official-receipt.mapper';
 import type { OfficialReceiptWithDetails } from '../types/official-receipt-with-details.type';
 

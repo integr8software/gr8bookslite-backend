@@ -1,7 +1,7 @@
 import { CompanyUserDirectoryService } from '../../../core/access/company-user-directory.service';
 import { WarehouseAccessLookupService } from './lookups/warehouse-access-lookup.service';
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
-import { AccessScopeLevel, MembershipStatus, UserStatus } from '@prisma/client';
+import { AccessScopeLevel, MembershipStatus, UserStatus } from '#gr8neo/prisma/core';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { WarehouseAccessService } from './warehouse-access.service';
 

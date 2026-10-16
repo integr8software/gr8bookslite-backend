@@ -1,5 +1,5 @@
 import { booksPersistence } from '../../../../../test/helpers/books-persistence';
-import { ProjectMaintenanceStatus } from '@prisma/client';
+import { ProjectMaintenanceStatus } from '#gr8neo/prisma/books';
 import { ProjectMaintenanceLookupService } from './project-maintenance-lookup.service';
 
 describe('ProjectMaintenanceLookupService', () => {

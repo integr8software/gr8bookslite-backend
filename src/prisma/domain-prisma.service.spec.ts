@@ -24,8 +24,7 @@ describe('Dormant domain Prisma providers', () => {
   });
 
   it('compiles and initializes PrismaModule with domain providers', async () => {
-    const module = await Test.createTestingModule({ imports: [PrismaModule] })
-      .compile();
+    const module = await Test.createTestingModule({ imports: [PrismaModule] }).compile();
     await module.init();
     expect(module.get(CorePrismaService)).toBeInstanceOf(CorePrismaService);
     expect(module.get(BooksPrismaService)).toBeInstanceOf(BooksPrismaService);
@@ -53,28 +52,19 @@ describe('Dormant domain Prisma providers', () => {
     ['core', CorePrismaService, coreConstructor, booksConstructor],
     ['books', BooksPrismaService, booksConstructor, coreConstructor],
   ] as const)('%s client', (domain, Provider, constructor, otherConstructor) => {
-    it('uses the generated domain client against the current database until cutover and prevents target switching', async () => {
-      const originalDatabase = process.env.DATABASE_URL;
-      const originalMode = process.env.PRISMA_PERSISTENCE_MODE;
-      try {
-        process.env.DATABASE_URL = 'postgresql://verify:verify@localhost/legacy';
-        delete process.env.PRISMA_PERSISTENCE_MODE;
-        const client = { $disconnect: jest.fn().mockResolvedValue(undefined) };
-        constructor.mockImplementation(() => client);
-        const service = new Provider();
-        expect(service.persistence).toBe(client);
-        expect(constructor).toHaveBeenCalledWith({ datasources: { db: { url: process.env.DATABASE_URL } } });
-        process.env.POSTGRES_URL = 'postgresql://localhost';
-        expect(() => service.client).toThrow('cannot switch database targets');
-        expect(constructor).toHaveBeenCalledTimes(1);
-        expect(otherConstructor).not.toHaveBeenCalled();
-        await service.onModuleDestroy();
-      } finally {
-        if (originalDatabase === undefined) delete process.env.DATABASE_URL;
-        else process.env.DATABASE_URL = originalDatabase;
-        if (originalMode === undefined) delete process.env.PRISMA_PERSISTENCE_MODE;
-        else process.env.PRISMA_PERSISTENCE_MODE = originalMode;
-      }
+    it('uses the generated domain client against the domain database derived from POSTGRES_URL', async () => {
+      process.env.POSTGRES_URL = 'postgresql://verify:verify@localhost:5432';
+      const client = { $disconnect: jest.fn().mockResolvedValue(undefined) };
+      constructor.mockImplementation(() => client);
+      const service = new Provider();
+      expect(service.persistence).toBe(client);
+      expect(service.client).toBe(client);
+      expect(constructor).toHaveBeenCalledWith({
+        datasources: { db: { url: `postgresql://verify:verify@localhost:5432/gr8neo_${domain}` } },
+      });
+      expect(constructor).toHaveBeenCalledTimes(1);
+      expect(otherConstructor).not.toHaveBeenCalled();
+      await service.onModuleDestroy();
     });
 
     it('requires POSTGRES_URL only on explicit use and permits correcting configuration', () => {

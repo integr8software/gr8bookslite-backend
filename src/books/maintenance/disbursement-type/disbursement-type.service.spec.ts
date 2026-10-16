@@ -1,6 +1,6 @@
 import { DisbursementTypeLookupService } from './lookups/disbursement-type-lookup.service';
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
-import { AccountNature, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType, ServiceAccountSetupMode } from '@prisma/client';
+import { AccountNature, ChartAccountStatus, ChartAccountType, DefaultAccountTemplateType, ServiceAccountSetupMode } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { DisbursementTypeService } from './disbursement-type.service';
 

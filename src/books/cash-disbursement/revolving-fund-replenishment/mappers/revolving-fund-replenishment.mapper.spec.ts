@@ -1,4 +1,4 @@
-import { Prisma, RevolvingFundReplenishmentStatus } from '@prisma/client';
+import { Prisma, RevolvingFundReplenishmentStatus } from '#gr8neo/prisma/books';
 import { RevolvingFundReplenishmentMapper } from './revolving-fund-replenishment.mapper';
 import type { RevolvingFundReplenishmentWithDetails } from '../types/revolving-fund-replenishment-with-details.type';
 

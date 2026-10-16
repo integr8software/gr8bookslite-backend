@@ -1,5 +1,5 @@
 import { NotFoundException } from '@nestjs/common';
-import { AccessScopeLevel, BillingMode, CompanyUnitType, MembershipRole, MembershipStatus } from '@prisma/client';
+import { AccessScopeLevel, BillingMode, CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { WorkspaceCompaniesService } from './workspace-companies.service';

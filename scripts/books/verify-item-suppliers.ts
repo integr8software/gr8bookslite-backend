@@ -4,7 +4,7 @@ import { Test } from '@nestjs/testing';
 import { BooksContextModule } from '../../src/core/access/books-context.module';
 import { PrismaModule } from '../../src/prisma/prisma.module';
 import { BooksPrismaService } from '../../src/prisma/books-prisma.service';
-import { activePersistenceOptions } from '../../src/prisma/persistence-target';
+import { domainPrismaClientOptions } from '../../src/prisma/postgres-url';
 import { ItemsService } from '../../src/books/maintenance/items/items.service';
 import { AppRole } from '../../src/common/enums/app-role.enum';
 import type { AuthUser } from '../../src/common/interfaces/auth-user.interface';
@@ -14,9 +14,8 @@ import { assertLocalDatabase } from '../../prisma/scripts/assertLocalDatabase';
 // All writes are rolled back, including failures.
 async function verify() {
   assertLocalDatabase();
-  const target = activePersistenceOptions('books');
-  if (target.target !== 'legacy') throw new Error('This verification fixture is legacy-local only until cutover testing is approved.');
-  const prisma = new PrismaClient(target.options);
+  const options = domainPrismaClientOptions('books');
+  const prisma = new PrismaClient(options);
   const rollback = new Error('verification rollback');
   try {
     await prisma.$transaction(

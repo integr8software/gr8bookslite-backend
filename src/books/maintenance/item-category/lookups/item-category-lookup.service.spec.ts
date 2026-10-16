@@ -1,5 +1,5 @@
 import { booksPersistence } from '../../../../../test/helpers/books-persistence';
-import { ItemCategoryStatus } from '@prisma/client';
+import { ItemCategoryStatus } from '#gr8neo/prisma/books';
 import { ItemCategoryLookupService } from './item-category-lookup.service';
 
 describe('ItemCategoryLookupService', () => {

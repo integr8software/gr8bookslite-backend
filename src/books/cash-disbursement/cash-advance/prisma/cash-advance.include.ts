@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
 
 export const CashAdvanceInclude = {
   party: {
@@ -23,12 +23,6 @@ export const CashAdvanceInclude = {
       id: true,
       accountCode: true,
       accountTitle: true,
-    },
-  },
-  company: {
-    select: {
-      id: true,
-      name: true,
     },
   },
 } satisfies Prisma.CashAdvanceInclude;

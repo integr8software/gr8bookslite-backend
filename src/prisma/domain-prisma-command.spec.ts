@@ -24,7 +24,14 @@ describe('domain Prisma command planning (no child process or database)', () => 
   });
 
   it('blocks migration planning before a baseline exists', () => {
-    expect(() => buildDomainPrismaCommand('core', 'migrate-dev', environment)).toThrow(/approved baseline/);
+    expect(() => buildDomainPrismaCommand('payroll', 'migrate-dev', environment)).toThrow(/approved baseline/);
+  });
+
+  it('allows migration planning once an approved baseline exists', () => {
+    const command = buildDomainPrismaCommand('core', 'migrate-dev', environment);
+    expect(command.args[0]).toBe('migrate');
+    expect(command.args[1]).toBe('dev');
+    expect(command.args[2]).toBe('--config');
   });
 
   it('retains the environment host restriction', () => {

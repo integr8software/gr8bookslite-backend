@@ -1,11 +1,4 @@
-import {
-  BillingCycle,
-  CompanyStatus,
-  Prisma,
-  SubscriptionPlanScope,
-  SubscriptionPlanStatus,
-  SubscriptionStatus,
-} from '@prisma/client';
+import { BillingCycle, CompanyStatus, Prisma, SubscriptionPlanScope, SubscriptionPlanStatus, SubscriptionStatus } from '#gr8neo/prisma/core';
 import { EntitlementService } from '../../src/common/access/entitlements/entitlement.service';
 
 export const DefaultLegacySaasPlanCode = 'ACCOUNTING';

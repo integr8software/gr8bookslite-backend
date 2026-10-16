@@ -1,15 +1,15 @@
 import { seedCompanyBankAccountDefaults } from '../../src/books/maintenance/bank-masterfile/seed/bank-masterfile.seed';
-import { prisma } from '../../prisma/seeds/prismaClient';
+import { corePrisma, booksPrisma } from '../../prisma/seeds/prismaClient';
 import { runSeedTask } from '../../prisma/scripts/runSeedTask';
 
 void runSeedTask('Default bank account seed', async () => {
-  const companies = await prisma.company.findMany({
+  const companies = await corePrisma.company.findMany({
     select: { id: true, name: true },
     orderBy: { id: 'asc' },
   });
 
   for (const company of companies) {
-    const createdCount = await prisma.$transaction((tx) =>
+    const createdCount = await booksPrisma.$transaction((tx) =>
       seedCompanyBankAccountDefaults(tx, company.id),
     );
 

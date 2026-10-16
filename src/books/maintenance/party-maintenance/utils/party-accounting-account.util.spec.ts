@@ -1,4 +1,4 @@
-import type { ChartAccount } from '@prisma/client';
+import type { ChartAccount } from '#gr8neo/prisma/books';
 import { buildPartyAccountingAccountOptions } from './party-accounting-account.util';
 
 describe('buildPartyAccountingAccountOptions', () => {

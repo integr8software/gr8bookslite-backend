@@ -829,14 +829,14 @@ model CreditDebitMaintenance {
 }
 
 model CustomizedReportLayout {
-  id           BigInt      @id @default(autoincrement())
-  companyId    Int         @map("company_id")
-  branchUnitId Int         @map("branch_unit_id")
-  moduleCode   String      @map("module_code") @db.VarChar(40)
-  layout       Json        @db.JsonB
-  version      Int         @default(1)
-  createdAt    DateTime    @default(now()) @map("created_at")
-  updatedAt    DateTime    @updatedAt @map("updated_at")
+  id           BigInt   @id @default(autoincrement())
+  companyId    Int      @map("company_id")
+  branchUnitId Int      @map("branch_unit_id")
+  moduleCode   String   @map("module_code") @db.VarChar(40)
+  layout       Json     @db.JsonB
+  version      Int      @default(1)
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
 
   @@unique([companyId, branchUnitId, moduleCode], map: "customized_report_layout_company_branch_module_key")
   @@index([companyId, moduleCode], map: "customized_report_layout_company_module_idx")

@@ -1,5 +1,5 @@
 import { booksPersistence } from '../../../../../test/helpers/books-persistence';
-import { PaymentTypeClassification, PaymentTypeStatus } from '@prisma/client';
+import { PaymentTypeClassification, PaymentTypeStatus } from '#gr8neo/prisma/books';
 import { PaymentTypeLookupService } from './payment-type-lookup.service';
 
 describe('PaymentTypeLookupService', () => {

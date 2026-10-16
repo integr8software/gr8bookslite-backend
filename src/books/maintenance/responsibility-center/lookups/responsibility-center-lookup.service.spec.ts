@@ -1,5 +1,5 @@
 import { booksPersistence } from '../../../../../test/helpers/books-persistence';
-import { ResponsibilityCenterStatus } from '@prisma/client';
+import { ResponsibilityCenterStatus } from '#gr8neo/prisma/books';
 import { ResponsibilityCenterLookupService } from './responsibility-center-lookup.service';
 
 describe('ResponsibilityCenterLookupService', () => {

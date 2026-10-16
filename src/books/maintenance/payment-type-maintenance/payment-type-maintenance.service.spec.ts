@@ -1,5 +1,5 @@
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
-import { PaymentTypeClassification, PaymentTypeStatus } from '@prisma/client';
+import { PaymentTypeClassification, PaymentTypeStatus } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { PaymentTypeMaintenanceService } from './payment-type-maintenance.service';
 

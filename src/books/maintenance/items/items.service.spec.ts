@@ -1,6 +1,6 @@
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { ItemsService } from './items.service';
 

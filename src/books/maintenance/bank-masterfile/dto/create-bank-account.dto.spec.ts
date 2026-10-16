@@ -1,5 +1,5 @@
 import { validate } from 'class-validator';
-import { BankAccountType } from '@prisma/client';
+import { BankAccountType } from '#gr8neo/prisma/books';
 import { CreateBankAccountDto } from './create-bank-account.dto';
 
 describe('CreateBankAccountDto account type', () => {

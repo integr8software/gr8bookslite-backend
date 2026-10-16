@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { BillingCycle, BillingPaymentPurpose, SubscriptionPlanScope } from '@prisma/client';
+import { BillingCycle, BillingPaymentPurpose, SubscriptionPlanScope } from '#gr8neo/prisma/core';
 import { AppRole } from '../../common/enums/app-role.enum';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { BillingService } from './billing.service';

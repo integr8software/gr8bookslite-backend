@@ -1,4 +1,4 @@
-import { Prisma as LegacyPrisma } from '@prisma/client';
+import { Prisma as LegacyPrisma } from '#gr8neo/prisma/books';
 import { isBooksSeedTransaction } from '../../../../prisma/books-seed-client';
 import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
 import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, DefaultAccountUsageType, Prisma } from '#gr8neo/prisma/books';
@@ -216,10 +216,7 @@ async function clearLegacyItemCategoryParentAccountTags(tx: BooksSeedTransaction
       );
 
       if (!tags.length) {
-        if (isBooksSeedTransaction(tx)) {
-          return tx.chartAccount.update({ where: { id: account.id }, data: { accountGroup: Prisma.JsonNull } });
-        }
-        return tx.chartAccount.update({ where: { id: account.id }, data: { accountGroup: LegacyPrisma.JsonNull } });
+        return tx.chartAccount.update({ where: { id: account.id }, data: { accountGroup: Prisma.JsonNull } });
       }
       const args = { where: { id: account.id }, data: { accountGroup: tags } } satisfies Prisma.ChartAccountUpdateArgs;
       const update = tx.chartAccount.update<typeof args>;

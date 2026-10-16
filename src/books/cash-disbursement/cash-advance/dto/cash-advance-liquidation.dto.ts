@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { CashAdvanceLiquidationStatus, CashAdvanceSettlementDocumentPurpose } from '@prisma/client';
+import { CashAdvanceLiquidationStatus, CashAdvanceSettlementDocumentPurpose } from '#gr8neo/prisma/books';
 import { Type } from 'class-transformer';
 import { IsArray, IsBoolean, IsEnum, IsIn, IsNotEmpty, IsOptional, IsString, Matches, MaxLength, ValidateNested } from 'class-validator';
 

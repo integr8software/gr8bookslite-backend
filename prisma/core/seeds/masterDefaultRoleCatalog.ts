@@ -1,4 +1,4 @@
-import { MasterDefaultRoleApplicability } from '@prisma/client';
+import { MasterDefaultRoleApplicability } from '#gr8neo/prisma/core';
 
 export type MasterDefaultRoleCatalogEntry = {
   code: string;

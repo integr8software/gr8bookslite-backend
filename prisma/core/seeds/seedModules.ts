@@ -1,5 +1,5 @@
-import { ModuleCategory } from '@prisma/client';
-import { prisma } from '../../seeds/prismaClient';
+import { ModuleCategory } from '#gr8neo/prisma/core';
+import { corePrisma } from '../../seeds/prismaClient';
 import { ModuleCatalog } from './moduleCatalog';
 
 const ExcludedModuleCodes = ['TXM'];
@@ -12,7 +12,7 @@ export async function seedModules() {
   const activeModuleCodes = ModuleCatalog.map((module) => module.code);
   const inactiveModuleCodes = [...new Set([...ExcludedModuleCodes])];
 
-  await prisma.permission.updateMany({
+  await corePrisma.permission.updateMany({
     where: {
       OR: [
         { code: { in: inactiveModuleCodes } },
@@ -21,7 +21,7 @@ export async function seedModules() {
     },
     data: { isActive: false },
   });
-  await prisma.module.updateMany({
+  await corePrisma.module.updateMany({
     where: {
       OR: [
         { code: { in: inactiveModuleCodes } },
@@ -32,7 +32,7 @@ export async function seedModules() {
   });
 
   for (const catalogModule of ModuleCatalog) {
-    const module = await prisma.module.upsert({
+    const module = await corePrisma.module.upsert({
       where: { code: catalogModule.code },
       update: {
         name: catalogModule.name,
@@ -51,7 +51,7 @@ export async function seedModules() {
       },
     });
 
-    await prisma.permission.upsert({
+    await corePrisma.permission.upsert({
       where: { code: catalogModule.code },
       update: {
         moduleId: module.id,

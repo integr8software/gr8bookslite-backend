@@ -1,5 +1,5 @@
 import { booksPersistence } from '../../../../../test/helpers/books-persistence';
-import { DiscountStatus, DiscountType, DiscountValueType, Prisma } from '@prisma/client';
+import { DiscountStatus, DiscountType, DiscountValueType, Prisma } from '#gr8neo/prisma/books';
 import { DiscountLookupService } from './discount-lookup.service';
 
 describe('DiscountLookupService', () => {

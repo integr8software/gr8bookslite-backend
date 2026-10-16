@@ -1,5 +1,5 @@
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
-import { TermDateMode, TermStatus, TermType } from '@prisma/client';
+import { TermDateMode, TermStatus, TermType } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { TermsMaintenanceService } from './terms-maintenance.service';
 

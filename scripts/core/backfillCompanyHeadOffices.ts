@@ -1,4 +1,4 @@
-import { CompanyUnitType } from '@prisma/client';
+import { CompanyUnitType } from '#gr8neo/prisma/core';
 import { assertLocalDatabase } from '../../prisma/scripts/assertLocalDatabase';
 import { prisma } from '../../prisma/seeds/prismaClient';
 

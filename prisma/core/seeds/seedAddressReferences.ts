@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { resolve } from 'node:path';
-import { prisma } from '../../seeds/prismaClient';
+import { corePrisma } from '../../seeds/prismaClient';
 
 type RegionSeedRow = {
   psgcCode: string;
@@ -41,25 +41,25 @@ export async function seedAddressReferences() {
   const cityMunicipalities = readCityMunicipalityRows();
   const barangays = readBarangayRows();
 
-  await prisma.region.createMany({
+  await corePrisma.region.createMany({
     data: regions,
     skipDuplicates: true,
   });
 
-  await prisma.province.createMany({
+  await corePrisma.province.createMany({
     data: provinces,
     skipDuplicates: true,
   });
 
   await createInBatches('city/municipality', cityMunicipalities, (batch) =>
-    prisma.cityMunicipality.createMany({
+    corePrisma.cityMunicipality.createMany({
       data: batch,
       skipDuplicates: true,
     }),
   );
 
   await createInBatches('barangay', barangays, (batch) =>
-    prisma.barangay.createMany({
+    corePrisma.barangay.createMany({
       data: batch,
       skipDuplicates: true,
     }),

@@ -1,4 +1,4 @@
-import type { CompanyUnit } from '@prisma/client';
+import type { CompanyUnit } from '#gr8neo/prisma/core';
 import { getSubscriptionPlanPriceSummary } from '../../../../common/utils/SubscriptionPlanPricing.util';
 import { resolveEffectiveSubscriptionStatus } from '../../../../common/utils/subscription-access.util';
 import type { CompanyUnitResponse, WorkspaceCompanyResponse } from '../interfaces/workspace-company-response.interface';

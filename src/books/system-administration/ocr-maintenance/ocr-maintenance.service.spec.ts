@@ -1,7 +1,7 @@
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import 'reflect-metadata';
 import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { SaveOcrModuleConfigDto } from './dto/save-ocr-module-config.dto';

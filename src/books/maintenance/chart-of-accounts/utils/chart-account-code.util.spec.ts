@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { ChartAccountLevel } from '@prisma/client';
+import { ChartAccountLevel } from '#gr8neo/prisma/books';
 import { assertCanCreateAccountLevel, generateNextAccountCodeFromSiblings, inferAccountLevelFromCode, parseChartAccountCode } from './chart-account-code.util';
 
 describe('chart-account-code.util', () => {

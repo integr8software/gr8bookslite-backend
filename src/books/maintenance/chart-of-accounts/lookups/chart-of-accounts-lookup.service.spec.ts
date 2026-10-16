@@ -1,5 +1,5 @@
 import { booksPersistence } from '../../../../../test/helpers/books-persistence';
-import { ChartAccountLevel, ChartAccountStatus } from '@prisma/client';
+import { ChartAccountLevel, ChartAccountStatus } from '#gr8neo/prisma/books';
 import { ChartOfAccountsLookupService } from './chart-of-accounts-lookup.service';
 
 describe('ChartOfAccountsLookupService', () => {
