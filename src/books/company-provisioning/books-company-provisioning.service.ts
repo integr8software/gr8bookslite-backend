@@ -21,7 +21,9 @@ import { seedCompanyUnitOfMeasurementDefaults } from '../maintenance/unit-of-mea
 import { seedCompanyWarehouseMaintenanceDefaults } from '../maintenance/warehouse-maintenance/seed/warehouse-maintenance.seed';
 import {
   findTransactionNumberForCompanyBranch,
+  referenceReader,
   resolveTransactionNumberForCompanyBranch,
+  TransactionNumberReferences,
 } from '../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 
 import { CoreLookupService } from '../../core/access/core-lookup.service';
@@ -55,9 +57,38 @@ export class BooksCompanyProvisioningService {
     return (this.booksPrismaProvider?.persistence ?? client) as Prisma.TransactionClient;
   }
 
+  private getNumberingReferences(callerTx?: unknown): TransactionNumberReferences | undefined {
+    if (callerTx && typeof callerTx === 'object' && 'companyUnit' in callerTx && 'module' in callerTx) {
+      return referenceReader(callerTx as any);
+    }
+    return this.core?.numberingReferences();
+  }
+
+  private async getUserProfile(
+    callerTx: unknown,
+    userId: number,
+  ): Promise<{ name: string; email: string; contactNumber: string | null } | null> {
+    if (callerTx && typeof callerTx === 'object' && 'user' in callerTx) {
+      const user = await (callerTx as any).user.findUnique({
+        where: { id: userId },
+        select: { name: true, email: true, contactNumber: true },
+      });
+      if (user) return user;
+    }
+    if (this.core) {
+      const user = await this.core.findUniqueUser({
+        where: { id: userId },
+        select: { name: true, email: true, contactNumber: true },
+      });
+      if (user) return user;
+    }
+    return null;
+  }
+
   async syncCompanyProfile(tx: unknown, company: CompanyPartyProfile): Promise<BooksProvisioningResult> {
     const db = this.getBooksClient(tx);
-    return this.runProvisioning(() => syncCompanyParty(db, company));
+    const references = this.getNumberingReferences(tx);
+    return this.runProvisioning(() => syncCompanyParty(db, company, undefined, references));
   }
 
   /** Run the Books company setup in the caller's existing Prisma transaction. */
@@ -66,9 +97,11 @@ export class BooksCompanyProvisioningService {
     input: { company: CompanyPartyProfile; userId: number; headOfficeId: number },
   ): Promise<BooksProvisioningResult> {
     const db = this.getBooksClient(tx);
+    const references = this.getNumberingReferences(tx);
+    const userProfile = await this.getUserProfile(tx, input.userId);
     return this.runProvisioning(async () => {
-      await syncCompanyParty(db, input.company, input.headOfficeId);
-      await ensureUserParty(db, input.company.id, input.userId, input.headOfficeId);
+      await syncCompanyParty(db, input.company, input.headOfficeId, references);
+      await ensureUserParty(db, input.company.id, input.userId, input.headOfficeId, userProfile ?? undefined, references);
 
       // Keep the established company initialization order. Some defaults depend on earlier catalogs.
       await seedCompanyTermsMaintenanceDefaults(db, input.company.id);
@@ -84,7 +117,7 @@ export class BooksCompanyProvisioningService {
       await seedCompanyDiscountMaintenanceDefaults(db, input.company.id);
       await seedCompanyResponsibilityCenterDefaults(db, input.company.id);
       await seedCompanyBankAccountDefaults(db, input.company.id);
-      await seedCompanyWarehouseMaintenanceDefaults(db, input.company.id);
+      await seedCompanyWarehouseMaintenanceDefaults(db, input.company.id, input.headOfficeId);
     });
   }
 
@@ -101,6 +134,7 @@ export class BooksCompanyProvisioningService {
     },
   ): Promise<BooksProvisioningResult> {
     const db = this.getBooksClient(tx);
+    const references = this.getNumberingReferences(tx);
     return this.runProvisioning(async () => {
       const companyIds = input.assignments.map(({ companyId }) => companyId);
       const requested = new Map<number, { partyId?: bigint; partyCodeNo?: string }>();
@@ -172,20 +206,24 @@ export class BooksCompanyProvisioningService {
         const nameParts = input.name.trim().split(/\s+/);
         const lastName = nameParts.length > 1 ? nameParts.pop()! : null;
         const firstName = nameParts.join(' ');
-        const numberingSource = await this.resolvePartyNumberingSource(db, companyId, assignment.unitIds[0]);
-        const partyCodeNo = await resolveTransactionNumberForCompanyBranch(db, {
-          branchUnitId: numberingSource.branchUnitId,
-          companyId,
-          moduleCode: PartyTransactionModuleCode,
-          requestedTransactionNumber: requested.get(companyId)?.partyCodeNo,
-          isIssued: async (code) =>
-            Boolean(
-              await db.party.findFirst({
-                where: { companyId, partyCodeNo: { equals: code, mode: 'insensitive' } },
-                select: { id: true },
-              }),
-            ),
-        });
+        const numberingSource = await this.resolvePartyNumberingSource(db, companyId, assignment.unitIds[0], references);
+        const partyCodeNo = await resolveTransactionNumberForCompanyBranch(
+          db,
+          {
+            branchUnitId: numberingSource.branchUnitId,
+            companyId,
+            moduleCode: PartyTransactionModuleCode,
+            requestedTransactionNumber: requested.get(companyId)?.partyCodeNo,
+            isIssued: async (code) =>
+              Boolean(
+                await db.party.findFirst({
+                  where: { companyId, partyCodeNo: { equals: code, mode: 'insensitive' } },
+                  select: { id: true },
+                }),
+              ),
+          },
+          references,
+        );
         await db.party.create({
           data: {
             companyId,
@@ -208,7 +246,8 @@ export class BooksCompanyProvisioningService {
 
   async resolveWorkspaceUserPartyNumberingSource(tx: unknown, companyId: number, branchUnitId: number) {
     const db = this.getBooksClient(tx);
-    return this.resolvePartyNumberingSource(db, companyId, branchUnitId);
+    const references = this.getNumberingReferences(tx);
+    return this.resolvePartyNumberingSource(db, companyId, branchUnitId, references);
   }
 
   async cleanupProvisionedCompany(companyId: number): Promise<void> {
@@ -253,18 +292,24 @@ export class BooksCompanyProvisioningService {
     }
   }
 
-  private async resolvePartyNumberingSource(tx: Prisma.TransactionClient, companyId: number, branchUnitId: number) {
+  private async resolvePartyNumberingSource(
+    tx: Prisma.TransactionClient,
+    companyId: number,
+    branchUnitId: number,
+    references?: TransactionNumberReferences,
+  ) {
+    const refs = references ?? this.getNumberingReferences();
     const branchSetup = await findTransactionNumberForCompanyBranch(
       tx,
       { branchUnitId, companyId, moduleCode: PartyTransactionModuleCode },
-      this.core?.numberingReferences(),
+      refs,
     );
     if (branchSetup) {
       return { branchUnitId, inputMode: branchSetup.inputMode };
     }
 
-    if (this.core) {
-      const module = await this.core.numberingReferences().module(PartyTransactionModuleCode);
+    if (refs) {
+      const module = await refs.module(PartyTransactionModuleCode);
       if (module) {
         const companySetup = await tx.transactionNumberSequence.findFirst({
           where: {

@@ -106,4 +106,76 @@ describe('BooksCompanyProvisioningService', () => {
     expect(result).toEqual({ success: true });
     expect(companyUpdate).not.toHaveBeenCalled();
   });
+
+  it('forwards numbering references, user profile, and head office id during initialization', async () => {
+    const mockReferences = { units: jest.fn(), module: jest.fn(), branch: jest.fn() };
+    const mockCore = {
+      numberingReferences: jest.fn().mockReturnValue(mockReferences),
+      findUniqueUser: jest.fn().mockResolvedValue({ name: 'Owner User', email: 'owner@example.com', contactNumber: '09123456789' }),
+    };
+    const svc = new BooksCompanyProvisioningService(undefined, mockCore as any);
+    const syncPartySpy = jest.spyOn(companyPartySeed, 'syncCompanyParty').mockResolvedValue(undefined as any);
+    const ensurePartySpy = jest.spyOn(userPartySeed, 'ensureUserParty').mockResolvedValue(undefined as any);
+    const warehouseSpy = jest.spyOn(warehouseSeeds, 'seedCompanyWarehouseMaintenanceDefaults').mockResolvedValue(undefined as any);
+
+    for (const [module, method] of operations) {
+      if (method !== 'syncCompanyParty' && method !== 'ensureUserParty' && method !== 'seedCompanyWarehouseMaintenanceDefaults') {
+        jest.spyOn(module, method as never).mockResolvedValue(undefined as any);
+      }
+    }
+
+    const result = await svc.initializeCompany({} as never, { company, userId: 7, headOfficeId: 43 });
+    expect(result).toEqual({ success: true });
+    expect(syncPartySpy).toHaveBeenCalledWith(expect.anything(), company, 43, mockReferences);
+    expect(ensurePartySpy).toHaveBeenCalledWith(
+      expect.anything(),
+      company.id,
+      7,
+      43,
+      { name: 'Owner User', email: 'owner@example.com', contactNumber: '09123456789' },
+      mockReferences,
+    );
+    expect(warehouseSpy).toHaveBeenCalledWith(expect.anything(), company.id, 43);
+  });
+
+  it('extracts numbering references and user profile from a Core transaction client', async () => {
+    const mockCoreTx = {
+      companyUnit: { findFirst: jest.fn().mockResolvedValue({ id: 43 }), findMany: jest.fn().mockResolvedValue([{ id: 43 }]) },
+      module: { findFirst: jest.fn().mockResolvedValue({ id: 1 }) },
+      user: {
+        findUnique: jest.fn().mockResolvedValue({ name: 'Tx User', email: 'tx@example.com', contactNumber: '123' }),
+      },
+    };
+    const svc = new BooksCompanyProvisioningService();
+    const syncPartySpy = jest.spyOn(companyPartySeed, 'syncCompanyParty').mockResolvedValue(undefined as any);
+    const ensurePartySpy = jest.spyOn(userPartySeed, 'ensureUserParty').mockResolvedValue(undefined as any);
+    const warehouseSpy = jest.spyOn(warehouseSeeds, 'seedCompanyWarehouseMaintenanceDefaults').mockResolvedValue(undefined as any);
+
+    for (const [module, method] of operations) {
+      if (method !== 'syncCompanyParty' && method !== 'ensureUserParty' && method !== 'seedCompanyWarehouseMaintenanceDefaults') {
+        jest.spyOn(module, method as never).mockResolvedValue(undefined as any);
+      }
+    }
+
+    const result = await svc.initializeCompany(mockCoreTx as never, { company, userId: 7, headOfficeId: 43 });
+    expect(result).toEqual({ success: true });
+    expect(syncPartySpy).toHaveBeenCalledWith(expect.anything(), company, 43, expect.objectContaining({
+      module: expect.any(Function),
+      units: expect.any(Function),
+      branch: expect.any(Function),
+    }));
+    expect(ensurePartySpy).toHaveBeenCalledWith(
+      expect.anything(),
+      company.id,
+      7,
+      43,
+      { name: 'Tx User', email: 'tx@example.com', contactNumber: '123' },
+      expect.objectContaining({
+        module: expect.any(Function),
+        units: expect.any(Function),
+        branch: expect.any(Function),
+      }),
+    );
+    expect(warehouseSpy).toHaveBeenCalledWith(expect.anything(), company.id, 43);
+  });
 });

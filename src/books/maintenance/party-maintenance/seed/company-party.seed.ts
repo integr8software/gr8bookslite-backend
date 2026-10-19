@@ -47,13 +47,19 @@ export async function syncCompanyParty(
 
   let branchId = branchUnitId;
   if (branchId === undefined) {
-    if (!('companyUnit' in tx)) throw new Error('A Core-verified head office is required for Books company provisioning.');
-    branchId = (
-      await (tx as any).companyUnit.findFirst({
-        where: { companyId: company.id, type: CompanyUnitType.HEAD_OFFICE, isActive: true },
-        select: { id: true },
-      })
-    )?.id;
+    if (references) {
+      const activeUnits = await references.units(company.id, true);
+      branchId = activeUnits[0]?.id;
+    } else if ('companyUnit' in tx) {
+      branchId = (
+        await (tx as any).companyUnit.findFirst({
+          where: { companyId: company.id, type: CompanyUnitType.HEAD_OFFICE, isActive: true },
+          select: { id: true },
+        })
+      )?.id;
+    } else {
+      throw new Error('A Core-verified head office is required for Books company provisioning.');
+    }
   }
   if (!branchId) {
     throw new Error(`Active head office not found for company ${company.id}.`);
