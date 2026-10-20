@@ -120,7 +120,7 @@ describe('BooksCompanyProvisioningService', () => {
 
     for (const [module, method] of operations) {
       if (method !== 'syncCompanyParty' && method !== 'ensureUserParty' && method !== 'seedCompanyWarehouseMaintenanceDefaults') {
-        jest.spyOn(module, method as never).mockResolvedValue(undefined as any);
+        (jest.spyOn(module, method as never) as unknown as jest.Mock).mockResolvedValue(undefined);
       }
     }
 
@@ -153,7 +153,7 @@ describe('BooksCompanyProvisioningService', () => {
 
     for (const [module, method] of operations) {
       if (method !== 'syncCompanyParty' && method !== 'ensureUserParty' && method !== 'seedCompanyWarehouseMaintenanceDefaults') {
-        jest.spyOn(module, method as never).mockResolvedValue(undefined as any);
+        (jest.spyOn(module, method as never) as unknown as jest.Mock).mockResolvedValue(undefined);
       }
     }
 

@@ -17,6 +17,8 @@ export function buildDomainPrismaCommand(
   const commands: Record<string, string[]> = {
     validate: ['validate'],
     generate: ['generate'],
+    status: ['migrate', 'status'],
+    reset: ['migrate', 'reset', '--force', '--skip-seed'],
     'migrate-dev': ['migrate', 'dev'],
     'migrate-deploy': ['migrate', 'deploy'],
   };
@@ -25,7 +27,7 @@ export function buildDomainPrismaCommand(
   const url = resolveDomainDatabaseUrl(serverUrl, domain);
   const args = [...commands[action]];
   assertDomainDatabaseEnvironment(environment, domain, url, ['prisma', ...args]);
-  if (action.startsWith('migrate-')) {
+  if (action === 'reset' || action.startsWith('migrate-')) {
     const migrations = path.join(root, 'prisma', domain, 'migrations');
     const hasBaseline = fs
       .readdirSync(migrations, { withFileTypes: true })
@@ -40,7 +42,7 @@ export function buildDomainPrismaCommand(
 }
 
 export function runDomainPrisma(argv = process.argv.slice(2)) {
-  if (argv.length !== 2) throw new Error('Usage: run-domain-prisma.ts <core|books|payroll|crm> <validate|generate|migrate-dev|migrate-deploy>');
+  if (argv.length !== 2) throw new Error('Usage: run-domain-prisma.ts <core|books|payroll|crm> <validate|generate|status|reset|migrate-dev|migrate-deploy>');
   loadEnvironment({ path: path.join(projectRoot, '.env'), override: false, quiet: true });
   const command = buildDomainPrismaCommand(argv[0], argv[1], process.env);
   const result = spawnSync(process.execPath, [path.join(projectRoot, 'node_modules/prisma/build/index.js'), ...command.args], {
