@@ -68,13 +68,21 @@ jobs:
           token: ${{ secrets.QA_AUTOMATION_TOKEN }}
           persist-credentials: false
 
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.4
+          run_install: false
+
       - name: Setup Node.js
         uses: actions/setup-node@v5
         with:
           node-version: "24"
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
 
       - name: Install backend dependencies and generate Prisma Client
-        run: corepack pnpm install --frozen-lockfile --prod=false
+        run: pnpm install --frozen-lockfile --prod=false
 
       - name: Resolve QA references
         id: refs
