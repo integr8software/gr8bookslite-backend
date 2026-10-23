@@ -355,8 +355,8 @@ the shared `src/common/utils/date.util.ts` helper.
 - decorate the controller with `@UseGuards(JwtAuthGuard)`;
 - import `AuthModule` and `AccessControlModule` in `TaxModule` so guard
   dependencies are available;
-- keep Prisma payload helper types in `src/modules/tax/types/`; and
-- keep Tax response shaping in `src/modules/tax/mappers/`.
+- keep Prisma payload helper types in `src/books/tax/types/`; and
+- keep Tax response shaping in `src/books/tax/mappers/`.
 
 Transaction modules should use:
 
@@ -455,13 +455,13 @@ excluded with Tax.
 | ---------------------------------------------------------------------------------------- | --------------------------------------------------------- |
 | `prisma/schema.prisma`                                                                   | Tax models, enums, relations, and constraints             |
 | `prisma/migrations/20260723110000_global_tax_catalog_and_account_mappings/migration.sql` | Globalization and adaptive Tax migration                  |
-| `src/modules/tax/tax.controller.ts`                                                      | Tax HTTP routes                                           |
-| `src/modules/tax/tax.service.ts`                                                         | Catalog, versions, rules, configurations, and mappings    |
-| `src/modules/tax/types/tax-prisma-payload.type.ts`                                       | Module-owned Prisma payload helper types                  |
-| `src/modules/tax/tax-engine.service.ts`                                                  | Calculation, posting resolution, snapshots, and revisions |
-| `src/modules/tax/seed/tax.seed.ts`                                                       | Global and company Tax defaults                           |
-| `src/modules/tax/utils/tax-accounting-account.util.ts`                                   | Philippine-compatible account-role defaults               |
-| `src/modules/maintenance/chart-of-accounts/seed/chart-of-accounts.seed.ts`               | Company accounts and missing Tax mappings                 |
+| `src/books/tax/tax.controller.ts`                                                      | Tax HTTP routes                                           |
+| `src/books/tax/tax.service.ts`                                                         | Catalog, versions, rules, configurations, and mappings    |
+| `src/books/tax/types/tax-prisma-payload.type.ts`                                       | Module-owned Prisma payload helper types                  |
+| `src/books/tax/tax-engine.service.ts`                                                  | Calculation, posting resolution, snapshots, and revisions |
+| `src/books/tax/seed/tax.seed.ts`                                                       | Global and company Tax defaults                           |
+| `src/books/tax/utils/tax-accounting-account.util.ts`                                   | Philippine-compatible account-role defaults               |
+| `src/books/maintenance/chart-of-accounts/seed/chart-of-accounts.seed.ts`               | Company accounts and missing Tax mappings                 |
 
 ## Verification checklist
 

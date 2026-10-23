@@ -1,4 +1,4 @@
-import { Prisma, SystemRole } from '@prisma/client';
+import { Prisma, SystemRole } from '#gr8neo/prisma/core';
 
 export type MembershipAccessRecord = Prisma.MembershipGetPayload<{
   include: {

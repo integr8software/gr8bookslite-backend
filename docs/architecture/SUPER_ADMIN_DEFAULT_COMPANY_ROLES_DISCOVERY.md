@@ -111,10 +111,10 @@ Relevant schema is in backend `prisma/schema.prisma`; join semantics above are f
 
 `prisma/seed.ts` runs central seed tasks in sequence, including `seedModules`, `seedModuleSystems`, and `seedSubscriptionPlans` (with local database guard/task wrapper). The relevant catalogs and behaviors:
 
-- `prisma/seeds/moduleCatalog.ts`: hardcoded module code/name/icon/type/category catalog.
-- `prisma/seeds/seedModules.ts`: deactivates permission/module codes omitted from catalog (plus explicit exclusions), upserts each module, then upserts one matching-code `Permission` row and activates it. It does not create company role permissions.
-- `prisma/seeds/moduleSystemCatalog.ts` + `seedModuleSystems.ts`: hardcoded system/module/sidebar catalogs, upserts systems and assignments, removes assignments not in the catalog set, deletes/recreates sidebar rows. This seed can therefore reset the seeded system sidebar contents.
-- `prisma/seeds/seedSubscriptionPlans.ts`: hardcoded plan/system bundles and prices; deactivates plans absent from catalog and reconciles plan-system links.
+- `prisma/core/seeds/moduleCatalog.ts`: hardcoded module code/name/icon/type/category catalog.
+- `prisma/core/seeds/seedModules.ts`: deactivates permission/module codes omitted from catalog (plus explicit exclusions), upserts each module, then upserts one matching-code `Permission` row and activates it. It does not create company role permissions.
+- `prisma/core/seeds/moduleSystemCatalog.ts` + `seedModuleSystems.ts`: hardcoded system/module/sidebar catalogs, upserts systems and assignments, removes assignments not in the catalog set, deletes/recreates sidebar rows. This seed can therefore reset the seeded system sidebar contents.
+- `prisma/core/seeds/seedSubscriptionPlans.ts`: hardcoded plan/system bundles and prices; deactivates plans absent from catalog and reconciles plan-system links.
 - No default company role or role permission seed was found in `prisma/seeds`, `prisma/seed.ts`, or company onboarding setup.
 
 For a newly introduced module the current backend seed path typically requires adding its module metadata to `moduleCatalog.ts`, its system assignment/sidebar link to `moduleSystemCatalog.ts`, and the intended plan inclusion to the plan catalog (`seedSubscriptionPlans.ts`) where seeded plans govern. The seed order matters: module before systems before plans. Also update backend route/action integrations where relevant and frontend module route catalog (`ModuleCatalogData.ts`) and any specific frontend access/navigation adapters. System Maintenance can edit systems/modules/sidebar through its UI, but it cannot create the underlying module or Permission catalog record. The existing module-registration frontend guide also describes this multi-location registration burden.
@@ -212,16 +212,16 @@ The role UI does not define a hardcoded module list for available grants: its ca
 ## 15. Relevant Backend Files
 
 - `prisma/schema.prisma`: relevant models above.
-- `prisma/seeds/moduleCatalog.ts`, `seedModules.ts`: module and permission catalog.
-- `prisma/seeds/moduleSystemCatalog.ts`, `seedModuleSystems.ts`: systems, assignments, sidebar templates.
-- `prisma/seeds/seedSubscriptionPlans.ts`, `prisma/seed.ts`: plan bundles and seed order.
-- `src/modules/master/module-systems/{module-systems.controller.ts,module-systems.service.ts,dto/module-system.dto.ts}`.
-- `src/modules/master/plan-and-packages/{master-plan-and-packages.controller.ts,master-plan-and-packages.service.ts,dto/**,mappers/MasterPlanAndPackage.mapper.ts}`.
-- `src/modules/company/branch-roles/{branch-roles.controller.ts,branch-roles.service.ts,dto/**,mappers/**}`.
-- `src/modules/onboarding/onboarding.service.ts`: company activation, Admin membership, selected subscription validation.
+- `prisma/core/seeds/moduleCatalog.ts`, `seedModules.ts`: module and permission catalog.
+- `prisma/core/seeds/moduleSystemCatalog.ts`, `seedModuleSystems.ts`: systems, assignments, sidebar templates.
+- `prisma/core/seeds/seedSubscriptionPlans.ts`, `prisma/seed.ts`: plan bundles and seed order.
+- `src/core/master/module-systems/{module-systems.controller.ts,module-systems.service.ts,dto/module-system.dto.ts}`.
+- `src/core/master/plan-and-packages/{master-plan-and-packages.controller.ts,master-plan-and-packages.service.ts,dto/**,mappers/MasterPlanAndPackage.mapper.ts}`.
+- `src/core/company/branch-roles/{branch-roles.controller.ts,branch-roles.service.ts,dto/**,mappers/**}`.
+- `src/core/onboarding/onboarding.service.ts`: company activation, Admin membership, selected subscription validation.
 - `src/common/access/{access-control.service.ts,company-access/**,entitlements/entitlement.service.ts,permissions/permission.service.ts,sidebar/sidebar-builder.service.ts}`.
 - `src/common/guards/{permissions.guard.ts,roles.guard.ts}` and permission/role decorators/enums.
-- `src/modules/auth/auth.service.ts`: auth context and membership hydration.
+- `src/core/auth/auth.service.ts`: auth context and membership hydration.
 
 ## 16. Existing Reusable Components/Services
 

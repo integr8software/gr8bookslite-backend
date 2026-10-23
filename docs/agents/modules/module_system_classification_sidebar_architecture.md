@@ -439,8 +439,8 @@ export const AccountingModuleCodes = [...]
 Create separate system seed files:
 
 ```txt
-prisma/seeds/moduleSystemCatalog.ts
-prisma/seeds/seedModuleSystems.ts
+prisma/core/seeds/moduleSystemCatalog.ts
+prisma/core/seeds/seedModuleSystems.ts
 ```
 
 Example:

@@ -18,10 +18,10 @@ Relevant files:
 
 ```text
 Backend assistant:
-src/modules/ai-assistant/
+src/books/ai-assistant/
 
 Backend module catalog:
-prisma/seeds/moduleCatalog.ts
+prisma/core/seeds/moduleCatalog.ts
 
 Backend access control:
 src/common/access/access-control.service.ts
@@ -79,7 +79,7 @@ The AI model may request a registered tool. It does not decide whether the user 
 ## Recommended Backend Structure
 
 ```text
-src/modules/ai-assistant/
+src/books/ai-assistant/
   ai-assistant.controller.ts
   ai-assistant.module.ts
   ai-assistant.service.ts

@@ -93,13 +93,13 @@ npm run db:repair:company-bootstrap:staging -- --apply
 If the VPS deployment only has `.env`, use:
 
 ```bash
-node scripts/run-with-env.cjs .env ts-node prisma/scripts/repair-company-bootstrap.ts
+node scripts/shared/run-with-env.cjs .env ts-node prisma/scripts/repair-company-bootstrap.ts
 ```
 
 Apply:
 
 ```bash
-node scripts/run-with-env.cjs .env ts-node prisma/scripts/repair-company-bootstrap.ts --apply
+node scripts/shared/run-with-env.cjs .env ts-node prisma/scripts/repair-company-bootstrap.ts --apply
 ```
 
 ## Options

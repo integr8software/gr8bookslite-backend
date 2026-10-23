@@ -28,8 +28,8 @@ Useful searches:
 rg "FeatureName" gr8bookslite-frontend/app/src
 rg "FeatureName" gr8bookslite-backend/src
 rg "QueryKeys" gr8bookslite-frontend/app/src
-rg "Controller" gr8bookslite-backend/src/modules/<domain>
-rg "mapper" gr8bookslite-backend/src/modules/<domain>
+rg "Controller" gr8bookslite-backend/src/<domain>
+rg "mapper" gr8bookslite-backend/src/<domain>
 ```
 
 Do not add a parallel backend endpoint or frontend service if an existing one
@@ -78,7 +78,7 @@ Use this sequence for backend-to-frontend integration:
 Backend source should stay under the owning domain:
 
 ```text
-src/modules/<domain>/
+src/<domain>/
   <domain>.module.ts
   <domain>.controller.ts
   <domain>.service.ts
@@ -381,8 +381,8 @@ Backend checks, depending on the change:
 ```bash
 npm run typecheck
 npm test -- --runInBand
-node --test scripts/env/database-guard.test.cjs
-node --test scripts/env/package-scripts.test.cjs
+node --test scripts/shared/env/database-guard.test.cjs
+node --test scripts/shared/env/package-scripts.test.cjs
 ```
 
 Frontend checks:

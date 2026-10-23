@@ -1,2 +1,0 @@
-ALTER TABLE "billings"
-ADD COLUMN IF NOT EXISTS "attachments" JSONB NOT NULL DEFAULT '[]';

@@ -58,6 +58,10 @@ env.shared-dev
 *.ovpn
 *.sql
 !prisma/migrations/**/migration.sql
+!prisma/core/migrations/**/migration.sql
+!prisma/books/migrations/**/migration.sql
+!prisma/payroll/migrations/**/migration.sql
+!prisma/crm/migrations/**/migration.sql
 !prisma/scripts/resetPermissionCatalog.sql
 *.dump
 secrets/

@@ -1,15 +1,8 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { CompanyStatus } from '@prisma/client';
-import {
-  getCompanyBootstrapHandlerKeys,
-  getCompanyBootstrapHandlers,
-} from '../company-bootstrap/company-bootstrap.registry';
-import type {
-  CompanyBootstrapBackup,
-  CompanyBootstrapHandler,
-  CompanyBootstrapInspection,
-} from '../company-bootstrap/company-bootstrap.types';
+import { CompanyStatus } from '#gr8neo/prisma/core';
+import { getCompanyBootstrapHandlerKeys, getCompanyBootstrapHandlers } from '../company-bootstrap/company-bootstrap.registry';
+import type { CompanyBootstrapBackup, CompanyBootstrapHandler, CompanyBootstrapInspection } from '../company-bootstrap/company-bootstrap.types';
 import { prisma } from '../seeds/prismaClient';
 
 type CompanyRecord = {
@@ -112,21 +105,13 @@ async function main() {
   }
 }
 
-function assertHandlerSelection(
-  handlers: CompanyBootstrapHandler[],
-  only: string[],
-  skip: string[],
-) {
+function assertHandlerSelection(handlers: CompanyBootstrapHandler[], only: string[], skip: string[]) {
   const knownKeys = new Set(getCompanyBootstrapHandlerKeys());
   const requestedKeys = [...only, ...skip];
   const unknownKeys = requestedKeys.filter((key) => !knownKeys.has(key));
 
   if (unknownKeys.length > 0) {
-    throw new Error(
-      `Unknown handler key(s): ${unknownKeys.join(', ')}. Known keys: ${[
-        ...knownKeys,
-      ].join(', ')}`,
-    );
+    throw new Error(`Unknown handler key(s): ${unknownKeys.join(', ')}. Known keys: ${[...knownKeys].join(', ')}`);
   }
 
   if (handlers.length === 0) {
@@ -134,7 +119,7 @@ function assertHandlerSelection(
   }
 }
 
-async function getCompanies(companyId: number | null): Promise<CompanyRecord[]> {
+function getCompanies(companyId: number | null): Promise<CompanyRecord[]> {
   return prisma.company.findMany({
     where: {
       ...(companyId ? { id: companyId } : {}),
@@ -149,41 +134,26 @@ async function getCompanies(companyId: number | null): Promise<CompanyRecord[]> 
   });
 }
 
-async function processCompany(
-  company: CompanyRecord,
-  handlers: CompanyBootstrapHandler[],
-  apply: boolean,
-): Promise<CompanyReport> {
+async function processCompany(company: CompanyRecord, handlers: CompanyBootstrapHandler[], apply: boolean): Promise<CompanyReport> {
   const handlerReports: HandlerReport[] = [];
 
   for (const handler of handlers) {
     try {
-      const before = await prisma.$transaction((tx) =>
-        handler.inspect(company.id, tx),
-      );
+      const before = await prisma.$transaction((tx) => handler.inspect(company.id, tx));
       let applied = false;
 
-      if (
-        apply &&
-        before.status === 'missing' &&
-        before.actions.length > 0 &&
-        handler.apply
-      ) {
+      if (apply && before.status === 'missing' && before.actions.length > 0 && handler.apply) {
         await prisma.$transaction((tx) => handler.apply!(company.id, tx));
         applied = true;
       }
 
-      const after = applied
-        ? await prisma.$transaction((tx) => handler.inspect(company.id, tx))
-        : before;
+      const after = applied ? await prisma.$transaction((tx) => handler.inspect(company.id, tx)) : before;
 
       handlerReports.push({
         key: handler.key,
         label: handler.label,
         status: after.status,
-        summary: applied
-          ? `${before.summary} -> ${after.summary}`
-          : after.summary,
+        summary: applied ? `${before.summary} -> ${after.summary}` : after.summary,
         actions: applied ? before.actions : after.actions,
         details: after.details,
         applied,
@@ -208,18 +178,12 @@ async function processCompany(
   };
 }
 
-async function writeBackup(
-  companies: CompanyRecord[],
-  handlers: CompanyBootstrapHandler[],
-) {
+async function writeBackup(companies: CompanyRecord[], handlers: CompanyBootstrapHandler[]) {
   const backupDirectory = path.resolve('tmp/backups');
   await mkdir(backupDirectory, { recursive: true });
 
   const timestamp = new Date().toISOString().replace(/[:.]/g, '-');
-  const backupPath = path.join(
-    backupDirectory,
-    `company-bootstrap-repair-${timestamp}.json`,
-  );
+  const backupPath = path.join(backupDirectory, `company-bootstrap-repair-${timestamp}.json`);
 
   const companyBackups: Array<{
     companyId: number;
@@ -235,9 +199,7 @@ async function writeBackup(
         continue;
       }
 
-      handlerBackups.push(
-        await prisma.$transaction((tx) => handler.backup!(company.id, tx)),
-      );
+      handlerBackups.push(await prisma.$transaction((tx) => handler.backup!(company.id, tx)));
     }
 
     companyBackups.push({

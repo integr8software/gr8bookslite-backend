@@ -26,7 +26,7 @@ gr8bookslite-frontend/app/src/services/modules/approval-management/ApprovalManag
 Backend source to update:
 
 ```text
-gr8bookslite-backend/src/modules/system-administration/approval-management/
+gr8bookslite-backend/src/books/system-administration/approval-management/
   approval-management.controller.ts
   approval-management.service.ts
   dto/approval-management-response.dto.ts
@@ -149,7 +149,7 @@ Keep Approval Transactions inside the existing System Administration approval
 management module. Do not create a parallel top-level backend module.
 
 Recommended additions inside
-`src/modules/system-administration/approval-management/`:
+`src/books/system-administration/approval-management/`:
 
 ```text
 mappers/

@@ -1,4 +1,4 @@
-import { AccessScopeLevel, MembershipRole } from '@prisma/client';
+import { AccessScopeLevel, MembershipRole } from '#gr8neo/prisma/core';
 import { EntitlementService } from '../entitlements/entitlement.service';
 import { SidebarBuilder } from './sidebar-builder.service';
 import type { SidebarMembershipSource } from './sidebar-builder.types';

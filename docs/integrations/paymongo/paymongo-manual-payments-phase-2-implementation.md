@@ -303,8 +303,8 @@ Shared dev/staging backend:
 cd /d I:\Gr8BooksNeo\apps\backend-shared-dev
 git pull origin staging
 npm ci
-node scripts/run-with-env.cjs .env prisma migrate deploy
-node scripts/run-with-env.cjs .env prisma generate
+node scripts/shared/run-with-env.cjs .env prisma migrate deploy
+node scripts/shared/run-with-env.cjs .env prisma generate
 npm run build
 pm2 restart gr8booksneo-backend-shared-dev --update-env
 pm2 save

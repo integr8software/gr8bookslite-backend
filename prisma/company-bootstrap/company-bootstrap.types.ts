@@ -1,4 +1,7 @@
-import type { Prisma } from '@prisma/client';
+import type { Prisma as CorePrisma } from '#gr8neo/prisma/core';
+import type { Prisma as BooksPrisma } from '#gr8neo/prisma/books';
+
+export type BootstrapTransaction = CorePrisma.TransactionClient & BooksPrisma.TransactionClient;
 
 export type CompanyBootstrapStatus = 'ok' | 'missing' | 'warning' | 'error';
 
@@ -17,14 +20,7 @@ export type CompanyBootstrapBackup = {
 export type CompanyBootstrapHandler = {
   key: string;
   label: string;
-  inspect(
-    companyId: number,
-    tx: Prisma.TransactionClient,
-  ): Promise<CompanyBootstrapInspection>;
-  backup?(
-    companyId: number,
-    tx: Prisma.TransactionClient,
-  ): Promise<CompanyBootstrapBackup>;
-  apply?(companyId: number, tx: Prisma.TransactionClient): Promise<void>;
+  inspect(companyId: number, tx: BootstrapTransaction): Promise<CompanyBootstrapInspection>;
+  backup?(companyId: number, tx: BootstrapTransaction): Promise<CompanyBootstrapBackup>;
+  apply?(companyId: number, tx: BootstrapTransaction): Promise<void>;
 };
-

@@ -40,7 +40,7 @@ It does not:
 ## Script
 
 ```bash
-prisma/scripts/repair-legacy-company-subscriptions.ts
+scripts/core/repair-legacy-company-subscriptions.ts
 ```
 
 Dry-run is the default. The target plan code is required and never guessed.

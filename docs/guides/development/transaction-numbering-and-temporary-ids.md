@@ -42,7 +42,7 @@ Do not allow an ordinary update to return an issued record to an unissued number
 
 ## Shared numbering infrastructure and fallback
 
-Use helpers exported by `src/modules/system-administration/transaction-number-sequences/transaction-number-sequence.helper.ts`:
+Use helpers exported by `src/books/system-administration/transaction-number-sequences/transaction-number-sequence.helper.ts`:
 
 - `suggestTransactionNumberForCompanyBranch`: permanent-number preview.
 - `suggestTemporaryTransactionNumberForCompanyBranch`: temporary-number preview.
@@ -110,11 +110,11 @@ Test behavior and inspect persisted records and counters, not only the displayed
 
 ## Source references
 
-- `src/modules/system-administration/transaction-number-sequences/transaction-number-sequence.helper.ts`
-- `src/modules/system-administration/transaction-number-sequences/services/transaction-number-sequence-generator.service.ts`
-- `src/modules/system-administration/transaction-number-sequences/types/transaction-number-sequence-runtime.types.ts`
-- `src/modules/system-administration/transaction-number-sequences/utils/transaction-number-format.util.ts`
-- `src/modules/<module>/<module>.service.ts` (adapt to the module's directory structure)
+- `src/books/system-administration/transaction-number-sequences/transaction-number-sequence.helper.ts`
+- `src/books/system-administration/transaction-number-sequences/services/transaction-number-sequence-generator.service.ts`
+- `src/books/system-administration/transaction-number-sequences/types/transaction-number-sequence-runtime.types.ts`
+- `src/books/system-administration/transaction-number-sequences/utils/transaction-number-format.util.ts`
+- `src/<domain>/<module>/<module>.service.ts` (adapt to the module's directory structure)
 - `prisma/schema.prisma` (number fields, counters, scope, and uniqueness constraints)
 - `gr8bookslite-frontend/app/src/hooks/modules/<module>/`
 - `gr8bookslite-frontend/app/src/ui/modules/<module>/`

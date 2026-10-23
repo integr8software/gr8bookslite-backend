@@ -1,0 +1,186 @@
+import { BadRequestException } from '@nestjs/common';
+import { PettyCashVoucherStatus, Prisma } from '#gr8neo/prisma/books';
+import { AppRole } from '../../../common/enums/app-role.enum';
+import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
+import { PettyCashVoucherService } from './petty-cash-voucher.service';
+import { PettyCashVoucherDetailDto } from './dto/petty-cash-voucher-detail.dto';
+
+type PettyCashVoucherServiceInternals = {
+  createDetails: (
+    tx: Prisma.TransactionClient,
+    companyId: number,
+    branchUnitId: number | null,
+    pcvId: bigint,
+    details: PettyCashVoucherDetailDto[],
+  ) => Promise<void>;
+  isSubmittedStatus: (status: PettyCashVoucherStatus) => boolean;
+  resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: PettyCashVoucherStatus) => Promise<PettyCashVoucherStatus>;
+  assertPettyCashVoucherReady: (record: {
+    partyCodeSnapshot: string | null;
+    partyNameSnapshot: string | null;
+    amount: Prisma.Decimal;
+    details?: Array<{
+      partyNameSnapshot: string | null;
+      grossAmount: Prisma.Decimal;
+    }>;
+  }) => void;
+};
+
+describe('PettyCashVoucherService', () => {
+  const service = new PettyCashVoucherService(
+    { persistence: {} } as BooksPrismaService,
+    {} as CoreLookupService,
+    {} as CompanyCurrencyService,
+  ) as unknown as PettyCashVoucherServiceInternals;
+
+  it('treats only submitted statuses as requiring complete data', () => {
+    expect(service.isSubmittedStatus(PettyCashVoucherStatus.FOR_APPROVAL)).toBe(true);
+    expect(service.isSubmittedStatus(PettyCashVoucherStatus.SAVED)).toBe(true);
+    expect(service.isSubmittedStatus(PettyCashVoucherStatus.DRAFT)).toBe(false);
+    expect(service.isSubmittedStatus(PettyCashVoucherStatus.CANCELLED)).toBe(false);
+  });
+
+  it('requires party, positive amount, and one valid detail before submission', () => {
+    expect(() =>
+      service.assertPettyCashVoucherReady({
+        partyCodeSnapshot: 'EMP-001',
+        partyNameSnapshot: 'Employee',
+        amount: new Prisma.Decimal('100'),
+        details: [{ partyNameSnapshot: 'Supplier', grossAmount: new Prisma.Decimal('50') }],
+      }),
+    ).not.toThrow();
+
+    expect(() =>
+      service.assertPettyCashVoucherReady({
+        partyCodeSnapshot: 'EMP-001',
+        partyNameSnapshot: 'Employee',
+        amount: new Prisma.Decimal('100'),
+        details: [],
+      }),
+    ).toThrow(BadRequestException);
+  });
+
+  it('stores the selected disbursement type ID and separate linked account snapshots', async () => {
+    const create = jest.fn();
+    const findFirst = jest.fn().mockResolvedValue({
+      id: 17n,
+      name: 'Staff Meals',
+      expenseCoaId: 29n,
+      expenseCoa: { accountCode: '5201', accountTitle: 'Employee Welfare Expense' },
+    });
+    const tx = { defaultAccount: { findFirst }, pettyCashVoucherDetail: { create } } as unknown as Prisma.TransactionClient;
+
+    await service.createDetails(tx, 1, null, 10n, [{ disbursementTypeId: '17', grossAmount: 100, atcAmount: 2 }]);
+
+    expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: 17n, companyId: 1, type: 'EXPENSE' }) }));
+    expect(create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        disbursementTypeId: 17n,
+        disbursementTypeSnapshot: 'Staff Meals',
+        disbursementAccountId: 29n,
+        accountCodeSnapshot: '5201',
+        accountTitleSnapshot: 'Employee Welfare Expense',
+        netPayableAmount: 98,
+      }),
+    });
+  });
+
+  it('keeps FOR_APPROVAL status only when an active approval workflow exists', async () => {
+    const prismaWithWorkflow = {
+      persistence: {
+        approvalRule: {
+          findFirst: jest.fn().mockResolvedValue({ id: 'rule-pcv-1' }),
+        },
+      },
+    } as unknown as BooksPrismaService;
+    const serviceWithWorkflow = new PettyCashVoucherService(
+      prismaWithWorkflow,
+      {} as CoreLookupService,
+      {} as CompanyCurrencyService,
+    ) as unknown as PettyCashVoucherServiceInternals;
+
+    const prismaWithoutWorkflow = {
+      persistence: {
+        approvalRule: {
+          findFirst: jest.fn().mockResolvedValue(null),
+        },
+      },
+    } as unknown as BooksPrismaService;
+    const serviceWithoutWorkflow = new PettyCashVoucherService(
+      prismaWithoutWorkflow,
+      {} as CoreLookupService,
+      {} as CompanyCurrencyService,
+    ) as unknown as PettyCashVoucherServiceInternals;
+
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashVoucherStatus.FOR_APPROVAL)).resolves.toBe(
+      PettyCashVoucherStatus.FOR_APPROVAL,
+    );
+    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashVoucherStatus.FOR_APPROVAL)).resolves.toBe(
+      PettyCashVoucherStatus.SAVED,
+    );
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashVoucherStatus.DRAFT)).resolves.toBe(PettyCashVoucherStatus.DRAFT);
+  });
+
+  it('loads approval history and audit trail for a petty cash voucher', async () => {
+    const now = new Date('2026-10-01T08:00:00.000Z');
+    const pcv = {
+      id: 301n,
+      companyId: 7,
+      transactionNo: 'PCV-2026-000001',
+      status: PettyCashVoucherStatus.FOR_APPROVAL,
+      createdAt: now,
+      updatedAt: now,
+      postedAt: null,
+      approvedAt: null,
+      disapprovedAt: null,
+    };
+    const approvalTransaction = {
+      id: 7n,
+      createdAt: now,
+      approvers: [
+        {
+          sequence: 1,
+          status: 'PENDING',
+          approvedAt: null,
+          remarks: 'Pending approval',
+          user: { name: 'PCV Approver' },
+        },
+      ],
+    };
+    const auditLogs = [
+      {
+        id: 3n,
+        action: 'CREATE',
+        createdAt: now,
+        actorUser: { name: 'Custodian' },
+        metadata: { description: 'PCV created' },
+      },
+    ];
+    const prisma = {
+      persistence: {
+        pettyCashVoucher: {
+          findFirst: jest.fn().mockResolvedValue(pcv),
+        },
+        approvalTransaction: {
+          findFirst: jest.fn().mockResolvedValue(approvalTransaction),
+        },
+      },
+    } as unknown as BooksPrismaService;
+    const core = {
+      assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+      findManyAuditLogs: jest.fn().mockResolvedValue(auditLogs),
+      countAuditLog: jest.fn().mockResolvedValue(1),
+    } as unknown as CoreLookupService;
+    const pcvService = new PettyCashVoucherService(prisma, core, {} as CompanyCurrencyService);
+
+    const historyResult = await pcvService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '301');
+    expect(historyResult.history.approvers).toHaveLength(1);
+    expect(historyResult.history.approvers[0].name).toBe('PCV Approver');
+
+    const auditResult = await pcvService.getAuditTrail({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '301');
+    expect(auditResult.events).toHaveLength(1);
+    expect(auditResult.events[0].actorName).toBe('Custodian');
+  });
+});

@@ -7,7 +7,7 @@ current reference when maintaining APV behavior.
 Primary source locations:
 
 ```text
-gr8bookslite-backend/src/modules/accounts-payable/accounts-payable-voucher/
+gr8bookslite-backend/src/books/accounts-payable/accounts-payable-voucher/
 gr8bookslite-backend/prisma/schema.prisma
 gr8bookslite-frontend/app/(modules)/accounts-payable/accounts-payable-voucher/
 gr8bookslite-frontend/app/src/ui/modules/accounts-payable/accounts-payable-voucher/
@@ -42,7 +42,7 @@ and display labels.
 ## Backend Module Structure
 
 ```text
-src/modules/accounts-payable/
+src/books/accounts-payable/
   accounts-payable.module.ts
   accounts-payable-voucher/
     accounts-payable-voucher.module.ts

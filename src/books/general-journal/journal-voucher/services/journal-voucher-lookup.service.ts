@@ -1,0 +1,153 @@
+import { CoreLookupService } from '../../../../core/access/core-lookup.service';
+import { ForbiddenException, Injectable } from '@nestjs/common';
+import { ChartAccountStatus, DefaultAccountTemplateType, TaxStatus } from '#gr8neo/prisma/books';
+import { PermissionAction } from '../../../../common/enums/permission-action.enum';
+import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
+import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
+import { canAccessModuleAction } from '../../../../common/utils/module-permissions.util';
+import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
+import { ChartOfAccountsLookupService } from '../../../../books/maintenance/chart-of-accounts/lookups/chart-of-accounts-lookup.service';
+import { PartyLookupService } from '../../../../books/maintenance/party-maintenance/lookups/party-lookup.service';
+import { ResponsibilityCenterLookupService } from '../../../../books/maintenance/responsibility-center/lookups/responsibility-center-lookup.service';
+
+const JournalVoucherModuleCode = 'JV';
+const JournalVoucherTaxOptionFilters = [
+  { transactionType: 'Purchases', taxType: 'INPUT VAT' },
+  { transactionType: 'Sales', taxType: 'OUTPUT VAT' },
+  { transactionType: 'Purchases', taxType: 'EWT' },
+  { transactionType: 'Sales', taxType: 'CWT' },
+] as const;
+
+@Injectable()
+export class JournalVoucherLookupService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+    private readonly chartOfAccountsLookupService: ChartOfAccountsLookupService,
+    private readonly partyLookupService: PartyLookupService,
+    private readonly responsibilityCenterLookupService: ResponsibilityCenterLookupService,
+  ) {}
+
+  async findOptions(user: AuthUser) {
+    const companyId = getActiveCompanyId(user);
+    await this.core.assertCompanyAccess(user, companyId);
+
+    const canPrepare = [PermissionAction.VIEW, PermissionAction.CREATE, PermissionAction.UPDATE].some((action) =>
+      canAccessModuleAction(user, companyId, JournalVoucherModuleCode, action),
+    );
+
+    if (!canPrepare) {
+      throw new ForbiddenException('You do not have permission to prepare journal vouchers.');
+    }
+
+    const [accounts, parties, responsibilityCenters, taxCodes] = await Promise.all([
+      this.chartOfAccountsLookupService.findPostingOptionsForCompanyUser(user, {}),
+      this.partyLookupService.findOptionsForCompanyUser(user, { detail: 'complete' }),
+      this.responsibilityCenterLookupService.findOptionsForCompanyUser(user, {}),
+      this.findTaxCodes(),
+    ]);
+
+    return {
+      accounts: accounts.accounts,
+      parties: parties.parties,
+      responsibilityCenters: responsibilityCenters.responsibilityCenters,
+      taxCodes,
+    };
+  }
+
+  async findMaintenanceTypes(user: AuthUser) {
+    const companyId = getActiveCompanyId(user);
+    await this.core.assertCompanyAccess(user, companyId);
+    const canPrepare = ['JV', 'APV', 'CV', 'DV'].some((moduleCode) =>
+      [PermissionAction.VIEW, PermissionAction.CREATE, PermissionAction.UPDATE].some((action) => canAccessModuleAction(user, companyId, moduleCode, action)),
+    );
+    if (!canPrepare) {
+      throw new ForbiddenException('You do not have permission to view voucher maintenance types.');
+    }
+
+    const accountSelect = { id: true, accountCode: true, accountTitle: true } as const;
+    const [services, defaults] = await Promise.all([
+      this.prisma.serviceMaintenance.findMany({
+        where: { companyId, deletedAt: null, status: ChartAccountStatus.ACTIVE, revenueCoa: { status: ChartAccountStatus.ACTIVE } },
+        select: { id: true, serviceName: true, revenueCoa: { select: accountSelect } },
+        orderBy: [{ serviceName: 'asc' }, { id: 'asc' }],
+      }),
+      this.prisma.defaultAccount.findMany({
+        where: {
+          companyId,
+          deletedAt: null,
+          status: ChartAccountStatus.ACTIVE,
+          OR: [
+            { type: DefaultAccountTemplateType.COLLECTION, revenueCoa: { status: ChartAccountStatus.ACTIVE } },
+            { type: DefaultAccountTemplateType.EXPENSE, expenseCoa: { status: ChartAccountStatus.ACTIVE } },
+          ],
+        },
+        select: { id: true, name: true, type: true, revenueCoa: { select: accountSelect }, expenseCoa: { select: accountSelect } },
+        orderBy: [{ type: 'asc' }, { name: 'asc' }, { id: 'asc' }],
+      }),
+    ]);
+
+    return {
+      options: [
+        ...services.map((service) => ({
+          id: service.id.toString(),
+          source: 'SERVICE' as const,
+          name: service.serviceName,
+          accountId: service.revenueCoa.id.toString(),
+          accountCode: service.revenueCoa.accountCode,
+          accountTitle: service.revenueCoa.accountTitle,
+        })),
+        ...defaults.map((item) => {
+          const account = item.type === DefaultAccountTemplateType.COLLECTION ? item.revenueCoa : item.expenseCoa;
+          return {
+            id: item.id.toString(),
+            source: item.type === DefaultAccountTemplateType.COLLECTION ? ('COLLECTION' as const) : ('DISBURSEMENT' as const),
+            name: item.name,
+            accountId: account!.id.toString(),
+            accountCode: account!.accountCode,
+            accountTitle: account!.accountTitle,
+          };
+        }),
+      ],
+    };
+  }
+
+  private async findTaxCodes() {
+    const taxCodes = await this.prisma.tax.findMany({
+      where: {
+        status: TaxStatus.ACTIVE,
+        OR: JournalVoucherTaxOptionFilters.map((filter) => ({
+          transactionType: filter.transactionType,
+          taxType: filter.taxType,
+        })),
+      },
+      orderBy: [{ transactionType: 'asc' }, { taxType: 'asc' }, { sortOrder: 'asc' }, { taxCode: 'asc' }, { taxDescription: 'asc' }],
+      select: {
+        atc: true,
+        id: true,
+        natureOfIncome: true,
+        officialAtcCode: true,
+        sortOrder: true,
+        sourceKey: true,
+        status: true,
+        taxAlias: true,
+        taxCode: true,
+        taxDescription: true,
+        taxExempt: true,
+        taxRate: true,
+        taxType: true,
+        transactionType: true,
+      },
+    });
+
+    return taxCodes.map((taxCode) => ({
+      ...taxCode,
+      id: taxCode.id.toString(),
+      taxRate: taxCode.taxRate.toString(),
+    }));
+  }
+}

@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { MembershipRole, MembershipStatus } from '@prisma/client';
+import { MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import { AppRole } from '../enums/app-role.enum';
 import type { AuthUser } from '../interfaces/auth-user.interface';
 import { ensureActiveCompanyAccess, ensureActiveCompanyAdminAccess, getActiveCompanyId, hasReservedRoleAccess } from './module-access.util';

@@ -1,8 +1,13 @@
-import { Prisma } from '@prisma/client';
-import { PrismaService } from '../../prisma/prisma.service';
+import type { Prisma as CorePrisma } from '#gr8neo/prisma/core';
+import type { Prisma as BooksPrisma } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../interfaces/auth-user.interface';
 
-export type AuditWriteClient = PrismaService | Prisma.TransactionClient;
+export type AuditWriteClient =
+  | BooksPrisma.TransactionClient
+  | CorePrisma.TransactionClient
+  | { createAuditLog: (args: any) => Promise<any> }
+  | { auditLog: { create: (args: any) => Promise<any> } }
+  | any;
 export type AuditLogDetails = Record<string, string | number | boolean | null | undefined>;
 
 export type WriteAuditEventInput = {
@@ -61,25 +66,43 @@ export async function writeAuditEvent(client: AuditWriteClient, input: WriteAudi
     throw new Error('Audit log requires actorUserId or user with an id.');
   }
 
-  await client.auditLog.create({
-    data: {
-      actorUserId: Number(actorUserId),
-      companyId: input.companyId,
-      action: input.action,
-      entityType: input.entityType,
-      entityId: input.entityId.toString(),
-      metadata: {
-        description: input.description,
-        module: input.module,
-        referenceNo: input.referenceNo,
-        ...input.details,
-      },
+  const data = {
+    actorUserId: Number(actorUserId),
+    companyId: input.companyId,
+    action: input.action,
+    entityType: input.entityType,
+    entityId: input.entityId.toString(),
+    metadata: {
+      description: input.description,
+      module: input.module,
+      referenceNo: input.referenceNo,
+      ...input.details,
     },
-  });
+  };
+
+  if ('createAuditLog' in client && typeof client.createAuditLog === 'function') {
+    await client.createAuditLog({
+      data: {
+        ...data,
+      },
+    });
+    return;
+  }
+
+  if ('auditLog' in client && client.auditLog && typeof client.auditLog.create === 'function') {
+    await client.auditLog.create({
+      data: {
+        ...data,
+      },
+    });
+    return;
+  }
 }
 
 export async function writeModuleAuditEvent(defaultClient: AuditWriteClient, config: ModuleAuditConfig, input: ServiceAuditInput): Promise<void> {
-  await writeAuditEvent(input.client ?? defaultClient, {
+  const client =
+    input.client && typeof input.client === 'object' && ('auditLog' in input.client || 'createAuditLog' in input.client) ? input.client : defaultClient;
+  await writeAuditEvent(client, {
     user: input.user,
     companyId: input.companyId,
     entityType: config.entityType,
@@ -92,24 +115,33 @@ export async function writeModuleAuditEvent(defaultClient: AuditWriteClient, con
   });
 }
 
-export async function getAuditTrail(prisma: PrismaService, input: GetAuditTrailInput) {
+export async function getAuditTrail(client: any, input: GetAuditTrailInput) {
   const where = {
     companyId: input.companyId,
     entityType: Array.isArray(input.entityType) ? { in: input.entityType } : input.entityType,
     entityId: input.entityId.toString(),
   };
+
+  const isCoreLookup = typeof client === 'object' && client !== null && 'findManyAuditLogs' in client;
   const [events, total] = await Promise.all([
-    prisma.auditLog.findMany({
-      where,
-      include: { actorUser: { select: { name: true } } },
-      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
-      ...(input.take === undefined ? {} : { take: input.take }),
-    }),
-    prisma.auditLog.count({ where }),
+    isCoreLookup
+      ? client.findManyAuditLogs({
+          where,
+          include: { actorUser: { select: { name: true } } },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          ...(input.take === undefined ? {} : { take: input.take }),
+        })
+      : client.auditLog.findMany({
+          where,
+          include: { actorUser: { select: { name: true } } },
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          ...(input.take === undefined ? {} : { take: input.take }),
+        }),
+    isCoreLookup ? client.countAuditLog({ where }) : client.auditLog.count({ where }),
   ]);
 
   return {
-    events: events.map((event) => {
+    events: events.map((event: any) => {
       const metadata = event.metadata && typeof event.metadata === 'object' && !Array.isArray(event.metadata) ? event.metadata : {};
       const description = 'description' in metadata && typeof metadata.description === 'string' ? metadata.description : event.action;
       return {
@@ -124,16 +156,30 @@ export async function getAuditTrail(prisma: PrismaService, input: GetAuditTrailI
   };
 }
 
-export async function getApprovalHistory(prisma: PrismaService, input: GetApprovalHistoryInput) {
-  const approval = await prisma.approvalTransaction.findFirst({
+export async function getApprovalHistory(prisma: any, input: GetApprovalHistoryInput, core?: any) {
+  const approvalClient = prisma && typeof prisma === 'object' && 'persistence' in prisma ? prisma.persistence : prisma;
+  const approval = await approvalClient.approvalTransaction.findFirst({
     where: { companyId: input.companyId, moduleScope: input.moduleScope, referenceNo: input.referenceNo },
     include: {
       approvers: {
-        include: { user: { select: { name: true } } },
         orderBy: { sequence: 'asc' },
       },
     },
   });
+
+  let userMap = new Map<number, string>();
+  if (approval?.approvers?.length) {
+    const approversMissingName = approval.approvers.filter((a: any) => !a.user?.name);
+    if (approversMissingName.length && core) {
+      const userIds = [...new Set(approversMissingName.map((a: any) => a.userId).filter(Boolean))];
+      if (typeof core.auditUserNames === 'function') {
+        userMap = await core.auditUserNames(userIds);
+      } else if (core.user && typeof core.user.findMany === 'function') {
+        const users = await core.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } });
+        userMap = new Map(users.map((u: any) => [u.id, u.name]));
+      }
+    }
+  }
 
   return {
     history: {
@@ -147,8 +193,8 @@ export async function getApprovalHistory(prisma: PrismaService, input: GetApprov
       postedAt: input.record.postedAt?.toISOString() ?? input.record.approvedAt?.toISOString() ?? null,
       disapprovedAt: input.record.disapprovedAt?.toISOString() ?? null,
       approvers:
-        approval?.approvers.map((approver) => ({
-          name: approver.user.name,
+        approval?.approvers.map((approver: any) => ({
+          name: approver.user?.name ?? userMap.get(approver.userId) ?? 'Unknown user',
           sequence: approver.sequence,
           status: approver.status,
           approvedAt: approver.approvedAt?.toISOString() ?? null,

@@ -19,16 +19,16 @@ No code is implemented by this document.
 
 Current billing code lives mainly in:
 
-- `src/modules/billing/billing.module.ts`
-- `src/modules/billing/billing.controller.ts`
-- `src/modules/billing/billing.service.ts`
-- `src/modules/billing/paymongo-webhook.controller.ts`
-- `src/modules/billing/services/paymongo.service.ts`
-- `src/modules/billing/services/paymongo-webhook.service.ts`
-- `src/modules/billing/mappers/*`
-- `src/modules/billing/utils/*`
-- `src/modules/onboarding/onboarding.service.ts`
-- `src/modules/workspace/companies/workspace-companies.service.ts`
+- `src/core/billing/billing.module.ts`
+- `src/core/billing/billing.controller.ts`
+- `src/core/billing/billing.service.ts`
+- `src/core/billing/paymongo-webhook.controller.ts`
+- `src/core/billing/services/paymongo.service.ts`
+- `src/core/billing/services/paymongo-webhook.service.ts`
+- `src/core/billing/mappers/*`
+- `src/core/billing/utils/*`
+- `src/core/onboarding/onboarding.service.ts`
+- `src/core/workspace/companies/workspace-companies.service.ts`
 
 `BillingModule` registers:
 
@@ -326,7 +326,7 @@ Current risk:
 
 Current flow starts from workspace company creation:
 
-- Backend file: `src/modules/workspace/companies/workspace-companies.service.ts`
+- Backend file: `src/core/workspace/companies/workspace-companies.service.ts`
 - DTO: `CreateWorkspaceCompanyBillingDto`
 
 Current flow:

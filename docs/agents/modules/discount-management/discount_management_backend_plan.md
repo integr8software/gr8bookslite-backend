@@ -220,7 +220,7 @@ If the backend prefers to reuse `ChartAccountStatus` for status, keep it consist
 Create a backend helper similar to Terms:
 
 ```text
-src/modules/maintenance/discounts/default-discounts.ts
+src/books/maintenance/discounts/default-discounts.ts
 ```
 
 Recommended exports:

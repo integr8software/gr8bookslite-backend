@@ -27,7 +27,7 @@ Added migrations:
 Added NestJS module:
 
 ```text
-src/modules/maintenance/chart-of-accounts/
+src/books/maintenance/chart-of-accounts/
   chart-of-accounts.module.ts
   chart-of-accounts.controller.ts
   chart-of-accounts.service.ts
@@ -75,7 +75,7 @@ PATCH /api/v1/maintenance/chart-of-accounts/:id/status
 Implemented utility:
 
 ```text
-src/modules/maintenance/chart-of-accounts/utils/chart-account-code.util.ts
+src/books/maintenance/chart-of-accounts/utils/chart-account-code.util.ts
 ```
 
 Covered levels:

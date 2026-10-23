@@ -52,21 +52,21 @@ jobs:
           pm2 stop gr8booksneo-backend-shared-dev
           Assert-NativeCommandSucceeded "pm2 stop"
 
-          npm ci
-          Assert-NativeCommandSucceeded "npm ci"
+          corepack pnpm install --frozen-lockfile --prod=false
+          Assert-NativeCommandSucceeded "pnpm install"
 
-          node scripts/run-with-env.cjs .env prisma generate
+          node scripts/shared/run-with-env.cjs .env prisma generate
           Assert-NativeCommandSucceeded "prisma generate"
-          npm run build
-          Assert-NativeCommandSucceeded "npm run build"
+          corepack pnpm run build
+          Assert-NativeCommandSucceeded "pnpm run build"
 
-          node scripts/run-with-env.cjs .env prisma migrate deploy
+          node scripts/shared/run-with-env.cjs .env prisma migrate deploy
           Assert-NativeCommandSucceeded "prisma migrate deploy"
-          node scripts/run-with-env.cjs .env ts-node prisma/scripts/provision-platform.ts
+          node scripts/shared/run-with-env.cjs .env ts-node prisma/scripts/provision-platform.ts
           Assert-NativeCommandSucceeded "platform provisioning"
-          node scripts/run-with-env.cjs .env ts-node prisma/scripts/repair-company-bootstrap.ts --apply
+          node scripts/shared/run-with-env.cjs .env ts-node prisma/scripts/repair-company-bootstrap.ts --apply
           Assert-NativeCommandSucceeded "company bootstrap repair"
-          node scripts/run-with-env.cjs .env prisma migrate status
+          node scripts/shared/run-with-env.cjs .env prisma migrate status
           Assert-NativeCommandSucceeded "prisma migrate status"
 
           pm2 startOrRestart ecosystem.config.cjs --update-env

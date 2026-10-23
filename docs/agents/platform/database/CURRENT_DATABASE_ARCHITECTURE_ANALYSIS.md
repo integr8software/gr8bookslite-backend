@@ -6,7 +6,7 @@
 
 ## Executive Summary
 
-The backend uses NestJS, Prisma, and PostgreSQL. Local database commands are substantially safer than the hosted-environment commands because local scripts pass through `scripts/run-with-env.cjs`, which refuses non-local database hosts. Shared development commands and the generic deployment migration command do not have equivalent environment identity checks.
+The backend uses NestJS, Prisma, and PostgreSQL. Local database commands are substantially safer than the hosted-environment commands because local scripts pass through `scripts/shared/run-with-env.cjs`, which refuses non-local database hosts. Shared development commands and the generic deployment migration command do not have equivalent environment identity checks.
 
 The permission architecture is in the middle of a significant improvement. The database now separates platform modules, platform submodules, permissions, role grants, and user overrides. Current submodule and permission codes are already intended to use abbreviations such as `COA`, `PCA`, and `PCFR`, while module codes remain descriptive slugs such as `cash-disbursement`. However, compatibility fields, old actions, legacy aliases, seed strings, frontend mappings, and a dense recent migration chain mean the refactor still needs careful validation before production.
 
@@ -121,7 +121,7 @@ No secret values are included in this report.
 Local scripts use:
 
 ```text
-node scripts/run-with-env.cjs .env <command>
+node scripts/shared/run-with-env.cjs .env <command>
 ```
 
 Shared development scripts use:
@@ -284,7 +284,7 @@ The permission catalog also has a local preview/reset maintenance script with an
 
 ## 5. Migration Safety Review
 
-### `scripts/run-with-env.cjs`
+### `scripts/shared/run-with-env.cjs`
 
 The wrapper:
 

@@ -109,7 +109,7 @@ The backend must:
 Follow the architecture modularity guide and place backend code in the maintenance domain:
 
 ```text
-gr8bookslite-backend/src/modules/maintenance/chart-of-accounts/
+gr8bookslite-backend/src/books/maintenance/chart-of-accounts/
   chart-of-accounts.module.ts
   chart-of-accounts.controller.ts
   chart-of-accounts.service.ts
@@ -193,7 +193,7 @@ Decision needed:
 Create pure utilities in:
 
 ```text
-src/modules/maintenance/chart-of-accounts/utils/chart-account-code.util.ts
+src/books/maintenance/chart-of-accounts/utils/chart-account-code.util.ts
 ```
 
 Recommended functions:

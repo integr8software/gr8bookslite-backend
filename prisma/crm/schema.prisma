@@ -1,0 +1,9 @@
+generator client {
+  provider = "prisma-client-js"
+  output   = "../../generated/prisma/crm"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("PRISMA_CRM_DATABASE_URL")
+}

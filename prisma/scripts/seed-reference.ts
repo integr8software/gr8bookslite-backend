@@ -1,15 +1,15 @@
-import { seedAddressReferences } from '../seeds/seedAddressReferences';
-import { seedPartyEntityTypes } from '../seeds/seedPartyEntityTypes';
-import { seedTaxes } from '../seeds/seedTaxes';
-import { seedSubscriptionPlans } from '../seeds/seedSubscriptionPlans';
-import { seedTaxPostingRules } from '../../src/modules/tax/seed/tax.seed';
-import { prisma } from '../seeds/prismaClient';
+import { seedAddressReferences } from '../core/seeds/seedAddressReferences';
+import { seedPartyEntityTypes } from '../books/seeds/seedPartyEntityTypes';
+import { seedTaxes } from '../books/seeds/seedTaxes';
+import { seedSubscriptionPlans } from '../core/seeds/seedSubscriptionPlans';
+import { seedTaxPostingRules } from '../../src/books/tax/seed/tax.seed';
+import { booksPrisma } from '../seeds/prismaClient';
 import { runSeedTask } from './runSeedTask';
 
 void runSeedTask('Reference seed', async () => {
   await seedAddressReferences();
   await seedPartyEntityTypes();
   await seedTaxes();
-  await seedTaxPostingRules(prisma);
+  await seedTaxPostingRules(booksPrisma);
   await seedSubscriptionPlans();
 });

@@ -2,13 +2,13 @@
 
 ## Purpose
 
-The Maintenance module area (`src/modules/maintenance`) is the master data and foundational configuration layer of GR8Books Lite. It defines all company-level reference data, operational catalogues, entity profiles, lookup options, accounting templates, and default records consumed across inventory, purchasing, sales, disbursements, collections, general ledger, and system administration workflows.
+The Maintenance module area (`src/books/maintenance`) is the master data and foundational configuration layer of GR8Books Lite. It defines all company-level reference data, operational catalogues, entity profiles, lookup options, accounting templates, and default records consumed across inventory, purchasing, sales, disbursements, collections, general ledger, and system administration workflows.
 
 ---
 
 ## Architecture
 
-Every submodule under `src/modules/maintenance` adheres to the standardized NestJS domain architecture:
+Every submodule under `src/books/maintenance` adheres to the standardized NestJS domain architecture:
 
 | Layer | File Pattern | Responsibility |
 |---|---|---|
@@ -142,9 +142,9 @@ Tree-based masterfiles (Chart of Accounts, Item Category, Responsibility Center)
 
 ### 5. Seeding & Tenant Bootstrapping
 Maintenance defaults are initialized upon company onboarding, company creation in workspace services, or repair commands:
-- Individual seeders live under `src/modules/maintenance/<module>/seed/<module>.seed.ts`.
-- Runner scripts live under `prisma/scripts/seed-default-<module>.ts`.
-- All-in-one runner: `prisma/scripts/seed-default-maintenance.ts`.
+- Individual seeders live under `src/books/maintenance/<module>/seed/<module>.seed.ts`.
+- Runner scripts live under `scripts/books/seed-default-<module>.ts`.
+- All-in-one runner: `scripts/books/seed-default-maintenance.ts`.
 - Command suite in `package.json`: `db:seed:maintenance:<env>` and `db:seed:default-<module>:<env>`.
 
 ---
@@ -174,5 +174,5 @@ When adding or modifying a maintenance module:
 1. **Follow the Standard Structure**: Create `dto/`, `lookups/`, `mappers/`, `prisma/`, and `seed/` directories within the submodule.
 2. **Implement the Lookup Service**: Always implement a dedicated `*LookupService` with a `/options` endpoint for ERP-wide reusability.
 3. **Ensure Idempotent Seeds**: Use `upsert` or check existence before inserting seed data; never hardcode primary keys.
-4. **Register in Combined Runners**: If the module includes defaults, add it to `prisma/scripts/seed-default-maintenance.ts`, `workspace-companies.service.ts`, and `package.json`.
+4. **Register in Combined Runners**: If the module includes defaults, add it to `scripts/books/seed-default-maintenance.ts`, `workspace-companies.service.ts`, and `package.json`.
 5. **Keep Documentation Updated**: Maintain the corresponding `<MODULE_NAME>_DOCUMENTATION.md` file in `docs/modules/maintenance/<module>/`.

@@ -62,7 +62,7 @@ while the backend was listening on the unversioned webhook path.
 Updated:
 
 ```text
-src/modules/billing/paymongo-webhook.controller.ts
+src/core/billing/paymongo-webhook.controller.ts
 ```
 
 From:
@@ -97,7 +97,7 @@ The webhook remains:
 Backend:
 
 ```text
-src/modules/billing/paymongo-webhook.controller.ts
+src/core/billing/paymongo-webhook.controller.ts
 docs/integrations/paymongo/paymongo-current-state-and-straight-payment-plan.md
 docs/agents/domains/billing.agent.md
 docs/integrations/paymongo/paymongo-manual-payment-vps-staging-readiness-audit.md

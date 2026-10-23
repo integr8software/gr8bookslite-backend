@@ -1,4 +1,4 @@
-import { AccessScopeLevel, MembershipRole } from '@prisma/client';
+import { AccessScopeLevel, MembershipRole } from '#gr8neo/prisma/core';
 import type { AuthUserModuleItem } from '../../interfaces/auth-user.interface';
 
 export type SidebarModulePermission = {

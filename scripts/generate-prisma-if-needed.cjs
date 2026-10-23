@@ -1,50 +1,45 @@
 const fs = require('fs');
 const path = require('path');
 const { spawn } = require('child_process');
-const { assertDatabaseEnvironment } = require('./env/database-guard.cjs');
-const { resolveCommand } = require('./env/command-resolver.cjs');
-const { loadEnvFile } = require('./env/env-loader.cjs');
+const { assertDatabaseEnvironment, assertDomainDatabaseEnvironment } = require('./shared/env/database-guard.cjs');
+const { loadEnvFile } = require('./shared/env/env-loader.cjs');
 
 const [, , envFile] = process.argv;
 const projectRoot = process.cwd();
 const commandParts = ['prisma', 'generate'];
+const DOMAINS = ['core', 'books', 'payroll', 'crm'];
 
 if (!envFile) {
   console.error('Usage: node scripts/generate-prisma-if-needed.cjs <env-file>');
   process.exit(1);
 }
 
-function readJson(filePath) {
-  return JSON.parse(fs.readFileSync(filePath, 'utf8'));
+function walkSchemaFiles(directory) {
+  if (!fs.existsSync(directory)) return [];
+  return fs
+    .readdirSync(directory, { withFileTypes: true })
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .flatMap((entry) => {
+      const file = path.join(directory, entry.name);
+      return entry.isDirectory() ? walkSchemaFiles(file) : entry.name.endsWith('.prisma') ? [file] : [];
+    });
 }
 
-function isPrismaClientCurrent() {
-  const schemaPath = path.resolve(projectRoot, 'prisma', 'schema.prisma');
-  const generatedClientPath = path.resolve(projectRoot, 'node_modules', '.prisma', 'client');
-  const generatedSchemaPath = path.join(generatedClientPath, 'schema.prisma');
-  const generatedPackagePath = path.join(generatedClientPath, 'package.json');
-  const installedClientPackagePath = path.resolve(projectRoot, 'node_modules', '@prisma', 'client', 'package.json');
-  const generatedEntryPath = path.join(generatedClientPath, 'index.js');
+function isDomainClientCurrent(domain) {
+  const generatedEntryPath = path.resolve(projectRoot, 'generated', 'prisma', domain, 'index.js');
+  const generatedPackagePath = path.resolve(projectRoot, 'generated', 'prisma', domain, 'package.json');
 
-  if (
-    !fs.existsSync(generatedEntryPath) ||
-    !fs.existsSync(generatedPackagePath) ||
-    !fs.existsSync(installedClientPackagePath) ||
-    !fs.existsSync(generatedSchemaPath)
-  ) {
+  if (!fs.existsSync(generatedEntryPath) || !fs.existsSync(generatedPackagePath)) {
     return false;
   }
 
-  const generatedPackage = readJson(generatedPackagePath);
-  const installedClientPackage = readJson(installedClientPackagePath);
+  const generatedEntryModifiedAt = fs.statSync(generatedEntryPath).mtimeMs;
+  const schemaFiles = walkSchemaFiles(path.resolve(projectRoot, 'prisma', domain));
+  return schemaFiles.length > 0 && schemaFiles.every((file) => fs.statSync(file).mtimeMs <= generatedEntryModifiedAt);
+}
 
-  if (generatedPackage.version !== installedClientPackage.version) {
-    return false;
-  }
-
-  const schemaContent = fs.readFileSync(schemaPath);
-  const generatedSchemaContent = fs.readFileSync(generatedSchemaPath);
-  return schemaContent.equals(generatedSchemaContent);
+function areAllPrismaClientsCurrent() {
+  return DOMAINS.every(isDomainClientCurrent);
 }
 
 function addWindowsPrismaEnginePaths(environment) {
@@ -69,24 +64,28 @@ function addWindowsPrismaEnginePaths(environment) {
 
 try {
   loadEnvFile(envFile);
-  const result = assertDatabaseEnvironment(process.env, commandParts);
-  console.log(
-    `Database guard approved ${result.operation} for APP_ENV=${result.appEnvironment}.`,
-  );
+  if (process.env.POSTGRES_URL) {
+    const coreUrl = `${process.env.POSTGRES_URL.replace(/\/+$/, '')}/gr8neo_core`;
+    const result = assertDomainDatabaseEnvironment(process.env, 'core', coreUrl, commandParts);
+    console.log(`Database guard approved ${result.operation} for APP_ENV=${result.appEnvironment}.`);
+  } else {
+    const result = assertDatabaseEnvironment(process.env, commandParts);
+    console.log(`Database guard approved ${result.operation} for APP_ENV=${result.appEnvironment}.`);
+  }
 } catch (error) {
   console.error(error.message);
   process.exit(1);
 }
 
-if (isPrismaClientCurrent()) {
-  console.log('Prisma Client is up to date; skipping generate.');
+if (areAllPrismaClientsCurrent()) {
+  console.log('Domain Prisma Clients are up to date; skipping generate.');
   process.exit(0);
 }
 
 addWindowsPrismaEnginePaths(process.env);
 
-const resolved = resolveCommand('prisma', ['generate'], projectRoot);
-const child = spawn(resolved.command, resolved.args, {
+const generatorScript = path.resolve(__dirname, 'generate-prisma-client.cjs');
+const child = spawn(process.execPath, [generatorScript], {
   stdio: 'inherit',
   env: process.env,
 });

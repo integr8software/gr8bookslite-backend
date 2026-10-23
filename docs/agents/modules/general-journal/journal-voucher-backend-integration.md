@@ -39,8 +39,8 @@ retired after the API is wired.
 
 The stable module and permission code is `JV`. It is already present in:
 
-- `gr8bookslite-backend/prisma/seeds/moduleCatalog.ts`.
-- `gr8bookslite-backend/prisma/seeds/moduleSystemCatalog.ts`.
+- `gr8bookslite-backend/prisma/core/seeds/moduleCatalog.ts`.
+- `gr8bookslite-backend/prisma/core/seeds/moduleSystemCatalog.ts`.
 - `gr8bookslite-frontend/app/src/data/shared/modules/ModuleCatalogData.ts`.
 
 No duplicate module catalog entry or new permission code is required. The
@@ -51,7 +51,7 @@ canonical frontend route is `/general-journal/journal-voucher`.
 Create the feature under the owning General Journal domain:
 
 ```text
-gr8bookslite-backend/src/modules/general-journal/
+gr8bookslite-backend/src/books/general-journal/
   general-journal.module.ts
   journal-voucher/
     journal-voucher.module.ts

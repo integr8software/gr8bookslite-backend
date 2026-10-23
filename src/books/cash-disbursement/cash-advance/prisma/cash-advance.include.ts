@@ -1,0 +1,32 @@
+import { Prisma } from '#gr8neo/prisma/books';
+
+export const CashAdvanceInclude = {
+  party: {
+    select: {
+      id: true,
+      partyCodeNo: true,
+      partyName: true,
+      tradeName: true,
+      firstName: true,
+      lastName: true,
+      cashAdvanceLimit: true,
+    },
+  },
+  disbursementType: {
+    select: {
+      id: true,
+      name: true,
+    },
+  },
+  disbursementAccount: {
+    select: {
+      id: true,
+      accountCode: true,
+      accountTitle: true,
+    },
+  },
+} satisfies Prisma.CashAdvanceInclude;
+
+export type CashAdvanceWithPayload = Prisma.CashAdvanceGetPayload<{
+  include: typeof CashAdvanceInclude;
+}>;

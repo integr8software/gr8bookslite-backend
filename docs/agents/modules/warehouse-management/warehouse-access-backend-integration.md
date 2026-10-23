@@ -13,7 +13,7 @@ Warehouse Access controls which active company users can work with each company 
 - Frontend hooks: `gr8bookslite-frontend/app/src/hooks/modules/maintenance/warehouse-access`
 - Frontend services: `gr8bookslite-frontend/app/src/services/modules/maintenance/warehouse-access`
 - Frontend constants/types/validation: `gr8bookslite-frontend/app/src/constants/modules/maintenance/warehouse-access`, `gr8bookslite-frontend/app/src/types/modules/maintenance/warehouse-access`, `gr8bookslite-frontend/app/src/validations/modules/maintenance/warehouse-access`
-- Warehouse backend module: `gr8bookslite-backend/src/modules/maintenance/warehouse-maintenance`
+- Warehouse backend module: `gr8bookslite-backend/src/books/maintenance/warehouse-maintenance`
 - Warehouse backend integration note: `gr8bookslite-backend/docs/agents/modules/warehouse-management/warehouse-management-backend-integration.md`
 - Required rules: `gr8bookslite-frontend/AGENTS.md`, `gr8bookslite-frontend/FRONTEND_MAP.md`, `gr8bookslite-backend/docs/agents/guides/ARCHITECTURE_MODULARITY_GUIDE.md`, `gr8bookslite-backend/docs/agents/guides/BACKEND_INTEGRATION_GUIDE.md`
 
@@ -46,7 +46,7 @@ When backend integration is complete, runtime hooks must use `ApiClient` and Rea
 There is no dedicated Warehouse Access backend module yet. The closest implemented module is:
 
 ```text
-src/modules/maintenance/warehouse-maintenance
+src/books/maintenance/warehouse-maintenance
 ```
 
 Reuse that module's established patterns:
@@ -65,7 +65,7 @@ Reuse that module's established patterns:
 Create a dedicated backend module:
 
 ```text
-gr8bookslite-backend/src/modules/maintenance/warehouse-access/
+gr8bookslite-backend/src/books/maintenance/warehouse-access/
   warehouse-access.module.ts
   warehouse-access.controller.ts
   warehouse-access.service.ts
@@ -404,8 +404,8 @@ Backend:
 ```bash
 npm run typecheck
 npm test -- --runInBand
-node --test scripts/env/database-guard.test.cjs
-node --test scripts/env/package-scripts.test.cjs
+node --test scripts/shared/env/database-guard.test.cjs
+node --test scripts/shared/env/package-scripts.test.cjs
 ```
 
 Frontend:

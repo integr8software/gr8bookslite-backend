@@ -290,8 +290,8 @@ npm run db:repair:company-bootstrap:staging -- --apply
 On VPS when only `.env` exists:
 
 ```bash
-node scripts/run-with-env.cjs .env ts-node prisma/scripts/repair-company-bootstrap.ts
-node scripts/run-with-env.cjs .env ts-node prisma/scripts/repair-company-bootstrap.ts --apply
+node scripts/shared/run-with-env.cjs .env ts-node prisma/scripts/repair-company-bootstrap.ts
+node scripts/shared/run-with-env.cjs .env ts-node prisma/scripts/repair-company-bootstrap.ts --apply
 ```
 
 ## Reference Seeds
@@ -447,13 +447,13 @@ npm run build
 Database guard tests:
 
 ```bash
-node --test scripts/env/database-guard.test.cjs
+node --test scripts/shared/env/database-guard.test.cjs
 ```
 
 Package script tests:
 
 ```bash
-node --test scripts/env/package-scripts.test.cjs
+node --test scripts/shared/env/package-scripts.test.cjs
 ```
 
 ## Shared Dev Deployment Flow
@@ -478,12 +478,12 @@ pm2 save
 If shared-dev uses `.env` instead of `.env.shared-dev` on VPS, run the direct guarded commands:
 
 ```bash
-node scripts/run-with-env.cjs .env prisma migrate deploy
-node scripts/run-with-env.cjs .env ts-node prisma/scripts/provision-platform.ts
-node scripts/run-with-env.cjs .env ts-node prisma/scripts/repair-legacy-company-subscriptions.ts --target-plan-code ACCOUNTING
-node scripts/run-with-env.cjs .env ts-node prisma/scripts/repair-legacy-company-subscriptions.ts --target-plan-code ACCOUNTING --apply
-node scripts/run-with-env.cjs .env ts-node prisma/scripts/repair-company-bootstrap.ts
-node scripts/run-with-env.cjs .env ts-node prisma/scripts/repair-company-bootstrap.ts --apply
+node scripts/shared/run-with-env.cjs .env prisma migrate deploy
+node scripts/shared/run-with-env.cjs .env ts-node prisma/scripts/provision-platform.ts
+node scripts/shared/run-with-env.cjs .env ts-node scripts/core/repair-legacy-company-subscriptions.ts --target-plan-code ACCOUNTING
+node scripts/shared/run-with-env.cjs .env ts-node scripts/core/repair-legacy-company-subscriptions.ts --target-plan-code ACCOUNTING --apply
+node scripts/shared/run-with-env.cjs .env ts-node prisma/scripts/repair-company-bootstrap.ts
+node scripts/shared/run-with-env.cjs .env ts-node prisma/scripts/repair-company-bootstrap.ts --apply
 ```
 
 ## Common Problems

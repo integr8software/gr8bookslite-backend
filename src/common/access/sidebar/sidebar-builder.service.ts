@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { MembershipRole } from '@prisma/client';
+import { MembershipRole } from '#gr8neo/prisma/core';
 import { EntitlementService } from '../entitlements/entitlement.service';
 import type { AuthUserModuleItem } from '../../interfaces/auth-user.interface';
 import type {
