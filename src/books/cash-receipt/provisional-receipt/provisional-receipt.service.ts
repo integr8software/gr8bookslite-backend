@@ -440,9 +440,7 @@ export class ProvisionalReceiptService {
   }
 
   private async mapReceiptsWithAuditUsers(receipts: ProvisionalReceiptWithDetails[]) {
-    const userNames = await this.core.auditUserNames(
-      receipts.flatMap((receipt) => [receipt.createdByUserId, receipt.updatedByUserId]),
-    );
+    const userNames = await this.core.auditUserNames(receipts.flatMap((receipt) => [receipt.createdByUserId, receipt.updatedByUserId]));
 
     return receipts.map((receipt) => mapProvisionalReceipt(receipt, userNames));
   }

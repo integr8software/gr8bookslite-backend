@@ -255,11 +255,7 @@ export class PurchaseRequestService {
     const status = dto.saveAsDraft ? PurchaseRequestStatus.DRAFT : await this.resolveApprovalAwareSubmissionStatus(companyId);
     const temporaryId =
       existing.temporaryId ??
-      (await generateTemporaryTransactionNumberForCompanyBranch(
-        this.prisma,
-        { branchUnitId, companyId, moduleCode: 'PR' },
-        this.core.numberingReferences(),
-      ));
+      (await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, { branchUnitId, companyId, moduleCode: 'PR' }, this.core.numberingReferences()));
 
     if (merged.transNo !== existing.transNo || branchUnitId !== existing.branchUnitId) {
       await this.ensureTransactionNoAvailable(companyId, branchUnitId, merged.transNo, recordId);
@@ -325,15 +321,11 @@ export class PurchaseRequestService {
         include: this.include(),
       });
 
-      await this.writeAuditEvent(
-        user,
-        companyId,
-        saved.id,
-        saved.transNo,
-        'UPDATE',
-        `Purchase Request ${saved.transNo} was saved.`,
-        { fromStatus: existing.status, saveAsDraft: dto.saveAsDraft === true, status: saved.status },
-      );
+      await this.writeAuditEvent(user, companyId, saved.id, saved.transNo, 'UPDATE', `Purchase Request ${saved.transNo} was saved.`, {
+        fromStatus: existing.status,
+        saveAsDraft: dto.saveAsDraft === true,
+        status: saved.status,
+      });
       return saved;
     });
 
@@ -397,15 +389,9 @@ export class PurchaseRequestService {
         if (deleted.count === 0) {
           throw new BadRequestException('This purchase request is no longer a draft. Refresh and try again.');
         }
-        await this.writeAuditEvent(
-          user,
-          companyId,
-          existing.id,
-          existing.transNo,
-          'DELETE',
-          `Draft Purchase Request ${existing.transNo} was deleted.`,
-          { status: existing.status },
-        );
+        await this.writeAuditEvent(user, companyId, existing.id, existing.transNo, 'DELETE', `Draft Purchase Request ${existing.transNo} was deleted.`, {
+          status: existing.status,
+        });
       });
     } catch (error) {
       if (error instanceof BadRequestException) throw error;
@@ -455,7 +441,8 @@ export class PurchaseRequestService {
 
     return {
       events: events.map((event) => {
-        const metadata = event.metadata && typeof event.metadata === 'object' && !Array.isArray(event.metadata) ? (event.metadata as Record<string, unknown>) : {};
+        const metadata =
+          event.metadata && typeof event.metadata === 'object' && !Array.isArray(event.metadata) ? (event.metadata as Record<string, unknown>) : {};
         const description = 'description' in metadata && typeof metadata.description === 'string' ? metadata.description : event.action;
 
         return {

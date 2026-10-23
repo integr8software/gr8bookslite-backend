@@ -16,10 +16,13 @@ if (!envFile) {
 
 function walkSchemaFiles(directory) {
   if (!fs.existsSync(directory)) return [];
-  return fs.readdirSync(directory, { withFileTypes: true }).sort((a, b) => a.name.localeCompare(b.name)).flatMap((entry) => {
-    const file = path.join(directory, entry.name);
-    return entry.isDirectory() ? walkSchemaFiles(file) : entry.name.endsWith('.prisma') ? [file] : [];
-  });
+  return fs
+    .readdirSync(directory, { withFileTypes: true })
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .flatMap((entry) => {
+      const file = path.join(directory, entry.name);
+      return entry.isDirectory() ? walkSchemaFiles(file) : entry.name.endsWith('.prisma') ? [file] : [];
+    });
 }
 
 function isDomainClientCurrent(domain) {
@@ -64,14 +67,10 @@ try {
   if (process.env.POSTGRES_URL) {
     const coreUrl = `${process.env.POSTGRES_URL.replace(/\/+$/, '')}/gr8neo_core`;
     const result = assertDomainDatabaseEnvironment(process.env, 'core', coreUrl, commandParts);
-    console.log(
-      `Database guard approved ${result.operation} for APP_ENV=${result.appEnvironment}.`,
-    );
+    console.log(`Database guard approved ${result.operation} for APP_ENV=${result.appEnvironment}.`);
   } else {
     const result = assertDatabaseEnvironment(process.env, commandParts);
-    console.log(
-      `Database guard approved ${result.operation} for APP_ENV=${result.appEnvironment}.`,
-    );
+    console.log(`Database guard approved ${result.operation} for APP_ENV=${result.appEnvironment}.`);
   }
 } catch (error) {
   console.error(error.message);
@@ -104,4 +103,3 @@ child.on('error', (error) => {
   console.error(error.message);
   process.exit(1);
 });
-

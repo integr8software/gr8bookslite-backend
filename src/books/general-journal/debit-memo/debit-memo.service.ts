@@ -194,72 +194,70 @@ export class DebitMemoService {
 
     const totals = getDebitMemoTotals(dto.lines);
 
-    return await this.prisma.$transaction(
-      async (tx) => {
-        const lines = await this.resolveLines(tx, companyId, dto.lines);
-        const party = await tx.party.findFirst({
-          where: { companyId, partyCodeNo: dto.partyCode.trim(), deletedAt: null },
-        });
-        const rc = dto.rcCode
-          ? await tx.responsibilityCenter.findFirst({
-              where: { companyId, code: dto.rcCode.trim(), deletedAt: null },
-            })
-          : null;
-        const project = dto.projectId
-          ? await tx.projectMaintenance.findFirst({
-              where: { companyId, id: parsePositiveBigIntId(String(dto.projectId), 'project ID'), deletedAt: null },
-            })
-          : null;
+    return await this.prisma.$transaction(async (tx) => {
+      const lines = await this.resolveLines(tx, companyId, dto.lines);
+      const party = await tx.party.findFirst({
+        where: { companyId, partyCodeNo: dto.partyCode.trim(), deletedAt: null },
+      });
+      const rc = dto.rcCode
+        ? await tx.responsibilityCenter.findFirst({
+            where: { companyId, code: dto.rcCode.trim(), deletedAt: null },
+          })
+        : null;
+      const project = dto.projectId
+        ? await tx.projectMaintenance.findFirst({
+            where: { companyId, id: parsePositiveBigIntId(String(dto.projectId), 'project ID'), deletedAt: null },
+          })
+        : null;
 
-        const transactionNo = await this.resolveTransactionNumberForCreate(tx, {
+      const transactionNo = await this.resolveTransactionNumberForCreate(tx, {
+        branchUnitId,
+        companyId,
+        requestedTransactionNo: dto.transactionNo,
+      });
+
+      const created = await tx.debitMemo.create({
+        data: {
           branchUnitId,
           companyId,
-          requestedTransactionNo: dto.transactionNo,
-        });
-
-        const created = await tx.debitMemo.create({
-          data: {
-            branchUnitId,
-            companyId,
-            debitMemoType: dto.debitMemoType.trim(),
-            currencyCode,
-            documentDate: new Date(dto.documentDate),
-            exchangeRate,
-            partyCodeSnapshot: dto.partyCode.trim(),
-            partyId: party?.id ?? null,
-            partyNameSnapshot: dto.partyName.trim(),
-            projectId: project?.id ?? null,
-            rcCodeSnapshot: cleanOptional(dto.rcCode),
-            rcNameSnapshot: cleanOptional(dto.rcName),
-            remarks: cleanOptional(dto.remarks),
-            responsibilityCenterId: rc?.id ?? null,
-            status: DebitMemoStatus.FOR_APPROVAL,
-            totalAmount: totals.debit,
-            transactionNo,
-            createdByUserId: user.id,
-            submittedAt: new Date(),
-            submittedByUserId: user.id,
-          },
-        });
-
-        await this.replaceJournalEntries(tx, {
-          branchUnitId,
-          companyId,
+          debitMemoType: dto.debitMemoType.trim(),
           currencyCode,
           documentDate: new Date(dto.documentDate),
           exchangeRate,
-          lines,
-          memoId: created.id,
+          partyCodeSnapshot: dto.partyCode.trim(),
+          partyId: party?.id ?? null,
+          partyNameSnapshot: dto.partyName.trim(),
+          projectId: project?.id ?? null,
+          rcCodeSnapshot: cleanOptional(dto.rcCode),
+          rcNameSnapshot: cleanOptional(dto.rcName),
           remarks: cleanOptional(dto.remarks),
+          responsibilityCenterId: rc?.id ?? null,
           status: DebitMemoStatus.FOR_APPROVAL,
+          totalAmount: totals.debit,
           transactionNo,
-        });
+          createdByUserId: user.id,
+          submittedAt: new Date(),
+          submittedByUserId: user.id,
+        },
+      });
 
-        this.recordFinancialAudit(tx, user, companyId, created, 'CREATE');
-        const memo = (await this.attachJournalEntries([created], tx))[0];
-        return { message: 'Debit memo created successfully.', memo: await this.mapMemoWithAuditUsers(memo), permissions: this.getPermissions(user, companyId) };
-      },
-    );
+      await this.replaceJournalEntries(tx, {
+        branchUnitId,
+        companyId,
+        currencyCode,
+        documentDate: new Date(dto.documentDate),
+        exchangeRate,
+        lines,
+        memoId: created.id,
+        remarks: cleanOptional(dto.remarks),
+        status: DebitMemoStatus.FOR_APPROVAL,
+        transactionNo,
+      });
+
+      await this.recordFinancialAudit(tx, user, companyId, created, 'CREATE');
+      const memo = (await this.attachJournalEntries([created], tx))[0];
+      return { message: 'Debit memo created successfully.', memo: await this.mapMemoWithAuditUsers(memo), permissions: this.getPermissions(user, companyId) };
+    });
   }
 
   async update(user: AuthUser, id: string, dto: UpdateDebitMemoDto) {
@@ -289,61 +287,59 @@ export class DebitMemoService {
 
     const totals = linesInput ? getDebitMemoTotals(linesInput) : { debit: Number(existing.totalAmount), credit: Number(existing.totalAmount) };
 
-    const memo = await this.prisma.$transaction(
-      async (tx) => {
-        const party = dto.partyCode ? await tx.party.findFirst({ where: { companyId, partyCodeNo: dto.partyCode.trim(), deletedAt: null } }) : null;
-        const rc = dto.rcCode ? await tx.responsibilityCenter.findFirst({ where: { companyId, code: dto.rcCode.trim(), deletedAt: null } }) : null;
-        const shouldUpdateProject = dto.projectId !== undefined;
-        const project = shouldUpdateProject
-          ? dto.projectId
-            ? await tx.projectMaintenance.findFirst({
-                where: { companyId, id: parsePositiveBigIntId(String(dto.projectId), 'project ID'), deletedAt: null },
-              })
-            : null
-          : null;
+    const memo = await this.prisma.$transaction(async (tx) => {
+      const party = dto.partyCode ? await tx.party.findFirst({ where: { companyId, partyCodeNo: dto.partyCode.trim(), deletedAt: null } }) : null;
+      const rc = dto.rcCode ? await tx.responsibilityCenter.findFirst({ where: { companyId, code: dto.rcCode.trim(), deletedAt: null } }) : null;
+      const shouldUpdateProject = dto.projectId !== undefined;
+      const project = shouldUpdateProject
+        ? dto.projectId
+          ? await tx.projectMaintenance.findFirst({
+              where: { companyId, id: parsePositiveBigIntId(String(dto.projectId), 'project ID'), deletedAt: null },
+            })
+          : null
+        : null;
 
-        const resolvedLines = linesInput ? await this.resolveLines(tx, companyId, linesInput) : null;
+      const resolvedLines = linesInput ? await this.resolveLines(tx, companyId, linesInput) : null;
 
-        const updated = await tx.debitMemo.update({
-          where: { id: memoId },
-          data: {
-            branchUnitId,
-            debitMemoType: dto.debitMemoType?.trim() ?? existing.debitMemoType,
-            currencyCode,
-            documentDate: dto.documentDate ? new Date(dto.documentDate) : existing.documentDate,
-            exchangeRate,
-            partyCodeSnapshot: dto.partyCode?.trim() ?? existing.partyCodeSnapshot,
-            partyId: party !== null ? (party?.id ?? null) : existing.partyId,
-            partyNameSnapshot: dto.partyName?.trim() ?? existing.partyNameSnapshot,
-            projectId: shouldUpdateProject ? (project?.id ?? null) : existing.projectId,
-            rcCodeSnapshot: dto.rcCode !== undefined ? cleanOptional(dto.rcCode) : existing.rcCodeSnapshot,
-            rcNameSnapshot: dto.rcName !== undefined ? cleanOptional(dto.rcName) : existing.rcNameSnapshot,
-            remarks: dto.remarks !== undefined ? cleanOptional(dto.remarks) : existing.remarks,
-            responsibilityCenterId: rc !== null ? (rc?.id ?? null) : existing.responsibilityCenterId,
-            totalAmount: totals.debit,
-            updatedByUserId: user.id,
-          },
+      const updated = await tx.debitMemo.update({
+        where: { id: memoId },
+        data: {
+          branchUnitId,
+          debitMemoType: dto.debitMemoType?.trim() ?? existing.debitMemoType,
+          currencyCode,
+          documentDate: dto.documentDate ? new Date(dto.documentDate) : existing.documentDate,
+          exchangeRate,
+          partyCodeSnapshot: dto.partyCode?.trim() ?? existing.partyCodeSnapshot,
+          partyId: party !== null ? (party?.id ?? null) : existing.partyId,
+          partyNameSnapshot: dto.partyName?.trim() ?? existing.partyNameSnapshot,
+          projectId: shouldUpdateProject ? (project?.id ?? null) : existing.projectId,
+          rcCodeSnapshot: dto.rcCode !== undefined ? cleanOptional(dto.rcCode) : existing.rcCodeSnapshot,
+          rcNameSnapshot: dto.rcName !== undefined ? cleanOptional(dto.rcName) : existing.rcNameSnapshot,
+          remarks: dto.remarks !== undefined ? cleanOptional(dto.remarks) : existing.remarks,
+          responsibilityCenterId: rc !== null ? (rc?.id ?? null) : existing.responsibilityCenterId,
+          totalAmount: totals.debit,
+          updatedByUserId: user.id,
+        },
+      });
+
+      if (resolvedLines) {
+        await this.replaceJournalEntries(tx, {
+          branchUnitId,
+          companyId,
+          currencyCode,
+          documentDate: updated.documentDate,
+          exchangeRate,
+          lines: resolvedLines,
+          memoId: updated.id,
+          remarks: updated.remarks,
+          status: updated.status,
+          transactionNo: updated.transactionNo,
         });
+      }
 
-        if (resolvedLines) {
-          await this.replaceJournalEntries(tx, {
-            branchUnitId,
-            companyId,
-            currencyCode,
-            documentDate: updated.documentDate,
-            exchangeRate,
-            lines: resolvedLines,
-            memoId: updated.id,
-            remarks: updated.remarks,
-            status: updated.status,
-            transactionNo: updated.transactionNo,
-          });
-        }
-
-        this.recordFinancialAudit(tx, user, companyId, updated, 'UPDATE');
-        return (await this.attachJournalEntries([updated], tx))[0];
-      },
-    );
+      await this.recordFinancialAudit(tx, user, companyId, updated, 'UPDATE');
+      return (await this.attachJournalEntries([updated], tx))[0];
+    });
 
     return {
       message: 'Debit memo updated successfully.',
@@ -370,36 +366,34 @@ export class DebitMemoService {
       };
     }
 
-    const memo = await this.prisma.$transaction(
-      async (tx) => {
-        const updated = await tx.debitMemo.update({
-          where: { id: memoId },
-          data: {
-            status: targetStatus,
-            updatedByUserId: user.id,
-            ...(targetStatus === DebitMemoStatus.POSTED
-              ? { postedAt: new Date(), postedByUserId: user.id }
-              : targetStatus === DebitMemoStatus.CANCELLED
-                ? { cancelledAt: new Date(), cancelledByUserId: user.id }
-                : targetStatus === DebitMemoStatus.DISAPPROVED
-                  ? { disapprovedAt: new Date(), disapprovedByUserId: user.id }
-                  : {}),
-          },
-        });
+    const memo = await this.prisma.$transaction(async (tx) => {
+      const updated = await tx.debitMemo.update({
+        where: { id: memoId },
+        data: {
+          status: targetStatus,
+          updatedByUserId: user.id,
+          ...(targetStatus === DebitMemoStatus.POSTED
+            ? { postedAt: new Date(), postedByUserId: user.id }
+            : targetStatus === DebitMemoStatus.CANCELLED
+              ? { cancelledAt: new Date(), cancelledByUserId: user.id }
+              : targetStatus === DebitMemoStatus.DISAPPROVED
+                ? { disapprovedAt: new Date(), disapprovedByUserId: user.id }
+                : {}),
+        },
+      });
 
-        await tx.journalEntryHeader.updateMany({
-          where: {
-            companyId,
-            referenceId: memoId,
-            referenceType: DebitMemoReferenceType,
-          },
-          data: { status: this.getJournalEntryStatus(targetStatus) },
-        });
+      await tx.journalEntryHeader.updateMany({
+        where: {
+          companyId,
+          referenceId: memoId,
+          referenceType: DebitMemoReferenceType,
+        },
+        data: { status: this.getJournalEntryStatus(targetStatus) },
+      });
 
-        this.recordFinancialAudit(tx, user, companyId, updated, 'STATUS_CHANGE');
-        return (await this.attachJournalEntries([updated], tx))[0];
-      },
-    );
+      await this.recordFinancialAudit(tx, user, companyId, updated, 'STATUS_CHANGE');
+      return (await this.attachJournalEntries([updated], tx))[0];
+    });
 
     return {
       message: 'Debit memo status updated successfully.',

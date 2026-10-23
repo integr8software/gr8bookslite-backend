@@ -79,14 +79,7 @@ function readTaxRows(): TaxSeedRow[] {
       taxType: columns[2]?.trim() ?? '',
       transactionType: columns[1]?.trim() ?? '',
     }))
-    .filter(
-      (row) =>
-        row.sourceKey &&
-        row.transactionType &&
-        row.taxType &&
-        row.taxCode &&
-        row.taxDescription,
-    );
+    .filter((row) => row.sourceKey && row.transactionType && row.taxType && row.taxCode && row.taxDescription);
 }
 
 function optionalText(value?: string) {
@@ -117,14 +110,10 @@ function readCsvRows(fileName: string, expectedHeaders: string[]): string[][] {
   const headers = parseCsvLine(headerLine ?? '');
 
   if (headers.join('|') !== expectedHeaders.join('|')) {
-    throw new Error(
-      `Unexpected tax CSV header in ${filePath}.`,
-    );
+    throw new Error(`Unexpected tax CSV header in ${filePath}.`);
   }
 
-  return dataLines
-    .filter((line) => line.trim().length > 0)
-    .map((line) => parseCsvLine(line));
+  return dataLines.filter((line) => line.trim().length > 0).map((line) => parseCsvLine(line));
 }
 
 function parseCsvLine(line: string): string[] {

@@ -1,5 +1,3 @@
-import { Prisma as LegacyPrisma } from '#gr8neo/prisma/books';
-import { isBooksSeedTransaction } from '../../../../prisma/books-seed-client';
 import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
 import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, DefaultAccountUsageType, Prisma } from '#gr8neo/prisma/books';
 

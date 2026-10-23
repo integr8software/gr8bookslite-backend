@@ -192,99 +192,97 @@ export class AccountsPayableVoucherService {
     });
 
     try {
-      return await this.prisma.$transaction(
-        async (tx) => {
-          const temporaryId =
-            legacyTemporaryId ??
-            (await generateTemporaryTransactionNumberForCompanyBranch(
-              tx,
-              { branchUnitId, companyId, moduleCode: AccountsPayableVoucherModuleCode },
-              this.core.numberingReferences(),
-            ));
-          const references = await this.resolveVoucherReferences(tx, companyId, dto);
-          await this.ensureUniqueSupplierInvoice(tx, companyId, references.party.id, dto.supplierInvoiceNo);
-          await this.journalVoucherCopySourceService.validateCopiedDetails(tx, {
+      return await this.prisma.$transaction(async (tx) => {
+        const temporaryId =
+          legacyTemporaryId ??
+          (await generateTemporaryTransactionNumberForCompanyBranch(
+            tx,
+            { branchUnitId, companyId, moduleCode: AccountsPayableVoucherModuleCode },
+            this.core.numberingReferences(),
+          ));
+        const references = await this.resolveVoucherReferences(tx, companyId, dto);
+        await this.ensureUniqueSupplierInvoice(tx, companyId, references.party.id, dto.supplierInvoiceNo);
+        await this.journalVoucherCopySourceService.validateCopiedDetails(tx, {
+          branchUnitId,
+          companyId,
+          currencyCode: normalized.currencyCode,
+          details: dto.details,
+          partyCode: references.party.partyCodeNo,
+          target: 'accounts-payable-voucher',
+        });
+        const transactionNo = temporaryId;
+
+        const created = await tx.accountsPayableVoucher.create({
+          data: {
+            amount: normalized.amount,
             branchUnitId,
             companyId,
+            contactNoSnapshot: cleanOptional(dto.contactNo),
+            contactPersonSnapshot: cleanOptional(dto.contactPerson),
+            createdByUserId: user.id,
+            creditAccountId: references.creditAccount.id,
             currencyCode: normalized.currencyCode,
-            details: dto.details,
-            partyCode: references.party.partyCodeNo,
-            target: 'accounts-payable-voucher',
-          });
-          const transactionNo = temporaryId;
+            documentDate: normalized.documentDate,
+            supplierInvoiceNo: cleanOptional(dto.supplierInvoiceNo),
+            supplierInvoiceDate: normalized.supplierInvoiceDate,
+            paymentSchedules: (dto.paymentSchedules ?? []) as unknown as Prisma.InputJsonValue,
+            dueDate: this.calculateDueDate(normalized.supplierInvoiceDate ?? normalized.documentDate, references.term),
+            exchangeRate: normalized.exchangeRate,
+            partyCodeSnapshot: references.party.partyCodeNo,
+            partyId: references.party.id,
+            partyNameSnapshot: this.getPartyName(references.party, dto.partyName),
+            addressSnapshot: this.getPartyAddress(references.party) ?? cleanOptional(dto.address),
+            payableType: normalized.payableType,
+            projectCode: cleanOptional(dto.projectCode),
+            projectName: cleanOptional(dto.projectName),
+            responsibilityCenterId: references.responsibilityCenter?.id ?? null,
+            responsibilityCenterSnapshot: references.responsibilityCenter?.name ?? cleanOptional(dto.responsibilityCenter),
+            referenceNo: cleanOptional(dto.referenceNo),
+            remarks: cleanOptional(dto.remarks),
+            status: saveStatus,
+            temporaryId,
+            termId: references.term.id,
+            transactionNo,
+          },
+          include: AccountsPayableVoucherInclude,
+        });
 
-          const created = await tx.accountsPayableVoucher.create({
-            data: {
-              amount: normalized.amount,
-              branchUnitId,
-              companyId,
-              contactNoSnapshot: cleanOptional(dto.contactNo),
-              contactPersonSnapshot: cleanOptional(dto.contactPerson),
-              createdByUserId: user.id,
-              creditAccountId: references.creditAccount.id,
-              currencyCode: normalized.currencyCode,
-              documentDate: normalized.documentDate,
-              supplierInvoiceNo: cleanOptional(dto.supplierInvoiceNo),
-              supplierInvoiceDate: normalized.supplierInvoiceDate,
-              paymentSchedules: (dto.paymentSchedules ?? []) as unknown as Prisma.InputJsonValue,
-              dueDate: this.calculateDueDate(normalized.supplierInvoiceDate ?? normalized.documentDate, references.term),
-              exchangeRate: normalized.exchangeRate,
-              partyCodeSnapshot: references.party.partyCodeNo,
-              partyId: references.party.id,
-              partyNameSnapshot: this.getPartyName(references.party, dto.partyName),
-              addressSnapshot: this.getPartyAddress(references.party) ?? cleanOptional(dto.address),
-              payableType: normalized.payableType,
-              projectCode: cleanOptional(dto.projectCode),
-              projectName: cleanOptional(dto.projectName),
-              responsibilityCenterId: references.responsibilityCenter?.id ?? null,
-              responsibilityCenterSnapshot: references.responsibilityCenter?.name ?? cleanOptional(dto.responsibilityCenter),
-              referenceNo: cleanOptional(dto.referenceNo),
-              remarks: cleanOptional(dto.remarks),
-              status: saveStatus,
-              temporaryId,
-              termId: references.term.id,
-              transactionNo,
-            },
-            include: AccountsPayableVoucherInclude,
-          });
+        await this.replaceDetails(tx, created.apvId, companyId, branchUnitId, normalized.currencyCode, normalized.exchangeRate, references.details);
+        await this.replaceJournalEntries(
+          tx,
+          created.apvId,
+          companyId,
+          branchUnitId,
+          normalized.currencyCode,
+          normalized.exchangeRate,
+          cleanOptional(dto.remarks),
+          references.journalEntries,
+          saveStatus,
+        );
 
-          await this.replaceDetails(tx, created.apvId, companyId, branchUnitId, normalized.currencyCode, normalized.exchangeRate, references.details);
-          await this.replaceJournalEntries(
-            tx,
-            created.apvId,
-            companyId,
-            branchUnitId,
-            normalized.currencyCode,
-            normalized.exchangeRate,
-            cleanOptional(dto.remarks),
-            references.journalEntries,
-            saveStatus,
-          );
+        const saved = await tx.accountsPayableVoucher.findUniqueOrThrow({
+          where: { apvId: created.apvId },
+          include: AccountsPayableVoucherInclude,
+        });
 
-          const saved = await tx.accountsPayableVoucher.findUniqueOrThrow({
-            where: { apvId: created.apvId },
-            include: AccountsPayableVoucherInclude,
-          });
+        await this.writeAuditEvent(
+          tx,
+          user.id,
+          companyId,
+          saved.apvId,
+          saved.transactionNo,
+          'CREATE',
+          `Accounts Payable Voucher ${saved.transactionNo} was created.`,
+          saved.status,
+        );
 
-          await this.writeAuditEvent(
-            tx,
-            user.id,
-            companyId,
-            saved.apvId,
-            saved.transactionNo,
-            'CREATE',
-            `Accounts Payable Voucher ${saved.transactionNo} was created.`,
-            saved.status,
-          );
-
-          const voucher = (await this.attachJournalEntries([saved], tx))[0];
-          return {
-            message: 'Accounts payable voucher created successfully.',
-            voucher: (await this.mapVouchersWithAuditUsers([voucher]))[0],
-            permissions: this.getPermissions(user, companyId),
-          };
-        },
-      );
+        const voucher = (await this.attachJournalEntries([saved], tx))[0];
+        return {
+          message: 'Accounts payable voucher created successfully.',
+          voucher: (await this.mapVouchersWithAuditUsers([voucher]))[0],
+          permissions: this.getPermissions(user, companyId),
+        };
+      });
     } catch (error) {
       this.throwFriendlyPrismaError(error);
       throw error;
@@ -329,87 +327,85 @@ export class AccountsPayableVoucherService {
     });
 
     try {
-      const voucher = await this.prisma.$transaction(
-        async (tx) => {
-          const references = await this.resolveVoucherReferences(tx, companyId, dto, apvId);
-          await this.ensureUniqueSupplierInvoice(tx, companyId, references.party.id, dto.supplierInvoiceNo, apvId);
-          await this.journalVoucherCopySourceService.validateCopiedDetails(tx, {
-            branchUnitId,
-            companyId,
-            currentTargetId: apvId,
+      const voucher = await this.prisma.$transaction(async (tx) => {
+        const references = await this.resolveVoucherReferences(tx, companyId, dto, apvId);
+        await this.ensureUniqueSupplierInvoice(tx, companyId, references.party.id, dto.supplierInvoiceNo, apvId);
+        await this.journalVoucherCopySourceService.validateCopiedDetails(tx, {
+          branchUnitId,
+          companyId,
+          currentTargetId: apvId,
+          currencyCode: normalized.currencyCode,
+          details: dto.details,
+          partyCode: references.party.partyCodeNo,
+          target: 'accounts-payable-voucher',
+        });
+        const transactionNo = temporaryId;
+
+        await tx.accountsPayableVoucher.update({
+          where: { apvId },
+          data: {
+            amount: normalized.amount,
+            contactNoSnapshot: cleanOptional(dto.contactNo),
+            contactPersonSnapshot: cleanOptional(dto.contactPerson),
+            creditAccountId: references.creditAccount.id,
             currencyCode: normalized.currencyCode,
-            details: dto.details,
-            partyCode: references.party.partyCodeNo,
-            target: 'accounts-payable-voucher',
-          });
-          const transactionNo = temporaryId;
+            documentDate: normalized.documentDate,
+            supplierInvoiceNo: cleanOptional(dto.supplierInvoiceNo),
+            supplierInvoiceDate: normalized.supplierInvoiceDate,
+            paymentSchedules: (dto.paymentSchedules ?? []) as unknown as Prisma.InputJsonValue,
+            dueDate: this.calculateDueDate(normalized.supplierInvoiceDate ?? normalized.documentDate, references.term),
+            exchangeRate: normalized.exchangeRate,
+            partyCodeSnapshot: references.party.partyCodeNo,
+            partyId: references.party.id,
+            partyNameSnapshot: this.getPartyName(references.party, dto.partyName),
+            addressSnapshot: this.getPartyAddress(references.party) ?? cleanOptional(dto.address),
+            payableType: normalized.payableType,
+            projectCode: cleanOptional(dto.projectCode),
+            projectName: cleanOptional(dto.projectName),
+            responsibilityCenterId: references.responsibilityCenter?.id ?? null,
+            responsibilityCenterSnapshot: references.responsibilityCenter?.name ?? cleanOptional(dto.responsibilityCenter),
+            referenceNo: cleanOptional(dto.referenceNo),
+            remarks: cleanOptional(dto.remarks),
+            ...(current.status === saveStatus ? {} : this.getStatusAuditData(saveStatus, user.id)),
+            status: saveStatus,
+            temporaryId,
+            termId: references.term.id,
+            transactionNo,
+            updatedByUserId: user.id,
+          },
+        });
 
-          await tx.accountsPayableVoucher.update({
-            where: { apvId },
-            data: {
-              amount: normalized.amount,
-              contactNoSnapshot: cleanOptional(dto.contactNo),
-              contactPersonSnapshot: cleanOptional(dto.contactPerson),
-              creditAccountId: references.creditAccount.id,
-              currencyCode: normalized.currencyCode,
-              documentDate: normalized.documentDate,
-              supplierInvoiceNo: cleanOptional(dto.supplierInvoiceNo),
-              supplierInvoiceDate: normalized.supplierInvoiceDate,
-              paymentSchedules: (dto.paymentSchedules ?? []) as unknown as Prisma.InputJsonValue,
-              dueDate: this.calculateDueDate(normalized.supplierInvoiceDate ?? normalized.documentDate, references.term),
-              exchangeRate: normalized.exchangeRate,
-              partyCodeSnapshot: references.party.partyCodeNo,
-              partyId: references.party.id,
-              partyNameSnapshot: this.getPartyName(references.party, dto.partyName),
-              addressSnapshot: this.getPartyAddress(references.party) ?? cleanOptional(dto.address),
-              payableType: normalized.payableType,
-              projectCode: cleanOptional(dto.projectCode),
-              projectName: cleanOptional(dto.projectName),
-              responsibilityCenterId: references.responsibilityCenter?.id ?? null,
-              responsibilityCenterSnapshot: references.responsibilityCenter?.name ?? cleanOptional(dto.responsibilityCenter),
-              referenceNo: cleanOptional(dto.referenceNo),
-              remarks: cleanOptional(dto.remarks),
-              ...(current.status === saveStatus ? {} : this.getStatusAuditData(saveStatus, user.id)),
-              status: saveStatus,
-              temporaryId,
-              termId: references.term.id,
-              transactionNo,
-              updatedByUserId: user.id,
-            },
-          });
+        await this.replaceDetails(tx, apvId, companyId, branchUnitId, normalized.currencyCode, normalized.exchangeRate, references.details);
+        await this.replaceJournalEntries(
+          tx,
+          apvId,
+          companyId,
+          branchUnitId,
+          normalized.currencyCode,
+          normalized.exchangeRate,
+          cleanOptional(dto.remarks),
+          references.journalEntries,
+          saveStatus,
+        );
 
-          await this.replaceDetails(tx, apvId, companyId, branchUnitId, normalized.currencyCode, normalized.exchangeRate, references.details);
-          await this.replaceJournalEntries(
-            tx,
-            apvId,
-            companyId,
-            branchUnitId,
-            normalized.currencyCode,
-            normalized.exchangeRate,
-            cleanOptional(dto.remarks),
-            references.journalEntries,
-            saveStatus,
-          );
+        const saved = await tx.accountsPayableVoucher.findUniqueOrThrow({
+          where: { apvId },
+          include: AccountsPayableVoucherInclude,
+        });
 
-          const saved = await tx.accountsPayableVoucher.findUniqueOrThrow({
-            where: { apvId },
-            include: AccountsPayableVoucherInclude,
-          });
+        await this.writeAuditEvent(
+          tx,
+          user.id,
+          companyId,
+          saved.apvId,
+          saved.transactionNo,
+          'UPDATE',
+          `Accounts Payable Voucher ${saved.transactionNo} was updated.`,
+          saved.status,
+        );
 
-          await this.writeAuditEvent(
-            tx,
-            user.id,
-            companyId,
-            saved.apvId,
-            saved.transactionNo,
-            'UPDATE',
-            `Accounts Payable Voucher ${saved.transactionNo} was updated.`,
-            saved.status,
-          );
-
-          return (await this.attachJournalEntries([saved], tx))[0];
-        },
-      );
+        return (await this.attachJournalEntries([saved], tx))[0];
+      });
 
       return {
         message: 'Accounts payable voucher updated successfully.',
@@ -450,31 +446,29 @@ export class AccountsPayableVoucherService {
       });
     }
 
-    const voucher = await this.prisma.$transaction(
-      async (tx) => {
-        const saved = await tx.accountsPayableVoucher.update({
-          where: { apvId },
-          data: {
-            ...this.getStatusAuditData(targetStatus, user.id),
-            status: targetStatus,
-            updatedByUserId: user.id,
-          },
-          include: AccountsPayableVoucherInclude,
-        });
-        const action = targetStatus === AccountsPayableVoucherStatus.CANCELLED ? 'CANCEL' : 'UPDATE';
-        await this.writeAuditEvent(
-          tx,
-          user.id,
-          companyId,
-          saved.apvId,
-          saved.transactionNo,
-          action,
-          `Accounts Payable Voucher ${saved.transactionNo} status changed from ${current.status} to ${saved.status}.`,
-          saved.status,
-        );
-        return saved;
-      },
-    );
+    const voucher = await this.prisma.$transaction(async (tx) => {
+      const saved = await tx.accountsPayableVoucher.update({
+        where: { apvId },
+        data: {
+          ...this.getStatusAuditData(targetStatus, user.id),
+          status: targetStatus,
+          updatedByUserId: user.id,
+        },
+        include: AccountsPayableVoucherInclude,
+      });
+      const action = targetStatus === AccountsPayableVoucherStatus.CANCELLED ? 'CANCEL' : 'UPDATE';
+      await this.writeAuditEvent(
+        tx,
+        user.id,
+        companyId,
+        saved.apvId,
+        saved.transactionNo,
+        action,
+        `Accounts Payable Voucher ${saved.transactionNo} status changed from ${current.status} to ${saved.status}.`,
+        saved.status,
+      );
+      return saved;
+    });
     const saved = (await this.attachJournalEntries([voucher]))[0];
 
     return {

@@ -477,9 +477,7 @@ export class AcknowledgementReceiptService {
   }
 
   private async mapReceiptsWithAuditUsers(receipts: AcknowledgementReceiptWithDetails[]) {
-    const userNames = await this.core.auditUserNames(
-      receipts.flatMap((receipt) => [receipt.createdByUserId, receipt.updatedByUserId]),
-    );
+    const userNames = await this.core.auditUserNames(receipts.flatMap((receipt) => [receipt.createdByUserId, receipt.updatedByUserId]));
 
     return receipts.map((receipt) => mapAcknowledgementReceipt(receipt, userNames));
   }

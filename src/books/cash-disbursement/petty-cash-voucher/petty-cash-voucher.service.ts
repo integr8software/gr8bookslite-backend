@@ -137,12 +137,16 @@ export class PettyCashVoucherService {
       where: { id: recordId, companyId, deletedAt: null },
     });
     if (!record) throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
-    return getApprovalHistory(this.prisma, {
-      companyId,
-      moduleScope: PettyCashVoucherModuleCode,
-      referenceNo: record.transactionNo,
-      record,
-    }, this.core);
+    return getApprovalHistory(
+      this.prisma,
+      {
+        companyId,
+        moduleScope: PettyCashVoucherModuleCode,
+        referenceNo: record.transactionNo,
+        record,
+      },
+      this.core,
+    );
   }
 
   async getAuditTrail(user: AuthUser, id: string, includeAll = false) {

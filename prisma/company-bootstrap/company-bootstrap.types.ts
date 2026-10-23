@@ -20,13 +20,7 @@ export type CompanyBootstrapBackup = {
 export type CompanyBootstrapHandler = {
   key: string;
   label: string;
-  inspect(
-    companyId: number,
-    tx: BootstrapTransaction,
-  ): Promise<CompanyBootstrapInspection>;
-  backup?(
-    companyId: number,
-    tx: BootstrapTransaction,
-  ): Promise<CompanyBootstrapBackup>;
+  inspect(companyId: number, tx: BootstrapTransaction): Promise<CompanyBootstrapInspection>;
+  backup?(companyId: number, tx: BootstrapTransaction): Promise<CompanyBootstrapBackup>;
   apply?(companyId: number, tx: BootstrapTransaction): Promise<void>;
 };

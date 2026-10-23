@@ -323,11 +323,7 @@ describe('PettyCashReplenishmentService', () => {
       findManyAuditLogs: jest.fn().mockResolvedValue(auditLogs),
       countAuditLog: jest.fn().mockResolvedValue(1),
     } as unknown as CoreLookupService;
-    const pcrService = new PettyCashReplenishmentService(
-      { persistence: prisma } as unknown as BooksPrismaService,
-      coreMock,
-      {} as CompanyCurrencyService,
-    );
+    const pcrService = new PettyCashReplenishmentService({ persistence: prisma } as unknown as BooksPrismaService, coreMock, {} as CompanyCurrencyService);
 
     const historyResult = await pcrService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '501');
     expect(historyResult.history.approvers).toHaveLength(1);

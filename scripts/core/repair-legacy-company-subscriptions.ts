@@ -1,11 +1,10 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { BillingProvider, BillingCycle, CompanyStatus, SubscriptionPlanScope, SubscriptionPlanStatus, SubscriptionStatus } from '#gr8neo/prisma/core';
+import { BillingProvider, BillingCycle, CompanyStatus, SubscriptionPlanScope, SubscriptionPlanStatus } from '#gr8neo/prisma/core';
 import { prisma } from '../../prisma/seeds/prismaClient';
 import { EntitlementService } from '../../src/common/access/entitlements/entitlement.service';
 
-const UsableSubscriptionStatuses =
-  EntitlementService.usableCompanySubscriptionStatuses();
+const UsableSubscriptionStatuses = EntitlementService.usableCompanySubscriptionStatuses();
 
 type PlanSummary = {
   id: number;
@@ -53,21 +52,15 @@ async function main() {
   const apply = shouldApply();
 
   if (!targetPlanCode) {
-    throw new Error(
-      'Missing required --target-plan-code <CODE>. Example: --target-plan-code ACCOUNTING',
-    );
+    throw new Error('Missing required --target-plan-code <CODE>. Example: --target-plan-code ACCOUNTING');
   }
 
   const targetPlan = await getTargetPlan(targetPlanCode);
   const candidates = await collectRepairCandidates(targetPlan);
   const repairRows = candidates.filter((row) => row.repairNeeded);
 
-  console.log(
-    `Legacy company subscription repair (${apply ? 'apply' : 'dry-run'}).`,
-  );
-  console.log(
-    `Target plan: ${targetPlan.id} ${targetPlan.code} (${targetPlan.name})`,
-  );
+  console.log(`Legacy company subscription repair (${apply ? 'apply' : 'dry-run'}).`);
+  console.log(`Target plan: ${targetPlan.id} ${targetPlan.code} (${targetPlan.name})`);
   console.table(
     candidates.map((row) => ({
       companyId: row.companyId,
@@ -103,9 +96,7 @@ async function main() {
 
   if (!apply) {
     console.log('');
-    console.log(
-      `Dry run only. Re-run with --apply to update ${repairRows.length} subscription record(s).`,
-    );
+    console.log(`Dry run only. Re-run with --apply to update ${repairRows.length} subscription record(s).`);
     return;
   }
 
@@ -149,14 +140,8 @@ async function getTargetPlan(planCode: string): Promise<PlanSummary> {
   if (!plan) {
     throw new Error(`Target plan "${planCode}" was not found.`);
   }
-  if (
-    !plan.isActive ||
-    plan.status !== SubscriptionPlanStatus.ACTIVE ||
-    plan.scope !== SubscriptionPlanScope.ONBOARDING
-  ) {
-    throw new Error(
-      `Target plan "${planCode}" must be an active ONBOARDING subscription plan.`,
-    );
+  if (!plan.isActive || plan.status !== SubscriptionPlanStatus.ACTIVE || plan.scope !== SubscriptionPlanScope.ONBOARDING) {
+    throw new Error(`Target plan "${planCode}" must be an active ONBOARDING subscription plan.`);
   }
 
   const counts = await getPlanRuntimeCounts(plan.id);
@@ -171,22 +156,16 @@ async function getTargetPlan(planCode: string): Promise<PlanSummary> {
   });
 
   if (summary.moduleCount === 0) {
-    throw new Error(
-      `Target plan "${planCode}" has no active module-system modules.`,
-    );
+    throw new Error(`Target plan "${planCode}" has no active module-system modules.`);
   }
   if (summary.sidebarTemplateCount === 0) {
-    throw new Error(
-      `Target plan "${planCode}" has no active sidebar template items.`,
-    );
+    throw new Error(`Target plan "${planCode}" has no active sidebar template items.`);
   }
 
   return summary;
 }
 
-async function collectRepairCandidates(
-  targetPlan: PlanSummary,
-): Promise<RepairCandidate[]> {
+async function collectRepairCandidates(targetPlan: PlanSummary): Promise<RepairCandidate[]> {
   const companies = await prisma.company.findMany({
     where: {
       isActive: true,
@@ -234,10 +213,7 @@ async function collectRepairCandidates(
       continue;
     }
 
-    planCountsById.set(
-      subscription.plan.id,
-      await getPlanRuntimeCounts(subscription.plan.id),
-    );
+    planCountsById.set(subscription.plan.id, await getPlanRuntimeCounts(subscription.plan.id));
   }
 
   return companies.flatMap((company): RepairCandidate[] => {
@@ -254,13 +230,9 @@ async function collectRepairCandidates(
       billingProvider: subscription.plan.billingProvider,
       trialDays: subscription.plan.trialDays,
       prices: subscription.plan.prices,
-      counts:
-        planCountsById.get(subscription.plan.id) ??
-        emptyPlanRuntimeCounts(),
+      counts: planCountsById.get(subscription.plan.id) ?? emptyPlanRuntimeCounts(),
     });
-    const repairNeeded =
-      currentPlan.moduleCount === 0 ||
-      currentPlan.sidebarTemplateCount === 0;
+    const repairNeeded = currentPlan.moduleCount === 0 || currentPlan.sidebarTemplateCount === 0;
 
     return [
       {
@@ -310,9 +282,7 @@ function summarizePlan(plan: {
   };
 }
 
-async function getPlanRuntimeCounts(
-  subscriptionPlanId: number,
-): Promise<PlanRuntimeCounts> {
+async function getPlanRuntimeCounts(subscriptionPlanId: number): Promise<PlanRuntimeCounts> {
   const [row] = await prisma.$queryRaw<
     Array<{
       module_count: bigint;
@@ -355,24 +325,15 @@ function emptyPlanRuntimeCounts(): PlanRuntimeCounts {
   };
 }
 
-function getPreferredPlanPrice(
-  prices: Array<{ id: number; billingCycle: BillingCycle }>,
-) {
-  return (
-    prices.find((price) => price.billingCycle === BillingCycle.MONTHLY) ??
-    prices[0] ??
-    null
-  );
+function getPreferredPlanPrice(prices: Array<{ id: number; billingCycle: BillingCycle }>) {
+  return prices.find((price) => price.billingCycle === BillingCycle.MONTHLY) ?? prices[0] ?? null;
 }
 
 async function writeBackup(rows: RepairCandidate[]) {
   const timestamp = new Date().toISOString();
   const safeTimestamp = timestamp.replace(/[:.]/g, '-');
   const backupDirectory = path.resolve(process.cwd(), 'tmp', 'backups');
-  const backupPath = path.join(
-    backupDirectory,
-    `legacy-company-subscription-repair-${safeTimestamp}.json`,
-  );
+  const backupPath = path.join(backupDirectory, `legacy-company-subscription-repair-${safeTimestamp}.json`);
 
   await mkdir(backupDirectory, { recursive: true });
   await writeFile(

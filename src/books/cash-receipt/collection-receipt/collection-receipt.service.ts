@@ -501,9 +501,7 @@ export class CollectionReceiptService {
   }
 
   private async mapReceiptsWithAuditUsers(receipts: CollectionReceiptWithDetails[]) {
-    const userNames = await this.core.auditUserNames(
-      receipts.flatMap((receipt) => [receipt.createdByUserId, receipt.updatedByUserId]),
-    );
+    const userNames = await this.core.auditUserNames(receipts.flatMap((receipt) => [receipt.createdByUserId, receipt.updatedByUserId]));
 
     return receipts.map((receipt) => mapCollectionReceipt(receipt, userNames));
   }

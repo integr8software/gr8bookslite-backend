@@ -1,4 +1,12 @@
-import { BillingApplicationStatus, BillingMode, BillingPaymentAttemptStatus, BillingPaymentPurpose, CompanyStatus, SubscriptionInvoiceStatus, SubscriptionStatus } from '#gr8neo/prisma/core';
+import {
+  BillingApplicationStatus,
+  BillingMode,
+  BillingPaymentAttemptStatus,
+  BillingPaymentPurpose,
+  CompanyStatus,
+  SubscriptionInvoiceStatus,
+  SubscriptionStatus,
+} from '#gr8neo/prisma/core';
 import { BillingPaymentApplicationService } from './billing-payment-application.service';
 
 type AttemptRecord = Record<string, unknown>;

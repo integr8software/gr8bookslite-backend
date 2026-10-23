@@ -8,10 +8,7 @@ test('resolves local Node CLIs without a shell or platform-specific cmd shim', (
 
   assert.deepEqual(resolveCommand('prisma', ['generate'], projectRoot), {
     command: process.execPath,
-    args: [
-      path.join(projectRoot, 'node_modules', 'prisma', 'build', 'index.js'),
-      'generate',
-    ],
+    args: [path.join(projectRoot, 'node_modules', 'prisma', 'build', 'index.js'), 'generate'],
   });
 });
 

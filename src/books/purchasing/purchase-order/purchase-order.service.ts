@@ -222,11 +222,7 @@ export class PurchaseOrderService {
     const status = dto.saveAsDraft ? PurchaseOrderStatus.DRAFT : await this.resolveApprovalAwareSubmissionStatus(companyId);
     const entries = await this.entries(companyId, branchUnitId, dto.items, refs.purchaseType, refs.purchaseRequest?.id, dto.saveAsDraft === true);
     const temporaryId = [PurchaseOrderStatus.DRAFT, PurchaseOrderStatus.FOR_APPROVAL].includes(status)
-      ? await generateTemporaryTransactionNumberForCompanyBranch(
-          this.prisma,
-          { branchUnitId, companyId, moduleCode: 'PO' },
-          this.core.numberingReferences(),
-        )
+      ? await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, { branchUnitId, companyId, moduleCode: 'PO' }, this.core.numberingReferences())
       : null;
     for (let attempt = 0; attempt < 3; attempt += 1) {
       try {
@@ -382,11 +378,11 @@ export class PurchaseOrderService {
     const temporaryId =
       status === PurchaseOrderStatus.DRAFT || status === PurchaseOrderStatus.FOR_APPROVAL
         ? (old.temporaryId ??
-            (await generateTemporaryTransactionNumberForCompanyBranch(
-              this.prisma,
-              { branchUnitId, companyId, moduleCode: 'PO' },
-              this.core.numberingReferences(),
-            )))
+          (await generateTemporaryTransactionNumberForCompanyBranch(
+            this.prisma,
+            { branchUnitId, companyId, moduleCode: 'PO' },
+            this.core.numberingReferences(),
+          )))
         : null;
     const updated = await this.prisma.$transaction(
       async (tx) => {
@@ -728,10 +724,7 @@ export class PurchaseOrderService {
       entries: { orderBy: { lineNo: 'asc' } },
     } as const satisfies Prisma.PurchaseOrderInclude;
   }
-  private map(
-    r: Prisma.PurchaseOrderGetPayload<{ include: ReturnType<PurchaseOrderService['include']> }>,
-    branchName?: string,
-  ) {
+  private map(r: Prisma.PurchaseOrderGetPayload<{ include: ReturnType<PurchaseOrderService['include']> }>, branchName?: string) {
     return {
       id: r.id.toString(),
       branchUnitId: r.branchUnitId,

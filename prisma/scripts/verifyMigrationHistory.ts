@@ -64,31 +64,23 @@ async function loadDatabaseHistory(client: QueryClient): Promise<MigrationRecord
 }
 
 async function verifyDomain(target: DomainMigrationTarget): Promise<string[]> {
-  const [repositoryChecksums, databaseHistory] = await Promise.all([
-    loadRepositoryChecksums(target.directory),
-    loadDatabaseHistory(target.client),
-  ]);
+  const [repositoryChecksums, databaseHistory] = await Promise.all([loadRepositoryChecksums(target.directory), loadDatabaseHistory(target.client)]);
   const activeHistory = databaseHistory.filter((migration) => migration.rolledBackAt === null);
   const appliedHistory = activeHistory.filter((migration) => migration.finishedAt !== null);
   const failedHistory = activeHistory.filter((migration) => migration.finishedAt === null);
   const appliedNames = new Set(appliedHistory.map((migration) => migration.migrationName));
-  const missingFiles = appliedHistory
-    .filter((migration) => !repositoryChecksums.has(migration.migrationName))
-    .map((migration) => migration.migrationName);
+  const missingFiles = appliedHistory.filter((migration) => !repositoryChecksums.has(migration.migrationName)).map((migration) => migration.migrationName);
   const checksumMismatches = appliedHistory
     .filter(
       (migration) =>
-        repositoryChecksums.has(migration.migrationName) &&
-        !Object.values(repositoryChecksums.get(migration.migrationName)!).includes(migration.checksum),
+        repositoryChecksums.has(migration.migrationName) && !Object.values(repositoryChecksums.get(migration.migrationName)!).includes(migration.checksum),
     )
     .map((migration) => ({
       migrationName: migration.migrationName,
       databaseChecksum: migration.checksum,
       repositoryChecksum: repositoryChecksums.get(migration.migrationName)!.canonical,
     }));
-  const pendingMigrations = [...repositoryChecksums.keys()].filter(
-    (migrationName) => !appliedNames.has(migrationName),
-  );
+  const pendingMigrations = [...repositoryChecksums.keys()].filter((migrationName) => !appliedNames.has(migrationName));
 
   console.log(`[${target.name.toUpperCase()}] Migration status:`);
   console.table({
@@ -104,8 +96,7 @@ async function verifyDomain(target: DomainMigrationTarget): Promise<string[]> {
   return [
     ...failedHistory.map((m) => `[${target.name}] failed migration: ${m.migrationName}`),
     ...checksumMismatches.map(
-      (m) =>
-        `[${target.name}] modified applied migration: ${m.migrationName} (database: ${m.databaseChecksum}, repository: ${m.repositoryChecksum})`,
+      (m) => `[${target.name}] modified applied migration: ${m.migrationName} (database: ${m.databaseChecksum}, repository: ${m.repositoryChecksum})`,
     ),
     ...missingFiles.map((name) => `[${target.name}] missing applied migration: ${name}`),
   ];

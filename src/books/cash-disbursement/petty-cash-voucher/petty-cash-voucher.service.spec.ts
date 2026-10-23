@@ -29,7 +29,11 @@ type PettyCashVoucherServiceInternals = {
 };
 
 describe('PettyCashVoucherService', () => {
-  const service = new PettyCashVoucherService({ persistence: {} } as BooksPrismaService, {} as CoreLookupService, {} as CompanyCurrencyService) as unknown as PettyCashVoucherServiceInternals;
+  const service = new PettyCashVoucherService(
+    { persistence: {} } as BooksPrismaService,
+    {} as CoreLookupService,
+    {} as CompanyCurrencyService,
+  ) as unknown as PettyCashVoucherServiceInternals;
 
   it('treats only submitted statuses as requiring complete data', () => {
     expect(service.isSubmittedStatus(PettyCashVoucherStatus.FOR_APPROVAL)).toBe(true);

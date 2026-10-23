@@ -1,9 +1,5 @@
 import { corePrisma } from '../../seeds/prismaClient';
-import {
-  collectModuleCodes,
-  ModuleSystemCatalog,
-  type ModuleSystemSidebarSeedItem,
-} from './moduleSystemCatalog';
+import { collectModuleCodes, ModuleSystemCatalog, type ModuleSystemSidebarSeedItem } from './moduleSystemCatalog';
 
 export async function seedModuleSystems() {
   const systemCodes = ModuleSystemCatalog.map((system) => system.code);
@@ -38,10 +34,8 @@ export async function seedModuleSystems() {
       where: { code: { in: moduleCodes } },
       select: { id: true, code: true, name: true, description: true },
     });
-    const moduleIdByCode = new Map<string, number>(
-      modules.map((module: any) => [module.code, module.id]),
-    );
-    const moduleByCode = new Map<string, any>(modules.map((module: any) => [module.code, module]));
+    const moduleIdByCode = new Map<string, number>(modules.map((module) => [module.code, module.id]));
+    const moduleByCode = new Map(modules.map((module) => [module.code, module]));
     const selectedModuleIds = new Set(modules.map((module) => module.id));
 
     await corePrisma.moduleSystemModule.deleteMany({
@@ -105,13 +99,9 @@ async function createSidebarItem({
   item: ModuleSystemSidebarSeedItem;
   sortOrder: number;
   moduleIdByCode: Map<string, number>;
-  moduleByCode: Map<
-    string,
-    { id: number; code: string; name: string; description: string | null }
-  >;
+  moduleByCode: Map<string, { id: number; code: string; name: string; description: string | null }>;
 }) {
-  const moduleId =
-    item.itemType === 'LINK' ? moduleIdByCode.get(item.code) : null;
+  const moduleId = item.itemType === 'LINK' ? moduleIdByCode.get(item.code) : null;
   const module = item.itemType === 'LINK' ? moduleByCode.get(item.code) : null;
 
   if (item.itemType === 'LINK' && !moduleId) return;
@@ -123,7 +113,7 @@ async function createSidebarItem({
       moduleId,
       itemType: item.itemType,
       key: item.key,
-      label: item.itemType === 'LINK' ? item.label ?? module!.name : item.label,
+      label: item.itemType === 'LINK' ? (item.label ?? module!.name) : item.label,
       description: item.itemType === 'LINK' ? module!.description : null,
       iconName: item.iconName,
       sortOrder,

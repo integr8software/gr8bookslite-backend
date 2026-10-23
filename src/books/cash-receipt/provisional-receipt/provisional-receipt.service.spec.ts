@@ -19,11 +19,7 @@ describe('ProvisionalReceiptService payment type resolution', () => {
   const prisma = {
     paymentType: { findFirst },
   } as unknown as Prisma.TransactionClient;
-  const service = new ProvisionalReceiptService(
-    { persistence: prisma } as unknown as BooksPrismaService,
-    dummyCore,
-    {} as ProvisionalReceiptAccountingService,
-  );
+  const service = new ProvisionalReceiptService({ persistence: prisma } as unknown as BooksPrismaService, dummyCore, {} as ProvisionalReceiptAccountingService);
 
   beforeEach(() => {
     findFirst.mockReset();
@@ -63,11 +59,7 @@ describe('ProvisionalReceiptService payment type resolution', () => {
 });
 
 describe('ProvisionalReceiptService entry persistence', () => {
-  const service = new ProvisionalReceiptService(
-    { persistence: {} } as unknown as BooksPrismaService,
-    dummyCore,
-    {} as ProvisionalReceiptAccountingService,
-  );
+  const service = new ProvisionalReceiptService({ persistence: {} } as unknown as BooksPrismaService, dummyCore, {} as ProvisionalReceiptAccountingService);
 
   it('stores each collection item and its hidden columns in ProvisionalReceiptDetails', async () => {
     const createMany = jest.fn().mockResolvedValue({ count: 1 });

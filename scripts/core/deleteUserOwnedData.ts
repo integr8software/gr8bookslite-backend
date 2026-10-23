@@ -19,21 +19,14 @@ function getOptionValue(flag: string) {
 }
 
 function getDeleteUserOwnedDataOptions(): DeleteUserOwnedDataOptions {
-  const email =
-    getOptionValue('--email') ??
-    process.env.DELETE_USER_EMAIL ??
-    process.env.RESET_USER_EMAIL;
+  const email = getOptionValue('--email') ?? process.env.DELETE_USER_EMAIL ?? process.env.RESET_USER_EMAIL;
 
   if (!email) {
-    throw new Error(
-      'Provide the target email with --email <value> or set DELETE_USER_EMAIL in the environment.',
-    );
+    throw new Error('Provide the target email with --email <value> or set DELETE_USER_EMAIL in the environment.');
   }
 
   return {
-    deleteStorageFiles:
-      process.argv.includes('--delete-storage') ||
-      process.env.DELETE_USER_STORAGE_FILES === 'true',
+    deleteStorageFiles: process.argv.includes('--delete-storage') || process.env.DELETE_USER_STORAGE_FILES === 'true',
     email: email.trim().toLowerCase(),
   };
 }
@@ -48,16 +41,13 @@ async function deleteSupabaseFiles(storagePaths: string[]) {
   }
 
   for (const storagePath of storagePaths) {
-    const response = await fetch(
-      `${supabaseUrl}/storage/v1/object/${bucket}/${encodeStoragePath(storagePath)}`,
-      {
-        method: 'DELETE',
-        headers: {
-          Authorization: `Bearer ${serviceRoleKey}`,
-          apikey: serviceRoleKey,
-        },
+    const response = await fetch(`${supabaseUrl}/storage/v1/object/${bucket}/${encodeStoragePath(storagePath)}`, {
+      method: 'DELETE',
+      headers: {
+        Authorization: `Bearer ${serviceRoleKey}`,
+        apikey: serviceRoleKey,
       },
-    );
+    });
 
     if (response.ok || response.status === 404) {
       continue;
@@ -69,9 +59,7 @@ async function deleteSupabaseFiles(storagePaths: string[]) {
       continue;
     }
 
-    throw new Error(
-      `Failed to delete Supabase object "${storagePath}": ${failureText}`,
-    );
+    throw new Error(`Failed to delete Supabase object "${storagePath}": ${failureText}`);
   }
 }
 
@@ -90,11 +78,7 @@ function isSupabaseObjectNotFound(failureText: string) {
       message?: string;
     };
 
-    return (
-      String(payload.statusCode) === '404' ||
-      payload.error === 'not_found' ||
-      payload.message === 'Object not found'
-    );
+    return String(payload.statusCode) === '404' || payload.error === 'not_found' || payload.message === 'Object not found';
   } catch {
     return false;
   }
@@ -112,10 +96,7 @@ type DeletePlan = {
 };
 
 async function deleteCompanyOwnedData(plan: DeletePlan) {
-  const allUserIdsToDelete = [
-    plan.targetUserId,
-    ...plan.relatedUserIdsToDelete,
-  ];
+  const allUserIdsToDelete = [plan.targetUserId, ...plan.relatedUserIdsToDelete];
 
   await prisma.$transaction(
     async (tx) => {
@@ -160,9 +141,7 @@ async function deleteStorageFiles(storagePathsToDelete: string[]) {
     await deleteSupabaseFiles(storagePathsToDelete);
   } catch (error) {
     if (error instanceof Error) {
-      throw new Error(
-        `Database records were deleted, but storage cleanup failed: ${error.message}`,
-      );
+      throw new Error(`Database records were deleted, but storage cleanup failed: ${error.message}`);
     }
 
     throw error;
@@ -212,13 +191,11 @@ async function main() {
     return;
   }
 
-  const companyIdsToDelete = uniqueNumbers(
-    [
-      user.onboardingDraft?.provisionedCompanyId,
-      ...user.createdCompanies.map((company) => company.id),
-      ...user.memberships.map((membership) => membership.companyId),
-    ],
-  );
+  const companyIdsToDelete = uniqueNumbers([
+    user.onboardingDraft?.provisionedCompanyId,
+    ...user.createdCompanies.map((company) => company.id),
+    ...user.memberships.map((membership) => membership.companyId),
+  ]);
 
   const companyMemberUserIds =
     companyIdsToDelete.length === 0
@@ -261,9 +238,7 @@ async function main() {
   const skippedRelatedUsers: DeletePlan['skippedRelatedUsers'] = [];
 
   for (const relatedUser of relatedUsers) {
-    const belongsOnlyToDeletedCompanies = relatedUser.memberships.every(
-      (membership) => companyIdsToDelete.includes(membership.companyId),
-    );
+    const belongsOnlyToDeletedCompanies = relatedUser.memberships.every((membership) => companyIdsToDelete.includes(membership.companyId));
 
     if (!belongsOnlyToDeletedCompanies) {
       skippedRelatedUsers.push({
@@ -284,10 +259,7 @@ async function main() {
     ...user.memberships.map((membership) => membership.company.logoStoragePath),
     ...relatedUsers
       .filter((relatedUser) => relatedUserIdsToDelete.includes(relatedUser.id))
-      .flatMap((relatedUser) => [
-        relatedUser.avatarStoragePath,
-        relatedUser.onboardingDraft?.logoStoragePath,
-      ]),
+      .flatMap((relatedUser) => [relatedUser.avatarStoragePath, relatedUser.onboardingDraft?.logoStoragePath]),
   ].filter((value): value is string => Boolean(value));
 
   console.log(
@@ -295,9 +267,7 @@ async function main() {
   );
 
   if (skippedRelatedUsers.length > 0) {
-    console.log(
-      `Skipping ${skippedRelatedUsers.length} related user account(s) that still belong to other companies:`,
-    );
+    console.log(`Skipping ${skippedRelatedUsers.length} related user account(s) that still belong to other companies:`);
     console.table(skippedRelatedUsers);
   }
 

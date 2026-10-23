@@ -9,16 +9,12 @@ export async function seedSuperAdmin() {
   const name = process.env.SUPERADMIN_NAME ?? 'Platform Super Admin';
 
   if (!email && !password) {
-    console.log(
-      'Skipped superadmin seed because SUPERADMIN_EMAIL and SUPERADMIN_PASSWORD are not set.',
-    );
+    console.log('Skipped superadmin seed because SUPERADMIN_EMAIL and SUPERADMIN_PASSWORD are not set.');
     return;
   }
 
   if (!email || !password) {
-    throw new Error(
-      'Set both SUPERADMIN_EMAIL and SUPERADMIN_PASSWORD, or leave both empty to skip the superadmin seed.',
-    );
+    throw new Error('Set both SUPERADMIN_EMAIL and SUPERADMIN_PASSWORD, or leave both empty to skip the superadmin seed.');
   }
 
   const passwordHash = await bcrypt.hash(password, 10);

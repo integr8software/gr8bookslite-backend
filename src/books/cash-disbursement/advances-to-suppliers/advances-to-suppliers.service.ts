@@ -56,12 +56,16 @@ export class AdvancesToSuppliersService {
       where: { id: recordId, companyId, deletedAt: null },
     });
     if (!record) throw new NotFoundException('Advances to Suppliers record not found.');
-    return getApprovalHistory(this.prisma, {
-      companyId,
-      moduleScope: AdvancesToSuppliersModuleCode,
-      referenceNo: record.transactionNo,
-      record,
-    }, this.core);
+    return getApprovalHistory(
+      this.prisma,
+      {
+        companyId,
+        moduleScope: AdvancesToSuppliersModuleCode,
+        referenceNo: record.transactionNo,
+        record,
+      },
+      this.core,
+    );
   }
 
   async getAuditTrail(user: AuthUser, id: string, includeAll = false) {
@@ -156,18 +160,26 @@ export class AdvancesToSuppliersService {
     const companyId = this.getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
     const branchUnitId = await this.resolveBranchUnitId(companyId, requestedBranchUnitId);
-    const suggestion = await suggestTransactionNumberForCompanyBranch(this.prisma, {
-      branchUnitId,
-      companyId,
-      moduleCode: AdvancesToSuppliersModuleCode,
-      isIssued: (transactionNo) => this.isTransactionNoIssued(companyId, transactionNo),
-    }, this.core.numberingReferences());
+    const suggestion = await suggestTransactionNumberForCompanyBranch(
+      this.prisma,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: AdvancesToSuppliersModuleCode,
+        isIssued: (transactionNo) => this.isTransactionNoIssued(companyId, transactionNo),
+      },
+      this.core.numberingReferences(),
+    );
 
-    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
-      branchUnitId,
-      companyId,
-      moduleCode: AdvancesToSuppliersModuleCode,
-    }, this.core.numberingReferences());
+    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(
+      this.prisma,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: AdvancesToSuppliersModuleCode,
+      },
+      this.core.numberingReferences(),
+    );
     return {
       branchUnitId,
       inputMode: suggestion.inputMode,
@@ -186,17 +198,25 @@ export class AdvancesToSuppliersService {
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? AdvancesToSuppliers.DRAFT);
     const temporaryTransactionNo =
       targetStatus === AdvancesToSuppliers.DRAFT
-        ? await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, { branchUnitId, companyId, moduleCode: AdvancesToSuppliersModuleCode }, this.core.numberingReferences())
+        ? await generateTemporaryTransactionNumberForCompanyBranch(
+            this.prisma,
+            { branchUnitId, companyId, moduleCode: AdvancesToSuppliersModuleCode },
+            this.core.numberingReferences(),
+          )
         : null;
     const transactionNo =
       temporaryTransactionNo ??
-      (await resolveTransactionNumberForCompanyBranch(this.prisma, {
-        branchUnitId,
-        companyId,
-        moduleCode: AdvancesToSuppliersModuleCode,
-        requestedTransactionNumber: cleanOptional(dto.transactionNo ?? dto.transNo),
-        isIssued: (value) => this.isTransactionNoIssued(companyId, value),
-      }, this.core.numberingReferences()));
+      (await resolveTransactionNumberForCompanyBranch(
+        this.prisma,
+        {
+          branchUnitId,
+          companyId,
+          moduleCode: AdvancesToSuppliersModuleCode,
+          requestedTransactionNumber: cleanOptional(dto.transactionNo ?? dto.transNo),
+          isIssued: (value) => this.isTransactionNoIssued(companyId, value),
+        },
+        this.core.numberingReferences(),
+      ));
 
     const existing = await this.prisma.advancesToSupplier.findFirst({
       where: { companyId, transactionNo, deletedAt: null },
@@ -347,13 +367,17 @@ export class AdvancesToSuppliersService {
     const updated = await this.prisma.$transaction(async (tx) => {
       const finalizedTransactionNo =
         targetStatus !== AdvancesToSuppliers.DRAFT && existing.temporaryTransactionNo
-          ? await resolveTransactionNumberForCompanyBranch(tx, {
-              branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId)),
-              companyId,
-              moduleCode: AdvancesToSuppliersModuleCode,
-              requestedTransactionNumber: null,
-              isIssued: (value) => this.isTransactionNoIssued(companyId, value),
-            }, this.core.numberingReferences())
+          ? await resolveTransactionNumberForCompanyBranch(
+              tx,
+              {
+                branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId)),
+                companyId,
+                moduleCode: AdvancesToSuppliersModuleCode,
+                requestedTransactionNumber: null,
+                isIssued: (value) => this.isTransactionNoIssued(companyId, value),
+              },
+              this.core.numberingReferences(),
+            )
           : undefined;
       await this.validatePurchaseOrderCopyReference(tx, {
         branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId)),
@@ -471,13 +495,17 @@ export class AdvancesToSuppliersService {
       const actionDate = new Date();
       const transactionNo =
         targetStatus !== AdvancesToSuppliers.DRAFT && existing.temporaryTransactionNo
-          ? await resolveTransactionNumberForCompanyBranch(tx, {
-              branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
-              companyId,
-              moduleCode: AdvancesToSuppliersModuleCode,
-              requestedTransactionNumber: null,
-              isIssued: (value) => this.isTransactionNoIssued(companyId, value),
-            }, this.core.numberingReferences())
+          ? await resolveTransactionNumberForCompanyBranch(
+              tx,
+              {
+                branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
+                companyId,
+                moduleCode: AdvancesToSuppliersModuleCode,
+                requestedTransactionNumber: null,
+                isIssued: (value) => this.isTransactionNoIssued(companyId, value),
+              },
+              this.core.numberingReferences(),
+            )
           : undefined;
       const updatedRecord = await tx.advancesToSupplier.update({
         where: { id: recordId },

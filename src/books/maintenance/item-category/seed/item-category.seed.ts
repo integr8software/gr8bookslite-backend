@@ -398,7 +398,7 @@ async function createAvailableSeedCode(tx: ItemCategoryWriteClient, companyId: n
   const findManyItemCategory5 = tx.itemCategory.findMany<typeof itemCategoryFindManyArgs5>;
   const existingCodes = await findManyItemCategory5(itemCategoryFindManyArgs5);
   const codeNumbers = existingCodes
-    .map((category) => /^IC-(\d+)$/i.exec(category.code)?.[1])
+    .map((category) => category.code.match(/^IC-(\d+)$/i)?.[1])
     .filter((codeNumber): codeNumber is string => codeNumber !== undefined)
     .map((codeNumber) => Number.parseInt(codeNumber, 10))
     .filter((codeNumber) => Number.isFinite(codeNumber));

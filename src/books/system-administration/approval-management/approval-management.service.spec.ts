@@ -12,15 +12,17 @@ jest.mock('../../../books/system-administration/transaction-number-sequences/tra
 }));
 
 function createService(prisma: unknown = {}, core: unknown = {}) {
-  const booksPrisma = (
-    prisma && typeof prisma === 'object' && 'persistence' in (prisma as object)
-      ? prisma
-      : { persistence: prisma }
-  ) as BooksPrismaService;
+  const booksPrisma = (prisma && typeof prisma === 'object' && 'persistence' in prisma ? prisma : { persistence: prisma }) as BooksPrismaService;
   const coreLookup = {
     assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
     assertUsersBelongToCompany: jest.fn().mockResolvedValue(undefined),
-    auditUserNames: jest.fn().mockResolvedValue(new Map([[12, 'Approver User'], [22, 'Mara Santos'], [31, 'Other User']])),
+    auditUserNames: jest.fn().mockResolvedValue(
+      new Map([
+        [12, 'Approver User'],
+        [22, 'Mara Santos'],
+        [31, 'Other User'],
+      ]),
+    ),
     findManyModules: jest.fn().mockResolvedValue([]),
     findFirstModule: jest.fn().mockResolvedValue({ id: 1, name: 'Module' }),
     createAuditLog: jest.fn().mockResolvedValue(undefined),

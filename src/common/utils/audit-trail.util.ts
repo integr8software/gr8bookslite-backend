@@ -80,8 +80,8 @@ export async function writeAuditEvent(client: AuditWriteClient, input: WriteAudi
     },
   };
 
-  if ('createAuditLog' in client && typeof (client as any).createAuditLog === 'function') {
-    await (client as any).createAuditLog({
+  if ('createAuditLog' in client && typeof client.createAuditLog === 'function') {
+    await client.createAuditLog({
       data: {
         ...data,
       },
@@ -89,8 +89,8 @@ export async function writeAuditEvent(client: AuditWriteClient, input: WriteAudi
     return;
   }
 
-  if ('auditLog' in client && client.auditLog && typeof (client as any).auditLog.create === 'function') {
-    await (client as any).auditLog.create({
+  if ('auditLog' in client && client.auditLog && typeof client.auditLog.create === 'function') {
+    await client.auditLog.create({
       data: {
         ...data,
       },
@@ -101,9 +101,7 @@ export async function writeAuditEvent(client: AuditWriteClient, input: WriteAudi
 
 export async function writeModuleAuditEvent(defaultClient: AuditWriteClient, config: ModuleAuditConfig, input: ServiceAuditInput): Promise<void> {
   const client =
-    input.client && typeof input.client === 'object' && ('auditLog' in input.client || 'createAuditLog' in input.client)
-      ? input.client
-      : defaultClient;
+    input.client && typeof input.client === 'object' && ('auditLog' in input.client || 'createAuditLog' in input.client) ? input.client : defaultClient;
   await writeAuditEvent(client, {
     user: input.user,
     companyId: input.companyId,

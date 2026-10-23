@@ -64,7 +64,11 @@ describe('Purchase order number allocation', () => {
     const result = await service.create(user, dto);
     expect(result.purchaseOrder.transNo).toBe('PO-000004');
     expect(header).toHaveBeenCalledWith(1, 2, expect.objectContaining({ transNo: 'PO-000004' }), expect.anything(), 1, PurchaseOrderStatus.POSTED, null);
-    expect(resolve).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ moduleCode: 'PO', requestedTransactionNumber: dto.transNo }), expect.anything());
+    expect(resolve).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ moduleCode: 'PO', requestedTransactionNumber: dto.transNo }),
+      expect.anything(),
+    );
     expect(transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     expect(findFirst).toHaveBeenCalledWith({ where: { companyId: 1, branchUnitId: 2, transNo: 'PO-000003' }, select: { id: true } });
     expect(auditLogCreate).toHaveBeenCalledWith({

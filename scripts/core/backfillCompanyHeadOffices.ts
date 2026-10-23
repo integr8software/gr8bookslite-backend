@@ -13,10 +13,7 @@ function getOptionValue(flag: string) {
 }
 
 function shouldApplyChanges() {
-  return (
-    process.argv.includes('--apply') ||
-    process.env.BACKFILL_COMPANY_HEAD_OFFICES_APPLY === 'true'
-  );
+  return process.argv.includes('--apply') || process.env.BACKFILL_COMPANY_HEAD_OFFICES_APPLY === 'true';
 }
 
 function getCompanyIdFilter() {
@@ -60,11 +57,7 @@ async function main() {
     return;
   }
 
-  console.log(
-    `Found ${companiesMissingHeadOffice.length} compan${
-      companiesMissingHeadOffice.length === 1 ? 'y' : 'ies'
-    } missing a head office unit:`,
-  );
+  console.log(`Found ${companiesMissingHeadOffice.length} compan${companiesMissingHeadOffice.length === 1 ? 'y' : 'ies'} missing a head office unit:`);
 
   for (const company of companiesMissingHeadOffice) {
     console.log(`- #${company.id}: ${company.name}`);
@@ -97,11 +90,7 @@ async function main() {
     ),
   );
 
-  console.log(
-    `Created ${companiesMissingHeadOffice.length} missing head office unit${
-      companiesMissingHeadOffice.length === 1 ? '' : 's'
-    }.`,
-  );
+  console.log(`Created ${companiesMissingHeadOffice.length} missing head office unit${companiesMissingHeadOffice.length === 1 ? '' : 's'}.`);
 }
 
 main()

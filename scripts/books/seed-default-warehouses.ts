@@ -14,12 +14,8 @@ void runSeedTask('Default warehouse seed', async () => {
       select: { id: true },
     });
 
-    const createdCount = await booksPrisma.$transaction((tx) =>
-      seedCompanyWarehouseMaintenanceDefaults(tx, company.id, headOffice?.id),
-    );
+    const createdCount = await booksPrisma.$transaction((tx) => seedCompanyWarehouseMaintenanceDefaults(tx, company.id, headOffice?.id));
 
-    console.log(
-      `Seeded ${createdCount} default warehouse${createdCount === 1 ? '' : 's'} for ${company.name} (${company.id}).`,
-    );
+    console.log(`Seeded ${createdCount} default warehouse${createdCount === 1 ? '' : 's'} for ${company.name} (${company.id}).`);
   }
 });

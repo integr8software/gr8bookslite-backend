@@ -9,12 +9,8 @@ void runSeedTask('Default responsibility center seed', async () => {
   });
 
   for (const company of companies) {
-    const createdCount = await booksPrisma.$transaction((tx) =>
-      seedCompanyResponsibilityCenterDefaults(tx, company.id),
-    );
+    const createdCount = await booksPrisma.$transaction((tx) => seedCompanyResponsibilityCenterDefaults(tx, company.id));
 
-    console.log(
-      `Seeded ${createdCount} default responsibility center${createdCount === 1 ? '' : 's'} for ${company.name} (${company.id}).`,
-    );
+    console.log(`Seeded ${createdCount} default responsibility center${createdCount === 1 ? '' : 's'} for ${company.name} (${company.id}).`);
   }
 });

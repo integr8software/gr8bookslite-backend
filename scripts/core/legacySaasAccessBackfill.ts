@@ -3,11 +3,7 @@ import { EntitlementService } from '../../src/common/access/entitlements/entitle
 
 export const DefaultLegacySaasPlanCode = 'ACCOUNTING';
 
-export type LegacySaasAccessIssue =
-  | 'NO_USABLE_SUBSCRIPTION'
-  | 'PLAN_HAS_NO_MODULES'
-  | 'PLAN_HAS_NO_SIDEBAR_TEMPLATE'
-  | 'NO_ACTIVE_BRANCH_UNITS';
+export type LegacySaasAccessIssue = 'NO_USABLE_SUBSCRIPTION' | 'PLAN_HAS_NO_MODULES' | 'PLAN_HAS_NO_SIDEBAR_TEMPLATE' | 'NO_ACTIVE_BRANCH_UNITS';
 
 export type LegacySaasAccessAuditRow = {
   companyId: number;
@@ -20,13 +16,9 @@ export type LegacySaasAccessAuditRow = {
   issues: LegacySaasAccessIssue[];
 };
 
-type LegacySaasAccessClient = Pick<
-  Prisma.TransactionClient,
-  'company' | 'companySubscription' | 'subscriptionPlan'
->;
+type LegacySaasAccessClient = Pick<Prisma.TransactionClient, 'company' | 'companySubscription' | 'subscriptionPlan'>;
 
-const UsableSubscriptionStatuses =
-  EntitlementService.usableCompanySubscriptionStatuses();
+const UsableSubscriptionStatuses = EntitlementService.usableCompanySubscriptionStatuses();
 
 export function getOptionValue(flag: string) {
   const index = process.argv.findIndex((value) => value === flag);
@@ -39,24 +31,14 @@ export function getOptionValue(flag: string) {
 }
 
 export function getLegacySaasDefaultPlanCode() {
-  return (
-    getOptionValue('--plan-code') ??
-    process.env.LEGACY_SAAS_DEFAULT_PLAN_CODE ??
-    DefaultLegacySaasPlanCode
-  );
+  return getOptionValue('--plan-code') ?? process.env.LEGACY_SAAS_DEFAULT_PLAN_CODE ?? DefaultLegacySaasPlanCode;
 }
 
 export function shouldApplyLegacySaasBackfill() {
-  return (
-    process.argv.includes('--apply') ||
-    process.env.LEGACY_SAAS_ACCESS_BACKFILL_APPLY === 'true'
-  );
+  return process.argv.includes('--apply') || process.env.LEGACY_SAAS_ACCESS_BACKFILL_APPLY === 'true';
 }
 
-export async function getBackfillSubscriptionPlan(
-  client: LegacySaasAccessClient,
-  planCode: string,
-) {
+export async function getBackfillSubscriptionPlan(client: LegacySaasAccessClient, planCode: string) {
   const plan = await client.subscriptionPlan.findUnique({
     where: { code: planCode },
     include: {
@@ -84,34 +66,20 @@ export async function getBackfillSubscriptionPlan(
     },
   });
 
-  if (
-    !plan ||
-    !plan.isActive ||
-    plan.status !== SubscriptionPlanStatus.ACTIVE ||
-    plan.scope !== SubscriptionPlanScope.ONBOARDING
-  ) {
-    throw new Error(
-      `Backfill plan "${planCode}" must be an active ONBOARDING subscription plan.`,
-    );
+  if (!plan || !plan.isActive || plan.status !== SubscriptionPlanStatus.ACTIVE || plan.scope !== SubscriptionPlanScope.ONBOARDING) {
+    throw new Error(`Backfill plan "${planCode}" must be an active ONBOARDING subscription plan.`);
   }
 
   const moduleCount = countPlanModules(plan.systems);
 
   if (moduleCount === 0) {
-    throw new Error(
-      `Backfill plan "${planCode}" has no active module-system modules. Run platform provisioning before backfill.`,
-    );
+    throw new Error(`Backfill plan "${planCode}" has no active module-system modules. Run platform provisioning before backfill.`);
   }
 
-  const sidebarItemCount = plan.systems.reduce(
-    (sum, item) => sum + item.system.sidebarItems.length,
-    0,
-  );
+  const sidebarItemCount = plan.systems.reduce((sum, item) => sum + item.system.sidebarItems.length, 0);
 
   if (sidebarItemCount === 0) {
-    throw new Error(
-      `Backfill plan "${planCode}" has no sidebar templates. Run platform provisioning before backfill.`,
-    );
+    throw new Error(`Backfill plan "${planCode}" has no sidebar templates. Run platform provisioning before backfill.`);
   }
 
   return {
@@ -121,9 +89,7 @@ export async function getBackfillSubscriptionPlan(
   };
 }
 
-export async function collectLegacySaasAccessAudit(
-  client: LegacySaasAccessClient,
-): Promise<LegacySaasAccessAuditRow[]> {
+export async function collectLegacySaasAccessAudit(client: LegacySaasAccessClient): Promise<LegacySaasAccessAuditRow[]> {
   const companies = await client.company.findMany({
     where: {
       isActive: true,
@@ -180,14 +146,8 @@ export async function collectLegacySaasAccessAudit(
 
   for (const company of companies) {
     const subscription = company.subscriptions[0] ?? null;
-    const planModuleCount = subscription
-      ? countPlanModules(subscription.plan.systems)
-      : 0;
-    const planSidebarItemCount =
-      subscription?.plan.systems.reduce(
-        (sum, item) => sum + item.system.sidebarItems.length,
-        0,
-      ) ?? 0;
+    const planModuleCount = subscription ? countPlanModules(subscription.plan.systems) : 0;
+    const planSidebarItemCount = subscription?.plan.systems.reduce((sum, item) => sum + item.system.sidebarItems.length, 0) ?? 0;
     const companyIssues = getCompanyIssues({
       hasSubscription: Boolean(subscription),
       planModuleCount,
@@ -210,9 +170,7 @@ export async function collectLegacySaasAccessAudit(
   return rows;
 }
 
-export function getRowsWithLegacySaasAccessIssues(
-  rows: LegacySaasAccessAuditRow[],
-) {
+export function getRowsWithLegacySaasAccessIssues(rows: LegacySaasAccessAuditRow[]) {
   return rows.filter((row) => row.issues.length > 0);
 }
 
@@ -226,25 +184,12 @@ export function getTrialEndDate(trialDays: number) {
   return trialEndsAt;
 }
 
-export function getPreferredBillingCycle(
-  prices: Array<{ billingCycle: BillingCycle }>,
-) {
-  return (
-    prices.find((price) => price.billingCycle === BillingCycle.MONTHLY)
-      ?.billingCycle ??
-    prices[0]?.billingCycle ??
-    BillingCycle.MONTHLY
-  );
+export function getPreferredBillingCycle(prices: Array<{ billingCycle: BillingCycle }>) {
+  return prices.find((price) => price.billingCycle === BillingCycle.MONTHLY)?.billingCycle ?? prices[0]?.billingCycle ?? BillingCycle.MONTHLY;
 }
 
-export function getPreferredPlanPriceId(
-  prices: Array<{ id: number; billingCycle: BillingCycle }>,
-) {
-  return (
-    prices.find((price) => price.billingCycle === BillingCycle.MONTHLY)?.id ??
-    prices[0]?.id ??
-    null
-  );
+export function getPreferredPlanPriceId(prices: Array<{ id: number; billingCycle: BillingCycle }>) {
+  return prices.find((price) => price.billingCycle === BillingCycle.MONTHLY)?.id ?? prices[0]?.id ?? null;
 }
 
 export function formatAuditRows(rows: LegacySaasAccessAuditRow[]) {
@@ -272,12 +217,8 @@ function getCompanyIssues({
 }): LegacySaasAccessIssue[] {
   return [
     ...(!hasSubscription ? (['NO_USABLE_SUBSCRIPTION'] as const) : []),
-    ...(hasSubscription && planModuleCount === 0
-      ? (['PLAN_HAS_NO_MODULES'] as const)
-      : []),
-    ...(hasSubscription && planSidebarItemCount === 0
-      ? (['PLAN_HAS_NO_SIDEBAR_TEMPLATE'] as const)
-      : []),
+    ...(hasSubscription && planModuleCount === 0 ? (['PLAN_HAS_NO_MODULES'] as const) : []),
+    ...(hasSubscription && planSidebarItemCount === 0 ? (['PLAN_HAS_NO_SIDEBAR_TEMPLATE'] as const) : []),
     ...(activeBranchCount === 0 ? (['NO_ACTIVE_BRANCH_UNITS'] as const) : []),
   ];
 }
@@ -289,11 +230,7 @@ function countPlanModules(
     };
   }>,
 ) {
-  return new Set(
-    systems.flatMap((planSystem) =>
-      planSystem.system.modules.map((module) => module.moduleId),
-    ),
-  ).size;
+  return new Set(systems.flatMap((planSystem) => planSystem.system.modules.map((module) => module.moduleId))).size;
 }
 
 export { SubscriptionStatus };

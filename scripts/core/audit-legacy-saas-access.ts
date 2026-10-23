@@ -1,9 +1,5 @@
 import { prisma } from '../../prisma/seeds/prismaClient';
-import {
-  collectLegacySaasAccessAudit,
-  formatAuditRows,
-  getRowsWithLegacySaasAccessIssues,
-} from './legacySaasAccessBackfill';
+import { collectLegacySaasAccessAudit, formatAuditRows, getRowsWithLegacySaasAccessIssues } from './legacySaasAccessBackfill';
 
 async function main() {
   const rows = await collectLegacySaasAccessAudit(prisma);
@@ -29,9 +25,7 @@ async function main() {
     return;
   }
 
-  console.log(
-    'Run db:backfill-legacy-saas-access:* in dry-run mode to preview repairs.',
-  );
+  console.log('Run db:backfill-legacy-saas-access:* in dry-run mode to preview repairs.');
 }
 
 main()

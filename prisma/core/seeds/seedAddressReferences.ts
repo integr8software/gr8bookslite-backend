@@ -70,11 +70,7 @@ export async function seedAddressReferences() {
   );
 }
 
-async function createInBatches<T>(
-  label: string,
-  rows: T[],
-  createBatch: (batch: T[]) => Promise<unknown>,
-) {
+async function createInBatches<T>(label: string, rows: T[], createBatch: (batch: T[]) => Promise<unknown>) {
   for (let index = 0; index < rows.length; index += batchSize) {
     await createBatch(rows.slice(index, index + batchSize));
   }
@@ -93,13 +89,7 @@ function readRegionRows(): RegionSeedRow[] {
 }
 
 function readProvinceRows(): ProvinceSeedRow[] {
-  return readCsvRows('province.csv', [
-    'id',
-    'psgcCode',
-    'provDesc',
-    'regCode',
-    'provCode',
-  ])
+  return readCsvRows('province.csv', ['id', 'psgcCode', 'provDesc', 'regCode', 'provCode'])
     .map((columns) => ({
       psgcCode: columns[1]?.trim() ?? '',
       code: columns[4]?.trim() ?? '',
@@ -110,14 +100,7 @@ function readProvinceRows(): ProvinceSeedRow[] {
 }
 
 function readCityMunicipalityRows(): CityMunicipalitySeedRow[] {
-  return readCsvRows('citymunicipality.csv', [
-    'id',
-    'psgcCode',
-    'citymunDesc',
-    'regDesc',
-    'provCode',
-    'citymunCode',
-  ])
+  return readCsvRows('citymunicipality.csv', ['id', 'psgcCode', 'citymunDesc', 'regDesc', 'provCode', 'citymunCode'])
     .map((columns) => ({
       psgcCode: columns[1]?.trim() ?? '',
       code: columns[5]?.trim() ?? '',
@@ -125,25 +108,11 @@ function readCityMunicipalityRows(): CityMunicipalitySeedRow[] {
       regionCode: columns[3]?.trim() ?? '',
       provinceCode: columns[4]?.trim() ?? '',
     }))
-    .filter(
-      (row) =>
-        row.psgcCode &&
-        row.code &&
-        row.name &&
-        row.regionCode &&
-        row.provinceCode,
-    );
+    .filter((row) => row.psgcCode && row.code && row.name && row.regionCode && row.provinceCode);
 }
 
 function readBarangayRows(): BarangaySeedRow[] {
-  return readCsvRows('barangay.csv', [
-    'id',
-    'brgyCode',
-    'brgyDesc',
-    'regCode',
-    'provCode',
-    'citymunCode',
-  ])
+  return readCsvRows('barangay.csv', ['id', 'brgyCode', 'brgyDesc', 'regCode', 'provCode', 'citymunCode'])
     .map((columns) => ({
       psgcCode: columns[1]?.trim() ?? '',
       code: columns[1]?.trim() ?? '',
@@ -152,15 +121,7 @@ function readBarangayRows(): BarangaySeedRow[] {
       provinceCode: columns[4]?.trim() ?? '',
       cityMunicipalityCode: columns[5]?.trim() ?? '',
     }))
-    .filter(
-      (row) =>
-        row.psgcCode &&
-        row.code &&
-        row.name &&
-        row.regionCode &&
-        row.provinceCode &&
-        row.cityMunicipalityCode,
-    );
+    .filter((row) => row.psgcCode && row.code && row.name && row.regionCode && row.provinceCode && row.cityMunicipalityCode);
 }
 
 function readCsvRows(fileName: string, expectedHeaders: string[]): string[][] {
@@ -173,9 +134,7 @@ function readCsvRows(fileName: string, expectedHeaders: string[]): string[][] {
     throw new Error(`Unexpected address CSV header in ${filePath}.`);
   }
 
-  return dataLines
-    .filter((line) => line.trim().length > 0)
-    .map((line) => parseCsvLine(line));
+  return dataLines.filter((line) => line.trim().length > 0).map((line) => parseCsvLine(line));
 }
 
 function parseCsvLine(line: string): string[] {

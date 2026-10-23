@@ -65,7 +65,11 @@ describe('collection receipt number resolution', () => {
 });
 
 describe('CollectionReceiptService approval transitions', () => {
-  const service = new CollectionReceiptService({ persistence: {} } as unknown as BooksPrismaService, {} as CoreLookupService, {} as CollectionReceiptAccountingService);
+  const service = new CollectionReceiptService(
+    { persistence: {} } as unknown as BooksPrismaService,
+    {} as CoreLookupService,
+    {} as CollectionReceiptAccountingService,
+  );
 
   it('allows a draft receipt to be submitted for approval', () => {
     expect(() => service['ensureStatusTransitionAllowed'](CollectionReceiptStatus.DRAFT, CollectionReceiptStatus.FOR_APPROVAL)).not.toThrow();
@@ -79,7 +83,11 @@ describe('CollectionReceiptService approval transitions', () => {
 });
 
 describe('CollectionReceiptService entry persistence', () => {
-  const service = new CollectionReceiptService({ persistence: {} } as unknown as BooksPrismaService, {} as CoreLookupService, {} as CollectionReceiptAccountingService);
+  const service = new CollectionReceiptService(
+    { persistence: {} } as unknown as BooksPrismaService,
+    {} as CoreLookupService,
+    {} as CollectionReceiptAccountingService,
+  );
 
   it('stores each collection item and its hidden columns in CollectionReceiptDetails', async () => {
     const createMany = jest.fn().mockResolvedValue({ count: 1 });

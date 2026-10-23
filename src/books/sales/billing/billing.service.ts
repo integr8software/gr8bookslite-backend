@@ -579,9 +579,7 @@ export class BillingService {
   }
 
   private async mapInvoicesWithAuditUsers(invoices: BillingWithDetails[]) {
-    const userIds = invoices
-      .flatMap((invoice) => [invoice.createdByUserId, invoice.updatedByUserId])
-      .filter((id): id is number => typeof id === 'number');
+    const userIds = invoices.flatMap((invoice) => [invoice.createdByUserId, invoice.updatedByUserId]).filter((id): id is number => typeof id === 'number');
     const userNames = await this.core.auditUserNames(userIds);
 
     return invoices.map((invoice) => mapBilling(invoice, userNames));

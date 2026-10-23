@@ -154,12 +154,16 @@ export class RevolvingFundService {
       where: { id: recordId, companyId, deletedAt: null },
     });
     if (!record) throw new NotFoundException('Revolving Fund record not found.');
-    return getApprovalHistory(this.prisma, {
-      companyId,
-      moduleScope: RevolvingFundModuleCode,
-      referenceNo: record.transactionNo,
-      record,
-    }, this.core);
+    return getApprovalHistory(
+      this.prisma,
+      {
+        companyId,
+        moduleScope: RevolvingFundModuleCode,
+        referenceNo: record.transactionNo,
+        record,
+      },
+      this.core,
+    );
   }
 
   async getAuditTrail(user: AuthUser, id: string, includeAll = false) {
@@ -204,17 +208,25 @@ export class RevolvingFundService {
 
     const resolvedBranchId = await this.resolveBranchUnitId(companyId, branchUnitId);
 
-    const suggestion = await suggestTransactionNumberForCompanyBranch(this.prisma, {
-      branchUnitId: resolvedBranchId,
-      companyId,
-      moduleCode: RevolvingFundModuleCode,
-    }, this.core.numberingReferences());
+    const suggestion = await suggestTransactionNumberForCompanyBranch(
+      this.prisma,
+      {
+        branchUnitId: resolvedBranchId,
+        companyId,
+        moduleCode: RevolvingFundModuleCode,
+      },
+      this.core.numberingReferences(),
+    );
 
-    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(this.prisma, {
-      branchUnitId: resolvedBranchId,
-      companyId,
-      moduleCode: RevolvingFundModuleCode,
-    }, this.core.numberingReferences());
+    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(
+      this.prisma,
+      {
+        branchUnitId: resolvedBranchId,
+        companyId,
+        moduleCode: RevolvingFundModuleCode,
+      },
+      this.core.numberingReferences(),
+    );
     return {
       branchUnitId: resolvedBranchId,
       inputMode: suggestion.inputMode,
@@ -489,16 +501,24 @@ export class RevolvingFundService {
       const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? RevolvingFundStatus.DRAFT);
       const temporaryTransactionNo =
         targetStatus === RevolvingFundStatus.DRAFT
-          ? await generateTemporaryTransactionNumberForCompanyBranch(tx, { branchUnitId, companyId, moduleCode: RevolvingFundModuleCode }, this.core.numberingReferences())
+          ? await generateTemporaryTransactionNumberForCompanyBranch(
+              tx,
+              { branchUnitId, companyId, moduleCode: RevolvingFundModuleCode },
+              this.core.numberingReferences(),
+            )
           : null;
       const assignedNo =
         temporaryTransactionNo ??
-        (await resolveTransactionNumberForCompanyBranch(tx, {
-          branchUnitId,
-          companyId,
-          moduleCode: RevolvingFundModuleCode,
-          requestedTransactionNumber: inputNo,
-        }, this.core.numberingReferences()));
+        (await resolveTransactionNumberForCompanyBranch(
+          tx,
+          {
+            branchUnitId,
+            companyId,
+            moduleCode: RevolvingFundModuleCode,
+            requestedTransactionNumber: inputNo,
+          },
+          this.core.numberingReferences(),
+        ));
 
       const existing = await tx.revolvingFund.findFirst({
         where: { companyId, transactionNo: assignedNo, deletedAt: null },

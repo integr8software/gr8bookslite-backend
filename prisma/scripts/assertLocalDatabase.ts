@@ -4,9 +4,7 @@ export function assertLocalDatabase() {
   const databaseUrl = process.env.POSTGRES_URL ?? process.env.DATABASE_URL;
 
   if (!databaseUrl) {
-    throw new Error(
-      'POSTGRES_URL or DATABASE_URL is required. Run this through an npm script ending in :local.',
-    );
+    throw new Error('POSTGRES_URL or DATABASE_URL is required. Run this through an npm script ending in :local.');
   }
 
   let hostname: string;
@@ -18,8 +16,6 @@ export function assertLocalDatabase() {
   }
 
   if (!localDatabaseHosts.has(hostname)) {
-    throw new Error(
-      `Refusing to modify non-local database host "${hostname}". Run this command against local PostgreSQL only.`,
-    );
+    throw new Error(`Refusing to modify non-local database host "${hostname}". Run this command against local PostgreSQL only.`);
   }
 }

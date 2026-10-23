@@ -337,15 +337,7 @@ export class SalesInvoiceService {
       .trim();
   }
 
-  private async writeAudit(
-    user: AuthUser,
-    companyId: number,
-    id: bigint,
-    transactionNo: string,
-    action: string,
-    description: string,
-    status: string,
-  ) {
+  private async writeAudit(user: AuthUser, companyId: number, id: bigint, transactionNo: string, action: string, description: string, status: string) {
     await this.core.createAuditLog({
       data: {
         actorUserId: user.id,

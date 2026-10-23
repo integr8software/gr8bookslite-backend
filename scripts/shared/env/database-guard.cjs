@@ -1,7 +1,4 @@
-const {
-  APP_ENVIRONMENTS,
-  ENVIRONMENT_RULES,
-} = require('./environment-rules.cjs');
+const { APP_ENVIRONMENTS, ENVIRONMENT_RULES } = require('./environment-rules.cjs');
 
 const DATABASE_URL_VARIABLES = ['DATABASE_URL', 'DIRECT_URL'];
 
@@ -32,10 +29,7 @@ function detectCommandDomain(commandParts) {
 function classifyOperation(commandParts) {
   const [command, firstArgument, secondArgument] = commandParts;
 
-  if (
-    (command === 'nest' && firstArgument === 'start') ||
-    (command === 'node' && firstArgument?.endsWith('dist/src/main.js'))
-  ) {
+  if ((command === 'nest' && firstArgument === 'start') || (command === 'node' && firstArgument?.endsWith('dist/src/main.js'))) {
     return 'app:start';
   }
 
@@ -132,9 +126,7 @@ function getExpectedValues(environment, rule, propertyName, variableName) {
 
   const configuredValue = environment[variableName];
   if (!configuredValue) {
-    throw new Error(
-      `${variableName} is required when APP_ENV=${environment.APP_ENV}.`,
-    );
+    throw new Error(`${variableName} is required when APP_ENV=${environment.APP_ENV}.`);
   }
 
   return parseList(configuredValue);
@@ -149,9 +141,7 @@ function parseDatabaseUrl(variableName, value) {
   try {
     url = new URL(value);
   } catch {
-    throw new Error(
-      `${variableName} is not a valid PostgreSQL connection URL.`,
-    );
+    throw new Error(`${variableName} is not a valid PostgreSQL connection URL.`);
   }
 
   if (url.protocol !== 'postgresql:' && url.protocol !== 'postgres:') {
@@ -209,30 +199,16 @@ function assertDatabaseEnvironmentWithRule(environment, commandParts, domainRule
 
   const operation = classifyOperation(commandParts);
   if (!operation) {
-    throw new Error(
-      `Cannot classify guarded command: ${commandParts.join(' ')}.`,
-    );
+    throw new Error(`Cannot classify guarded command: ${commandParts.join(' ')}.`);
   }
 
   const rule = domainRule || ENVIRONMENT_RULES[appEnvironment];
   if (!rule.allowedOperations.includes(operation)) {
-    throw new Error(
-      `Operation "${operation}" is forbidden when APP_ENV=${appEnvironment}.`,
-    );
+    throw new Error(`Operation "${operation}" is forbidden when APP_ENV=${appEnvironment}.`);
   }
 
-  const allowedHosts = getExpectedValues(
-    environment,
-    rule,
-    'allowedHosts',
-    'DATABASE_GUARD_HOSTS',
-  );
-  const allowedDatabaseNames = getExpectedValues(
-    environment,
-    rule,
-    'allowedDatabaseNames',
-    'DATABASE_GUARD_NAME',
-  );
+  const allowedHosts = getExpectedValues(environment, rule, 'allowedHosts', 'DATABASE_GUARD_HOSTS');
+  const allowedDatabaseNames = getExpectedValues(environment, rule, 'allowedDatabaseNames', 'DATABASE_GUARD_NAME');
 
   const hasPostgresUrl = Boolean(environment.POSTGRES_URL);
   const hasDatabaseUrl = Boolean(environment.DATABASE_URL);
@@ -267,12 +243,10 @@ function assertDatabaseEnvironmentWithRule(environment, commandParts, domainRule
     }
 
     if (!allowedHosts.includes(serverUrl.hostname)) {
-      throw new Error(
-        `Refusing ${operation}: POSTGRES_URL host "${serverUrl.hostname}" is not allowed for APP_ENV=${appEnvironment}.`,
-      );
+      throw new Error(`Refusing ${operation}: POSTGRES_URL host "${serverUrl.hostname}" is not allowed for APP_ENV=${appEnvironment}.`);
     }
 
-    for (const [domain, dbName] of Object.entries(DOMAIN_DATABASE_NAMES)) {
+    for (const domain of Object.keys(DOMAIN_DATABASE_NAMES)) {
       const varName = `PRISMA_${domain.toUpperCase()}_DATABASE_URL`;
       if (!environment[varName]) {
         environment[varName] = resolveDomainDatabaseUrl(environment.POSTGRES_URL, domain);
@@ -282,9 +256,7 @@ function assertDatabaseEnvironmentWithRule(environment, commandParts, domainRule
     if (targetDomain) {
       const expectedDbName = DOMAIN_DATABASE_NAMES[targetDomain];
       if (!allowedDatabaseNames.includes(expectedDbName)) {
-        throw new Error(
-          `Refusing ${operation}: target database "${expectedDbName}" is not allowed for APP_ENV=${appEnvironment}.`,
-        );
+        throw new Error(`Refusing ${operation}: target database "${expectedDbName}" is not allowed for APP_ENV=${appEnvironment}.`);
       }
 
       if (environment.DATABASE_URL) {
@@ -299,9 +271,7 @@ function assertDatabaseEnvironmentWithRule(environment, commandParts, domainRule
       const allDomainDbs = Object.values(DOMAIN_DATABASE_NAMES);
       const hasAnyAllowed = allDomainDbs.some((db) => allowedDatabaseNames.includes(db));
       if (!hasAnyAllowed && !allowedDatabaseNames.includes('gr8booksneo_dev') && !allowedDatabaseNames.includes('gr8neo')) {
-        throw new Error(
-          `Refusing ${operation}: domain databases are not allowed for APP_ENV=${appEnvironment}.`,
-        );
+        throw new Error(`Refusing ${operation}: domain databases are not allowed for APP_ENV=${appEnvironment}.`);
       }
     }
   } else {
@@ -309,15 +279,11 @@ function assertDatabaseEnvironmentWithRule(environment, commandParts, domainRule
       const database = parseDatabaseUrl(variableName, environment[variableName]);
 
       if (!allowedHosts.includes(database.hostname)) {
-        throw new Error(
-          `Refusing ${operation}: ${variableName} host "${database.hostname}" is not allowed for APP_ENV=${appEnvironment}.`,
-        );
+        throw new Error(`Refusing ${operation}: ${variableName} host "${database.hostname}" is not allowed for APP_ENV=${appEnvironment}.`);
       }
 
       if (!allowedDatabaseNames.includes(database.databaseName)) {
-        throw new Error(
-          `Refusing ${operation}: ${variableName} database "${database.databaseName}" is not allowed for APP_ENV=${appEnvironment}.`,
-        );
+        throw new Error(`Refusing ${operation}: ${variableName} database "${database.databaseName}" is not allowed for APP_ENV=${appEnvironment}.`);
       }
 
       if (targetDomain) {
@@ -332,13 +298,8 @@ function assertDatabaseEnvironmentWithRule(environment, commandParts, domainRule
   }
 
   const confirmation = rule.confirmationByOperation?.[operation];
-  if (
-    confirmation &&
-    environment[confirmation.variable] !== confirmation.value
-  ) {
-    throw new Error(
-      `${confirmation.variable}=${confirmation.value} is required for ${operation} when APP_ENV=${appEnvironment}.`,
-    );
+  if (confirmation && environment[confirmation.variable] !== confirmation.value) {
+    throw new Error(`${confirmation.variable}=${confirmation.value} is required for ${operation} when APP_ENV=${appEnvironment}.`);
   }
 
   return {
@@ -361,18 +322,12 @@ function assertDomainDatabaseEnvironment(environment, domain, databaseUrl, comma
   }
   const originalRule = ENVIRONMENT_RULES[environment.APP_ENV];
   if (!originalRule) throw new Error('Invalid APP_ENV for domain Prisma command.');
-  const rule = originalRule.allowedDatabaseNamesFromEnvironment
-    ? originalRule
-    : { ...originalRule, allowedDatabaseNames: [expectedDatabaseName] };
+  const rule = originalRule.allowedDatabaseNamesFromEnvironment ? originalRule : { ...originalRule, allowedDatabaseNames: [expectedDatabaseName] };
 
   const envCopy = { ...environment };
   delete envCopy.POSTGRES_URL;
 
-  return assertDatabaseEnvironmentWithRule(
-    { ...envCopy, DATABASE_URL: databaseUrl, DIRECT_URL: databaseUrl },
-    commandParts,
-    rule,
-  );
+  return assertDatabaseEnvironmentWithRule({ ...envCopy, DATABASE_URL: databaseUrl, DIRECT_URL: databaseUrl }, commandParts, rule);
 }
 
 module.exports = {

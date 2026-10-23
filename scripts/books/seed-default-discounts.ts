@@ -16,8 +16,6 @@ void runSeedTask('Default discount seed', async () => {
       return seedCompanyDiscountMaintenanceDefaults(tx, company.id);
     });
 
-    console.log(
-      `Seeded ${createdCount} default discount${createdCount === 1 ? '' : 's'} for ${company.name} (${company.id}).`,
-    );
+    console.log(`Seeded ${createdCount} default discount${createdCount === 1 ? '' : 's'} for ${company.name} (${company.id}).`);
   }
 });

@@ -14,19 +14,13 @@ export async function seedModules() {
 
   await corePrisma.permission.updateMany({
     where: {
-      OR: [
-        { code: { in: inactiveModuleCodes } },
-        { code: { notIn: activeModuleCodes } },
-      ],
+      OR: [{ code: { in: inactiveModuleCodes } }, { code: { notIn: activeModuleCodes } }],
     },
     data: { isActive: false },
   });
   await corePrisma.module.updateMany({
     where: {
-      OR: [
-        { code: { in: inactiveModuleCodes } },
-        { code: { notIn: activeModuleCodes } },
-      ],
+      OR: [{ code: { in: inactiveModuleCodes } }, { code: { notIn: activeModuleCodes } }],
     },
     data: { isActive: false },
   });

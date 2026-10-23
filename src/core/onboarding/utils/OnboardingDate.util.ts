@@ -3,7 +3,7 @@ function padDatePart(value: number) {
 }
 
 export function getOnboardingDateParts(value: string) {
-  const match = /^(\d{4})-(\d{2})-(\d{2})$/.exec(value);
+  const match = value.match(/^(\d{4})-(\d{2})-(\d{2})$/);
 
   if (!match) {
     return null;

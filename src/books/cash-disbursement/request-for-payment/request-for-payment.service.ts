@@ -104,12 +104,16 @@ export class RequestForPaymentService {
   async getApprovalHistory(user: AuthUser, id: string) {
     const companyId = await this.authorize(user, PermissionAction.VIEW);
     const record = await this.findRecord(companyId, id);
-    return getApprovalHistory(this.prisma, {
-      companyId,
-      moduleScope: RequestForPaymentModuleCode,
-      referenceNo: record.transactionNo,
-      record,
-    }, this.core);
+    return getApprovalHistory(
+      this.prisma,
+      {
+        companyId,
+        moduleScope: RequestForPaymentModuleCode,
+        referenceNo: record.transactionNo,
+        record,
+      },
+      this.core,
+    );
   }
 
   async getAuditTrail(user: AuthUser, id: string, includeAll = false) {

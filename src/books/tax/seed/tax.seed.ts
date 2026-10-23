@@ -1,4 +1,4 @@
-import { Prisma, TaxAmountSource, TaxEntrySide, TaxPostingEvent, TaxTransactionScope } from '#gr8neo/prisma/books';
+import { TaxAmountSource, TaxEntrySide, TaxPostingEvent, TaxTransactionScope } from '#gr8neo/prisma/books';
 
 type TaxPostingRuleWriteClient = {
   tax: {

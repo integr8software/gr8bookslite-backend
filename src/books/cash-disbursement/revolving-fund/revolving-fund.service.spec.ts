@@ -159,11 +159,7 @@ describe('RevolvingFundService', () => {
         findMany: jest.fn().mockResolvedValue([]),
       },
     };
-    const copyFromService = new RevolvingFundService(
-      { persistence: prisma } as unknown as BooksPrismaService,
-      dummyCore,
-      {} as CompanyCurrencyService,
-    );
+    const copyFromService = new RevolvingFundService({ persistence: prisma } as unknown as BooksPrismaService, dummyCore, {} as CompanyCurrencyService);
 
     const result = await copyFromService.findCopyFromCandidates({ companyId: 7, id: 1, permissions: [], role: AppRole.SUPER_ADMIN } as never, {});
 
@@ -221,11 +217,7 @@ describe('RevolvingFundService', () => {
       findManyAuditLogs: jest.fn().mockResolvedValue(auditLogs),
       countAuditLog: jest.fn().mockResolvedValue(1),
     } as unknown as CoreLookupService;
-    const rfService = new RevolvingFundService(
-      { persistence: prisma } as unknown as BooksPrismaService,
-      coreMock,
-      {} as CompanyCurrencyService,
-    );
+    const rfService = new RevolvingFundService({ persistence: prisma } as unknown as BooksPrismaService, coreMock, {} as CompanyCurrencyService);
 
     const historyResult = await rfService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '601');
     expect(historyResult.history.approvers).toHaveLength(1);

@@ -6,11 +6,7 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { CustomizedReportsService } from './customized-reports.service';
 
 function createService(prisma: unknown = {}, core: unknown = {}) {
-  const booksPrisma = (
-    prisma && typeof prisma === 'object' && 'persistence' in (prisma as object)
-      ? prisma
-      : { persistence: prisma }
-  ) as BooksPrismaService;
+  const booksPrisma = (prisma && typeof prisma === 'object' && 'persistence' in prisma ? prisma : { persistence: prisma }) as BooksPrismaService;
   const coreLookup = (core ?? {}) as CoreLookupService;
   return new CustomizedReportsService(booksPrisma, coreLookup);
 }

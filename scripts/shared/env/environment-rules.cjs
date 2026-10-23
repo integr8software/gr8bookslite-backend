@@ -13,14 +13,7 @@ const SAFE_INFRASTRUCTURE_SEED_OPERATIONS = [
 const ENVIRONMENT_RULES = {
   local: {
     allowedHosts: ['localhost', '127.0.0.1', '[::1]'],
-    allowedDatabaseNames: [
-      'gr8neo_core',
-      'gr8neo_books',
-      'gr8neo_payroll',
-      'gr8neo_crm',
-      'gr8booksneo_dev',
-      'gr8neo',
-    ],
+    allowedDatabaseNames: ['gr8neo_core', 'gr8neo_books', 'gr8neo_payroll', 'gr8neo_crm', 'gr8booksneo_dev', 'gr8neo'],
     allowedOperations: [
       ...COMMON_APPLICATION_OPERATIONS,
       ...COMMON_READ_OPERATIONS,
@@ -43,13 +36,7 @@ const ENVIRONMENT_RULES = {
   },
   'shared-dev': {
     allowedHosts: ['server1.integr8.com.ph'],
-    allowedDatabaseNames: [
-      'gr8booksneo_shared_dev',
-      'gr8neo_shared_dev_core',
-      'gr8neo_shared_dev_books',
-      'gr8neo_shared_dev_payroll',
-      'gr8neo_shared_dev_crm',
-    ],
+    allowedDatabaseNames: ['gr8booksneo_shared_dev', 'gr8neo_shared_dev_core', 'gr8neo_shared_dev_books', 'gr8neo_shared_dev_payroll', 'gr8neo_shared_dev_crm'],
     allowedOperations: [
       ...COMMON_APPLICATION_OPERATIONS,
       ...COMMON_READ_OPERATIONS,

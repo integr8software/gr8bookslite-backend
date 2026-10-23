@@ -10,12 +10,7 @@ async function main() {
     throw new Error('Usage: ts-node repairLocalMigrationChecksum.ts <migration>');
   }
 
-  const migrationPath = resolve(
-    __dirname,
-    '../migrations',
-    migrationName,
-    'migration.sql',
-  );
+  const migrationPath = resolve(__dirname, '../migrations', migrationName, 'migration.sql');
   const migrationSql = readFileSync(migrationPath);
   const checksum = createHash('sha256').update(migrationSql).digest('hex');
   const updatedRows = await prisma.$executeRaw`
@@ -25,9 +20,7 @@ async function main() {
   `;
 
   if (updatedRows !== 1) {
-    throw new Error(
-      `Expected to update one migration row, updated ${updatedRows}.`,
-    );
+    throw new Error(`Expected to update one migration row, updated ${updatedRows}.`);
   }
 
   console.log(`Updated local migration checksum for ${migrationName}.`);

@@ -9,12 +9,8 @@ void runSeedTask('Default bank account seed', async () => {
   });
 
   for (const company of companies) {
-    const createdCount = await booksPrisma.$transaction((tx) =>
-      seedCompanyBankAccountDefaults(tx, company.id),
-    );
+    const createdCount = await booksPrisma.$transaction((tx) => seedCompanyBankAccountDefaults(tx, company.id));
 
-    console.log(
-      `Seeded ${createdCount} default bank account${createdCount === 1 ? '' : 's'} for ${company.name} (${company.id}).`,
-    );
+    console.log(`Seeded ${createdCount} default bank account${createdCount === 1 ? '' : 's'} for ${company.name} (${company.id}).`);
   }
 });

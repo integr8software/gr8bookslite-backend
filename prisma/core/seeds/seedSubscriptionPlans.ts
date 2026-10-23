@@ -49,8 +49,7 @@ const plans = [
   {
     code: 'REGULAR_PLAN_ACCOUNTING_AND_INVENTORY',
     name: 'Accounting and Inventory',
-    description:
-      'Regular accounting and inventory plan with standard 30-day billing.',
+    description: 'Regular accounting and inventory plan with standard 30-day billing.',
     currency: 'PHP',
     trialDays: 0,
     trialPriceInCents: 0,

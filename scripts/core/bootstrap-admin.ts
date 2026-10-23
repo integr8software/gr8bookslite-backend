@@ -4,4 +4,3 @@ import { runSeedTask } from '../../prisma/scripts/runSeedTask';
 void runSeedTask('Admin bootstrap', async () => {
   await seedSuperAdmin();
 });
-

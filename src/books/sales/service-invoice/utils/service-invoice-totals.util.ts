@@ -1,4 +1,3 @@
-import type { ServiceInvoiceDetails } from '#gr8neo/prisma/books';
 import type { ServiceInvoiceDetailDto } from '../dto/service-invoice-detail.dto';
 import type { ServiceInvoiceJournalEntryDto } from '../dto/service-invoice-journal-entry.dto';
 import type { ServiceInvoiceJournalEntry } from '../types/service-invoice-with-details.type';
@@ -21,10 +20,6 @@ export function getServiceInvoiceDetailTotals(details: ServiceInvoiceDetailDto[]
     }),
     { discountAmount: 0, grossAmount: 0, netAmount: 0, vatAmount: 0 },
   );
-}
-
-export function getPersistedServiceInvoiceDetailGross(details: ServiceInvoiceDetails[]) {
-  return roundCurrency(details.reduce((sum, detail) => sum + Number(detail.grossAmount), 0));
 }
 
 export function getJournalEntryTotals(journalEntries: Array<ServiceInvoiceJournalEntryDto | ServiceInvoiceJournalEntry>) {

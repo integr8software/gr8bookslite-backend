@@ -1,4 +1,3 @@
-import type { CollectionReceiptDetails } from '#gr8neo/prisma/books';
 import type { CollectionReceiptDetailDto } from '../dto/collection-receipt-detail.dto';
 import type { CollectionReceiptJournalEntryDto } from '../dto/collection-receipt-journal-entry.dto';
 import type { CollectionReceiptJournalEntry } from '../types/collection-receipt-with-details.type';
@@ -20,10 +19,6 @@ export function getCollectionReceiptDetailTotals(details: CollectionReceiptDetai
     }),
     { grossAmount: 0, netAmount: 0, vatAmount: 0 },
   );
-}
-
-export function getPersistedCollectionReceiptDetailGross(details: CollectionReceiptDetails[]) {
-  return roundCurrency(details.reduce((sum, detail) => sum + Number(detail.grossAmount), 0));
 }
 
 export function getJournalEntryTotals(journalEntries: Array<CollectionReceiptJournalEntryDto | CollectionReceiptJournalEntry>) {

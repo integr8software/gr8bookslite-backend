@@ -1,4 +1,3 @@
-import type { BillingInvoiceDetails } from '#gr8neo/prisma/books';
 import type { BillingInvoiceDetailDto } from '../dto/billing-invoice-detail.dto';
 import type { BillingInvoiceJournalEntryDto } from '../dto/billing-invoice-journal-entry.dto';
 import type { BillingInvoiceJournalEntry } from '../types/billing-invoice-with-details.type';
@@ -21,10 +20,6 @@ export function getBillingInvoiceDetailTotals(details: BillingInvoiceDetailDto[]
     }),
     { discountAmount: 0, grossAmount: 0, netAmount: 0, vatAmount: 0 },
   );
-}
-
-export function getPersistedBillingInvoiceDetailGross(details: BillingInvoiceDetails[]) {
-  return roundCurrency(details.reduce((sum, detail) => sum + Number(detail.grossAmount), 0));
 }
 
 export function getJournalEntryTotals(journalEntries: Array<BillingInvoiceJournalEntryDto | BillingInvoiceJournalEntry>) {

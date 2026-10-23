@@ -23,13 +23,6 @@ export interface CoreVerifiedBooksContext {
   readonly permission: string;
 }
 
-/** Reject serialized/request-body lookalikes at in-process persistence boundaries. */
-export function assertCoreVerifiedBooksContext(value: unknown): asserts value is CoreVerifiedBooksContext {
-  if (!value || typeof value !== 'object' || !(verifiedBooksContext in value) || value[verifiedBooksContext] !== true) {
-    throw new ForbiddenException('Core-verified Books context is required.');
-  }
-}
-
 export interface BooksAccessRequirement {
   readonly moduleCode: string;
   readonly permissionCode: string;

@@ -64,10 +64,7 @@ export class BooksCompanyProvisioningService {
     return this.core?.numberingReferences();
   }
 
-  private async getUserProfile(
-    callerTx: unknown,
-    userId: number,
-  ): Promise<{ name: string; email: string; contactNumber: string | null } | null> {
+  private async getUserProfile(callerTx: unknown, userId: number): Promise<{ name: string; email: string; contactNumber: string | null } | null> {
     if (callerTx && typeof callerTx === 'object' && 'user' in callerTx) {
       const user = await (callerTx as any).user.findUnique({
         where: { id: userId },
@@ -92,10 +89,7 @@ export class BooksCompanyProvisioningService {
   }
 
   /** Run the Books company setup in the caller's existing Prisma transaction. */
-  async initializeCompany(
-    tx: unknown,
-    input: { company: CompanyPartyProfile; userId: number; headOfficeId: number },
-  ): Promise<BooksProvisioningResult> {
+  async initializeCompany(tx: unknown, input: { company: CompanyPartyProfile; userId: number; headOfficeId: number }): Promise<BooksProvisioningResult> {
     const db = this.getBooksClient(tx);
     const references = this.getNumberingReferences(tx);
     const userProfile = await this.getUserProfile(tx, input.userId);
@@ -292,18 +286,9 @@ export class BooksCompanyProvisioningService {
     }
   }
 
-  private async resolvePartyNumberingSource(
-    tx: Prisma.TransactionClient,
-    companyId: number,
-    branchUnitId: number,
-    references?: TransactionNumberReferences,
-  ) {
+  private async resolvePartyNumberingSource(tx: Prisma.TransactionClient, companyId: number, branchUnitId: number, references?: TransactionNumberReferences) {
     const refs = references ?? this.getNumberingReferences();
-    const branchSetup = await findTransactionNumberForCompanyBranch(
-      tx,
-      { branchUnitId, companyId, moduleCode: PartyTransactionModuleCode },
-      refs,
-    );
+    const branchSetup = await findTransactionNumberForCompanyBranch(tx, { branchUnitId, companyId, moduleCode: PartyTransactionModuleCode }, refs);
     if (branchSetup) {
       return { branchUnitId, inputMode: branchSetup.inputMode };
     }

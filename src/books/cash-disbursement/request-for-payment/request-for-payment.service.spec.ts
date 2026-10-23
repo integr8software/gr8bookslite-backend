@@ -22,7 +22,10 @@ type RequestForPaymentServiceInternals = {
 };
 
 describe('RequestForPaymentService', () => {
-  const service = new RequestForPaymentService({ persistence: {} } as BooksPrismaService, {} as CoreLookupService) as unknown as RequestForPaymentServiceInternals;
+  const service = new RequestForPaymentService(
+    { persistence: {} } as BooksPrismaService,
+    {} as CoreLookupService,
+  ) as unknown as RequestForPaymentServiceInternals;
 
   it('calculates the header amount from its request details', () => {
     expect(service.calculateAmount([{ amount: 1250 }, { amount: 3750 }, {}])).toBe(5000);
@@ -72,10 +75,7 @@ describe('RequestForPaymentService', () => {
         },
       },
     } as unknown as BooksPrismaService;
-    const serviceWithWorkflow = new RequestForPaymentService(
-      prismaWithWorkflow,
-      {} as CoreLookupService,
-    ) as unknown as RequestForPaymentServiceInternals;
+    const serviceWithWorkflow = new RequestForPaymentService(prismaWithWorkflow, {} as CoreLookupService) as unknown as RequestForPaymentServiceInternals;
 
     const prismaWithoutWorkflow = {
       persistence: {
@@ -84,10 +84,7 @@ describe('RequestForPaymentService', () => {
         },
       },
     } as unknown as BooksPrismaService;
-    const serviceWithoutWorkflow = new RequestForPaymentService(
-      prismaWithoutWorkflow,
-      {} as CoreLookupService,
-    ) as unknown as RequestForPaymentServiceInternals;
+    const serviceWithoutWorkflow = new RequestForPaymentService(prismaWithoutWorkflow, {} as CoreLookupService) as unknown as RequestForPaymentServiceInternals;
 
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RequestForPaymentStatus.FOR_APPROVAL)).resolves.toBe(
       RequestForPaymentStatus.FOR_APPROVAL,

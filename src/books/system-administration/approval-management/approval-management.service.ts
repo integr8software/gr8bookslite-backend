@@ -320,15 +320,7 @@ export class ApprovalManagementService {
       }
     }
 
-    const missingUserIds = [
-      ...new Set(
-        contexts.flatMap((c) =>
-          c.progress.approvers
-            .filter((a) => !a.user?.name)
-            .map((a) => a.userId),
-        ),
-      ),
-    ];
+    const missingUserIds = [...new Set(contexts.flatMap((c) => c.progress.approvers.filter((a) => !a.user?.name).map((a) => a.userId)))];
     const userMap = missingUserIds.length > 0 && this.core ? await this.core.auditUserNames(missingUserIds) : new Map<number, string>();
 
     for (const context of contexts) {
@@ -2210,13 +2202,7 @@ export class ApprovalManagementService {
       throw new NotFoundException('Approval transaction not found.');
     }
 
-    const missingUserIds = [
-      ...new Set(
-        updated.approvers
-          .filter((a) => !a.user?.name)
-          .map((a) => a.userId),
-      ),
-    ];
+    const missingUserIds = [...new Set(updated.approvers.filter((a) => !a.user?.name).map((a) => a.userId))];
     const userMap = missingUserIds.length > 0 && this.core ? await this.core.auditUserNames(missingUserIds) : new Map<number, string>();
 
     return mapApprovalContext(
@@ -3342,7 +3328,7 @@ function mapApprovalContext(context: ApprovalContext, currentUserId: number, use
   const currentApprover = isSequential ? firstPendingApprover : canCurrentUserAct ? selectedApprover : firstPendingApprover;
   const blockerName =
     isSequential && !canCurrentUserAct
-      ? firstPendingApprover?.user?.name ?? (firstPendingApprover ? userMap?.get(firstPendingApprover.userId) : undefined)
+      ? (firstPendingApprover?.user?.name ?? (firstPendingApprover ? userMap?.get(firstPendingApprover.userId) : undefined))
       : undefined;
 
   return {

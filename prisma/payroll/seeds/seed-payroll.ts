@@ -2,6 +2,7 @@ import { assertLocalDatabase } from '../../scripts/assertLocalDatabase';
 import { runSeedTask } from '../../scripts/runSeedTask';
 
 export async function seedPayroll() {
+  await Promise.resolve();
   console.log('Payroll domain has no seeders defined yet.');
 }
 

@@ -19,9 +19,7 @@ async function main() {
   const auditRows = await collectLegacySaasAccessAudit(prisma);
   const issueRows = getRowsWithLegacySaasAccessIssues(auditRows);
 
-  console.log(
-    `Legacy SaaS access backfill (${applyChanges ? 'apply' : 'dry-run'}).`,
-  );
+  console.log(`Legacy SaaS access backfill (${applyChanges ? 'apply' : 'dry-run'}).`);
   console.log(
     `Default subscription plan: ${planSummary.plan.code} (${planSummary.moduleCount} modules, ${planSummary.sidebarItemCount} sidebar template items).`,
   );
@@ -32,21 +30,13 @@ async function main() {
     return;
   }
 
-  const affectedCompanyIds = [
-    ...new Set(issueRows.map((row) => row.companyId)),
-  ];
+  const affectedCompanyIds = [...new Set(issueRows.map((row) => row.companyId))];
 
   if (!applyChanges) {
     console.log('');
-    console.log(
-      `Dry run only. Re-run with --apply to repair ${affectedCompanyIds.length} affected company record(s).`,
-    );
-    console.log(
-      'Repair creates missing subscriptions and remaps legacy subscriptions whose plans have no module-system entitlements.',
-    );
-    console.log(
-      'Use --plan-code <CODE> or LEGACY_SAAS_DEFAULT_PLAN_CODE to choose a different default plan.',
-    );
+    console.log(`Dry run only. Re-run with --apply to repair ${affectedCompanyIds.length} affected company record(s).`);
+    console.log('Repair creates missing subscriptions and remaps legacy subscriptions whose plans have no module-system entitlements.');
+    console.log('Use --plan-code <CODE> or LEGACY_SAAS_DEFAULT_PLAN_CODE to choose a different default plan.');
     return;
   }
 
@@ -139,9 +129,7 @@ async function main() {
           data: {
             companyId: company.id,
             subscriptionPlanId: planSummary.plan.id,
-            subscriptionPlanPriceId: getPreferredPlanPriceId(
-              planSummary.plan.prices,
-            ),
+            subscriptionPlanPriceId: getPreferredPlanPriceId(planSummary.plan.prices),
             billingCycle: getPreferredBillingCycle(planSummary.plan.prices),
             billingProvider: planSummary.plan.billingProvider,
             status: SubscriptionStatus.TRIALING,
@@ -155,9 +143,7 @@ async function main() {
           where: { id: latestSubscription.id },
           data: {
             subscriptionPlanId: planSummary.plan.id,
-            subscriptionPlanPriceId: getPreferredPlanPriceId(
-              planSummary.plan.prices,
-            ),
+            subscriptionPlanPriceId: getPreferredPlanPriceId(planSummary.plan.prices),
             billingCycle: getPreferredBillingCycle(planSummary.plan.prices),
             billingProvider: planSummary.plan.billingProvider,
           },
@@ -217,15 +203,8 @@ function subscriptionPlanNeedsRemap(subscription: {
     }>;
   };
 }) {
-  const moduleIds = new Set(
-    subscription.plan.systems.flatMap((planSystem) =>
-      planSystem.system.modules.map((module) => module.moduleId),
-    ),
-  );
-  const sidebarItemCount = subscription.plan.systems.reduce(
-    (sum, planSystem) => sum + planSystem.system.sidebarItems.length,
-    0,
-  );
+  const moduleIds = new Set(subscription.plan.systems.flatMap((planSystem) => planSystem.system.modules.map((module) => module.moduleId)));
+  const sidebarItemCount = subscription.plan.systems.reduce((sum, planSystem) => sum + planSystem.system.sidebarItems.length, 0);
 
   return moduleIds.size === 0 || sidebarItemCount === 0;
 }

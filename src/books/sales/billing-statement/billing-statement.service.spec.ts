@@ -10,7 +10,11 @@ type BillingStatementServiceInternals = {
 };
 
 describe('BillingStatementService', () => {
-  const service = new BillingStatementService({ persistence: {} } as never, {} as never, {} as BillingStatementAccountingService) as unknown as BillingStatementServiceInternals;
+  const service = new BillingStatementService(
+    { persistence: {} } as never,
+    {} as never,
+    {} as BillingStatementAccountingService,
+  ) as unknown as BillingStatementServiceInternals;
 
   it('allows only billing statement lifecycle transitions supported by the workflow', () => {
     const allowedTransitions: Array<[BillingStatementStatus, BillingStatementStatus]> = [
