@@ -154,6 +154,18 @@ export class CollectionReceiptResponseDto {
   paymentId!: string | null;
 
   @ApiPropertyOptional({ nullable: true })
+  fromBank!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  fromAccountNo!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  toBank!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  toAccountNo!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
   paymentType!: string | null;
 
   @ApiProperty()

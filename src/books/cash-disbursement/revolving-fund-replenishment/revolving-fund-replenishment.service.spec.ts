@@ -98,7 +98,10 @@ describe('RevolvingFundReplenishmentService', () => {
     await writeService.createDetails(tx, 7, null, 11n, [{ grossAmount: 100, vatTypeId: 11, atcId: 22 }]);
 
     expect(findMany).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: expect.objectContaining({ id: 11, taxType: { in: ['INPUT VAT'] } }) }));
-    expect(findMany).toHaveBeenNthCalledWith(2, expect.objectContaining({ where: expect.objectContaining({ id: 22, taxType: { in: ['EWT', 'CWT'] } }) }));
+    expect(findMany).toHaveBeenNthCalledWith(
+      2,
+      expect.objectContaining({ where: expect.objectContaining({ id: 22, taxType: { in: ['EWT', 'CWT', 'FWT', 'WVAT'] } }) }),
+    );
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ grossAmount: 100, vatTypeId: 11, atcId: 22 }) }));
   });
 

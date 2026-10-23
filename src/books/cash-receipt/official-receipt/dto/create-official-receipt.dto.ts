@@ -56,6 +56,24 @@ export class CreateOfficialReceiptDto {
   @MaxLength(40)
   paymentId?: string | null;
 
+  @ApiPropertyOptional({ example: '1', nullable: true, description: 'Bank Masterfile ID.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  fromBank?: string | null;
+
+  @ApiPropertyOptional({ maxLength: 120, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  toBank?: string | null;
+
+  @ApiPropertyOptional({ maxLength: 120, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  toAccountNo?: string | null;
+
   @IsString()
   @MaxLength(10)
   currency!: string;

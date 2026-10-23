@@ -119,6 +119,61 @@ export class OfficialReceiptService {
     };
   }
 
+  async getApprovalHistory(user: AuthUser, id: string) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    this.ensureCan(user, companyId, PermissionAction.VIEW);
+    const receipt = await this.findReceiptOrThrow(companyId, parsePositiveBigIntId(id));
+    const approval = await this.prisma.approvalTransaction.findFirst({
+      where: { companyId, moduleScope: OfficialReceiptModuleCode, referenceNo: receipt.transactionNo },
+      include: { approvers: { orderBy: { sequence: 'asc' } } },
+    });
+    const approverUserIds = approval?.approvers.map((item) => item.userId) ?? [];
+    const userNames = await this.core.auditUserNames(approverUserIds);
+
+    return {
+      history: {
+        createdAt: receipt.createdAt.toISOString(),
+        submittedAt: approval?.createdAt.toISOString() ?? null,
+        status: receipt.status,
+        postedAt: receipt.postedAt?.toISOString() ?? null,
+        disapprovedAt: receipt.disapprovedAt?.toISOString() ?? null,
+        approvers:
+          approval?.approvers.map((item) => ({
+            name: userNames.get(item.userId) ?? 'System',
+            sequence: item.sequence,
+            status: item.status,
+            approvedAt: item.approvedAt?.toISOString() ?? null,
+            remarks: item.remarks,
+          })) ?? [],
+      },
+    };
+  }
+
+  async getAuditTrail(user: AuthUser, id: string) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    this.ensureCan(user, companyId, PermissionAction.VIEW);
+    const receipt = await this.findReceiptOrThrow(companyId, parsePositiveBigIntId(id));
+    const events = await this.core.findManyAuditLogs({
+      where: { companyId, entityType: 'Official Receipt', entityId: receipt.id.toString() },
+      include: { actorUser: { select: { name: true } } },
+      orderBy: { createdAt: 'desc' },
+    });
+
+    return {
+      events: events.map((event) => ({
+        action: event.action,
+        description:
+          event.metadata && typeof event.metadata === 'object' && !Array.isArray(event.metadata) && 'description' in event.metadata
+            ? ((event.metadata as Record<string, unknown>).description as string)
+            : event.action,
+        actorName: event.actorUser?.name ?? 'System',
+        timestamp: event.createdAt.toISOString(),
+      })),
+    };
+  }
+
   async suggestTransactionNumber(user: AuthUser, requestedBranchUnitId?: number) {
     const companyId = this.getActiveCompanyId(user);
     await this.ensureCompanyAccess(user, companyId);
@@ -160,6 +215,7 @@ export class OfficialReceiptService {
     try {
       const receipt = await this.prisma.$transaction(async (tx) => {
         const references = await this.resolveReceiptReferences(tx, companyId, dto);
+        const fromBank = await this.resolveFromBank(tx, companyId, dto.fromBank);
         await this.journalVoucherCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
           companyId,
@@ -198,6 +254,10 @@ export class OfficialReceiptService {
               cleanOptional(dto.customerCode) ??
               'Manual customer',
             paymentId: references.payment?.id ?? null,
+            fromBankId: fromBank?.id ?? null,
+            fromAccountNo: fromBank?.accountNumber ?? null,
+            toBank: cleanOptional(dto.toBank),
+            toAccountNo: cleanOptional(dto.toAccountNo),
             receivableAccountId: references.receivableAccount?.id ?? null,
             referenceNo: cleanOptional(dto.referenceNo),
             remarks: cleanOptional(dto.remarks),
@@ -256,6 +316,7 @@ export class OfficialReceiptService {
     try {
       const receipt = await this.prisma.$transaction(async (tx) => {
         const references = await this.resolveReceiptReferences(tx, companyId, fullDto);
+        const fromBank = await this.resolveFromBank(tx, companyId, fullDto.fromBank);
         await this.journalVoucherCopySourceService.validateCopiedDetails(tx, {
           branchUnitId: current.branchUnitId,
           companyId,
@@ -295,6 +356,10 @@ export class OfficialReceiptService {
               cleanOptional(fullDto.customerCode) ??
               'Manual customer',
             paymentId: references.payment?.id ?? null,
+            fromBankId: fromBank?.id ?? null,
+            fromAccountNo: fromBank?.accountNumber ?? null,
+            toBank: cleanOptional(fullDto.toBank),
+            toAccountNo: cleanOptional(fullDto.toAccountNo),
             receivableAccountId: references.receivableAccount?.id ?? null,
             referenceNo: cleanOptional(fullDto.referenceNo),
             remarks: cleanOptional(fullDto.remarks),
@@ -804,6 +869,18 @@ export class OfficialReceiptService {
     }
 
     return party;
+  }
+
+  private async resolveFromBank(tx: PrismaWriteClient, companyId: number, fromBank?: string | null) {
+    const id = parseOptionalPositiveBigIntId(fromBank, 'fromBank');
+    if (!id) return null;
+
+    const bank = await tx.bankAccount.findFirst({
+      where: { id, companyId, status: ChartAccountStatus.ACTIVE },
+      select: { id: true, accountNumber: true },
+    });
+    if (!bank) throw new BadRequestException('From Bank must reference an active company Bank Masterfile account.');
+    return bank;
   }
 
   private async resolvePaymentType(tx: PrismaWriteClient, companyId: number, paymentId?: string | null): Promise<PaymentType | null> {

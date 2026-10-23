@@ -100,6 +100,10 @@ model OfficialReceipt {
   branchUnitId        Int                      @map("branch_unit_id")
   partyId             BigInt?                  @map("party_id")
   paymentId           BigInt?                  @map("payment_id")
+  fromBankId          BigInt?                  @map("from_bank_id")
+  fromAccountNo       String?                  @map("from_account_no") @db.VarChar(120)
+  toBank              String?                  @map("to_bank") @db.VarChar(120)
+  toAccountNo         String?                  @map("to_account_no") @db.VarChar(120)
   receivableAccountId BigInt?                  @map("receivable_account_id")
   transactionNo       String                   @map("transaction_no") @db.VarChar(80)
   documentDate        DateTime                 @map("document_date") @db.Date
@@ -134,6 +138,7 @@ model OfficialReceipt {
   updatedAt           DateTime                 @updatedAt @map("updated_at")
   party               Party?                   @relation(fields: [partyId], references: [id], onDelete: SetNull)
   payment             PaymentType?             @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  fromBank            BankAccount?             @relation("OfficialReceiptFromBank", fields: [fromBankId], references: [id], onDelete: SetNull)
   receivableAccount   ChartAccount?            @relation(fields: [receivableAccountId], references: [id], onDelete: Restrict)
   details             OfficialReceiptDetails[]
 
@@ -142,6 +147,7 @@ model OfficialReceipt {
   @@index([companyId, documentDate], map: "official_receipts_company_document_date_idx")
   @@index([partyId], map: "official_receipts_party_id_idx")
   @@index([paymentId], map: "official_receipts_payment_id_idx")
+  @@index([fromBankId], map: "official_receipts_from_bank_id_idx")
   @@index([receivableAccountId], map: "official_receipts_receivable_account_id_idx")
   @@map("official_receipts")
 }
@@ -185,6 +191,10 @@ model CollectionReceipt {
   branchUnitId        Int                        @map("branch_unit_id")
   partyId             BigInt?                    @map("party_id")
   paymentId           BigInt?                    @map("payment_id")
+  fromBankId          BigInt?                    @map("from_bank_id")
+  fromAccountNo       String?                    @map("from_account_no") @db.VarChar(120)
+  toBank              String?                    @map("to_bank") @db.VarChar(120)
+  toAccountNo         String?                    @map("to_account_no") @db.VarChar(120)
   receivableAccountId BigInt?                    @map("receivable_account_id")
   transactionNo       String                     @map("transaction_no") @db.VarChar(80)
   temporaryId         String?                    @map("temporary_id") @db.VarChar(100)
@@ -220,6 +230,7 @@ model CollectionReceipt {
   updatedAt           DateTime                   @updatedAt @map("updated_at")
   party               Party?                     @relation(fields: [partyId], references: [id], onDelete: SetNull)
   payment             PaymentType?               @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  fromBank            BankAccount?               @relation("CollectionReceiptFromBank", fields: [fromBankId], references: [id], onDelete: SetNull)
   receivableAccount   ChartAccount?              @relation(fields: [receivableAccountId], references: [id], onDelete: Restrict)
   details             CollectionReceiptDetails[]
 
@@ -229,6 +240,7 @@ model CollectionReceipt {
   @@index([companyId, documentDate], map: "collection_receipts_company_document_date_idx")
   @@index([partyId], map: "collection_receipts_party_id_idx")
   @@index([paymentId], map: "collection_receipts_payment_id_idx")
+  @@index([fromBankId], map: "collection_receipts_from_bank_id_idx")
   @@index([receivableAccountId], map: "collection_receipts_receivable_account_id_idx")
   @@map("collection_receipts")
 }
@@ -270,6 +282,10 @@ model AcknowledgementReceipt {
   branchUnitId        Int                             @map("branch_unit_id")
   partyId             BigInt?                         @map("party_id")
   paymentId           BigInt?                         @map("payment_id")
+  fromBankId          BigInt?                         @map("from_bank_id")
+  fromAccountNo       String?                         @map("from_account_no") @db.VarChar(120)
+  toBank              String?                         @map("to_bank") @db.VarChar(120)
+  toAccountNo         String?                         @map("to_account_no") @db.VarChar(120)
   receivableAccountId BigInt?                         @map("receivable_account_id")
   transactionNo       String                          @map("transaction_no") @db.VarChar(80)
   documentDate        DateTime                        @map("document_date") @db.Date
@@ -304,6 +320,7 @@ model AcknowledgementReceipt {
   updatedAt           DateTime                        @updatedAt @map("updated_at")
   party               Party?                          @relation(fields: [partyId], references: [id], onDelete: SetNull)
   payment             PaymentType?                    @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  fromBank            BankAccount?                    @relation("AcknowledgementReceiptFromBank", fields: [fromBankId], references: [id], onDelete: SetNull)
   receivableAccount   ChartAccount?                   @relation(fields: [receivableAccountId], references: [id], onDelete: Restrict)
   details             AcknowledgementReceiptDetails[]
 
@@ -312,6 +329,7 @@ model AcknowledgementReceipt {
   @@index([companyId, documentDate], map: "acknowledgement_receipts_company_document_date_idx")
   @@index([partyId], map: "acknowledgement_receipts_party_id_idx")
   @@index([paymentId], map: "acknowledgement_receipts_payment_id_idx")
+  @@index([fromBankId], map: "acknowledgement_receipts_from_bank_id_idx")
   @@index([receivableAccountId], map: "acknowledgement_receipts_receivable_account_id_idx")
   @@map("acknowledgement_receipts")
 }
@@ -353,6 +371,10 @@ model ProvisionalReceipt {
   branchUnitId        Int                         @map("branch_unit_id")
   partyId             BigInt?                     @map("party_id")
   paymentId           BigInt?                     @map("payment_id")
+  fromBankId          BigInt?                     @map("from_bank_id")
+  fromAccountNo       String?                     @map("from_account_no") @db.VarChar(120)
+  toBank              String?                     @map("to_bank") @db.VarChar(120)
+  toAccountNo         String?                     @map("to_account_no") @db.VarChar(120)
   receivableAccountId BigInt?                     @map("receivable_account_id")
   transactionNo       String                      @map("transaction_no") @db.VarChar(80)
   documentDate        DateTime                    @map("document_date") @db.Date
@@ -387,6 +409,7 @@ model ProvisionalReceipt {
   updatedAt           DateTime                    @updatedAt @map("updated_at")
   party               Party?                      @relation(fields: [partyId], references: [id], onDelete: SetNull)
   payment             PaymentType?                @relation(fields: [paymentId], references: [id], onDelete: SetNull)
+  fromBank            BankAccount?                @relation("ProvisionalReceiptFromBank", fields: [fromBankId], references: [id], onDelete: SetNull)
   receivableAccount   ChartAccount?               @relation(fields: [receivableAccountId], references: [id], onDelete: Restrict)
   details             ProvisionalReceiptDetails[]
 
@@ -395,6 +418,7 @@ model ProvisionalReceipt {
   @@index([companyId, documentDate], map: "provisional_receipts_company_document_date_idx")
   @@index([partyId], map: "provisional_receipts_party_id_idx")
   @@index([paymentId], map: "provisional_receipts_payment_id_idx")
+  @@index([fromBankId], map: "provisional_receipts_from_bank_id_idx")
   @@index([receivableAccountId], map: "provisional_receipts_receivable_account_id_idx")
   @@map("provisional_receipts")
 }

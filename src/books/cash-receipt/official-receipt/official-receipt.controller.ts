@@ -14,6 +14,7 @@ import {
 import { UpdateOfficialReceiptStatusDto } from './dto/update-official-receipt-status.dto';
 import { UpdateOfficialReceiptDto } from './dto/update-official-receipt.dto';
 import { OfficialReceiptService } from './official-receipt.service';
+import { SalesApprovalHistoryResponseDto, SalesAuditTrailResponseDto } from '../../sales/dto/sales-transaction-history-response.dto';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -44,6 +45,20 @@ export class OfficialReceiptController {
   @ApiOkResponse({ description: 'official receipt retrieved.', type: OfficialReceiptContainerResponseDto })
   findOne(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query() query: GetOfficialReceiptListQueryDto) {
     return this.officialReceiptService.findOne(user, id, query.branchUnitId);
+  }
+
+  @Get(':id/approval-history')
+  @ApiOperation({ summary: 'Get official receipt approval history' })
+  @ApiOkResponse({ description: 'Collection receipt approval history retrieved.', type: SalesApprovalHistoryResponseDto })
+  getApprovalHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.officialReceiptService.getApprovalHistory(user, id);
+  }
+
+  @Get(':id/audit-trail')
+  @ApiOperation({ summary: 'Get official receipt audit trail' })
+  @ApiOkResponse({ description: 'Collection receipt audit trail retrieved.', type: SalesAuditTrailResponseDto })
+  getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.officialReceiptService.getAuditTrail(user, id);
   }
 
   @Post()

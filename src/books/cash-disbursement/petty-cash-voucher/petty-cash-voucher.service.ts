@@ -797,7 +797,10 @@ export class PettyCashVoucherService {
           vatTypeId: await resolveTaxId(tx, line.vatTypeId, line.vatType, { taxTypes: ['INPUT VAT'], label: 'VAT' }),
           vatPercent: line.vatPercent ?? 0,
           vatAmount,
-          atcId: await resolveTaxId(tx, line.atcId, line.atcCode, { taxTypes: ['EWT', 'CWT'], label: 'ATC' }),
+          atcId: await resolveTaxId(tx, line.atcId, line.atcCode, {
+            taxTypes: ['EWT'],
+            label: `Line ${lineNumber} EWT (ATC ID: ${line.atcId ?? 'none'}, code: ${line.atcCode?.trim() || 'none'})`,
+          }),
           atcRate: line.atcRate ?? 0,
           atcAmount,
           responsibilityCenterId: detailRcId,

@@ -1042,7 +1042,7 @@ export class RevolvingFundService {
 
           vatAmount,
 
-          atcId: await resolveTaxId(tx, line.atcId, line.atcCode, { taxTypes: ['EWT', 'CWT'], label: 'ATC' }),
+          atcId: await resolveTaxId(tx, line.atcId, line.atcCode, { taxTypes: ['EWT', 'CWT', 'FWT', 'WVAT'], label: 'ATC' }),
 
           atcRate: line.atcRate ?? 0,
 

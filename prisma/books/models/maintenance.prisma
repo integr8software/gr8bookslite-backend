@@ -362,6 +362,10 @@ model BankAccount {
   coa                  ChartAccount        @relation(fields: [coaId], references: [id], onDelete: Restrict)
   defaultForParties    Party[]             @relation("PartyDefaultBankAccount")
   requestForPayments   RequestForPayment[]
+  officialReceipts     OfficialReceipt[]   @relation("OfficialReceiptFromBank")
+  collectionReceipts   CollectionReceipt[] @relation("CollectionReceiptFromBank")
+  acknowledgementReceipts AcknowledgementReceipt[] @relation("AcknowledgementReceiptFromBank")
+  provisionalReceipts  ProvisionalReceipt[] @relation("ProvisionalReceiptFromBank")
 
   @@index([coaId], map: "bank_accounts_coa_id_idx")
   @@index([status], map: "bank_accounts_status_idx")

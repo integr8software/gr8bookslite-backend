@@ -1138,7 +1138,7 @@ export class CashVoucherService {
           }),
           vatPercent: new Prisma.Decimal(String(line.input.vatPercent || 0)),
           vatAmount: new Prisma.Decimal(String(line.input.vatAmount || 0)),
-          atcId: await resolveTaxId(tx, line.input.atcId, line.input.atcCode, { taxTypes: ['EWT', 'CWT'], label: 'ATC' }),
+          atcId: await resolveTaxId(tx, line.input.atcId, line.input.atcCode, { taxTypes: ['EWT', 'CWT', 'FWT', 'WVAT'], label: 'ATC' }),
           atcRate: new Prisma.Decimal(String(line.input.atcRate || 0)),
           atcAmount: new Prisma.Decimal(String(line.input.atcAmount || 0)),
           netPayableAmount: new Prisma.Decimal(String(line.input.netPayableAmount || line.input.debit || 0)),

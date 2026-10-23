@@ -166,9 +166,14 @@ describe('OcrNormalizer', () => {
     ['PR document date', 'PR', 'INVOICE_RECEIPT_DATE', 'prDate'],
     ['PO document date', 'PO', 'INVOICE_RECEIPT_DATE', 'documentDate'],
     ['legacy SI invoice ID', 'SI', 'INVOICE_RECEIPT_ID', 'invoiceNumber'],
+    ['billing invoice ID', 'BI', 'INVOICE_RECEIPT_ID', 'invoiceNumber'],
     ['legacy PCV receipt ID', 'PCV', 'INVOICE_RECEIPT_ID', 'receiptNumber'],
     ['legacy GR delivery receipt ID', 'GR', 'INVOICE_RECEIPT_ID', 'drNumber'],
     ['legacy RFP statement ID', 'RFP', 'INVOICE_RECEIPT_ID', 'statementNumber'],
+    ['official receipt ID', 'OR', 'INVOICE_RECEIPT_ID', 'receiptNumber'],
+    ['collection receipt date', 'CR', 'INVOICE_RECEIPT_DATE', 'receiptDate'],
+    ['provisional receipt customer', 'PVR', 'CUSTOMER_NAME', 'customerName'],
+    ['acknowledgement receipt total', 'AR', 'TOTAL', 'totalAmount'],
   ])('resolves typed module mapping: %s', (_title, moduleCode, typeText, expectedField) => {
     const result = normalizer.normalize(
       {
