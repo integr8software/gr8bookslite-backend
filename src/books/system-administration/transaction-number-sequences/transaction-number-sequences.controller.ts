@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, UseGuards } from '@nestjs/common';
-import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -11,6 +11,7 @@ import { GenerateTransactionNumberDto } from './dto/generate-transaction-number.
 import { TransactionNumberSequencesService } from './transaction-number-sequences.service';
 
 @UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
 @ApiTags('Transaction Number Sequences')
 @Controller({
   path: 'system-administration/transaction-number-sequences',
@@ -26,6 +27,7 @@ export class TransactionNumberSequencesController {
       ttl: 60_000,
     },
   })
+  @ApiOperation({ summary: 'Get transaction number sequence bootstrap data' })
   @ApiOkResponse({ type: TransactionNumberSequenceBootstrapResponseDto })
   findBootstrap(@CurrentUser() user: AuthUser) {
     return this.transactionNumberSequencesService.findBootstrap(user);
@@ -60,6 +62,7 @@ export class TransactionNumberSequencesController {
   @Post(':moduleId/generate')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @ApiOperation({ summary: 'Generate and reserve the next transaction number' })
+  @ApiOkResponse({ description: 'Transaction number generated.' })
   generate(@CurrentUser() user: AuthUser, @Param('moduleId', ParseIntPipe) moduleId: number, @Body() dto: GenerateTransactionNumberDto) {
     return this.transactionNumberSequencesService.generate(user, moduleId, dto.branchUnitId);
   }
@@ -67,6 +70,7 @@ export class TransactionNumberSequencesController {
   @Post(':moduleId/validate-starting-number')
   @Throttle({ default: { limit: 60, ttl: 60_000 } })
   @ApiOperation({ summary: 'Validate transaction number starting value' })
+  @ApiOkResponse({ description: 'Transaction number starting value validated.' })
   validateStartingNumber(@CurrentUser() user: AuthUser, @Param('moduleId', ParseIntPipe) moduleId: number, @Body() dto: UpdateTransactionNumberSequenceDto) {
     return this.transactionNumberSequencesService.validateStartingNumber(user, moduleId, dto);
   }

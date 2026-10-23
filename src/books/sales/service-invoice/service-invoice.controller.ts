@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
@@ -17,6 +17,7 @@ import { ServiceInvoiceService } from './service-invoice.service';
 import { SalesApprovalHistoryResponseDto, SalesAuditTrailResponseDto } from '../dto/sales-transaction-history-response.dto';
 
 @UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
 @ApiTags('Service Invoice')
 @Controller({
   path: 'sales/service-invoice',
@@ -26,18 +27,21 @@ export class ServiceInvoiceController {
   constructor(private readonly serviceInvoiceService: ServiceInvoiceService) {}
 
   @Get()
+  @ApiOperation({ summary: 'List service invoices' })
   @ApiOkResponse({ description: 'Service invoices retrieved.', type: ServiceInvoiceListResponseDto })
   findAll(@CurrentUser() user: AuthUser, @Query() query: GetServiceInvoiceListQueryDto) {
     return this.serviceInvoiceService.findAll(user, query);
   }
 
   @Get('transaction-number')
+  @ApiOperation({ summary: 'Suggest a service invoice transaction number' })
   @ApiOkResponse({ description: 'Service invoice transaction number retrieved.', type: ServiceInvoiceNumberSuggestionResponseDto })
   suggestTransactionNumber(@CurrentUser() user: AuthUser, @Query() query: GetServiceInvoiceListQueryDto) {
     return this.serviceInvoiceService.suggestTransactionNumber(user, query.branchUnitId);
   }
 
   @Get(':id')
+  @ApiOperation({ summary: 'Get a service invoice by ID' })
   @ApiOkResponse({ description: 'Service invoice retrieved.', type: ServiceInvoiceContainerResponseDto })
   findOne(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query() query: GetServiceInvoiceListQueryDto) {
     return this.serviceInvoiceService.findOne(user, id, query.branchUnitId);
@@ -58,18 +62,21 @@ export class ServiceInvoiceController {
   }
 
   @Post()
+  @ApiOperation({ summary: 'Create a service invoice' })
   @ApiCreatedResponse({ description: 'Service invoice created.', type: SaveServiceInvoiceResponseDto })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateServiceInvoiceDto) {
     return this.serviceInvoiceService.create(user, dto);
   }
 
   @Patch(':id')
+  @ApiOperation({ summary: 'Update a service invoice' })
   @ApiOkResponse({ description: 'Service invoice updated.', type: SaveServiceInvoiceResponseDto })
   update(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateServiceInvoiceDto) {
     return this.serviceInvoiceService.update(user, id, dto);
   }
 
   @Patch(':id/status')
+  @ApiOperation({ summary: 'Update a service invoice status' })
   @ApiOkResponse({ description: 'Service invoice status updated.', type: SaveServiceInvoiceResponseDto })
   updateStatus(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateServiceInvoiceStatusDto) {
     return this.serviceInvoiceService.updateStatus(user, id, dto);

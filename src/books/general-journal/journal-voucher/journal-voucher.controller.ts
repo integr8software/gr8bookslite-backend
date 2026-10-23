@@ -28,18 +28,21 @@ export class JournalVoucherController {
   ) {}
 
   @Get()
+  @ApiOperation({ summary: 'List journal vouchers' })
   @ApiOkResponse({ description: 'Journal vouchers retrieved.' })
   findAll(@CurrentUser() user: AuthUser, @Query() query: GetJournalVoucherListQueryDto) {
     return this.journalVoucherService.findAll(user, query);
   }
 
   @Get('transaction-number')
+  @ApiOperation({ summary: 'Suggest a journal voucher transaction number' })
   @ApiOkResponse({ description: 'Journal voucher transaction number retrieved.' })
   suggestTransactionNumber(@CurrentUser() user: AuthUser, @Query() query: GetJournalVoucherListQueryDto) {
     return this.journalVoucherService.suggestTransactionNumber(user, query.branchUnitId);
   }
 
   @Get('lookups')
+  @ApiOperation({ summary: 'Get journal voucher lookup options' })
   @ApiOkResponse({ description: 'Journal voucher lookup options retrieved.' })
   findLookupOptions(@CurrentUser() user: AuthUser) {
     return this.journalVoucherLookupService.findOptions(user);
@@ -60,24 +63,28 @@ export class JournalVoucherController {
   }
 
   @Get(':id')
+  @ApiOperation({ summary: 'Get a journal voucher by ID' })
   @ApiOkResponse({ description: 'Journal voucher retrieved.' })
   findOne(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query() query: GetJournalVoucherListQueryDto) {
     return this.journalVoucherService.findOne(user, id, query.branchUnitId);
   }
 
   @Post()
+  @ApiOperation({ summary: 'Create a journal voucher' })
   @ApiCreatedResponse({ description: 'Journal voucher created.' })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateJournalVoucherDto) {
     return this.journalVoucherService.create(user, dto);
   }
 
   @Patch(':id')
+  @ApiOperation({ summary: 'Update a journal voucher' })
   @ApiOkResponse({ description: 'Journal voucher updated.' })
   update(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateJournalVoucherDto) {
     return this.journalVoucherService.update(user, id, dto);
   }
 
   @Patch(':id/status')
+  @ApiOperation({ summary: 'Update a journal voucher status' })
   @ApiOkResponse({ description: 'Journal voucher status updated.' })
   updateStatus(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateJournalVoucherStatusDto) {
     return this.journalVoucherService.updateStatus(user, id, dto);

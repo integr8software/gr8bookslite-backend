@@ -14,10 +14,10 @@ export class CreateWorkspaceUserDto {
   email!: string;
 
   @IsOptional()
-  @IsString()
   @Matches(ContactNumberPattern, {
     message: 'Enter a valid contact number in the format.',
   })
+  @IsString()
   contactNumber?: string;
 
   @IsArray()

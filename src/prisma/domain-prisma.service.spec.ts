@@ -14,13 +14,17 @@ const booksConstructor = require('#gr8neo/prisma/books').PrismaClient as jest.Mo
 
 describe('Dormant domain Prisma providers', () => {
   const original = process.env.POSTGRES_URL;
+  const originalDatabaseUrl = process.env.DATABASE_URL;
   beforeEach(() => {
     jest.resetAllMocks();
     delete process.env.POSTGRES_URL;
+    delete process.env.DATABASE_URL;
   });
   afterAll(() => {
     if (original === undefined) delete process.env.POSTGRES_URL;
     else process.env.POSTGRES_URL = original;
+    if (originalDatabaseUrl === undefined) delete process.env.DATABASE_URL;
+    else process.env.DATABASE_URL = originalDatabaseUrl;
   });
 
   it('compiles and initializes PrismaModule with domain providers', async () => {

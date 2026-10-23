@@ -36,11 +36,7 @@ export class CreateApproverSetupDto {
   @IsDateString()
   validUntil?: string;
 
-  @ApiProperty({
-    type: [Number],
-    example: [1, 2],
-    description: 'Existing User ids. The User model currently uses integer ids.',
-  })
+  @ApiProperty({ type: [Number], example: [1, 2] })
   @IsArray()
   @ArrayMinSize(1)
   @ArrayMaxSize(5)

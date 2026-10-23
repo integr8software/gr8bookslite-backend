@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Patch, Post, Query, Req, Res, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle, Throttle } from '@nestjs/throttler';
 import type { Request, Response } from 'express';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
@@ -20,6 +21,7 @@ import { VerifyPasswordChangeCodeDto } from './dto/verify-password-change-code.d
 import { VerifyEmailDto } from './dto/verify-email.dto';
 import { JwtAuthGuard } from './guards/jwt-auth.guard';
 
+@ApiTags('Auth')
 @Controller({
   path: 'auth',
   version: '1',
@@ -35,6 +37,8 @@ export class AuthController {
     },
   })
   @Post('register')
+  @ApiOperation({ summary: 'Register a new user account' })
+  @ApiOkResponse({ description: 'Registration submitted.' })
   register(@Body() dto: RegisterDto) {
     return this.authService.register(dto);
   }
@@ -47,6 +51,8 @@ export class AuthController {
     },
   })
   @Post('verify-email')
+  @ApiOperation({ summary: 'Verify user email address' })
+  @ApiOkResponse({ description: 'Email verified.' })
   verifyEmail(@Body() dto: VerifyEmailDto) {
     return this.authService.verifyEmail(dto);
   }
@@ -59,6 +65,8 @@ export class AuthController {
     },
   })
   @Post('resend-verification')
+  @ApiOperation({ summary: 'Resend email verification code' })
+  @ApiOkResponse({ description: 'Verification code resent.' })
   resendVerification(@Body() dto: ResendVerificationDto) {
     return this.authService.resendVerification(dto);
   }
@@ -71,6 +79,8 @@ export class AuthController {
     },
   })
   @Post('change-verification-email')
+  @ApiOperation({ summary: 'Change unverified user email address' })
+  @ApiOkResponse({ description: 'Verification email updated.' })
   changeVerificationEmail(@Body() dto: ChangeVerificationEmailDto) {
     return this.authService.changeVerificationEmail(dto);
   }
@@ -83,6 +93,8 @@ export class AuthController {
     },
   })
   @Post('forgot-password')
+  @ApiOperation({ summary: 'Request password reset code' })
+  @ApiOkResponse({ description: 'Password reset code sent.' })
   forgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.authService.forgotPassword(dto);
   }
@@ -95,6 +107,8 @@ export class AuthController {
     },
   })
   @Post('resend-forgot-password')
+  @ApiOperation({ summary: 'Resend password reset code' })
+  @ApiOkResponse({ description: 'Password reset code resent.' })
   resendForgotPassword(@Body() dto: ForgotPasswordDto) {
     return this.authService.resendForgotPassword(dto);
   }
@@ -107,6 +121,8 @@ export class AuthController {
     },
   })
   @Post('verify-forgot-password-code')
+  @ApiOperation({ summary: 'Verify password reset code' })
+  @ApiOkResponse({ description: 'Password reset code verified.' })
   verifyForgotPasswordCode(@Body() dto: VerifyForgotPasswordCodeDto) {
     return this.authService.verifyForgotPasswordCode(dto);
   }
@@ -119,6 +135,8 @@ export class AuthController {
     },
   })
   @Post('reset-password')
+  @ApiOperation({ summary: 'Reset user password with verified code' })
+  @ApiOkResponse({ description: 'Password reset.' })
   resetPassword(@Body() dto: ResetPasswordDto) {
     return this.authService.resetPassword(dto);
   }
@@ -131,6 +149,8 @@ export class AuthController {
     },
   })
   @Post('workspace-invitation/activate')
+  @ApiOperation({ summary: 'Activate invited workspace user account' })
+  @ApiOkResponse({ description: 'Workspace invitation activated.' })
   activateWorkspaceUser(@Body() dto: ActivateWorkspaceUserDto) {
     return this.authService.activateWorkspaceUser(dto);
   }
@@ -143,6 +163,8 @@ export class AuthController {
     },
   })
   @Post('login')
+  @ApiOperation({ summary: 'Authenticate user with email and password' })
+  @ApiOkResponse({ description: 'User authenticated.' })
   login(@Body() dto: LoginDto) {
     return this.authService.login(dto);
   }
@@ -155,6 +177,8 @@ export class AuthController {
     },
   })
   @Get('google')
+  @ApiOperation({ summary: 'Begin Google OAuth authentication flow' })
+  @ApiOkResponse({ description: 'Redirected to Google OAuth.' })
   googleAuth(@Query('mode') mode: string | undefined, @Res() response: Response) {
     response.redirect(this.authService.beginGoogleAuth(mode));
   }
@@ -167,6 +191,8 @@ export class AuthController {
     },
   })
   @Get('google/callback')
+  @ApiOperation({ summary: 'Handle Google OAuth callback' })
+  @ApiOkResponse({ description: 'Google OAuth callback processed.' })
   async googleAuthCallback(
     @Query('code') code: string | undefined,
     @Query('state') state: string | undefined,
@@ -190,12 +216,17 @@ export class AuthController {
     },
   })
   @Post('google/session')
+  @ApiOperation({ summary: 'Exchange Google OAuth handoff code for session' })
+  @ApiOkResponse({ description: 'Google OAuth session exchanged.' })
   exchangeGoogleSession(@Body() dto: ExchangeGoogleSessionDto) {
     return this.authService.exchangeGoogleSession(dto.handoffCode);
   }
 
   @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @Post('logout')
+  @ApiOperation({ summary: 'Log out current user session' })
+  @ApiOkResponse({ description: 'User logged out.' })
   logout(@CurrentUser() user: AuthUser, @Req() request: Request) {
     return this.authService.logout(user, {
       ipAddress: getRequestIpAddress(request),
@@ -204,33 +235,48 @@ export class AuthController {
   }
 
   @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @SkipThrottle()
   @Get('me')
+  @ApiOperation({ summary: 'Get current authenticated user profile' })
+  @ApiOkResponse({ description: 'Authenticated user profile retrieved.' })
   me(@CurrentUser() user: AuthUser) {
     return this.authService.getProfile(user);
   }
 
   @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @SkipThrottle()
   @Post('context/company')
+  @ApiOperation({ summary: 'Switch active company context' })
+  @ApiOkResponse({ description: 'Active company context switched.' })
   async switchCompanyContext(@CurrentUser() user: AuthUser, @Body() dto: SwitchCompanyContextDto) {
     return this.authService.switchCompanyContext(user, dto.companyId);
   }
 
   @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @Post('me/password/otp')
+  @ApiOperation({ summary: 'Request OTP for authenticated password change' })
+  @ApiOkResponse({ description: 'Password change OTP sent.' })
   requestPasswordChangeOtp(@CurrentUser() user: AuthUser) {
     return this.authService.requestPasswordChangeOtp(user);
   }
 
   @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @Post('me/password/verify-otp')
+  @ApiOperation({ summary: 'Verify OTP for authenticated password change' })
+  @ApiOkResponse({ description: 'Password change OTP verified.' })
   verifyPasswordChangeOtp(@CurrentUser() user: AuthUser, @Body() dto: VerifyPasswordChangeCodeDto) {
     return this.authService.verifyPasswordChangeOtp(user, dto);
   }
 
   @UseGuards(JwtAuthGuard)
+  @ApiBearerAuth()
   @Patch('me/password')
+  @ApiOperation({ summary: 'Change authenticated user password' })
+  @ApiOkResponse({ description: 'Authenticated user password changed.' })
   changeAuthenticatedPassword(@CurrentUser() user: AuthUser, @Body() dto: ChangeAuthenticatedPasswordDto) {
     return this.authService.changeAuthenticatedPassword(user, dto);
   }

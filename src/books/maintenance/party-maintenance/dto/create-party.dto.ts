@@ -199,10 +199,10 @@ export class CreatePartyDto {
 
   @ApiPropertyOptional({ pattern: '^\\d{3}-\\d{3}-\\d{3}-\\d{3}$', nullable: true })
   @IsOptional()
-  @IsString()
   @Matches(/^\d{3}-\d{3}-\d{3}-\d{3}$/, {
     message: 'TIN must use the format 000-000-000-000.',
   })
+  @IsString()
   tin?: string | null;
 
   @ApiPropertyOptional({ maxLength: 40, nullable: true })
@@ -267,10 +267,10 @@ export class CreatePartyDto {
 
   @ApiPropertyOptional({ pattern: '^\\+63 \\d{3} \\d{3} \\d{4}$', nullable: true })
   @IsOptional()
-  @IsString()
   @Matches(/^\+63 \d{3} \d{3} \d{4}$/, {
     message: 'Contact number must use the format +63 000 000 0000.',
   })
+  @IsString()
   contactNo?: string | null;
 
   @ApiPropertyOptional({ maxLength: 40, nullable: true })

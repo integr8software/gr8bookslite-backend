@@ -28,10 +28,10 @@ export class CreateWorkspaceCompanyBillingDto {
   billingMode?: BillingMode;
 
   @IsOptional()
-  @IsString()
   @Matches(PaymentMethodPattern, {
     message: 'Enter a valid PayMongo payment method reference.',
   })
+  @IsString()
   paymentMethodId?: string;
 
   @IsOptional()
@@ -118,17 +118,17 @@ export class CreateWorkspaceCompanyDto {
   address!: string;
 
   @ApiProperty({ example: 'PH' })
-  @IsString()
   @Matches(/^[A-Z]{2}$/, {
     message: 'Select a valid company country.',
   })
+  @IsString()
   countryCode!: string;
 
   @ApiProperty({ example: 'PHP' })
-  @IsString()
   @Matches(/^[A-Z]{3}$/, {
     message: 'Select a valid base currency.',
   })
+  @IsString()
   baseCurrencyCode!: string;
 
   @IsString()

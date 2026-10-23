@@ -1,9 +1,11 @@
 import { Controller, Get } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
+import { ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { SkipThrottle } from '@nestjs/throttler';
 import { Public } from '../../common/decorators/public.decorator';
 import { CorePrismaService } from '../../prisma/core-prisma.service';
 
+@ApiTags('Health')
 @Public()
 @SkipThrottle()
 @Controller({
@@ -21,6 +23,8 @@ export class HealthController {
   ) {}
 
   @Get()
+  @ApiOperation({ summary: 'Get platform health status' })
+  @ApiOkResponse({ description: 'Health status retrieved.' })
   async getHealth() {
     const database = await this.getDatabaseHealth();
     const [modules, permissions, moduleSystemSidebarTemplates, platformVersion] = await Promise.all([

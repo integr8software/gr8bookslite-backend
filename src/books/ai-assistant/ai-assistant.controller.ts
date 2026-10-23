@@ -1,6 +1,6 @@
 import { Body, Controller, Get, HttpCode, HttpStatus, Param, Post, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ApiBody, ApiConsumes, ApiExtraModels, ApiOkResponse, ApiTags, getSchemaPath } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiBody, ApiConsumes, ApiExtraModels, ApiOkResponse, ApiOperation, ApiTags, getSchemaPath } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
@@ -18,6 +18,7 @@ import {
 import type { UploadedAiAssistantAudioFile } from './types/uploaded-ai-assistant-audio-file.type';
 
 @UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
 @ApiTags('AI Assistant')
 @ApiExtraModels(
   AiAssistantQueuedTranscriptionResponseDto,
@@ -34,6 +35,7 @@ export class AiAssistantController {
 
   @Post('chat')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Send a chat message to the AI assistant' })
   @ApiOkResponse({ type: AiAssistantChatResponseDto })
   chat(@CurrentUser() user: AuthUser, @Body() dto: AiAssistantChatDto) {
     return this.aiAssistantService.chat(user, dto);
@@ -41,6 +43,7 @@ export class AiAssistantController {
 
   @Post('transcribe')
   @HttpCode(HttpStatus.OK)
+  @ApiOperation({ summary: 'Transcribe uploaded audio for the AI assistant' })
   @ApiConsumes('multipart/form-data')
   @ApiBody({ type: AiAssistantTranscriptionUploadDto })
   @ApiOkResponse({
@@ -66,6 +69,7 @@ export class AiAssistantController {
   }
 
   @Get('transcribe/:jobId')
+  @ApiOperation({ summary: 'Get AI assistant audio transcription job status' })
   @ApiOkResponse({
     schema: {
       oneOf: [

@@ -10,18 +10,18 @@ const DatePattern = /^\d{4}-\d{2}-\d{2}$/;
 export class UpdateWorkspaceCompanyDto {
   @ApiPropertyOptional({ example: 'PH' })
   @IsOptional()
-  @IsString()
   @Matches(/^[A-Z]{2}$/, {
     message: 'Select a valid company country.',
   })
+  @IsString()
   countryCode?: string;
 
   @ApiPropertyOptional({ example: 'PHP' })
   @IsOptional()
-  @IsString()
   @Matches(/^[A-Z]{3}$/, {
     message: 'Select a valid base currency.',
   })
+  @IsString()
   baseCurrencyCode?: string;
 
   @IsOptional()

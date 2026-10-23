@@ -7,43 +7,43 @@ const ContactNumberPattern = /^\+63 \d{3} \d{3} \d{4}$/;
 const DatePattern = /^\d{4}-\d{2}-\d{2}$/;
 
 export class SaveOnboardingCompanyDetailsDto {
-  @IsString()
   @Matches(/^[A-Z]{2}$/, {
     message: 'Select a valid company country.',
   })
+  @IsString()
   countryCode!: string;
 
-  @IsString()
   @Matches(/^[A-Z]{3}$/, {
     message: 'Select a valid base currency.',
   })
+  @IsString()
   baseCurrencyCode!: string;
 
   @IsIn(['individual', 'non-individual'])
   taxpayerType!: 'individual' | 'non-individual';
 
   @ValidateIf((dto: SaveOnboardingCompanyDetailsDto) => dto.taxpayerType === 'individual')
-  @IsString()
-  @MinLength(2)
   @Matches(NamePattern, {
     message: 'Last name must contain letters only.',
   })
+  @IsString()
+  @MinLength(2)
   lastName?: string;
 
   @ValidateIf((dto: SaveOnboardingCompanyDetailsDto) => dto.taxpayerType === 'individual')
-  @IsString()
-  @MinLength(2)
   @Matches(NamePattern, {
     message: 'First name must contain letters only.',
   })
+  @IsString()
+  @MinLength(2)
   firstName?: string;
 
   @ValidateIf((dto: SaveOnboardingCompanyDetailsDto) => dto.taxpayerType === 'individual')
   @IsOptional()
-  @IsString()
   @Matches(OptionalNamePattern, {
     message: 'Middle name must contain letters only.',
   })
+  @IsString()
   middleName?: string;
 
   @ValidateIf((dto: SaveOnboardingCompanyDetailsDto) => dto.taxpayerType === 'non-individual')
@@ -66,10 +66,10 @@ export class SaveOnboardingCompanyDetailsDto {
   logoName!: string;
 
   @IsOptional()
-  @IsString()
   @Matches(/^image\//, {
     message: 'Logo MIME type must be an image type.',
   })
+  @IsString()
   logoMimeType?: string;
 
   @IsOptional()
@@ -86,38 +86,38 @@ export class SaveOnboardingCompanyDetailsDto {
   @MinLength(5)
   address!: string;
 
-  @IsString()
   @Matches(TinPattern, {
     message: 'Enter a valid TIN in the format XXX-XXX-XXX or XXX-XXX-XXX-XXX.',
   })
+  @IsString()
   tin!: string;
 
   @IsString()
   @IsEmail({}, { message: 'Enter a valid company email.' })
   companyEmail!: string;
 
-  @IsString()
   @Matches(ContactNumberPattern, {
     message: 'Enter a valid contact number in the format.',
   })
+  @IsString()
   contactNumber!: string;
 
-  @IsString()
   @Matches(DatePattern, {
     message: 'Select a valid report start date.',
   })
+  @IsString()
   reportStartDate!: string;
 
-  @IsString()
   @Matches(DatePattern, {
     message: 'Select a valid report end date.',
   })
+  @IsString()
   reportEndDate!: string;
 
   @IsOptional()
-  @IsString()
   @Matches(/^$|^(https?:\/\/)?([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(\/.*)?$/, {
     message: 'Enter a valid website URL.',
   })
+  @IsString()
   website?: string;
 }

@@ -1,5 +1,5 @@
 import { Body, Controller, Get, Post, Req, UseGuards } from '@nestjs/common';
-import { ApiOkResponse, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import type { Request } from 'express';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -9,8 +9,9 @@ import { WorkspaceAuditLogResponseDto } from './dto/workspace-audit-log-response
 import { getWorkspaceAuditLogRequestIpAddress } from './utils/workspace-audit-log-request.util';
 import { WorkspaceAuditLogsService } from './workspace-audit-logs.service';
 
-@UseGuards(JwtAuthGuard)
 @ApiTags('Workspace Audit Logs')
+@ApiBearerAuth()
+@UseGuards(JwtAuthGuard)
 @Controller({
   path: 'workspace/audit-logs',
   version: '1',
@@ -19,12 +20,15 @@ export class WorkspaceAuditLogsController {
   constructor(private readonly workspaceAuditLogsService: WorkspaceAuditLogsService) {}
 
   @Get()
+  @ApiOperation({ summary: 'List workspace audit logs' })
   @ApiOkResponse({ type: [WorkspaceAuditLogResponseDto] })
   findAll(@CurrentUser() user: AuthUser) {
     return this.workspaceAuditLogsService.findAll(user);
   }
 
   @Post('activity')
+  @ApiOperation({ summary: 'Record workspace activity' })
+  @ApiCreatedResponse({ description: 'Workspace activity recorded.' })
   recordActivity(@CurrentUser() user: AuthUser, @Body() dto: RecordWorkspaceActivityDto, @Req() request: Request) {
     return this.workspaceAuditLogsService.recordActivity(user, {
       path: dto.path ?? '',

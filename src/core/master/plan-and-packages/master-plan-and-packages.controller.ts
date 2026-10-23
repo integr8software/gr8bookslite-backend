@@ -1,4 +1,5 @@
 import { Body, Controller, Get, Post, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { RolesGuard } from '../../../common/guards/roles.guard';
@@ -7,6 +8,8 @@ import { CreateMasterPlanAndPackageDto } from './dto/create-master-plan-and-pack
 import { MasterPlanAndPackagesService } from './master-plan-and-packages.service';
 
 @UseGuards(JwtAuthGuard, RolesGuard)
+@ApiBearerAuth()
+@ApiTags('Master Plan and Packages')
 @Roles(AppRole.SUPER_ADMIN)
 @Controller({
   path: 'master/plan-and-packages',
@@ -16,11 +19,15 @@ export class MasterPlanAndPackagesController {
   constructor(private readonly masterPlanAndPackagesService: MasterPlanAndPackagesService) {}
 
   @Get()
+  @ApiOperation({ summary: 'List master subscription plans and packages' })
+  @ApiOkResponse({ description: 'Master plans and packages retrieved.' })
   listPlans() {
     return this.masterPlanAndPackagesService.listPlans();
   }
 
   @Post()
+  @ApiOperation({ summary: 'Create a master subscription plan and package' })
+  @ApiCreatedResponse({ description: 'Master plan and package created.' })
   createPlan(@Body() dto: CreateMasterPlanAndPackageDto) {
     return this.masterPlanAndPackagesService.createPlan(dto);
   }

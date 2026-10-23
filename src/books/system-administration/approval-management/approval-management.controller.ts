@@ -33,6 +33,7 @@ export class ApprovalManagementController {
       ttl: 60_000,
     },
   })
+  @ApiOperation({ summary: 'List transaction modules for approval management' })
   @ApiOkResponse({ type: ApprovalManagementModulesResponseDto })
   findModules() {
     return this.approvalManagement.findTransactionModules();
