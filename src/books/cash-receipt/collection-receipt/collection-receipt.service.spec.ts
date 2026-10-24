@@ -96,6 +96,8 @@ describe('CollectionReceiptService entry persistence', () => {
     } as unknown as Prisma.TransactionClient;
     const input: CollectionReceiptDetailDto = {
       lineNumber: 1,
+      checkNo: 'CHK-001',
+      checkDate: '2026-10-24',
       description: 'Service Revenue',
       partyCode: 'PM-1',
       partyName: 'Customer',
@@ -122,6 +124,8 @@ describe('CollectionReceiptService entry persistence', () => {
           companyId: 1,
           branchUnitId: 2,
           lineNumber: 1,
+          checkNo: 'CHK-001',
+          checkDate: '2026-10-24',
           description: 'Service Revenue',
           partyCodeSnapshot: 'PM-1',
           partyNameSnapshot: 'Customer',

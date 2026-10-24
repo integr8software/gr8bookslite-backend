@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsDateString, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMinSize, IsArray, IsBoolean, IsDateString, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 import { AcknowledgementReceiptDetailDto } from './acknowledgement-receipt-detail.dto';
 import { AcknowledgementReceiptJournalEntryDto } from './acknowledgement-receipt-journal-entry.dto';
 
@@ -65,6 +65,11 @@ export class CreateAcknowledgementReceiptDto {
   @IsString()
   @MaxLength(40)
   paymentId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isMultiCheckNumber?: boolean;
 
   @ApiPropertyOptional({ example: '1', nullable: true, description: 'Bank Masterfile ID.' })
   @IsOptional()

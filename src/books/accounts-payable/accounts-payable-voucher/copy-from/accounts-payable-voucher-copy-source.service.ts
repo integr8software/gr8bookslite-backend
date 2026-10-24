@@ -163,9 +163,9 @@ export class AccountsPayableVoucherCopySourceService {
           remarks: record.remarks,
           details: record.details.map((detail) => ({
             amount: Number(detail.amount),
-            ewt: detail.ewt,
-            atcAmount: Number(detail.ewtAmount),
-            atcRate: Number(detail.ewtPercent),
+            atc: detail.atc,
+            atcAmount: Number(detail.atcAmount),
+            atcRate: Number(detail.atcPercent),
             expenseAccountCode: detail.expenseAccountCodeSnapshot,
             expenseAccountId: detail.expenseAccountId.toString(),
             expenseType: detail.expenseTypeSnapshot,

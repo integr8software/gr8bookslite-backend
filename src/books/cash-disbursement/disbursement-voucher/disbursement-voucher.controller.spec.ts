@@ -1,4 +1,3 @@
-import { PATH_METADATA } from '@nestjs/common/constants';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { DisbursementVoucherController } from './disbursement-voucher.controller';
 import { DisbursementVoucherService } from './disbursement-voucher.service';
@@ -6,7 +5,6 @@ import type { GetDisbursementVoucherListQueryDto } from './dto/get-disbursement-
 
 describe('DisbursementVoucherController', () => {
   const service = {
-    suggestTransactionNumber: jest.fn(),
     findAll: jest.fn(),
     findOne: jest.fn(),
     create: jest.fn(),
@@ -18,19 +16,6 @@ describe('DisbursementVoucherController', () => {
   const user = { id: 1, companyId: 2 } as AuthUser;
 
   beforeEach(() => jest.clearAllMocks());
-
-  it('exposes the canonical transaction-number route', () => {
-    expect(Reflect.getMetadata(PATH_METADATA, DisbursementVoucherController.prototype.suggestTransactionNumber)).toBe('transaction-number');
-  });
-
-  it('delegates transaction number suggestions to the service', async () => {
-    const query = { branchUnitId: 3 } as GetDisbursementVoucherListQueryDto;
-    const response = { branchUnitId: 3, inputMode: 'AUTO', transactionNo: 'DV-0001' };
-    service.suggestTransactionNumber.mockResolvedValue(response);
-
-    await expect(controller.suggestTransactionNumber(user, query)).resolves.toBe(response);
-    expect(service.suggestTransactionNumber).toHaveBeenCalledWith(user, 3);
-  });
 
   it('delegates the complete disbursement-voucher workflow with realistic data', async () => {
     const id = '35b8399b-6857-4104-a940-daf7cd83512b';

@@ -31,7 +31,7 @@ describe('PartyMaintenanceService party ownership', () => {
     await expect(callPrivate(service, 'findPartyOrThrow', 11, 51n)).resolves.toBe(party);
     expect(prisma.party.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: { id: 51n, companyId: 11, deletedAt: null },
+        where: { id: 51n, companyId: 11, deletedAt: null, pendingUserVerification: false },
       }),
     );
   });

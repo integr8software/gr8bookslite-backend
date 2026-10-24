@@ -66,6 +66,7 @@ export function mapCashVoucher(voucher: CashVoucherWithDetails, userNames: Map<n
       netOfVatAmount: Number(detail.netOfVatAmount),
       vatTypeId: detail.vatTypeId ?? null,
       atcId: detail.atcId ?? null,
+      atcTreatment: detail.atcTreatment,
       vatType: detail.vatTypeTax?.taxCode ?? null,
       vatCode: detail.vatTypeTax?.taxCode ?? null,
       vatPercent: Number(detail.vatPercent),

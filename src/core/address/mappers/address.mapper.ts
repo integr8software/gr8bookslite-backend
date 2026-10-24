@@ -45,22 +45,22 @@ export function mapBarangay(barangay: Barangay) {
 
 export function mapAddressAutocomplete(row: AddressAutocompleteRow) {
   return {
-    label: row.label,
+    label: [row.name, row.cityMunicipality.name, row.province.name, row.region.name].join(', '),
     barangay: {
-      code: row.barangay_code,
-      name: row.barangay_name,
+      code: row.code,
+      name: row.name,
     },
     cityMunicipality: {
-      code: row.city_municipality_code,
-      name: row.city_municipality_name,
+      code: row.cityMunicipality.code,
+      name: row.cityMunicipality.name,
     },
     province: {
-      code: row.province_code,
-      name: row.province_name,
+      code: row.province.code,
+      name: row.province.name,
     },
     region: {
-      code: row.region_code,
-      name: row.region_name,
+      code: row.region.code,
+      name: row.region.name,
     },
   };
 }

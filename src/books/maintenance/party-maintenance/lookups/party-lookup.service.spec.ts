@@ -54,6 +54,7 @@ describe('PartyLookupService', () => {
         companyId: 11,
         deletedAt: null,
         status: PartyStatus.ACTIVE,
+        pendingUserVerification: false,
         partyTypes: { hasEvery: [PartyType.EMPLOYEE] },
         OR: [
           { partyCodeNo: { contains: 'ada', mode: 'insensitive' } },
@@ -183,6 +184,8 @@ describe('PartyLookupService', () => {
         defaultPaymentTypeId: 202n,
         defaultPaymentType: { name: 'Bank Transfer' },
         defaultBankAccountId: 303n,
+        defaultBank: 'BPI',
+        defaultBankAccountNo: '9876543210',
         defaultBankAccount: { bankName: 'BDO Unibank', accountNumber: '1234567890' },
         honorific: null,
         gender: null,
@@ -217,8 +220,8 @@ describe('PartyLookupService', () => {
         defaultResponsibilityCenterName: 'IT Department',
         defaultPaymentTypeId: '202',
         defaultPaymentTypeName: 'Bank Transfer',
-        defaultBank: 'BDO Unibank',
-        defaultBankAccountNo: '1234567890',
+        defaultBank: 'BPI',
+        defaultBankAccountNo: '9876543210',
       }),
     );
   });

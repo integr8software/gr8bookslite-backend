@@ -5,12 +5,7 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { CreateOfficialReceiptDto } from './dto/create-official-receipt.dto';
 import { GetOfficialReceiptListQueryDto } from './dto/get-official-receipt-list-query.dto';
-import {
-  SaveOfficialReceiptResponseDto,
-  OfficialReceiptContainerResponseDto,
-  OfficialReceiptListResponseDto,
-  OfficialReceiptNumberSuggestionResponseDto,
-} from './dto/official-receipt-response.dto';
+import { SaveOfficialReceiptResponseDto, OfficialReceiptContainerResponseDto, OfficialReceiptListResponseDto } from './dto/official-receipt-response.dto';
 import { UpdateOfficialReceiptStatusDto } from './dto/update-official-receipt-status.dto';
 import { UpdateOfficialReceiptDto } from './dto/update-official-receipt.dto';
 import { OfficialReceiptService } from './official-receipt.service';
@@ -31,13 +26,6 @@ export class OfficialReceiptController {
   @ApiOkResponse({ description: 'official receipts retrieved.', type: OfficialReceiptListResponseDto })
   findAll(@CurrentUser() user: AuthUser, @Query() query: GetOfficialReceiptListQueryDto) {
     return this.officialReceiptService.findAll(user, query);
-  }
-
-  @Get('transaction-number')
-  @ApiOperation({ summary: 'Suggest an official receipt transaction number' })
-  @ApiOkResponse({ description: 'official receipt transaction number retrieved.', type: OfficialReceiptNumberSuggestionResponseDto })
-  suggestTransactionNumber(@CurrentUser() user: AuthUser, @Query() query: GetOfficialReceiptListQueryDto) {
-    return this.officialReceiptService.suggestTransactionNumber(user, query.branchUnitId);
   }
 
   @Get(':id')

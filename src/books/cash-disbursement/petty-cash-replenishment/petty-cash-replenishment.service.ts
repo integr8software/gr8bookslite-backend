@@ -29,8 +29,6 @@ import { resolveTaxId } from '../../../common/utils/tax.util';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
-  suggestTransactionNumberForCompanyBranch,
-  suggestTemporaryTransactionNumberForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreatePettyCashReplenishmentDto } from './dto/create-petty-cash-replenishment.dto';
 import { GetPettyCashReplenishmentListQueryDto } from './dto/get-petty-cash-replenishment-list-query.dto';
@@ -227,38 +225,6 @@ export class PettyCashReplenishmentService {
       createdAt: log.createdAt,
       remarks: typeof log.metadata === 'object' && log.metadata !== null && 'remarks' in log.metadata ? stringifyAuditMetadataValue(log.metadata.remarks) : '',
     }));
-  }
-
-  async suggestTransactionNumber(user: AuthUser, branchUnitId?: number) {
-    const companyId = getActiveCompanyId(user);
-    await this.core.assertCompanyAccess(user, companyId);
-    const resolvedBranchId = await this.resolveBranchUnitId(companyId, branchUnitId);
-
-    const suggestion = await suggestTransactionNumberForCompanyBranch(
-      this.prisma,
-      {
-        branchUnitId: resolvedBranchId,
-        companyId,
-        moduleCode: PettyCashReplenishmentModuleCode,
-      },
-      this.core.numberingReferences(),
-    );
-
-    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(
-      this.prisma,
-      {
-        branchUnitId: resolvedBranchId,
-        companyId,
-        moduleCode: PettyCashReplenishmentModuleCode,
-      },
-      this.core.numberingReferences(),
-    );
-    return {
-      branchUnitId: resolvedBranchId,
-      inputMode: suggestion.inputMode,
-      transactionNo: temporaryTransactionNo,
-      temporaryTransactionNo,
-    };
   }
 
   async create(user: AuthUser, dto: CreatePettyCashReplenishmentDto) {
@@ -855,6 +821,7 @@ export class PettyCashReplenishmentService {
           vatPercent: line.vatPercent ?? 0,
           vatAmount,
           atcId: await resolveTaxId(tx, line.atcId, line.atcCode, { taxTypes: ['EWT'], label: 'ATC' }),
+          atcTreatment: line.atcTreatment ?? 'None',
           atcRate: line.atcRate ?? 0,
           atcAmount,
           netPayableAmount,

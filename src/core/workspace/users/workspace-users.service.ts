@@ -128,7 +128,7 @@ export class WorkspaceUsersService {
         assignments,
       });
 
-      await this.syncEmployeeParties(tx, workspaceUser.id, dto, assignments);
+      await this.syncEmployeeParties(tx, workspaceUser.id, dto, assignments, workspaceUser.status === UserStatus.PENDING_VERIFICATION);
 
       await tx.$executeRaw`
         UPDATE "users"
@@ -208,7 +208,7 @@ export class WorkspaceUsersService {
         assignments,
       });
 
-      await this.syncEmployeeParties(tx, workspaceUser.id, dto, assignments);
+      await this.syncEmployeeParties(tx, workspaceUser.id, dto, assignments, workspaceUser.status === UserStatus.PENDING_VERIFICATION);
 
       return workspaceUser;
     });
@@ -341,6 +341,9 @@ export class WorkspaceUsersService {
       description: `Invitation for ${targetUser.email} was cancelled.`,
     });
 
+    const cleanupResult = await this.booksCompanyProvisioningService.deletePendingWorkspaceUserParties(targetUser.id);
+    if (!cleanupResult.success) throw cleanupResult.error;
+
     await this.prisma.user.delete({
       where: { id: targetUser.id },
     });
@@ -356,12 +359,14 @@ export class WorkspaceUsersService {
     userId: number,
     dto: CreateWorkspaceUserDto | UpdateWorkspaceUserDto,
     assignments: { companyId: number; unitIds: number[] }[],
+    pendingVerification = false,
   ) {
     const result = await this.booksCompanyProvisioningService.syncWorkspaceUserParties(tx, {
       userId,
       name: dto.name,
       email: dto.email,
       contactNumber: dto.contactNumber,
+      pendingVerification,
       assignments,
       partySelections: dto.partyAssignments,
     });

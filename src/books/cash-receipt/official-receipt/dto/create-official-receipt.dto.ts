@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsDateString, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMinSize, IsArray, IsBoolean, IsDateString, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 import { OfficialReceiptDetailDto } from './official-receipt-detail.dto';
 import { OfficialReceiptJournalEntryDto } from './official-receipt-journal-entry.dto';
 
@@ -55,6 +55,11 @@ export class CreateOfficialReceiptDto {
   @IsString()
   @MaxLength(40)
   paymentId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isMultiCheckNumber?: boolean;
 
   @ApiPropertyOptional({ example: '1', nullable: true, description: 'Bank Masterfile ID.' })
   @IsOptional()

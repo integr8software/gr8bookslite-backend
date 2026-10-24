@@ -1,4 +1,3 @@
-import { PATH_METADATA } from '@nestjs/common/constants';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { AdvancesToSuppliersController } from './advances-to-suppliers.controller';
 import { AdvancesToSuppliersService } from './advances-to-suppliers.service';
@@ -6,7 +5,6 @@ import { AdvanceToSupplierCopySourceService } from './copy-from/advance-to-suppl
 
 describe('AdvancesToSuppliersController', () => {
   const service = {
-    suggestTransactionNumber: jest.fn(),
     findAll: jest.fn(),
     findOne: jest.fn(),
     create: jest.fn(),
@@ -24,18 +22,6 @@ describe('AdvancesToSuppliersController', () => {
   const user = { id: 1, companyId: 2 } as AuthUser;
 
   beforeEach(() => jest.clearAllMocks());
-
-  it('exposes the canonical transaction-number route', () => {
-    expect(Reflect.getMetadata(PATH_METADATA, AdvancesToSuppliersController.prototype.suggestTransactionNumber)).toBe('transaction-number');
-  });
-
-  it('delegates transaction number suggestions to the service', async () => {
-    const response = { branchUnitId: 3, inputMode: 'AUTO', transactionNo: 'ATS-0001' };
-    service.suggestTransactionNumber.mockResolvedValue(response);
-
-    expect(await controller.suggestTransactionNumber(user, '3')).toBe(response);
-    expect(service.suggestTransactionNumber).toHaveBeenCalledWith(user, '3');
-  });
 
   it('delegates the complete supplier-advance workflow with realistic data', async () => {
     const id = '2d33a370-f62d-4b12-82e4-b6296d175720';

@@ -2,7 +2,6 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuard
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { TransactionNumberSuggestionResponseDto } from '../../../common/dto/transaction-number-suggestion-response.dto';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { DisbursementVoucherService } from './disbursement-voucher.service';
 import { DisbursementVoucherListResponseDto, DisbursementVoucherSingleResponseDto } from './dto/disbursement-voucher-response.dto';
@@ -26,13 +25,6 @@ export class DisbursementVoucherController {
   @ApiOkResponse({ type: DisbursementVoucherListResponseDto })
   findAll(@CurrentUser() user: AuthUser, @Query() query: GetDisbursementVoucherListQueryDto) {
     return this.disbursementVoucherService.findAll(user, query);
-  }
-
-  @Get('transaction-number')
-  @ApiOperation({ summary: 'Get auto-suggested transaction number sequence' })
-  @ApiOkResponse({ description: 'Disbursement Voucher transaction number retrieved.', type: TransactionNumberSuggestionResponseDto })
-  suggestTransactionNumber(@CurrentUser() user: AuthUser, @Query() query: GetDisbursementVoucherListQueryDto) {
-    return this.disbursementVoucherService.suggestTransactionNumber(user, query.branchUnitId);
   }
 
   @Get(':id/approval-history')

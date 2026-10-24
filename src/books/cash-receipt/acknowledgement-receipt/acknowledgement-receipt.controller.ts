@@ -9,7 +9,6 @@ import {
   SaveAcknowledgementReceiptResponseDto,
   AcknowledgementReceiptContainerResponseDto,
   AcknowledgementReceiptListResponseDto,
-  AcknowledgementReceiptNumberSuggestionResponseDto,
 } from './dto/acknowledgement-receipt-response.dto';
 import { UpdateAcknowledgementReceiptStatusDto } from './dto/update-acknowledgement-receipt-status.dto';
 import { UpdateAcknowledgementReceiptDto } from './dto/update-acknowledgement-receipt.dto';
@@ -31,13 +30,6 @@ export class AcknowledgementReceiptController {
   @ApiOkResponse({ description: 'Acknowledgement receipts retrieved.', type: AcknowledgementReceiptListResponseDto })
   findAll(@CurrentUser() user: AuthUser, @Query() query: GetAcknowledgementReceiptListQueryDto) {
     return this.acknowledgementReceiptService.findAll(user, query);
-  }
-
-  @Get('transaction-number')
-  @ApiOperation({ summary: 'Suggest a acknowledgement receipt transaction number' })
-  @ApiOkResponse({ description: 'Acknowledgement receipt transaction number retrieved.', type: AcknowledgementReceiptNumberSuggestionResponseDto })
-  suggestTransactionNumber(@CurrentUser() user: AuthUser, @Query() query: GetAcknowledgementReceiptListQueryDto) {
-    return this.acknowledgementReceiptService.suggestTransactionNumber(user, query.branchUnitId);
   }
 
   @Get(':id')

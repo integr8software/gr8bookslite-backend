@@ -26,7 +26,6 @@ import {
   generateTemporaryTransactionNumberForCompanyBranch,
   findTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
-  suggestTransactionNumberForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateCollectionReceiptDto } from './dto/create-collection-receipt.dto';
 import { GetCollectionReceiptListQueryDto } from './dto/get-collection-receipt-list-query.dto';
@@ -172,29 +171,6 @@ export class CollectionReceiptService {
     };
   }
 
-  async suggestTransactionNumber(user: AuthUser, requestedBranchUnitId?: number) {
-    const companyId = this.getActiveCompanyId(user);
-    await this.ensureCompanyAccess(user, companyId);
-    this.ensureCan(user, companyId, PermissionAction.CREATE);
-    const branchUnitId = await this.resolveBranchUnitId(companyId, requestedBranchUnitId);
-    const suggestion = await suggestTransactionNumberForCompanyBranch(
-      this.prisma,
-      {
-        branchUnitId,
-        companyId,
-        moduleCode: CollectionReceiptModuleCode,
-        isIssued: (transactionNo, context) => this.isTransactionNoIssued(this.prisma, companyId, branchUnitId, transactionNo, context.scope),
-      },
-      this.core.numberingReferences(),
-    );
-
-    return {
-      branchUnitId,
-      inputMode: suggestion.inputMode,
-      transactionNo: suggestion.transactionNumber,
-    };
-  }
-
   async create(user: AuthUser, dto: CreateCollectionReceiptDto) {
     const companyId = this.getActiveCompanyId(user);
     await this.ensureCompanyAccess(user, companyId);
@@ -249,6 +225,7 @@ export class CollectionReceiptService {
               cleanOptional(dto.customerCode) ??
               'Manual customer',
             paymentId: references.payment?.id ?? null,
+            isMultiCheckNumber: dto.isMultiCheckNumber ?? false,
             fromBankId: fromBank?.id ?? null,
             fromAccountNo: fromBank?.accountNumber ?? null,
             toBank: cleanOptional(dto.toBank),
@@ -343,6 +320,7 @@ export class CollectionReceiptService {
               cleanOptional(fullDto.customerCode) ??
               'Manual customer',
             paymentId: references.payment?.id ?? null,
+            isMultiCheckNumber: fullDto.isMultiCheckNumber ?? false,
             fromBankId: fromBank?.id ?? null,
             fromAccountNo: fromBank?.accountNumber ?? null,
             toBank: cleanOptional(fullDto.toBank),
@@ -637,6 +615,8 @@ export class CollectionReceiptService {
         ewtAmount: roundToDecimal(input.ewtAmount, 2),
         grossAmount: roundToDecimal(input.grossAmount, 2),
         lineNumber: input.lineNumber,
+        checkNo: cleanOptional(input.checkNo),
+        checkDate: cleanOptional(input.checkDate),
         netAmount: roundToDecimal(input.netAmount, 2),
         particulars: cleanOptional(input.particulars),
         partyCodeSnapshot: cleanOptional(input.partyCode),

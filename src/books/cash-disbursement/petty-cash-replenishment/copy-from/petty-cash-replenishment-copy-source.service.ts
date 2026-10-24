@@ -154,6 +154,7 @@ export class PettyCashReplenishmentCopySourceService {
             supplierPartyId: detail.supplierPartyId?.toString() ?? null,
             atcAmount: Number(detail.atcAmount),
             atcCode: detail.atcTax?.officialAtcCode ?? detail.atcTax?.taxCode ?? null,
+            atcTreatment: detail.atcTreatment,
             atcRate: Number(detail.atcRate),
             id: detail.id.toString(),
             lineNumber: detail.lineNumber,

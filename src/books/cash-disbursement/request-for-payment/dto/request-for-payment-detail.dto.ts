@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsDateString, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsDateString, IsIn, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 export class RequestForPaymentDetailDto {
   @ApiPropertyOptional({ example: '1' })
@@ -61,6 +61,28 @@ export class RequestForPaymentDetailDto {
   @IsNumber()
   @Min(0)
   amount?: number;
+
+  @ApiPropertyOptional({ enum: ['Inclusive', 'Top Up', 'None'], default: 'None' })
+  @IsOptional()
+  @IsIn(['Inclusive', 'Top Up', 'None'])
+  atcTreatment?: 'Inclusive' | 'Top Up' | 'None';
+
+  @ApiPropertyOptional({ example: 2, minimum: 0, maximum: 100 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  atcPercent?: number;
+
+  @ApiPropertyOptional({ example: 250 })
+  atcAmount?: number;
+
+  @ApiPropertyOptional({ example: 12500 })
+  grossAmount?: number;
+
+  @ApiPropertyOptional({ example: 12250 })
+  totalAmount?: number;
 
   @ApiPropertyOptional({ example: 'Urgent request', maxLength: 500 })
   @IsOptional()

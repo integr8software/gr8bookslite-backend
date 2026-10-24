@@ -29,8 +29,6 @@ import { resolveTaxId } from '../../../common/utils/tax.util';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
-  suggestTransactionNumberForCompanyBranch,
-  suggestTemporaryTransactionNumberForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateRevolvingFundDto } from './dto/create-revolving-fund.dto';
 import { GetRevolvingFundCopyFromCandidatesQueryDto } from './copy-from/dto/get-revolving-fund-copy-from-candidates-query.dto';
@@ -200,39 +198,6 @@ export class RevolvingFundService {
       { mode: mode === 'edit' ? 'edit' : 'view', status: record.status },
     );
     return { message: 'Revolving Fund view recorded.' };
-  }
-
-  async suggestTransactionNumber(user: AuthUser, branchUnitId?: number) {
-    const companyId = getActiveCompanyId(user);
-    await this.core.assertCompanyAccess(user, companyId);
-
-    const resolvedBranchId = await this.resolveBranchUnitId(companyId, branchUnitId);
-
-    const suggestion = await suggestTransactionNumberForCompanyBranch(
-      this.prisma,
-      {
-        branchUnitId: resolvedBranchId,
-        companyId,
-        moduleCode: RevolvingFundModuleCode,
-      },
-      this.core.numberingReferences(),
-    );
-
-    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(
-      this.prisma,
-      {
-        branchUnitId: resolvedBranchId,
-        companyId,
-        moduleCode: RevolvingFundModuleCode,
-      },
-      this.core.numberingReferences(),
-    );
-    return {
-      branchUnitId: resolvedBranchId,
-      inputMode: suggestion.inputMode,
-      transactionNo: temporaryTransactionNo,
-      temporaryTransactionNo,
-    };
   }
 
   async findCopyFromCandidates(user: AuthUser, query: GetRevolvingFundCopyFromCandidatesQueryDto) {

@@ -9,7 +9,6 @@ import {
   SaveProvisionalReceiptResponseDto,
   ProvisionalReceiptContainerResponseDto,
   ProvisionalReceiptListResponseDto,
-  ProvisionalReceiptNumberSuggestionResponseDto,
 } from './dto/provisional-receipt-response.dto';
 import { UpdateProvisionalReceiptStatusDto } from './dto/update-provisional-receipt-status.dto';
 import { UpdateProvisionalReceiptDto } from './dto/update-provisional-receipt.dto';
@@ -31,13 +30,6 @@ export class ProvisionalReceiptController {
   @ApiOkResponse({ description: 'Provisional receipts retrieved.', type: ProvisionalReceiptListResponseDto })
   findAll(@CurrentUser() user: AuthUser, @Query() query: GetProvisionalReceiptListQueryDto) {
     return this.provisionalReceiptService.findAll(user, query);
-  }
-
-  @Get('transaction-number')
-  @ApiOperation({ summary: 'Suggest a provisional receipt transaction number' })
-  @ApiOkResponse({ description: 'Provisional receipt transaction number retrieved.', type: ProvisionalReceiptNumberSuggestionResponseDto })
-  suggestTransactionNumber(@CurrentUser() user: AuthUser, @Query() query: GetProvisionalReceiptListQueryDto) {
-    return this.provisionalReceiptService.suggestTransactionNumber(user, query.branchUnitId);
   }
 
   @Get(':id')

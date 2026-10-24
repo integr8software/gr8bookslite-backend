@@ -95,6 +95,7 @@ model ServiceInvoiceDetails {
 }
 
 model OfficialReceipt {
+  isMultiCheckNumber  Boolean                    @default(false) @map("is_multi_check_number")
   id                  BigInt                   @id @default(autoincrement())
   companyId           Int                      @map("company_id")
   branchUnitId        Int                      @map("branch_unit_id")
@@ -153,6 +154,8 @@ model OfficialReceipt {
 }
 
 model OfficialReceiptDetails {
+  checkNo                      String?               @map("check_no") @db.VarChar(120)
+  checkDate                    String?               @map("check_date") @db.VarChar(10)
   id                           BigInt                @id @default(autoincrement())
   officialReceiptId            BigInt                @map("official_receipt_id")
   companyId                    Int                   @map("company_id")
@@ -186,6 +189,7 @@ model OfficialReceiptDetails {
 }
 
 model CollectionReceipt {
+  isMultiCheckNumber  Boolean                    @default(false) @map("is_multi_check_number")
   id                  BigInt                     @id @default(autoincrement())
   companyId           Int                        @map("company_id")
   branchUnitId        Int                        @map("branch_unit_id")
@@ -246,6 +250,8 @@ model CollectionReceipt {
 }
 
 model CollectionReceiptDetails {
+  checkNo                      String?               @map("check_no") @db.VarChar(120)
+  checkDate                    String?               @map("check_date") @db.VarChar(10)
   id                           BigInt                @id @default(autoincrement())
   collectionReceiptId          BigInt                @map("collection_receipt_id")
   companyId                    Int                   @map("company_id")
@@ -277,6 +283,7 @@ model CollectionReceiptDetails {
 }
 
 model AcknowledgementReceipt {
+  isMultiCheckNumber  Boolean                    @default(false) @map("is_multi_check_number")
   id                  BigInt                          @id @default(autoincrement())
   companyId           Int                             @map("company_id")
   branchUnitId        Int                             @map("branch_unit_id")
@@ -335,6 +342,8 @@ model AcknowledgementReceipt {
 }
 
 model AcknowledgementReceiptDetails {
+  checkNo                      String?               @map("check_no") @db.VarChar(120)
+  checkDate                    String?               @map("check_date") @db.VarChar(10)
   id                           BigInt                 @id @default(autoincrement())
   acknowledgementReceiptId     BigInt                 @map("acknowledgement_receipt_id")
   companyId                    Int                    @map("company_id")
@@ -366,6 +375,7 @@ model AcknowledgementReceiptDetails {
 }
 
 model ProvisionalReceipt {
+  isMultiCheckNumber  Boolean                    @default(false) @map("is_multi_check_number")
   id                  BigInt                      @id @default(autoincrement())
   companyId           Int                         @map("company_id")
   branchUnitId        Int                         @map("branch_unit_id")
@@ -424,6 +434,8 @@ model ProvisionalReceipt {
 }
 
 model ProvisionalReceiptDetails {
+  checkNo                      String?               @map("check_no") @db.VarChar(120)
+  checkDate                    String?               @map("check_date") @db.VarChar(10)
   id                           BigInt                @id @default(autoincrement())
   provisionalReceiptId         BigInt                @map("provisional_receipt_id")
   companyId                    Int                   @map("company_id")

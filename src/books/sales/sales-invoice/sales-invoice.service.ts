@@ -8,7 +8,7 @@ import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { SaveSalesInvoiceDto } from './dto/save-sales-invoice.dto';
 
-const SalesInvoiceStatuses = new Set(['Active', 'Approved', 'Cancelled', 'Closed', 'Disapproved', 'Draft', 'Pending']);
+const SalesInvoiceStatuses = new Set(['Active', 'Posted', 'Cancelled', 'Closed', 'Disapproved', 'Draft', 'Pending']);
 
 @Injectable()
 export class SalesInvoiceService {
@@ -128,10 +128,17 @@ export class SalesInvoiceService {
     const existing = await this.findRecord(companyId, recordId);
     this.validateStatus(status);
     const saved = await this.prisma.$transaction(async (tx) => {
-      if (status === 'Active' || status === 'Approved') {
+      if (status === 'Active' || status === 'Posted') {
         await this.validateReferencedDeliveryReceipts(tx, companyId, existing.branchUnitId, existing.formValues as Record<string, unknown>);
       }
-      return tx.salesInvoice.update({ where: { id: recordId }, data: { status, updatedByUserId: user.id } });
+      return tx.salesInvoice.update({
+        where: { id: recordId },
+        data: {
+          formValues: { ...(existing.formValues as Record<string, unknown>), status },
+          status,
+          updatedByUserId: user.id,
+        },
+      });
     });
     await this.writeAudit(
       user,
@@ -164,7 +171,7 @@ export class SalesInvoiceService {
         createdAt: record.createdAt.toISOString(),
         submittedAt: approval?.createdAt.toISOString() ?? null,
         status: record.status,
-        postedAt: record.status === 'Approved' ? record.updatedAt.toISOString() : null,
+        postedAt: record.status === 'Posted' ? record.updatedAt.toISOString() : null,
         disapprovedAt: record.status === 'Disapproved' ? record.updatedAt.toISOString() : null,
         approvers:
           approval?.approvers.map((item) => ({

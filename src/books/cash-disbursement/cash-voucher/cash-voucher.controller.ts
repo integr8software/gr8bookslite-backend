@@ -2,7 +2,6 @@ import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuard
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { TransactionNumberSuggestionResponseDto } from '../../../common/dto/transaction-number-suggestion-response.dto';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { CashVoucherService } from './cash-voucher.service';
 import { CashVoucherDefaultAccountsResponseDto } from './dto/cash-voucher-default-accounts-response.dto';
@@ -27,13 +26,6 @@ export class CashVoucherController {
   @ApiOkResponse({ type: CashVoucherListResponseDto })
   findAll(@CurrentUser() user: AuthUser, @Query() query: GetCashVoucherListQueryDto) {
     return this.cashVoucherService.findAll(user, query);
-  }
-
-  @Get('transaction-number')
-  @ApiOperation({ summary: 'Get auto-suggested transaction number sequence' })
-  @ApiOkResponse({ description: 'Cash Voucher transaction number retrieved.', type: TransactionNumberSuggestionResponseDto })
-  suggestTransactionNumber(@CurrentUser() user: AuthUser, @Query() query: GetCashVoucherListQueryDto) {
-    return this.cashVoucherService.suggestTransactionNumber(user, query.branchUnitId);
   }
 
   @Get('default-accounts')

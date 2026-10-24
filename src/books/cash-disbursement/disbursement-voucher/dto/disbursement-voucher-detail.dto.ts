@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsDateString, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 
 export class DisbursementVoucherDetailDto {
   @ApiPropertyOptional({ description: 'Line Detail ID', example: '1' })
@@ -117,6 +117,11 @@ export class DisbursementVoucherDetailDto {
   @Type(() => Number)
   @IsNumber()
   atcId?: number | null;
+
+  @ApiPropertyOptional({ enum: ['Inclusive', 'Top Up', 'None'], default: 'Inclusive' })
+  @IsOptional()
+  @IsIn(['Inclusive', 'Top Up', 'None'])
+  atcTreatment?: 'Inclusive' | 'Top Up' | 'None';
 
   @ApiPropertyOptional({ description: 'ATC Rate', example: 1.0 })
   @IsOptional()

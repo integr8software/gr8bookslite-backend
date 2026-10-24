@@ -34,13 +34,6 @@ export class AccountsPayableVoucherController {
     return this.accountsPayableVoucherService.findAll(user, query);
   }
 
-  @Get('transaction-number')
-  @ApiOperation({ summary: 'Suggest an accounts payable voucher transaction number' })
-  @ApiOkResponse({ description: 'Accounts payable voucher transaction number retrieved.' })
-  suggestTransactionNumber(@CurrentUser() user: AuthUser, @Query() query: GetAccountsPayableVoucherListQueryDto) {
-    return this.accountsPayableVoucherService.suggestTransactionNumber(user, query.branchUnitId);
-  }
-
   @Get('lookups/parties')
   @ApiOperation({ summary: 'Get accounts payable voucher party options' })
   @ApiOkResponse({ description: 'Accounts payable voucher party options retrieved.' })

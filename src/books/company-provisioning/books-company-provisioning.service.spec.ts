@@ -53,6 +53,27 @@ describe('BooksCompanyProvisioningService', () => {
 
   afterEach(() => jest.restoreAllMocks());
 
+  it('activates only parties waiting for user verification', async () => {
+    const updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const provisioning = new BooksCompanyProvisioningService({ persistence: { party: { updateMany } } } as never);
+
+    await expect(provisioning.activateWorkspaceUserParties(50)).resolves.toEqual({ success: true });
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { userId: 50, pendingUserVerification: true, deletedAt: null },
+      data: { status: 'ACTIVE', pendingUserVerification: false },
+    });
+  });
+
+  it('removes pending parties when an invitation is cancelled', async () => {
+    const deleteMany = jest.fn().mockResolvedValue({ count: 1 });
+    const updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const provisioning = new BooksCompanyProvisioningService({ persistence: { party: { deleteMany, updateMany } } } as never);
+
+    await expect(provisioning.deletePendingWorkspaceUserParties(50)).resolves.toEqual({ success: true });
+    expect(deleteMany).toHaveBeenCalledWith({ where: { userId: 50, pendingUserVerification: true } });
+    expect(updateMany).toHaveBeenCalledWith({ where: { userId: 50 }, data: { userId: null } });
+  });
+
   function mockOperations(calls: string[]) {
     for (const [module, method, label] of operations) {
       (jest.spyOn(module, method as never) as unknown as jest.Mock).mockImplementation(async () => {

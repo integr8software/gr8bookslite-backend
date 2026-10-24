@@ -8,6 +8,12 @@ export class AcknowledgementReceiptDetailResponseDto {
   @ApiProperty()
   lineNumber!: number;
 
+  @ApiPropertyOptional({ nullable: true })
+  checkNo!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  checkDate!: string | null;
+
   @ApiProperty()
   description!: string;
 
@@ -149,6 +155,12 @@ export class AcknowledgementReceiptResponseDto {
 
   @ApiPropertyOptional({ nullable: true })
   paymentId!: string | null;
+
+  @ApiProperty()
+  isMultiCheckNumber!: boolean;
+
+  @ApiPropertyOptional({ nullable: true })
+  bankName!: string | null;
 
   @ApiPropertyOptional({ nullable: true })
   fromBank!: string | null;
@@ -308,15 +320,4 @@ export class AcknowledgementReceiptContainerResponseDto {
 export class SaveAcknowledgementReceiptResponseDto extends AcknowledgementReceiptContainerResponseDto {
   @ApiProperty()
   message!: string;
-}
-
-export class AcknowledgementReceiptNumberSuggestionResponseDto {
-  @ApiProperty()
-  branchUnitId!: number;
-
-  @ApiProperty()
-  inputMode!: string;
-
-  @ApiProperty()
-  transactionNo!: string;
 }

@@ -9,7 +9,6 @@ import {
   SaveCollectionReceiptResponseDto,
   CollectionReceiptContainerResponseDto,
   CollectionReceiptListResponseDto,
-  CollectionReceiptNumberSuggestionResponseDto,
 } from './dto/collection-receipt-response.dto';
 import { UpdateCollectionReceiptStatusDto } from './dto/update-collection-receipt-status.dto';
 import { UpdateCollectionReceiptDto } from './dto/update-collection-receipt.dto';
@@ -44,13 +43,6 @@ export class CollectionReceiptController {
   @ApiOkResponse({ description: 'Available billing source records for Copy From.', type: CollectionReceiptCopyFromCandidatesResponseDto })
   findCopyFromCandidates(@CurrentUser() user: AuthUser, @Query() query: GetCollectionReceiptCopyFromCandidatesQueryDto) {
     return this.copySourceService.findCandidates(user, query);
-  }
-
-  @Get('transaction-number')
-  @ApiOperation({ summary: 'Suggest a collection receipt transaction number' })
-  @ApiOkResponse({ description: 'Collection receipt transaction number retrieved.', type: CollectionReceiptNumberSuggestionResponseDto })
-  suggestTransactionNumber(@CurrentUser() user: AuthUser, @Query() query: GetCollectionReceiptListQueryDto) {
-    return this.collectionReceiptService.suggestTransactionNumber(user, query.branchUnitId);
   }
 
   @Get(':id')

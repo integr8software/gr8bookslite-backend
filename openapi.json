@@ -35,9 +35,10 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Health status retrieved."
           }
         },
+        "summary": "Get platform health status",
         "tags": [
           "Health"
         ]
@@ -58,10 +59,11 @@
           }
         },
         "responses": {
-          "201": {
-            "description": ""
+          "200": {
+            "description": "Registration submitted."
           }
         },
+        "summary": "Register a new user account",
         "tags": [
           "Auth"
         ]
@@ -82,10 +84,11 @@
           }
         },
         "responses": {
-          "201": {
-            "description": ""
+          "200": {
+            "description": "Email verified."
           }
         },
+        "summary": "Verify user email address",
         "tags": [
           "Auth"
         ]
@@ -106,10 +109,11 @@
           }
         },
         "responses": {
-          "201": {
-            "description": ""
+          "200": {
+            "description": "Verification code resent."
           }
         },
+        "summary": "Resend email verification code",
         "tags": [
           "Auth"
         ]
@@ -130,10 +134,11 @@
           }
         },
         "responses": {
-          "201": {
-            "description": ""
+          "200": {
+            "description": "Verification email updated."
           }
         },
+        "summary": "Change unverified user email address",
         "tags": [
           "Auth"
         ]
@@ -154,10 +159,11 @@
           }
         },
         "responses": {
-          "201": {
-            "description": ""
+          "200": {
+            "description": "Password reset code sent."
           }
         },
+        "summary": "Request password reset code",
         "tags": [
           "Auth"
         ]
@@ -178,10 +184,11 @@
           }
         },
         "responses": {
-          "201": {
-            "description": ""
+          "200": {
+            "description": "Password reset code resent."
           }
         },
+        "summary": "Resend password reset code",
         "tags": [
           "Auth"
         ]
@@ -202,10 +209,11 @@
           }
         },
         "responses": {
-          "201": {
-            "description": ""
+          "200": {
+            "description": "Password reset code verified."
           }
         },
+        "summary": "Verify password reset code",
         "tags": [
           "Auth"
         ]
@@ -226,10 +234,11 @@
           }
         },
         "responses": {
-          "201": {
-            "description": ""
+          "200": {
+            "description": "Password reset."
           }
         },
+        "summary": "Reset user password with verified code",
         "tags": [
           "Auth"
         ]
@@ -250,10 +259,11 @@
           }
         },
         "responses": {
-          "201": {
-            "description": ""
+          "200": {
+            "description": "Workspace invitation activated."
           }
         },
+        "summary": "Activate invited workspace user account",
         "tags": [
           "Auth"
         ]
@@ -274,17 +284,11 @@
           }
         },
         "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
+          "200": {
+            "description": "User authenticated."
           }
         },
+        "summary": "Authenticate user with email and password",
         "tags": [
           "Auth"
         ]
@@ -303,9 +307,10 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Redirected to Google OAuth."
           }
         },
+        "summary": "Begin Google OAuth authentication flow",
         "tags": [
           "Auth"
         ]
@@ -336,9 +341,10 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Google OAuth callback processed."
           }
         },
+        "summary": "Handle Google OAuth callback",
         "tags": [
           "Auth"
         ]
@@ -359,10 +365,11 @@
           }
         },
         "responses": {
-          "201": {
-            "description": ""
+          "200": {
+            "description": "Google OAuth session exchanged."
           }
         },
+        "summary": "Exchange Google OAuth handoff code for session",
         "tags": [
           "Auth"
         ]
@@ -373,10 +380,16 @@
         "operationId": "AuthController_logout_v1",
         "parameters": [],
         "responses": {
-          "201": {
-            "description": ""
+          "200": {
+            "description": "User logged out."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Log out current user session",
         "tags": [
           "Auth"
         ]
@@ -388,9 +401,15 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Authenticated user profile retrieved."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get current authenticated user profile",
         "tags": [
           "Auth"
         ]
@@ -411,10 +430,16 @@
           }
         },
         "responses": {
-          "201": {
-            "description": ""
+          "200": {
+            "description": "Active company context switched."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Switch active company context",
         "tags": [
           "Auth"
         ]
@@ -425,10 +450,16 @@
         "operationId": "AuthController_requestPasswordChangeOtp_v1",
         "parameters": [],
         "responses": {
-          "201": {
-            "description": ""
+          "200": {
+            "description": "Password change OTP sent."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Request OTP for authenticated password change",
         "tags": [
           "Auth"
         ]
@@ -449,10 +480,16 @@
           }
         },
         "responses": {
-          "201": {
-            "description": ""
+          "200": {
+            "description": "Password change OTP verified."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Verify OTP for authenticated password change",
         "tags": [
           "Auth"
         ]
@@ -474,9 +511,15 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "Authenticated user password changed."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Change authenticated user password",
         "tags": [
           "Auth"
         ]
@@ -488,19 +531,15 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "type": "object"
-                  }
-                }
-              }
-            }
+            "description": "Users listed."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List all users",
         "tags": [
           "Users"
         ]
@@ -520,16 +559,15 @@
         },
         "responses": {
           "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
+            "description": "User created."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create user",
         "tags": [
           "Users"
         ]
@@ -551,16 +589,15 @@
         },
         "responses": {
           "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
+            "description": "Profile updated."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update current user profile",
         "tags": [
           "Users"
         ]
@@ -572,16 +609,15 @@
         "parameters": [],
         "responses": {
           "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
+            "description": "Avatar uploaded."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Upload current user avatar",
         "tags": [
           "Users"
         ]
@@ -591,16 +627,15 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
+            "description": "Avatar removed."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove current user avatar",
         "tags": [
           "Users"
         ]
@@ -621,16 +656,15 @@
         ],
         "responses": {
           "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
+            "description": "User retrieved."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get user by ID",
         "tags": [
           "Users"
         ]
@@ -659,16 +693,15 @@
         },
         "responses": {
           "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
+            "description": "User updated."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update user by ID",
         "tags": [
           "Users"
         ]
@@ -687,9 +720,15 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "User removed."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Remove user by ID",
         "tags": [
           "Users"
         ]
@@ -714,6 +753,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List workspace companies",
         "tags": [
           "Workspace Companies"
         ]
@@ -743,6 +788,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create workspace company",
         "tags": [
           "Workspace Companies"
         ]
@@ -773,6 +824,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get workspace company management summary",
         "tags": [
           "Workspace Companies"
         ]
@@ -803,6 +860,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get workspace company by ID",
         "tags": [
           "Workspace Companies"
         ]
@@ -841,6 +904,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update workspace company by ID",
         "tags": [
           "Workspace Companies"
         ]
@@ -869,6 +938,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Deactivate workspace company",
         "tags": [
           "Workspace Companies"
         ]
@@ -890,6 +965,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Upload temporary company logo",
         "tags": [
           "Workspace Companies"
@@ -912,6 +992,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Upload temporary company logo",
         "tags": [
           "Workspace Companies"
@@ -943,6 +1028,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Upload company logo",
         "tags": [
           "Workspace Companies"
         ]
@@ -976,6 +1067,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List company units",
         "tags": [
           "Workspace Companies"
         ]
@@ -1014,6 +1111,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create company unit",
         "tags": [
           "Workspace Companies"
         ]
@@ -1054,6 +1157,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update company unit",
         "tags": [
           "Workspace Companies"
         ]
@@ -1082,6 +1191,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Deactivate company unit",
         "tags": [
           "Workspace Companies"
         ]
@@ -1106,6 +1221,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List workspace users",
         "tags": [
           "Workspace Users"
         ]
@@ -1135,6 +1256,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create workspace user",
         "tags": [
           "Workspace Users"
         ]
@@ -1173,6 +1300,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "List available employee parties for a company branch",
         "tags": [
           "Workspace Users"
@@ -1204,6 +1336,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Resend workspace user invitation",
         "tags": [
           "Workspace Users"
         ]
@@ -1234,6 +1372,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel workspace user invitation",
         "tags": [
           "Workspace Users"
         ]
@@ -1274,6 +1418,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update workspace user",
         "tags": [
           "Workspace Users"
         ]
@@ -1298,6 +1448,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List workspace audit logs",
         "tags": [
           "Workspace Audit Logs"
         ]
@@ -1319,9 +1475,15 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "Workspace activity recorded."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record workspace activity",
         "tags": [
           "Workspace Audit Logs"
         ]
@@ -1352,8 +1514,14 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List branch roles for a company unit",
         "tags": [
-          "BranchRoles"
+          "Branch Roles"
         ]
       },
       "post": {
@@ -1390,8 +1558,14 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a branch role",
         "tags": [
-          "BranchRoles"
+          "Branch Roles"
         ]
       }
     },
@@ -1420,8 +1594,14 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get branch permission catalog for a company unit",
         "tags": [
-          "BranchRoles"
+          "Branch Roles"
         ]
       }
     },
@@ -1458,8 +1638,14 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a branch role by ID",
         "tags": [
-          "BranchRoles"
+          "Branch Roles"
         ]
       },
       "patch": {
@@ -1504,8 +1690,14 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a branch role",
         "tags": [
-          "BranchRoles"
+          "Branch Roles"
         ]
       }
     },
@@ -1552,8 +1744,14 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a branch role status",
         "tags": [
-          "BranchRoles"
+          "Branch Roles"
         ]
       }
     },
@@ -1582,8 +1780,14 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List users assigned to a company unit",
         "tags": [
-          "BranchUsers"
+          "Branch Users"
         ]
       }
     },
@@ -1612,8 +1816,14 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List assignable roles for a company unit",
         "tags": [
-          "BranchUsers"
+          "Branch Users"
         ]
       }
     },
@@ -1660,8 +1870,14 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a user role in a company unit",
         "tags": [
-          "BranchUsers"
+          "Branch Users"
         ]
       }
     },
@@ -1690,6 +1906,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List billing subscription plans",
         "tags": [
           "Billing"
         ]
@@ -1711,6 +1933,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List saved billing payment methods",
         "tags": [
           "Billing"
         ]
@@ -1741,6 +1969,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get subscription setup details",
         "tags": [
           "Billing"
         ]
@@ -1762,6 +1996,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get current company subscription",
         "tags": [
           "Billing"
         ]
@@ -1793,6 +2033,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Subscribe company to a billing plan",
         "tags": [
           "Billing"
         ]
@@ -1824,6 +2070,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a manual billing checkout session",
         "tags": [
           "Billing"
         ]
@@ -1854,6 +2106,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get manual billing payment attempt by ID",
         "tags": [
           "Billing"
         ]
@@ -1884,6 +2142,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get manual billing payment request by ID",
         "tags": [
           "Billing"
         ]
@@ -1914,6 +2178,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Retry applying a manual billing payment attempt",
         "tags": [
           "Billing"
         ]
@@ -1954,6 +2224,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Attach payment method to a company subscription",
         "tags": [
           "Billing"
         ]
@@ -1994,6 +2270,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel a company subscription",
         "tags": [
           "Billing"
         ]
@@ -2005,11 +2287,12 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "PayMongo webhook processed."
           }
         },
+        "summary": "Ingest PayMongo webhook events",
         "tags": [
-          "PaymongoWebhook"
+          "PayMongo Webhooks"
         ]
       }
     },
@@ -2029,6 +2312,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Upload onboarding company logo",
         "tags": [
           "Onboarding"
         ]
@@ -2050,6 +2339,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get onboarding plans",
         "tags": [
           "Onboarding"
         ]
@@ -2071,6 +2366,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get onboarding draft",
         "tags": [
           "Onboarding"
         ]
@@ -2102,6 +2403,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Select onboarding plan",
         "tags": [
           "Onboarding"
         ]
@@ -2133,6 +2440,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save onboarding billing details",
         "tags": [
           "Onboarding"
         ]
@@ -2164,6 +2477,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save onboarding company details",
         "tags": [
           "Onboarding"
         ]
@@ -2185,6 +2504,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Complete onboarding",
         "tags": [
           "Onboarding"
         ]
@@ -2196,11 +2521,17 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Module systems retrieved."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List module systems",
         "tags": [
-          "ModuleSystems"
+          "Module Systems"
         ]
       },
       "post": {
@@ -2218,11 +2549,17 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "Module system created."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a module system",
         "tags": [
-          "ModuleSystems"
+          "Module Systems"
         ]
       }
     },
@@ -2232,11 +2569,17 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Available modules retrieved."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List available modules for module systems",
         "tags": [
-          "ModuleSystems"
+          "Module Systems"
         ]
       }
     },
@@ -2255,11 +2598,17 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Module system retrieved."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a module system by ID",
         "tags": [
-          "ModuleSystems"
+          "Module Systems"
         ]
       },
       "patch": {
@@ -2286,11 +2635,17 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "Module system updated."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a module system",
         "tags": [
-          "ModuleSystems"
+          "Module Systems"
         ]
       }
     },
@@ -2319,11 +2674,17 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "Module system status updated."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a module system status",
         "tags": [
-          "ModuleSystems"
+          "Module Systems"
         ]
       }
     },
@@ -2352,11 +2713,17 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "Module system modules saved."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save modules assigned to a module system",
         "tags": [
-          "ModuleSystems"
+          "Module Systems"
         ]
       }
     },
@@ -2375,11 +2742,17 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Module system sidebar retrieved."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get sidebar tree for a module system",
         "tags": [
-          "ModuleSystems"
+          "Module Systems"
         ]
       },
       "put": {
@@ -2406,11 +2779,17 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "Module system sidebar saved."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save sidebar tree for a module system",
         "tags": [
-          "ModuleSystems"
+          "Module Systems"
         ]
       }
     },
@@ -2420,11 +2799,17 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Master plans and packages retrieved."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List master subscription plans and packages",
         "tags": [
-          "MasterPlanAndPackages"
+          "Master Plan and Packages"
         ]
       },
       "post": {
@@ -2442,11 +2827,17 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "Master plan and package created."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a master subscription plan and package",
         "tags": [
-          "MasterPlanAndPackages"
+          "Master Plan and Packages"
         ]
       }
     },
@@ -2783,9 +3174,15 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Workspace overview retrieved."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get workspace overview dashboard metrics",
         "tags": [
           "Dashboard"
         ]
@@ -2797,9 +3194,10 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Regions retrieved."
           }
         },
+        "summary": "List regions",
         "tags": [
           "Address"
         ]
@@ -2820,9 +3218,10 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Region retrieved."
           }
         },
+        "summary": "Get region by code",
         "tags": [
           "Address"
         ]
@@ -2843,9 +3242,10 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Region provinces retrieved."
           }
         },
+        "summary": "List provinces for a region",
         "tags": [
           "Address"
         ]
@@ -2864,9 +3264,10 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Region districts retrieved."
           }
         },
+        "summary": "List districts for a region",
         "tags": [
           "Address"
         ]
@@ -2887,9 +3288,10 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Region cities retrieved."
           }
         },
+        "summary": "List cities for a region",
         "tags": [
           "Address"
         ]
@@ -2910,9 +3312,10 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Region municipalities retrieved."
           }
         },
+        "summary": "List municipalities for a region",
         "tags": [
           "Address"
         ]
@@ -2933,9 +3336,10 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Region cities and municipalities retrieved."
           }
         },
+        "summary": "List cities and municipalities for a region",
         "tags": [
           "Address"
         ]
@@ -2954,9 +3358,10 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Region sub-municipalities retrieved."
           }
         },
+        "summary": "List sub-municipalities for a region",
         "tags": [
           "Address"
         ]
@@ -2977,9 +3382,10 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Region barangays retrieved."
           }
         },
+        "summary": "List barangays for a region",
         "tags": [
           "Address"
         ]
@@ -2991,9 +3397,10 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Provinces retrieved."
           }
         },
+        "summary": "List provinces",
         "tags": [
           "Address"
         ]
@@ -3014,9 +3421,10 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Province retrieved."
           }
         },
+        "summary": "Get province by code",
         "tags": [
           "Address"
         ]
@@ -3037,9 +3445,10 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Province cities retrieved."
           }
         },
+        "summary": "List cities for a province",
         "tags": [
           "Address"
         ]
@@ -3060,9 +3469,10 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Province municipalities retrieved."
           }
         },
+        "summary": "List municipalities for a province",
         "tags": [
           "Address"
         ]
@@ -3083,9 +3493,10 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Province cities and municipalities retrieved."
           }
         },
+        "summary": "List cities and municipalities for a province",
         "tags": [
           "Address"
         ]
@@ -3104,9 +3515,10 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Province sub-municipalities retrieved."
           }
         },
+        "summary": "List sub-municipalities for a province",
         "tags": [
           "Address"
         ]
@@ -3127,9 +3539,10 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Province barangays retrieved."
           }
         },
+        "summary": "List barangays for a province",
         "tags": [
           "Address"
         ]
@@ -3141,9 +3554,10 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Cities and municipalities retrieved."
           }
         },
+        "summary": "List cities and municipalities",
         "tags": [
           "Address"
         ]
@@ -3164,9 +3578,10 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "City or municipality retrieved."
           }
         },
+        "summary": "Get city or municipality by code",
         "tags": [
           "Address"
         ]
@@ -3187,9 +3602,10 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "City or municipality barangays retrieved."
           }
         },
+        "summary": "List barangays for a city or municipality",
         "tags": [
           "Address"
         ]
@@ -3226,9 +3642,10 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Barangays retrieved."
           }
         },
+        "summary": "List barangays",
         "tags": [
           "Address"
         ]
@@ -3243,6 +3660,7 @@
             "required": false,
             "in": "query",
             "schema": {
+              "maxLength": 100,
               "type": "string"
             }
           },
@@ -3284,9 +3702,15 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Address autocomplete suggestions retrieved."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Search address autocomplete suggestions",
         "tags": [
           "Address"
         ]
@@ -3298,9 +3722,10 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Countries listed."
           }
         },
+        "summary": "List reference countries",
         "tags": [
           "Reference"
         ]
@@ -3312,9 +3737,10 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Currencies listed."
           }
         },
+        "summary": "List reference currencies",
         "tags": [
           "Reference"
         ]
@@ -3338,6 +3764,12 @@
             "description": "Table preference retrieved."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get table preference by module key",
         "tags": [
           "Table Preferences"
         ]
@@ -3369,6 +3801,12 @@
             "description": "Table preference saved."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save table preference by module key",
         "tags": [
           "Table Preferences"
         ]
@@ -3639,6 +4077,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Get list of form signatory setup records",
         "tags": [
           "Form Signatories"
@@ -3669,6 +4112,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Create a form signatory setup record",
         "tags": [
           "Form Signatories"
@@ -3691,6 +4139,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Get form signatory options",
         "tags": [
           "Form Signatories"
@@ -3713,6 +4166,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Get form signatory setup bootstrap data",
         "tags": [
           "Form Signatories"
@@ -3752,6 +4210,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Resolve form signatory setup",
         "tags": [
           "Form Signatories"
@@ -3783,6 +4246,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Get form signatory setup details by ID",
         "tags": [
           "Form Signatories"
@@ -3822,6 +4290,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Update a form signatory setup record",
         "tags": [
           "Form Signatories"
@@ -5235,6 +5708,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Get list of item variation records",
         "tags": [
           "Item Variations"
@@ -5265,6 +5743,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Create an item variation record",
         "tags": [
           "Item Variations"
@@ -5287,6 +5770,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Get item variation options",
         "tags": [
           "Item Variations"
@@ -5328,6 +5816,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Update an item variation record",
         "tags": [
           "Item Variations"
@@ -6766,7 +7259,6 @@
             "name": "partyType",
             "required": false,
             "in": "query",
-            "description": "Single party type, ALL, or a comma-separated list such as CUSTOMER,VENDOR.",
             "schema": {
               "maxLength": 120,
               "type": "string"
@@ -6776,7 +7268,6 @@
             "name": "partyTypes",
             "required": false,
             "in": "query",
-            "description": "Comma-separated party types. Takes precedence over partyType when provided.",
             "schema": {
               "maxLength": 120,
               "type": "string"
@@ -6786,7 +7277,6 @@
             "name": "match",
             "required": false,
             "in": "query",
-            "description": "any returns parties with at least one requested type; all returns parties with every requested type.",
             "schema": {
               "type": "string",
               "enum": [
@@ -6799,7 +7289,6 @@
             "name": "detail",
             "required": false,
             "in": "query",
-            "description": "basic returns identifying fields only; complete includes address, terms, accounting IDs, and tax defaults.",
             "schema": {
               "type": "string",
               "enum": [
@@ -6812,7 +7301,6 @@
             "name": "includeDetails",
             "required": false,
             "in": "query",
-            "description": "Legacy-friendly alias for detail=complete.",
             "schema": {
               "type": "string",
               "enum": [
@@ -6870,7 +7358,6 @@
             "name": "partyTypes",
             "required": false,
             "in": "query",
-            "description": "Comma-separated party types. Takes precedence over partyType when provided.",
             "schema": {
               "maxLength": 120,
               "type": "string"
@@ -6880,7 +7367,6 @@
             "name": "match",
             "required": false,
             "in": "query",
-            "description": "any returns parties with at least one requested type; all returns parties with every requested type.",
             "schema": {
               "type": "string",
               "enum": [
@@ -6893,7 +7379,6 @@
             "name": "detail",
             "required": false,
             "in": "query",
-            "description": "basic returns identifying fields only; complete includes address, terms, accounting IDs, and tax defaults.",
             "schema": {
               "type": "string",
               "enum": [
@@ -6906,7 +7391,6 @@
             "name": "includeDetails",
             "required": false,
             "in": "query",
-            "description": "Legacy-friendly alias for detail=complete.",
             "schema": {
               "type": "string",
               "enum": [
@@ -11258,6 +11742,11 @@
             "description": "Warehouse storage list retrieved."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Get list of warehouse storage records",
         "tags": [
           "Warehouse Storage"
@@ -11285,6 +11774,7 @@
             "bearer": []
           }
         ],
+        "summary": "List transaction modules for approval management",
         "tags": [
           "Approval Management"
         ]
@@ -11875,6 +12365,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get transaction number sequence bootstrap data",
         "tags": [
           "Transaction Number Sequences"
         ]
@@ -11915,6 +12411,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Update transaction number setup",
         "tags": [
           "Transaction Number Sequences"
@@ -11956,6 +12457,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Reset transaction number sequence",
         "tags": [
           "Transaction Number Sequences"
@@ -11986,10 +12492,15 @@
           }
         },
         "responses": {
-          "201": {
-            "description": ""
+          "200": {
+            "description": "Transaction number generated."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Generate and reserve the next transaction number",
         "tags": [
           "Transaction Number Sequences"
@@ -12020,10 +12531,15 @@
           }
         },
         "responses": {
-          "201": {
-            "description": ""
+          "200": {
+            "description": "Transaction number starting value validated."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Validate transaction number starting value",
         "tags": [
           "Transaction Number Sequences"
@@ -12036,9 +12552,15 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Module field configurations retrieved."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List module field configurations",
         "tags": [
           "Field Management"
         ]
@@ -12069,9 +12591,15 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "Module field configurations saved."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save module field configurations",
         "tags": [
           "Field Management"
         ]
@@ -12100,9 +12628,15 @@
         },
         "responses": {
           "201": {
-            "description": ""
+            "description": "Custom module field created."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a custom module field",
         "tags": [
           "Field Management"
         ]
@@ -12730,6 +13264,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Send a chat message to the AI assistant",
         "tags": [
           "AI Assistant"
         ]
@@ -12768,6 +13308,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Transcribe uploaded audio for the AI assistant",
         "tags": [
           "AI Assistant"
         ]
@@ -12811,6 +13357,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get AI assistant audio transcription job status",
         "tags": [
           "AI Assistant"
         ]
@@ -12950,6 +13502,12 @@
             "description": "Accounts payable vouchers retrieved."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List accounts payable vouchers",
         "tags": [
           "Accounts Payable Voucher"
         ]
@@ -12972,145 +13530,12 @@
             "description": "Accounts payable voucher created."
           }
         },
-        "tags": [
-          "Accounts Payable Voucher"
-        ]
-      }
-    },
-    "/api/v1/accounts-payable/accounts-payable-voucher/transaction-number": {
-      "get": {
-        "operationId": "AccountsPayableVoucherController_suggestTransactionNumber_v1",
-        "parameters": [
+        "security": [
           {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "maxLength": 120,
-              "type": "string"
-            }
-          },
-          {
-            "name": "branchUnitId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "status",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "DRAFT",
-                "FOR_APPROVAL",
-                "APPROVED",
-                "POSTED",
-                "DISAPPROVED",
-                "CLOSED",
-                "CANCELLED",
-                "Draft",
-                "For Approval",
-                "Approved",
-                "Posted",
-                "Disapproved",
-                "Closed",
-                "Cancelled"
-              ]
-            }
-          },
-          {
-            "name": "documentDateFrom",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "documentDateTo",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "amountFrom",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "amountTo",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 500,
-              "type": "number"
-            }
-          },
-          {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "transactionNo",
-                "documentDate",
-                "partyName",
-                "payableType",
-                "amount",
-                "currency",
-                "status",
-                "createdAt",
-                "updatedAt"
-              ]
-            }
-          },
-          {
-            "name": "sortDirection",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "asc",
-                "desc"
-              ]
-            }
+            "bearer": []
           }
         ],
-        "responses": {
-          "200": {
-            "description": "Accounts payable voucher transaction number retrieved."
-          }
-        },
+        "summary": "Create an accounts payable voucher",
         "tags": [
           "Accounts Payable Voucher"
         ]
@@ -13125,6 +13550,12 @@
             "description": "Accounts payable voucher party options retrieved."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get accounts payable voucher party options",
         "tags": [
           "Accounts Payable Voucher"
         ]
@@ -13139,6 +13570,12 @@
             "description": "Accounts payable voucher term options retrieved."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get accounts payable voucher term options",
         "tags": [
           "Accounts Payable Voucher"
         ]
@@ -13153,6 +13590,12 @@
             "description": "Accounts payable voucher responsibility center options retrieved."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get accounts payable voucher responsibility center options",
         "tags": [
           "Accounts Payable Voucher"
         ]
@@ -13167,6 +13610,12 @@
             "description": "Accounts payable voucher expense type options retrieved."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get accounts payable voucher expense type options",
         "tags": [
           "Accounts Payable Voucher"
         ]
@@ -13181,6 +13630,12 @@
             "description": "Accounts payable voucher posting account options retrieved."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get accounts payable voucher posting account options",
         "tags": [
           "Accounts Payable Voucher"
         ]
@@ -13195,6 +13650,11 @@
             "description": "Accounts payable voucher payable account options retrieved."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Get accounts payable voucher payable account options",
         "tags": [
           "Accounts Payable Voucher"
@@ -13312,6 +13772,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List available accounts payable vouchers for Copy From",
         "tags": [
           "Accounts Payable Voucher"
         ]
@@ -13459,6 +13925,12 @@
             "description": "Accounts payable voucher retrieved."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get an accounts payable voucher by ID",
         "tags": [
           "Accounts Payable Voucher"
         ]
@@ -13490,6 +13962,12 @@
             "description": "Accounts payable voucher updated."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update an accounts payable voucher",
         "tags": [
           "Accounts Payable Voucher"
         ]
@@ -13523,6 +14001,12 @@
             "description": "Accounts payable voucher status updated."
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update an accounts payable voucher status",
         "tags": [
           "Accounts Payable Voucher"
         ]
@@ -13680,6 +14164,7 @@
             "bearer": []
           }
         ],
+        "summary": "List journal vouchers",
         "tags": [
           "Journal Voucher"
         ]
@@ -13707,6 +14192,7 @@
             "bearer": []
           }
         ],
+        "summary": "Create a journal voucher",
         "tags": [
           "Journal Voucher"
         ]
@@ -13864,6 +14350,7 @@
             "bearer": []
           }
         ],
+        "summary": "Suggest a journal voucher transaction number",
         "tags": [
           "Journal Voucher"
         ]
@@ -13883,6 +14370,7 @@
             "bearer": []
           }
         ],
+        "summary": "Get journal voucher lookup options",
         "tags": [
           "Journal Voucher"
         ]
@@ -14182,6 +14670,7 @@
             "bearer": []
           }
         ],
+        "summary": "Get a journal voucher by ID",
         "tags": [
           "Journal Voucher"
         ]
@@ -14218,6 +14707,7 @@
             "bearer": []
           }
         ],
+        "summary": "Update a journal voucher",
         "tags": [
           "Journal Voucher"
         ]
@@ -14256,6 +14746,7 @@
             "bearer": []
           }
         ],
+        "summary": "Update a journal voucher status",
         "tags": [
           "Journal Voucher"
         ]
@@ -15597,6 +16088,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List service invoices",
         "tags": [
           "Service Invoice"
         ]
@@ -15626,6 +16123,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a service invoice",
         "tags": [
           "Service Invoice"
         ]
@@ -15761,6 +16264,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suggest a service invoice transaction number",
         "tags": [
           "Service Invoice"
         ]
@@ -15904,6 +16413,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a service invoice by ID",
         "tags": [
           "Service Invoice"
         ]
@@ -15942,6 +16457,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a service invoice",
         "tags": [
           "Service Invoice"
         ]
@@ -15972,6 +16493,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Get service invoice approval history",
         "tags": [
           "Service Invoice"
@@ -16003,6 +16529,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Get service invoice audit trail",
         "tags": [
           "Service Invoice"
@@ -16044,6 +16575,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a service invoice status",
         "tags": [
           "Service Invoice"
         ]
@@ -16179,6 +16716,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List billing invoices",
         "tags": [
           "Billing Invoice"
         ]
@@ -16208,6 +16751,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a billing invoice",
         "tags": [
           "Billing Invoice"
         ]
@@ -16343,6 +16892,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suggest a billing invoice transaction number",
         "tags": [
           "Billing Invoice"
         ]
@@ -16486,6 +17041,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a billing invoice by ID",
         "tags": [
           "Billing Invoice"
         ]
@@ -16524,6 +17085,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a billing invoice",
         "tags": [
           "Billing Invoice"
         ]
@@ -16554,6 +17121,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Get billing invoice approval history",
         "tags": [
           "Billing Invoice"
@@ -16585,6 +17157,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Get billing invoice audit trail",
         "tags": [
           "Billing Invoice"
@@ -16626,6 +17203,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a billing invoice status",
         "tags": [
           "Billing Invoice"
         ]
@@ -16761,6 +17344,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List billing statements",
         "tags": [
           "Billing Statement"
         ]
@@ -16790,6 +17379,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a billing statement",
         "tags": [
           "Billing Statement"
         ]
@@ -16925,6 +17520,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suggest a billing statement transaction number",
         "tags": [
           "Billing Statement"
         ]
@@ -17068,6 +17669,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a billing statement by ID",
         "tags": [
           "Billing Statement"
         ]
@@ -17106,6 +17713,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a billing statement",
         "tags": [
           "Billing Statement"
         ]
@@ -17136,6 +17749,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Get billing statement approval history",
         "tags": [
           "Billing Statement"
@@ -17167,6 +17785,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Get billing statement audit trail",
         "tags": [
           "Billing Statement"
@@ -17208,6 +17831,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a billing statement status",
         "tags": [
           "Billing Statement"
         ]
@@ -17343,6 +17972,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List billings",
         "tags": [
           "Billing"
         ]
@@ -17372,6 +18007,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a billing",
         "tags": [
           "Billing"
         ]
@@ -17507,6 +18148,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suggest a billing transaction number",
         "tags": [
           "Billing"
         ]
@@ -17650,6 +18297,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a billing by ID",
         "tags": [
           "Billing"
         ]
@@ -17688,6 +18341,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a billing",
         "tags": [
           "Billing"
         ]
@@ -17718,6 +18377,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Get billing approval history",
         "tags": [
           "Billing"
@@ -17749,6 +18413,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Get billing audit trail",
         "tags": [
           "Billing"
@@ -17790,6 +18459,12 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a billing status",
         "tags": [
           "Billing"
         ]
@@ -18601,6 +19276,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "List official receipts",
         "tags": [
           "Official Receipt"
@@ -18631,143 +19311,12 @@
             }
           }
         },
-        "summary": "Create an official receipt",
-        "tags": [
-          "Official Receipt"
-        ]
-      }
-    },
-    "/api/v1/cash-receipt/official-receipt/transaction-number": {
-      "get": {
-        "operationId": "OfficialReceiptController_suggestTransactionNumber_v1",
-        "parameters": [
+        "security": [
           {
-            "name": "branchUnitId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "DRAFT",
-                "FOR_APPROVAL",
-                "DISAPPROVED",
-                "POSTED",
-                "CANCELLED"
-              ]
-            }
-          },
-          {
-            "name": "documentDateFrom",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "documentDateTo",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "amountFrom",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "amountTo",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "transactionNo",
-                "documentDate",
-                "customerName",
-                "receiptNo",
-                "referenceNo",
-                "grossAmount",
-                "status",
-                "createdAt",
-                "updatedAt"
-              ]
-            }
-          },
-          {
-            "name": "sortDirection",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "asc",
-                "desc"
-              ]
-            }
+            "bearer": []
           }
         ],
-        "responses": {
-          "200": {
-            "description": "official receipt transaction number retrieved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/OfficialReceiptNumberSuggestionResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "summary": "Suggest an official receipt transaction number",
+        "summary": "Create an official receipt",
         "tags": [
           "Official Receipt"
         ]
@@ -18911,6 +19460,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Get an official receipt",
         "tags": [
           "Official Receipt"
@@ -18950,6 +19504,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Update an official receipt",
         "tags": [
           "Official Receipt"
@@ -18981,6 +19540,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Get official receipt approval history",
         "tags": [
           "Official Receipt"
@@ -19012,6 +19576,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Get official receipt audit trail",
         "tags": [
           "Official Receipt"
@@ -19053,6 +19622,11 @@
             }
           }
         },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
         "summary": "Update an official receipt status",
         "tags": [
           "Official Receipt"
@@ -19334,147 +19908,6 @@
           }
         ],
         "summary": "List available billing sources for Collection Receipt Copy From",
-        "tags": [
-          "Collection Receipt"
-        ]
-      }
-    },
-    "/api/v1/cash-receipt/collection-receipt/transaction-number": {
-      "get": {
-        "operationId": "CollectionReceiptController_suggestTransactionNumber_v1",
-        "parameters": [
-          {
-            "name": "branchUnitId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "DRAFT",
-                "FOR_APPROVAL",
-                "DISAPPROVED",
-                "POSTED",
-                "CANCELLED"
-              ]
-            }
-          },
-          {
-            "name": "documentDateFrom",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "documentDateTo",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "amountFrom",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "amountTo",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "transactionNo",
-                "documentDate",
-                "customerName",
-                "receiptNo",
-                "referenceNo",
-                "grossAmount",
-                "status",
-                "createdAt",
-                "updatedAt"
-              ]
-            }
-          },
-          {
-            "name": "sortDirection",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "asc",
-                "desc"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Collection receipt transaction number retrieved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CollectionReceiptNumberSuggestionResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Suggest a collection receipt transaction number",
         "tags": [
           "Collection Receipt"
         ]
@@ -19972,157 +20405,6 @@
           }
         ],
         "summary": "Create a acknowledgement receipt",
-        "tags": [
-          "Acknowledgement Receipt"
-        ]
-      }
-    },
-    "/api/v1/cash-receipt/acknowledgement-receipt/transaction-number": {
-      "get": {
-        "operationId": "AcknowledgementReceiptController_suggestTransactionNumber_v1",
-        "parameters": [
-          {
-            "name": "branchUnitId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "example": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "example": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "example": 10,
-              "type": "number"
-            }
-          },
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "example": "Acme",
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "DRAFT",
-                "FOR_APPROVAL",
-                "DISAPPROVED",
-                "POSTED",
-                "CANCELLED"
-              ]
-            }
-          },
-          {
-            "name": "documentDateFrom",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "format": "date",
-              "example": "2026-09-01",
-              "type": "string"
-            }
-          },
-          {
-            "name": "documentDateTo",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "format": "date",
-              "example": "2026-09-30",
-              "type": "string"
-            }
-          },
-          {
-            "name": "amountFrom",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "example": 1000,
-              "type": "number"
-            }
-          },
-          {
-            "name": "amountTo",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "example": 50000,
-              "type": "number"
-            }
-          },
-          {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "transactionNo",
-                "documentDate",
-                "customerName",
-                "receiptNo",
-                "referenceNo",
-                "grossAmount",
-                "status",
-                "createdAt",
-                "updatedAt"
-              ]
-            }
-          },
-          {
-            "name": "sortDirection",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "asc",
-                "desc"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Acknowledgement receipt transaction number retrieved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AcknowledgementReceiptNumberSuggestionResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Suggest a acknowledgement receipt transaction number",
         "tags": [
           "Acknowledgement Receipt"
         ]
@@ -20635,157 +20917,6 @@
         ]
       }
     },
-    "/api/v1/cash-receipt/provisional-receipt/transaction-number": {
-      "get": {
-        "operationId": "ProvisionalReceiptController_suggestTransactionNumber_v1",
-        "parameters": [
-          {
-            "name": "branchUnitId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "example": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "example": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "example": 10,
-              "type": "number"
-            }
-          },
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "example": "Acme",
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "DRAFT",
-                "FOR_APPROVAL",
-                "DISAPPROVED",
-                "POSTED",
-                "CANCELLED"
-              ]
-            }
-          },
-          {
-            "name": "documentDateFrom",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "format": "date",
-              "example": "2026-09-01",
-              "type": "string"
-            }
-          },
-          {
-            "name": "documentDateTo",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "format": "date",
-              "example": "2026-09-30",
-              "type": "string"
-            }
-          },
-          {
-            "name": "amountFrom",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "example": 1000,
-              "type": "number"
-            }
-          },
-          {
-            "name": "amountTo",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "example": 50000,
-              "type": "number"
-            }
-          },
-          {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "transactionNo",
-                "documentDate",
-                "customerName",
-                "receiptNo",
-                "referenceNo",
-                "grossAmount",
-                "status",
-                "createdAt",
-                "updatedAt"
-              ]
-            }
-          },
-          {
-            "name": "sortDirection",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "asc",
-                "desc"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Provisional receipt transaction number retrieved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ProvisionalReceiptNumberSuggestionResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Suggest a provisional receipt transaction number",
-        "tags": [
-          "Provisional Receipt"
-        ]
-      }
-    },
     "/api/v1/cash-receipt/provisional-receipt/{id}": {
       "get": {
         "operationId": "ProvisionalReceiptController_findOne_v1",
@@ -21104,42 +21235,6 @@
         "summary": "Update a provisional receipt status",
         "tags": [
           "Provisional Receipt"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/advances-to-suppliers/transaction-number": {
-      "get": {
-        "operationId": "AdvancesToSuppliersController_suggestTransactionNumber_v1",
-        "parameters": [
-          {
-            "name": "branchUnitId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Advances to Suppliers transaction number retrieved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TransactionNumberSuggestionResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Suggest an Advances to Suppliers transaction number",
-        "tags": [
-          "Advances To Suppliers"
         ]
       }
     },
@@ -22138,42 +22233,6 @@
         ]
       }
     },
-    "/api/v1/cash-disbursement/cash-advance/transaction-number": {
-      "get": {
-        "operationId": "CashAdvanceController_suggestTransactionNumber_v1",
-        "parameters": [
-          {
-            "name": "branchUnitId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Cash advance transaction number retrieved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TransactionNumberSuggestionResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Suggest a cash advance transaction number",
-        "tags": [
-          "Cash Advances"
-        ]
-      }
-    },
     "/api/v1/cash-disbursement/cash-advance/copy-from/candidates": {
       "get": {
         "operationId": "CashAdvanceController_findCopyFromCandidates_v1",
@@ -22787,196 +22846,6 @@
           }
         ],
         "summary": "Create new cash voucher record",
-        "tags": [
-          "Cash Voucher"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/cash-voucher/transaction-number": {
-      "get": {
-        "operationId": "CashVoucherController_suggestTransactionNumber_v1",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "description": "Page number",
-            "schema": {
-              "minimum": 1,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "description": "Items per page",
-            "schema": {
-              "minimum": 1,
-              "default": 50,
-              "type": "number"
-            }
-          },
-          {
-            "name": "branchUnitId",
-            "required": false,
-            "in": "query",
-            "description": "Branch Unit ID filter",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "description": "Free-text search (voucherNo, partyName, partyCode, remarks)",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "required": false,
-            "in": "query",
-            "description": "Filter by Status (DRAFT, FOR_APPROVAL, POSTED, DISAPPROVED, CANCELLED)",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "partyCode",
-            "required": false,
-            "in": "query",
-            "description": "Filter by Party Code",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "startDate",
-            "required": false,
-            "in": "query",
-            "description": "Start Date (YYYY-MM-DD)",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "endDate",
-            "required": false,
-            "in": "query",
-            "description": "End Date (YYYY-MM-DD)",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "documentDateFrom",
-            "required": false,
-            "in": "query",
-            "description": "Document Date From (alias for startDate)",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "documentDateTo",
-            "required": false,
-            "in": "query",
-            "description": "Document Date To (alias for endDate)",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "amountFrom",
-            "required": false,
-            "in": "query",
-            "description": "Minimum Amount",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "amountTo",
-            "required": false,
-            "in": "query",
-            "description": "Maximum Amount",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Field to sort by",
-            "schema": {
-              "default": "documentDate",
-              "type": "string",
-              "enum": [
-                "documentDate",
-                "transactionNo",
-                "voucherNo",
-                "partyName",
-                "partyCode",
-                "currency",
-                "amount",
-                "createdAt",
-                "updatedAt",
-                "status"
-              ]
-            }
-          },
-          {
-            "name": "sortOrder",
-            "required": false,
-            "in": "query",
-            "description": "Sort direction",
-            "schema": {
-              "default": "desc",
-              "type": "string",
-              "enum": [
-                "asc",
-                "desc"
-              ]
-            }
-          },
-          {
-            "name": "sortDirection",
-            "required": false,
-            "in": "query",
-            "description": "Sort direction alias",
-            "schema": {
-              "default": "desc",
-              "type": "string",
-              "enum": [
-                "asc",
-                "desc"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Cash Voucher transaction number retrieved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TransactionNumberSuggestionResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get auto-suggested transaction number sequence",
         "tags": [
           "Cash Voucher"
         ]
@@ -23709,196 +23578,6 @@
         ]
       }
     },
-    "/api/v1/cash-disbursement/disbursement-voucher/transaction-number": {
-      "get": {
-        "operationId": "DisbursementVoucherController_suggestTransactionNumber_v1",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "description": "Page number",
-            "schema": {
-              "minimum": 1,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "description": "Items per page",
-            "schema": {
-              "minimum": 1,
-              "default": 50,
-              "type": "number"
-            }
-          },
-          {
-            "name": "branchUnitId",
-            "required": false,
-            "in": "query",
-            "description": "Branch Unit ID filter",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "description": "Free-text search (voucherNo, partyName, partyCode, remarks)",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "required": false,
-            "in": "query",
-            "description": "Filter by Status (DRAFT, FOR_APPROVAL, POSTED, DISAPPROVED, CANCELLED)",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "partyCode",
-            "required": false,
-            "in": "query",
-            "description": "Filter by Party Code",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "startDate",
-            "required": false,
-            "in": "query",
-            "description": "Start Date (YYYY-MM-DD)",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "endDate",
-            "required": false,
-            "in": "query",
-            "description": "End Date (YYYY-MM-DD)",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "documentDateFrom",
-            "required": false,
-            "in": "query",
-            "description": "Document Date From (alias for startDate)",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "documentDateTo",
-            "required": false,
-            "in": "query",
-            "description": "Document Date To (alias for endDate)",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "amountFrom",
-            "required": false,
-            "in": "query",
-            "description": "Minimum Amount",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "amountTo",
-            "required": false,
-            "in": "query",
-            "description": "Maximum Amount",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "description": "Field to sort by",
-            "schema": {
-              "default": "documentDate",
-              "type": "string",
-              "enum": [
-                "documentDate",
-                "transactionNo",
-                "voucherNo",
-                "partyName",
-                "partyCode",
-                "currency",
-                "amount",
-                "createdAt",
-                "updatedAt",
-                "status"
-              ]
-            }
-          },
-          {
-            "name": "sortOrder",
-            "required": false,
-            "in": "query",
-            "description": "Sort direction",
-            "schema": {
-              "default": "desc",
-              "type": "string",
-              "enum": [
-                "asc",
-                "desc"
-              ]
-            }
-          },
-          {
-            "name": "sortDirection",
-            "required": false,
-            "in": "query",
-            "description": "Sort direction alias",
-            "schema": {
-              "default": "desc",
-              "type": "string",
-              "enum": [
-                "asc",
-                "desc"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Disbursement Voucher transaction number retrieved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TransactionNumberSuggestionResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get auto-suggested transaction number sequence",
-        "tags": [
-          "Disbursement Voucher"
-        ]
-      }
-    },
     "/api/v1/cash-disbursement/disbursement-voucher/{id}/approval-history": {
       "get": {
         "operationId": "DisbursementVoucherController_getApprovalHistory_v1",
@@ -24371,42 +24050,6 @@
         "summary": "Update disbursement voucher status",
         "tags": [
           "Disbursement Voucher"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/petty-cash-voucher/transaction-number": {
-      "get": {
-        "operationId": "PettyCashVoucherController_suggestTransactionNumber_v1",
-        "parameters": [
-          {
-            "name": "branchUnitId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Petty Cash Voucher transaction number retrieved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TransactionNumberSuggestionResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Suggest a Petty Cash Voucher transaction number",
-        "tags": [
-          "Petty Cash Voucher"
         ]
       }
     },
@@ -25006,42 +24649,6 @@
         "summary": "Update status of a Petty Cash Voucher",
         "tags": [
           "Petty Cash Voucher"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/petty-cash-replenishment/transaction-number": {
-      "get": {
-        "operationId": "PettyCashReplenishmentController_suggestTransactionNumber_v1",
-        "parameters": [
-          {
-            "name": "branchUnitId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Petty Cash Replenishment transaction number retrieved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TransactionNumberSuggestionResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Suggest a Petty Cash Replenishment transaction number",
-        "tags": [
-          "Petty Cash Replenishment"
         ]
       }
     },
@@ -26097,42 +25704,6 @@
         ]
       }
     },
-    "/api/v1/cash-disbursement/revolving-fund/transaction-number": {
-      "get": {
-        "operationId": "RevolvingFundController_suggestTransactionNumber_v1",
-        "parameters": [
-          {
-            "name": "branchUnitId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Revolving Fund transaction number retrieved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TransactionNumberSuggestionResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Suggest a Revolving Fund transaction number",
-        "tags": [
-          "Revolving Fund"
-        ]
-      }
-    },
     "/api/v1/cash-disbursement/revolving-fund": {
       "get": {
         "operationId": "RevolvingFundController_findAll_v1",
@@ -26725,42 +26296,6 @@
         "summary": "Update status of a Revolving Fund",
         "tags": [
           "Revolving Fund"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/revolving-fund-replenishment/transaction-number": {
-      "get": {
-        "operationId": "RevolvingFundReplenishmentController_suggestTransactionNumber_v1",
-        "parameters": [
-          {
-            "name": "branchUnitId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Revolving Fund Replenishment transaction number retrieved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TransactionNumberSuggestionResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Suggest a Revolving Fund Replenishment transaction number",
-        "tags": [
-          "Revolving Fund Replenishment"
         ]
       }
     },
@@ -27392,42 +26927,6 @@
         "summary": "Update status of a Revolving Fund Replenishment",
         "tags": [
           "Revolving Fund Replenishment"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/request-for-payment/transaction-number": {
-      "get": {
-        "operationId": "RequestForPaymentController_suggestTransactionNumber_v1",
-        "parameters": [
-          {
-            "name": "branchUnitId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Transaction number retrieved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/TransactionNumberSuggestionResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Suggest a Request for Payment transaction number",
-        "tags": [
-          "Request for Payment"
         ]
       }
     },
@@ -38347,6 +37846,14 @@
           "atcCode": {
             "type": "string"
           },
+          "defaultTaxTreatment": {
+            "type": "string",
+            "enum": [
+              "Top Up",
+              "Inclusive",
+              "None"
+            ]
+          },
           "defaultPurchaseInputVatTaxSourceKey": {
             "type": "string"
           },
@@ -38436,6 +37943,7 @@
           "defaultBankAccountNo",
           "tin",
           "atcCode",
+          "defaultTaxTreatment",
           "defaultPurchaseInputVatTaxSourceKey",
           "defaultPurchaseEwtTaxSourceKey",
           "defaultPurchaseFwtTaxSourceKey",
@@ -38889,6 +38397,14 @@
           "atcCode": {
             "type": "string"
           },
+          "defaultTaxTreatment": {
+            "type": "string",
+            "enum": [
+              "Top Up",
+              "Inclusive",
+              "None"
+            ]
+          },
           "defaultPurchaseInputVatTaxSourceKey": {
             "type": "string"
           },
@@ -39205,6 +38721,16 @@
             "type": "string",
             "nullable": true
           },
+          "defaultBank": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "defaultBankAccountNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          },
           "tin": {
             "type": "string",
             "nullable": true,
@@ -39214,6 +38740,15 @@
             "type": "string",
             "nullable": true,
             "maxLength": 40
+          },
+          "defaultTaxTreatment": {
+            "type": "string",
+            "enum": [
+              "Top Up",
+              "Inclusive",
+              "None"
+            ],
+            "default": "None"
           },
           "defaultPurchaseInputVatTaxSourceKey": {
             "type": "string",
@@ -39497,6 +39032,16 @@
             "type": "string",
             "nullable": true
           },
+          "defaultBank": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "defaultBankAccountNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          },
           "tin": {
             "type": "string",
             "nullable": true,
@@ -39506,6 +39051,15 @@
             "type": "string",
             "nullable": true,
             "maxLength": 40
+          },
+          "defaultTaxTreatment": {
+            "type": "string",
+            "enum": [
+              "Top Up",
+              "Inclusive",
+              "None"
+            ],
+            "default": "None"
           },
           "defaultPurchaseInputVatTaxSourceKey": {
             "type": "string",
@@ -44487,7 +44041,6 @@
               1,
               2
             ],
-            "description": "Existing User ids. The User model currently uses integer ids.",
             "type": "array",
             "items": {
               "type": "number"
@@ -46187,18 +45740,18 @@
             "description": "VAT amount",
             "example": 6000
           },
-          "ewt": {
+          "atc": {
             "type": "string",
             "nullable": true,
             "description": "EWT code copied from APV detail",
             "example": "WI158"
           },
-          "ewtPercent": {
+          "atcPercent": {
             "type": "number",
             "description": "EWT percent",
             "example": 3
           },
-          "ewtAmount": {
+          "atcAmount": {
             "type": "number",
             "description": "EWT amount",
             "example": 1500
@@ -46254,8 +45807,8 @@
           "netAmount",
           "vatPercent",
           "vatAmount",
-          "ewtPercent",
-          "ewtAmount",
+          "atcPercent",
+          "atcAmount",
           "totalAmountDue"
         ]
       },
@@ -46539,16 +46092,24 @@
           "vatAmount": {
             "type": "number"
           },
-          "ewt": {
+          "atc": {
             "type": "string",
             "nullable": true,
             "maxLength": 80
           },
-          "ewtPercent": {
+          "atcTreatment": {
+            "type": "string",
+            "enum": [
+              "Inclusive",
+              "Top Up",
+              "None"
+            ]
+          },
+          "atcPercent": {
             "type": "number",
             "minimum": 0
           },
-          "ewtAmount": {
+          "atcAmount": {
             "type": "number"
           },
           "totalAmountDue": {
@@ -46595,8 +46156,8 @@
           "netAmount",
           "vatPercent",
           "vatAmount",
-          "ewtPercent",
-          "ewtAmount",
+          "atcPercent",
+          "atcAmount",
           "totalAmountDue"
         ]
       },
@@ -53042,6 +52603,14 @@
           "lineNumber": {
             "type": "number"
           },
+          "checkNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "checkDate": {
+            "type": "string",
+            "nullable": true
+          },
           "description": {
             "type": "string"
           },
@@ -53244,6 +52813,13 @@
             "type": "string",
             "nullable": true
           },
+          "isMultiCheckNumber": {
+            "type": "boolean"
+          },
+          "bankName": {
+            "type": "string",
+            "nullable": true
+          },
           "fromBank": {
             "type": "string",
             "nullable": true
@@ -53345,6 +52921,7 @@
           "dueDate",
           "customerCode",
           "customerName",
+          "isMultiCheckNumber",
           "currency",
           "exchangeRate",
           "netAmount",
@@ -53482,25 +53059,6 @@
           "permissions"
         ]
       },
-      "OfficialReceiptNumberSuggestionResponseDto": {
-        "type": "object",
-        "properties": {
-          "branchUnitId": {
-            "type": "number"
-          },
-          "inputMode": {
-            "type": "string"
-          },
-          "transactionNo": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "branchUnitId",
-          "inputMode",
-          "transactionNo"
-        ]
-      },
       "OfficialReceiptContainerResponseDto": {
         "type": "object",
         "properties": {
@@ -53519,6 +53077,15 @@
       "OfficialReceiptDetailDto": {
         "type": "object",
         "properties": {
+          "checkNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          },
+          "checkDate": {
+            "type": "string",
+            "nullable": true
+          },
           "lineNumber": {
             "type": "number",
             "minimum": 1
@@ -53713,6 +53280,9 @@
             "maxLength": 40,
             "example": "1"
           },
+          "isMultiCheckNumber": {
+            "type": "boolean"
+          },
           "fromBank": {
             "type": "string",
             "nullable": true,
@@ -53879,6 +53449,9 @@
             "maxLength": 40,
             "example": "1"
           },
+          "isMultiCheckNumber": {
+            "type": "boolean"
+          },
           "fromBank": {
             "type": "string",
             "nullable": true,
@@ -54030,6 +53603,14 @@
           },
           "lineNumber": {
             "type": "number"
+          },
+          "checkNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "checkDate": {
+            "type": "string",
+            "nullable": true
           },
           "description": {
             "type": "string"
@@ -54229,6 +53810,13 @@
             "type": "string",
             "nullable": true
           },
+          "isMultiCheckNumber": {
+            "type": "boolean"
+          },
+          "bankName": {
+            "type": "string",
+            "nullable": true
+          },
           "fromBank": {
             "type": "string",
             "nullable": true
@@ -54330,6 +53918,7 @@
           "dueDate",
           "customerCode",
           "customerName",
+          "isMultiCheckNumber",
           "currency",
           "exchangeRate",
           "netAmount",
@@ -54719,25 +54308,6 @@
           "pagination"
         ]
       },
-      "CollectionReceiptNumberSuggestionResponseDto": {
-        "type": "object",
-        "properties": {
-          "branchUnitId": {
-            "type": "number"
-          },
-          "inputMode": {
-            "type": "string"
-          },
-          "transactionNo": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "branchUnitId",
-          "inputMode",
-          "transactionNo"
-        ]
-      },
       "CollectionReceiptContainerResponseDto": {
         "type": "object",
         "properties": {
@@ -54760,6 +54330,15 @@
             "type": "number",
             "minimum": 1,
             "example": 1
+          },
+          "checkNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          },
+          "checkDate": {
+            "type": "string",
+            "nullable": true
           },
           "description": {
             "type": "string",
@@ -54953,6 +54532,9 @@
             "maxLength": 40,
             "example": "1"
           },
+          "isMultiCheckNumber": {
+            "type": "boolean"
+          },
           "fromBank": {
             "type": "string",
             "nullable": true,
@@ -55119,6 +54701,9 @@
             "maxLength": 40,
             "example": "1"
           },
+          "isMultiCheckNumber": {
+            "type": "boolean"
+          },
           "fromBank": {
             "type": "string",
             "nullable": true,
@@ -55270,6 +54855,14 @@
           },
           "lineNumber": {
             "type": "number"
+          },
+          "checkNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "checkDate": {
+            "type": "string",
+            "nullable": true
           },
           "description": {
             "type": "string"
@@ -55465,6 +55058,13 @@
             "type": "string",
             "nullable": true
           },
+          "isMultiCheckNumber": {
+            "type": "boolean"
+          },
+          "bankName": {
+            "type": "string",
+            "nullable": true
+          },
           "fromBank": {
             "type": "string",
             "nullable": true
@@ -55566,6 +55166,7 @@
           "dueDate",
           "customerCode",
           "customerName",
+          "isMultiCheckNumber",
           "currency",
           "exchangeRate",
           "netAmount",
@@ -55703,25 +55304,6 @@
           "permissions"
         ]
       },
-      "AcknowledgementReceiptNumberSuggestionResponseDto": {
-        "type": "object",
-        "properties": {
-          "branchUnitId": {
-            "type": "number"
-          },
-          "inputMode": {
-            "type": "string"
-          },
-          "transactionNo": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "branchUnitId",
-          "inputMode",
-          "transactionNo"
-        ]
-      },
       "AcknowledgementReceiptContainerResponseDto": {
         "type": "object",
         "properties": {
@@ -55744,6 +55326,15 @@
             "type": "number",
             "minimum": 1,
             "example": 1
+          },
+          "checkNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          },
+          "checkDate": {
+            "type": "string",
+            "nullable": true
           },
           "description": {
             "type": "string",
@@ -55992,6 +55583,9 @@
             "maxLength": 40,
             "example": "1"
           },
+          "isMultiCheckNumber": {
+            "type": "boolean"
+          },
           "fromBank": {
             "type": "string",
             "nullable": true,
@@ -56182,6 +55776,9 @@
             "maxLength": 40,
             "example": "1"
           },
+          "isMultiCheckNumber": {
+            "type": "boolean"
+          },
           "fromBank": {
             "type": "string",
             "nullable": true,
@@ -56302,6 +55899,14 @@
           },
           "lineNumber": {
             "type": "number"
+          },
+          "checkNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "checkDate": {
+            "type": "string",
+            "nullable": true
           },
           "description": {
             "type": "string"
@@ -56497,6 +56102,13 @@
             "type": "string",
             "nullable": true
           },
+          "isMultiCheckNumber": {
+            "type": "boolean"
+          },
+          "bankName": {
+            "type": "string",
+            "nullable": true
+          },
           "fromBank": {
             "type": "string",
             "nullable": true
@@ -56598,6 +56210,7 @@
           "dueDate",
           "customerCode",
           "customerName",
+          "isMultiCheckNumber",
           "currency",
           "exchangeRate",
           "netAmount",
@@ -56735,25 +56348,6 @@
           "permissions"
         ]
       },
-      "ProvisionalReceiptNumberSuggestionResponseDto": {
-        "type": "object",
-        "properties": {
-          "branchUnitId": {
-            "type": "number"
-          },
-          "inputMode": {
-            "type": "string"
-          },
-          "transactionNo": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "branchUnitId",
-          "inputMode",
-          "transactionNo"
-        ]
-      },
       "ProvisionalReceiptContainerResponseDto": {
         "type": "object",
         "properties": {
@@ -56776,6 +56370,15 @@
             "type": "number",
             "minimum": 1,
             "example": 1
+          },
+          "checkNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          },
+          "checkDate": {
+            "type": "string",
+            "nullable": true
           },
           "description": {
             "type": "string",
@@ -57024,6 +56627,9 @@
             "maxLength": 40,
             "example": "1"
           },
+          "isMultiCheckNumber": {
+            "type": "boolean"
+          },
           "fromBank": {
             "type": "string",
             "nullable": true,
@@ -57214,6 +56820,9 @@
             "maxLength": 40,
             "example": "1"
           },
+          "isMultiCheckNumber": {
+            "type": "boolean"
+          },
           "fromBank": {
             "type": "string",
             "nullable": true,
@@ -57324,25 +56933,6 @@
         },
         "required": [
           "status"
-        ]
-      },
-      "TransactionNumberSuggestionResponseDto": {
-        "type": "object",
-        "properties": {
-          "branchUnitId": {
-            "type": "number"
-          },
-          "inputMode": {
-            "type": "string"
-          },
-          "transactionNo": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "branchUnitId",
-          "inputMode",
-          "transactionNo"
         ]
       },
       "AdvanceToSupplierResponseDto": {
@@ -59075,6 +58665,14 @@
             "nullable": true,
             "description": "ATC Tax ID"
           },
+          "atcTreatment": {
+            "type": "string",
+            "enum": [
+              "Inclusive",
+              "Top Up",
+              "None"
+            ]
+          },
           "vatType": {
             "type": "string",
             "nullable": true,
@@ -59182,6 +58780,7 @@
           "credit",
           "grossAmount",
           "netOfVatAmount",
+          "atcTreatment",
           "vatPercent",
           "vatAmount",
           "atcRate",
@@ -59701,6 +59300,15 @@
             "type": "number",
             "nullable": true,
             "description": "Tax ID for EWT/CWT"
+          },
+          "atcTreatment": {
+            "enum": [
+              "Inclusive",
+              "Top Up",
+              "None"
+            ],
+            "type": "string",
+            "default": "Inclusive"
           },
           "atcRate": {
             "type": "number",
@@ -60382,6 +59990,14 @@
             "nullable": true,
             "description": "ATC Tax ID"
           },
+          "atcTreatment": {
+            "type": "string",
+            "enum": [
+              "Inclusive",
+              "Top Up",
+              "None"
+            ]
+          },
           "vatType": {
             "type": "string",
             "nullable": true,
@@ -60489,6 +60105,7 @@
           "credit",
           "grossAmount",
           "netOfVatAmount",
+          "atcTreatment",
           "vatPercent",
           "vatAmount",
           "atcRate",
@@ -60972,6 +60589,15 @@
             "type": "number",
             "nullable": true,
             "description": "Tax ID for EWT/CWT"
+          },
+          "atcTreatment": {
+            "enum": [
+              "Inclusive",
+              "Top Up",
+              "None"
+            ],
+            "type": "string",
+            "default": "Inclusive"
           },
           "atcRate": {
             "type": "number",
@@ -61702,6 +61328,15 @@
             "type": "number",
             "nullable": true,
             "description": "Tax ID for ATC/CWT"
+          },
+          "atcTreatment": {
+            "type": "string",
+            "enum": [
+              "Inclusive",
+              "Top Up",
+              "None"
+            ],
+            "default": "Inclusive"
           },
           "atcCode": {
             "type": "string",
@@ -62510,6 +62145,15 @@
             "nullable": true,
             "description": "Tax ID for ATC; stored as atcId"
           },
+          "atcTreatment": {
+            "type": "string",
+            "enum": [
+              "Inclusive",
+              "Top Up",
+              "None"
+            ],
+            "default": "Inclusive"
+          },
           "atcCode": {
             "type": "string",
             "maxLength": 80,
@@ -62902,6 +62546,14 @@
             "nullable": true,
             "description": "EWT code",
             "example": "WC100"
+          },
+          "atcTreatment": {
+            "type": "string",
+            "enum": [
+              "Inclusive",
+              "Top Up",
+              "None"
+            ]
           },
           "atcId": {
             "type": "number",
@@ -66211,6 +65863,33 @@
             "type": "number",
             "minimum": 0,
             "example": 12500
+          },
+          "atcTreatment": {
+            "enum": [
+              "Inclusive",
+              "Top Up",
+              "None"
+            ],
+            "type": "string",
+            "default": "None"
+          },
+          "atcPercent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "example": 2
+          },
+          "atcAmount": {
+            "type": "number",
+            "example": 250
+          },
+          "grossAmount": {
+            "type": "number",
+            "example": 12500
+          },
+          "totalAmount": {
+            "type": "number",
+            "example": 12250
           },
           "remarks": {
             "type": "string",

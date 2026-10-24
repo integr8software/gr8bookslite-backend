@@ -22,8 +22,6 @@ import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
-  suggestTransactionNumberForCompanyBranch,
-  suggestTemporaryTransactionNumberForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
 import { CreateAdvanceToSupplierDto } from './dto/create-advance-to-supplier.dto';
@@ -154,38 +152,6 @@ export class AdvancesToSuppliersService {
 
     const mapped = (await this.mapWithAuditUsers([record]))[0];
     return mapped;
-  }
-
-  async suggestTransactionNumber(user: AuthUser, requestedBranchUnitId?: number | string) {
-    const companyId = this.getActiveCompanyId(user);
-    await this.core.assertCompanyAccess(user, companyId);
-    const branchUnitId = await this.resolveBranchUnitId(companyId, requestedBranchUnitId);
-    const suggestion = await suggestTransactionNumberForCompanyBranch(
-      this.prisma,
-      {
-        branchUnitId,
-        companyId,
-        moduleCode: AdvancesToSuppliersModuleCode,
-        isIssued: (transactionNo) => this.isTransactionNoIssued(companyId, transactionNo),
-      },
-      this.core.numberingReferences(),
-    );
-
-    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(
-      this.prisma,
-      {
-        branchUnitId,
-        companyId,
-        moduleCode: AdvancesToSuppliersModuleCode,
-      },
-      this.core.numberingReferences(),
-    );
-    return {
-      branchUnitId,
-      inputMode: suggestion.inputMode,
-      transactionNo: temporaryTransactionNo,
-      temporaryTransactionNo,
-    };
   }
 
   async create(user: AuthUser, dto: CreateAdvanceToSupplierDto) {

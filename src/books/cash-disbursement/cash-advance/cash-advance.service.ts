@@ -16,8 +16,6 @@ import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
-  suggestTransactionNumberForCompanyBranch,
-  suggestTemporaryTransactionNumberForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateCashAdvanceDto, GetCashAdvanceListQueryDto, UpdateCashAdvanceDto, UpdateCashAdvanceStatusDto } from './dto/cash-advance.dto';
 
@@ -104,38 +102,6 @@ export class CashAdvanceService {
         total,
         totalPages: Math.max(1, Math.ceil(total / limit)),
       },
-    };
-  }
-
-  async suggestTransactionNumber(user: AuthUser, requestedBranchUnitId?: number | string) {
-    const companyId = this.getActiveCompanyId(user);
-    await this.core.assertCompanyAccess(user, companyId);
-    const branchUnitId = await this.resolveBranchUnitId(companyId, requestedBranchUnitId);
-    const suggestion = await suggestTransactionNumberForCompanyBranch(
-      this.prisma,
-      {
-        branchUnitId,
-        companyId,
-        moduleCode: CashAdvanceModuleCode,
-        isIssued: (transactionNo) => this.isBatchNoIssued(companyId, transactionNo),
-      },
-      this.core.numberingReferences(),
-    );
-
-    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(
-      this.prisma,
-      {
-        branchUnitId,
-        companyId,
-        moduleCode: CashAdvanceModuleCode,
-      },
-      this.core.numberingReferences(),
-    );
-    return {
-      branchUnitId,
-      inputMode: suggestion.inputMode,
-      transactionNo: temporaryTransactionNo,
-      temporaryTransactionNo,
     };
   }
 

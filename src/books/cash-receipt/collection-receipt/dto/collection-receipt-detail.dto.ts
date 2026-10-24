@@ -1,6 +1,6 @@
 import { Type } from 'class-transformer';
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsInt, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsDateString, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 
 export class CollectionReceiptDetailDto {
   @ApiProperty({ example: 1 })
@@ -8,6 +8,17 @@ export class CollectionReceiptDetailDto {
   @IsInt()
   @Min(1)
   lineNumber!: number;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  checkNo?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsDateString()
+  checkDate?: string | null;
 
   @ApiProperty({ example: 'Service Revenue', description: 'Collection Type selected in the item row.' })
   @IsString()

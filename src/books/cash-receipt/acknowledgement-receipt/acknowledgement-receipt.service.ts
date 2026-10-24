@@ -27,7 +27,6 @@ import {
   findTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
-  suggestTransactionNumberForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateAcknowledgementReceiptDto } from './dto/create-acknowledgement-receipt.dto';
 import { GetAcknowledgementReceiptListQueryDto } from './dto/get-acknowledgement-receipt-list-query.dto';
@@ -174,29 +173,6 @@ export class AcknowledgementReceiptService {
     };
   }
 
-  async suggestTransactionNumber(user: AuthUser, requestedBranchUnitId?: number) {
-    const companyId = this.getActiveCompanyId(user);
-    await this.ensureCompanyAccess(user, companyId);
-    this.ensureCan(user, companyId, PermissionAction.CREATE);
-    const branchUnitId = await this.resolveBranchUnitId(companyId, requestedBranchUnitId);
-    const suggestion = await suggestTransactionNumberForCompanyBranch(
-      this.prisma,
-      {
-        branchUnitId,
-        companyId,
-        moduleCode: AcknowledgementReceiptModuleCode,
-        isIssued: (transactionNo, context) => this.isTransactionNoIssued(this.prisma, companyId, branchUnitId, transactionNo, context.scope),
-      },
-      this.core.numberingReferences(),
-    );
-
-    return {
-      branchUnitId,
-      inputMode: suggestion.inputMode,
-      transactionNo: suggestion.transactionNumber,
-    };
-  }
-
   async create(user: AuthUser, dto: CreateAcknowledgementReceiptDto) {
     const companyId = this.getActiveCompanyId(user);
     await this.ensureCompanyAccess(user, companyId);
@@ -254,6 +230,7 @@ export class AcknowledgementReceiptService {
               cleanOptional(dto.customerCode) ??
               'Manual customer',
             paymentId: references.payment?.id ?? null,
+            isMultiCheckNumber: dto.isMultiCheckNumber ?? false,
             fromBankId: fromBank?.id ?? null,
             fromAccountNo: fromBank?.accountNumber ?? null,
             toBank: cleanOptional(dto.toBank),
@@ -356,6 +333,7 @@ export class AcknowledgementReceiptService {
               cleanOptional(fullDto.customerCode) ??
               'Manual customer',
             paymentId: references.payment?.id ?? null,
+            isMultiCheckNumber: fullDto.isMultiCheckNumber ?? false,
             fromBankId: fromBank?.id ?? null,
             fromAccountNo: fromBank?.accountNumber ?? null,
             toBank: cleanOptional(fullDto.toBank),
@@ -668,6 +646,8 @@ export class AcknowledgementReceiptService {
         ewtAmount: roundToDecimal(input.ewtAmount, 2),
         grossAmount: roundToDecimal(input.grossAmount, 2),
         lineNumber: input.lineNumber,
+        checkNo: cleanOptional(input.checkNo),
+        checkDate: cleanOptional(input.checkDate),
         netAmount: roundToDecimal(input.netAmount, 2),
         particulars: cleanOptional(input.particulars),
         partyCodeSnapshot: cleanOptional(input.partyCode),

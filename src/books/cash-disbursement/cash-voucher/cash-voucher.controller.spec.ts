@@ -1,4 +1,3 @@
-import { PATH_METADATA } from '@nestjs/common/constants';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { CashVoucherController } from './cash-voucher.controller';
 import { CashVoucherService } from './cash-voucher.service';
@@ -6,7 +5,6 @@ import type { GetCashVoucherListQueryDto } from './dto/get-cash-voucher-list-que
 
 describe('CashVoucherController', () => {
   const service = {
-    suggestTransactionNumber: jest.fn(),
     findAll: jest.fn(),
     findOne: jest.fn(),
     create: jest.fn(),
@@ -18,19 +16,6 @@ describe('CashVoucherController', () => {
   const user = { id: 1, companyId: 2 } as AuthUser;
 
   beforeEach(() => jest.clearAllMocks());
-
-  it('exposes the canonical transaction-number route', () => {
-    expect(Reflect.getMetadata(PATH_METADATA, CashVoucherController.prototype.suggestTransactionNumber)).toBe('transaction-number');
-  });
-
-  it('delegates transaction number suggestions to the service', async () => {
-    const query = { branchUnitId: 3 } as GetCashVoucherListQueryDto;
-    const response = { branchUnitId: 3, inputMode: 'AUTO', transactionNo: 'CV-0001' };
-    service.suggestTransactionNumber.mockResolvedValue(response);
-
-    await expect(controller.suggestTransactionNumber(user, query)).resolves.toBe(response);
-    expect(service.suggestTransactionNumber).toHaveBeenCalledWith(user, 3);
-  });
 
   it('delegates the complete cash-voucher workflow with realistic data', async () => {
     const id = '35b8399b-6857-4104-a940-daf7cd83512b';

@@ -6,7 +6,7 @@ describe('Books employee-party lookup boundary', () => {
     const service = new EmployeePartyLookupService({ persistence: { party: { findFirst } } } as never);
     await expect(service.findActiveEmployeeParty(11, 7)).resolves.toBeNull();
     expect(findFirst).toHaveBeenCalledWith({
-      where: { companyId: 11, userId: 7, status: 'ACTIVE', deletedAt: null },
+      where: { companyId: 11, userId: 7, status: 'ACTIVE', deletedAt: null, pendingUserVerification: false },
       select: { id: true, partyCodeNo: true, partyName: true, firstName: true, middleName: true, lastName: true, suffixName: true },
     });
   });
