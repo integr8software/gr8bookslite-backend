@@ -75,13 +75,25 @@ export class RequestForPaymentDetailDto {
   @Max(100)
   atcPercent?: number;
 
-  @ApiPropertyOptional({ example: 250 })
+  @ApiPropertyOptional({ example: 250, minimum: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
   atcAmount?: number;
 
-  @ApiPropertyOptional({ example: 12500 })
+  @ApiPropertyOptional({ example: 12500, minimum: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
   grossAmount?: number;
 
-  @ApiPropertyOptional({ example: 12250 })
+  @ApiPropertyOptional({ example: 12250, minimum: 0 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
   totalAmount?: number;
 
   @ApiPropertyOptional({ example: 'Urgent request', maxLength: 500 })
