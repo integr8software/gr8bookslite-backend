@@ -46791,6 +46791,11 @@
       "JournalVoucherSourceDetailDto": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Stable identifier for an editable journal voucher detail row"
+          },
           "source": {
             "type": "string",
             "maxLength": 30,
@@ -46869,6 +46874,11 @@
             "type": "string",
             "maxLength": 100,
             "description": "ATC code"
+          },
+          "atcTreatment": {
+            "type": "string",
+            "maxLength": 100,
+            "description": "ATC treatment"
           },
           "atcPercent": {
             "type": "number",
@@ -46998,6 +47008,14 @@
       "CreateJournalVoucherDto": {
         "type": "object",
         "properties": {
+          "status": {
+            "enum": [
+              "DRAFT",
+              "FOR_APPROVAL"
+            ],
+            "type": "string",
+            "default": "FOR_APPROVAL"
+          },
           "sourceDetails": {
             "description": "Source details for voucher lines",
             "type": "array",
@@ -47031,7 +47049,6 @@
             "maxLength": 500
           },
           "lines": {
-            "minItems": 2,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/JournalVoucherLineDto"
@@ -47048,6 +47065,14 @@
       "UpdateJournalVoucherDto": {
         "type": "object",
         "properties": {
+          "status": {
+            "enum": [
+              "DRAFT",
+              "FOR_APPROVAL"
+            ],
+            "type": "string",
+            "default": "FOR_APPROVAL"
+          },
           "sourceDetails": {
             "description": "Source details for voucher lines",
             "type": "array",
@@ -47081,7 +47106,6 @@
             "maxLength": 500
           },
           "lines": {
-            "minItems": 2,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/JournalVoucherLineDto"
@@ -65881,14 +65905,17 @@
           },
           "atcAmount": {
             "type": "number",
+            "minimum": 0,
             "example": 250
           },
           "grossAmount": {
             "type": "number",
+            "minimum": 0,
             "example": 12500
           },
           "totalAmount": {
             "type": "number",
+            "minimum": 0,
             "example": 12250
           },
           "remarks": {

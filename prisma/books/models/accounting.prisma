@@ -1412,6 +1412,7 @@ model JournalVoucher {
   documentDate        DateTime             @map("document_date") @db.Date
   remarks             String?              @db.VarChar(500)
   sourceDetails       Json                 @default("[]") @map("source_details")
+  draftLines          Json                 @default("[]") @map("draft_lines")
   currencyCode        String               @map("currency_code") @db.VarChar(10)
   exchangeRate        Decimal              @map("exchange_rate") @db.Decimal(18, 6)
   status              JournalVoucherStatus @default(DRAFT)

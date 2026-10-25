@@ -173,16 +173,21 @@ export class JournalVoucherService {
 
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const normalized = await this.normalizeVoucherInput(companyId, dto);
-    const saveStatus = JournalVoucherStatus.FOR_APPROVAL;
-    this.accountingService.validateSubmittedPayload({
-      currencyCode: normalized.currencyCode,
-      exchangeRate: normalized.exchangeRate,
-      lines: dto.lines,
-    });
+    const saveStatus = dto.status ?? JournalVoucherStatus.FOR_APPROVAL;
+    if (saveStatus !== JournalVoucherStatus.DRAFT && saveStatus !== JournalVoucherStatus.FOR_APPROVAL) {
+      throw new BadRequestException('A journal voucher can only be saved as draft or for approval.');
+    }
+    if (saveStatus === JournalVoucherStatus.FOR_APPROVAL) {
+      this.accountingService.validateSubmittedPayload({
+        currencyCode: normalized.currencyCode,
+        exchangeRate: normalized.exchangeRate,
+        lines: dto.lines,
+      });
+    }
 
     try {
       return await this.prisma.$transaction(async (tx) => {
-        const lines = await this.resolveJournalVoucherLines(tx, companyId, dto.lines);
+        const lines = saveStatus === JournalVoucherStatus.DRAFT ? [] : await this.resolveJournalVoucherLines(tx, companyId, dto.lines);
         const transactionNo = await this.resolveTransactionNumberForCreate(tx, {
           branchUnitId,
           companyId,
@@ -199,25 +204,28 @@ export class JournalVoucherService {
             exchangeRate: normalized.exchangeRate,
             remarks: normalized.remarks,
             sourceDetails: (dto.sourceDetails ?? []) as unknown as Prisma.InputJsonValue,
+            draftLines: (saveStatus === JournalVoucherStatus.DRAFT ? dto.lines : []) as unknown as Prisma.InputJsonValue,
             status: saveStatus,
-            submittedAt: new Date(),
-            submittedByUserId: user.id,
+            submittedAt: saveStatus === JournalVoucherStatus.FOR_APPROVAL ? new Date() : null,
+            submittedByUserId: saveStatus === JournalVoucherStatus.FOR_APPROVAL ? user.id : null,
             transactionNo,
           },
         });
 
-        await this.replaceJournalEntries(tx, {
-          branchUnitId,
-          companyId,
-          currencyCode: normalized.currencyCode,
-          documentDate: normalized.documentDate,
-          exchangeRate: normalized.exchangeRate,
-          lines,
-          remarks: normalized.remarks,
-          status: saveStatus,
-          transactionNo,
-          voucherId: created.id,
-        });
+        if (saveStatus === JournalVoucherStatus.FOR_APPROVAL) {
+          await this.replaceJournalEntries(tx, {
+            branchUnitId,
+            companyId,
+            currencyCode: normalized.currencyCode,
+            documentDate: normalized.documentDate,
+            exchangeRate: normalized.exchangeRate,
+            lines,
+            remarks: normalized.remarks,
+            status: saveStatus,
+            transactionNo,
+            voucherId: created.id,
+          });
+        }
 
         const saved = await tx.journalVoucher.findUniqueOrThrow({
           where: { id: created.id },
@@ -254,16 +262,24 @@ export class JournalVoucherService {
     }
 
     const normalized = await this.normalizeVoucherInput(companyId, dto);
-    const saveStatus = JournalVoucherStatus.FOR_APPROVAL;
-    this.accountingService.validateSubmittedPayload({
-      currencyCode: normalized.currencyCode,
-      exchangeRate: normalized.exchangeRate,
-      lines: dto.lines,
-    });
+    const saveStatus = dto.status ?? JournalVoucherStatus.FOR_APPROVAL;
+    if (saveStatus !== JournalVoucherStatus.DRAFT && saveStatus !== JournalVoucherStatus.FOR_APPROVAL) {
+      throw new BadRequestException('A journal voucher can only be saved as draft or for approval.');
+    }
+    if (saveStatus === JournalVoucherStatus.DRAFT && current.status !== JournalVoucherStatus.DRAFT) {
+      throw new BadRequestException('Only a draft journal voucher can be updated as draft.');
+    }
+    if (saveStatus === JournalVoucherStatus.FOR_APPROVAL) {
+      this.accountingService.validateSubmittedPayload({
+        currencyCode: normalized.currencyCode,
+        exchangeRate: normalized.exchangeRate,
+        lines: dto.lines,
+      });
+    }
 
     try {
       const voucher = await this.prisma.$transaction(async (tx) => {
-        const lines = await this.resolveJournalVoucherLines(tx, companyId, dto.lines);
+        const lines = saveStatus === JournalVoucherStatus.DRAFT ? [] : await this.resolveJournalVoucherLines(tx, companyId, dto.lines);
         const transactionNo = await this.resolveTransactionNumberForUpdate(tx, {
           branchUnitId: current.branchUnitId,
           companyId,
@@ -280,6 +296,7 @@ export class JournalVoucherService {
             exchangeRate: normalized.exchangeRate,
             remarks: normalized.remarks,
             sourceDetails: (dto.sourceDetails ?? []) as unknown as Prisma.InputJsonValue,
+            draftLines: (saveStatus === JournalVoucherStatus.DRAFT ? dto.lines : []) as unknown as Prisma.InputJsonValue,
             ...(current.status === saveStatus ? {} : this.getStatusAuditData(saveStatus, user.id)),
             status: saveStatus,
             transactionNo,
@@ -287,18 +304,20 @@ export class JournalVoucherService {
           },
         });
 
-        await this.replaceJournalEntries(tx, {
-          branchUnitId: current.branchUnitId,
-          companyId,
-          currencyCode: normalized.currencyCode,
-          documentDate: normalized.documentDate,
-          exchangeRate: normalized.exchangeRate,
-          lines,
-          remarks: normalized.remarks,
-          status: saveStatus,
-          transactionNo,
-          voucherId,
-        });
+        if (saveStatus === JournalVoucherStatus.FOR_APPROVAL) {
+          await this.replaceJournalEntries(tx, {
+            branchUnitId: current.branchUnitId,
+            companyId,
+            currencyCode: normalized.currencyCode,
+            documentDate: normalized.documentDate,
+            exchangeRate: normalized.exchangeRate,
+            lines,
+            remarks: normalized.remarks,
+            status: saveStatus,
+            transactionNo,
+            voucherId,
+          });
+        }
 
         const saved = await tx.journalVoucher.findUniqueOrThrow({
           where: { id: voucherId },
@@ -411,7 +430,7 @@ export class JournalVoucherService {
 
     const candidates = await this.prisma.journalVoucher.findMany({
       where,
-      select: { id: true },
+      select: { id: true, status: true, draftLines: true },
     });
     const candidateIds = candidates.map((candidate) => candidate.id);
 
@@ -431,6 +450,40 @@ export class JournalVoucherService {
     const referenceSort: Prisma.SortOrder = orderBy.find((item) => 'id' in item)?.id === 'asc' ? 'asc' : 'desc';
     const companyId = typeof where.companyId === 'number' ? where.companyId : undefined;
     const branchUnitId = typeof where.branchUnitId === 'number' ? where.branchUnitId : undefined;
+    if (candidates.some((candidate) => candidate.status === JournalVoucherStatus.DRAFT)) {
+      const totals = await this.prisma.journalEntryHeader.findMany({
+        where: {
+          ...(companyId !== undefined ? { companyId } : {}),
+          ...(branchUnitId !== undefined ? { branchUnitId } : {}),
+          referenceId: { in: candidateIds },
+          referenceType: JournalVoucherReferenceType,
+        },
+        select: { referenceId: true, totalCredit: true, totalDebit: true },
+      });
+      const totalsById = new Map(totals.map((header) => [header.referenceId.toString(), header]));
+      const sortedIds = candidates
+        .map((candidate) => {
+          const header = totalsById.get(candidate.id.toString());
+          const draftTotals =
+            candidate.status === JournalVoucherStatus.DRAFT && Array.isArray(candidate.draftLines)
+              ? getJournalVoucherTotals(candidate.draftLines as unknown as JournalVoucherLineDto[])
+              : null;
+          return {
+            id: candidate.id,
+            total: Number(totalSortKey === 'totalCredit' ? (header?.totalCredit ?? draftTotals?.credit ?? 0) : (header?.totalDebit ?? draftTotals?.debit ?? 0)),
+          };
+        })
+        .sort(
+          (left, right) =>
+            (totalSortDirection === 'asc' ? left.total - right.total : right.total - left.total) ||
+            (referenceSort === 'asc' ? Number(left.id - right.id) : Number(right.id - left.id)),
+        )
+        .slice(skip, skip + limit)
+        .map((item) => item.id);
+      const rows = await this.prisma.journalVoucher.findMany({ where: { id: { in: sortedIds } } });
+      const rowsById = new Map(rows.map((row) => [row.id.toString(), row]));
+      return this.attachJournalSummaries(sortedIds.map((id) => rowsById.get(id.toString())).filter((row): row is (typeof rows)[number] => Boolean(row)));
+    }
     const headers = await this.prisma.journalEntryHeader.findMany({
       where: {
         ...(companyId !== undefined ? { companyId } : {}),
@@ -478,11 +531,15 @@ export class JournalVoucherService {
 
     return vouchers.map((voucher) => {
       const header = headerByReferenceId.get(voucher.id.toString());
+      const draftTotals =
+        voucher.status === JournalVoucherStatus.DRAFT && Array.isArray(voucher.draftLines)
+          ? getJournalVoucherTotals(voucher.draftLines as unknown as JournalVoucherLineDto[])
+          : null;
 
       return {
         ...voucher,
-        totalCredit: header?.totalCredit ?? 0,
-        totalDebit: header?.totalDebit ?? 0,
+        totalCredit: header?.totalCredit ?? draftTotals?.credit ?? 0,
+        totalDebit: header?.totalDebit ?? draftTotals?.debit ?? 0,
       };
     });
   }
@@ -511,6 +568,10 @@ export class JournalVoucherService {
 
     return vouchers.map((voucher) => {
       const header = headerByReferenceId.get(voucher.id.toString());
+      const draftTotals =
+        voucher.status === JournalVoucherStatus.DRAFT && Array.isArray(voucher.draftLines)
+          ? getJournalVoucherTotals(voucher.draftLines as unknown as JournalVoucherLineDto[])
+          : null;
       const journalEntries: JournalVoucherJournalEntry[] = header
         ? header.details.map((entry) => ({
             ...entry,
@@ -526,8 +587,8 @@ export class JournalVoucherService {
       return {
         ...voucher,
         journalEntries,
-        totalCredit: header?.totalCredit ?? 0,
-        totalDebit: header?.totalDebit ?? 0,
+        totalCredit: header?.totalCredit ?? draftTotals?.credit ?? 0,
+        totalDebit: header?.totalDebit ?? draftTotals?.debit ?? 0,
       };
     });
   }

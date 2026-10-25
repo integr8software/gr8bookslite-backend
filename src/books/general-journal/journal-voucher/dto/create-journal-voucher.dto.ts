@@ -1,9 +1,15 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsDateString, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { JournalVoucherStatus } from '#gr8neo/prisma/books';
 import { JournalVoucherLineDto } from './journal-voucher-line.dto';
 
 export class CreateJournalVoucherDto {
+  @ApiPropertyOptional({ enum: [JournalVoucherStatus.DRAFT, JournalVoucherStatus.FOR_APPROVAL], default: JournalVoucherStatus.FOR_APPROVAL })
+  @IsOptional()
+  @IsIn([JournalVoucherStatus.DRAFT, JournalVoucherStatus.FOR_APPROVAL])
+  status?: JournalVoucherStatus;
+
   @ApiPropertyOptional({ description: 'Source details for voucher lines', type: () => [JournalVoucherSourceDetailDto] })
   @IsOptional()
   @IsArray()
@@ -39,13 +45,18 @@ export class CreateJournalVoucherDto {
   remarks?: string | null;
 
   @IsArray()
-  @ArrayMinSize(2)
   @ValidateNested({ each: true })
   @Type(() => JournalVoucherLineDto)
   lines!: JournalVoucherLineDto[];
 }
 
 export class JournalVoucherSourceDetailDto {
+  @ApiPropertyOptional({ description: 'Stable identifier for an editable journal voucher detail row' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  id?: string;
+
   @ApiProperty({ description: 'Source maintenance category (e.g. SERVICE, COLLECTION, DISBURSEMENT)', example: 'SERVICE' })
   @IsString()
   @MaxLength(30)
@@ -130,6 +141,12 @@ export class JournalVoucherSourceDetailDto {
   @IsString()
   @MaxLength(100)
   atc?: string;
+
+  @ApiPropertyOptional({ description: 'ATC treatment' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(100)
+  atcTreatment?: string;
 
   @ApiPropertyOptional({ description: 'ATC percentage' })
   @IsOptional()
