@@ -4,6 +4,37 @@ import { CompanyStatus, MembershipRole, MembershipStatus, Prisma, SubscriptionSt
 import * as bcrypt from 'bcrypt';
 import { AuthService } from './auth.service';
 
+describe('AuthService workspace invitation', () => {
+  it('makes the invited user party available after invitation verification', async () => {
+    const token = 'invitation-token';
+    const partyActivation = jest.fn().mockResolvedValue({ success: true });
+    const transaction = jest.fn(async (callback: (tx: unknown) => Promise<void>) =>
+      callback({
+        emailVerificationCode: { update: jest.fn().mockResolvedValue({}) },
+        user: { update: jest.fn().mockResolvedValue({}) },
+      }),
+    );
+    const service = Object.create(AuthService.prototype) as AuthService;
+    Object.assign(service, {
+      prismaProvider: { persistence: { $transaction: transaction } },
+      usersService: {
+        findByEmail: jest.fn().mockResolvedValue({ id: 50, status: UserStatus.PENDING_VERIFICATION, emailVerifiedAt: null }),
+      },
+      booksCompanyProvisioningService: { activateWorkspaceUserParties: partyActivation },
+      getLatestActiveVerification: jest.fn().mockResolvedValue({
+        id: 1,
+        expiresAt: new Date(Date.now() + 60_000),
+        codeHash: await bcrypt.hash(token, 4),
+      }),
+    });
+
+    await expect(
+      service.activateWorkspaceUser({ email: 'new.user@example.com', token, newPassword: 'Valid123!', confirmNewPassword: 'Valid123!' }),
+    ).resolves.toMatchObject({ message: expect.stringContaining('Password created') });
+    expect(partyActivation).toHaveBeenCalledWith(50);
+  });
+});
+
 describe('AuthService active party profile', () => {
   it('returns only the logged-in user party for the active company', async () => {
     const findFirst = jest.fn().mockResolvedValue({

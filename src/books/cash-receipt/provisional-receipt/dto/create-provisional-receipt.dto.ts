@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsDateString, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMinSize, IsArray, IsBoolean, IsDateString, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 import { ProvisionalReceiptDetailDto } from './provisional-receipt-detail.dto';
 import { ProvisionalReceiptJournalEntryDto } from './provisional-receipt-journal-entry.dto';
 
@@ -65,6 +65,29 @@ export class CreateProvisionalReceiptDto {
   @IsString()
   @MaxLength(40)
   paymentId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isMultiCheckNumber?: boolean;
+
+  @ApiPropertyOptional({ example: '1', nullable: true, description: 'Bank Masterfile ID.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  fromBank?: string | null;
+
+  @ApiPropertyOptional({ maxLength: 120, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  toBank?: string | null;
+
+  @ApiPropertyOptional({ maxLength: 120, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  toAccountNo?: string | null;
 
   @ApiProperty({ example: 'PHP', maxLength: 10 })
   @IsString()
@@ -136,9 +159,8 @@ export class CreateProvisionalReceiptDto {
   @Type(() => ProvisionalReceiptDetailDto)
   details!: ProvisionalReceiptDetailDto[];
 
-  @ApiProperty({ type: [ProvisionalReceiptJournalEntryDto], minItems: 2 })
+  @ApiProperty({ type: [ProvisionalReceiptJournalEntryDto] })
   @IsArray()
-  @ArrayMinSize(2)
   @ValidateNested({ each: true })
   @Type(() => ProvisionalReceiptJournalEntryDto)
   journalEntries!: ProvisionalReceiptJournalEntryDto[];

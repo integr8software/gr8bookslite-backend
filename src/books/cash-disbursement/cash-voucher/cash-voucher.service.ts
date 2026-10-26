@@ -39,8 +39,6 @@ import {
   generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
-  suggestTransactionNumberForCompanyBranch,
-  suggestTemporaryTransactionNumberForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CashVoucherDetailDto } from './dto/cash-voucher-detail.dto';
 import { CreateCashVoucherDto } from './dto/create-cash-voucher.dto';
@@ -206,40 +204,6 @@ export class CashVoucherService {
     );
 
     return { message: 'Cash voucher view recorded.' };
-  }
-
-  async suggestTransactionNumber(user: AuthUser, requestedBranchUnitId?: number) {
-    const companyId = this.getActiveCompanyId(user);
-    await this.ensureCompanyAccess(user, companyId);
-    this.ensureCan(user, companyId, PermissionAction.CREATE);
-    const branchUnitId = await this.resolveBranchUnitId(companyId, requestedBranchUnitId);
-
-    const suggestion = await suggestTransactionNumberForCompanyBranch(
-      this.prisma,
-      {
-        branchUnitId,
-        companyId,
-        moduleCode: CashVoucherModuleCode,
-        isIssued: (transactionNo, context) => this.isTransactionNoIssued(this.prisma, companyId, branchUnitId, transactionNo, context.scope),
-      },
-      this.core.numberingReferences(),
-    );
-
-    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(
-      this.prisma,
-      {
-        branchUnitId,
-        companyId,
-        moduleCode: CashVoucherModuleCode,
-      },
-      this.core.numberingReferences(),
-    );
-    return {
-      branchUnitId,
-      inputMode: suggestion.inputMode,
-      transactionNo: temporaryTransactionNo,
-      temporaryTransactionNo,
-    };
   }
 
   async getDefaultAccounts(user: AuthUser) {
@@ -1138,7 +1102,8 @@ export class CashVoucherService {
           }),
           vatPercent: new Prisma.Decimal(String(line.input.vatPercent || 0)),
           vatAmount: new Prisma.Decimal(String(line.input.vatAmount || 0)),
-          atcId: await resolveTaxId(tx, line.input.atcId, line.input.atcCode, { taxTypes: ['EWT', 'CWT'], label: 'ATC' }),
+          atcId: await resolveTaxId(tx, line.input.atcId, line.input.atcCode, { taxTypes: ['EWT', 'CWT', 'FWT', 'WVAT'], label: 'ATC' }),
+          atcTreatment: line.input.atcTreatment ?? 'None',
           atcRate: new Prisma.Decimal(String(line.input.atcRate || 0)),
           atcAmount: new Prisma.Decimal(String(line.input.atcAmount || 0)),
           netPayableAmount: new Prisma.Decimal(String(line.input.netPayableAmount || line.input.debit || 0)),

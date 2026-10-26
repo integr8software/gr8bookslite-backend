@@ -9,11 +9,14 @@ describe('party-maintenance.mapper', () => {
     companyId: 1,
     isCompanyParty: false,
     userId: null,
+    pendingUserVerification: false,
     termId: 10n,
     partyEntityTypeId: 2n,
     defaultResponsibilityCenterId: 3n,
     defaultPaymentTypeId: 4n,
     defaultBankAccountId: 301n,
+    defaultBank: 'BPI',
+    defaultBankAccountNo: '9876543210',
     partyCodeNo: 'VEN-0001',
     classification: PartyClassification.NON_INDIVIDUAL,
     partyTypes: [PartyType.VENDOR],
@@ -40,6 +43,7 @@ describe('party-maintenance.mapper', () => {
     cashAdvanceLimit: null,
     tin: '123-456-789-000',
     atcCode: 'WC100',
+    defaultTaxTreatment: 'None',
     defaultPurchaseInputVatTaxSourceKey: 'TAX-IN-VAT-12',
     defaultPurchaseEwtTaxSourceKey: 'TAX-EWT-1',
     defaultPurchaseFwtTaxSourceKey: null,
@@ -159,6 +163,10 @@ describe('party-maintenance.mapper', () => {
     expect(result.id).toBe('101');
     expect(result.partyCodeNo).toBe('VEN-0001');
     expect(result.partyName).toBe('Acme Supplies Inc.');
+    expect(result.defaultTaxTreatment).toBe('None');
+    expect(result.defaultBankAccountId).toBe('301');
+    expect(result.defaultBank).toBe('BPI');
+    expect(result.defaultBankAccountNo).toBe('9876543210');
     expect(result.partyEntityType).toBe('Corporation');
     expect(result.purchaseType).toEqual(['Goods', 'Services']);
     expect(result.createdBy).toBe('Admin User');

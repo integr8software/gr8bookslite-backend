@@ -121,6 +121,7 @@ export class PartyLookupService {
       companyId,
       deletedAt: null,
       status: PartyStatus.ACTIVE,
+      pendingUserVerification: false,
       ...(partyTypes.length === 0
         ? {}
         : {
@@ -229,10 +230,11 @@ export class PartyLookupService {
       defaultPaymentTypeId: party.defaultPaymentTypeId?.toString() ?? '',
       defaultPaymentTypeName: party.defaultPaymentType?.name ?? '',
       defaultBankAccountId: party.defaultBankAccountId?.toString() ?? '',
-      defaultBank: party.defaultBankAccount?.bankName ?? '',
-      defaultBankAccountNo: party.defaultBankAccount?.accountNumber ?? '',
+      defaultBank: party.defaultBank ?? '',
+      defaultBankAccountNo: party.defaultBankAccountNo ?? '',
       tin: party.tin ?? '',
       atcCode: party.atcCode ?? '',
+      defaultTaxTreatment: party.defaultTaxTreatment,
       defaultPurchaseInputVatTaxSourceKey: party.defaultPurchaseInputVatTaxSourceKey ?? '',
       defaultPurchaseEwtTaxSourceKey: party.defaultPurchaseEwtTaxSourceKey ?? '',
       defaultPurchaseFwtTaxSourceKey: party.defaultPurchaseFwtTaxSourceKey ?? '',

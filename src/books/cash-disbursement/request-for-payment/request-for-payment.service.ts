@@ -15,8 +15,6 @@ import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
-  suggestTransactionNumberForCompanyBranch,
-  suggestTemporaryTransactionNumberForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateRequestForPaymentDto } from './dto/create-request-for-payment.dto';
 import { GetRequestForPaymentListQueryDto } from './dto/get-request-for-payment-list-query.dto';
@@ -42,35 +40,6 @@ export class RequestForPaymentService {
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
   ) {}
-
-  async suggestTransactionNumber(user: AuthUser, branchUnitId?: number) {
-    const companyId = await this.authorize(user, PermissionAction.VIEW);
-    const resolvedBranchId = await this.resolveBranchUnitId(companyId, branchUnitId);
-    const suggestion = await suggestTransactionNumberForCompanyBranch(
-      this.prisma,
-      {
-        branchUnitId: resolvedBranchId,
-        companyId,
-        moduleCode: RequestForPaymentModuleCode,
-      },
-      this.core.numberingReferences(),
-    );
-    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(
-      this.prisma,
-      {
-        branchUnitId: resolvedBranchId,
-        companyId,
-        moduleCode: RequestForPaymentModuleCode,
-      },
-      this.core.numberingReferences(),
-    );
-    return {
-      branchUnitId: resolvedBranchId,
-      inputMode: suggestion.inputMode,
-      transactionNo: temporaryTransactionNo,
-      temporaryTransactionNo,
-    };
-  }
 
   async findAll(user: AuthUser, query: GetRequestForPaymentListQueryDto) {
     const companyId = await this.authorize(user, PermissionAction.VIEW);
@@ -432,26 +401,53 @@ export class RequestForPaymentService {
     await tx.requestForPaymentDetail.deleteMany({ where: { requestForPaymentId: requestId } });
     if (!details.length) return;
     await tx.requestForPaymentDetail.createMany({
-      data: details.map((detail, index) => ({
-        requestForPaymentId: requestId,
-        companyId,
-        branchUnitId,
-        lineNumber: detail.lineNumber ?? index + 1,
-        date: detail.date ? new Date(detail.date) : null,
-        refType: cleanOptional(detail.refType),
-        refNumber: cleanOptional(detail.refNumber),
-        particulars: cleanOptional(detail.particulars),
-        responsibilityCenterId: detail.responsibilityCenterId ? parsePositiveBigIntId(detail.responsibilityCenterId, 'Detail Responsibility Center ID') : null,
-        responsibilityCenterCodeSnapshot: cleanOptional(detail.responsibilityCenterCode),
-        responsibilityCenterSnapshot: cleanOptional(detail.responsibilityCenter),
-        amount: detail.amount ?? 0,
-        remarks: cleanOptional(detail.remarks),
-      })),
+      data: details.map((detail, index) => {
+        const amounts = this.calculateDetailAmount(detail);
+        return {
+          requestForPaymentId: requestId,
+          companyId,
+          branchUnitId,
+          lineNumber: detail.lineNumber ?? index + 1,
+          date: detail.date ? new Date(detail.date) : null,
+          refType: cleanOptional(detail.refType),
+          refNumber: cleanOptional(detail.refNumber),
+          particulars: cleanOptional(detail.particulars),
+          responsibilityCenterId: detail.responsibilityCenterId
+            ? parsePositiveBigIntId(detail.responsibilityCenterId, 'Detail Responsibility Center ID')
+            : null,
+          responsibilityCenterCodeSnapshot: cleanOptional(detail.responsibilityCenterCode),
+          responsibilityCenterSnapshot: cleanOptional(detail.responsibilityCenter),
+          amount: detail.amount ?? 0,
+          atcTreatment: detail.atcTreatment ?? 'None',
+          atcPercent: detail.atcPercent ?? 0,
+          atcAmount: amounts.atcAmount,
+          grossAmount: amounts.grossAmount,
+          totalAmount: amounts.totalAmount,
+          remarks: cleanOptional(detail.remarks),
+        };
+      }),
     });
   }
 
   private calculateAmount(details?: RequestForPaymentDetailDto[]) {
-    return (details ?? []).reduce((sum, detail) => sum + (detail.amount ?? 0), 0);
+    return (details ?? []).reduce((sum, detail) => sum + this.calculateDetailAmount(detail).totalAmount, 0);
+  }
+
+  private calculateDetailAmount(detail: RequestForPaymentDetailDto) {
+    const amount = detail.amount ?? 0;
+    const rate = (detail.atcPercent ?? 0) / 100;
+    const treatment = detail.atcTreatment ?? 'None';
+    if (treatment === 'Top Up' && rate >= 1) throw new BadRequestException('Top Up EWT must be below 100%.');
+    let grossAmount = Math.round((treatment === 'Top Up' ? amount / (1 - rate) : amount) * 100) / 100;
+    let atcAmount = treatment === 'None' ? 0 : Math.round(grossAmount * rate * 100) / 100;
+    if (treatment === 'Top Up') {
+      for (let attempt = 0; attempt < 4 && Math.round((grossAmount - atcAmount) * 100) !== Math.round(amount * 100); attempt += 1) {
+        grossAmount = Math.round((amount + atcAmount) * 100) / 100;
+        atcAmount = Math.round(grossAmount * rate * 100) / 100;
+      }
+    }
+    const totalAmount = Math.round((grossAmount - atcAmount) * 100) / 100;
+    return { grossAmount, atcAmount, totalAmount };
   }
 
   private isSubmittedStatus(status: RequestForPaymentStatus) {
@@ -532,6 +528,11 @@ export class RequestForPaymentService {
         responsibilityCenterCode: detail.responsibilityCenterCodeSnapshot,
         responsibilityCenter: detail.responsibilityCenterSnapshot,
         amount: Number(detail.amount),
+        atcTreatment: detail.atcTreatment,
+        atcPercent: Number(detail.atcPercent),
+        atcAmount: Number(detail.atcAmount),
+        grossAmount: Number(detail.grossAmount),
+        totalAmount: Number(detail.totalAmount),
         remarks: detail.remarks,
       })),
     };

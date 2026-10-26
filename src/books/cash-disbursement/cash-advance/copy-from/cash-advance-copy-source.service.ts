@@ -163,6 +163,7 @@ export class CashAdvanceCopySourceService {
           projectCode: header.projectCodeSnapshot ?? record.responsibilityCenterCodeSnapshot,
           projectName: header.projectNameSnapshot ?? record.responsibilityCenterSnapshot,
           referencePrefix,
+          paymentMethod: header.paymentMethod,
           remarks: record.remarks,
           source: CashAdvanceCopySourceLabel,
           sourceNo: header.transactionNo,

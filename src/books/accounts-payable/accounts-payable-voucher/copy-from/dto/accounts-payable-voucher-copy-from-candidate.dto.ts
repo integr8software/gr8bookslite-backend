@@ -32,13 +32,13 @@ export class AccountsPayableVoucherCopyFromCandidateDetailDto {
   vatAmount: number;
 
   @ApiPropertyOptional({ description: 'EWT code copied from APV detail', example: 'WI158' })
-  ewt?: string | null;
+  atc?: string | null;
 
   @ApiProperty({ description: 'EWT percent', example: 3 })
-  ewtPercent: number;
+  atcPercent: number;
 
   @ApiProperty({ description: 'EWT amount', example: 1500 })
-  ewtAmount: number;
+  atcAmount: number;
 
   @ApiProperty({ description: 'Payable/disburse amount for this APV detail line', example: 48500 })
   totalAmountDue: number;

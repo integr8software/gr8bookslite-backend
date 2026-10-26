@@ -87,6 +87,21 @@ describe('PettyCashVoucherService', () => {
     });
   });
 
+  it.each(['EWT', 'CWT', 'FWT', 'WVAT'])('allows only EWT for petty cash when selecting %s', async (taxType) => {
+    const create = jest.fn();
+    const findMany = jest.fn().mockImplementation(async ({ where }) => (where.taxType.in.includes(taxType) ? [{ id: 42 }] : []));
+    const tx = { tax: { findMany }, pettyCashVoucherDetail: { create } } as unknown as Prisma.TransactionClient;
+    const result = service.createDetails(tx, 1, null, 10n, [{ grossAmount: 100, atcId: 42 }]);
+
+    if (taxType === 'EWT') {
+      await expect(result).resolves.toBeUndefined();
+      expect(create).toHaveBeenCalledWith({ data: expect.objectContaining({ atcId: 42 }) });
+    } else {
+      await expect(result).rejects.toThrow('Line 1 EWT (ATC ID: 42, code: none) was not found or is inactive.');
+      expect(create).not.toHaveBeenCalled();
+    }
+  });
+
   it('keeps FOR_APPROVAL status only when an active approval workflow exists', async () => {
     const prismaWithWorkflow = {
       persistence: {

@@ -28,8 +28,6 @@ import { resolveTaxId } from '../../../common/utils/tax.util';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
-  suggestTransactionNumberForCompanyBranch,
-  suggestTemporaryTransactionNumberForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateRevolvingFundReplenishmentDto } from './dto/create-revolving-fund-replenishment.dto';
 import { GetRevolvingFundReplenishmentListQueryDto } from './dto/get-revolving-fund-replenishment-list-query.dto';
@@ -190,35 +188,6 @@ export class RevolvingFundReplenishmentService {
     return { message: 'Revolving Fund Replenishment view recorded.' };
   }
 
-  async suggestTransactionNumber(user: AuthUser, branchUnitId?: number) {
-    const companyId = getActiveCompanyId(user);
-    await this.core.assertCompanyAccess(user, companyId);
-    const resolvedBranchId = await this.resolveBranchUnitId(companyId, branchUnitId);
-    const suggestion = await suggestTransactionNumberForCompanyBranch(
-      this.prisma,
-      {
-        branchUnitId: resolvedBranchId,
-        companyId,
-        moduleCode: RevolvingFundReplenishmentModuleCode,
-      },
-      this.core.numberingReferences(),
-    );
-    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(
-      this.prisma,
-      {
-        branchUnitId: resolvedBranchId,
-        companyId,
-        moduleCode: RevolvingFundReplenishmentModuleCode,
-      },
-      this.core.numberingReferences(),
-    );
-    return {
-      branchUnitId: resolvedBranchId,
-      inputMode: suggestion.inputMode,
-      transactionNo: temporaryTransactionNo,
-      temporaryTransactionNo,
-    };
-  }
   async create(user: AuthUser, dto: CreateRevolvingFundReplenishmentDto) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
@@ -692,7 +661,7 @@ export class RevolvingFundReplenishmentService {
           vatTypeId: await resolveTaxId(tx, line.vatTypeId, line.vatType, { taxTypes: ['INPUT VAT'], label: 'VAT' }),
           vatPercent: line.vatPercent ?? 0,
           vatAmount,
-          atcId: await resolveTaxId(tx, line.atcId, line.atcCode, { taxTypes: ['EWT', 'CWT'], label: 'ATC' }),
+          atcId: await resolveTaxId(tx, line.atcId, line.atcCode, { taxTypes: ['EWT', 'CWT', 'FWT', 'WVAT'], label: 'ATC' }),
           atcRate: line.atcRate ?? 0,
           atcAmount,
           netPayableAmount,

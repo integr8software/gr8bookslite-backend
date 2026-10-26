@@ -1,11 +1,9 @@
-import { PATH_METADATA } from '@nestjs/common/constants';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { PettyCashVoucherController } from './petty-cash-voucher.controller';
 import { PettyCashVoucherService } from './petty-cash-voucher.service';
 
 describe('PettyCashVoucherController', () => {
   const service = {
-    suggestTransactionNumber: jest.fn(),
     findAll: jest.fn(),
     findOne: jest.fn(),
     create: jest.fn(),
@@ -17,18 +15,6 @@ describe('PettyCashVoucherController', () => {
   const user = { id: 1, companyId: 2 } as AuthUser;
 
   beforeEach(() => jest.clearAllMocks());
-
-  it('exposes the canonical transaction-number route', () => {
-    expect(Reflect.getMetadata(PATH_METADATA, PettyCashVoucherController.prototype.suggestTransactionNumber)).toBe('transaction-number');
-  });
-
-  it('delegates transaction number suggestions to the service', async () => {
-    const response = { branchUnitId: 3, inputMode: 'AUTO', transactionNo: 'PCV-0001' };
-    service.suggestTransactionNumber.mockResolvedValue(response);
-
-    await expect(controller.suggestTransactionNumber(user, 3)).resolves.toBe(response);
-    expect(service.suggestTransactionNumber).toHaveBeenCalledWith(user, 3);
-  });
 
   it('delegates the complete petty-cash fund workflow with realistic data', async () => {
     const id = '101';

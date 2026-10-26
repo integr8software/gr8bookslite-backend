@@ -1,5 +1,6 @@
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 import type { JournalVoucherListRow, JournalVoucherWithEntries } from '../types/journal-voucher-with-entries.type';
+import type { JournalVoucherLineDto } from '../dto/journal-voucher-line.dto';
 
 export function mapJournalVoucherListItem(voucher: JournalVoucherListRow) {
   return {
@@ -32,23 +33,26 @@ export function mapJournalVoucher(voucher: JournalVoucherWithEntries, userNames:
     totalDebit: Number(voucher.totalDebit),
     totalCredit: Number(voucher.totalCredit),
     status: voucher.status,
-    lines: voucher.journalEntries.map((entry) => ({
-      id: entry.id.toString(),
-      lineNumber: entry.lineNumber,
-      accountId: entry.accountId?.toString() ?? null,
-      accountCode: entry.accountCodeSnapshot,
-      accountTitle: entry.accountTitleSnapshot,
-      particulars: getTaxCleanedParticulars(entry.particulars, entry.vatType, entry.atcCode),
-      partyCode: entry.partyCodeSnapshot ?? null,
-      partyName: entry.partyNameSnapshot ?? null,
-      responsibilityCenterId: entry.responsibilityCenterId?.toString() ?? null,
-      responsibilityCenter: entry.responsibilityCenterSnapshot ?? null,
-      refNo: entry.refNo ?? null,
-      vatType: entry.vatType ?? null,
-      atcCode: entry.atcCode ?? null,
-      debit: Number(entry.debit),
-      credit: Number(entry.credit),
-    })),
+    lines:
+      voucher.status === 'DRAFT' && Array.isArray(voucher.draftLines)
+        ? (voucher.draftLines as unknown as JournalVoucherLineDto[]).map((line, index) => ({ id: `draft-${index + 1}`, ...line }))
+        : voucher.journalEntries.map((entry) => ({
+            id: entry.id.toString(),
+            lineNumber: entry.lineNumber,
+            accountId: entry.accountId?.toString() ?? null,
+            accountCode: entry.accountCodeSnapshot,
+            accountTitle: entry.accountTitleSnapshot,
+            particulars: getTaxCleanedParticulars(entry.particulars, entry.vatType, entry.atcCode),
+            partyCode: entry.partyCodeSnapshot ?? null,
+            partyName: entry.partyNameSnapshot ?? null,
+            responsibilityCenterId: entry.responsibilityCenterId?.toString() ?? null,
+            responsibilityCenter: entry.responsibilityCenterSnapshot ?? null,
+            refNo: entry.refNo ?? null,
+            vatType: entry.vatType ?? null,
+            atcCode: entry.atcCode ?? null,
+            debit: Number(entry.debit),
+            credit: Number(entry.credit),
+          })),
     createdBy: mapAuditUser(voucher.createdByUserId, userNames),
     updatedBy: mapOptionalAuditUser(voucher.updatedByUserId, userNames),
     submittedBy: mapOptionalAuditUser(voucher.submittedByUserId, userNames),

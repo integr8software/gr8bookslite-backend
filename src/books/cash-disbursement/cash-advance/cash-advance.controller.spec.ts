@@ -1,4 +1,3 @@
-import { PATH_METADATA } from '@nestjs/common/constants';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { CashAdvanceController } from './cash-advance.controller';
 import { CashAdvanceService } from './cash-advance.service';
@@ -7,7 +6,6 @@ import { CashAdvanceSettlementService } from './cash-advance-settlement.service'
 
 describe('CashAdvanceController', () => {
   const service = {
-    suggestTransactionNumber: jest.fn(),
     findAll: jest.fn(),
     findOne: jest.fn(),
     create: jest.fn(),
@@ -28,18 +26,6 @@ describe('CashAdvanceController', () => {
   const user = { id: 1, companyId: 2 } as AuthUser;
 
   beforeEach(() => jest.clearAllMocks());
-
-  it('exposes the canonical transaction-number route', () => {
-    expect(Reflect.getMetadata(PATH_METADATA, CashAdvanceController.prototype.suggestTransactionNumber)).toBe('transaction-number');
-  });
-
-  it('delegates transaction number suggestions to the service', async () => {
-    const response = { branchUnitId: 3, inputMode: 'AUTO', transactionNo: 'CA-0001' };
-    service.suggestTransactionNumber.mockResolvedValue(response);
-
-    await expect(controller.suggestTransactionNumber(user, '3')).resolves.toBe(response);
-    expect(service.suggestTransactionNumber).toHaveBeenCalledWith(user, '3');
-  });
 
   it('delegates the complete multiple-entry workflow with realistic data', async () => {
     const id = '1283f678-84a8-49cb-aab3-5ea71bde4ce3';

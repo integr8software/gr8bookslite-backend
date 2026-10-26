@@ -5,15 +5,11 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { CreateOfficialReceiptDto } from './dto/create-official-receipt.dto';
 import { GetOfficialReceiptListQueryDto } from './dto/get-official-receipt-list-query.dto';
-import {
-  SaveOfficialReceiptResponseDto,
-  OfficialReceiptContainerResponseDto,
-  OfficialReceiptListResponseDto,
-  OfficialReceiptNumberSuggestionResponseDto,
-} from './dto/official-receipt-response.dto';
+import { SaveOfficialReceiptResponseDto, OfficialReceiptContainerResponseDto, OfficialReceiptListResponseDto } from './dto/official-receipt-response.dto';
 import { UpdateOfficialReceiptStatusDto } from './dto/update-official-receipt-status.dto';
 import { UpdateOfficialReceiptDto } from './dto/update-official-receipt.dto';
 import { OfficialReceiptService } from './official-receipt.service';
+import { SalesApprovalHistoryResponseDto, SalesAuditTrailResponseDto } from '../../sales/dto/sales-transaction-history-response.dto';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -32,18 +28,25 @@ export class OfficialReceiptController {
     return this.officialReceiptService.findAll(user, query);
   }
 
-  @Get('transaction-number')
-  @ApiOperation({ summary: 'Suggest an official receipt transaction number' })
-  @ApiOkResponse({ description: 'official receipt transaction number retrieved.', type: OfficialReceiptNumberSuggestionResponseDto })
-  suggestTransactionNumber(@CurrentUser() user: AuthUser, @Query() query: GetOfficialReceiptListQueryDto) {
-    return this.officialReceiptService.suggestTransactionNumber(user, query.branchUnitId);
-  }
-
   @Get(':id')
   @ApiOperation({ summary: 'Get an official receipt' })
   @ApiOkResponse({ description: 'official receipt retrieved.', type: OfficialReceiptContainerResponseDto })
   findOne(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query() query: GetOfficialReceiptListQueryDto) {
     return this.officialReceiptService.findOne(user, id, query.branchUnitId);
+  }
+
+  @Get(':id/approval-history')
+  @ApiOperation({ summary: 'Get official receipt approval history' })
+  @ApiOkResponse({ description: 'Collection receipt approval history retrieved.', type: SalesApprovalHistoryResponseDto })
+  getApprovalHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.officialReceiptService.getApprovalHistory(user, id);
+  }
+
+  @Get(':id/audit-trail')
+  @ApiOperation({ summary: 'Get official receipt audit trail' })
+  @ApiOkResponse({ description: 'Collection receipt audit trail retrieved.', type: SalesAuditTrailResponseDto })
+  getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.officialReceiptService.getAuditTrail(user, id);
   }
 
   @Post()

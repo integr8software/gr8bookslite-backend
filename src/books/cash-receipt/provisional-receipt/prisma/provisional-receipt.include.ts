@@ -7,6 +7,7 @@ export const ProvisionalReceiptInclude = {
     },
   },
   payment: true,
+  fromBank: true,
   party: true,
   receivableAccount: true,
 } satisfies Prisma.ProvisionalReceiptInclude;

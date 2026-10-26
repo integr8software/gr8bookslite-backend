@@ -4,8 +4,15 @@ import { CorePrismaService } from '../../prisma/core-prisma.service';
 import { AddressAutocompleteQueryDto } from './dto/address-autocomplete-query.dto';
 import { BarangayListQueryDto } from './dto/barangay-list-query.dto';
 import { mapAddressAutocomplete, mapBarangay, mapCityMunicipality, mapProvince, mapRegion } from './mappers/address.mapper';
-import type { AddressAutocompleteRow } from './types/address-autocomplete-row.type';
 import type { AddressNameResolutionInput, AddressNameResolutionResult } from './types/address-name-resolution.type';
+
+const AddressAutocompleteSelect = {
+  code: true,
+  name: true,
+  cityMunicipality: { select: { code: true, name: true } },
+  province: { select: { code: true, name: true } },
+  region: { select: { code: true, name: true } },
+} as const;
 
 @Injectable()
 export class AddressService {
@@ -115,46 +122,55 @@ export class AddressService {
 
   async listAutocomplete(query: AddressAutocompleteQueryDto) {
     const limit = query.limit ?? 20;
-    const conditions: Prisma.Sql[] = [];
     const normalizedQuery = query.query?.trim().toLowerCase();
+    const searchTerms =
+      normalizedQuery
+        ?.split(',')
+        .map((term) => term.trim())
+        .filter(Boolean) ?? [];
+    const where: Prisma.BarangayWhereInput = {
+      regionCode: query.regionCode,
+      provinceCode: query.provinceCode,
+      cityMunicipalityCode: query.cityMunicipalityCode,
+      AND: searchTerms.map((term) => {
+        const value = term.replace(/[\\%_]/g, '\\$&');
+        return {
+          OR: [
+            { name: { contains: value, mode: Prisma.QueryMode.insensitive } },
+            { cityMunicipality: { name: { contains: value, mode: Prisma.QueryMode.insensitive } } },
+            { province: { name: { contains: value, mode: Prisma.QueryMode.insensitive } } },
+            { region: { name: { contains: value, mode: Prisma.QueryMode.insensitive } } },
+          ],
+        };
+      }),
+    };
+    const addresses: ReturnType<typeof mapAddressAutocomplete>[] = [];
+    const batchSize = normalizedQuery ? Math.max(limit * 5, 100) : limit;
+    let offset = 0;
 
-    if (normalizedQuery) {
-      conditions.push(Prisma.sql`"search_text" LIKE ${`%${normalizedQuery}%`}`);
+    while (addresses.length < limit) {
+      const rows = await this.prisma.barangay.findMany({
+        where,
+        select: AddressAutocompleteSelect,
+        orderBy: [{ region: { name: 'asc' } }, { province: { name: 'asc' } }, { cityMunicipality: { name: 'asc' } }, { name: 'asc' }, { code: 'asc' }],
+        skip: offset,
+        take: batchSize,
+      });
+
+      for (const row of rows) {
+        const address = mapAddressAutocomplete(row);
+        if (!normalizedQuery || address.label.toLowerCase().includes(normalizedQuery)) {
+          addresses.push(address);
+          if (addresses.length === limit) break;
+        }
+      }
+
+      if (rows.length < batchSize) break;
+      offset += rows.length;
     }
-
-    if (query.regionCode) {
-      conditions.push(Prisma.sql`"region_code" = ${query.regionCode}`);
-    }
-
-    if (query.provinceCode) {
-      conditions.push(Prisma.sql`"province_code" = ${query.provinceCode}`);
-    }
-
-    if (query.cityMunicipalityCode) {
-      conditions.push(Prisma.sql`"city_municipality_code" = ${query.cityMunicipalityCode}`);
-    }
-
-    const whereClause = conditions.length > 0 ? Prisma.sql`WHERE ${Prisma.join(conditions, ' AND ')}` : Prisma.empty;
-
-    const rows = await this.prisma.$queryRaw<AddressAutocompleteRow[]>`
-      SELECT
-        "barangay_code",
-        "barangay_name",
-        "city_municipality_code",
-        "city_municipality_name",
-        "province_code",
-        "province_name",
-        "region_code",
-        "region_name",
-        "label"
-      FROM "address_autocomplete_view"
-      ${whereClause}
-      ORDER BY "region_name" ASC, "province_name" ASC, "city_municipality_name" ASC, "barangay_name" ASC
-      LIMIT ${limit}
-    `;
 
     return {
-      addresses: rows.map(mapAddressAutocomplete),
+      addresses,
     };
   }
 
@@ -163,24 +179,16 @@ export class AddressService {
     const cityMunicipality = this.normalizeLookupText(input.cityMunicipality);
     const province = this.normalizeLookupText(input.province);
 
-    const rows = await this.prisma.$queryRaw<AddressAutocompleteRow[]>`
-      SELECT
-        "barangay_code",
-        "barangay_name",
-        "city_municipality_code",
-        "city_municipality_name",
-        "province_code",
-        "province_name",
-        "region_code",
-        "region_name",
-        "label"
-      FROM "address_autocomplete_view"
-      WHERE LOWER(TRIM("barangay_name")) = ${barangay}
-        AND LOWER(TRIM("city_municipality_name")) = ${cityMunicipality}
-        AND LOWER(TRIM("province_name")) = ${province}
-      ORDER BY "region_name" ASC, "province_name" ASC, "city_municipality_name" ASC, "barangay_name" ASC
-      LIMIT 2
-    `;
+    const rows = await this.prisma.barangay.findMany({
+      where: {
+        name: { equals: barangay, mode: Prisma.QueryMode.insensitive },
+        cityMunicipality: { name: { equals: cityMunicipality, mode: Prisma.QueryMode.insensitive } },
+        province: { name: { equals: province, mode: Prisma.QueryMode.insensitive } },
+      },
+      select: AddressAutocompleteSelect,
+      orderBy: [{ region: { name: 'asc' } }, { province: { name: 'asc' } }, { cityMunicipality: { name: 'asc' } }, { name: 'asc' }, { code: 'asc' }],
+      take: 2,
+    });
 
     if (rows.length === 0) {
       return null;

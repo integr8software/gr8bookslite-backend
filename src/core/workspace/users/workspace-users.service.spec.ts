@@ -168,6 +168,22 @@ describe('WorkspaceUsersService', () => {
     });
   });
 
+  it('keeps a newly invited user party pending until verification', async () => {
+    const { tx } = createService();
+    const result = await new BooksCompanyProvisioningService().syncWorkspaceUserParties(tx, {
+      userId: 50,
+      name: 'New User',
+      email: 'new.user@example.com',
+      assignments: [{ companyId: 20, unitIds: [10, 11] }],
+      pendingVerification: true,
+    });
+
+    expect(result).toEqual({ success: true });
+    expect(tx.party.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ status: 'INACTIVE', pendingUserVerification: true }),
+    });
+  });
+
   it('fills missing employee defaults when linking an existing party without replacing its account', async () => {
     const { service, tx } = createService();
     tx.chartAccount.findMany.mockResolvedValue([{ id: 82n, accountCode: '2010004005', accountGroup: null }]);

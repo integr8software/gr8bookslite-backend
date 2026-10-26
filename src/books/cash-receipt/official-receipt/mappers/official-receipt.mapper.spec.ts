@@ -47,6 +47,10 @@ describe('mapOfficialReceipt', () => {
       partyNameSnapshot: 'Pacific Office Supplies Inc.',
       payment: { name: 'InstaPay' },
       paymentId: 3n,
+      fromBankId: 7n,
+      fromAccountNo: '123456',
+      toBank: 'BDO',
+      toAccountNo: '654321',
       receivableAccount: null,
       receivableAccountId: null,
       receiptNo: 'OR-2026-0006',
@@ -102,6 +106,10 @@ describe('mapOfficialReceipt', () => {
       grossAmount: 50_000,
       id: '42',
       paymentId: '3',
+      fromBank: '7',
+      fromAccountNo: '123456',
+      toBank: 'BDO',
+      toAccountNo: '654321',
       paymentType: 'InstaPay',
       receivableAccountCode: '10103001',
       receivableAccountTitle: 'Cash in Bank',
@@ -118,5 +126,6 @@ describe('mapOfficialReceipt', () => {
       particulars: 'Collection received',
       referenceId: '42',
     });
+    expect(mapOfficialReceipt({ ...receipt, payment: null, paymentId: null }, new Map())).toMatchObject({ paymentId: null, paymentType: 'Cash' });
   });
 });

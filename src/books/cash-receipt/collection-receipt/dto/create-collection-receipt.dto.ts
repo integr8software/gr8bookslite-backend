@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsDateString, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMinSize, IsArray, IsBoolean, IsDateString, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 import { CollectionReceiptDetailDto } from './collection-receipt-detail.dto';
 import { CollectionReceiptJournalEntryDto } from './collection-receipt-journal-entry.dto';
 
@@ -55,6 +55,29 @@ export class CreateCollectionReceiptDto {
   @IsString()
   @MaxLength(40)
   paymentId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isMultiCheckNumber?: boolean;
+
+  @ApiPropertyOptional({ example: '1', nullable: true, description: 'Bank Masterfile ID.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  fromBank?: string | null;
+
+  @ApiPropertyOptional({ maxLength: 120, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  toBank?: string | null;
+
+  @ApiPropertyOptional({ maxLength: 120, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  toAccountNo?: string | null;
 
   @IsString()
   @MaxLength(10)
@@ -114,7 +137,6 @@ export class CreateCollectionReceiptDto {
   details!: CollectionReceiptDetailDto[];
 
   @IsArray()
-  @ArrayMinSize(2)
   @ValidateNested({ each: true })
   @Type(() => CollectionReceiptJournalEntryDto)
   journalEntries!: CollectionReceiptJournalEntryDto[];

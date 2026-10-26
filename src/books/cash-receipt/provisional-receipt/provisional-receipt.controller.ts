@@ -9,11 +9,11 @@ import {
   SaveProvisionalReceiptResponseDto,
   ProvisionalReceiptContainerResponseDto,
   ProvisionalReceiptListResponseDto,
-  ProvisionalReceiptNumberSuggestionResponseDto,
 } from './dto/provisional-receipt-response.dto';
 import { UpdateProvisionalReceiptStatusDto } from './dto/update-provisional-receipt-status.dto';
 import { UpdateProvisionalReceiptDto } from './dto/update-provisional-receipt.dto';
 import { ProvisionalReceiptService } from './provisional-receipt.service';
+import { SalesApprovalHistoryResponseDto, SalesAuditTrailResponseDto } from '../../sales/dto/sales-transaction-history-response.dto';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -32,18 +32,25 @@ export class ProvisionalReceiptController {
     return this.provisionalReceiptService.findAll(user, query);
   }
 
-  @Get('transaction-number')
-  @ApiOperation({ summary: 'Suggest a provisional receipt transaction number' })
-  @ApiOkResponse({ description: 'Provisional receipt transaction number retrieved.', type: ProvisionalReceiptNumberSuggestionResponseDto })
-  suggestTransactionNumber(@CurrentUser() user: AuthUser, @Query() query: GetProvisionalReceiptListQueryDto) {
-    return this.provisionalReceiptService.suggestTransactionNumber(user, query.branchUnitId);
-  }
-
   @Get(':id')
   @ApiOperation({ summary: 'Get a provisional receipt' })
   @ApiOkResponse({ description: 'Provisional receipt retrieved.', type: ProvisionalReceiptContainerResponseDto })
   findOne(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query() query: GetProvisionalReceiptListQueryDto) {
     return this.provisionalReceiptService.findOne(user, id, query.branchUnitId);
+  }
+
+  @Get(':id/approval-history')
+  @ApiOperation({ summary: 'Get provisional receipt approval history' })
+  @ApiOkResponse({ description: 'Collection receipt approval history retrieved.', type: SalesApprovalHistoryResponseDto })
+  getApprovalHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.provisionalReceiptService.getApprovalHistory(user, id);
+  }
+
+  @Get(':id/audit-trail')
+  @ApiOperation({ summary: 'Get provisional receipt audit trail' })
+  @ApiOkResponse({ description: 'Collection receipt audit trail retrieved.', type: SalesAuditTrailResponseDto })
+  getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.provisionalReceiptService.getAuditTrail(user, id);
   }
 
   @Post()

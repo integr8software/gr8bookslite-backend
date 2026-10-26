@@ -1,7 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
-import { TransactionNumberSuggestionResponseDto } from '../../../common/dto/transaction-number-suggestion-response.dto';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { CreateRevolvingFundReplenishmentDto } from './dto/create-revolving-fund-replenishment.dto';
@@ -26,14 +25,6 @@ export class RevolvingFundReplenishmentController {
     private readonly service: RevolvingFundReplenishmentService,
     private readonly copySourceService: RevolvingFundReplenishmentCopySourceService,
   ) {}
-
-  @Get('transaction-number')
-  @ApiOperation({ summary: 'Suggest a Revolving Fund Replenishment transaction number' })
-  @ApiOkResponse({ description: 'Revolving Fund Replenishment transaction number retrieved.', type: TransactionNumberSuggestionResponseDto })
-  @ApiQuery({ name: 'branchUnitId', required: false, type: Number })
-  suggestTransactionNumber(@CurrentUser() user: AuthUser, @Query('branchUnitId') branchUnitId?: number) {
-    return this.service.suggestTransactionNumber(user, branchUnitId);
-  }
 
   @Get()
   @ApiOperation({ summary: 'List Revolving Fund Replenishments with pagination and filtering' })

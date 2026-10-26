@@ -123,6 +123,7 @@ export class BooksCompanyProvisioningService {
       name: string;
       email: string;
       contactNumber?: string | null;
+      pendingVerification?: boolean;
       assignments: WorkspaceUserPartyAssignment[];
       partySelections?: WorkspaceUserPartySelection[];
     },
@@ -164,7 +165,11 @@ export class BooksCompanyProvisioningService {
             throw new BadRequestException('Selected party is unavailable or already linked to another user.');
           }
           if (linked && linked.id !== selected.id) {
-            await db.party.update({ where: { id: linked.id }, data: { userId: null } });
+            if (linked.pendingUserVerification) {
+              await db.party.delete({ where: { id: linked.id } });
+            } else {
+              await db.party.update({ where: { id: linked.id }, data: { userId: null } });
+            }
           }
           const result = await db.party.updateMany({
             where: { id: selected.id, companyId, deletedAt: null, OR: [{ userId: null }, { userId: input.userId }] },
@@ -182,6 +187,20 @@ export class BooksCompanyProvisioningService {
         }
 
         if (linked) {
+          if (linked.pendingUserVerification) {
+            const nameParts = input.name.trim().split(/\s+/);
+            const lastName = nameParts.length > 1 ? nameParts.pop()! : null;
+            await db.party.update({
+              where: { id: linked.id },
+              data: {
+                firstName: nameParts.join(' '),
+                lastName,
+                email: input.email.trim().toLowerCase(),
+                contactNo: input.contactNumber?.trim() || null,
+                ...(!input.pendingVerification ? { status: PartyStatus.ACTIVE, pendingUserVerification: false } : {}),
+              },
+            });
+          }
           if (
             (!linked.employeeAdvanceDisbursementTypeId && employeeAdvanceDisbursementTypeId) ||
             (!linked.employeePayableAccountId && employeePayableAccountId)
@@ -227,7 +246,8 @@ export class BooksCompanyProvisioningService {
             partyTypes: [PartyType.EMPLOYEE],
             employeeAdvanceDisbursementTypeId,
             employeePayableAccountId,
-            status: PartyStatus.ACTIVE,
+            status: input.pendingVerification ? PartyStatus.INACTIVE : PartyStatus.ACTIVE,
+            pendingUserVerification: input.pendingVerification ?? false,
             firstName,
             lastName,
             email: input.email.trim().toLowerCase(),
@@ -235,6 +255,24 @@ export class BooksCompanyProvisioningService {
           },
         });
       }
+    });
+  }
+
+  async activateWorkspaceUserParties(userId: number): Promise<BooksProvisioningResult> {
+    const db = this.getBooksClient();
+    return this.runProvisioning(async () => {
+      await db.party.updateMany({
+        where: { userId, pendingUserVerification: true, deletedAt: null },
+        data: { status: PartyStatus.ACTIVE, pendingUserVerification: false },
+      });
+    });
+  }
+
+  async deletePendingWorkspaceUserParties(userId: number): Promise<BooksProvisioningResult> {
+    const db = this.getBooksClient();
+    return this.runProvisioning(async () => {
+      await db.party.deleteMany({ where: { userId, pendingUserVerification: true } });
+      await db.party.updateMany({ where: { userId }, data: { userId: null } });
     });
   }
 

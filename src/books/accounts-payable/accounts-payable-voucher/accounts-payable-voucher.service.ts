@@ -36,7 +36,6 @@ import {
   findTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
-  suggestTransactionNumberForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { AccountsPayableVoucherDetailsDto } from './dto/accounts-payable-voucher-details.dto';
 import { CreateAccountsPayableVoucherDto } from './dto/create-accounts-payable-voucher.dto';
@@ -141,29 +140,6 @@ export class AccountsPayableVoucherService {
     return {
       voucher: (await this.mapVouchersWithAuditUsers([voucher]))[0],
       permissions: this.getPermissions(user, companyId),
-    };
-  }
-
-  async suggestTransactionNumber(user: AuthUser, requestedBranchUnitId?: number) {
-    const companyId = this.getActiveCompanyId(user);
-    await this.ensureCompanyAccess(user, companyId);
-    this.ensureCan(user, companyId, PermissionAction.CREATE);
-    const branchUnitId = await this.resolveBranchUnitId(companyId, requestedBranchUnitId);
-    const suggestion = await suggestTransactionNumberForCompanyBranch(
-      this.prisma,
-      {
-        branchUnitId,
-        companyId,
-        moduleCode: AccountsPayableVoucherModuleCode,
-        isIssued: (transactionNo, context) => this.isTransactionNoIssued(this.prisma, companyId, branchUnitId, transactionNo, context.scope),
-      },
-      this.core.numberingReferences(),
-    );
-
-    return {
-      branchUnitId,
-      inputMode: suggestion.inputMode,
-      transactionNo: suggestion.transactionNumber,
     };
   }
 
@@ -925,9 +901,10 @@ export class AccountsPayableVoucherService {
         branchUnitId,
         companyId,
         currencyCode,
-        ewt: cleanOptional(input.ewt),
-        ewtAmount: roundToDecimal(input.ewtAmount, 2),
-        ewtPercent: roundToDecimal(input.ewtPercent, 4),
+        atc: cleanOptional(input.atc),
+        atcAmount: roundToDecimal(input.atcAmount, 2),
+        atcTreatment: input.atcTreatment ?? 'None',
+        atcPercent: roundToDecimal(input.atcPercent, 4),
         exchangeRate,
         expenseAccountCodeSnapshot: expenseAccount.accountCode,
         expenseAccountId: expenseAccount.id,

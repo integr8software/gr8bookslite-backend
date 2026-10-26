@@ -1,11 +1,9 @@
-import { PATH_METADATA } from '@nestjs/common/constants';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { RevolvingFundController } from './revolving-fund.controller';
 import { RevolvingFundService } from './revolving-fund.service';
 
 describe('RevolvingFundController', () => {
   const service = {
-    suggestTransactionNumber: jest.fn(),
     findAll: jest.fn(),
     findOne: jest.fn(),
     create: jest.fn(),
@@ -17,18 +15,6 @@ describe('RevolvingFundController', () => {
   const user = { id: 1, companyId: 2 } as AuthUser;
 
   beforeEach(() => jest.clearAllMocks());
-
-  it('exposes the canonical transaction-number route', () => {
-    expect(Reflect.getMetadata(PATH_METADATA, RevolvingFundController.prototype.suggestTransactionNumber)).toBe('transaction-number');
-  });
-
-  it('delegates transaction number suggestions to the service', async () => {
-    const response = { branchUnitId: 3, inputMode: 'AUTO', transactionNo: 'RF-0001' };
-    service.suggestTransactionNumber.mockResolvedValue(response);
-
-    await expect(controller.suggestTransactionNumber(user, 3)).resolves.toBe(response);
-    expect(service.suggestTransactionNumber).toHaveBeenCalledWith(user, 3);
-  });
 
   it('delegates the complete revolving-fund workflow with realistic data', async () => {
     const id = '401';

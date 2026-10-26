@@ -281,6 +281,7 @@ export class PartyMaintenanceService {
     return {
       companyId,
       deletedAt: null,
+      pendingUserVerification: false,
       ...(query.classification ? { classification: query.classification } : {}),
       ...(query.partyType ? { partyTypes: { has: query.partyType } } : {}),
       ...(query.status ? { status: query.status } : {}),
@@ -359,11 +360,11 @@ export class PartyMaintenanceService {
     const [groups, partyTypes] = await Promise.all([
       this.prisma.party.groupBy({
         by: ['status', 'classification'],
-        where: { companyId, deletedAt: null },
+        where: { companyId, deletedAt: null, pendingUserVerification: false },
         _count: { _all: true },
       }),
       this.prisma.party.findMany({
-        where: { companyId, deletedAt: null },
+        where: { companyId, deletedAt: null, pendingUserVerification: false },
         select: { partyTypes: true },
       }),
     ]);
@@ -464,8 +465,11 @@ export class PartyMaintenanceService {
       defaultResponsibilityCenterId,
       defaultPaymentTypeId,
       defaultBankAccountId,
+      defaultBank: this.normalizeOptionalString(dto.defaultBank),
+      defaultBankAccountNo: this.normalizeOptionalString(dto.defaultBankAccountNo),
       tin: this.normalizeOptionalString(dto.tin),
       atcCode: this.normalizeOptionalString(dto.atcCode),
+      defaultTaxTreatment: dto.defaultTaxTreatment ?? 'None',
       defaultPurchaseInputVatTaxSourceKey: this.normalizeOptionalString(dto.defaultPurchaseInputVatTaxSourceKey),
       defaultPurchaseEwtTaxSourceKey: this.normalizeOptionalString(dto.defaultPurchaseEwtTaxSourceKey),
       defaultPurchaseFwtTaxSourceKey: partyEntityTypeIsGovernment ? this.normalizeOptionalString(dto.defaultPurchaseFwtTaxSourceKey) : null,
@@ -548,8 +552,11 @@ export class PartyMaintenanceService {
       defaultResponsibilityCenterId: dto.defaultResponsibilityCenterId ?? current.defaultResponsibilityCenterId?.toString() ?? '',
       defaultPaymentTypeId: dto.defaultPaymentTypeId ?? current.defaultPaymentTypeId?.toString() ?? '',
       defaultBankAccountId: dto.defaultBankAccountId !== undefined ? (dto.defaultBankAccountId ?? '') : (current.defaultBankAccountId?.toString() ?? ''),
+      defaultBank: dto.defaultBank !== undefined ? dto.defaultBank : current.defaultBank,
+      defaultBankAccountNo: dto.defaultBankAccountNo !== undefined ? dto.defaultBankAccountNo : current.defaultBankAccountNo,
       tin: dto.tin ?? current.tin ?? '',
       atcCode: dto.atcCode ?? current.atcCode ?? '',
+      defaultTaxTreatment: dto.defaultTaxTreatment ?? current.defaultTaxTreatment,
       defaultPurchaseInputVatTaxSourceKey: dto.defaultPurchaseInputVatTaxSourceKey ?? currentTaxDefaults.defaultPurchaseInputVatTaxSourceKey ?? '',
       defaultPurchaseEwtTaxSourceKey: dto.defaultPurchaseEwtTaxSourceKey ?? currentTaxDefaults.defaultPurchaseEwtTaxSourceKey ?? '',
       defaultPurchaseFwtTaxSourceKey: dto.defaultPurchaseFwtTaxSourceKey ?? currentTaxDefaults.defaultPurchaseFwtTaxSourceKey ?? '',
@@ -990,7 +997,7 @@ export class PartyMaintenanceService {
 
   private async findPartyOrThrow(companyId: number, partyId: bigint) {
     const party = await this.prisma.party.findFirst({
-      where: { id: partyId, companyId, deletedAt: null },
+      where: { id: partyId, companyId, deletedAt: null, pendingUserVerification: false },
       include: PartyInclude,
     });
 
@@ -1007,6 +1014,8 @@ export class PartyMaintenanceService {
       defaultResponsibilityCenterId: dto.defaultResponsibilityCenterId ? parsePositiveBigIntId(dto.defaultResponsibilityCenterId) : null,
       defaultPaymentTypeId: dto.defaultPaymentTypeId ? parsePositiveBigIntId(dto.defaultPaymentTypeId) : null,
       defaultBankAccountId: dto.defaultBankAccountId ? parsePositiveBigIntId(dto.defaultBankAccountId) : null,
+      defaultBank: dto.defaultBank,
+      defaultBankAccountNo: dto.defaultBankAccountNo,
       partyCodeNo: dto.partyCodeNo,
       classification: dto.classification,
       partyEntityTypeId: dto.partyEntityTypeId,
@@ -1034,6 +1043,7 @@ export class PartyMaintenanceService {
       cashAdvanceLimit: dto.partyTypes.includes(PartyType.EMPLOYEE) ? dto.cashAdvanceLimit : null,
       tin: dto.tin,
       atcCode: dto.atcCode,
+      defaultTaxTreatment: dto.defaultTaxTreatment,
       defaultPurchaseInputVatTaxSourceKey: dto.partyTypes.includes(PartyType.VENDOR) ? dto.defaultPurchaseInputVatTaxSourceKey : null,
       defaultPurchaseEwtTaxSourceKey: dto.partyTypes.includes(PartyType.VENDOR) ? dto.defaultPurchaseEwtTaxSourceKey : null,
       defaultPurchaseFwtTaxSourceKey: dto.partyTypes.includes(PartyType.VENDOR) && dto.partyEntityTypeIsGovernment ? dto.defaultPurchaseFwtTaxSourceKey : null,

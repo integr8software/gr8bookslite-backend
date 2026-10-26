@@ -60,6 +60,7 @@ export class PettyCashVoucherMapper {
       netPayableAmount: Number(detail.netPayableAmount),
       vatTypeId: detail.vatTypeId ?? null,
       atcId: detail.atcId ?? null,
+      atcTreatment: detail.atcTreatment,
       vatType: detail.vatTypeTax?.taxCode ?? undefined,
       vatPercent: Number(detail.vatPercent),
       vatAmount: Number(detail.vatAmount),

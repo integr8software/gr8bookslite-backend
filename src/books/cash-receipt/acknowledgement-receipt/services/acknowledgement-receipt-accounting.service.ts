@@ -37,7 +37,19 @@ export class AcknowledgementReceiptAccountingService {
     }
   }
 
-  validatePersistedPayload({ details, journalEntries }: { details: AcknowledgementReceiptDetails[]; journalEntries: AcknowledgementReceiptJournalEntry[] }) {
+  validatePersistedPayload({
+    currencyCode,
+    details,
+    exchangeRate,
+    grossAmount,
+    journalEntries,
+  }: {
+    currencyCode: string;
+    details: AcknowledgementReceiptDetails[];
+    exchangeRate: number;
+    grossAmount: number;
+    journalEntries: AcknowledgementReceiptJournalEntry[];
+  }) {
     if (details.length === 0) {
       throw new BadRequestException('Add at least one acknowledgement receipt item before posting.');
     }
@@ -47,14 +59,27 @@ export class AcknowledgementReceiptAccountingService {
     }
 
     const journalTotals = getJournalEntryTotals(journalEntries);
+    const detailGrossAmount = details.reduce((total, detail) => total + Number(detail.grossAmount), 0);
+    if (!amountsMatch(detailGrossAmount, grossAmount)) {
+      throw new BadRequestException('Item gross amount total must match receipt gross amount.');
+    }
 
     for (const detail of details) {
+      if (!detail.description.trim()) {
+        throw new BadRequestException('Item description is required before posting.');
+      }
       if (Math.abs(Number(detail.grossAmount)) <= 0) {
         throw new BadRequestException('Item gross amount must be non-zero before posting.');
       }
     }
 
     for (const entry of journalEntries) {
+      if (entry.currencyCode.trim().toUpperCase() !== currencyCode) {
+        throw new BadRequestException('Journal currency must match the receipt currency.');
+      }
+      if (!amountsMatch(Number(entry.exchangeRate), exchangeRate)) {
+        throw new BadRequestException('Journal exchange rate must match the receipt exchange rate.');
+      }
       if (entry.referenceType !== AcknowledgementReceiptReferenceType) {
         throw new BadRequestException('Acknowledgement receipt journal rows must use referenceType AR.');
       }

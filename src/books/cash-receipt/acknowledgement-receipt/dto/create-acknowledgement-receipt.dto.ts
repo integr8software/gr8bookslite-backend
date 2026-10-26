@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsDateString, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMinSize, IsArray, IsBoolean, IsDateString, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 import { AcknowledgementReceiptDetailDto } from './acknowledgement-receipt-detail.dto';
 import { AcknowledgementReceiptJournalEntryDto } from './acknowledgement-receipt-journal-entry.dto';
 
@@ -65,6 +65,29 @@ export class CreateAcknowledgementReceiptDto {
   @IsString()
   @MaxLength(40)
   paymentId?: string | null;
+
+  @ApiPropertyOptional()
+  @IsOptional()
+  @IsBoolean()
+  isMultiCheckNumber?: boolean;
+
+  @ApiPropertyOptional({ example: '1', nullable: true, description: 'Bank Masterfile ID.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  fromBank?: string | null;
+
+  @ApiPropertyOptional({ maxLength: 120, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  toBank?: string | null;
+
+  @ApiPropertyOptional({ maxLength: 120, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  toAccountNo?: string | null;
 
   @ApiProperty({ example: 'PHP', maxLength: 10 })
   @IsString()
@@ -136,9 +159,8 @@ export class CreateAcknowledgementReceiptDto {
   @Type(() => AcknowledgementReceiptDetailDto)
   details!: AcknowledgementReceiptDetailDto[];
 
-  @ApiProperty({ type: [AcknowledgementReceiptJournalEntryDto], minItems: 2 })
+  @ApiProperty({ type: [AcknowledgementReceiptJournalEntryDto] })
   @IsArray()
-  @ArrayMinSize(2)
   @ValidateNested({ each: true })
   @Type(() => AcknowledgementReceiptJournalEntryDto)
   journalEntries!: AcknowledgementReceiptJournalEntryDto[];

@@ -1,8 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { TransactionNumberSuggestionResponseDto } from '../../../common/dto/transaction-number-suggestion-response.dto';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { AdvancesToSuppliersService } from './advances-to-suppliers.service';
 import { AdvanceToSupplierCopySourceService } from './copy-from/advance-to-supplier-copy-source.service';
@@ -26,14 +25,6 @@ export class AdvancesToSuppliersController {
     private readonly service: AdvancesToSuppliersService,
     private readonly copySourceService: AdvanceToSupplierCopySourceService,
   ) {}
-
-  @Get('transaction-number')
-  @ApiOperation({ summary: 'Suggest an Advances to Suppliers transaction number' })
-  @ApiOkResponse({ description: 'Advances to Suppliers transaction number retrieved.', type: TransactionNumberSuggestionResponseDto })
-  @ApiQuery({ name: 'branchUnitId', required: false, type: Number })
-  suggestTransactionNumber(@CurrentUser() user: AuthUser, @Query('branchUnitId') branchUnitId?: string) {
-    return this.service.suggestTransactionNumber(user, branchUnitId);
-  }
 
   @Get()
   @ApiOperation({ summary: 'List Advances to Suppliers records with pagination and filtering' })

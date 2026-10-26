@@ -18,8 +18,8 @@ export const OCR_TEXTRACT_SUMMARY_FIELD_TYPES = [
 ] as const;
 
 type TextractSummaryFieldType = (typeof OCR_TEXTRACT_SUMMARY_FIELD_TYPES)[number];
-type RegisteredModuleCode = 'APV' | 'SI' | 'PCV' | 'CV' | 'GR' | 'RFP' | 'PR' | 'PO';
-const REGISTERED_MODULE_CODES: readonly RegisteredModuleCode[] = ['APV', 'SI', 'PCV', 'CV', 'GR', 'RFP', 'PR', 'PO'];
+type RegisteredModuleCode = 'APV' | 'SI' | 'BI' | 'PCV' | 'CV' | 'GR' | 'RFP' | 'PR' | 'PO' | 'OR' | 'CR' | 'PVR' | 'AR';
+const REGISTERED_MODULE_CODES: readonly RegisteredModuleCode[] = ['APV', 'SI', 'BI', 'PCV', 'CV', 'GR', 'RFP', 'PR', 'PO', 'OR', 'CR', 'PVR', 'AR'];
 type NormalizedOcrFieldKey =
   | 'invoiceNumber'
   | 'receiptNumber'
@@ -71,6 +71,13 @@ export const OCR_NORMALIZER_MODULE_FIELD_MAPPINGS: Record<RegisteredModuleCode, 
     NAME: 'customerName',
     TOTAL: 'totalAmount',
   },
+  BI: {
+    INVOICE_RECEIPT_ID: 'invoiceNumber',
+    INVOICE_RECEIPT_DATE: 'invoiceDate',
+    RECEIVER_NAME: 'customerName',
+    CUSTOMER_NAME: 'customerName',
+    TOTAL: 'totalAmount',
+  },
   PCV: {
     INVOICE_RECEIPT_ID: 'receiptNumber',
     INVOICE_RECEIPT_DATE: 'receiptDate',
@@ -117,6 +124,34 @@ export const OCR_NORMALIZER_MODULE_FIELD_MAPPINGS: Record<RegisteredModuleCode, 
     TAX: 'vatAmount',
     VAT: 'vatAmount',
     DISCOUNT: 'discountAmount',
+    TOTAL: 'totalAmount',
+  },
+  OR: {
+    INVOICE_RECEIPT_ID: 'receiptNumber',
+    INVOICE_RECEIPT_DATE: 'receiptDate',
+    CUSTOMER_NAME: 'customerName',
+    RECEIVER_NAME: 'customerName',
+    TOTAL: 'totalAmount',
+  },
+  CR: {
+    INVOICE_RECEIPT_ID: 'receiptNumber',
+    INVOICE_RECEIPT_DATE: 'receiptDate',
+    CUSTOMER_NAME: 'customerName',
+    RECEIVER_NAME: 'customerName',
+    TOTAL: 'totalAmount',
+  },
+  PVR: {
+    INVOICE_RECEIPT_ID: 'receiptNumber',
+    INVOICE_RECEIPT_DATE: 'receiptDate',
+    CUSTOMER_NAME: 'customerName',
+    RECEIVER_NAME: 'customerName',
+    TOTAL: 'totalAmount',
+  },
+  AR: {
+    INVOICE_RECEIPT_ID: 'receiptNumber',
+    INVOICE_RECEIPT_DATE: 'receiptDate',
+    CUSTOMER_NAME: 'customerName',
+    RECEIVER_NAME: 'customerName',
     TOTAL: 'totalAmount',
   },
 };

@@ -1,7 +1,7 @@
-import { Controller, Get, Param, Query } from '@nestjs/common';
-import { ApiOkResponse, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
-import { SkipThrottle } from '@nestjs/throttler';
-import { Public } from '../../common/decorators/public.decorator';
+import { Controller, Get, Param, Query, SetMetadata } from '@nestjs/common';
+import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiParam, ApiTags } from '@nestjs/swagger';
+import { SkipThrottle, Throttle } from '@nestjs/throttler';
+import { IS_PUBLIC_KEY, Public } from '../../common/decorators/public.decorator';
 import { AddressService } from './address.service';
 import { AddressAutocompleteQueryDto } from './dto/address-autocomplete-query.dto';
 import { BarangayListQueryDto } from './dto/barangay-list-query.dto';
@@ -159,6 +159,10 @@ export class AddressController {
   }
 
   @Get('address/autocomplete')
+  @SetMetadata(IS_PUBLIC_KEY, false)
+  @SkipThrottle({ default: false })
+  @Throttle({ default: { limit: 60, ttl: 60_000 } })
+  @ApiBearerAuth()
   @ApiOperation({ summary: 'Search address autocomplete suggestions' })
   @ApiOkResponse({ description: 'Address autocomplete suggestions retrieved.' })
   listAutocomplete(@Query() query: AddressAutocompleteQueryDto) {

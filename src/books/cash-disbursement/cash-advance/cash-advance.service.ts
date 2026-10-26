@@ -16,8 +16,6 @@ import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
-  suggestTransactionNumberForCompanyBranch,
-  suggestTemporaryTransactionNumberForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateCashAdvanceDto, GetCashAdvanceListQueryDto, UpdateCashAdvanceDto, UpdateCashAdvanceStatusDto } from './dto/cash-advance.dto';
 
@@ -104,38 +102,6 @@ export class CashAdvanceService {
         total,
         totalPages: Math.max(1, Math.ceil(total / limit)),
       },
-    };
-  }
-
-  async suggestTransactionNumber(user: AuthUser, requestedBranchUnitId?: number | string) {
-    const companyId = this.getActiveCompanyId(user);
-    await this.core.assertCompanyAccess(user, companyId);
-    const branchUnitId = await this.resolveBranchUnitId(companyId, requestedBranchUnitId);
-    const suggestion = await suggestTransactionNumberForCompanyBranch(
-      this.prisma,
-      {
-        branchUnitId,
-        companyId,
-        moduleCode: CashAdvanceModuleCode,
-        isIssued: (transactionNo) => this.isBatchNoIssued(companyId, transactionNo),
-      },
-      this.core.numberingReferences(),
-    );
-
-    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(
-      this.prisma,
-      {
-        branchUnitId,
-        companyId,
-        moduleCode: CashAdvanceModuleCode,
-      },
-      this.core.numberingReferences(),
-    );
-    return {
-      branchUnitId,
-      inputMode: suggestion.inputMode,
-      transactionNo: temporaryTransactionNo,
-      temporaryTransactionNo,
     };
   }
 
@@ -665,6 +631,7 @@ export class CashAdvanceService {
       currencyCode: dto.currency?.trim() || 'PHP',
       exchangeRate: new Prisma.Decimal((dto.exchangeRate || '1.0000').replaceAll(',', '').trim() || '1.0000'),
       amount,
+      paymentMethod: dto.paymentMethod === undefined ? undefined : cleanOptional(dto.paymentMethod),
       remarks: cleanOptional(dto.remarks),
       status,
       updatedByUserId: user.id,
@@ -796,6 +763,7 @@ export class CashAdvanceService {
         accountTitle: first.accountTitleSnapshot ?? first.disbursementAccount?.accountTitle ?? '',
         costCenter: first.responsibilityCenterSnapshot ?? '',
         amount,
+        paymentMethod: first.paymentMethod ?? '',
         remarks: first.remarks ?? '',
         status: first.status,
         formValues: {
@@ -819,6 +787,7 @@ export class CashAdvanceService {
           projectCode: first.projectCodeSnapshot ?? '',
           projectName: first.projectNameSnapshot ?? '',
           projectRef: first.projectNameSnapshot ?? '',
+          paymentMethod: first.paymentMethod ?? '',
           remarks: first.remarks ?? '',
           status: first.status,
           totalAmount: amount.toFixed(2),

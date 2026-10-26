@@ -197,6 +197,18 @@ export class CreatePartyDto {
   @IsString()
   defaultBankAccountId?: string | null;
 
+  @ApiPropertyOptional({ maxLength: 255, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  defaultBank?: string | null;
+
+  @ApiPropertyOptional({ maxLength: 120, nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  defaultBankAccountNo?: string | null;
+
   @ApiPropertyOptional({ pattern: '^\\d{3}-\\d{3}-\\d{3}-\\d{3}$', nullable: true })
   @IsOptional()
   @Matches(/^\d{3}-\d{3}-\d{3}-\d{3}$/, {
@@ -210,6 +222,11 @@ export class CreatePartyDto {
   @IsString()
   @MaxLength(40)
   atcCode?: string | null;
+
+  @ApiPropertyOptional({ enum: ['Top Up', 'Inclusive', 'None'], default: 'None' })
+  @IsOptional()
+  @IsIn(['Top Up', 'Inclusive', 'None'])
+  defaultTaxTreatment?: string;
 
   @ApiPropertyOptional({ maxLength: 40, nullable: true })
   @IsOptional()

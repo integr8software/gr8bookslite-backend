@@ -206,6 +206,9 @@ export class PartyResponseDto {
   @ApiProperty()
   atcCode!: string;
 
+  @ApiProperty({ enum: ['Top Up', 'Inclusive', 'None'] })
+  defaultTaxTreatment!: string;
+
   @ApiProperty()
   defaultPurchaseInputVatTaxSourceKey!: string;
 
@@ -485,6 +488,9 @@ export class PartyOptionResponseDto {
 
   @ApiPropertyOptional()
   atcCode?: string;
+
+  @ApiPropertyOptional({ enum: ['Top Up', 'Inclusive', 'None'] })
+  defaultTaxTreatment?: string;
 
   @ApiPropertyOptional()
   defaultPurchaseInputVatTaxSourceKey?: string;

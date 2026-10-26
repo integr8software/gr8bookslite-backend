@@ -37,7 +37,19 @@ export class CollectionReceiptAccountingService {
     }
   }
 
-  validatePersistedPayload({ details, journalEntries }: { details: CollectionReceiptDetails[]; journalEntries: CollectionReceiptJournalEntry[] }) {
+  validatePersistedPayload({
+    currencyCode,
+    details,
+    exchangeRate,
+    grossAmount,
+    journalEntries,
+  }: {
+    currencyCode: string;
+    details: CollectionReceiptDetails[];
+    exchangeRate: number;
+    grossAmount: number;
+    journalEntries: CollectionReceiptJournalEntry[];
+  }) {
     if (details.length === 0) {
       throw new BadRequestException('Add at least one collection receipt item before posting.');
     }
@@ -47,14 +59,27 @@ export class CollectionReceiptAccountingService {
     }
 
     const journalTotals = getJournalEntryTotals(journalEntries);
+    const detailGrossAmount = details.reduce((total, detail) => total + Number(detail.grossAmount), 0);
+    if (!amountsMatch(detailGrossAmount, grossAmount)) {
+      throw new BadRequestException('Item gross amount total must match receipt gross amount.');
+    }
 
     for (const detail of details) {
+      if (!detail.description.trim()) {
+        throw new BadRequestException('Item description is required before posting.');
+      }
       if (Math.abs(Number(detail.grossAmount)) <= 0) {
         throw new BadRequestException('Item gross amount must be non-zero before posting.');
       }
     }
 
     for (const entry of journalEntries) {
+      if (entry.currencyCode.trim().toUpperCase() !== currencyCode) {
+        throw new BadRequestException('Journal currency must match the receipt currency.');
+      }
+      if (!amountsMatch(Number(entry.exchangeRate), exchangeRate)) {
+        throw new BadRequestException('Journal exchange rate must match the receipt exchange rate.');
+      }
       if (entry.referenceType !== CollectionReceiptReferenceType) {
         throw new BadRequestException('Collection receipt journal rows must use referenceType CR.');
       }

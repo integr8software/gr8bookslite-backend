@@ -8,6 +8,12 @@ export class ProvisionalReceiptDetailResponseDto {
   @ApiProperty()
   lineNumber!: number;
 
+  @ApiPropertyOptional({ nullable: true })
+  checkNo!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  checkDate!: string | null;
+
   @ApiProperty()
   description!: string;
 
@@ -149,6 +155,24 @@ export class ProvisionalReceiptResponseDto {
 
   @ApiPropertyOptional({ nullable: true })
   paymentId!: string | null;
+
+  @ApiProperty()
+  isMultiCheckNumber!: boolean;
+
+  @ApiPropertyOptional({ nullable: true })
+  bankName!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  fromBank!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  fromAccountNo!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  toBank!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  toAccountNo!: string | null;
 
   @ApiPropertyOptional({ nullable: true })
   paymentType!: string | null;
@@ -296,15 +320,4 @@ export class ProvisionalReceiptContainerResponseDto {
 export class SaveProvisionalReceiptResponseDto extends ProvisionalReceiptContainerResponseDto {
   @ApiProperty()
   message!: string;
-}
-
-export class ProvisionalReceiptNumberSuggestionResponseDto {
-  @ApiProperty()
-  branchUnitId!: number;
-
-  @ApiProperty()
-  inputMode!: string;
-
-  @ApiProperty()
-  transactionNo!: string;
 }

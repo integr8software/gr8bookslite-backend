@@ -1,4 +1,3 @@
-import { PATH_METADATA } from '@nestjs/common/constants';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { RevolvingFundReplenishmentController } from './revolving-fund-replenishment.controller';
 import { RevolvingFundReplenishmentService } from './revolving-fund-replenishment.service';
@@ -6,7 +5,6 @@ import { RevolvingFundReplenishmentCopySourceService } from './copy-from/revolvi
 
 describe('RevolvingFundReplenishmentController', () => {
   const service = {
-    suggestTransactionNumber: jest.fn(),
     findAll: jest.fn(),
     findOne: jest.fn(),
     create: jest.fn(),
@@ -24,18 +22,6 @@ describe('RevolvingFundReplenishmentController', () => {
   const user = { id: 1, companyId: 2 } as AuthUser;
 
   beforeEach(() => jest.clearAllMocks());
-
-  it('exposes the canonical transaction-number route', () => {
-    expect(Reflect.getMetadata(PATH_METADATA, RevolvingFundReplenishmentController.prototype.suggestTransactionNumber)).toBe('transaction-number');
-  });
-
-  it('delegates transaction number suggestions to the service', async () => {
-    const response = { branchUnitId: 3, inputMode: 'AUTO', transactionNo: 'RFR-0001' };
-    service.suggestTransactionNumber.mockResolvedValue(response);
-
-    await expect(controller.suggestTransactionNumber(user, 3)).resolves.toBe(response);
-    expect(service.suggestTransactionNumber).toHaveBeenCalledWith(user, 3);
-  });
 
   it('delegates the complete revolving-fund replenishment workflow with realistic data', async () => {
     const id = '501';

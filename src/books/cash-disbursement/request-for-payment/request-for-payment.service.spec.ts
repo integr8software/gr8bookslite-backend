@@ -6,7 +6,12 @@ import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { RequestForPaymentService } from './request-for-payment.service';
 
 type RequestForPaymentServiceInternals = {
-  calculateAmount: (details: Array<{ amount?: number }>) => number;
+  calculateAmount: (details: Array<{ amount?: number; atcPercent?: number; atcTreatment?: 'Inclusive' | 'Top Up' | 'None' }>) => number;
+  calculateDetailAmount: (detail: { amount?: number; atcPercent?: number; atcTreatment?: 'Inclusive' | 'Top Up' | 'None' }) => {
+    grossAmount: number;
+    atcAmount: number;
+    totalAmount: number;
+  };
   isSubmittedStatus: (status: RequestForPaymentStatus) => boolean;
   resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: RequestForPaymentStatus) => Promise<RequestForPaymentStatus>;
   assertReady: (record: {
@@ -29,6 +34,28 @@ describe('RequestForPaymentService', () => {
 
   it('calculates the header amount from its request details', () => {
     expect(service.calculateAmount([{ amount: 1250 }, { amount: 3750 }, {}])).toBe(5000);
+  });
+
+  it('applies ATC treatment to each request amount', () => {
+    expect(service.calculateDetailAmount({ amount: 100, atcPercent: 10, atcTreatment: 'Inclusive' })).toEqual({
+      grossAmount: 100,
+      atcAmount: 10,
+      totalAmount: 90,
+    });
+    expect(service.calculateDetailAmount({ amount: 100, atcPercent: 10, atcTreatment: 'Top Up' })).toEqual({
+      grossAmount: 111.11,
+      atcAmount: 11.11,
+      totalAmount: 100,
+    });
+    expect(service.calculateDetailAmount({ amount: 100, atcPercent: 10, atcTreatment: 'None' })).toEqual({ grossAmount: 100, atcAmount: 0, totalAmount: 100 });
+    expect(service.calculateDetailAmount({ amount: 100, atcPercent: 10 })).toEqual({ grossAmount: 100, atcAmount: 0, totalAmount: 100 });
+    expect(
+      service.calculateAmount([
+        { amount: 100, atcPercent: 10, atcTreatment: 'Inclusive' },
+        { amount: 100, atcPercent: 10, atcTreatment: 'Top Up' },
+      ]),
+    ).toBe(190);
+    expect(() => service.calculateDetailAmount({ amount: 100, atcPercent: 100, atcTreatment: 'Top Up' })).toThrow(BadRequestException);
   });
 
   it('treats only submitted statuses as requiring complete data', () => {

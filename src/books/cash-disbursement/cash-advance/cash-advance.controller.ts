@@ -1,8 +1,7 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { TransactionNumberSuggestionResponseDto } from '../../../common/dto/transaction-number-suggestion-response.dto';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { CashAdvanceService } from './cash-advance.service';
 import { CashAdvanceCopySourceService } from './copy-from/cash-advance-copy-source.service';
@@ -113,17 +112,6 @@ export class CashAdvanceController {
         })),
       ),
     };
-  }
-
-  @Get('transaction-number')
-  @ApiOperation({ summary: 'Suggest a cash advance transaction number' })
-  @ApiOkResponse({
-    description: 'Cash advance transaction number retrieved.',
-    type: TransactionNumberSuggestionResponseDto,
-  })
-  @ApiQuery({ name: 'branchUnitId', required: false, type: Number })
-  suggestTransactionNumber(@CurrentUser() user: AuthUser, @Query('branchUnitId') branchUnitId?: string) {
-    return this.cashAdvanceService.suggestTransactionNumber(user, branchUnitId);
   }
 
   @Get('copy-from/candidates')

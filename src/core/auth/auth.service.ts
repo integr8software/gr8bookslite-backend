@@ -1,4 +1,5 @@
 import { EmployeePartyLookupService } from '../../books/maintenance/party-maintenance/lookups/employee-party-lookup.service';
+import { BooksCompanyProvisioningService } from '../../books/company-provisioning/books-company-provisioning.service';
 import {
   BadRequestException,
   ConflictException,
@@ -70,6 +71,7 @@ export class AuthService {
     private readonly otpService: OtpService,
     private readonly accessControlService: AccessControlService,
     private readonly employeeParties: EmployeePartyLookupService,
+    private readonly booksCompanyProvisioningService: BooksCompanyProvisioningService,
   ) {}
 
   async register(dto: RegisterDto) {
@@ -429,6 +431,9 @@ export class AuthService {
       });
     });
 
+    const partyResult = await this.booksCompanyProvisioningService.activateWorkspaceUserParties(user.id);
+    if (!partyResult.success) throw partyResult.error;
+
     return {
       message: 'Password created. You can now log in to activate your account.',
     };
@@ -601,6 +606,9 @@ export class AuthService {
     }
 
     if (user.status === UserStatus.PENDING_VERIFICATION && user.emailVerifiedAt) {
+      const partyResult = await this.booksCompanyProvisioningService.activateWorkspaceUserParties(user.id);
+      if (!partyResult.success) throw partyResult.error;
+
       await this.prisma.user.update({
         where: { id: user.id },
         data: { status: UserStatus.ACTIVE },
@@ -1088,6 +1096,11 @@ export class AuthService {
         return createdUser.id;
       });
     } else {
+      if (existingUser.status === UserStatus.PENDING_VERIFICATION) {
+        const partyResult = await this.booksCompanyProvisioningService.activateWorkspaceUserParties(existingUser.id);
+        if (!partyResult.success) throw partyResult.error;
+      }
+
       await this.prisma.$transaction(async (tx) => {
         await tx.user.update({
           where: { id: existingUser.id },

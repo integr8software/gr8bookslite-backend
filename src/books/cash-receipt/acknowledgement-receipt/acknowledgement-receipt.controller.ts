@@ -9,11 +9,11 @@ import {
   SaveAcknowledgementReceiptResponseDto,
   AcknowledgementReceiptContainerResponseDto,
   AcknowledgementReceiptListResponseDto,
-  AcknowledgementReceiptNumberSuggestionResponseDto,
 } from './dto/acknowledgement-receipt-response.dto';
 import { UpdateAcknowledgementReceiptStatusDto } from './dto/update-acknowledgement-receipt-status.dto';
 import { UpdateAcknowledgementReceiptDto } from './dto/update-acknowledgement-receipt.dto';
 import { AcknowledgementReceiptService } from './acknowledgement-receipt.service';
+import { SalesApprovalHistoryResponseDto, SalesAuditTrailResponseDto } from '../../sales/dto/sales-transaction-history-response.dto';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -32,18 +32,25 @@ export class AcknowledgementReceiptController {
     return this.acknowledgementReceiptService.findAll(user, query);
   }
 
-  @Get('transaction-number')
-  @ApiOperation({ summary: 'Suggest a acknowledgement receipt transaction number' })
-  @ApiOkResponse({ description: 'Acknowledgement receipt transaction number retrieved.', type: AcknowledgementReceiptNumberSuggestionResponseDto })
-  suggestTransactionNumber(@CurrentUser() user: AuthUser, @Query() query: GetAcknowledgementReceiptListQueryDto) {
-    return this.acknowledgementReceiptService.suggestTransactionNumber(user, query.branchUnitId);
-  }
-
   @Get(':id')
   @ApiOperation({ summary: 'Get a acknowledgement receipt' })
   @ApiOkResponse({ description: 'Acknowledgement receipt retrieved.', type: AcknowledgementReceiptContainerResponseDto })
   findOne(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query() query: GetAcknowledgementReceiptListQueryDto) {
     return this.acknowledgementReceiptService.findOne(user, id, query.branchUnitId);
+  }
+
+  @Get(':id/approval-history')
+  @ApiOperation({ summary: 'Get acknowledgement receipt approval history' })
+  @ApiOkResponse({ description: 'Collection receipt approval history retrieved.', type: SalesApprovalHistoryResponseDto })
+  getApprovalHistory(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.acknowledgementReceiptService.getApprovalHistory(user, id);
+  }
+
+  @Get(':id/audit-trail')
+  @ApiOperation({ summary: 'Get acknowledgement receipt audit trail' })
+  @ApiOkResponse({ description: 'Collection receipt audit trail retrieved.', type: SalesAuditTrailResponseDto })
+  getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.acknowledgementReceiptService.getAuditTrail(user, id);
   }
 
   @Post()

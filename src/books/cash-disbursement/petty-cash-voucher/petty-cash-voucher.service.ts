@@ -26,8 +26,6 @@ import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { resolveTaxId } from '../../../common/utils/tax.util';
 import {
   resolveTransactionNumberForCompanyBranch,
-  suggestTransactionNumberForCompanyBranch,
-  suggestTemporaryTransactionNumberForCompanyBranch,
   generateTemporaryTransactionNumberForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreatePettyCashVoucherDto } from './dto/create-petty-cash-voucher.dto';
@@ -217,38 +215,6 @@ export class PettyCashVoucherService {
     });
   }
 
-  async suggestTransactionNumber(user: AuthUser, branchUnitId?: number) {
-    const companyId = getActiveCompanyId(user);
-    await this.core.assertCompanyAccess(user, companyId);
-    const resolvedBranchId = await this.resolveBranchUnitId(companyId, branchUnitId);
-
-    const suggestion = await suggestTransactionNumberForCompanyBranch(
-      this.prisma,
-      {
-        branchUnitId: resolvedBranchId,
-        companyId,
-        moduleCode: PettyCashVoucherModuleCode,
-      },
-      this.core.numberingReferences(),
-    );
-
-    const temporaryTransactionNo = await suggestTemporaryTransactionNumberForCompanyBranch(
-      this.prisma,
-      {
-        branchUnitId: resolvedBranchId,
-        companyId,
-        moduleCode: PettyCashVoucherModuleCode,
-      },
-      this.core.numberingReferences(),
-    );
-    return {
-      branchUnitId: resolvedBranchId,
-      inputMode: suggestion.inputMode,
-      transactionNo: temporaryTransactionNo,
-      temporaryTransactionNo,
-    };
-  }
-
   async findCopyFromCandidates(user: AuthUser, query: GetPettyCashVoucherCopyFromCandidatesQueryDto) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
@@ -340,6 +306,7 @@ export class PettyCashVoucherService {
           netOfVatAmount: Number(detail.netOfVatAmount),
           vatTypeId: detail.vatTypeId,
           atcId: detail.atcId,
+          atcTreatment: detail.atcTreatment,
           vatType: detail.vatTypeTax?.taxCode ?? null,
           vatPercent: Number(detail.vatPercent),
           vatAmount: Number(detail.vatAmount),
@@ -797,7 +764,11 @@ export class PettyCashVoucherService {
           vatTypeId: await resolveTaxId(tx, line.vatTypeId, line.vatType, { taxTypes: ['INPUT VAT'], label: 'VAT' }),
           vatPercent: line.vatPercent ?? 0,
           vatAmount,
-          atcId: await resolveTaxId(tx, line.atcId, line.atcCode, { taxTypes: ['EWT', 'CWT'], label: 'ATC' }),
+          atcId: await resolveTaxId(tx, line.atcId, line.atcCode, {
+            taxTypes: ['EWT'],
+            label: `Line ${lineNumber} EWT (ATC ID: ${line.atcId ?? 'none'}, code: ${line.atcCode?.trim() || 'none'})`,
+          }),
+          atcTreatment: line.atcTreatment ?? 'None',
           atcRate: line.atcRate ?? 0,
           atcAmount,
           responsibilityCenterId: detailRcId,

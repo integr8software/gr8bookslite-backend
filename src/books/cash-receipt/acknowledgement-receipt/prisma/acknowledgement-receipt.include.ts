@@ -7,6 +7,7 @@ export const AcknowledgementReceiptInclude = {
     },
   },
   payment: true,
+  fromBank: true,
   party: true,
   receivableAccount: true,
 } satisfies Prisma.AcknowledgementReceiptInclude;

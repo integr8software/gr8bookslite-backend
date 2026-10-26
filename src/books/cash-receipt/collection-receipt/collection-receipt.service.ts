@@ -26,7 +26,6 @@ import {
   generateTemporaryTransactionNumberForCompanyBranch,
   findTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
-  suggestTransactionNumberForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateCollectionReceiptDto } from './dto/create-collection-receipt.dto';
 import { GetCollectionReceiptListQueryDto } from './dto/get-collection-receipt-list-query.dto';
@@ -172,29 +171,6 @@ export class CollectionReceiptService {
     };
   }
 
-  async suggestTransactionNumber(user: AuthUser, requestedBranchUnitId?: number) {
-    const companyId = this.getActiveCompanyId(user);
-    await this.ensureCompanyAccess(user, companyId);
-    this.ensureCan(user, companyId, PermissionAction.CREATE);
-    const branchUnitId = await this.resolveBranchUnitId(companyId, requestedBranchUnitId);
-    const suggestion = await suggestTransactionNumberForCompanyBranch(
-      this.prisma,
-      {
-        branchUnitId,
-        companyId,
-        moduleCode: CollectionReceiptModuleCode,
-        isIssued: (transactionNo, context) => this.isTransactionNoIssued(this.prisma, companyId, branchUnitId, transactionNo, context.scope),
-      },
-      this.core.numberingReferences(),
-    );
-
-    return {
-      branchUnitId,
-      inputMode: suggestion.inputMode,
-      transactionNo: suggestion.transactionNumber,
-    };
-  }
-
   async create(user: AuthUser, dto: CreateCollectionReceiptDto) {
     const companyId = this.getActiveCompanyId(user);
     await this.ensureCompanyAccess(user, companyId);
@@ -202,17 +178,10 @@ export class CollectionReceiptService {
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const normalized = this.normalizeReceiptInput(dto);
 
-    this.accountingService.validateSubmittedPayload({
-      currencyCode: normalized.currencyCode,
-      details: dto.details,
-      exchangeRate: normalized.exchangeRate,
-      grossAmount: normalized.grossAmount,
-      journalEntries: dto.journalEntries,
-    });
-
     try {
       const receipt = await this.prisma.$transaction(async (tx) => {
         const references = await this.resolveReceiptReferences(tx, companyId, dto);
+        const fromBank = await this.resolveFromBank(tx, companyId, dto.fromBank);
         const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
           tx,
           {
@@ -239,15 +208,20 @@ export class CollectionReceiptService {
             grossAmount: normalized.grossAmount,
             receiptNo: resolveCollectionReceiptNo(dto.receiptNo, dto.transactionNo, transactionNo),
             netAmount: normalized.netAmount,
-            partyCodeSnapshot: references.party?.partyCodeNo ?? cleanOptional(dto.customerCode) ?? 'MANUAL',
+            partyCodeSnapshot: references.party?.partyCodeNo ?? cleanOptional(dto.customerCode) ?? '',
             partyId: references.party?.id ?? null,
             partyNameSnapshot:
               (references.party ? this.getPartyName(references.party, dto.customerName) : null) ??
               cleanOptional(dto.customerName) ??
               cleanOptional(dto.billToName) ??
               cleanOptional(dto.customerCode) ??
-              'Manual customer',
+              '',
             paymentId: references.payment?.id ?? null,
+            isMultiCheckNumber: dto.isMultiCheckNumber ?? false,
+            fromBankId: fromBank?.id ?? null,
+            fromAccountNo: fromBank?.accountNumber ?? null,
+            toBank: cleanOptional(dto.toBank),
+            toAccountNo: cleanOptional(dto.toAccountNo),
             receivableAccountId: references.receivableAccount?.id ?? null,
             referenceNo: cleanOptional(dto.referenceNo),
             remarks: cleanOptional(dto.remarks),
@@ -296,17 +270,10 @@ export class CollectionReceiptService {
     const fullDto = this.requireCompleteUpdateDto(dto);
     const normalized = this.normalizeReceiptInput(fullDto);
 
-    this.accountingService.validateSubmittedPayload({
-      currencyCode: normalized.currencyCode,
-      details: fullDto.details,
-      exchangeRate: normalized.exchangeRate,
-      grossAmount: normalized.grossAmount,
-      journalEntries: fullDto.journalEntries,
-    });
-
     try {
       const receipt = await this.prisma.$transaction(async (tx) => {
         const references = await this.resolveReceiptReferences(tx, companyId, fullDto);
+        const fromBank = await this.resolveFromBank(tx, companyId, fullDto.fromBank);
         const transactionNo = await this.resolveTransactionNumberForUpdate(tx, {
           branchUnitId: current.branchUnitId,
           companyId,
@@ -328,15 +295,20 @@ export class CollectionReceiptService {
             grossAmount: normalized.grossAmount,
             receiptNo: resolveCollectionReceiptNo(fullDto.receiptNo, fullDto.transactionNo, transactionNo),
             netAmount: normalized.netAmount,
-            partyCodeSnapshot: references.party?.partyCodeNo ?? cleanOptional(fullDto.customerCode) ?? 'MANUAL',
+            partyCodeSnapshot: references.party?.partyCodeNo ?? cleanOptional(fullDto.customerCode) ?? '',
             partyId: references.party?.id ?? null,
             partyNameSnapshot:
               (references.party ? this.getPartyName(references.party, fullDto.customerName) : null) ??
               cleanOptional(fullDto.customerName) ??
               cleanOptional(fullDto.billToName) ??
               cleanOptional(fullDto.customerCode) ??
-              'Manual customer',
+              '',
             paymentId: references.payment?.id ?? null,
+            isMultiCheckNumber: fullDto.isMultiCheckNumber ?? false,
+            fromBankId: fromBank?.id ?? null,
+            fromAccountNo: fromBank?.accountNumber ?? null,
+            toBank: cleanOptional(fullDto.toBank),
+            toAccountNo: cleanOptional(fullDto.toAccountNo),
             receivableAccountId: references.receivableAccount?.id ?? null,
             referenceNo: cleanOptional(fullDto.referenceNo),
             remarks: cleanOptional(fullDto.remarks),
@@ -393,9 +365,15 @@ export class CollectionReceiptService {
 
     this.ensureStatusTransitionAllowed(current.status, targetStatus);
 
-    if (targetStatus === CollectionReceiptStatus.POSTED) {
+    if (targetStatus === CollectionReceiptStatus.FOR_APPROVAL || targetStatus === CollectionReceiptStatus.POSTED) {
+      if (!current.partyCodeSnapshot.trim() || current.partyCodeSnapshot === 'MANUAL') {
+        throw new BadRequestException('Customer is required before submission.');
+      }
       this.accountingService.validatePersistedPayload({
+        currencyCode: current.currencyCode,
         details: current.details,
+        exchangeRate: Number(current.exchangeRate),
+        grossAmount: Number(current.grossAmount),
         journalEntries: current.journalEntries,
       });
     }
@@ -627,6 +605,8 @@ export class CollectionReceiptService {
         ewtAmount: roundToDecimal(input.ewtAmount, 2),
         grossAmount: roundToDecimal(input.grossAmount, 2),
         lineNumber: input.lineNumber,
+        checkNo: cleanOptional(input.checkNo),
+        checkDate: cleanOptional(input.checkDate),
         netAmount: roundToDecimal(input.netAmount, 2),
         particulars: cleanOptional(input.particulars),
         partyCodeSnapshot: cleanOptional(input.partyCode),
@@ -658,6 +638,8 @@ export class CollectionReceiptService {
         referenceType: CollectionReceiptReferenceType,
       },
     });
+
+    if (journalEntries.length === 0) return;
 
     const totals = journalEntries.reduce(
       (current, { input }) => ({
@@ -803,9 +785,7 @@ export class CollectionReceiptService {
     const parsedPartyId = parseOptionalPositiveBigIntId(partyId, 'partyId');
     const normalizedCode = cleanOptional(partyCode);
 
-    if (!parsedPartyId && !normalizedCode) {
-      throw new BadRequestException('Customer is required.');
-    }
+    if (!parsedPartyId && !normalizedCode) return null;
 
     const party = await tx.party.findFirst({
       where: {
@@ -827,6 +807,18 @@ export class CollectionReceiptService {
     }
 
     return party;
+  }
+
+  private async resolveFromBank(tx: PrismaWriteClient, companyId: number, fromBank?: string | null) {
+    const id = parseOptionalPositiveBigIntId(fromBank, 'fromBank');
+    if (!id) return null;
+
+    const bank = await tx.bankAccount.findFirst({
+      where: { id, companyId, status: ChartAccountStatus.ACTIVE },
+      select: { id: true, accountNumber: true },
+    });
+    if (!bank) throw new BadRequestException('From Bank must reference an active company Bank Masterfile account.');
+    return bank;
   }
 
   private async resolvePaymentType(tx: PrismaWriteClient, companyId: number, paymentId?: string | null): Promise<PaymentType | null> {

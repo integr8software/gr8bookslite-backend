@@ -1,7 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
-import { TransactionNumberSuggestionResponseDto } from '../../../common/dto/transaction-number-suggestion-response.dto';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { CreatePettyCashVoucherDto } from './dto/create-petty-cash-voucher.dto';
@@ -21,14 +20,6 @@ import { PettyCashVoucherService } from './petty-cash-voucher.service';
 })
 export class PettyCashVoucherController {
   constructor(private readonly service: PettyCashVoucherService) {}
-
-  @Get('transaction-number')
-  @ApiOperation({ summary: 'Suggest a Petty Cash Voucher transaction number' })
-  @ApiOkResponse({ description: 'Petty Cash Voucher transaction number retrieved.', type: TransactionNumberSuggestionResponseDto })
-  @ApiQuery({ name: 'branchUnitId', required: false, type: Number })
-  suggestTransactionNumber(@CurrentUser() user: AuthUser, @Query('branchUnitId') branchUnitId?: number) {
-    return this.service.suggestTransactionNumber(user, branchUnitId);
-  }
 
   @Get()
   @ApiOperation({ summary: 'List Petty Cash Vouchers with pagination and filtering' })

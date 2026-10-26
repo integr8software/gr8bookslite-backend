@@ -1,7 +1,6 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
-import { TransactionNumberSuggestionResponseDto } from '../../../common/dto/transaction-number-suggestion-response.dto';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { CreateRequestForPaymentDto } from './dto/create-request-for-payment.dto';
@@ -17,14 +16,6 @@ import { RequestForPaymentService } from './request-for-payment.service';
 @Controller({ path: 'cash-disbursement/request-for-payment', version: '1' })
 export class RequestForPaymentController {
   constructor(private readonly service: RequestForPaymentService) {}
-
-  @Get('transaction-number')
-  @ApiOperation({ summary: 'Suggest a Request for Payment transaction number' })
-  @ApiOkResponse({ description: 'Transaction number retrieved.', type: TransactionNumberSuggestionResponseDto })
-  @ApiQuery({ name: 'branchUnitId', required: false, type: Number })
-  suggestTransactionNumber(@CurrentUser() user: AuthUser, @Query('branchUnitId') branchUnitId?: number) {
-    return this.service.suggestTransactionNumber(user, branchUnitId);
-  }
 
   @Get()
   @ApiOperation({ summary: 'List Requests for Payment with pagination and filtering' })
