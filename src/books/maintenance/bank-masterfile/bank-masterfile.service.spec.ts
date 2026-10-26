@@ -58,7 +58,7 @@ describe('BankMasterfileService bank options', () => {
 });
 
 describe('BankMasterfileService create', () => {
-  it('returns custom message with Account Code - Account Title when saved code differs from indicated', async () => {
+  it('returns a concise success message when the saved code differs from the indicated code', async () => {
     const cashInBankParent = { id: 100n, accountCode: '1010000000', accountTitle: 'Cash in Bank' };
     const tx = {
       chartAccount: {
@@ -142,8 +142,6 @@ describe('BankMasterfileService create', () => {
 
     expect(support.isAccountCodeTaken).toHaveBeenCalledWith(11, '1010000001', tx);
     expect(support.generateNextCashInBankAccountCode).toHaveBeenCalledWith(11, 100n, '1010000000', tx);
-    expect(result.message).toBe(
-      'Bank account created successfully. Saved with Account Code - Account Title: 1010000002 - Cash in Bank - BDO - Makati - 123456.',
-    );
+    expect(result.message).toBe('Bank account created successfully.');
   });
 });
