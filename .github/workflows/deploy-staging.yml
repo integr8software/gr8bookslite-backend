@@ -38,44 +38,56 @@ jobs:
           # 1. Checkout exact staging commit
           git fetch --no-tags origin staging:refs/remotes/origin/staging
           Assert-Success "Git fetch"
+
           git reset --hard $env:GITHUB_SHA
           Assert-Success "Git reset"
+
           $deployedSha = (git rev-parse HEAD).Trim()
           Assert-Success "Git rev-parse"
+
           if ($deployedSha -ne $env:GITHUB_SHA) {
             throw "Expected $env:GITHUB_SHA but checked out $deployedSha."
           }
 
-          # 2. Install dependencies
+          Write-Host "Deploying staging commit: $deployedSha"
+
+          # 2. Stop backend before replacing Prisma binaries
+          pm2 stop gr8booksneo-backend-shared-dev
+          Assert-Success "Stop backend"
+
+          # 3. Install dependencies
           corepack pnpm install --frozen-lockfile --prod=false
           Assert-Success "Dependency installation"
 
-          # 3. Generate domain Prisma clients
+          # 4. Generate domain Prisma clients
           node scripts/generate-prisma-client.cjs
           Assert-Success "Prisma client generation"
 
-          # 4. Build backend
+          # 5. Build backend
           corepack pnpm run build
           Assert-Success "Backend build"
 
-          # 5. Deploy Core and Books migrations
+          # 6. Deploy Core and Books migrations
           corepack pnpm run db:migrate:staging
           Assert-Success "Staging migrations"
 
-          # 6. Verify database status, history, and permissions
+          # 7. Verify database status, history, and permissions
           corepack pnpm run db:verify:staging
           Assert-Success "Staging database verification"
 
-          # 7. Provision platform
+          # 8. Provision platform
           corepack pnpm run db:provision:staging
           Assert-Success "Platform provisioning"
 
-          # 8. Repair company bootstrap
+          # 9. Repair company bootstrap
           corepack pnpm run db:repair:company-bootstrap:staging
           Assert-Success "Company bootstrap repair"
 
-          # 9. Restart backend after successful deployment
+          # 10. Restart backend after successful deployment
           pm2 startOrRestart ecosystem.config.cjs --update-env
           Assert-Success "PM2 restart"
+
           pm2 save
           Assert-Success "PM2 save"
+
+          Write-Host "Backend staging deployment completed successfully."
