@@ -8,7 +8,16 @@ type BillingServiceInternals = {
   normalizeStatus: (status: string) => BillingStatus;
   resolveNextJournalEntryNo: (tx: Prisma.TransactionClient, companyId: number) => Promise<bigint>;
   replaceDetails: (tx: Prisma.TransactionClient, billingId: bigint, companyId: number, branchUnitId: number, details: []) => Promise<void>;
-  replaceJournalEntries: (tx: Prisma.TransactionClient, billingId: bigint, companyId: number, branchUnitId: number, currencyCode: string, exchangeRate: number, entries: [], status: BillingStatus) => Promise<void>;
+  replaceJournalEntries: (
+    tx: Prisma.TransactionClient,
+    billingId: bigint,
+    companyId: number,
+    branchUnitId: number,
+    currencyCode: string,
+    exchangeRate: number,
+    entries: [],
+    status: BillingStatus,
+  ) => Promise<void>;
 };
 
 describe('BillingService', () => {
