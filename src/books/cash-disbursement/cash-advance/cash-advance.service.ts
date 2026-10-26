@@ -631,6 +631,7 @@ export class CashAdvanceService {
       currencyCode: dto.currency?.trim() || 'PHP',
       exchangeRate: new Prisma.Decimal((dto.exchangeRate || '1.0000').replaceAll(',', '').trim() || '1.0000'),
       amount,
+      paymentMethod: dto.paymentMethod === undefined ? undefined : cleanOptional(dto.paymentMethod),
       remarks: cleanOptional(dto.remarks),
       status,
       updatedByUserId: user.id,
@@ -762,6 +763,7 @@ export class CashAdvanceService {
         accountTitle: first.accountTitleSnapshot ?? first.disbursementAccount?.accountTitle ?? '',
         costCenter: first.responsibilityCenterSnapshot ?? '',
         amount,
+        paymentMethod: first.paymentMethod ?? '',
         remarks: first.remarks ?? '',
         status: first.status,
         formValues: {
@@ -785,6 +787,7 @@ export class CashAdvanceService {
           projectCode: first.projectCodeSnapshot ?? '',
           projectName: first.projectNameSnapshot ?? '',
           projectRef: first.projectNameSnapshot ?? '',
+          paymentMethod: first.paymentMethod ?? '',
           remarks: first.remarks ?? '',
           status: first.status,
           totalAmount: amount.toFixed(2),

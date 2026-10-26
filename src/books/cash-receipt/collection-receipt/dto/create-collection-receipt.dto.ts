@@ -137,7 +137,6 @@ export class CreateCollectionReceiptDto {
   details!: CollectionReceiptDetailDto[];
 
   @IsArray()
-  @ArrayMinSize(2)
   @ValidateNested({ each: true })
   @Type(() => CollectionReceiptJournalEntryDto)
   journalEntries!: CollectionReceiptJournalEntryDto[];

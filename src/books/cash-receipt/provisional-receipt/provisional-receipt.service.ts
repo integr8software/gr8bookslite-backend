@@ -178,14 +178,6 @@ export class ProvisionalReceiptService {
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const normalized = this.normalizeReceiptInput(dto);
 
-    this.accountingService.validateSubmittedPayload({
-      currencyCode: normalized.currencyCode,
-      details: dto.details,
-      exchangeRate: normalized.exchangeRate,
-      grossAmount: normalized.grossAmount,
-      journalEntries: dto.journalEntries,
-    });
-
     try {
       const receipt = await this.prisma.$transaction(async (tx) => {
         const references = await this.resolveReceiptReferences(tx, companyId, dto);
@@ -211,14 +203,14 @@ export class ProvisionalReceiptService {
             grossAmount: normalized.grossAmount,
             receiptNo: cleanOptional(dto.receiptNo),
             netAmount: normalized.netAmount,
-            partyCodeSnapshot: references.party?.partyCodeNo ?? cleanOptional(dto.customerCode) ?? 'MANUAL',
+            partyCodeSnapshot: references.party?.partyCodeNo ?? cleanOptional(dto.customerCode) ?? '',
             partyId: references.party?.id ?? null,
             partyNameSnapshot:
               (references.party ? this.getPartyName(references.party, dto.customerName) : null) ??
               cleanOptional(dto.customerName) ??
               cleanOptional(dto.billToName) ??
               cleanOptional(dto.customerCode) ??
-              'Manual customer',
+              '',
             paymentId: references.payment?.id ?? null,
             isMultiCheckNumber: dto.isMultiCheckNumber ?? false,
             fromBankId: fromBank?.id ?? null,
@@ -272,14 +264,6 @@ export class ProvisionalReceiptService {
     const fullDto = this.requireCompleteUpdateDto(dto);
     const normalized = this.normalizeReceiptInput(fullDto);
 
-    this.accountingService.validateSubmittedPayload({
-      currencyCode: normalized.currencyCode,
-      details: fullDto.details,
-      exchangeRate: normalized.exchangeRate,
-      grossAmount: normalized.grossAmount,
-      journalEntries: fullDto.journalEntries,
-    });
-
     try {
       const receipt = await this.prisma.$transaction(async (tx) => {
         const references = await this.resolveReceiptReferences(tx, companyId, fullDto);
@@ -305,14 +289,14 @@ export class ProvisionalReceiptService {
             grossAmount: normalized.grossAmount,
             receiptNo: cleanOptional(fullDto.receiptNo),
             netAmount: normalized.netAmount,
-            partyCodeSnapshot: references.party?.partyCodeNo ?? cleanOptional(fullDto.customerCode) ?? 'MANUAL',
+            partyCodeSnapshot: references.party?.partyCodeNo ?? cleanOptional(fullDto.customerCode) ?? '',
             partyId: references.party?.id ?? null,
             partyNameSnapshot:
               (references.party ? this.getPartyName(references.party, fullDto.customerName) : null) ??
               cleanOptional(fullDto.customerName) ??
               cleanOptional(fullDto.billToName) ??
               cleanOptional(fullDto.customerCode) ??
-              'Manual customer',
+              '',
             paymentId: references.payment?.id ?? null,
             isMultiCheckNumber: fullDto.isMultiCheckNumber ?? false,
             fromBankId: fromBank?.id ?? null,
@@ -375,9 +359,15 @@ export class ProvisionalReceiptService {
 
     this.ensureStatusTransitionAllowed(current.status, targetStatus);
 
-    if (targetStatus === ProvisionalReceiptStatus.POSTED) {
+    if (targetStatus === ProvisionalReceiptStatus.FOR_APPROVAL || targetStatus === ProvisionalReceiptStatus.POSTED) {
+      if (!current.partyCodeSnapshot.trim() || current.partyCodeSnapshot === 'MANUAL') {
+        throw new BadRequestException('Customer is required before submission.');
+      }
       this.accountingService.validatePersistedPayload({
+        currencyCode: current.currencyCode,
         details: current.details,
+        exchangeRate: Number(current.exchangeRate),
+        grossAmount: Number(current.grossAmount),
         journalEntries: current.journalEntries,
       });
     }
@@ -643,6 +633,8 @@ export class ProvisionalReceiptService {
       },
     });
 
+    if (journalEntries.length === 0) return;
+
     const totals = journalEntries.reduce(
       (current, { input }) => ({
         credit: roundToDecimal(current.credit + Number(input.credit), 2),
@@ -804,9 +796,7 @@ export class ProvisionalReceiptService {
     const parsedPartyId = parseOptionalPositiveBigIntId(partyId, 'partyId');
     const normalizedCode = cleanOptional(partyCode);
 
-    if (!parsedPartyId && !normalizedCode) {
-      throw new BadRequestException('Customer is required.');
-    }
+    if (!parsedPartyId && !normalizedCode) return null;
 
     const party = await tx.party.findFirst({
       where: {

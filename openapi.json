@@ -48772,14 +48772,12 @@
             "maxLength": 500
           },
           "details": {
-            "minItems": 1,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ServiceInvoiceDetailDto"
             }
           },
           "journalEntries": {
-            "minItems": 2,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ServiceInvoiceJournalEntryDto"
@@ -48977,14 +48975,12 @@
             "maxLength": 500
           },
           "details": {
-            "minItems": 1,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ServiceInvoiceDetailDto"
             }
           },
           "journalEntries": {
-            "minItems": 2,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ServiceInvoiceJournalEntryDto"
@@ -52123,14 +52119,12 @@
             "maxLength": 500
           },
           "details": {
-            "minItems": 1,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BillingDetailDto"
             }
           },
           "journalEntries": {
-            "minItems": 2,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BillingJournalEntryDto"
@@ -52340,14 +52334,12 @@
             "maxLength": 500
           },
           "details": {
-            "minItems": 1,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BillingDetailDto"
             }
           },
           "journalEntries": {
-            "minItems": 2,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/BillingJournalEntryDto"
@@ -53419,7 +53411,6 @@
             }
           },
           "journalEntries": {
-            "minItems": 2,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/OfficialReceiptJournalEntryDto"
@@ -53588,7 +53579,6 @@
             }
           },
           "journalEntries": {
-            "minItems": 2,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/OfficialReceiptJournalEntryDto"
@@ -54671,7 +54661,6 @@
             }
           },
           "journalEntries": {
-            "minItems": 2,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CollectionReceiptJournalEntryDto"
@@ -54840,7 +54829,6 @@
             }
           },
           "journalEntries": {
-            "minItems": 2,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/CollectionReceiptJournalEntryDto"
@@ -55691,7 +55679,6 @@
             }
           },
           "journalEntries": {
-            "minItems": 2,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AcknowledgementReceiptJournalEntryDto"
@@ -55884,7 +55871,6 @@
             }
           },
           "journalEntries": {
-            "minItems": 2,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/AcknowledgementReceiptJournalEntryDto"
@@ -56735,7 +56721,6 @@
             }
           },
           "journalEntries": {
-            "minItems": 2,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ProvisionalReceiptJournalEntryDto"
@@ -56928,7 +56913,6 @@
             }
           },
           "journalEntries": {
-            "minItems": 2,
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/ProvisionalReceiptJournalEntryDto"
@@ -58034,6 +58018,10 @@
             "type": "string",
             "example": "Batch remarks"
           },
+          "paymentMethod": {
+            "type": "string",
+            "example": "Check"
+          },
           "status": {
             "enum": [
               "DRAFT",
@@ -58165,6 +58153,11 @@
           "remarks": {
             "type": "string",
             "example": "Batch remarks"
+          },
+          "paymentMethod": {
+            "type": "string",
+            "nullable": true,
+            "example": "Check"
           },
           "status": {
             "enum": [
@@ -58398,6 +58391,11 @@
             "nullable": true,
             "example": "Travel advance"
           },
+          "paymentMethod": {
+            "type": "string",
+            "nullable": true,
+            "example": "Check"
+          },
           "referencePrefix": {
             "type": "string",
             "example": "CA"
@@ -58564,6 +58562,10 @@
           "remarks": {
             "type": "string",
             "example": "Batch remarks"
+          },
+          "paymentMethod": {
+            "type": "string",
+            "example": "Check"
           },
           "status": {
             "enum": [

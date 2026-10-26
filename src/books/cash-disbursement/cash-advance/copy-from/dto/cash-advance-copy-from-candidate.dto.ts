@@ -94,6 +94,9 @@ export class CashAdvanceCopyFromCandidateDto {
   @ApiPropertyOptional({ example: 'Travel advance' })
   remarks?: string | null;
 
+  @ApiPropertyOptional({ example: 'Check' })
+  paymentMethod?: string | null;
+
   @ApiProperty({ example: 'CA' })
   referencePrefix: string;
 

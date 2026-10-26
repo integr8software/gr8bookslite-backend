@@ -159,9 +159,8 @@ export class CreateAcknowledgementReceiptDto {
   @Type(() => AcknowledgementReceiptDetailDto)
   details!: AcknowledgementReceiptDetailDto[];
 
-  @ApiProperty({ type: [AcknowledgementReceiptJournalEntryDto], minItems: 2 })
+  @ApiProperty({ type: [AcknowledgementReceiptJournalEntryDto] })
   @IsArray()
-  @ArrayMinSize(2)
   @ValidateNested({ each: true })
   @Type(() => AcknowledgementReceiptJournalEntryDto)
   journalEntries!: AcknowledgementReceiptJournalEntryDto[];

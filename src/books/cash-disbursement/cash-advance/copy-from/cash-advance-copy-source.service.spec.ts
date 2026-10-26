@@ -37,6 +37,7 @@ function createPrismaMock() {
             currencyCode: 'PHP',
             documentDate: new Date('2026-09-09T00:00:00.000Z'),
             exchangeRate: '1.000000',
+            paymentMethod: 'Cash',
             transactionNo: 'CA-000001',
           },
           id: 10n,
@@ -73,6 +74,7 @@ describe('CashAdvanceCopySourceService', () => {
     expect(result.records[0]).toEqual(
       expect.objectContaining({
         id: '10',
+        paymentMethod: 'Cash',
         transactionNo: 'CA-000001',
         details: [expect.objectContaining({ id: '10', referenceNo: 'CA:CA-000001' })],
       }),

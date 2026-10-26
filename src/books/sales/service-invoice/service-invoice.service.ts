@@ -200,14 +200,6 @@ export class ServiceInvoiceService {
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const normalized = this.normalizeInvoiceInput(dto);
 
-    this.accountingService.validateSubmittedPayload({
-      currencyCode: normalized.currencyCode,
-      details: dto.details,
-      exchangeRate: normalized.exchangeRate,
-      grossAmount: normalized.grossAmount,
-      journalEntries: dto.journalEntries,
-    });
-
     try {
       const invoice = await this.prisma.$transaction(async (tx) => {
         const references = await this.resolveInvoiceReferences(tx, companyId, dto);
@@ -306,14 +298,6 @@ export class ServiceInvoiceService {
 
     const fullDto = this.requireCompleteUpdateDto(dto);
     const normalized = this.normalizeInvoiceInput(fullDto);
-
-    this.accountingService.validateSubmittedPayload({
-      currencyCode: normalized.currencyCode,
-      details: fullDto.details,
-      exchangeRate: normalized.exchangeRate,
-      grossAmount: normalized.grossAmount,
-      journalEntries: fullDto.journalEntries,
-    });
 
     try {
       const invoice = await this.prisma.$transaction(async (tx) => {
@@ -423,7 +407,10 @@ export class ServiceInvoiceService {
 
     this.ensureStatusTransitionAllowed(current.status, targetStatus);
 
-    if (targetStatus === ServiceInvoiceStatus.POSTED) {
+    if (targetStatus === ServiceInvoiceStatus.FOR_APPROVAL || targetStatus === ServiceInvoiceStatus.POSTED) {
+      if (current.partyCodeSnapshot === 'MANUAL') {
+        throw new BadRequestException('Customer is required before submitting.');
+      }
       this.accountingService.validatePersistedPayload({
         details: current.details,
         journalEntries: current.journalEntries,
@@ -651,6 +638,7 @@ export class ServiceInvoiceService {
 
   private async replaceDetails(tx: Prisma.TransactionClient, serviceInvoiceId: bigint, companyId: number, branchUnitId: number, details: ResolvedDetailLine[]) {
     await tx.serviceInvoiceDetails.deleteMany({ where: { serviceInvoiceId } });
+    if (details.length === 0) return;
     await tx.serviceInvoiceDetails.createMany({
       data: details.map(({ input, responsibilityCenter }) => ({
         amount: roundToDecimal(input.amount, 2),
@@ -696,6 +684,7 @@ export class ServiceInvoiceService {
         referenceType: ServiceInvoiceReferenceType,
       },
     });
+    if (journalEntries.length === 0) return;
 
     const totals = journalEntries.reduce(
       (current, { input }) => ({
@@ -858,9 +847,7 @@ export class ServiceInvoiceService {
     const parsedPartyId = parseOptionalPositiveBigIntId(partyId, 'partyId');
     const normalizedCode = cleanOptional(partyCode);
 
-    if (!parsedPartyId && !normalizedCode) {
-      throw new BadRequestException('Customer is required.');
-    }
+    if (!parsedPartyId && !normalizedCode) return null;
 
     const party = await tx.party.findFirst({
       where: {

@@ -159,9 +159,8 @@ export class CreateProvisionalReceiptDto {
   @Type(() => ProvisionalReceiptDetailDto)
   details!: ProvisionalReceiptDetailDto[];
 
-  @ApiProperty({ type: [ProvisionalReceiptJournalEntryDto], minItems: 2 })
+  @ApiProperty({ type: [ProvisionalReceiptJournalEntryDto] })
   @IsArray()
-  @ArrayMinSize(2)
   @ValidateNested({ each: true })
   @Type(() => ProvisionalReceiptJournalEntryDto)
   journalEntries!: ProvisionalReceiptJournalEntryDto[];

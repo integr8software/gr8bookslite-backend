@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsDateString, IsInt, IsNumber, IsObject, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsDateString, IsInt, IsNumber, IsObject, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { BillingDetailDto } from './billing-detail.dto';
 import { BillingJournalEntryDto } from './billing-journal-entry.dto';
@@ -175,13 +175,11 @@ export class CreateBillingDto {
   attachments?: Record<string, unknown>[];
 
   @IsArray()
-  @ArrayMinSize(1)
   @ValidateNested({ each: true })
   @Type(() => BillingDetailDto)
   details!: BillingDetailDto[];
 
   @IsArray()
-  @ArrayMinSize(2)
   @ValidateNested({ each: true })
   @Type(() => BillingJournalEntryDto)
   journalEntries!: BillingJournalEntryDto[];

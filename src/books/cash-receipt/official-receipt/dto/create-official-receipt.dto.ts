@@ -137,7 +137,6 @@ export class CreateOfficialReceiptDto {
   details!: OfficialReceiptDetailDto[];
 
   @IsArray()
-  @ArrayMinSize(2)
   @ValidateNested({ each: true })
   @Type(() => OfficialReceiptJournalEntryDto)
   journalEntries!: OfficialReceiptJournalEntryDto[];

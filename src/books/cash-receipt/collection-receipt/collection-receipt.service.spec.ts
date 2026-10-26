@@ -20,6 +20,10 @@ describe('CollectionReceiptService payment type resolution', () => {
     findFirst.mockReset();
   });
 
+  it('allows a draft without a customer', async () => {
+    await expect(service['resolveParty'](prisma as unknown as Prisma.TransactionClient, 12, { partyCode: '' })).resolves.toBeNull();
+  });
+
   it('accepts an active payment type belonging to the receipt company', async () => {
     const paymentType = {
       companyId: 12,
@@ -88,6 +92,17 @@ describe('CollectionReceiptService entry persistence', () => {
     {} as CoreLookupService,
     {} as CollectionReceiptAccountingService,
   );
+
+  it('keeps a draft without journal entries free of a journal header', async () => {
+    const deleteMany = jest.fn().mockResolvedValue({ count: 0 });
+    const create = jest.fn();
+    const tx = { journalEntryHeader: { create, deleteMany } } as unknown as Prisma.TransactionClient;
+
+    await service['replaceJournalEntries'](tx, 7n, 1, 2, 'PHP', 1, []);
+
+    expect(deleteMany).toHaveBeenCalledWith({ where: { referenceId: 7n, referenceType: 'CR' } });
+    expect(create).not.toHaveBeenCalled();
+  });
 
   it('stores each collection item and its hidden columns in CollectionReceiptDetails', async () => {
     const createMany = jest.fn().mockResolvedValue({ count: 1 });

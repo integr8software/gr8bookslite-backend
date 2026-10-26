@@ -30,6 +30,7 @@ export function mapCashAdvance(record: CashAdvanceWithPayload, userNames: Map<nu
     currencyCode: record.currencyCode,
     exchangeRate: Number(record.exchangeRate),
     amount: Number(record.amount),
+    paymentMethod: record.paymentMethod ?? null,
     remarks: record.remarks ?? null,
     status: record.status,
     createdBy: record.createdByUserId === null ? SystemGeneratedAuditLabel : (userNames.get(record.createdByUserId) ?? null),

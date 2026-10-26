@@ -232,6 +232,11 @@ export class CreateCashAdvanceDto {
   @IsOptional()
   remarks?: string;
 
+  @ApiPropertyOptional({ example: 'Check' })
+  @IsString()
+  @IsOptional()
+  paymentMethod?: string;
+
   @ApiPropertyOptional({ enum: CashAdvanceStatus, example: CashAdvanceStatus.DRAFT })
   @IsEnum(CashAdvanceStatus)
   @IsOptional()
@@ -401,6 +406,9 @@ export class CashAdvanceRecordResponseDto {
 
   @ApiProperty({ example: 'Batch remarks' })
   remarks: string;
+
+  @ApiPropertyOptional({ example: 'Check' })
+  paymentMethod?: string | null;
 
   @ApiProperty({ enum: CashAdvanceStatus, example: CashAdvanceStatus.DRAFT })
   status: CashAdvanceStatus;

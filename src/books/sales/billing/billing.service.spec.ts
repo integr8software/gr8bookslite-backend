@@ -7,6 +7,8 @@ type BillingServiceInternals = {
   ensureStatusTransitionAllowed: (currentStatus: BillingStatus, targetStatus: BillingStatus) => void;
   normalizeStatus: (status: string) => BillingStatus;
   resolveNextJournalEntryNo: (tx: Prisma.TransactionClient, companyId: number) => Promise<bigint>;
+  replaceDetails: (tx: Prisma.TransactionClient, billingId: bigint, companyId: number, branchUnitId: number, details: []) => Promise<void>;
+  replaceJournalEntries: (tx: Prisma.TransactionClient, billingId: bigint, companyId: number, branchUnitId: number, currencyCode: string, exchangeRate: number, entries: [], status: BillingStatus) => Promise<void>;
 };
 
 describe('BillingService', () => {
@@ -36,6 +38,21 @@ describe('BillingService', () => {
     expect(service.normalizeStatus('For-Approval')).toBe(BillingStatus.FOR_APPROVAL);
     expect(service.normalizeStatus('posted')).toBe(BillingStatus.POSTED);
     expect(() => service.normalizeStatus('approved')).toThrow(BadRequestException);
+  });
+
+  it('stores an empty draft without creating detail or journal rows', async () => {
+    const deleteDetails = jest.fn().mockResolvedValue({ count: 0 });
+    const deleteJournal = jest.fn().mockResolvedValue({ count: 0 });
+    const transaction = {
+      billingDetails: { deleteMany: deleteDetails },
+      journalEntryHeader: { deleteMany: deleteJournal },
+    } as unknown as Prisma.TransactionClient;
+
+    await service.replaceDetails(transaction, 1n, 1, 1, []);
+    await service.replaceJournalEntries(transaction, 1n, 1, 1, 'PHP', 1, [], BillingStatus.DRAFT);
+
+    expect(deleteDetails).toHaveBeenCalledTimes(1);
+    expect(deleteJournal).toHaveBeenCalledTimes(1);
   });
 
   it('locks journal-number allocation before reading the latest billing journal number', async () => {

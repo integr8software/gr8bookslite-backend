@@ -306,6 +306,7 @@ model CashAdvance {
   currencyCode String            @default("PHP") @map("currency_code") @db.VarChar(10)
   exchangeRate Decimal           @default(1.00) @map("exchange_rate") @db.Decimal(18, 6)
   amount       Decimal           @db.Decimal(18, 2)
+  paymentMethod String?           @map("payment_method") @db.VarChar(255)
   remarks      String?           @db.VarChar(500)
   status       CashAdvanceStatus @default(DRAFT)
 
