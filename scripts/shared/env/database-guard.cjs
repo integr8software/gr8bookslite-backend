@@ -10,6 +10,9 @@ const DOMAIN_DATABASE_NAMES = {
 };
 
 function detectCommandDomain(commandParts) {
+  if (commandParts[1]?.endsWith('run-domain-prisma.ts') && ['core', 'books', 'payroll', 'crm'].includes(commandParts[2])) {
+    return commandParts[2];
+  }
   const fullCommand = commandParts.join(' ');
   if (fullCommand.endsWith('seed-core.ts') || fullCommand.includes('/core/seeds/') || fullCommand.includes(':core')) {
     return 'core';
@@ -34,6 +37,19 @@ function classifyOperation(commandParts) {
   }
 
   if (command === 'ts-node') {
+    if (firstArgument?.endsWith('run-domain-prisma.ts')) {
+      const action = commandParts[3];
+      const actionMap = {
+        status: 'prisma:migrate:status',
+        'migrate-deploy': 'prisma:migrate:deploy',
+        'migrate-dev': 'prisma:migrate:dev',
+        reset: 'prisma:migrate:reset',
+        validate: 'prisma:validate',
+        generate: 'prisma:generate',
+      };
+      return actionMap[action] ?? null;
+    }
+
     if (
       firstArgument?.endsWith('verifyMigrationHistory.ts') ||
       firstArgument?.endsWith('verifyPermissionArchitecture.ts') ||
