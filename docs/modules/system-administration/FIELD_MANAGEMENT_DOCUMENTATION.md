@@ -12,10 +12,10 @@ It allows administrators to customize forms and workflows per module without mod
 
 | Layer | Path | Responsibility |
 | :--- | :--- | :--- |
-| **Module** | `src/modules/system-administration/field-management/field-management.module.ts` | Registers controller, service, Prisma, and authentication guards. |
-| **Controller** | `src/modules/system-administration/field-management/field-management.controller.ts` | Exposes REST endpoints under `api/v1/system-administration/field-management`. |
-| **Service** | `src/modules/system-administration/field-management/field-management.service.ts` | Handles fetching all modules/fields, updating field configurations, adding fields, and validation. |
-| **DTOs** | `src/modules/system-administration/field-management/dto/field-management.dto.ts` | Defines validation payloads for updating (`SaveModuleFieldsDto`) and creating (`CreateModuleFieldDto`) fields. |
+| **Module** | `src/books/system-administration/field-management/field-management.module.ts` | Registers controller, service, Prisma, and authentication guards. |
+| **Controller** | `src/books/system-administration/field-management/field-management.controller.ts` | Exposes REST endpoints under `api/v1/system-administration/field-management`. |
+| **Service** | `src/books/system-administration/field-management/field-management.service.ts` | Handles fetching all modules/fields, updating field configurations, adding fields, and validation. |
+| **DTOs** | `src/books/system-administration/field-management/dto/field-management.dto.ts` | Defines validation payloads for updating (`SaveModuleFieldsDto`) and creating (`CreateModuleFieldDto`) fields. |
 | **Schema Model** | `prisma/schema.prisma` (`model ModuleField`) | Database entity for `module_fields`. |
 | **Database Migration** | `prisma/migrations/20260820010000_add_module_field_management` | SQL migration creating `module_fields` table and foreign key constraints. |
 | **Auto-Seeder** | `prisma/seeds/seedModuleFields.ts` | Scans frontend UI codebase for labels, inputs, and placeholders to discover and seed module fields automatically. |

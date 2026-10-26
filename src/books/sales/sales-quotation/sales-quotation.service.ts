@@ -1,0 +1,421 @@
+import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { Prisma } from '#gr8neo/prisma/books';
+import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
+import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../common/utils/id.util';
+import { getApprovalHistory, getAuditTrail, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
+import { getActiveCompanyId } from '../../../common/utils/module-access.util';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
+import { ApprovalManagementService } from '../../../books/system-administration/approval-management/approval-management.service';
+import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+import { SaveSalesQuotationDto } from './dto/save-sales-quotation.dto';
+
+const salesQuotationInclude = { entries: { orderBy: { lineNo: 'asc' as const } } } satisfies Prisma.SalesQuotationInclude;
+type SalesQuotationWithEntries = Prisma.SalesQuotationGetPayload<{ include: typeof salesQuotationInclude }>;
+
+@Injectable()
+export class SalesQuotationService {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
+  constructor(
+    private readonly prismaProvider: BooksPrismaService,
+    private readonly core: CoreLookupService,
+    private readonly approvalManagement: ApprovalManagementService,
+  ) {}
+
+  async findAll(user: AuthUser) {
+    const companyId = await this.getCompanyId(user);
+    const quotations = await this.prisma.salesQuotation.findMany({
+      where: { companyId, deletedAt: null },
+      include: salesQuotationInclude,
+      orderBy: [{ quotationDate: 'desc' }, { id: 'desc' }],
+    });
+    return { quotations: quotations.map((quotation) => this.map(quotation)) };
+  }
+
+  async findOne(user: AuthUser, id: string) {
+    const companyId = await this.getCompanyId(user);
+    return { quotation: this.map(await this.findRecord(companyId, parsePositiveBigIntId(id))) };
+  }
+
+  async getApprovalHistory(user: AuthUser, id: string) {
+    const companyId = await this.getCompanyId(user);
+    const record = await this.findRecord(companyId, parsePositiveBigIntId(id));
+    return getApprovalHistory(
+      this.prisma,
+      {
+        companyId,
+        moduleScope: 'SQ',
+        referenceNo: record.transactionNo,
+        record,
+      },
+      this.core,
+    );
+  }
+
+  async getAuditTrail(user: AuthUser, id: string) {
+    const companyId = await this.getCompanyId(user);
+    const record = await this.findRecord(companyId, parsePositiveBigIntId(id));
+    const result = await getAuditTrail(this.core, {
+      companyId,
+      entityType: 'SalesQuotation',
+      entityId: record.id,
+      take: 20,
+    });
+    return {
+      events: result.events.map((event) => ({
+        action: event.action,
+        description: event.description,
+        actorName: event.actorName,
+        timestamp: event.createdAt,
+      })),
+      total: result.total,
+    };
+  }
+
+  async create(user: AuthUser, dto: SaveSalesQuotationDto) {
+    const companyId = await this.getCompanyId(user);
+    const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
+    const formValues = this.toJson(dto.formValues);
+    let quotation: SalesQuotationWithEntries;
+    try {
+      quotation = await this.prisma.$transaction(async (tx) => {
+        const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
+          tx,
+          {
+            branchUnitId,
+            companyId,
+            moduleCode: 'SQ',
+          },
+          this.core.numberingReferences(),
+        );
+
+        const created = await tx.salesQuotation.create({
+          data: {
+            branchUnitId,
+            companyId,
+            createdByUserId: user.id,
+            customerName: dto.customerName.trim(),
+            formValues,
+            grossAmount: new Prisma.Decimal(dto.grossAmount),
+            quotationDate: new Date(dto.quotationDate),
+            status: 'DRAFT',
+            temporaryId,
+            transactionNo: temporaryId,
+          },
+        });
+        const status = await this.approvalManagement.resolveSalesQuotationSubmissionStatus(tx, created);
+        const saved = status === created.status ? created : await tx.salesQuotation.update({ where: { id: created.id }, data: { status } });
+        await this.replaceEntries(tx, companyId, branchUnitId, saved.id, dto.formValues.items);
+        return tx.salesQuotation.findUniqueOrThrow({ where: { id: saved.id }, include: salesQuotationInclude });
+      });
+    } catch (error) {
+      this.throwIfDuplicateTransactionNumber(error);
+    }
+    await writeModuleAuditEvent(
+      this.core,
+      { module: 'Sales Quotation', entityType: 'SalesQuotation' },
+      {
+        user,
+        companyId,
+        recordId: quotation.id,
+        transNo: quotation.transactionNo,
+        action: 'CREATE',
+        description: `Sales Quotation ${quotation.transactionNo} was created.`,
+        details: { status: quotation.status },
+      },
+    );
+    return { quotation: this.map(quotation), message: 'Sales quotation created.' };
+  }
+
+  async update(user: AuthUser, id: string, dto: SaveSalesQuotationDto) {
+    const companyId = await this.getCompanyId(user);
+    const quotationId = parsePositiveBigIntId(id);
+    const existing = await this.findRecord(companyId, quotationId);
+    const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
+    let quotation: SalesQuotationWithEntries;
+    try {
+      quotation = await this.prisma.$transaction(async (tx) => {
+        const temporaryId =
+          existing.temporaryId ??
+          (await generateTemporaryTransactionNumberForCompanyBranch(
+            tx,
+            {
+              branchUnitId,
+              companyId,
+              moduleCode: 'SQ',
+            },
+            this.core.numberingReferences(),
+          ));
+
+        const updated = await tx.salesQuotation.update({
+          where: { id: quotationId },
+          data: {
+            branchUnitId,
+            customerName: dto.customerName.trim(),
+            formValues: this.toJson(dto.formValues),
+            grossAmount: new Prisma.Decimal(dto.grossAmount),
+            quotationDate: new Date(dto.quotationDate),
+            status: 'DRAFT',
+            temporaryId,
+            transactionNo: temporaryId,
+            updatedByUserId: user.id,
+          },
+        });
+        const status = await this.approvalManagement.resolveSalesQuotationSubmissionStatus(tx, updated);
+        const saved = status === updated.status ? updated : await tx.salesQuotation.update({ where: { id: updated.id }, data: { status } });
+        await this.replaceEntries(tx, companyId, branchUnitId, saved.id, dto.formValues.items);
+        return tx.salesQuotation.findUniqueOrThrow({ where: { id: saved.id }, include: salesQuotationInclude });
+      });
+    } catch (error) {
+      this.throwIfDuplicateTransactionNumber(error);
+    }
+    await writeModuleAuditEvent(
+      this.core,
+      { module: 'Sales Quotation', entityType: 'SalesQuotation' },
+      {
+        user,
+        companyId,
+        recordId: quotation.id,
+        transNo: quotation.transactionNo,
+        action: 'UPDATE',
+        description: `Sales Quotation ${quotation.transactionNo} was updated.`,
+        details: { fromStatus: existing.status, status: quotation.status },
+      },
+    );
+    return { quotation: this.map(quotation), message: 'Sales quotation updated.' };
+  }
+
+  async remove(user: AuthUser, id: string) {
+    const companyId = await this.getCompanyId(user);
+    const quotationId = parsePositiveBigIntId(id);
+    const existing = await this.findRecord(companyId, quotationId);
+    await this.prisma.salesQuotation.update({
+      where: { id: quotationId },
+      data: { deletedAt: new Date(), updatedByUserId: user.id },
+    });
+    await writeModuleAuditEvent(
+      this.core,
+      { module: 'Sales Quotation', entityType: 'SalesQuotation' },
+      {
+        user,
+        companyId,
+        recordId: existing.id,
+        transNo: existing.transactionNo,
+        action: 'DELETE',
+        description: `Draft Sales Quotation ${existing.transactionNo} was deleted.`,
+        details: { status: existing.status },
+      },
+    );
+    return { message: 'Sales quotation deleted.' };
+  }
+
+  private async getCompanyId(user: AuthUser) {
+    const companyId = getActiveCompanyId(user);
+    await this.core.assertCompanyAccess(user, companyId);
+    return companyId;
+  }
+
+  private async resolveBranch(companyId: number, branchUnitId: number) {
+    const branch = await this.core.findFirstCompanyUnit({
+      where: { id: branchUnitId, companyId, isActive: true },
+      select: { id: true },
+    });
+    if (!branch) throw new BadRequestException('Select a valid active branch.');
+    return branch.id;
+  }
+
+  private async findRecord(companyId: number, id: bigint) {
+    const quotation = await this.prisma.salesQuotation.findFirst({
+      where: { id, companyId, deletedAt: null },
+      include: salesQuotationInclude,
+    });
+    if (!quotation) throw new NotFoundException('Sales quotation not found.');
+    return quotation;
+  }
+
+  private toJson(values: Record<string, unknown>) {
+    const headerValues = { ...values };
+    delete headerValues.items;
+    return headerValues as Prisma.InputJsonValue;
+  }
+
+  private throwIfDuplicateTransactionNumber(error: unknown): never {
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+      throw new ConflictException('That Sales Quotation number already exists for this branch.');
+    }
+    throw error;
+  }
+
+  private map(quotation: SalesQuotationWithEntries) {
+    const values = quotation.formValues as Record<string, unknown>;
+    return {
+      ...values,
+      id: quotation.id.toString(),
+      transNo: quotation.transactionNo,
+      partyName: quotation.customerName,
+      prDate: quotation.quotationDate.toISOString().slice(0, 10),
+      status: mapSalesQuotationStatus(quotation.status),
+      temporaryId: quotation.temporaryId,
+      branchUnitId: quotation.branchUnitId,
+      items: quotation.entries.length > 0 ? quotation.entries.map(mapSalesQuotationEntry) : Array.isArray(values.items) ? values.items : [],
+    };
+  }
+
+  private async replaceEntries(tx: Prisma.TransactionClient, companyId: number, branchUnitId: number, salesQuotationId: bigint, rawItems: unknown) {
+    await tx.salesQuotationEntry.deleteMany({ where: { salesQuotationId } });
+    const items = Array.isArray(rawItems) ? rawItems.filter(isRecord) : [];
+    const entries: Prisma.SalesQuotationEntryCreateManyInput[] = [];
+
+    for (const [index, item] of items.entries()) {
+      const discountMaintenanceId = parseOptionalPositiveBigIntId(
+        typeof item.discountMaintenanceId === 'string' ? item.discountMaintenanceId : null,
+        'discountMaintenanceId',
+      );
+      const maintenanceDiscount = discountMaintenanceId
+        ? await tx.discount.findFirst({
+            where: { id: discountMaintenanceId, companyId, type: 'SALES', deletedAt: null },
+            select: { id: true, valueType: true, value: true },
+          })
+        : null;
+      if (discountMaintenanceId && !maintenanceDiscount) {
+        throw new BadRequestException('Select a valid Sales discount from Discount Maintenance.');
+      }
+
+      const quantity = toNonNegativeNumber(item.quantity, 'Quantity');
+      const itemPrice = toNonNegativeNumber(item.itemPrice, 'Item price');
+      const grossAmount = quantity * itemPrice;
+      const requestedDiscountValueType = typeof item.discountValueType === 'string' ? item.discountValueType.toLowerCase() : '';
+      const discountValueType = maintenanceDiscount ? maintenanceDiscount.valueType : requestedDiscountValueType === 'fixed' ? 'FIXED' : 'PERCENTAGE';
+      const discountRate =
+        discountValueType === 'PERCENTAGE'
+          ? maintenanceDiscount
+            ? Number(maintenanceDiscount.value)
+            : toNonNegativeNumber(item.discountPercent, 'Discount percentage')
+          : 0;
+      if (discountRate > 100) throw new BadRequestException('Discount percentage cannot exceed 100%.');
+      const fixedDiscount =
+        discountValueType === 'FIXED'
+          ? maintenanceDiscount
+            ? Number(maintenanceDiscount.value)
+            : toNonNegativeNumber(item.discountAmount, 'Discount amount')
+          : 0;
+      const discountAmount = discountRate > 0 ? (grossAmount * discountRate) / 100 : Math.min(fixedDiscount, grossAmount);
+      const grossAfterDiscount = Math.max(grossAmount - discountAmount, 0);
+      const vatable = isTrue(item.vatable);
+      const vatInclusive = isTrue(item.vatInclusive);
+      const vatAmount =
+        item.vatAmount != null
+          ? toNonNegativeNumber(item.vatAmount, 'VAT amount')
+          : vatable
+            ? roundSalesQuotationMoney(vatInclusive ? grossAfterDiscount - grossAfterDiscount / 1.12 : grossAfterDiscount * 0.12)
+            : 0;
+      const netOfVatAmount = vatInclusive ? grossAfterDiscount - vatAmount : grossAfterDiscount;
+      const legacyEwtAmount = toNonNegativeNumber(item.ewtAmount, 'EWT amount');
+      const ewtRate =
+        item.ewtRate == null ? (netOfVatAmount > 0 ? (legacyEwtAmount * 100) / netOfVatAmount : 0) : toNonNegativeNumber(item.ewtRate, 'EWT rate');
+      const ewtAmount = roundSalesQuotationMoney(netOfVatAmount * (ewtRate / 100));
+      const netAmount = (vatInclusive ? grossAfterDiscount : grossAfterDiscount + vatAmount) - ewtAmount;
+
+      entries.push({
+        salesQuotationId,
+        companyId,
+        branchUnitId,
+        lineNo: index + 1,
+        itemId: cleanEntryText(item.itemId, 100),
+        itemCode: cleanEntryText(item.itemCode, 80),
+        barcode: cleanEntryText(item.barcode, 80),
+        itemName: cleanEntryText(item.itemName ?? item.description, 255) ?? '',
+        itemCategory: cleanEntryText(item.itemCategory, 150),
+        quantity: new Prisma.Decimal(quantity),
+        uom: cleanEntryText(item.uom, 40),
+        itemPrice: new Prisma.Decimal(itemPrice),
+        grossAmount: new Prisma.Decimal(grossAmount),
+        discountMaintenanceId: maintenanceDiscount?.id ?? null,
+        discountValueType,
+        discountRate: new Prisma.Decimal(discountRate),
+        discountAmount: new Prisma.Decimal(discountAmount),
+        grossAfterDiscount: new Prisma.Decimal(grossAfterDiscount),
+        vatable,
+        vatInclusive,
+        vatType: cleanEntryText(item.vatType, 80),
+        vatAmount: new Prisma.Decimal(vatAmount),
+        ewtRate: new Prisma.Decimal(ewtRate),
+        ewtAmount: new Prisma.Decimal(ewtAmount),
+        netOfVatAmount: new Prisma.Decimal(netOfVatAmount),
+        netAmount: new Prisma.Decimal(netAmount),
+        responsibilityCenter: cleanEntryText(item.responsibilityCenter, 150),
+      });
+    }
+
+    if (entries.length > 0) await tx.salesQuotationEntry.createMany({ data: entries });
+  }
+}
+
+function mapSalesQuotationEntry(entry: SalesQuotationWithEntries['entries'][number]) {
+  return {
+    id: entry.id.toString(),
+    itemId: entry.itemId ?? '',
+    itemCode: entry.itemCode ?? '',
+    barcode: entry.barcode ?? '',
+    itemName: entry.itemName,
+    itemCategory: entry.itemCategory ?? '',
+    quantity: Number(entry.quantity),
+    uom: entry.uom ?? '',
+    itemPrice: Number(entry.itemPrice),
+    grossAmount: Number(entry.grossAmount),
+    discountMaintenanceId: entry.discountMaintenanceId?.toString() ?? '',
+    discountValueType: entry.discountValueType === 'FIXED' ? 'Fixed' : 'Percentage',
+    discountPercent: Number(entry.discountRate),
+    discountAmount: Number(entry.discountAmount),
+    grossAfterDiscount: Number(entry.grossAfterDiscount),
+    vatable: entry.vatable ? 'True' : 'False',
+    vatInclusive: entry.vatInclusive ? 'True' : 'False',
+    vatType: entry.vatType ?? '',
+    vatAmount: Number(entry.vatAmount),
+    ewtRate: Number(entry.ewtRate),
+    ewtAmount: Number(entry.ewtAmount),
+    netOfVatAmount: Number(entry.netOfVatAmount),
+    netAmount: Number(entry.netAmount),
+    responsibilityCenter: entry.responsibilityCenter ?? '',
+  };
+}
+
+function isRecord(value: unknown): value is Record<string, unknown> {
+  return typeof value === 'object' && value !== null && !Array.isArray(value);
+}
+
+function toNonNegativeNumber(value: unknown, label: string) {
+  const parsed = Number(value ?? 0);
+  if (!Number.isFinite(parsed) || parsed < 0) throw new BadRequestException(`${label} must be a non-negative number.`);
+  return parsed;
+}
+
+function isTrue(value: unknown) {
+  return value === true || String(value).toLowerCase() === 'true';
+}
+
+function cleanEntryText(value: unknown, maxLength: number) {
+  if (typeof value !== 'string') return null;
+  const normalized = value.trim().slice(0, maxLength);
+  return normalized || null;
+}
+
+function roundSalesQuotationMoney(value: number) {
+  return Math.round((value + Number.EPSILON) * 100) / 100;
+}
+
+function mapSalesQuotationStatus(status: string) {
+  switch (status) {
+    case 'FOR_APPROVAL':
+      return 'For Approval';
+    case 'DRAFT':
+      return 'Draft';
+    case 'DISAPPROVED':
+      return 'Disapproved';
+    default:
+      return status;
+  }
+}

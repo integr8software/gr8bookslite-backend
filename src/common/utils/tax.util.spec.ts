@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { TaxStatus } from '@prisma/client';
+import { TaxStatus } from '#gr8neo/prisma/books';
 import { resolveTaxId } from './tax.util';
 
 describe('resolveTaxId', () => {

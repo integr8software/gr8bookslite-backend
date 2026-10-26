@@ -70,7 +70,7 @@ Global app setup:
 
 Webhook controller:
 
-- `src/modules/billing/paymongo-webhook.controller.ts`
+- `src/core/billing/paymongo-webhook.controller.ts`
   - `@Controller({ path: 'webhooks/paymongo', version: VERSION_NEUTRAL })`
   - `@Post()`
   - `@HttpCode(200)`
@@ -147,14 +147,14 @@ Alternative code change, if the team prefers `/api/v1/webhooks/paymongo`, would 
 const app = await NestFactory.create(AppModule, { rawBody: true });
 ```
 
-`src/modules/billing/paymongo-webhook.controller.ts`:
+`src/core/billing/paymongo-webhook.controller.ts`:
 
 ```ts
 @Req() request: Request & { rawBody?: Buffer }
 @Headers('paymongo-signature') signatureHeader: string | undefined
 ```
 
-`src/modules/billing/services/paymongo-webhook.service.ts`:
+`src/core/billing/services/paymongo-webhook.service.ts`:
 
 ```ts
 handleWebhook(rawBody, signatureHeader)

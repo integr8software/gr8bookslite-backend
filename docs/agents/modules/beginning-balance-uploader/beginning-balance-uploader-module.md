@@ -213,7 +213,7 @@ The create/update service must resolve and validate each account against the act
 Add this identity-only record to:
 
 ```text
-gr8bookslite-backend/prisma/seeds/moduleCatalog.ts
+gr8bookslite-backend/prisma/core/seeds/moduleCatalog.ts
 ```
 
 ```ts
@@ -232,7 +232,7 @@ Do not add a frontend URL to the backend catalog. The module code is the stable 
 Add this link under the existing `others` section in `AccountingSidebarTemplate` in:
 
 ```text
-gr8bookslite-backend/prisma/seeds/moduleSystemCatalog.ts
+gr8bookslite-backend/prisma/core/seeds/moduleSystemCatalog.ts
 ```
 
 ```ts

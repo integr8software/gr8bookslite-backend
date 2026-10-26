@@ -1,4 +1,3 @@
-import { PrismaService } from '../../prisma/prisma.service';
 import type { AuthUser } from '../interfaces/auth-user.interface';
 import { getApprovalHistory, getAuditTrail, writeAuditEvent, writeModuleAuditEvent } from './audit-trail.util';
 
@@ -8,7 +7,7 @@ describe('reusable audit helpers', () => {
   describe('writeAuditEvent', () => {
     it('writes through the supplied client with actorUserId', async () => {
       const create = jest.fn().mockResolvedValue({});
-      const client = { auditLog: { create } } as unknown as PrismaService;
+      const client = { auditLog: { create } } as any;
 
       await writeAuditEvent(client, {
         actorUserId: 7,
@@ -34,9 +33,37 @@ describe('reusable audit helpers', () => {
       });
     });
 
+    it('writes through createAuditLog when client is CoreLookupService', async () => {
+      const createAuditLog = jest.fn().mockResolvedValue({});
+      const client = { createAuditLog } as any;
+
+      await writeAuditEvent(client, {
+        actorUserId: 7,
+        companyId: 12,
+        entityType: 'PurchaseRequest',
+        entityId: 9007199254740993n,
+        action: 'UPDATE',
+        module: 'Purchase Request',
+        referenceNo: 'PR-001',
+        description: 'Updated request.',
+        details: { status: 'DRAFT' },
+      });
+
+      expect(createAuditLog).toHaveBeenCalledWith({
+        data: {
+          actorUserId: 7,
+          companyId: 12,
+          entityType: 'PurchaseRequest',
+          entityId: '9007199254740993',
+          action: 'UPDATE',
+          metadata: { description: 'Updated request.', module: 'Purchase Request', referenceNo: 'PR-001', status: 'DRAFT' },
+        },
+      });
+    });
+
     it('extracts actorUserId from user object when actorUserId is omitted', async () => {
       const create = jest.fn().mockResolvedValue({});
-      const client = { auditLog: { create } } as unknown as PrismaService;
+      const client = { auditLog: { create } } as any;
 
       await writeAuditEvent(client, {
         user: mockUser,
@@ -63,7 +90,7 @@ describe('reusable audit helpers', () => {
 
     it('throws an error if neither actorUserId nor user is provided', async () => {
       const create = jest.fn().mockResolvedValue({});
-      const client = { auditLog: { create } } as unknown as PrismaService;
+      const client = { auditLog: { create } } as any;
 
       await expect(
         writeAuditEvent(client, {
@@ -82,7 +109,7 @@ describe('reusable audit helpers', () => {
   describe('writeModuleAuditEvent', () => {
     it('uses defaultClient when client is not passed in ServiceAuditInput', async () => {
       const create = jest.fn().mockResolvedValue({});
-      const defaultClient = { auditLog: { create } } as unknown as PrismaService;
+      const defaultClient = { auditLog: { create } } as any;
 
       await writeModuleAuditEvent(
         defaultClient,
@@ -119,8 +146,8 @@ describe('reusable audit helpers', () => {
     it('uses transaction client when client is passed in ServiceAuditInput', async () => {
       const defaultCreate = jest.fn();
       const txCreate = jest.fn().mockResolvedValue({});
-      const defaultClient = { auditLog: { create: defaultCreate } } as unknown as PrismaService;
-      const txClient = { auditLog: { create: txCreate } } as unknown as PrismaService;
+      const defaultClient = { auditLog: { create: defaultCreate } } as any;
+      const txClient = { auditLog: { create: txCreate } } as any;
 
       await writeModuleAuditEvent(
         defaultClient,
@@ -162,7 +189,7 @@ describe('reusable audit helpers', () => {
         { id: 10n, action: 'CREATE', metadata: null, actorUser: null, createdAt },
       ]);
       const count = jest.fn().mockResolvedValue(8);
-      const prisma = { auditLog: { findMany, count } } as unknown as PrismaService;
+      const prisma = { auditLog: { findMany, count } } as any;
 
       await expect(getAuditTrail(prisma, { companyId: 12, entityType: 'PurchaseRequest', entityId: 42n, take: 6 })).resolves.toEqual({
         events: [
@@ -200,7 +227,7 @@ describe('reusable audit helpers', () => {
           },
         ],
       });
-      const prisma = { approvalTransaction: { findFirst } } as unknown as PrismaService;
+      const prisma = { approvalTransaction: { findFirst } } as any;
 
       const result = await getApprovalHistory(prisma, {
         companyId: 10,
@@ -235,7 +262,7 @@ describe('reusable audit helpers', () => {
     it('falls back to null submittedAt when transaction is in draft and no approval record exists', async () => {
       const createdAt = new Date('2026-10-01T10:00:00.000Z');
       const findFirst = jest.fn().mockResolvedValue(null);
-      const prisma = { approvalTransaction: { findFirst } } as unknown as PrismaService;
+      const prisma = { approvalTransaction: { findFirst } } as any;
 
       const result = await getApprovalHistory(prisma, {
         companyId: 10,

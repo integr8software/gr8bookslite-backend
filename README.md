@@ -185,7 +185,7 @@ createdb -U postgres gr8bookslite_dev
 
 ```bash
 cp .env.example .env
-npm install
+corepack pnpm install
 ```
 
 3. Set both local database URLs in `.env`:
@@ -198,11 +198,11 @@ DIRECT_URL="postgresql://postgres:your_password@localhost:5432/gr8bookslite_dev?
 4. Apply migrations and start the API:
 
 ```bash
-npm run db:migrate:local
-npm run dev
+corepack pnpm run db:migrate:local
+corepack pnpm run dev
 ```
 
-`npm run dev` regenerates the Prisma client and starts NestJS in watch mode. The local wrapper requires `.env`, makes its values override exported shell variables, and rejects non-local database hosts. Seeds and maintenance scripts also refuse to modify a non-local database.
+`corepack pnpm run dev` regenerates the Prisma client and starts NestJS in watch mode. The local wrapper requires `.env`, makes its values override exported shell variables, and rejects non-local database hosts. Seeds and maintenance scripts also refuse to modify a non-local database.
 
 ## Prisma Workflow
 
@@ -214,46 +214,46 @@ For the beginner-friendly Prisma command flow used in this repo, read:
 
 ```bash
 # run backend in watch mode
-npm run dev
+corepack pnpm run dev
 
 # run backend in debug watch mode
-npm run dev:debug
+corepack pnpm run dev:debug
 
 # regenerate and validate Prisma locally
-npm run db:generate:local
-npm run db:validate:local
+corepack pnpm run db:generate:local
+corepack pnpm run db:validate:local
 
 # format prisma schema
-npm run db:format
+corepack pnpm run db:format
 
 # create and apply a migration locally
-npm run db:migrate:local -- --name your_migration_name
+corepack pnpm run db:migrate:local -- --name your_migration_name
 
 # create a migration without applying it
-npm run db:migrate:create:local -- --name your_migration_name
+corepack pnpm run db:migrate:create:local -- --name your_migration_name
 
 # inspect, reset, seed, or open the local database
-npm run db:status:local
-npm run db:verify:local
-npm run db:reset:local
-npm run db:seed:local
-npm run db:bootstrap-admin:local
-npm run db:studio:local
+corepack pnpm run db:status:local
+corepack pnpm run db:verify:local
+corepack pnpm run db:reset:local
+corepack pnpm run db:seed:local
+corepack pnpm run db:bootstrap-admin:local
+corepack pnpm run db:studio:local
 
 # deploy committed migrations using host-provided environment variables
-npm run db:migrate:staging
+corepack pnpm run db:migrate:staging
 
 # build project
-npm run build
+corepack pnpm run build
 
 # type-check project
-npm run typecheck
+corepack pnpm run typecheck
 
 # lint and auto-fix
-npm run lint
+corepack pnpm run lint
 
 # run tests
-npm run test
+corepack pnpm run test
 ```
 
 ## Render And Neon Staging
@@ -263,12 +263,12 @@ Set `DATABASE_URL` and `DIRECT_URL` in the Render dashboard. Use the Neon pooled
 Render commands:
 
 ```text
-Build Command: npm ci --include=dev && npm run build
-Pre-Deploy Command: npm run db:migrate:staging && npm run db:verify:staging
-Start Command: npm run start:staging
+Build Command: corepack pnpm install --frozen-lockfile --prod=false && corepack pnpm run build
+Pre-Deploy Command: corepack pnpm run db:migrate:staging && corepack pnpm run db:verify:staging
+Start Command: corepack pnpm run start:staging
 ```
 
-`--include=dev` is required because Render staging uses `NODE_ENV=production`, while the Nest CLI and TypeScript build tools are development dependencies. `db:migrate:staging` runs separately before application startup, requires `APP_ENV=staging`, validates the configured database fingerprint, and only applies committed migrations. `db:verify:staging` then checks connectivity, migration status, and the permission architecture. `start:staging` validates the same environment before starting the server and never runs migrations. Schema changes must be created and tested against local PostgreSQL, committed under `prisma/migrations`, and deployed through Render. Do not run `migrate dev`, `db push`, or `migrate reset` against Neon staging.
+`--prod=false` ensures the Nest CLI and TypeScript build tools remain installed when Render uses `NODE_ENV=production`. `db:migrate:staging` runs separately before application startup, requires `APP_ENV=staging`, validates the configured database fingerprint, and only applies committed migrations. `db:verify:staging` then checks connectivity, migration status, and the permission architecture. `start:staging` validates the same environment before starting the server and never runs migrations. Schema changes must be created and tested against local PostgreSQL, committed under `prisma/migrations`, and deployed through Render. Do not run `migrate dev`, `db push`, or `migrate reset` against Neon staging.
 
 ## Copy Neon Staging Data Locally
 

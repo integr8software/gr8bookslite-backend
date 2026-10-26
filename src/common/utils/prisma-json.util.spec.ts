@@ -1,4 +1,4 @@
-import { Prisma } from '@prisma/client';
+import { Prisma } from '#gr8neo/prisma/books';
 import { toJsonInput } from './prisma-json.util';
 
 describe('toJsonInput', () => {

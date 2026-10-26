@@ -11,10 +11,10 @@ Use these rules when adding or changing seeded Chart of Accounts defaults for an
 
 ## Status Sync
 
-- `StandardDefaultChartAccounts` in `src/modules/maintenance/chart-of-accounts/seed/chart-of-accounts-defaults.seed.ts` is the active company COA seed list.
+- `StandardDefaultChartAccounts` in `src/books/maintenance/chart-of-accounts/seed/chart-of-accounts-defaults.seed.ts` is the active company COA seed list.
 - Company COA seeding must copy both active and inactive template rows so default status changes are reflected in each company copy.
 - Inactive copied rows should have `deletedAt` set; active copied rows should clear `deletedAt`.
-- `StandardDefaultAccountMappings` in `src/modules/maintenance/chart-of-accounts/seed/chart-of-accounts-system-groups.seed.ts` is the active module account-group mapping list.
+- `StandardDefaultAccountMappings` in `src/books/maintenance/chart-of-accounts/seed/chart-of-accounts-system-groups.seed.ts` is the active module account-group mapping list.
 
 ## Mapping Rules
 

@@ -1,5 +1,6 @@
+import { rememberVerifiedCompanyContext } from './verified-company-context';
 import { ForbiddenException, Injectable } from '@nestjs/common';
-import { MembershipRole, SystemRole } from '@prisma/client';
+import { MembershipRole, SystemRole } from '#gr8neo/prisma/core';
 import { AppRole } from '../enums/app-role.enum';
 import { PermissionAction } from '../enums/permission-action.enum';
 import { AuthUser } from '../interfaces/auth-user.interface';
@@ -28,17 +29,18 @@ export class AccessControlService {
   ) {}
 
   async resolveAuthUser(payload: JwtPayload): Promise<AuthUser> {
-    const { user, membership } = await this.companyAccessResolver.resolve(payload);
+    const context = await this.companyAccessResolver.resolve(payload);
+    const { user, membership } = context;
 
     if (user.systemRole === SystemRole.SUPER_ADMIN) {
-      return this.buildSuperAdminAuthUser(user, payload.companyId ?? null);
+      return rememberVerifiedCompanyContext(this.buildSuperAdminAuthUser(user, payload.companyId ?? null), context);
     }
 
     if (!membership) {
-      return this.buildUserWithoutCompanyContext(user);
+      return rememberVerifiedCompanyContext(this.buildUserWithoutCompanyContext(user), context);
     }
 
-    return this.buildCompanyAuthUser(user, membership);
+    return rememberVerifiedCompanyContext(this.buildCompanyAuthUser(user, membership), context);
   }
 
   hasPermission(user: AuthUser, permissionCode: string, action: PermissionAction): boolean {

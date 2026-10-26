@@ -2,7 +2,7 @@
 
 ## Scope
 
-The `src/modules/maintenance` area contains master-data APIs used by operational and financial workflows. Each submodule follows the NestJS controller/service/module pattern and is protected by `JwtAuthGuard`.
+The `src/books/maintenance` area contains master-data APIs used by operational and financial workflows. Each submodule follows the NestJS controller/service/module pattern and is protected by `JwtAuthGuard`.
 
 All controller paths are served under the global prefix and URI versioning configured in `src/app.setup.ts`:
 

@@ -176,8 +176,8 @@ Backend:
 
 - `prisma/schema.prisma`
 - new Prisma migration
-- `src/modules/maintenance/responsibility-center/**`
-- `src/modules/maintenance/responsibility-center/seed/responsibility-center.seed.ts`
+- `src/books/maintenance/responsibility-center/**`
+- `src/books/maintenance/responsibility-center/seed/responsibility-center.seed.ts`
 - `prisma/company-bootstrap/company-bootstrap.registry.ts` if field assumptions change
 
 Frontend:

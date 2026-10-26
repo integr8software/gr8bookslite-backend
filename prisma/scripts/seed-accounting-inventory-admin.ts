@@ -8,39 +8,41 @@ import {
   CompanyUnitType,
   MembershipRole,
   MembershipStatus,
-  PartyClassification,
-  PartyStatus,
-  PartyType,
-  Prisma,
   SubscriptionStatus,
   SystemRole,
   TaxpayerType,
   UserStatus,
+} from '#gr8neo/prisma/core';
+import {
+  PartyClassification,
+  PartyStatus,
+  PartyType,
+  Prisma as BooksPrisma,
   WarehouseAccessLevel,
   WarehouseAccessPermission,
   WarehouseAccessStatus,
-} from '@prisma/client';
+} from '#gr8neo/prisma/books';
 import * as bcrypt from 'bcrypt';
-import { seedCompanyBankAccountDefaults } from '../../src/modules/maintenance/bank-masterfile/seed/bank-masterfile.seed';
-import { seedCompanyChartAccountDefaults } from '../../src/modules/maintenance/chart-of-accounts/seed/chart-of-accounts.seed';
-import { seedCompanyCollectionTypes } from '../../src/modules/maintenance/collection-type/seed/collection-types.seed';
-import { seedCompanyDisbursementTypes } from '../../src/modules/maintenance/disbursement-type/seed/disbursement-types.seed';
-import { seedCompanyDiscountMaintenanceDefaults } from '../../src/modules/maintenance/discount-maintenance/seed/discount-maintenance.seed';
-import { seedCompanyItemCategoryDefaults } from '../../src/modules/maintenance/item-category/seed/item-category.seed';
-import { seedCompanyItemVariationDefaults } from '../../src/modules/maintenance/item-variations/seed/item-variations.seed';
-import { seedCompanyPaymentTypeMaintenanceDefaults } from '../../src/modules/maintenance/payment-type-maintenance/seed/payment-type-maintenance.seed';
-import { seedCompanyResponsibilityCenterDefaults } from '../../src/modules/maintenance/responsibility-center/seed/responsibility-center.seed';
-import { seedCompanyServicesMaintenanceDefaults } from '../../src/modules/maintenance/services-maintenance/seed/services-maintenance.seed';
-import { seedCompanyCreditDebitMaintenanceDefaults } from '../../src/modules/maintenance/credit-debit-maintenance/seed/credit-debit-maintenance.seed';
-import { seedCompanyTermsMaintenanceDefaults } from '../../src/modules/maintenance/terms-maintenance/seed/terms-maintenance.seed';
-import { seedCompanyUnitOfMeasurementDefaults } from '../../src/modules/maintenance/unit-of-measurement/seed/unit-of-measurement.seed';
-import { seedCompanyWarehouseMaintenanceDefaults } from '../../src/modules/maintenance/warehouse-maintenance/seed/warehouse-maintenance.seed';
+import { seedCompanyBankAccountDefaults } from '../../src/books/maintenance/bank-masterfile/seed/bank-masterfile.seed';
+import { seedCompanyChartAccountDefaults } from '../../src/books/maintenance/chart-of-accounts/seed/chart-of-accounts.seed';
+import { seedCompanyCollectionTypes } from '../../src/books/maintenance/collection-type/seed/collection-types.seed';
+import { seedCompanyDisbursementTypes } from '../../src/books/maintenance/disbursement-type/seed/disbursement-types.seed';
+import { seedCompanyDiscountMaintenanceDefaults } from '../../src/books/maintenance/discount-maintenance/seed/discount-maintenance.seed';
+import { seedCompanyItemCategoryDefaults } from '../../src/books/maintenance/item-category/seed/item-category.seed';
+import { seedCompanyItemVariationDefaults } from '../../src/books/maintenance/item-variations/seed/item-variations.seed';
+import { seedCompanyPaymentTypeMaintenanceDefaults } from '../../src/books/maintenance/payment-type-maintenance/seed/payment-type-maintenance.seed';
+import { seedCompanyResponsibilityCenterDefaults } from '../../src/books/maintenance/responsibility-center/seed/responsibility-center.seed';
+import { seedCompanyServicesMaintenanceDefaults } from '../../src/books/maintenance/services-maintenance/seed/services-maintenance.seed';
+import { seedCompanyCreditDebitMaintenanceDefaults } from '../../src/books/maintenance/credit-debit-maintenance/seed/credit-debit-maintenance.seed';
+import { seedCompanyTermsMaintenanceDefaults } from '../../src/books/maintenance/terms-maintenance/seed/terms-maintenance.seed';
+import { seedCompanyUnitOfMeasurementDefaults } from '../../src/books/maintenance/unit-of-measurement/seed/unit-of-measurement.seed';
+import { seedCompanyWarehouseMaintenanceDefaults } from '../../src/books/maintenance/warehouse-maintenance/seed/warehouse-maintenance.seed';
 import { assertLocalDatabase } from './assertLocalDatabase';
 import { runSeedTask } from './runSeedTask';
-import { seedModules } from '../seeds/seedModules';
-import { seedModuleSystems } from '../seeds/seedModuleSystems';
-import { seedSubscriptionPlans } from '../seeds/seedSubscriptionPlans';
-import { prisma } from '../seeds/prismaClient';
+import { seedModules } from '../core/seeds/seedModules';
+import { seedModuleSystems } from '../core/seeds/seedModuleSystems';
+import { seedSubscriptionPlans } from '../core/seeds/seedSubscriptionPlans';
+import { corePrisma, booksPrisma } from '../seeds/prismaClient';
 
 const DEFAULT_ADMIN_EMAIL = 'admin@gr8books.local';
 const DEFAULT_ADMIN_PASSWORD = 'Admin123!';
@@ -86,7 +88,7 @@ function addDays(date: Date, days: number) {
   return result;
 }
 
-async function seedCompanyDefaults(tx: Prisma.TransactionClient, companyId: number) {
+async function seedCompanyDefaults(tx: BooksPrisma.TransactionClient, companyId: number, coreHeadOfficeId?: number | null) {
   await seedCompanyTermsMaintenanceDefaults(tx, companyId);
   await seedCompanyItemVariationDefaults(tx, companyId);
   await seedCompanyUnitOfMeasurementDefaults(tx, companyId);
@@ -100,10 +102,10 @@ async function seedCompanyDefaults(tx: Prisma.TransactionClient, companyId: numb
   await seedCompanyDiscountMaintenanceDefaults(tx, companyId);
   await seedCompanyResponsibilityCenterDefaults(tx, companyId);
   await seedCompanyBankAccountDefaults(tx, companyId);
-  await seedCompanyWarehouseMaintenanceDefaults(tx, companyId);
+  await seedCompanyWarehouseMaintenanceDefaults(tx, companyId, coreHeadOfficeId);
 }
 
-async function seedCompanyParties(tx: Prisma.TransactionClient, companyId: number) {
+async function seedCompanyParties(tx: BooksPrisma.TransactionClient, companyId: number) {
   const parties = [
     {
       code: 'EMP-0001',
@@ -116,7 +118,7 @@ async function seedCompanyParties(tx: Prisma.TransactionClient, companyId: numbe
       gender: 'Male',
       civilStatus: 'Married',
       nationality: 'Filipino',
-      cashAdvanceLimit: new Prisma.Decimal('25000.00'),
+      cashAdvanceLimit: new BooksPrisma.Decimal('25000.00'),
       tin: '123-456-789-000',
       contactNo: '09171234567',
       email: 'juan.delacruz@example.com',
@@ -132,7 +134,7 @@ async function seedCompanyParties(tx: Prisma.TransactionClient, companyId: numbe
       gender: 'Female',
       civilStatus: 'Single',
       nationality: 'Filipino',
-      cashAdvanceLimit: new Prisma.Decimal('15000.00'),
+      cashAdvanceLimit: new BooksPrisma.Decimal('15000.00'),
       tin: '234-567-890-000',
       contactNo: '09181234567',
       email: 'maria.santos@example.com',
@@ -370,9 +372,9 @@ async function seedAccountingInventoryAdmin(): Promise<SeedResult> {
   await seedModuleSystems();
   await seedSubscriptionPlans();
 
-  const result = await prisma.$transaction(
-    async (tx) => {
-      const plan = await tx.subscriptionPlan.findUnique({
+  const coreResult = await corePrisma.$transaction(
+    async (coreTx) => {
+      const plan = await coreTx.subscriptionPlan.findUnique({
         where: { code: planCode },
         include: {
           prices: {
@@ -406,7 +408,7 @@ async function seedAccountingInventoryAdmin(): Promise<SeedResult> {
       }
 
       const passwordHash = await bcrypt.hash(password, 10);
-      const user = await tx.user.upsert({
+      const user = await coreTx.user.upsert({
         where: { email },
         update: {
           name,
@@ -425,7 +427,7 @@ async function seedAccountingInventoryAdmin(): Promise<SeedResult> {
         },
       });
 
-      const company = await tx.company.upsert({
+      const company = await coreTx.company.upsert({
         where: { slug: slugify(companyName) },
         update: {
           name: companyName,
@@ -462,7 +464,7 @@ async function seedAccountingInventoryAdmin(): Promise<SeedResult> {
         },
       });
 
-      const headOffice = await tx.companyUnit.upsert({
+      const headOffice = await coreTx.companyUnit.upsert({
         where: {
           companyId_code: {
             companyId: company.id,
@@ -497,7 +499,7 @@ async function seedAccountingInventoryAdmin(): Promise<SeedResult> {
         },
       });
 
-      await tx.membership.upsert({
+      await coreTx.membership.upsert({
         where: {
           userId_companyId: {
             userId: user.id,
@@ -518,7 +520,7 @@ async function seedAccountingInventoryAdmin(): Promise<SeedResult> {
         },
       });
 
-      await tx.membershipUnitAccess.upsert({
+      await coreTx.membershipUnitAccess.upsert({
         where: {
           userId_companyId_unitId: {
             userId: user.id,
@@ -534,10 +536,7 @@ async function seedAccountingInventoryAdmin(): Promise<SeedResult> {
         },
       });
 
-      await seedCompanyDefaults(tx, company.id);
-      await seedCompanyParties(tx, company.id);
-
-      const existingSubscription = await tx.companySubscription.findFirst({
+      const existingSubscription = await coreTx.companySubscription.findFirst({
         where: {
           companyId: company.id,
           subscriptionPlanId: plan.id,
@@ -548,7 +547,7 @@ async function seedAccountingInventoryAdmin(): Promise<SeedResult> {
       });
 
       const subscription = existingSubscription
-        ? await tx.companySubscription.update({
+        ? await coreTx.companySubscription.update({
             where: { id: existingSubscription.id },
             data: {
               subscriptionPlanPriceId: planPrice.id,
@@ -559,7 +558,7 @@ async function seedAccountingInventoryAdmin(): Promise<SeedResult> {
               startsAt: now,
             },
           })
-        : await tx.companySubscription.create({
+        : await coreTx.companySubscription.create({
             data: {
               companyId: company.id,
               subscriptionPlanId: plan.id,
@@ -574,47 +573,58 @@ async function seedAccountingInventoryAdmin(): Promise<SeedResult> {
             },
           });
 
-      const warehouses = await tx.warehouse.findMany({
+      return {
+        user,
+        company,
+        headOffice,
+        subscription,
+      };
+    },
+    {
+      timeout: 120_000,
+    },
+  );
+
+  await booksPrisma.$transaction(
+    async (booksTx) => {
+      await seedCompanyDefaults(booksTx, coreResult.company.id, coreResult.headOffice.id);
+      await seedCompanyParties(booksTx, coreResult.company.id);
+
+      const warehouses = await booksTx.warehouse.findMany({
         where: {
-          companyId: company.id,
+          companyId: coreResult.company.id,
           deletedAt: null,
         },
         select: { id: true },
       });
 
       for (const warehouse of warehouses) {
-        await tx.warehouseAccess.upsert({
+        await booksTx.warehouseAccess.upsert({
           where: {
             companyId_warehouseId_userId: {
-              companyId: company.id,
+              companyId: coreResult.company.id,
               warehouseId: warehouse.id,
-              userId: user.id,
+              userId: coreResult.user.id,
             },
           },
           update: {
             accessLevel: WarehouseAccessLevel.MANAGER,
             permissions: Object.values(WarehouseAccessPermission),
             status: WarehouseAccessStatus.ACTIVE,
-            updatedByUserId: user.id,
+            updatedByUserId: coreResult.user.id,
             updatedAt: now,
           },
           create: {
-            companyId: company.id,
+            companyId: coreResult.company.id,
             warehouseId: warehouse.id,
-            userId: user.id,
+            userId: coreResult.user.id,
             accessLevel: WarehouseAccessLevel.MANAGER,
             permissions: Object.values(WarehouseAccessPermission),
             status: WarehouseAccessStatus.ACTIVE,
-            createdByUserId: user.id,
+            createdByUserId: coreResult.user.id,
           },
         });
       }
-
-      return {
-        user,
-        company,
-        subscription,
-      };
     },
     {
       timeout: 120_000,
@@ -625,13 +635,13 @@ async function seedAccountingInventoryAdmin(): Promise<SeedResult> {
   await mkdir(path.dirname(outputPath), { recursive: true });
 
   const seedResult: SeedResult = {
-    userId: result.user.id,
+    userId: coreResult.user.id,
     email,
     password,
-    companyId: result.company.id,
-    companyName: result.company.name,
-    companySlug: result.company.slug,
-    subscriptionId: result.subscription.id,
+    companyId: coreResult.company.id,
+    companyName: coreResult.company.name,
+    companySlug: coreResult.company.slug,
+    subscriptionId: coreResult.subscription.id,
     planCode,
     billingCycle,
     outputPath,

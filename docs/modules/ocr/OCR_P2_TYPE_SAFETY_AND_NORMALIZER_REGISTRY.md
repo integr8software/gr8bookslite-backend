@@ -62,21 +62,21 @@ APV, CV, PR, and PO mapper logic remains module-specific. Single/multiple docume
 
 ## Files created
 
-- `src/modules/ocr/normalizers/ocr-normalizer-field-mappings.ts`
-- `src/modules/ocr/ocr-domain.constants.ts`
-- `src/modules/system-administration/ocr-maintenance/ocr-field-rules.validation.ts`
-- `src/modules/system-administration/ocr-maintenance/ocr-field-rules.prisma.ts`
+- `src/books/ocr/normalizers/ocr-normalizer-field-mappings.ts`
+- `src/books/ocr/ocr-domain.constants.ts`
+- `src/books/system-administration/ocr-maintenance/ocr-field-rules.validation.ts`
+- `src/books/system-administration/ocr-maintenance/ocr-field-rules.prisma.ts`
 - `docs/modules/ocr/OCR_P2_TYPE_SAFETY_AND_NORMALIZER_REGISTRY.md`
 
 ## Files modified
 
 Backend:
 
-- `src/modules/ocr/normalizers/ocr.normalizer.ts` and `.spec.ts`
-- `src/modules/ocr/dto/ocr-result.dto.ts`
-- `src/modules/ocr/evaluators/ocr-policy.evaluator.ts`
-- `src/modules/ocr/ocr.service.spec.ts`
-- `src/modules/ocr/dto/extract-ocr-request.dto.ts` (documents the Swagger-only file schema boundary)
+- `src/books/ocr/normalizers/ocr.normalizer.ts` and `.spec.ts`
+- `src/books/ocr/dto/ocr-result.dto.ts`
+- `src/books/ocr/evaluators/ocr-policy.evaluator.ts`
+- `src/books/ocr/ocr.service.spec.ts`
+- `src/books/ocr/dto/extract-ocr-request.dto.ts` (documents the Swagger-only file schema boundary)
 - OCR Maintenance save DTO, mapper/spec, service/spec
 
 Frontend:
@@ -91,10 +91,10 @@ No dependency was added or removed.
 
 Backend verification:
 
-- `NODE_OPTIONS=--experimental-vm-modules npx jest src/modules/ocr src/modules/system-administration/ocr-maintenance --runInBand`: **9 suites, 103 tests passed** (OCR: **6 suites / 66 tests**; OCR Maintenance: **3 suites / 37 tests**).
+- `NODE_OPTIONS=--experimental-vm-modules npx jest src/books/ocr src/books/system-administration/ocr-maintenance --runInBand`: **9 suites, 103 tests passed** (OCR: **6 suites / 66 tests**; OCR Maintenance: **3 suites / 37 tests**).
 - Within the OCR group, the normalizer suite passed **15 tests**, the policy evaluator **6 tests**, and the upload/preprocessor security service suites **31 tests**. These are included in the 66 OCR tests above, not additional counts.
 - `npm run typecheck`: **passed**.
-- `npx eslint 'src/modules/ocr/**/*.ts' 'src/modules/system-administration/ocr-maintenance/**/*.ts'`: **passed**.
+- `npx eslint 'src/books/ocr/**/*.ts' 'src/books/system-administration/ocr-maintenance/**/*.ts'`: **passed**.
 - `npm run build`: **passed**.
 
 Frontend verification:

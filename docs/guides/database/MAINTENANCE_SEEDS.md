@@ -48,10 +48,10 @@ Every maintenance command is provided across 4 standard environments:
 
 | Suffix | Environment File / Context | Script Runner |
 |---|---|---|
-| `:local` | `.env` | `node scripts/run-with-env.cjs .env` |
-| `:shared` | `.env.shared-dev` | `node scripts/run-with-env.cjs .env.shared-dev` |
-| `:staging` | Staging process environment | `node scripts/run-with-process-env.cjs staging` |
-| `:production` | Production process environment | `node scripts/run-with-process-env.cjs production` |
+| `:local` | `.env` | `node scripts/shared/run-with-env.cjs .env` |
+| `:shared` | `.env.shared-dev` | `node scripts/shared/run-with-env.cjs .env.shared-dev` |
+| `:staging` | Staging process environment | `node scripts/shared/run-with-process-env.cjs staging` |
+| `:production` | Production process environment | `node scripts/shared/run-with-process-env.cjs production` |
 
 ---
 
@@ -62,39 +62,39 @@ To seed all maintenance defaults for all companies in a single database transact
 
 ```bash
 # Local
-npm run db:seed:maintenance:local
+pnpm run db:seed:maintenance:local
 # or alias
-npm run db:seed:default-maintenance:local
+pnpm run db:seed:default-maintenance:local
 
 # Shared Dev
-npm run db:seed:maintenance:shared
+pnpm run db:seed:maintenance:shared
 
 # Staging
-npm run db:seed:maintenance:staging
+pnpm run db:seed:maintenance:staging
 
 # Production
-npm run db:seed:maintenance:production
+pnpm run db:seed:maintenance:production
 ```
 
-Script: `prisma/scripts/seed-default-maintenance.ts`
+Script: `scripts/books/seed-default-maintenance.ts`
 
 ### Individual Maintenance Modules
 
-| Module | NPM Command (`:local`, `:shared`, `:staging`, `:production`) | Runner Script | Core Seeder Function |
+| Module | pnpm command (`:local`, `:shared`, `:staging`, `:production`) | Runner Script | Books Seeder Function |
 |---|---|---|---|
-| **Banks** | `npm run db:seed:default-banks:<env>` | `prisma/scripts/seed-default-bank-accounts.ts` | `seedCompanyBankAccountDefaults` |
-| **Chart of Accounts** | `npm run db:seed:default-chart-of-accounts:<env>`<br>*(alias: `db:seed:default-coa:<env>`)* | `prisma/scripts/seed-default-chart-of-accounts.ts` | `seedCompanyChartAccountDefaults` |
-| **Collection Types** | `npm run db:seed:default-collection-types:<env>` | `prisma/scripts/seed-default-collection-types.ts` | `seedCompanyCollectionTypes` |
-| **Disbursement Types** | `npm run db:seed:default-disbursement-types:<env>` | `prisma/scripts/seed-default-disbursement-types.ts` | `seedCompanyDisbursementTypes` |
-| **Discounts** | `npm run db:seed:default-discounts:<env>` | `prisma/scripts/seed-default-discounts.ts` | `seedCompanyDiscountMaintenanceDefaults` |
-| **Item Categories** | `npm run db:seed:default-item-categories:<env>` | `prisma/scripts/seed-default-item-categories.ts` | `seedCompanyItemCategoryDefaults` |
-| **Item Variations** | `npm run db:seed:default-item-variations:<env>` | `prisma/scripts/seed-default-item-variations.ts` | `seedCompanyItemVariationDefaults` |
-| **Payment Types** | `npm run db:seed:default-payment-types:<env>` | `prisma/scripts/seed-default-payment-types.ts` | `seedCompanyPaymentTypeMaintenanceDefaults` |
-| **Responsibility Centers** | `npm run db:seed:default-responsibility-centers:<env>` | `prisma/scripts/seed-default-responsibility-centers.ts` | `seedCompanyResponsibilityCenterDefaults` |
-| **Services** | `npm run db:seed:default-services:<env>` | `prisma/scripts/seed-default-services.ts` | `seedCompanyServicesMaintenanceDefaults` |
-| **Terms** | `npm run db:seed:default-terms:<env>` | `prisma/scripts/seed-default-terms.ts` | `seedCompanyTermsMaintenanceDefaults` |
-| **Units of Measurement** | `npm run db:seed:default-units-of-measurement:<env>`<br>*(alias: `db:seed:default-uom:<env>`)* | `prisma/scripts/seed-default-units-of-measurement.ts` | `seedCompanyUnitOfMeasurementDefaults` |
-| **Warehouses** | `npm run db:seed:default-warehouses:<env>` | `prisma/scripts/seed-default-warehouses.ts` | `seedCompanyWarehouseMaintenanceDefaults` |
+| **Banks** | `pnpm run db:seed:default-banks:<env>` | `scripts/books/seed-default-bank-accounts.ts` | `seedCompanyBankAccountDefaults` |
+| **Chart of Accounts** | `pnpm run db:seed:default-chart-of-accounts:<env>`<br>*(alias: `db:seed:default-coa:<env>`)* | `scripts/books/seed-default-chart-of-accounts.ts` | `seedCompanyChartAccountDefaults` |
+| **Collection Types** | `pnpm run db:seed:default-collection-types:<env>` | `scripts/books/seed-default-collection-types.ts` | `seedCompanyCollectionTypes` |
+| **Disbursement Types** | `pnpm run db:seed:default-disbursement-types:<env>` | `scripts/books/seed-default-disbursement-types.ts` | `seedCompanyDisbursementTypes` |
+| **Discounts** | `pnpm run db:seed:default-discounts:<env>` | `scripts/books/seed-default-discounts.ts` | `seedCompanyDiscountMaintenanceDefaults` |
+| **Item Categories** | `pnpm run db:seed:default-item-categories:<env>` | `scripts/books/seed-default-item-categories.ts` | `seedCompanyItemCategoryDefaults` |
+| **Item Variations** | `pnpm run db:seed:default-item-variations:<env>` | `scripts/books/seed-default-item-variations.ts` | `seedCompanyItemVariationDefaults` |
+| **Payment Types** | `pnpm run db:seed:default-payment-types:<env>` | `scripts/books/seed-default-payment-types.ts` | `seedCompanyPaymentTypeMaintenanceDefaults` |
+| **Responsibility Centers** | `pnpm run db:seed:default-responsibility-centers:<env>` | `scripts/books/seed-default-responsibility-centers.ts` | `seedCompanyResponsibilityCenterDefaults` |
+| **Services** | `pnpm run db:seed:default-services:<env>` | `scripts/books/seed-default-services.ts` | `seedCompanyServicesMaintenanceDefaults` |
+| **Terms** | `pnpm run db:seed:default-terms:<env>` | `scripts/books/seed-default-terms.ts` | `seedCompanyTermsMaintenanceDefaults` |
+| **Units of Measurement** | `pnpm run db:seed:default-units-of-measurement:<env>`<br>*(alias: `db:seed:default-uom:<env>`)* | `scripts/books/seed-default-units-of-measurement.ts` | `seedCompanyUnitOfMeasurementDefaults` |
+| **Warehouses** | `pnpm run db:seed:default-warehouses:<env>` | `scripts/books/seed-default-warehouses.ts` | `seedCompanyWarehouseMaintenanceDefaults` |
 
 ---
 
@@ -123,7 +123,7 @@ When running individual scripts, scripts that depend on Chart of Accounts (Colle
 When adding seeders for a new maintenance module:
 
 ### Step 1: Create the Seeder Function
-In `src/modules/maintenance/<module>/seed/<module>.seed.ts`:
+In `src/books/maintenance/<module>/seed/<module>.seed.ts`:
 - Accept `tx: Prisma.TransactionClient | PrismaService` and `companyId: number`.
 - Ensure idempotency using `upsert` or by querying existing records first.
 - Resolve any prerequisite IDs dynamically.
@@ -138,11 +138,11 @@ export async function seedCompanyExampleDefaults(
 ```
 
 ### Step 2: Create the Runner Script
-In `prisma/scripts/seed-default-<module>.ts`:
+In `scripts/books/seed-default-<module>.ts`:
 ```ts
-import { seedCompanyExampleDefaults } from '../../src/modules/maintenance/example/seed/example.seed';
-import { prisma } from '../seeds/prismaClient';
-import { runSeedTask } from './runSeedTask';
+import { seedCompanyExampleDefaults } from '../../src/books/maintenance/example/seed/example.seed';
+import { prisma } from '../../prisma/seeds/prismaClient';
+import { runSeedTask } from '../../prisma/scripts/runSeedTask';
 
 void runSeedTask('Default example seed', async () => {
   const companies = await prisma.company.findMany({
@@ -162,14 +162,14 @@ void runSeedTask('Default example seed', async () => {
 ### Step 3: Register in `package.json`
 Add the 4 environment scripts under the maintenance block in `package.json`:
 ```json
-"db:seed:default-example:local": "node scripts/run-with-env.cjs .env ts-node prisma/scripts/seed-default-example.ts",
-"db:seed:default-example:shared": "node scripts/run-with-env.cjs .env.shared-dev ts-node prisma/scripts/seed-default-example.ts",
-"db:seed:default-example:staging": "node scripts/run-with-process-env.cjs staging ts-node prisma/scripts/seed-default-example.ts",
-"db:seed:default-example:production": "node scripts/run-with-process-env.cjs production ts-node prisma/scripts/seed-default-example.ts",
+"db:seed:default-example:local": "node scripts/shared/run-with-env.cjs .env ts-node scripts/books/seed-default-example.ts",
+"db:seed:default-example:shared": "node scripts/shared/run-with-env.cjs .env.shared-dev ts-node scripts/books/seed-default-example.ts",
+"db:seed:default-example:staging": "node scripts/shared/run-with-process-env.cjs staging ts-node scripts/books/seed-default-example.ts",
+"db:seed:default-example:production": "node scripts/shared/run-with-process-env.cjs production ts-node scripts/books/seed-default-example.ts",
 ```
 
 ### Step 4: Include in Combined Seeder
 Import and call `seedCompanyExampleDefaults(tx, company.id)` inside:
-1. `prisma/scripts/seed-default-maintenance.ts`
-2. `src/modules/workspace/companies/workspace-companies.service.ts` (company creation hook)
-3. `src/modules/onboarding/onboarding.service.ts` (onboarding hook)
+1. `scripts/books/seed-default-maintenance.ts`
+2. `src/core/workspace/companies/workspace-companies.service.ts` (company creation hook)
+3. `src/core/onboarding/onboarding.service.ts` (onboarding hook)

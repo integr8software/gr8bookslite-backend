@@ -1,9 +1,6 @@
 import { prisma } from '../seeds/prismaClient';
 
-export async function runSeedTask(
-  taskName: string,
-  task: () => Promise<void>,
-): Promise<void> {
+export async function runSeedTask(taskName: string, task: () => Promise<void>): Promise<void> {
   try {
     await task();
     console.log(`${taskName} complete.`);

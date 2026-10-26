@@ -1,0 +1,196 @@
+model Membership {
+  userId              Int                    @map("user_id")
+  companyId           Int                    @map("company_id")
+  role                MembershipRole         @default(USER)
+  companyRoleId       Int?                   @map("company_role_id")
+  status              MembershipStatus       @default(ACTIVE)
+  accessScope         AccessScopeLevel       @default(COMPANY) @map("access_scope")
+  invitedByUserId     Int?                   @map("invited_by_user_id")
+  invitedAt           DateTime?              @map("invited_at")
+  joinedAt            DateTime?              @map("joined_at")
+  suspendedAt         DateTime?              @map("suspended_at")
+  lastAccessedAt      DateTime?              @map("last_accessed_at")
+  createdAt           DateTime               @default(now()) @map("created_at")
+  updatedAt           DateTime               @updatedAt @map("updated_at")
+  company             Company                @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  user                User                   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  companyRole         CompanyRole?           @relation(fields: [companyRoleId], references: [id], onDelete: SetNull)
+  invitedBy           User?                  @relation("MembershipInvitedBy", fields: [invitedByUserId], references: [id], onDelete: SetNull)
+  permissionOverrides MembershipPermission[]
+  unitAccess          MembershipUnitAccess[]
+
+  @@id([userId, companyId])
+  @@index([companyId])
+  @@index([companyRoleId])
+  @@index([status])
+  @@index([companyId, status])
+  @@map("memberships")
+}
+
+model UserTablePreference {
+  id            BigInt   @id @default(autoincrement())
+  userId        Int      @map("user_id")
+  companyId     Int      @map("company_id")
+  moduleKey     String   @map("module_key") @db.VarChar(120)
+  configuration Json
+  createdAt     DateTime @default(now()) @map("created_at")
+  updatedAt     DateTime @updatedAt @map("updated_at")
+  user          User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company       Company  @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, companyId, moduleKey])
+  @@index([companyId])
+  @@map("user_table_preferences")
+}
+
+model MembershipUnitAccess {
+  userId        Int          @map("user_id")
+  companyId     Int          @map("company_id")
+  unitId        Int          @map("unit_id")
+  companyRoleId Int?         @map("company_role_id")
+  createdAt     DateTime     @default(now()) @map("created_at")
+  membership    Membership   @relation(fields: [userId, companyId], references: [userId, companyId], onDelete: Cascade)
+  unit          CompanyUnit  @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  companyRole   CompanyRole? @relation(fields: [companyRoleId], references: [id], onDelete: SetNull)
+
+  @@id([userId, companyId, unitId])
+  @@index([companyId, unitId])
+  @@index([companyRoleId])
+  @@map("membership_unit_access")
+}
+
+model CompanyRole {
+  id          Int                     @id @default(autoincrement())
+  companyId   Int                     @map("company_id")
+  unitId      Int?                    @map("unit_id")
+  code        String
+  name        String
+  description String?
+  roleType    CompanyRoleType         @default(CUSTOM) @map("role_type")
+  scopeLevel  AccessScopeLevel        @default(COMPANY) @map("scope_level")
+  isSystem    Boolean                 @default(false) @map("is_system")
+  isActive    Boolean                 @default(true) @map("is_active")
+  createdAt   DateTime                @default(now()) @map("created_at")
+  updatedAt   DateTime                @updatedAt @map("updated_at")
+  company     Company                 @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  unit        CompanyUnit?            @relation(fields: [unitId], references: [id], onDelete: Cascade)
+  memberships Membership[]
+  unitAccess  MembershipUnitAccess[]
+  permissions CompanyRolePermission[]
+
+  @@unique([companyId, unitId, code])
+  @@index([companyId, isActive])
+  @@index([unitId])
+  @@map("company_roles")
+}
+
+model CompanyRolePermission {
+  id            Int         @id @default(autoincrement())
+  companyRoleId Int         @map("company_role_id")
+  permissionId  Int         @map("permission_id")
+  canView       Boolean     @default(false) @map("can_view")
+  canCreate     Boolean     @default(false) @map("can_create")
+  canUpdate     Boolean     @default(false) @map("can_update")
+  canCancel     Boolean     @default(false) @map("can_cancel")
+  canUncancel   Boolean     @default(false) @map("can_uncancel")
+  canExport     Boolean     @default(false) @map("can_export")
+  createdAt     DateTime    @default(now()) @map("created_at")
+  updatedAt     DateTime    @updatedAt @map("updated_at")
+  companyRole   CompanyRole @relation(fields: [companyRoleId], references: [id], onDelete: Cascade)
+  permission    Permission  @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([companyRoleId, permissionId])
+  @@index([permissionId])
+  @@map("company_role_permissions")
+}
+
+model MembershipPermission {
+  id                  Int        @id @default(autoincrement())
+  membershipUserId    Int        @map("membership_user_id")
+  membershipCompanyId Int        @map("membership_company_id")
+  permissionId        Int        @map("permission_id")
+  canView             Boolean?   @map("can_view")
+  canCreate           Boolean?   @map("can_create")
+  canUpdate           Boolean?   @map("can_update")
+  canCancel           Boolean?   @map("can_cancel")
+  canUncancel         Boolean?   @map("can_uncancel")
+  canExport           Boolean?   @map("can_export")
+  createdAt           DateTime   @default(now()) @map("created_at")
+  updatedAt           DateTime   @updatedAt @map("updated_at")
+  membership          Membership @relation(fields: [membershipUserId, membershipCompanyId], references: [userId, companyId], onDelete: Cascade)
+  permission          Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@unique([membershipUserId, membershipCompanyId, permissionId])
+  @@index([permissionId])
+  @@index([membershipCompanyId])
+  @@map("membership_permissions")
+}
+
+model AuditLog {
+  id          BigInt   @id @default(autoincrement())
+  companyId   Int?     @map("company_id")
+  actorUserId Int?     @map("actor_user_id")
+  action      String
+  entityType  String   @map("entity_type")
+  entityId    String?  @map("entity_id")
+  metadata    Json?
+  ipAddress   String?  @map("ip_address")
+  userAgent   String?  @map("user_agent")
+  createdAt   DateTime @default(now()) @map("created_at")
+  company     Company? @relation(fields: [companyId], references: [id], onDelete: SetNull)
+  actorUser   User?    @relation("AuditActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+
+  @@index([companyId, createdAt])
+  @@index([actorUserId, createdAt])
+  @@index([entityType, entityId])
+  @@map("audit_logs")
+}
+
+enum MembershipRole {
+  ADMIN
+  USER
+}
+
+enum MembershipStatus {
+  INVITED
+  ACTIVE
+  SUSPENDED
+  REMOVED
+}
+
+enum CompanyRoleType {
+  ADMIN
+  USER
+  CUSTOM
+}
+
+enum AccessScopeLevel {
+  COMPANY
+  SATELLITE
+  BRANCH
+}
+
+enum MasterDefaultRoleApplicability {
+  ALL
+  NEW_ONLY
+  SELECTED
+
+  @@map("master_default_role_applicabilities")
+}
+
+model MasterDefaultRole {
+  id            Int                            @id @default(autoincrement())
+  code          String                         @unique @db.VarChar(100)
+  name          String                         @db.VarChar(150)
+  description   String?                        @db.VarChar(500)
+  applicability MasterDefaultRoleApplicability @default(ALL)
+  isActive      Boolean                        @default(true) @map("is_active")
+  systemCodes   Json                           @default("[]") @map("system_codes") @db.JsonB
+  permissions   Json                           @default("[]") @db.JsonB
+  companyIds    Json                           @default("[]") @map("company_ids") @db.JsonB
+  createdAt     DateTime                       @default(now()) @map("created_at")
+  updatedAt     DateTime                       @updatedAt @map("updated_at")
+
+  @@index([isActive])
+  @@map("master_default_roles")
+}

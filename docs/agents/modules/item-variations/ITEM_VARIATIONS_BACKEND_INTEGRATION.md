@@ -41,7 +41,7 @@ The module now follows the Term Management pattern:
 Follow the backend modularity guide and place backend code under the Maintenance domain:
 
 ```txt
-gr8bookslite-backend/src/modules/maintenance/item-variations/
+gr8bookslite-backend/src/books/maintenance/item-variations/
   item-variations.module.ts
   item-variations.controller.ts
   item-variations.service.ts

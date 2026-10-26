@@ -83,13 +83,13 @@ Default records should seed as active. Seed should be idempotent and company-sco
 Recommended backend location:
 
 ```text
-gr8bookslite-backend/src/modules/maintenance/responsibility-center/
+gr8bookslite-backend/src/books/maintenance/responsibility-center/
 ```
 
 Recommended files:
 
 ```text
-src/modules/maintenance/responsibility-center/
+src/books/maintenance/responsibility-center/
   responsibility-center.module.ts
   responsibility-center.controller.ts
   responsibility-center.service.ts
@@ -324,7 +324,7 @@ Place this in a module-owned constants or utility file, not in `common`.
 Recommended file:
 
 ```text
-src/modules/maintenance/responsibility-center/utils/responsibility-center-defaults.util.ts
+src/books/maintenance/responsibility-center/utils/responsibility-center-defaults.util.ts
 ```
 
 ## Tree Rules
@@ -380,7 +380,7 @@ Company-owned defaults belong in company bootstrap.
 Recommended seed file:
 
 ```text
-src/modules/maintenance/responsibility-center/seed/responsibility-center.seed.ts
+src/books/maintenance/responsibility-center/seed/responsibility-center.seed.ts
 ```
 
 Recommended export:
@@ -408,8 +408,8 @@ Wire the seed into company creation paths that already seed Terms, COA, Bank, Di
 Known paths to inspect:
 
 ```text
-src/modules/onboarding/onboarding.service.ts
-src/modules/workspace/companies/workspace-companies.service.ts
+src/core/onboarding/onboarding.service.ts
+src/core/workspace/companies/workspace-companies.service.ts
 ```
 
 Target ordering:
@@ -453,7 +453,7 @@ Follow existing permission catalog patterns. If platform module metadata changes
 Create:
 
 ```text
-src/modules/maintenance/responsibility-center/mappers/responsibility-center.mapper.ts
+src/books/maintenance/responsibility-center/mappers/responsibility-center.mapper.ts
 ```
 
 Mapper responsibilities:
@@ -555,8 +555,8 @@ Run near the end of backend implementation:
 ```bash
 npm run typecheck
 npm test -- --runInBand
-node --test scripts/env/database-guard.test.cjs
-node --test scripts/env/package-scripts.test.cjs
+node --test scripts/shared/env/database-guard.test.cjs
+node --test scripts/shared/env/package-scripts.test.cjs
 ```
 
 If Prisma schema changes:

@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { TermDateMode, TermType } from '@prisma/client';
+import { TermDateMode, TermType } from '#gr8neo/prisma/books';
 import { calculateTermDueDate, parseUtcDateOnly } from './date.util';
 
 describe('date utilities', () => {

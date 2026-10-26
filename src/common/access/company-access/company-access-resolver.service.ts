@@ -1,12 +1,24 @@
 import { Injectable, UnauthorizedException } from '@nestjs/common';
-import { BillingPaymentPurpose, CompanyStatus, MembershipStatus, SubscriptionInvoiceStatus, SubscriptionStatus, SystemRole, UserStatus } from '@prisma/client';
+import {
+  BillingPaymentPurpose,
+  CompanyStatus,
+  MembershipStatus,
+  SubscriptionInvoiceStatus,
+  SubscriptionStatus,
+  SystemRole,
+  UserStatus,
+} from '#gr8neo/prisma/core';
 import { JwtPayload } from '../../interfaces/jwt-payload.interface';
 import { getSubscriptionAccessDenialReason } from '../../utils/subscription-access.util';
-import { PrismaService } from '../../../prisma/prisma.service';
+import { CorePrismaService } from '../../../prisma/core-prisma.service';
 import type { ActiveUserRecord, CompanyAccessContext, MembershipAccessRecord } from './company-access-resolver.types';
 
 @Injectable()
 export class CompanyAccessResolver {
+  private get prisma() {
+    return this.prismaProvider.persistence;
+  }
+
   private readonly usableSubscriptionStatuses = [
     SubscriptionStatus.INCOMPLETE,
     SubscriptionStatus.TRIALING,
@@ -15,7 +27,7 @@ export class CompanyAccessResolver {
     SubscriptionStatus.UNPAID,
   ];
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(private readonly prismaProvider: CorePrismaService) {}
 
   async resolve(payload: JwtPayload): Promise<CompanyAccessContext> {
     if (!payload || typeof payload.sub !== 'number') {

@@ -1,0 +1,160 @@
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { RequestForPaymentStatus } from '#gr8neo/prisma/books';
+import { Type } from 'class-transformer';
+import { IsArray, IsDateString, IsEnum, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { RequestForPaymentDetailDto } from './request-for-payment-detail.dto';
+
+export class CreateRequestForPaymentDto {
+  @ApiPropertyOptional({ example: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  branchUnitId?: number;
+
+  @ApiPropertyOptional({ example: 'RFP-2026-000001', maxLength: 80 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  transactionNo?: string;
+
+  @ApiProperty({ example: '2026-09-14' })
+  @IsDateString()
+  documentDate: string;
+
+  @ApiProperty({ example: '2026-09-21' })
+  @IsDateString()
+  dateNeeded: string;
+
+  @ApiPropertyOptional({ example: '1' })
+  @IsOptional()
+  @IsString()
+  partyId?: string;
+
+  @ApiPropertyOptional({ example: 'SUP-001', maxLength: 80 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  partyCode?: string;
+
+  @ApiPropertyOptional({ example: 'Acme Supplies', maxLength: 255 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  partyName?: string;
+
+  @ApiPropertyOptional({ example: '123-456-789-000', maxLength: 80 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  partyTin?: string;
+
+  @ApiPropertyOptional({ example: 'Makati City', maxLength: 500 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  partyAddress?: string;
+
+  @ApiPropertyOptional({ example: '1' })
+  @IsOptional()
+  @IsString()
+  termId?: string;
+
+  @ApiPropertyOptional({ example: 'Net 30', maxLength: 255 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  termName?: string;
+
+  @ApiPropertyOptional({ example: '1' })
+  @IsOptional()
+  @IsString()
+  paymentTypeId?: string;
+
+  @ApiPropertyOptional({ example: 'Check Payment', maxLength: 255 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  paymentTypeName?: string;
+
+  @ApiPropertyOptional({ example: '1' })
+  @IsOptional()
+  @IsString()
+  bankId?: string;
+
+  @ApiPropertyOptional({ example: '001150002717', maxLength: 80 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  bankAccountNo?: string;
+
+  @ApiPropertyOptional({ example: 'BDO', maxLength: 255 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  bankName?: string;
+
+  @ApiPropertyOptional({ example: '1' })
+  @IsOptional()
+  @IsString()
+  responsibilityCenterId?: string;
+
+  @ApiPropertyOptional({ example: 'RC-OPS', maxLength: 80 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  responsibilityCenterCode?: string;
+
+  @ApiPropertyOptional({ example: 'Operations', maxLength: 150 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(150)
+  responsibilityCenter?: string;
+
+  @ApiPropertyOptional({ example: 'PRJ-001', maxLength: 80 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  projectCode?: string;
+
+  @ApiPropertyOptional({ example: '1' })
+  @IsOptional()
+  @IsString()
+  projectId?: string;
+
+  @ApiPropertyOptional({ example: 'Office Expansion', maxLength: 255 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  projectName?: string;
+
+  @ApiPropertyOptional({ default: 'PHP', example: 'PHP', maxLength: 10 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(10)
+  currencyCode?: string;
+
+  @ApiPropertyOptional({ default: 1, example: 1, minimum: 0.000001 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0.000001)
+  exchangeRate?: number;
+
+  @ApiPropertyOptional({ example: 'Payment for approved purchase', maxLength: 500 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(500)
+  remarks?: string;
+
+  @ApiPropertyOptional({ enum: RequestForPaymentStatus, default: RequestForPaymentStatus.DRAFT })
+  @IsOptional()
+  @IsEnum(RequestForPaymentStatus)
+  status?: RequestForPaymentStatus;
+
+  @ApiPropertyOptional({ type: () => [RequestForPaymentDetailDto] })
+  @IsOptional()
+  @IsArray()
+  @ValidateNested({ each: true })
+  @Type(() => RequestForPaymentDetailDto)
+  details?: RequestForPaymentDetailDto[];
+}

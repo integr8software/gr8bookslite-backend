@@ -1,4 +1,4 @@
-import { SystemRole, UserStatus } from '@prisma/client';
+import { SystemRole, UserStatus } from '#gr8neo/prisma/core';
 import { SanitizedUser } from '../interfaces/sanitized-user.interface';
 
 type UserLike = {

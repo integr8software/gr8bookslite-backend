@@ -1,4 +1,4 @@
-import { BillingCycle } from '@prisma/client';
+import { BillingCycle } from '#gr8neo/prisma/core';
 
 type SubscriptionPlanPriceLike = {
   billingCycle: BillingCycle;

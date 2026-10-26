@@ -285,7 +285,7 @@ export type ApiItemCategorySaveResponse = {
 Add a dedicated backend module under maintenance:
 
 ```txt
-gr8bookslite-backend/src/modules/maintenance/item-category/
+gr8bookslite-backend/src/books/maintenance/item-category/
   item-category.module.ts
   item-category.controller.ts
   item-category.service.ts

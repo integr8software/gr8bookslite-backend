@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { TermDateMode, TermType } from '@prisma/client';
+import { TermDateMode, TermType } from '#gr8neo/prisma/books';
 
 const IsoDatePrefixPattern = /^(\d{4}-\d{2}-\d{2})(?:$|T)/;
 

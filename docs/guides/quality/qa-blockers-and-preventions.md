@@ -125,7 +125,7 @@ If there is no **colocated** Jest spec file (`*.service.spec.ts`) in the exact s
 
 ### Colocation Convention
 ```text
-src/modules/accounts-payable/accounts-payable-voucher/services/
+src/books/accounts-payable/accounts-payable-voucher/services/
 ├── accounts-payable-voucher-accounting.service.ts
 └── accounts-payable-voucher-accounting.service.spec.ts  <-- Required colocated spec
 ```
@@ -177,7 +177,7 @@ If non-trivial conditional branches are added or changed without a **colocated**
 
 ### Colocation Convention
 ```text
-src/modules/maintenance/services-maintenance/utils/
+src/books/maintenance/services-maintenance/utils/
 ├── service-maintenance-account.util.ts
 ├── service-maintenance-account.util.spec.ts  <-- Colocated test for account rules
 ├── service-maintenance-data.util.ts

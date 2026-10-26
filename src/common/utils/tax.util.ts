@@ -1,7 +1,22 @@
 import { BadRequestException } from '@nestjs/common';
-import { Prisma, TaxStatus } from '@prisma/client';
+import { TaxStatus } from '#gr8neo/prisma/books';
 
-type TaxClient = Pick<Prisma.TransactionClient, 'tax'>;
+type TaxCodeFilter = { equals: string; mode: 'insensitive' };
+type TaxClient = {
+  tax: {
+    findMany(args: {
+      where: {
+        status: TaxStatus;
+        taxType: { in: string[] };
+        transactionType?: string;
+        id?: number;
+        OR?: Array<{ taxCode?: TaxCodeFilter; officialAtcCode?: TaxCodeFilter; atc?: TaxCodeFilter }>;
+      };
+      select: { id: true };
+      take: number;
+    }): Promise<Array<{ id: number }>>;
+  };
+};
 
 export type TaxResolutionOptions = {
   taxTypes: readonly string[];

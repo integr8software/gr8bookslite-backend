@@ -1,0 +1,156 @@
+import { Prisma } from '#gr8neo/prisma/books';
+import { AppRole } from '../../../common/enums/app-role.enum';
+import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import type { CoreLookupService } from '../../../core/access/core-lookup.service';
+import { ApprovalManagementService } from '../../../books/system-administration/approval-management/approval-management.service';
+import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+import { SalesQuotationService } from './sales-quotation.service';
+
+jest.mock('../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper', () => ({
+  generateTemporaryTransactionNumberForCompanyBranch: jest.fn(),
+}));
+
+describe('SalesQuotationService', () => {
+  const user = { id: 9, companyId: 12, role: AppRole.SUPER_ADMIN } as AuthUser;
+  const generateTemporaryNumber = jest.mocked(generateTemporaryTransactionNumberForCompanyBranch);
+
+  beforeEach(() => {
+    generateTemporaryNumber.mockReset().mockResolvedValue('SQ-TMP-000001');
+  });
+
+  it('creates the quotation in the resolved approval state and maps it to the client contract', async () => {
+    const createdQuotation = {
+      id: 31n,
+      branchUnitId: 4,
+      companyId: 12,
+      customerName: 'Acme Trading',
+      formValues: { items: [{ itemCode: 'ITM-1' }] },
+      grossAmount: new Prisma.Decimal(12500),
+      quotationDate: new Date('2026-10-08T00:00:00.000Z'),
+      status: 'DRAFT',
+      temporaryId: 'SQ-TMP-000001',
+      transactionNo: 'SQ-TMP-000001',
+    };
+    const create = jest.fn().mockResolvedValue(createdQuotation);
+    const update = jest.fn().mockResolvedValue({ ...createdQuotation, status: 'FOR_APPROVAL' });
+    const findUniqueOrThrow = jest.fn().mockResolvedValue({ ...createdQuotation, status: 'FOR_APPROVAL', entries: [] });
+    const deleteMany = jest.fn().mockResolvedValue({ count: 0 });
+    const createMany = jest.fn().mockResolvedValue({ count: 1 });
+    const findDiscount = jest.fn().mockResolvedValue(null);
+    const auditCreate = jest.fn().mockResolvedValue({});
+    const tx = {
+      salesQuotation: { create, update, findUniqueOrThrow },
+      salesQuotationEntry: { deleteMany, createMany },
+      discount: { findFirst: findDiscount },
+      auditLog: { create: auditCreate },
+    };
+    const prisma = {
+      persistence: {
+        $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
+      },
+    } as unknown as BooksPrismaService;
+    const core = {
+      assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+      findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 4 }),
+      createAuditLog: auditCreate,
+      numberingReferences: jest.fn().mockReturnValue({}),
+    } as unknown as CoreLookupService;
+    const resolveSubmissionStatus = jest.fn().mockResolvedValue('FOR_APPROVAL');
+    const approvalManagement = { resolveSalesQuotationSubmissionStatus: resolveSubmissionStatus } as unknown as ApprovalManagementService;
+    const service = new SalesQuotationService(prisma, core, approvalManagement);
+
+    const result = await service.create(user, {
+      branchUnitId: 4,
+      transactionNo: 'SQ-CLIENT-000001',
+      customerName: '  Acme Trading  ',
+      quotationDate: '2026-10-08',
+      grossAmount: 12500,
+      status: 'Draft',
+      formValues: { items: [{ itemCode: 'ITM-1' }] },
+    });
+
+    expect(generateTemporaryNumber).toHaveBeenCalledWith(tx, { branchUnitId: 4, companyId: 12, moduleCode: 'SQ' }, expect.anything());
+    expect(create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        branchUnitId: 4,
+        companyId: 12,
+        customerName: 'Acme Trading',
+        grossAmount: new Prisma.Decimal(12500),
+        status: 'DRAFT',
+        temporaryId: 'SQ-TMP-000001',
+        transactionNo: 'SQ-TMP-000001',
+        formValues: {},
+      }),
+    });
+    expect(createMany).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ salesQuotationId: 31n, lineNo: 1, itemCode: 'ITM-1' })],
+    });
+    expect(resolveSubmissionStatus).toHaveBeenCalledWith(tx, createdQuotation);
+    expect(update).toHaveBeenCalledWith({ where: { id: 31n }, data: { status: 'FOR_APPROVAL' } });
+    expect(result.quotation).toMatchObject({
+      id: '31',
+      partyName: 'Acme Trading',
+      transNo: 'SQ-TMP-000001',
+      status: 'For Approval',
+      items: [{ itemCode: 'ITM-1' }],
+    });
+  });
+
+  it('persists discount maintenance references and calculates VAT like Purchase Orders', async () => {
+    const createMany = jest.fn().mockResolvedValue({ count: 2 });
+    const findDiscount = jest.fn().mockResolvedValue({ id: 77n, valueType: 'PERCENTAGE', value: new Prisma.Decimal(10) });
+    const deleteMany = jest.fn().mockResolvedValue({ count: 0 });
+    const tx = {
+      salesQuotationEntry: { deleteMany, createMany },
+      discount: { findFirst: findDiscount },
+    };
+    const service = new SalesQuotationService({ persistence: {} } as never, {} as never, {} as ApprovalManagementService) as unknown as {
+      replaceEntries: (client: typeof tx, companyId: number, branchUnitId: number, salesQuotationId: bigint, items: unknown) => Promise<void>;
+    };
+
+    await service.replaceEntries(tx, 12, 4, 31n, [
+      {
+        itemCode: 'ITM-1',
+        itemName: 'VAT-exclusive item',
+        quantity: 2,
+        itemPrice: 100,
+        discountMaintenanceId: '77',
+        discountValueType: 'Percentage',
+        discountPercent: 10,
+        ewtRate: 2,
+        vatable: 'True',
+        vatInclusive: 'False',
+      },
+      {
+        itemCode: 'ITM-2',
+        itemName: 'VAT-inclusive item',
+        quantity: 1,
+        itemPrice: 100,
+        discountValueType: 'Fixed',
+        discountAmount: 25,
+        vatable: 'True',
+        vatInclusive: 'True',
+      },
+    ]);
+
+    const savedEntries = createMany.mock.calls[0]?.[0].data;
+    expect(findDiscount).toHaveBeenCalledWith({
+      where: { id: 77n, companyId: 12, type: 'SALES', deletedAt: null },
+      select: { id: true, valueType: true, value: true },
+    });
+    expect(savedEntries[0]).toMatchObject({ discountMaintenanceId: 77n, discountValueType: 'PERCENTAGE' });
+    expect(Number(savedEntries[0].discountRate)).toBe(10);
+    expect(Number(savedEntries[0].discountAmount)).toBe(20);
+    expect(Number(savedEntries[0].vatAmount)).toBe(21.6);
+    expect(Number(savedEntries[0].ewtRate)).toBe(2);
+    expect(Number(savedEntries[0].ewtAmount)).toBe(3.6);
+    expect(Number(savedEntries[0].netOfVatAmount)).toBe(180);
+    expect(Number(savedEntries[0].netAmount)).toBe(198);
+    expect(savedEntries[1]).toMatchObject({ discountMaintenanceId: null, discountValueType: 'FIXED' });
+    expect(Number(savedEntries[1].discountAmount)).toBe(25);
+    expect(Number(savedEntries[1].vatAmount)).toBe(8.04);
+    expect(Number(savedEntries[1].netOfVatAmount)).toBeCloseTo(66.96);
+    expect(Number(savedEntries[1].netAmount)).toBe(75);
+  });
+});

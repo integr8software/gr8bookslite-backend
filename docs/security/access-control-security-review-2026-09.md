@@ -65,9 +65,9 @@ The browser access token is stored in an HttpOnly cookie. The BFF forwards it as
 ### Backend
 
 - The global NestJS guard is `ThrottlerGuard`, not authentication or authorization ([`app.module.ts`](../../src/app.module.ts)).
-- Most protected controllers apply `JwtAuthGuard` explicitly. It delegates JWT verification to Passport and then calls `AccessControlService.resolveAuthUser` ([`jwt-auth.guard.ts`](../../src/modules/auth/guards/jwt-auth.guard.ts)).
-- Passport validates bearer-token signature and expiration ([`jwt.strategy.ts`](../../src/modules/auth/strategies/jwt.strategy.ts)).
-- `CompanyAccessResolver` reloads the active user and, for a company-context token, validates the active membership and company. `switchCompanyContext` reloads the user and resolves the company against its memberships ([`auth.service.ts`](../../src/modules/auth/auth.service.ts)).
+- Most protected controllers apply `JwtAuthGuard` explicitly. It delegates JWT verification to Passport and then calls `AccessControlService.resolveAuthUser` ([`jwt-auth.guard.ts`](../../src/core/auth/guards/jwt-auth.guard.ts)).
+- Passport validates bearer-token signature and expiration ([`jwt.strategy.ts`](../../src/core/auth/strategies/jwt.strategy.ts)).
+- `CompanyAccessResolver` reloads the active user and, for a company-context token, validates the active membership and company. `switchCompanyContext` reloads the user and resolves the company against its memberships ([`auth.service.ts`](../../src/core/auth/auth.service.ts)).
 - `AccessControlService` derives the effective role, entitlements, permissions, and sidebar data from database state. The backend does not use a client-submitted role as the trusted role.
 - `RolesGuard`, `PermissionsGuard`, `ensureModuleAction`, and company-admin helpers exist, but adoption is uneven. Many business controllers use only JWT authentication and rely on service-level checks.
 
@@ -89,10 +89,10 @@ The browser access token is stored in an HttpOnly cookie. The BFF forwards it as
 
 **Affected files:**
 
-- [`purchase-order.controller.ts`](../../src/modules/purchasing/purchase-order/purchase-order.controller.ts)
-- [`purchase-order.service.ts`](../../src/modules/purchasing/purchase-order/purchase-order.service.ts)
-- [`purchase-request.controller.ts`](../../src/modules/purchasing/purchase-request/purchase-request.controller.ts)
-- [`purchase-request.service.ts`](../../src/modules/purchasing/purchase-request/purchase-request.service.ts)
+- [`purchase-order.controller.ts`](../../src/books/purchasing/purchase-order/purchase-order.controller.ts)
+- [`purchase-order.service.ts`](../../src/books/purchasing/purchase-order/purchase-order.service.ts)
+- [`purchase-request.controller.ts`](../../src/books/purchasing/purchase-request/purchase-request.controller.ts)
+- [`purchase-request.service.ts`](../../src/books/purchasing/purchase-request/purchase-request.service.ts)
 
 **Recommended fix:** Require explicit `VIEW`, `CREATE`, and `UPDATE` actions for ordinary operations. Model approval, posting, disapproval, and cancellation as separate policies. Validate current state, allowed transitions, actor authority, and company/branch ownership before updating.
 
@@ -108,13 +108,13 @@ The browser access token is stored in an HttpOnly cookie. The BFF forwards it as
 
 - [`permission.service.ts`](../../src/common/access/permissions/permission.service.ts)
 - [`module-access.util.ts`](../../src/common/utils/module-access.util.ts)
-- Representative services include [`purchase-order.service.ts`](../../src/modules/purchasing/purchase-order/purchase-order.service.ts), [`purchase-request.service.ts`](../../src/modules/purchasing/purchase-request/purchase-request.service.ts), and transaction services with `resolveBranchUnitId` helpers.
+- Representative services include [`purchase-order.service.ts`](../../src/books/purchasing/purchase-order/purchase-order.service.ts), [`purchase-request.service.ts`](../../src/books/purchasing/purchase-request/purchase-request.service.ts), and transaction services with `resolveBranchUnitId` helpers.
 
 **Recommended fix:** Keep branch/unit scope attached to each grant. Validate the requested branch against the caller’s active membership scope. Require explicit company-wide scope for unrestricted list queries and apply allowed branch IDs to list, detail, copy-source, update, and delete queries.
 
 #### H3 — Workspace audit logs are available to any non-removed company member
 
-**Description:** `GET /workspace/audit-logs` scopes results to companies where the caller has a non-removed membership but does not require an Admin role or audit-log permission ([`workspace-audit-logs.service.ts`](../../src/modules/workspace/audit-logs/workspace-audit-logs.service.ts)). It can return up to 500 events and includes audit metadata.
+**Description:** `GET /workspace/audit-logs` scopes results to companies where the caller has a non-removed membership but does not require an Admin role or audit-log permission ([`workspace-audit-logs.service.ts`](../../src/core/workspace/audit-logs/workspace-audit-logs.service.ts)). It can return up to 500 events and includes audit metadata.
 
 **Risk:** Regular users may see actor, entity, IP address, user agent, and event metadata that should be limited to administrators or auditors.
 
@@ -122,8 +122,8 @@ The browser access token is stored in an HttpOnly cookie. The BFF forwards it as
 
 **Affected files:**
 
-- [`workspace-audit-logs.controller.ts`](../../src/modules/workspace/audit-logs/workspace-audit-logs.controller.ts)
-- [`workspace-audit-logs.service.ts`](../../src/modules/workspace/audit-logs/workspace-audit-logs.service.ts)
+- [`workspace-audit-logs.controller.ts`](../../src/core/workspace/audit-logs/workspace-audit-logs.controller.ts)
+- [`workspace-audit-logs.service.ts`](../../src/core/workspace/audit-logs/workspace-audit-logs.service.ts)
 
 **Recommended fix:** Require a dedicated audit-view policy and apply any branch scope that the log records support. Keep activity recording separate from audit-log reading.
 
@@ -153,17 +153,17 @@ The browser access token is stored in an HttpOnly cookie. The BFF forwards it as
 
 **Exploitation scenario:** A member calls the OCR extraction or tax-default-account endpoint directly despite the UI hiding the feature.
 
-**Affected files:** [`ocr.service.ts`](../../src/modules/ocr/ocr.service.ts), [`tax.controller.ts`](../../src/modules/tax/tax.controller.ts), and [`tax.service.ts`](../../src/modules/tax/tax.service.ts).
+**Affected files:** [`ocr.service.ts`](../../src/books/ocr/ocr.service.ts), [`tax.controller.ts`](../../src/books/tax/tax.controller.ts), and [`tax.service.ts`](../../src/books/tax/tax.service.ts).
 
 **Recommended fix:** Add module entitlement and action checks to tenant-specific paths. Add OCR usage limits. Separate global reference data from company-specific settings and protect each according to its sensitivity.
 
 #### M2 — Workspace overview exposes platform-wide company counts to company Admins
 
-**Description:** The route permits Super Admin and Admin. `DashboardService.getWorkspaceOverview` returns global company and active-company counts for both roles ([`dashboard.service.ts`](../../src/modules/dashboard/dashboard.service.ts)). Company details are membership-scoped, but the aggregate counts are not.
+**Description:** The route permits Super Admin and Admin. `DashboardService.getWorkspaceOverview` returns global company and active-company counts for both roles ([`dashboard.service.ts`](../../src/core/dashboard/dashboard.service.ts)). Company details are membership-scoped, but the aggregate counts are not.
 
 **Risk:** Company Admins can infer platform-wide tenant volume and status.
 
-**Affected files:** [`dashboard.controller.ts`](../../src/modules/dashboard/dashboard.controller.ts), [`dashboard.service.ts`](../../src/modules/dashboard/dashboard.service.ts).
+**Affected files:** [`dashboard.controller.ts`](../../src/core/dashboard/dashboard.controller.ts), [`dashboard.service.ts`](../../src/core/dashboard/dashboard.service.ts).
 
 **Recommended fix:** Return global aggregates only to Super Admin. Provide company-scoped aggregates to company Admins.
 
@@ -389,17 +389,17 @@ Controllers should declare required policies. Services should enforce ownership,
 | File | Recommendation |
 |---|---|
 | [`app.module.ts`](../../src/app.module.ts) | Add global default-deny authentication guard with explicit public-route metadata. |
-| [`jwt-auth.guard.ts`](../../src/modules/auth/guards/jwt-auth.guard.ts) | Keep this guard focused on authentication/current identity; pair it with consistent policy enforcement. |
+| [`jwt-auth.guard.ts`](../../src/core/auth/guards/jwt-auth.guard.ts) | Keep this guard focused on authentication/current identity; pair it with consistent policy enforcement. |
 | [`access-control.service.ts`](../../src/common/access/access-control.service.ts) | Keep canonical auth-context assembly here; document and test reserved-role behavior. |
 | [`permission.service.ts`](../../src/common/access/permissions/permission.service.ts) | Deny when enabled modules are empty; preserve branch scope instead of flattening all grants. |
 | [`module-permissions.util.ts`](../../src/common/utils/module-permissions.util.ts) | Standardize module action checks and extend policy input with company/branch scope. |
-| [`purchase-order.service.ts`](../../src/modules/purchasing/purchase-order/purchase-order.service.ts) | Add action checks and branch ownership to reads, writes, and copy-source methods. |
-| [`purchase-request.service.ts`](../../src/modules/purchasing/purchase-request/purchase-request.service.ts) | Add action and approval-transition policies; scope queries by company and allowed branches. |
+| [`purchase-order.service.ts`](../../src/books/purchasing/purchase-order/purchase-order.service.ts) | Add action checks and branch ownership to reads, writes, and copy-source methods. |
+| [`purchase-request.service.ts`](../../src/books/purchasing/purchase-request/purchase-request.service.ts) | Add action and approval-transition policies; scope queries by company and allowed branches. |
 | Cash Advance and Advances to Suppliers services | Add module/action checks and branch/ownership validation to all methods, including status and copy-source paths. |
-| [`workspace-audit-logs.service.ts`](../../src/modules/workspace/audit-logs/workspace-audit-logs.service.ts) | Require an explicit audit-read policy and scope logs by company/branch. |
-| [`dashboard.service.ts`](../../src/modules/dashboard/dashboard.service.ts) | Return global aggregates only to Super Admin; scope Admin summaries to their companies. |
-| [`ocr.service.ts`](../../src/modules/ocr/ocr.service.ts) | Require OCR entitlement/permission and enforce provider usage limits. |
-| [`tax.controller.ts`](../../src/modules/tax/tax.controller.ts) and TaxService | Protect tenant-specific tax mappings; separate global tax reference APIs from company configuration. |
+| [`workspace-audit-logs.service.ts`](../../src/core/workspace/audit-logs/workspace-audit-logs.service.ts) | Require an explicit audit-read policy and scope logs by company/branch. |
+| [`dashboard.service.ts`](../../src/core/dashboard/dashboard.service.ts) | Return global aggregates only to Super Admin; scope Admin summaries to their companies. |
+| [`ocr.service.ts`](../../src/books/ocr/ocr.service.ts) | Require OCR entitlement/permission and enforce provider usage limits. |
+| [`tax.controller.ts`](../../src/books/tax/tax.controller.ts) and TaxService | Protect tenant-specific tax mappings; separate global tax reference APIs from company configuration. |
 | Frontend [`AuthProxyGuard.ts`](../../../gr8bookslite-frontend/app/src/services/auth/AuthProxyGuard.ts) | Keep as route UX; do not treat cookie presence or client JWT decoding as authorization. |
 | Frontend [`useMainLayout.ts`](../../../gr8bookslite-frontend/app/src/hooks/shared/main-layout/useMainLayout.ts) and [`MainLayout.tsx`](../../../gr8bookslite-frontend/app/src/ui/shared/main-layout/MainLayout.tsx) | Add the intended workspace role check; currently only master-route denial is rendered. Retain backend enforcement. |
 | Frontend [`app/api/auth/session/route.ts`](../../../gr8bookslite-frontend/app/api/auth/session/route.ts) | Validate token before cookie creation or restrict cookie creation to trusted auth server flows. |

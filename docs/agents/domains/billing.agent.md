@@ -40,7 +40,7 @@ That means billing records should ultimately map to the company or tenant contex
 ## Recommended Module Shape
 
 ```txt
-src/modules/billing/
+src/core/billing/
   billing.controller.ts
   billing.service.ts
   billing.repository.ts

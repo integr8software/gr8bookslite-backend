@@ -87,8 +87,8 @@ Backend validation must remain authoritative for IDs, tenant scope, dates, amoun
 
 Service Invoice is registered as the `SVI` module in:
 
-- `prisma/seeds/moduleCatalog.ts`
-- `prisma/seeds/moduleSystemCatalog.ts`
+- `prisma/core/seeds/moduleCatalog.ts`
+- `prisma/core/seeds/moduleSystemCatalog.ts`
 
 This provides platform catalog and sidebar metadata only. It does not provide a transaction implementation or persistence model.
 
@@ -98,7 +98,7 @@ This provides platform catalog and sidebar metadata only. It does not provide a 
 
 The closest completed persisted transaction is Accounts Payable Voucher:
 
-`src/modules/accounts-payable/accounts-payable-voucher/`
+`src/books/accounts-payable/accounts-payable-voucher/`
 
 Its service demonstrates the preferred pattern:
 
@@ -118,7 +118,7 @@ Service Invoice should follow this pattern instead of introducing a separate tra
 
 Reuse:
 
-`src/modules/system-administration/transaction-number-sequences/services/transaction-number-sequence-generator.service.ts`
+`src/books/system-administration/transaction-number-sequences/services/transaction-number-sequence-generator.service.ts`
 
 Use module code `SVI`. The service already supports company/branch scope, automatic numbering, manual numbering, default sequence creation, and duplicate-number checks.
 

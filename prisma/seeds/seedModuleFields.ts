@@ -1,6 +1,6 @@
 import { existsSync, readdirSync, readFileSync, statSync } from 'fs';
 import { join, relative } from 'path';
-import { prisma } from './prismaClient';
+import { corePrisma, booksPrisma } from './prismaClient';
 
 type ModuleFieldSeed = {
   moduleCode: string;
@@ -96,7 +96,7 @@ const ModuleDirectoryHints: Record<string, string[]> = {
 };
 
 export async function seedModuleFields() {
-  const modules = await prisma.module.findMany({ where: { isActive: true }, select: { id: true, code: true, name: true } });
+  const modules = await corePrisma.module.findMany({ where: { isActive: true }, select: { id: true, code: true, name: true } });
 
   for (const module of modules) {
     const fields = discoverModuleFields(module.code, module.name);
@@ -104,14 +104,14 @@ export async function seedModuleFields() {
 
     for (const field of fallbackFields) {
       const where = { moduleId_fieldKey: { moduleId: module.id, fieldKey: field.fieldKey } };
-      const existingField = await prisma.moduleField.findUnique({
+      const existingField = await booksPrisma.moduleField.findUnique({
         where,
         select: { defaultRequired: true, isRequired: true },
       });
       const isRequiredCustomized = existingField && existingField.isRequired !== existingField.defaultRequired;
 
       if (!existingField) {
-        await prisma.moduleField.create({
+        await booksPrisma.moduleField.create({
           data: {
             moduleId: module.id,
             fieldKey: field.fieldKey,
@@ -129,7 +129,7 @@ export async function seedModuleFields() {
         continue;
       }
 
-      await prisma.moduleField.update({
+      await booksPrisma.moduleField.update({
         where,
         data: {
           moduleId: module.id,

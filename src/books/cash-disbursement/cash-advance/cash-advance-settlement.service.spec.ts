@@ -1,0 +1,173 @@
+import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
+import { CashAdvanceLiquidationStatus, CashAdvanceStatus, Prisma } from '#gr8neo/prisma/books';
+import { AccessScopeLevel, MembershipStatus } from '#gr8neo/prisma/core';
+import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
+import { AppRole } from '../../../common/enums/app-role.enum';
+import { CashAdvanceSettlementService } from './cash-advance-settlement.service';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
+
+const user = { id: 2, companyId: 7, role: AppRole.USER, permissions: ['CA:update', 'CA:view'] } as AuthUser;
+const advance = {
+  id: 19n,
+  companyId: 7,
+  branchUnitId: 4,
+  partyId: 9n,
+  currencyCode: 'PHP',
+  amount: new Prisma.Decimal(10000),
+  transactionNo: 'CA-0019',
+  details: [{ partyId: 9n }],
+  cancelledReleaseAmount: new Prisma.Decimal(0),
+  status: CashAdvanceStatus.POSTED,
+  deletedAt: null,
+  party: { employeeAdvanceAccountId: 12n, employeePayableAccountId: 13n, partyTypes: ['EMPLOYEE'] },
+};
+
+function setup() {
+  const dummyCore = {
+    assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+  } as unknown as CoreLookupService;
+  const tx = {
+    cashAdvance: { findFirst: jest.fn().mockResolvedValue(advance), update: jest.fn() },
+    cashAdvanceSettlementDocument: { findUnique: jest.fn(), findMany: jest.fn().mockResolvedValue([]), create: jest.fn() },
+    cashAdvanceLiquidationBatch: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn(), update: jest.fn() },
+    cashAdvanceDetail: { findMany: jest.fn().mockResolvedValue([]) },
+    cashVoucher: { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) },
+    disbursementVoucher: { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) },
+    journalEntryHeader: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn() },
+    auditLog: { create: jest.fn().mockResolvedValue({ id: 1n }) },
+    $executeRaw: jest.fn().mockResolvedValue(1),
+  };
+  const prisma = {
+    ...tx,
+    membership: { findUnique: jest.fn().mockResolvedValue({ status: MembershipStatus.ACTIVE }) },
+    $transaction: jest.fn((callback: (client: typeof tx) => Promise<unknown>) => callback(tx)),
+  };
+  return { service: new CashAdvanceSettlementService({ persistence: prisma } as unknown as BooksPrismaService, dummyCore), tx, prisma };
+}
+
+describe('CashAdvanceSettlementService guards', () => {
+  it('rejects unauthorized transitions', async () => {
+    const { service } = setup();
+    await expect(service.close({ ...user, permissions: [] }, '19')).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('does not disclose another company advance', async () => {
+    const { service, tx } = setup();
+    tx.cashAdvance.findFirst.mockResolvedValue(null);
+    await expect(service.summary(user, '19')).rejects.toBeInstanceOf(NotFoundException);
+    expect(tx.cashAdvance.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ companyId: 7 }) }));
+  });
+
+  it('denies a CA in a branch outside the user scope', async () => {
+    const { service } = setup();
+    await expect(service.summary({ ...user, accessScope: AccessScopeLevel.BRANCH, userModules: { items: [], byBranch: [] } }, '19')).rejects.toBeInstanceOf(
+      ForbiddenException,
+    );
+  });
+
+  it('rejects duplicate source documents before counting cash again', async () => {
+    const { service, tx } = setup();
+    tx.cashAdvanceSettlementDocument.findUnique.mockResolvedValue({ id: 1n });
+    await expect(
+      service.linkDocument(user, '19', {
+        documentType: 'CV',
+        documentId: '31',
+        purpose: 'ADVANCE_RELEASE',
+      }),
+    ).rejects.toThrow('already linked');
+  });
+
+  it('blocks closure until final liquidation and settlement are complete', async () => {
+    const { service, tx, prisma } = setup();
+    await expect(service.close(user, '19')).rejects.toBeInstanceOf(BadRequestException);
+    expect(tx.cashAdvance.update).not.toHaveBeenCalled();
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(prisma.$transaction).toHaveBeenCalledWith(expect.any(Function), { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  });
+
+  it('does not release money when a voucher is only approved', async () => {
+    const { service, tx } = setup();
+    tx.cashAdvanceSettlementDocument.findMany.mockResolvedValue([
+      { id: 1n, cashAdvanceId: 19n, companyId: 7, documentType: 'CV', documentId: 31n, purpose: 'ADVANCE_RELEASE' },
+    ]);
+    tx.cashVoucher.findFirst.mockImplementation(({ where }: { where: { id?: bigint } }) =>
+      where.id
+        ? Promise.resolve({ transactionNo: 'CV-31', status: 'FOR_APPROVAL', amount: new Prisma.Decimal(10000), partyId: 9n, branchUnitId: 4 })
+        : Promise.resolve(null),
+    );
+    tx.journalEntryHeader.findFirst.mockResolvedValue({
+      status: 'For Approval',
+      totalDebit: new Prisma.Decimal(10000),
+      totalCredit: new Prisma.Decimal(10000),
+      details: [{ id: 1 }, { id: 2 }],
+    });
+    const result = await service.summary(user, '19');
+    expect(result.amounts.released).toBe('0.00');
+    expect(result.releaseStatus).toBe('Not Released');
+    expect(result.documents[0].effective).toBe(false);
+  });
+
+  it('reopens a closed CA when its posted liquidation is reversed', async () => {
+    const { service, tx } = setup();
+    tx.cashAdvance.findFirst.mockResolvedValue({ ...advance, status: CashAdvanceStatus.CLOSED });
+    tx.cashAdvanceLiquidationBatch.findFirst.mockResolvedValue({
+      id: 41n,
+      cashAdvanceId: 19n,
+      companyId: 7,
+      status: CashAdvanceLiquidationStatus.POSTED,
+      isFinal: true,
+      payableAccountId: null,
+      lines: [],
+    });
+    jest.spyOn(service as never, 'post').mockResolvedValue(undefined as never);
+    await expect(service.transition(user, '19', '41', { status: CashAdvanceLiquidationStatus.REVERSED })).resolves.toEqual({ id: '41', status: 'REVERSED' });
+    expect(tx.cashAdvance.update).toHaveBeenCalledWith({ where: { id: 19n }, data: { status: CashAdvanceStatus.POSTED } });
+    expect(tx.cashAdvanceLiquidationBatch.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ status: CashAdvanceLiquidationStatus.REVERSED }) }),
+    );
+  });
+
+  it('does not edit approved or posted liquidation lines', async () => {
+    const { service, tx } = setup();
+    tx.cashAdvanceLiquidationBatch.findFirst.mockResolvedValue({ id: 41n, status: CashAdvanceLiquidationStatus.POSTED });
+    await expect(service.updateBatch(user, '19', '41', { isFinal: true, lines: [] })).rejects.toThrow('Only draft');
+  });
+
+  it('does not let a preparer approve their own liquidation', async () => {
+    const { service, tx } = setup();
+    tx.cashAdvanceLiquidationBatch.findFirst.mockResolvedValue({
+      id: 41n,
+      cashAdvanceId: 19n,
+      companyId: 7,
+      createdByUserId: user.id,
+      status: CashAdvanceLiquidationStatus.FOR_APPROVAL,
+      lines: [],
+    });
+    await expect(service.transition(user, '19', '41', { status: CashAdvanceLiquidationStatus.APPROVED })).rejects.toBeInstanceOf(ForbiddenException);
+    expect(tx.cashAdvanceLiquidationBatch.update).not.toHaveBeenCalled();
+  });
+
+  it('does not post a liquidation journal twice', async () => {
+    const { service, tx } = setup();
+    tx.cashAdvanceLiquidationBatch.findFirst.mockResolvedValue({
+      id: 41n,
+      cashAdvanceId: 19n,
+      companyId: 7,
+      status: CashAdvanceLiquidationStatus.APPROVED,
+      isFinal: false,
+      payableAccountId: null,
+      lines: [{ accountId: 88n, amount: new Prisma.Decimal(100), entrySide: 'DEBIT', particulars: null }],
+    });
+    tx.journalEntryHeader.findFirst.mockResolvedValue({ id: 3n });
+    await expect(service.transition(user, '19', '41', { status: CashAdvanceLiquidationStatus.POSTED })).rejects.toThrow('already exists');
+    expect(tx.cashAdvanceLiquidationBatch.update).not.toHaveBeenCalled();
+  });
+
+  it('reopens a closed CA whose effective balances no longer reconcile', async () => {
+    const { service, tx } = setup();
+    tx.cashAdvance.findFirst.mockResolvedValue({ ...advance, status: CashAdvanceStatus.CLOSED });
+    await expect(service.reopenForReconciliation(user, '19')).resolves.toEqual({ status: 'POSTED' });
+    expect(tx.cashAdvance.update).toHaveBeenCalledWith({ where: { id: 19n }, data: { status: CashAdvanceStatus.POSTED } });
+  });
+});

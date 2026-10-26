@@ -59,8 +59,8 @@ commits to the VPS staging environment.
 git checkout staging
 git pull
 npm ci
-node scripts/run-with-env.cjs .env prisma migrate deploy
-node scripts/run-with-env.cjs .env prisma generate
+node scripts/shared/run-with-env.cjs .env prisma migrate deploy
+node scripts/shared/run-with-env.cjs .env prisma generate
 npm run db:provision:current
 npm run db:verify-permissions:current
 npm run build
@@ -97,7 +97,7 @@ legacyCatalogTablesPresent = false
 Full Prisma seed must remain blocked in shared-dev:
 
 ```cmd
-node scripts/run-with-env.cjs .env prisma db seed
+node scripts/shared/run-with-env.cjs .env prisma db seed
 ```
 
 Expected:

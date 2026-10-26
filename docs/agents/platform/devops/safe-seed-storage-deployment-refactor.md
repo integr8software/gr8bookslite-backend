@@ -265,10 +265,10 @@ For current env file, useful on VPS:
 
 ```json
 {
-  "db:seed:safe:current": "node scripts/run-with-env.cjs .env ts-node prisma/scripts/seed-safe.ts",
-  "db:verify:permissions:current": "node scripts/run-with-env.cjs .env ts-node prisma/scripts/verifyPermissionArchitecture.ts",
-  "db:seed:reference:current": "node scripts/run-with-env.cjs .env ts-node prisma/scripts/seed-reference.ts",
-  "db:materialize-sidebars:current": "node scripts/run-with-env.cjs .env ts-node prisma/scripts/materialize-user-sidebars.ts"
+  "db:seed:safe:current": "node scripts/shared/run-with-env.cjs .env ts-node prisma/scripts/seed-safe.ts",
+  "db:verify:permissions:current": "node scripts/shared/run-with-env.cjs .env ts-node prisma/scripts/verifyPermissionArchitecture.ts",
+  "db:seed:reference:current": "node scripts/shared/run-with-env.cjs .env ts-node prisma/scripts/seed-reference.ts",
+  "db:materialize-sidebars:current": "node scripts/shared/run-with-env.cjs .env ts-node prisma/scripts/materialize-user-sidebars.ts"
 }
 ```
 
@@ -276,9 +276,9 @@ For shared-dev if `.env.shared-dev` is retained:
 
 ```json
 {
-  "db:seed:safe:shared": "node scripts/run-with-env.cjs .env.shared-dev ts-node prisma/scripts/seed-safe.ts",
-  "db:verify:permissions:shared": "node scripts/run-with-env.cjs .env.shared-dev ts-node prisma/scripts/verifyPermissionArchitecture.ts",
-  "db:materialize-sidebars:shared": "node scripts/run-with-env.cjs .env.shared-dev ts-node prisma/scripts/materialize-user-sidebars.ts"
+  "db:seed:safe:shared": "node scripts/shared/run-with-env.cjs .env.shared-dev ts-node prisma/scripts/seed-safe.ts",
+  "db:verify:permissions:shared": "node scripts/shared/run-with-env.cjs .env.shared-dev ts-node prisma/scripts/verifyPermissionArchitecture.ts",
+  "db:materialize-sidebars:shared": "node scripts/shared/run-with-env.cjs .env.shared-dev ts-node prisma/scripts/materialize-user-sidebars.ts"
 }
 ```
 
@@ -286,10 +286,10 @@ For staging/production using process env:
 
 ```json
 {
-  "db:seed:safe:staging": "node scripts/run-with-process-env.cjs staging ts-node prisma/scripts/seed-safe.ts",
-  "db:verify:permissions:staging": "node scripts/run-with-process-env.cjs staging ts-node prisma/scripts/verifyPermissionArchitecture.ts",
-  "db:seed:safe:production": "node scripts/run-with-process-env.cjs production ts-node prisma/scripts/seed-safe.ts",
-  "db:verify:permissions:production": "node scripts/run-with-process-env.cjs production ts-node prisma/scripts/verifyPermissionArchitecture.ts"
+  "db:seed:safe:staging": "node scripts/shared/run-with-process-env.cjs staging ts-node prisma/scripts/seed-safe.ts",
+  "db:verify:permissions:staging": "node scripts/shared/run-with-process-env.cjs staging ts-node prisma/scripts/verifyPermissionArchitecture.ts",
+  "db:seed:safe:production": "node scripts/shared/run-with-process-env.cjs production ts-node prisma/scripts/seed-safe.ts",
+  "db:verify:permissions:production": "node scripts/shared/run-with-process-env.cjs production ts-node prisma/scripts/verifyPermissionArchitecture.ts"
 }
 ```
 
@@ -297,7 +297,7 @@ Keep local full seed:
 
 ```json
 {
-  "db:seed:local": "node scripts/run-with-env.cjs .env prisma db seed"
+  "db:seed:local": "node scripts/shared/run-with-env.cjs .env prisma db seed"
 }
 ```
 
@@ -357,8 +357,8 @@ Document recommended VPS/backend deployment flow:
 git checkout staging
 git pull
 npm ci
-node scripts/run-with-env.cjs .env prisma migrate deploy
-node scripts/run-with-env.cjs .env prisma generate
+node scripts/shared/run-with-env.cjs .env prisma migrate deploy
+node scripts/shared/run-with-env.cjs .env prisma generate
 npm run db:seed:safe:current
 npm run db:verify:permissions:current
 npm run build
@@ -497,7 +497,7 @@ orphanCompanyModules = 0
 This should still fail:
 
 ```cmd
-node scripts/run-with-env.cjs .env prisma db seed
+node scripts/shared/run-with-env.cjs .env prisma db seed
 ```
 
 Expected:
