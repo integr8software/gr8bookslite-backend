@@ -14,14 +14,16 @@ describe('RequestForPaymentDetailDto', () => {
 
     const spoofedDto = plainToInstance(CreateRequestForPaymentDto, {
       ...input,
-      details: [{
-        ...input.details[0],
-        sourceTransactionNoSnapshot: 'PO-FAKE',
-        sourcePartyCodeSnapshot: 'SUP-FAKE',
-        sourcePartyNameSnapshot: 'Fake Supplier',
-        sourceCurrencyCodeSnapshot: 'USD',
-        sourceAmountSnapshot: 1000000,
-      }],
+      details: [
+        {
+          ...input.details[0],
+          sourceTransactionNoSnapshot: 'PO-FAKE',
+          sourcePartyCodeSnapshot: 'SUP-FAKE',
+          sourcePartyNameSnapshot: 'Fake Supplier',
+          sourceCurrencyCodeSnapshot: 'USD',
+          sourceAmountSnapshot: 1000000,
+        },
+      ],
     });
     const errors = await validate(spoofedDto, { whitelist: true, forbidNonWhitelisted: true });
 
