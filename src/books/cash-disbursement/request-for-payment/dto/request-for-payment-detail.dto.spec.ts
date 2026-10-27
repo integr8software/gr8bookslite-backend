@@ -14,10 +14,25 @@ describe('RequestForPaymentDetailDto', () => {
 
     const spoofedDto = plainToInstance(CreateRequestForPaymentDto, {
       ...input,
-      details: [{ ...input.details[0], sourceAmountSnapshot: 1000000 }],
+      details: [{
+        ...input.details[0],
+        sourceTransactionNoSnapshot: 'PO-FAKE',
+        sourcePartyCodeSnapshot: 'SUP-FAKE',
+        sourcePartyNameSnapshot: 'Fake Supplier',
+        sourceCurrencyCodeSnapshot: 'USD',
+        sourceAmountSnapshot: 1000000,
+      }],
     });
     const errors = await validate(spoofedDto, { whitelist: true, forbidNonWhitelisted: true });
 
-    expect(errors[0]?.children?.[0]?.children?.[0]?.property).toBe('sourceAmountSnapshot');
+    expect(errors[0]?.children?.[0]?.children?.map((error) => error.property)).toEqual(
+      expect.arrayContaining([
+        'sourceTransactionNoSnapshot',
+        'sourcePartyCodeSnapshot',
+        'sourcePartyNameSnapshot',
+        'sourceCurrencyCodeSnapshot',
+        'sourceAmountSnapshot',
+      ]),
+    );
   });
 });

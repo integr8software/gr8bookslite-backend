@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { RequestForPaymentStatus } from '#gr8neo/prisma/books';
 import { NavigablePaginationMetaDto } from '../../../../common/dto/pagination-meta.dto';
-import { RequestForPaymentDetailResponseDto } from './request-for-payment-detail.dto';
+import { RequestForPaymentDetailResponseDto } from './request-for-payment-detail-response.dto';
 
 export class RequestForPaymentResponseDto {
   @ApiProperty({ description: 'ID', example: '1' })
