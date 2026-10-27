@@ -1,5 +1,4 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
 
 import {
   Party,
@@ -1379,4 +1378,42 @@ export class RevolvingFundService {
 
 export function formatRevolvingFundReference(transactionNo: string) {
   return `RF:${transactionNo.trim()}`;
+}
+
+type StatusRecord = { status: RevolvingFundStatus; postedAt?: Date | null };
+
+const allowedStatusTransitions: Record<RevolvingFundStatus, readonly RevolvingFundStatus[]> = {
+  [RevolvingFundStatus.DRAFT]: [RevolvingFundStatus.FOR_APPROVAL, RevolvingFundStatus.SAVED],
+  [RevolvingFundStatus.FOR_APPROVAL]: [RevolvingFundStatus.DRAFT, RevolvingFundStatus.SAVED, RevolvingFundStatus.DISAPPROVED, RevolvingFundStatus.CANCELLED],
+  [RevolvingFundStatus.SAVED]: [RevolvingFundStatus.FOR_APPROVAL, RevolvingFundStatus.CANCELLED],
+  [RevolvingFundStatus.DISAPPROVED]: [RevolvingFundStatus.DRAFT, RevolvingFundStatus.FOR_APPROVAL, RevolvingFundStatus.CANCELLED],
+  [RevolvingFundStatus.CANCELLED]: [],
+  [RevolvingFundStatus.CLOSED]: [],
+};
+
+function assertTransactionStatusChange(record: StatusRecord, target: RevolvingFundStatus): void {
+  if (record.status === target) return;
+  if (record.postedAt) {
+    throw new BadRequestException(
+      target === RevolvingFundStatus.CANCELLED
+        ? 'Cannot cancel: this transaction is already posted.'
+        : 'Cannot change status: this transaction is already posted.',
+    );
+  }
+  if (target === RevolvingFundStatus.CANCELLED && record.status === RevolvingFundStatus.DRAFT) {
+    throw new BadRequestException('Cannot cancel a draft. Use Delete Draft instead.');
+  }
+  if (!allowedStatusTransitions[record.status].includes(target)) {
+    throw new BadRequestException(
+      target === RevolvingFundStatus.CANCELLED
+        ? 'Cannot cancel: this transaction is already posted.'
+        : `Cannot change status from ${record.status} to ${target}.`,
+    );
+  }
+}
+
+function assertDraftCanBeDeleted(record: StatusRecord): void {
+  if (record.status !== RevolvingFundStatus.DRAFT || record.postedAt) {
+    throw new BadRequestException('Only an unposted Draft can be deleted.');
+  }
 }

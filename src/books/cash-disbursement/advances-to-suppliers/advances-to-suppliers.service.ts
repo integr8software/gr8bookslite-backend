@@ -23,7 +23,6 @@ import {
   generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
-import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
 import { CreateAdvanceToSupplierDto } from './dto/create-advance-to-supplier.dto';
 import { GetAdvanceToSupplierListQueryDto } from './dto/get-advance-to-supplier-list-query.dto';
 import { UpdateAdvanceToSupplierStatusDto } from './dto/update-advance-to-supplier-status.dto';
@@ -954,4 +953,42 @@ function parsePurchaseOrderReference(reference: string) {
   }
 
   return transactionNo;
+}
+
+type StatusRecord = { status: AdvancesToSuppliers; postedAt?: Date | null };
+
+const allowedStatusTransitions: Record<AdvancesToSuppliers, readonly AdvancesToSuppliers[]> = {
+  [AdvancesToSuppliers.DRAFT]: [AdvancesToSuppliers.FOR_APPROVAL, AdvancesToSuppliers.POSTED],
+  [AdvancesToSuppliers.FOR_APPROVAL]: [AdvancesToSuppliers.DRAFT, AdvancesToSuppliers.POSTED, AdvancesToSuppliers.DISAPPROVED, AdvancesToSuppliers.CANCELLED],
+  [AdvancesToSuppliers.POSTED]: [AdvancesToSuppliers.FOR_APPROVAL, AdvancesToSuppliers.CANCELLED],
+  [AdvancesToSuppliers.DISAPPROVED]: [AdvancesToSuppliers.DRAFT, AdvancesToSuppliers.FOR_APPROVAL, AdvancesToSuppliers.CANCELLED],
+  [AdvancesToSuppliers.CANCELLED]: [],
+  [AdvancesToSuppliers.CLOSED]: [],
+};
+
+function assertTransactionStatusChange(record: StatusRecord, target: AdvancesToSuppliers): void {
+  if (record.status === target) return;
+  if (record.status === AdvancesToSuppliers.POSTED || record.postedAt) {
+    throw new BadRequestException(
+      target === AdvancesToSuppliers.CANCELLED
+        ? 'Cannot cancel: this transaction is already posted.'
+        : 'Cannot change status: this transaction is already posted.',
+    );
+  }
+  if (target === AdvancesToSuppliers.CANCELLED && record.status === AdvancesToSuppliers.DRAFT) {
+    throw new BadRequestException('Cannot cancel a draft. Use Delete Draft instead.');
+  }
+  if (!allowedStatusTransitions[record.status].includes(target)) {
+    throw new BadRequestException(
+      target === AdvancesToSuppliers.CANCELLED
+        ? 'Cannot cancel: this transaction is already posted.'
+        : `Cannot change status from ${record.status} to ${target}.`,
+    );
+  }
+}
+
+function assertDraftCanBeDeleted(record: StatusRecord): void {
+  if (record.status !== AdvancesToSuppliers.DRAFT || record.postedAt) {
+    throw new BadRequestException('Only an unposted Draft can be deleted.');
+  }
 }

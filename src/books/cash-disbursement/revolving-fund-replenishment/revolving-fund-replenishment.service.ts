@@ -1,5 +1,4 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
 import {
   CashVoucherStatus,
   DisbursementVoucherStatus,
@@ -1010,5 +1009,52 @@ export class RevolvingFundReplenishmentService {
         client,
       },
     );
+  }
+}
+
+type StatusRecord = { status: RevolvingFundReplenishmentStatus; postedAt?: Date | null };
+
+const allowedStatusTransitions: Record<RevolvingFundReplenishmentStatus, readonly RevolvingFundReplenishmentStatus[]> = {
+  [RevolvingFundReplenishmentStatus.DRAFT]: [RevolvingFundReplenishmentStatus.FOR_APPROVAL, RevolvingFundReplenishmentStatus.SAVED],
+  [RevolvingFundReplenishmentStatus.FOR_APPROVAL]: [
+    RevolvingFundReplenishmentStatus.DRAFT,
+    RevolvingFundReplenishmentStatus.SAVED,
+    RevolvingFundReplenishmentStatus.DISAPPROVED,
+    RevolvingFundReplenishmentStatus.CANCELLED,
+  ],
+  [RevolvingFundReplenishmentStatus.SAVED]: [RevolvingFundReplenishmentStatus.FOR_APPROVAL, RevolvingFundReplenishmentStatus.CANCELLED],
+  [RevolvingFundReplenishmentStatus.DISAPPROVED]: [
+    RevolvingFundReplenishmentStatus.DRAFT,
+    RevolvingFundReplenishmentStatus.FOR_APPROVAL,
+    RevolvingFundReplenishmentStatus.CANCELLED,
+  ],
+  [RevolvingFundReplenishmentStatus.CANCELLED]: [],
+  [RevolvingFundReplenishmentStatus.CLOSED]: [],
+};
+
+function assertTransactionStatusChange(record: StatusRecord, target: RevolvingFundReplenishmentStatus): void {
+  if (record.status === target) return;
+  if (record.postedAt) {
+    throw new BadRequestException(
+      target === RevolvingFundReplenishmentStatus.CANCELLED
+        ? 'Cannot cancel: this transaction is already posted.'
+        : 'Cannot change status: this transaction is already posted.',
+    );
+  }
+  if (target === RevolvingFundReplenishmentStatus.CANCELLED && record.status === RevolvingFundReplenishmentStatus.DRAFT) {
+    throw new BadRequestException('Cannot cancel a draft. Use Delete Draft instead.');
+  }
+  if (!allowedStatusTransitions[record.status].includes(target)) {
+    throw new BadRequestException(
+      target === RevolvingFundReplenishmentStatus.CANCELLED
+        ? 'Cannot cancel: this transaction is already posted.'
+        : `Cannot change status from ${record.status} to ${target}.`,
+    );
+  }
+}
+
+function assertDraftCanBeDeleted(record: StatusRecord): void {
+  if (record.status !== RevolvingFundReplenishmentStatus.DRAFT || record.postedAt) {
+    throw new BadRequestException('Only an unposted Draft can be deleted.');
   }
 }

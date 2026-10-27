@@ -34,12 +34,6 @@ export class RequestForPaymentResponseDto {
   @ApiProperty({ description: 'Party Name Snapshot', example: 'Acme Supplies' })
   partyName: string;
 
-  @ApiPropertyOptional({ description: 'Party TIN Snapshot', example: '123-456-789-000' })
-  partyTin?: string | null;
-
-  @ApiPropertyOptional({ description: 'Party Address Snapshot', example: 'Makati City' })
-  partyAddress?: string | null;
-
   @ApiPropertyOptional({ description: 'Terms ID', example: '1' })
   termId?: string | null;
 
@@ -60,6 +54,12 @@ export class RequestForPaymentResponseDto {
 
   @ApiPropertyOptional({ description: 'Bank Name Snapshot', example: 'BDO' })
   bankName?: string | null;
+
+  @ApiPropertyOptional({ description: 'Transfer Destination Bank Snapshot', example: 'BPI' })
+  toBank?: string | null;
+
+  @ApiPropertyOptional({ description: 'Transfer Destination Account Number Snapshot', example: '2390119283' })
+  toAccountNo?: string | null;
 
   @ApiPropertyOptional({ description: 'Responsibility Center ID', example: '1' })
   responsibilityCenterId?: string | null;

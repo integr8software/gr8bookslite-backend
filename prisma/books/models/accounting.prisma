@@ -1020,8 +1020,6 @@ model RequestForPayment {
   partyId              BigInt? @map("party_id")
   partyCodeSnapshot    String  @map("party_code_snapshot") @db.VarChar(80)
   partyNameSnapshot    String  @map("party_name_snapshot") @db.VarChar(255)
-  partyTinSnapshot     String? @map("party_tin_snapshot") @db.VarChar(80)
-  partyAddressSnapshot String? @map("party_address_snapshot") @db.VarChar(500)
 
   termId           BigInt? @map("term_id")
   termNameSnapshot String? @map("term_name_snapshot") @db.VarChar(255)
@@ -1032,6 +1030,8 @@ model RequestForPayment {
   bankId                BigInt? @map("bank_id")
   bankAccountNoSnapshot String? @map("bank_account_no_snapshot") @db.VarChar(80)
   bankNameSnapshot      String? @map("bank_name_snapshot") @db.VarChar(255)
+  toBankSnapshot        String? @map("to_bank_snapshot") @db.VarChar(120)
+  toAccountNoSnapshot   String? @map("to_account_no_snapshot") @db.VarChar(120)
 
   responsibilityCenterId           BigInt? @map("responsibility_center_id")
   responsibilityCenterCodeSnapshot String? @map("responsibility_center_code_snapshot") @db.VarChar(80)

@@ -1,5 +1,4 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import {
   DisbursementVoucherStatus,
@@ -1820,5 +1819,48 @@ export class DisbursementVoucherService {
         client,
       },
     );
+  }
+}
+
+type StatusRecord = { status: DisbursementVoucherStatus; postedAt?: Date | null };
+
+const allowedStatusTransitions: Record<DisbursementVoucherStatus, readonly DisbursementVoucherStatus[]> = {
+  [DisbursementVoucherStatus.DRAFT]: [DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.POSTED],
+  [DisbursementVoucherStatus.FOR_APPROVAL]: [
+    DisbursementVoucherStatus.DRAFT,
+    DisbursementVoucherStatus.POSTED,
+    DisbursementVoucherStatus.DISAPPROVED,
+    DisbursementVoucherStatus.CANCELLED,
+  ],
+  [DisbursementVoucherStatus.POSTED]: [DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.CANCELLED],
+  [DisbursementVoucherStatus.DISAPPROVED]: [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.CANCELLED],
+  [DisbursementVoucherStatus.CANCELLED]: [],
+  [DisbursementVoucherStatus.CLOSED]: [],
+};
+
+function assertTransactionStatusChange(record: StatusRecord, target: DisbursementVoucherStatus): void {
+  if (record.status === target) return;
+  if (record.status === DisbursementVoucherStatus.POSTED || record.postedAt) {
+    throw new BadRequestException(
+      target === DisbursementVoucherStatus.CANCELLED
+        ? 'Cannot cancel: this transaction is already posted.'
+        : 'Cannot change status: this transaction is already posted.',
+    );
+  }
+  if (target === DisbursementVoucherStatus.CANCELLED && record.status === DisbursementVoucherStatus.DRAFT) {
+    throw new BadRequestException('Cannot cancel a draft. Use Delete Draft instead.');
+  }
+  if (!allowedStatusTransitions[record.status].includes(target)) {
+    throw new BadRequestException(
+      target === DisbursementVoucherStatus.CANCELLED
+        ? 'Cannot cancel: this transaction is already posted.'
+        : `Cannot change status from ${record.status} to ${target}.`,
+    );
+  }
+}
+
+function assertDraftCanBeDeleted(record: StatusRecord): void {
+  if (record.status !== DisbursementVoucherStatus.DRAFT || record.postedAt) {
+    throw new BadRequestException('Only an unposted Draft can be deleted.');
   }
 }

@@ -4,7 +4,7 @@ import { AppRole } from '../../../common/enums/app-role.enum';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
-import { PettyCashVoucherService } from './petty-cash-voucher.service';
+import { assertDraftCanBeDeleted, assertTransactionStatusChange, PettyCashVoucherService } from './petty-cash-voucher.service';
 import { PettyCashVoucherDetailDto } from './dto/petty-cash-voucher-detail.dto';
 
 type PettyCashVoucherServiceInternals = {
@@ -30,6 +30,15 @@ type PettyCashVoucherServiceInternals = {
 };
 
 describe('PettyCashVoucherService', () => {
+  it('allows reversal of an approved voucher while keeping draft deletion separate', () => {
+    const approved = { status: PettyCashVoucherStatus.SAVED, postedAt: new Date() };
+    expect(() => assertTransactionStatusChange(approved, PettyCashVoucherStatus.CANCELLED)).not.toThrow();
+    expect(() => assertTransactionStatusChange(approved, PettyCashVoucherStatus.FOR_APPROVAL)).not.toThrow();
+    expect(() => assertTransactionStatusChange(approved, PettyCashVoucherStatus.DRAFT)).toThrow(BadRequestException);
+    expect(() => assertDraftCanBeDeleted(approved)).toThrow(BadRequestException);
+    expect(() => assertDraftCanBeDeleted({ status: PettyCashVoucherStatus.DRAFT })).not.toThrow();
+  });
+
   const service = new PettyCashVoucherService(
     { persistence: {} } as BooksPrismaService,
     {} as CoreLookupService,

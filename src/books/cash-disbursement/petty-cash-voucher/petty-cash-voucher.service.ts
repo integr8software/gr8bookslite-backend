@@ -1,5 +1,4 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
 import {
   Party,
@@ -614,6 +613,15 @@ export class PettyCashVoucherService {
       updatedByUserId: user.id,
     };
 
+    if (existing.status === PettyCashVoucherStatus.SAVED && targetStatus !== PettyCashVoucherStatus.SAVED) {
+      statusData.postedByUserId = null;
+      statusData.postedAt = null;
+    }
+    if (existing.status === PettyCashVoucherStatus.SAVED && targetStatus === PettyCashVoucherStatus.FOR_APPROVAL) {
+      statusData.approvedByUserId = null;
+      statusData.approvedAt = null;
+    }
+
     if (targetStatus === PettyCashVoucherStatus.SAVED) {
       statusData.approvedByUserId = user.id;
       statusData.approvedAt = now;
@@ -1088,4 +1096,50 @@ export class PettyCashVoucherService {
 
 export function formatPettyCashVoucherReference(transactionNo: string) {
   return `PCV:${transactionNo.trim()}`;
+}
+
+type StatusRecord = { status: PettyCashVoucherStatus; postedAt?: Date | null };
+
+const allowedStatusTransitions: Record<PettyCashVoucherStatus, readonly PettyCashVoucherStatus[]> = {
+  [PettyCashVoucherStatus.DRAFT]: [PettyCashVoucherStatus.FOR_APPROVAL, PettyCashVoucherStatus.SAVED],
+  [PettyCashVoucherStatus.FOR_APPROVAL]: [
+    PettyCashVoucherStatus.DRAFT,
+    PettyCashVoucherStatus.SAVED,
+    PettyCashVoucherStatus.DISAPPROVED,
+    PettyCashVoucherStatus.CANCELLED,
+  ],
+  [PettyCashVoucherStatus.SAVED]: [PettyCashVoucherStatus.FOR_APPROVAL, PettyCashVoucherStatus.CANCELLED],
+  [PettyCashVoucherStatus.DISAPPROVED]: [PettyCashVoucherStatus.DRAFT, PettyCashVoucherStatus.FOR_APPROVAL, PettyCashVoucherStatus.CANCELLED],
+  [PettyCashVoucherStatus.CANCELLED]: [],
+  [PettyCashVoucherStatus.CLOSED]: [],
+};
+
+export function assertTransactionStatusChange(record: StatusRecord, target: PettyCashVoucherStatus): void {
+  if (record.status === target) return;
+  if (
+    record.postedAt &&
+    !(record.status === PettyCashVoucherStatus.SAVED && (target === PettyCashVoucherStatus.FOR_APPROVAL || target === PettyCashVoucherStatus.CANCELLED))
+  ) {
+    throw new BadRequestException(
+      target === PettyCashVoucherStatus.CANCELLED
+        ? 'Cannot cancel: this transaction is already posted.'
+        : 'Cannot change status: this transaction is already posted.',
+    );
+  }
+  if (target === PettyCashVoucherStatus.CANCELLED && record.status === PettyCashVoucherStatus.DRAFT) {
+    throw new BadRequestException('Cannot cancel a draft. Use Delete Draft instead.');
+  }
+  if (!allowedStatusTransitions[record.status].includes(target)) {
+    throw new BadRequestException(
+      target === PettyCashVoucherStatus.CANCELLED
+        ? 'Cannot cancel: this transaction is already posted.'
+        : `Cannot change status from ${record.status} to ${target}.`,
+    );
+  }
+}
+
+export function assertDraftCanBeDeleted(record: StatusRecord): void {
+  if (record.status !== PettyCashVoucherStatus.DRAFT || record.postedAt) {
+    throw new BadRequestException('Only an unposted Draft can be deleted.');
+  }
 }

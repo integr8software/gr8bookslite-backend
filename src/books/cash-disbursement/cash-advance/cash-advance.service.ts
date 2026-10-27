@@ -1,5 +1,4 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
 import { CashAdvanceStatus, CashVoucherStatus, DisbursementVoucherStatus, Prisma } from '#gr8neo/prisma/books';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
 import { CashAdvanceCopySourceLabel, formatCashAdvanceReference } from './copy-from/cash-advance-copy-source.service';
@@ -952,4 +951,42 @@ export function getBatchTransNo(value: string) {
 
   const match = value.trim().match(BatchTransNoPattern);
   return match ? match[1] : value.trim();
+}
+
+type StatusRecord = { status: CashAdvanceStatus; postedAt?: Date | null };
+
+const allowedStatusTransitions: Record<CashAdvanceStatus, readonly CashAdvanceStatus[]> = {
+  [CashAdvanceStatus.DRAFT]: [CashAdvanceStatus.FOR_APPROVAL, CashAdvanceStatus.POSTED],
+  [CashAdvanceStatus.FOR_APPROVAL]: [CashAdvanceStatus.DRAFT, CashAdvanceStatus.POSTED, CashAdvanceStatus.DISAPPROVED, CashAdvanceStatus.CANCELLED],
+  [CashAdvanceStatus.POSTED]: [CashAdvanceStatus.FOR_APPROVAL, CashAdvanceStatus.CANCELLED],
+  [CashAdvanceStatus.DISAPPROVED]: [CashAdvanceStatus.DRAFT, CashAdvanceStatus.FOR_APPROVAL, CashAdvanceStatus.CANCELLED],
+  [CashAdvanceStatus.CANCELLED]: [],
+  [CashAdvanceStatus.CLOSED]: [],
+};
+
+function assertTransactionStatusChange(record: StatusRecord, target: CashAdvanceStatus): void {
+  if (record.status === target) return;
+  if (record.status === CashAdvanceStatus.POSTED || record.postedAt) {
+    throw new BadRequestException(
+      target === CashAdvanceStatus.CANCELLED
+        ? 'Cannot cancel: this transaction is already posted.'
+        : 'Cannot change status: this transaction is already posted.',
+    );
+  }
+  if (target === CashAdvanceStatus.CANCELLED && record.status === CashAdvanceStatus.DRAFT) {
+    throw new BadRequestException('Cannot cancel a draft. Use Delete Draft instead.');
+  }
+  if (!allowedStatusTransitions[record.status].includes(target)) {
+    throw new BadRequestException(
+      target === CashAdvanceStatus.CANCELLED
+        ? 'Cannot cancel: this transaction is already posted.'
+        : `Cannot change status from ${record.status} to ${target}.`,
+    );
+  }
+}
+
+function assertDraftCanBeDeleted(record: StatusRecord): void {
+  if (record.status !== CashAdvanceStatus.DRAFT || record.postedAt) {
+    throw new BadRequestException('Only an unposted Draft can be deleted.');
+  }
 }

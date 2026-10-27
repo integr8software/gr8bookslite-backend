@@ -1,5 +1,4 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import {
   CashVoucherStatus,
@@ -1857,5 +1856,43 @@ export class CashVoucherService {
         client,
       },
     );
+  }
+}
+
+type StatusRecord = { status: CashVoucherStatus; postedAt?: Date | null };
+
+const allowedStatusTransitions: Record<CashVoucherStatus, readonly CashVoucherStatus[]> = {
+  [CashVoucherStatus.DRAFT]: [CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.POSTED],
+  [CashVoucherStatus.FOR_APPROVAL]: [CashVoucherStatus.DRAFT, CashVoucherStatus.POSTED, CashVoucherStatus.DISAPPROVED, CashVoucherStatus.CANCELLED],
+  [CashVoucherStatus.POSTED]: [CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.CANCELLED],
+  [CashVoucherStatus.DISAPPROVED]: [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.CANCELLED],
+  [CashVoucherStatus.CANCELLED]: [],
+  [CashVoucherStatus.CLOSED]: [],
+};
+
+function assertTransactionStatusChange(record: StatusRecord, target: CashVoucherStatus): void {
+  if (record.status === target) return;
+  if (record.status === CashVoucherStatus.POSTED || record.postedAt) {
+    throw new BadRequestException(
+      target === CashVoucherStatus.CANCELLED
+        ? 'Cannot cancel: this transaction is already posted.'
+        : 'Cannot change status: this transaction is already posted.',
+    );
+  }
+  if (target === CashVoucherStatus.CANCELLED && record.status === CashVoucherStatus.DRAFT) {
+    throw new BadRequestException('Cannot cancel a draft. Use Delete Draft instead.');
+  }
+  if (!allowedStatusTransitions[record.status].includes(target)) {
+    throw new BadRequestException(
+      target === CashVoucherStatus.CANCELLED
+        ? 'Cannot cancel: this transaction is already posted.'
+        : `Cannot change status from ${record.status} to ${target}.`,
+    );
+  }
+}
+
+function assertDraftCanBeDeleted(record: StatusRecord): void {
+  if (record.status !== CashVoucherStatus.DRAFT || record.postedAt) {
+    throw new BadRequestException('Only an unposted Draft can be deleted.');
   }
 }

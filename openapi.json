@@ -66092,18 +66092,6 @@
             "description": "Party Name Snapshot",
             "example": "Acme Supplies"
           },
-          "partyTin": {
-            "type": "string",
-            "nullable": true,
-            "description": "Party TIN Snapshot",
-            "example": "123-456-789-000"
-          },
-          "partyAddress": {
-            "type": "string",
-            "nullable": true,
-            "description": "Party Address Snapshot",
-            "example": "Makati City"
-          },
           "termId": {
             "type": "string",
             "nullable": true,
@@ -66145,6 +66133,18 @@
             "nullable": true,
             "description": "Bank Name Snapshot",
             "example": "BDO"
+          },
+          "toBank": {
+            "type": "string",
+            "nullable": true,
+            "description": "Transfer Destination Bank Snapshot",
+            "example": "BPI"
+          },
+          "toAccountNo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Transfer Destination Account Number Snapshot",
+            "example": "2390119283"
           },
           "responsibilityCenterId": {
             "type": "string",
@@ -66401,16 +66401,6 @@
             "maxLength": 255,
             "example": "Acme Supplies"
           },
-          "partyTin": {
-            "type": "string",
-            "maxLength": 80,
-            "example": "123-456-789-000"
-          },
-          "partyAddress": {
-            "type": "string",
-            "maxLength": 500,
-            "example": "Makati City"
-          },
           "termId": {
             "type": "string",
             "example": "1"
@@ -66442,6 +66432,16 @@
             "type": "string",
             "maxLength": 255,
             "example": "BDO"
+          },
+          "toBank": {
+            "type": "string",
+            "maxLength": 120,
+            "example": "BPI"
+          },
+          "toAccountNo": {
+            "type": "string",
+            "maxLength": 120,
+            "example": "2390119283"
           },
           "responsibilityCenterId": {
             "type": "string",
@@ -66546,16 +66546,6 @@
             "maxLength": 255,
             "example": "Acme Supplies"
           },
-          "partyTin": {
-            "type": "string",
-            "maxLength": 80,
-            "example": "123-456-789-000"
-          },
-          "partyAddress": {
-            "type": "string",
-            "maxLength": 500,
-            "example": "Makati City"
-          },
           "termId": {
             "type": "string",
             "example": "1"
@@ -66587,6 +66577,16 @@
             "type": "string",
             "maxLength": 255,
             "example": "BDO"
+          },
+          "toBank": {
+            "type": "string",
+            "maxLength": 120,
+            "example": "BPI"
+          },
+          "toAccountNo": {
+            "type": "string",
+            "maxLength": 120,
+            "example": "2390119283"
           },
           "responsibilityCenterId": {
             "type": "string",

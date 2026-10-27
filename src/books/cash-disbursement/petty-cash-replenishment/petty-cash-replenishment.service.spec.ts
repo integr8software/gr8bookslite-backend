@@ -5,7 +5,7 @@ import { CompanyCurrencyService } from '../../../common/currency/company-currenc
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { PettyCashReplenishmentDetailDto } from './dto/petty-cash-replenishment-detail.dto';
-import { PettyCashReplenishmentService } from './petty-cash-replenishment.service';
+import { assertDraftCanBeDeleted, assertTransactionStatusChange, PettyCashReplenishmentService } from './petty-cash-replenishment.service';
 
 type PettyCashReplenishmentServiceInternals = {
   isSubmittedStatus: (status: PettyCashReplenishmentStatus) => boolean;
@@ -37,9 +37,19 @@ type PettyCashReplenishmentServiceInternals = {
     },
   ) => Promise<void>;
   resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: PettyCashReplenishmentStatus) => Promise<PettyCashReplenishmentStatus>;
+  assertStatusChangeAllowedWhenUsed: (companyId: number, recordId: bigint, transactionNo: string, targetStatus: PettyCashReplenishmentStatus) => Promise<void>;
 };
 
 describe('PettyCashReplenishmentService', () => {
+  it('allows reversal of an approved replenishment while keeping draft deletion separate', () => {
+    const approved = { status: PettyCashReplenishmentStatus.SAVED, postedAt: new Date() };
+    expect(() => assertTransactionStatusChange(approved, PettyCashReplenishmentStatus.CANCELLED)).not.toThrow();
+    expect(() => assertTransactionStatusChange(approved, PettyCashReplenishmentStatus.FOR_APPROVAL)).not.toThrow();
+    expect(() => assertTransactionStatusChange(approved, PettyCashReplenishmentStatus.DRAFT)).toThrow(BadRequestException);
+    expect(() => assertDraftCanBeDeleted(approved)).toThrow(BadRequestException);
+    expect(() => assertDraftCanBeDeleted({ status: PettyCashReplenishmentStatus.DRAFT })).not.toThrow();
+  });
+
   const dummyCore = {
     assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
     auditUserNames: jest.fn().mockResolvedValue(new Map()),
@@ -92,6 +102,60 @@ describe('PettyCashReplenishmentService', () => {
     expect(service.isSubmittedStatus(PettyCashReplenishmentStatus.SAVED)).toBe(true);
     expect(service.isSubmittedStatus(PettyCashReplenishmentStatus.DRAFT)).toBe(false);
     expect(service.isSubmittedStatus(PettyCashReplenishmentStatus.CANCELLED)).toBe(false);
+  });
+
+  it.each([PettyCashReplenishmentStatus.CANCELLED, PettyCashReplenishmentStatus.FOR_APPROVAL])(
+    'blocks %s after a Cash Voucher has copied the replenishment, even if that voucher was cancelled',
+    async (targetStatus) => {
+      const cashFindFirst = jest.fn().mockResolvedValue({ voucher: { transactionNo: 'CV-9' } });
+      const statusService = new PettyCashReplenishmentService(
+        {
+          persistence: {
+            cashVoucherDetail: { findFirst: cashFindFirst },
+            disbursementVoucherDetail: { findFirst: jest.fn().mockResolvedValue(null) },
+          },
+        } as unknown as BooksPrismaService,
+        dummyCore,
+        {} as CompanyCurrencyService,
+      ) as unknown as PettyCashReplenishmentServiceInternals;
+
+      await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 88n, 'PCR-88', targetStatus)).rejects.toThrow('CV-9');
+      expect(cashFindFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ voucher: expect.not.objectContaining({ status: expect.anything() }) }),
+        }),
+      );
+    },
+  );
+
+  it('blocks cancellation after a Disbursement Voucher has copied the replenishment', async () => {
+    const statusService = new PettyCashReplenishmentService(
+      {
+        persistence: {
+          cashVoucherDetail: { findFirst: jest.fn().mockResolvedValue(null) },
+          disbursementVoucherDetail: { findFirst: jest.fn().mockResolvedValue({ voucher: { transactionNo: 'DV-12' } }) },
+        },
+      } as unknown as BooksPrismaService,
+      dummyCore,
+      {} as CompanyCurrencyService,
+    ) as unknown as PettyCashReplenishmentServiceInternals;
+
+    await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 88n, 'PCR-88', PettyCashReplenishmentStatus.CANCELLED)).rejects.toThrow('DV-12');
+  });
+
+  it('allows cancellation when the replenishment has never been copied into CV or DV', async () => {
+    const statusService = new PettyCashReplenishmentService(
+      {
+        persistence: {
+          cashVoucherDetail: { findFirst: jest.fn().mockResolvedValue(null) },
+          disbursementVoucherDetail: { findFirst: jest.fn().mockResolvedValue(null) },
+        },
+      } as unknown as BooksPrismaService,
+      dummyCore,
+      {} as CompanyCurrencyService,
+    ) as unknown as PettyCashReplenishmentServiceInternals;
+
+    await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 88n, 'PCR-88', PettyCashReplenishmentStatus.CANCELLED)).resolves.toBeUndefined();
   });
 
   it('requires party, positive amount, and one valid detail before submission', () => {
