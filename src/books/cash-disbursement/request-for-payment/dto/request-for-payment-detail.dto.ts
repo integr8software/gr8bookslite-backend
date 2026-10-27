@@ -32,6 +32,36 @@ export class RequestForPaymentDetailDto {
   @MaxLength(120)
   refNumber?: string;
 
+  @ApiPropertyOptional({ enum: ['PO', 'APV'], description: 'Copied source module' })
+  @IsOptional()
+  @IsIn(['PO', 'APV'])
+  sourceModule?: 'PO' | 'APV';
+
+  @ApiPropertyOptional({ example: '42', description: 'Source document primary key' })
+  @IsOptional()
+  @IsString()
+  sourceRecordId?: string;
+
+  @ApiPropertyOptional({ example: '81', description: 'Source line primary key' })
+  @IsOptional()
+  @IsString()
+  sourceDetailId?: string;
+
+  @ApiPropertyOptional({ description: 'Source transaction number captured when copied' })
+  sourceTransactionNoSnapshot?: string | null;
+
+  @ApiPropertyOptional({ description: 'Source party code captured when copied' })
+  sourcePartyCodeSnapshot?: string | null;
+
+  @ApiPropertyOptional({ description: 'Source party name captured when copied' })
+  sourcePartyNameSnapshot?: string | null;
+
+  @ApiPropertyOptional({ description: 'Source currency captured when copied' })
+  sourceCurrencyCodeSnapshot?: string | null;
+
+  @ApiPropertyOptional({ description: 'Source line amount captured when copied' })
+  sourceAmountSnapshot?: number | null;
+
   @ApiPropertyOptional({ example: 'Office equipment purchase', maxLength: 500 })
   @IsOptional()
   @IsString()
