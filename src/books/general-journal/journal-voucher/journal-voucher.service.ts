@@ -111,9 +111,13 @@ export class JournalVoucherService {
       this.prisma.journalVoucher.count({ where }),
       this.getStatistics(companyId, branchUnitId),
     ]);
+    const userNames = await resolveAuditUserNames(
+      this.core,
+      voucherRows.flatMap((voucher) => [voucher.createdByUserId, voucher.updatedByUserId]),
+    );
 
     return {
-      vouchers: voucherRows.map(mapJournalVoucherListItem),
+      vouchers: voucherRows.map((voucher) => mapJournalVoucherListItem(voucher, userNames)),
       statistics,
       pagination: {
         page,

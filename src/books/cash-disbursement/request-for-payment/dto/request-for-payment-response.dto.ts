@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { RequestForPaymentStatus } from '#gr8neo/prisma/books';
 import { NavigablePaginationMetaDto } from '../../../../common/dto/pagination-meta.dto';
-import { RequestForPaymentDetailDto } from './request-for-payment-detail.dto';
+import { RequestForPaymentDetailResponseDto } from './request-for-payment-detail-response.dto';
 
 export class RequestForPaymentResponseDto {
   @ApiProperty({ description: 'ID', example: '1' })
@@ -97,8 +97,8 @@ export class RequestForPaymentResponseDto {
   @ApiProperty({ description: 'Updated At', example: '2026-09-14T08:00:00.000Z' })
   updatedAt: string;
 
-  @ApiPropertyOptional({ description: 'Request Details', type: () => [RequestForPaymentDetailDto] })
-  details?: RequestForPaymentDetailDto[];
+  @ApiPropertyOptional({ description: 'Request Details', type: () => [RequestForPaymentDetailResponseDto] })
+  details?: RequestForPaymentDetailResponseDto[];
 }
 
 export class RequestForPaymentListResponseDto {

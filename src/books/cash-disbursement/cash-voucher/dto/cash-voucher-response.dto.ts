@@ -187,6 +187,9 @@ export class CashVoucherRecordResponseDto {
   @ApiProperty({ description: 'Status', enum: CashVoucherStatus, example: CashVoucherStatus.DRAFT })
   status: CashVoucherStatus;
 
+  @ApiPropertyOptional({ description: 'Journal entry number created for this voucher', example: '123' })
+  journalEntryNo?: string | null;
+
   @ApiProperty({ description: 'Details / Line items', type: () => [CashVoucherDetailResponseDto] })
   details: CashVoucherDetailResponseDto[];
 
