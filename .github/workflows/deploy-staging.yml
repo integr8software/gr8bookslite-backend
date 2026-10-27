@@ -26,50 +26,68 @@ jobs:
         run: |
           $ErrorActionPreference = "Stop"
 
-          function Assert-NativeCommandSucceeded {
-            param([string]$CommandName)
-
+          function Assert-Success {
+            param([string]$Step)
             if ($LASTEXITCODE -ne 0) {
-              throw "$CommandName failed with exit code $LASTEXITCODE."
+              throw "$Step failed with exit code $LASTEXITCODE."
             }
           }
 
           Set-Location "I:\Gr8BooksNeo\apps\backend-shared-dev"
 
+          # 1. Checkout exact staging commit
           git fetch --no-tags origin staging:refs/remotes/origin/staging
-          Assert-NativeCommandSucceeded "git fetch"
+          Assert-Success "Git fetch"
+
           git reset --hard $env:GITHUB_SHA
-          Assert-NativeCommandSucceeded "git reset"
+          Assert-Success "Git reset"
 
           $deployedSha = (git rev-parse HEAD).Trim()
-          Assert-NativeCommandSucceeded "git rev-parse"
+          Assert-Success "Git rev-parse"
+
           if ($deployedSha -ne $env:GITHUB_SHA) {
-            throw "Expected to deploy $env:GITHUB_SHA but checked out $deployedSha."
+            throw "Expected $env:GITHUB_SHA but checked out $deployedSha."
           }
 
           Write-Host "Deploying staging commit: $deployedSha"
 
+          # 2. Stop backend before replacing Prisma binaries
           pm2 stop gr8booksneo-backend-shared-dev
-          Assert-NativeCommandSucceeded "pm2 stop"
+          Assert-Success "Stop backend"
 
+          # 3. Install dependencies
           corepack pnpm install --frozen-lockfile --prod=false
-          Assert-NativeCommandSucceeded "pnpm install"
+          Assert-Success "Dependency installation"
 
-          node scripts/shared/run-with-env.cjs .env prisma generate
-          Assert-NativeCommandSucceeded "prisma generate"
+          # 4. Generate domain Prisma clients
+          node scripts/generate-prisma-client.cjs
+          Assert-Success "Prisma client generation"
+
+          # 5. Build backend
           corepack pnpm run build
-          Assert-NativeCommandSucceeded "pnpm run build"
+          Assert-Success "Backend build"
 
-          node scripts/shared/run-with-env.cjs .env prisma migrate deploy
-          Assert-NativeCommandSucceeded "prisma migrate deploy"
-          node scripts/shared/run-with-env.cjs .env ts-node prisma/scripts/provision-platform.ts
-          Assert-NativeCommandSucceeded "platform provisioning"
-          node scripts/shared/run-with-env.cjs .env ts-node prisma/scripts/repair-company-bootstrap.ts --apply
-          Assert-NativeCommandSucceeded "company bootstrap repair"
-          node scripts/shared/run-with-env.cjs .env prisma migrate status
-          Assert-NativeCommandSucceeded "prisma migrate status"
+          # 6. Deploy Core and Books migrations
+          corepack pnpm run db:migrate:staging
+          Assert-Success "Staging migrations"
 
+          # 7. Verify database status, history, and permissions
+          corepack pnpm run db:verify:staging
+          Assert-Success "Staging database verification"
+
+          # 8. Provision platform
+          corepack pnpm run db:provision:staging
+          Assert-Success "Platform provisioning"
+
+          # 9. Repair company bootstrap
+          corepack pnpm run db:repair:company-bootstrap:staging
+          Assert-Success "Company bootstrap repair"
+
+          # 10. Restart backend after successful deployment
           pm2 startOrRestart ecosystem.config.cjs --update-env
-          Assert-NativeCommandSucceeded "pm2 startOrRestart"
+          Assert-Success "PM2 restart"
+
           pm2 save
-          Assert-NativeCommandSucceeded "pm2 save"
+          Assert-Success "PM2 save"
+
+          Write-Host "Backend staging deployment completed successfully."

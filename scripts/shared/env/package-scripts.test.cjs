@@ -14,8 +14,12 @@ test('database scripts use explicit environment names and guarded runners', () =
   assert.match(scripts['dev:shared'], /generate-prisma-if-needed\.cjs \.env\.shared-dev/);
   assert.match(scripts['dev:shared'], /run-with-env\.cjs \.env\.shared-dev /);
   assert.match(scripts['db:migrate:shared'], /run-with-env\.cjs \.env\.shared-dev prisma migrate deploy/);
-  assert.match(scripts['db:migrate:staging'], /run-with-process-env\.cjs staging prisma migrate deploy/);
-  assert.match(scripts['db:migrate:production'], /run-with-process-env\.cjs production prisma migrate deploy/);
+  assert.match(scripts['db:migrate:staging'], /run-with-process-env\.cjs staging ts-node scripts\/shared\/run-domain-prisma\.ts core migrate-deploy/);
+  assert.match(scripts['db:migrate:staging'], /run-with-process-env\.cjs staging ts-node scripts\/shared\/run-domain-prisma\.ts books migrate-deploy/);
+  assert.match(scripts['db:migrate:staging'], /db:status:staging/);
+  assert.match(scripts['db:migrate:production'], /run-with-process-env\.cjs production ts-node scripts\/shared\/run-domain-prisma\.ts core migrate-deploy/);
+  assert.match(scripts['db:migrate:production'], /run-with-process-env\.cjs production ts-node scripts\/shared\/run-domain-prisma\.ts books migrate-deploy/);
+  assert.match(scripts['db:migrate:production'], /db:status:production/);
 
   for (const environment of ['shared', 'staging', 'production']) {
     assert.match(scripts[`db:migrate:${environment}`], new RegExp(`db:verify-migrations:${environment}`));
