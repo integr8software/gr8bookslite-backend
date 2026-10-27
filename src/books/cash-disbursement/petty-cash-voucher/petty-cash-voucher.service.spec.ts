@@ -54,12 +54,14 @@ describe('PettyCashVoucherService', () => {
       ) as unknown as PettyCashVoucherServiceInternals;
 
       await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 301n, 'PCV-301', targetStatus)).resolves.toBeUndefined();
-      expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({
-        where: expect.objectContaining({
-          pettyCashVoucherId: 301n,
-          replenishment: expect.objectContaining({ status: { in: expect.not.arrayContaining(['CANCELLED']) } }),
+      expect(findFirst).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({
+            pettyCashVoucherId: 301n,
+            replenishment: expect.objectContaining({ status: { in: expect.not.arrayContaining(['CANCELLED']) } }),
+          }),
         }),
-      }));
+      );
     },
   );
 
@@ -67,7 +69,9 @@ describe('PettyCashVoucherService', () => {
     'blocks %s while an active replenishment uses the voucher',
     async (targetStatus) => {
       const statusService = new PettyCashVoucherService(
-        { persistence: { pettyCashReplenishmentDetail: { findFirst: jest.fn().mockResolvedValue({ replenishment: { transactionNo: 'PCR-42' } }) } } } as unknown as BooksPrismaService,
+        {
+          persistence: { pettyCashReplenishmentDetail: { findFirst: jest.fn().mockResolvedValue({ replenishment: { transactionNo: 'PCR-42' } }) } },
+        } as unknown as BooksPrismaService,
         {} as CoreLookupService,
         {} as CompanyCurrencyService,
       ) as unknown as PettyCashVoucherServiceInternals;

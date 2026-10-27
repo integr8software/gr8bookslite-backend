@@ -21,7 +21,15 @@ describe('mapJournalVoucherListItem', () => {
       updatedAt: new Date('2026-10-25'),
     } as unknown as JournalVoucherListRow;
 
-    expect(mapJournalVoucherListItem(voucher, new Map([[1, 'Creator'], [2, 'Editor']]))).toMatchObject({
+    expect(
+      mapJournalVoucherListItem(
+        voucher,
+        new Map([
+          [1, 'Creator'],
+          [2, 'Editor'],
+        ]),
+      ),
+    ).toMatchObject({
       createdBy: 'Creator',
       updatedBy: 'Editor',
       createdAt: '2026-10-24T00:00:00.000Z',

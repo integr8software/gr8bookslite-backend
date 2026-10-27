@@ -101,7 +101,30 @@ describe('mapCashVoucher', () => {
           responsibilityCenter: null,
         },
       ],
-      journalEntries: [{ id: 1n, jeno: 82n, referenceType: 'CV', referenceId: 41n, lineNumber: 1, accountId: null, accountCodeSnapshot: '6100', accountTitleSnapshot: 'Expense', currencyCode: 'PHP', exchangeRate: 1, particulars: null, debit: 100, credit: 0, vatType: null, atcCode: null, partyCodeSnapshot: null, partyNameSnapshot: null, responsibilityCenterId: null, responsibilityCenterSnapshot: null, refNo: null }],
+      journalEntries: [
+        {
+          id: 1n,
+          jeno: 82n,
+          referenceType: 'CV',
+          referenceId: 41n,
+          lineNumber: 1,
+          accountId: null,
+          accountCodeSnapshot: '6100',
+          accountTitleSnapshot: 'Expense',
+          currencyCode: 'PHP',
+          exchangeRate: 1,
+          particulars: null,
+          debit: 100,
+          credit: 0,
+          vatType: null,
+          atcCode: null,
+          partyCodeSnapshot: null,
+          partyNameSnapshot: null,
+          responsibilityCenterId: null,
+          responsibilityCenterSnapshot: null,
+          refNo: null,
+        },
+      ],
     } as unknown as CashVoucherWithDetails;
 
     const result = mapCashVoucher(voucher, new Map());

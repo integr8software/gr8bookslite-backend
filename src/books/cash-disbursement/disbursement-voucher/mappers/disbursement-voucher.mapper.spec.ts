@@ -103,7 +103,30 @@ describe('mapDisbursementVoucher', () => {
           responsibilityCenter: null,
         },
       ],
-      journalEntries: [{ id: 1n, jeno: 83n, referenceType: 'CV', referenceId: 42n, lineNumber: 1, accountId: null, accountCodeSnapshot: '6100', accountTitleSnapshot: 'Expense', currencyCode: 'PHP', exchangeRate: 1, particulars: null, debit: 100, credit: 0, vatType: null, atcCode: null, partyCodeSnapshot: null, partyNameSnapshot: null, responsibilityCenterId: null, responsibilityCenterSnapshot: null, refNo: null }],
+      journalEntries: [
+        {
+          id: 1n,
+          jeno: 83n,
+          referenceType: 'CV',
+          referenceId: 42n,
+          lineNumber: 1,
+          accountId: null,
+          accountCodeSnapshot: '6100',
+          accountTitleSnapshot: 'Expense',
+          currencyCode: 'PHP',
+          exchangeRate: 1,
+          particulars: null,
+          debit: 100,
+          credit: 0,
+          vatType: null,
+          atcCode: null,
+          partyCodeSnapshot: null,
+          partyNameSnapshot: null,
+          responsibilityCenterId: null,
+          responsibilityCenterSnapshot: null,
+          refNo: null,
+        },
+      ],
     } as unknown as DisbursementVoucherWithDetails;
 
     const result = mapDisbursementVoucher(voucher, new Map());

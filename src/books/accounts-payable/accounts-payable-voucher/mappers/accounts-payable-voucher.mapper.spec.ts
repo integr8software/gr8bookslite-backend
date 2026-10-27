@@ -99,8 +99,6 @@ describe('mapAccountsPayableVoucher', () => {
           responsibilityCenterId: 9n,
           responsibilityCenterSnapshot: 'Operations',
           referenceNo: 'INV-1',
-          createdAt: new Date('2026-10-24T08:30:00.000Z'),
-          updatedAt: new Date('2026-10-24T08:30:00.000Z'),
         },
         {
           id: 2n,
@@ -130,8 +128,6 @@ describe('mapAccountsPayableVoucher', () => {
           responsibilityCenterId: null,
           responsibilityCenterSnapshot: null,
           referenceNo: null,
-          createdAt: new Date('2026-10-24T08:30:00.000Z'),
-          updatedAt: new Date('2026-10-24T08:30:00.000Z'),
         },
       ] as AccountsPayableVoucherWithDetails['details'],
       journalEntries: [
@@ -258,8 +254,6 @@ describe('mapAccountsPayableVoucher', () => {
           responsibilityCenterId: null,
           responsibilityCenterSnapshot: null,
           referenceNo: null,
-          createdAt: new Date('2026-10-24T08:30:00.000Z'),
-          updatedAt: new Date('2026-10-24T08:30:00.000Z'),
         },
       ] as AccountsPayableVoucherWithDetails['details'],
     });
