@@ -58993,6 +58993,12 @@
             "description": "Status",
             "example": "DRAFT"
           },
+          "journalEntryNo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Journal entry number created for this voucher",
+            "example": "123"
+          },
           "details": {
             "description": "Details / Line items",
             "type": "array",
@@ -60330,6 +60336,12 @@
             "type": "string",
             "description": "Status",
             "example": "DRAFT"
+          },
+          "journalEntryNo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Journal entry number created for this voucher",
+            "example": "123"
           },
           "details": {
             "description": "Details / Line items",

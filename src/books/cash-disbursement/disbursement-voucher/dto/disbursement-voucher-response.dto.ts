@@ -193,6 +193,9 @@ export class DisbursementVoucherRecordResponseDto {
   @ApiProperty({ description: 'Status', enum: DisbursementVoucherStatus, example: DisbursementVoucherStatus.DRAFT })
   status: DisbursementVoucherStatus;
 
+  @ApiPropertyOptional({ description: 'Journal entry number created for this voucher', example: '123' })
+  journalEntryNo?: string | null;
+
   @ApiProperty({ description: 'Details / Line items', type: () => [DisbursementVoucherDetailResponseDto] })
   details: DisbursementVoucherDetailResponseDto[];
 

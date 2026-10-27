@@ -26,6 +26,7 @@ type PettyCashVoucherServiceInternals = {
       grossAmount: Prisma.Decimal;
     }>;
   }) => void;
+  assertStatusChangeAllowedWhenUsed: (companyId: number, recordId: bigint, transactionNo: string, targetStatus: PettyCashVoucherStatus) => Promise<void>;
 };
 
 describe('PettyCashVoucherService', () => {
@@ -41,6 +42,39 @@ describe('PettyCashVoucherService', () => {
     expect(service.isSubmittedStatus(PettyCashVoucherStatus.DRAFT)).toBe(false);
     expect(service.isSubmittedStatus(PettyCashVoucherStatus.CANCELLED)).toBe(false);
   });
+
+  it.each([PettyCashVoucherStatus.CANCELLED, PettyCashVoucherStatus.FOR_APPROVAL])(
+    'allows %s when a copied replenishment is also cancelled',
+    async (targetStatus) => {
+      const findFirst = jest.fn().mockResolvedValue(null);
+      const statusService = new PettyCashVoucherService(
+        { persistence: { pettyCashReplenishmentDetail: { findFirst } } } as unknown as BooksPrismaService,
+        {} as CoreLookupService,
+        {} as CompanyCurrencyService,
+      ) as unknown as PettyCashVoucherServiceInternals;
+
+      await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 301n, 'PCV-301', targetStatus)).resolves.toBeUndefined();
+      expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({
+        where: expect.objectContaining({
+          pettyCashVoucherId: 301n,
+          replenishment: expect.objectContaining({ status: { in: expect.not.arrayContaining(['CANCELLED']) } }),
+        }),
+      }));
+    },
+  );
+
+  it.each([PettyCashVoucherStatus.CANCELLED, PettyCashVoucherStatus.FOR_APPROVAL])(
+    'blocks %s while an active replenishment uses the voucher',
+    async (targetStatus) => {
+      const statusService = new PettyCashVoucherService(
+        { persistence: { pettyCashReplenishmentDetail: { findFirst: jest.fn().mockResolvedValue({ replenishment: { transactionNo: 'PCR-42' } }) } } } as unknown as BooksPrismaService,
+        {} as CoreLookupService,
+        {} as CompanyCurrencyService,
+      ) as unknown as PettyCashVoucherServiceInternals;
+
+      await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 301n, 'PCV-301', targetStatus)).rejects.toThrow('PCR-42');
+    },
+  );
 
   it('requires party, positive amount, and one valid detail before submission', () => {
     expect(() =>

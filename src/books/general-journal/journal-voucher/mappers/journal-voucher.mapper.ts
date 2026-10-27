@@ -2,7 +2,7 @@ import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.u
 import type { JournalVoucherListRow, JournalVoucherWithEntries } from '../types/journal-voucher-with-entries.type';
 import type { JournalVoucherLineDto } from '../dto/journal-voucher-line.dto';
 
-export function mapJournalVoucherListItem(voucher: JournalVoucherListRow) {
+export function mapJournalVoucherListItem(voucher: JournalVoucherListRow, userNames: Map<number, string>) {
   return {
     id: voucher.id.toString(),
     branchUnitId: voucher.branchUnitId,
@@ -14,6 +14,8 @@ export function mapJournalVoucherListItem(voucher: JournalVoucherListRow) {
     totalDebit: Number(voucher.totalDebit),
     totalCredit: Number(voucher.totalCredit),
     status: voucher.status,
+    createdBy: mapAuditUser(voucher.createdByUserId, userNames),
+    updatedBy: mapOptionalAuditUser(voucher.updatedByUserId, userNames),
     createdAt: voucher.createdAt.toISOString(),
     updatedAt: voucher.updatedAt.toISOString(),
   };

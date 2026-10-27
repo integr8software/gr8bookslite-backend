@@ -16,6 +16,7 @@ export function mapCashVoucher(voucher: CashVoucherWithDetails, userNames: Map<n
     branchUnitId: voucher.branchUnitId,
     transactionNo: voucher.transactionNo,
     voucherNo: voucher.transactionNo,
+    journalEntryNo: voucher.journalEntries?.[0]?.jeno.toString() ?? null,
     temporaryTransactionNo: voucher.temporaryTransactionNo,
     documentDate: toDateValue(voucher.documentDate),
     paymentDueDate: voucher.paymentDueDate ? toDateValue(voucher.paymentDueDate) : toDateValue(voucher.documentDate),
