@@ -4,6 +4,7 @@ import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { CreateRequestForPaymentDto } from './dto/create-request-for-payment.dto';
+import { GetRequestForPaymentCopyFromCandidatesQueryDto } from './dto/get-request-for-payment-copy-from-candidates-query.dto';
 import { GetRequestForPaymentListQueryDto } from './dto/get-request-for-payment-list-query.dto';
 import { RequestForPaymentListResponseDto, RequestForPaymentResponseDto } from './dto/request-for-payment-response.dto';
 import { UpdateRequestForPaymentDto } from './dto/update-request-for-payment.dto';
@@ -22,6 +23,13 @@ export class RequestForPaymentController {
   @ApiOkResponse({ type: RequestForPaymentListResponseDto })
   findAll(@CurrentUser() user: AuthUser, @Query() query: GetRequestForPaymentListQueryDto) {
     return this.service.findAll(user, query);
+  }
+
+  @Get('copy-from/candidates')
+  @ApiOperation({ summary: 'List posted Purchase Orders and Accounts Payable Vouchers available to copy into a Request for Payment' })
+  @ApiOkResponse({ description: 'Source documents with stable record and line IDs.' })
+  findCopyFromCandidates(@CurrentUser() user: AuthUser, @Query() query: GetRequestForPaymentCopyFromCandidatesQueryDto) {
+    return this.service.findCopyFromCandidates(user, query);
   }
 
   @Get(':id/approval-history')

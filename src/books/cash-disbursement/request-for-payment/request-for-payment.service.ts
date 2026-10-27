@@ -1,7 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
-import { Prisma, RequestForPaymentStatus } from '#gr8neo/prisma/books';
+import { AccountsPayableVoucherStatus, Prisma, PurchaseOrderStatus, RequestForPaymentStatus } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -17,6 +17,7 @@ import {
   resolveTransactionNumberForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateRequestForPaymentDto } from './dto/create-request-for-payment.dto';
+import { GetRequestForPaymentCopyFromCandidatesQueryDto } from './dto/get-request-for-payment-copy-from-candidates-query.dto';
 import { GetRequestForPaymentListQueryDto } from './dto/get-request-for-payment-list-query.dto';
 import { RequestForPaymentDetailDto } from './dto/request-for-payment-detail.dto';
 import { UpdateRequestForPaymentDto } from './dto/update-request-for-payment.dto';
@@ -61,6 +62,91 @@ export class RequestForPaymentService {
     return {
       items: records.map((record) => this.toResponse(record)),
       meta: { page, limit, total, totalPages, hasNextPage: page < totalPages, hasPreviousPage: page > 1 },
+    };
+  }
+
+  async findCopyFromCandidates(user: AuthUser, query: GetRequestForPaymentCopyFromCandidatesQueryDto) {
+    const companyId = await this.authorize(user, PermissionAction.CREATE);
+    const branchUnitId = await this.resolveBranchUnitId(companyId, query.branchUnitId);
+    const page = query.page ?? 1;
+    const limit = query.limit ?? 100;
+    const skip = (page - 1) * limit;
+    const purchaseOrderWhere: Prisma.PurchaseOrderWhereInput = {
+      companyId,
+      branchUnitId,
+      deletedAt: null,
+      status: PurchaseOrderStatus.POSTED,
+    };
+    const payableWhere: Prisma.AccountsPayableVoucherWhereInput = {
+      companyId,
+      branchUnitId,
+      deletedAt: null,
+      status: AccountsPayableVoucherStatus.POSTED,
+    };
+    const [orders, payables, orderCount, payableCount] = await Promise.all([
+      this.prisma.purchaseOrder.findMany({
+        where: purchaseOrderWhere,
+        include: { entries: { orderBy: { lineNo: 'asc' } } },
+        orderBy: [{ poDate: 'desc' }, { id: 'desc' }],
+        skip,
+        take: limit,
+      }),
+      this.prisma.accountsPayableVoucher.findMany({
+        where: payableWhere,
+        include: { details: { orderBy: { lineNumber: 'asc' } } },
+        orderBy: [{ documentDate: 'desc' }, { apvId: 'desc' }],
+        skip,
+        take: limit,
+      }),
+      this.prisma.purchaseOrder.count({ where: purchaseOrderWhere }),
+      this.prisma.accountsPayableVoucher.count({ where: payableWhere }),
+    ]);
+    return {
+      records: [
+        ...orders.map((order) => ({
+          id: order.id.toString(),
+          sourceModule: 'PO' as const,
+          source: 'Purchase Order',
+          sourceNo: order.transNo,
+          documentDate: order.poDate.toISOString().slice(0, 10),
+          partyId: order.partyId.toString(),
+          partyCode: order.partyCodeSnapshot,
+          partyName: order.partyNameSnapshot,
+          currency: order.currencyCode,
+          exchangeRate: Number(order.exchangeRate),
+          remarks: order.remarks ?? '',
+          details: order.entries.map((entry) => ({
+            id: entry.id.toString(),
+            lineNumber: entry.lineNo,
+            particulars: entry.description,
+            amount: Number(entry.netAmount),
+            responsibilityCenterId: entry.responsibilityCenterId?.toString() ?? null,
+            responsibilityCenterName: entry.responsibilityCenterName ?? null,
+          })),
+        })),
+        ...payables.map((payable) => ({
+          id: payable.apvId.toString(),
+          sourceModule: 'APV' as const,
+          source: 'Accounts Payable Voucher',
+          sourceNo: payable.transactionNo,
+          documentDate: payable.documentDate.toISOString().slice(0, 10),
+          partyId: payable.partyId?.toString() ?? null,
+          partyCode: payable.partyCodeSnapshot,
+          partyName: payable.partyNameSnapshot,
+          currency: payable.currencyCode,
+          exchangeRate: Number(payable.exchangeRate),
+          remarks: payable.remarks ?? '',
+          details: payable.details.map((detail) => ({
+            id: detail.id.toString(),
+            lineNumber: detail.lineNumber,
+            particulars: detail.particulars ?? detail.expenseTypeSnapshot,
+            amount: Number(detail.totalAmountDue),
+            responsibilityCenterId: detail.responsibilityCenterId?.toString() ?? null,
+            responsibilityCenterName: detail.responsibilityCenterSnapshot ?? null,
+          })),
+        })),
+      ],
+      pagination: { page, limit, total: orderCount + payableCount, hasNext: page * limit < Math.max(orderCount, payableCount) },
     };
   }
 
@@ -398,20 +484,115 @@ export class RequestForPaymentService {
     requestId: bigint,
     details: RequestForPaymentDetailDto[],
   ) {
+    const previousDetails = await tx.requestForPaymentDetail.findMany({ where: { requestForPaymentId: requestId } });
+    if (!details.length) {
+      await tx.requestForPaymentDetail.deleteMany({ where: { requestForPaymentId: requestId } });
+      return;
+    }
+    const sourceKeys = new Set<string>();
+    const sourceSnapshots = await Promise.all(
+      details.map(async (detail) => {
+        const { sourceModule, sourceRecordId, sourceDetailId } = detail;
+        if (!sourceModule && !sourceRecordId && !sourceDetailId) return null;
+        if (!sourceModule || !sourceRecordId || !sourceDetailId) {
+          throw new BadRequestException('Copied request lines require a source module, document ID, and line ID.');
+        }
+        if (sourceModule !== 'PO' && sourceModule !== 'APV') throw new BadRequestException('Unsupported Copy From source.');
+        if (branchUnitId === null) throw new BadRequestException('Select a branch before copying a source document.');
+        const recordId = parsePositiveBigIntId(sourceRecordId, 'Source Document ID');
+        const lineId = parsePositiveBigIntId(sourceDetailId, 'Source Line ID');
+        const sourceKey = `${sourceModule}:${lineId}`;
+        if (sourceKeys.has(sourceKey)) throw new BadRequestException('A source line can only be copied once into a Request for Payment.');
+        sourceKeys.add(sourceKey);
+        const previous = previousDetails.find(
+          (line) => line.sourceModule === sourceModule && line.sourceRecordId === recordId && line.sourceDetailId === lineId,
+        );
+        if (previous)
+          return {
+            sourceModule,
+            sourceRecordId: recordId,
+            sourceDetailId: lineId,
+            sourceTransactionNoSnapshot: previous.sourceTransactionNoSnapshot,
+            sourcePartyCodeSnapshot: previous.sourcePartyCodeSnapshot,
+            sourcePartyNameSnapshot: previous.sourcePartyNameSnapshot,
+            sourceCurrencyCodeSnapshot: previous.sourceCurrencyCodeSnapshot,
+            sourceAmountSnapshot: previous.sourceAmountSnapshot,
+          };
+        if (sourceModule === 'PO') {
+          const source = await tx.purchaseOrder.findFirst({
+            where: { id: recordId, companyId, branchUnitId, deletedAt: null, status: PurchaseOrderStatus.POSTED },
+            include: { entries: { where: { id: lineId } } },
+          });
+          if (!source || source.entries.length !== 1) throw new BadRequestException('The selected Purchase Order line is no longer available.');
+          return {
+            sourceModule,
+            sourceRecordId: recordId,
+            sourceDetailId: lineId,
+            sourceTransactionNoSnapshot: source.transNo,
+            sourcePartyCodeSnapshot: source.partyCodeSnapshot,
+            sourcePartyNameSnapshot: source.partyNameSnapshot,
+            sourceCurrencyCodeSnapshot: source.currencyCode,
+            sourceAmountSnapshot: source.entries[0].netAmount,
+          };
+        }
+        const source = await tx.accountsPayableVoucher.findFirst({
+          where: {
+            apvId: recordId,
+            companyId,
+            branchUnitId,
+            deletedAt: null,
+            status: AccountsPayableVoucherStatus.POSTED,
+          },
+          include: { details: { where: { id: lineId } } },
+        });
+        if (!source || source.details.length !== 1) throw new BadRequestException('The selected Accounts Payable Voucher line is no longer available.');
+        return {
+          sourceModule,
+          sourceRecordId: recordId,
+          sourceDetailId: lineId,
+          sourceTransactionNoSnapshot: source.transactionNo,
+          sourcePartyCodeSnapshot: source.partyCodeSnapshot,
+          sourcePartyNameSnapshot: source.partyNameSnapshot,
+          sourceCurrencyCodeSnapshot: source.currencyCode,
+          sourceAmountSnapshot: source.details[0].totalAmountDue,
+        };
+      }),
+    );
+    if (sourceSnapshots.some(Boolean)) {
+      const request = await tx.requestForPayment.findUniqueOrThrow({
+        where: { id: requestId },
+        select: { partyCodeSnapshot: true, currencyCode: true },
+      });
+      for (const source of sourceSnapshots) {
+        if (!source) continue;
+        if (source.sourcePartyCodeSnapshot?.trim().toLowerCase() !== request.partyCodeSnapshot.trim().toLowerCase()) {
+          throw new BadRequestException('Copied source payee does not match the Request for Payment payee.');
+        }
+        if (source.sourceCurrencyCodeSnapshot?.trim().toUpperCase() !== request.currencyCode.trim().toUpperCase()) {
+          throw new BadRequestException('Copied source currency does not match the Request for Payment currency.');
+        }
+      }
+      sourceSnapshots.forEach((source, index) => {
+        if (source && (Number(details[index].amount ?? 0) <= 0 || Number(details[index].amount) > Number(source.sourceAmountSnapshot))) {
+          throw new BadRequestException('Copied amount must be greater than zero and cannot exceed the source line amount.');
+        }
+      });
+    }
     await tx.requestForPaymentDetail.deleteMany({ where: { requestForPaymentId: requestId } });
-    if (!details.length) return;
     await tx.requestForPaymentDetail.createMany({
       data: details.map((detail, index) => {
         const amounts = this.calculateDetailAmount(detail);
+        const source = sourceSnapshots[index];
         return {
           requestForPaymentId: requestId,
           companyId,
           branchUnitId,
           lineNumber: detail.lineNumber ?? index + 1,
           date: detail.date ? new Date(detail.date) : null,
-          refType: cleanOptional(detail.refType),
-          refNumber: cleanOptional(detail.refNumber),
+          refType: source?.sourceModule ?? cleanOptional(detail.refType),
+          refNumber: source?.sourceTransactionNoSnapshot ?? cleanOptional(detail.refNumber),
           particulars: cleanOptional(detail.particulars),
+          ...source,
           responsibilityCenterId: detail.responsibilityCenterId
             ? parsePositiveBigIntId(detail.responsibilityCenterId, 'Detail Responsibility Center ID')
             : null,
@@ -523,6 +704,14 @@ export class RequestForPaymentService {
         date: detail.date?.toISOString().slice(0, 10),
         refType: detail.refType,
         refNumber: detail.refNumber,
+        sourceModule: detail.sourceModule,
+        sourceRecordId: detail.sourceRecordId?.toString() ?? null,
+        sourceDetailId: detail.sourceDetailId?.toString() ?? null,
+        sourceTransactionNoSnapshot: detail.sourceTransactionNoSnapshot,
+        sourcePartyCodeSnapshot: detail.sourcePartyCodeSnapshot,
+        sourcePartyNameSnapshot: detail.sourcePartyNameSnapshot,
+        sourceCurrencyCodeSnapshot: detail.sourceCurrencyCodeSnapshot,
+        sourceAmountSnapshot: detail.sourceAmountSnapshot === null ? null : Number(detail.sourceAmountSnapshot),
         particulars: detail.particulars,
         responsibilityCenterId: detail.responsibilityCenterId?.toString() ?? null,
         responsibilityCenterCode: detail.responsibilityCenterCodeSnapshot,

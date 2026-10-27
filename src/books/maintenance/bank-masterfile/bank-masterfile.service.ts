@@ -241,14 +241,8 @@ export class BankMasterfileService {
         });
       }, MaintenanceTransactionOptions);
 
-      const savedAccountCode = bankAccount.coa?.accountCode ?? '';
-      const savedAccountTitle = bankAccount.coa?.accountTitle ?? bankAccount.accountName;
-      const message = savedAccountCode
-        ? `Bank account created successfully. Saved with Account Code - Account Title: ${savedAccountCode} - ${savedAccountTitle}.`
-        : 'Bank account created successfully.';
-
       return {
-        message,
+        message: 'Bank account created successfully.',
         bankAccount: (await mapBankAccountsWithAuditUsers(this.core, [bankAccount]))[0],
       };
     } catch (error) {

@@ -1088,6 +1088,15 @@ model RequestForPaymentDetail {
   refNumber   String?   @map("ref_number") @db.VarChar(120)
   particulars String?   @db.VarChar(500)
 
+  sourceModule                String? @map("source_module") @db.VarChar(20)
+  sourceRecordId              BigInt? @map("source_record_id")
+  sourceDetailId              BigInt? @map("source_detail_id")
+  sourceTransactionNoSnapshot String? @map("source_transaction_no_snapshot") @db.VarChar(80)
+  sourcePartyCodeSnapshot     String? @map("source_party_code_snapshot") @db.VarChar(80)
+  sourcePartyNameSnapshot     String? @map("source_party_name_snapshot") @db.VarChar(255)
+  sourceCurrencyCodeSnapshot  String? @map("source_currency_code_snapshot") @db.VarChar(10)
+  sourceAmountSnapshot        Decimal? @map("source_amount_snapshot") @db.Decimal(18, 2)
+
   responsibilityCenterId           BigInt? @map("responsibility_center_id")
   responsibilityCenterCodeSnapshot String? @map("responsibility_center_code_snapshot") @db.VarChar(80)
   responsibilityCenterSnapshot     String? @map("responsibility_center_snapshot") @db.VarChar(150)
@@ -1106,7 +1115,9 @@ model RequestForPaymentDetail {
   responsibilityCenter ResponsibilityCenter? @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
 
   @@unique([requestForPaymentId, lineNumber], map: "request_for_payment_details_request_line_key")
+  @@unique([requestForPaymentId, sourceModule, sourceDetailId], map: "request_for_payment_details_unique_source_line_idx")
   @@index([companyId], map: "request_for_payment_details_company_idx")
+  @@index([companyId, sourceModule, sourceRecordId], map: "request_for_payment_details_source_record_idx")
   @@index([responsibilityCenterId], map: "request_for_payment_details_responsibility_center_id_idx")
   @@map("request_for_payment_details")
 }

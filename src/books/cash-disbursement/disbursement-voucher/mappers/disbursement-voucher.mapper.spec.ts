@@ -103,12 +103,36 @@ describe('mapDisbursementVoucher', () => {
           responsibilityCenter: null,
         },
       ],
-      journalEntries: [],
+      journalEntries: [
+        {
+          id: 1n,
+          jeno: 83n,
+          referenceType: 'CV',
+          referenceId: 42n,
+          lineNumber: 1,
+          accountId: null,
+          accountCodeSnapshot: '6100',
+          accountTitleSnapshot: 'Expense',
+          currencyCode: 'PHP',
+          exchangeRate: 1,
+          particulars: null,
+          debit: 100,
+          credit: 0,
+          vatType: null,
+          atcCode: null,
+          partyCodeSnapshot: null,
+          partyNameSnapshot: null,
+          responsibilityCenterId: null,
+          responsibilityCenterSnapshot: null,
+          refNo: null,
+        },
+      ],
     } as unknown as DisbursementVoucherWithDetails;
 
     const result = mapDisbursementVoucher(voucher, new Map());
 
     expect(result.paymentDueDate).toBe('2026-09-01');
+    expect(result.journalEntryNo).toBe('83');
     expect(result.paymentDetails).toEqual(expect.objectContaining({ bankName: '' }));
     expect(result.attachments).toEqual([]);
     expect(result.amount).toBe(250);

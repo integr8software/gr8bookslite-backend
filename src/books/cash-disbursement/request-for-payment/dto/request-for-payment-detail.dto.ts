@@ -32,6 +32,21 @@ export class RequestForPaymentDetailDto {
   @MaxLength(120)
   refNumber?: string;
 
+  @ApiPropertyOptional({ enum: ['PO', 'APV'], description: 'Copied source module' })
+  @IsOptional()
+  @IsIn(['PO', 'APV'])
+  sourceModule?: 'PO' | 'APV';
+
+  @ApiPropertyOptional({ example: '42', description: 'Source document primary key' })
+  @IsOptional()
+  @IsString()
+  sourceRecordId?: string;
+
+  @ApiPropertyOptional({ example: '81', description: 'Source line primary key' })
+  @IsOptional()
+  @IsString()
+  sourceDetailId?: string;
+
   @ApiPropertyOptional({ example: 'Office equipment purchase', maxLength: 500 })
   @IsOptional()
   @IsString()

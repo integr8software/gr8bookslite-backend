@@ -27085,6 +27085,61 @@
         ]
       }
     },
+    "/api/v1/cash-disbursement/request-for-payment/copy-from/candidates": {
+      "get": {
+        "operationId": "RequestForPaymentController_findCopyFromCandidates_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "description": "Branch unit ID",
+            "schema": {
+              "minimum": 1,
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 100,
+              "example": 100,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Source documents with stable record and line IDs."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List posted Purchase Orders and Accounts Payable Vouchers available to copy into a Request for Payment",
+        "tags": [
+          "Request for Payment"
+        ]
+      }
+    },
     "/api/v1/cash-disbursement/request-for-payment/{id}/approval-history": {
       "get": {
         "operationId": "RequestForPaymentController_getApprovalHistory_v1",
@@ -58993,6 +59048,12 @@
             "description": "Status",
             "example": "DRAFT"
           },
+          "journalEntryNo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Journal entry number created for this voucher",
+            "example": "123"
+          },
           "details": {
             "description": "Details / Line items",
             "type": "array",
@@ -60330,6 +60391,12 @@
             "type": "string",
             "description": "Status",
             "example": "DRAFT"
+          },
+          "journalEntryNo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Journal entry number created for this voucher",
+            "example": "123"
           },
           "details": {
             "description": "Details / Line items",
@@ -65840,7 +65907,7 @@
           "status"
         ]
       },
-      "RequestForPaymentDetailDto": {
+      "RequestForPaymentDetailResponseDto": {
         "type": "object",
         "properties": {
           "id": {
@@ -65865,6 +65932,24 @@
             "type": "string",
             "maxLength": 120,
             "example": "PO-2026-0001"
+          },
+          "sourceModule": {
+            "enum": [
+              "PO",
+              "APV"
+            ],
+            "type": "string",
+            "description": "Copied source module"
+          },
+          "sourceRecordId": {
+            "type": "string",
+            "example": "42",
+            "description": "Source document primary key"
+          },
+          "sourceDetailId": {
+            "type": "string",
+            "example": "81",
+            "description": "Source line primary key"
           },
           "particulars": {
             "type": "string",
@@ -65924,6 +66009,31 @@
             "type": "string",
             "maxLength": 500,
             "example": "Urgent request"
+          },
+          "sourceTransactionNoSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Source transaction number captured when copied"
+          },
+          "sourcePartyCodeSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Source party code captured when copied"
+          },
+          "sourcePartyNameSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Source party name captured when copied"
+          },
+          "sourceCurrencyCodeSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Source currency captured when copied"
+          },
+          "sourceAmountSnapshot": {
+            "type": "number",
+            "nullable": true,
+            "description": "Source line amount captured when copied"
           }
         }
       },
@@ -66114,7 +66224,7 @@
             "description": "Request Details",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/RequestForPaymentDetailDto"
+              "$ref": "#/components/schemas/RequestForPaymentDetailResponseDto"
             }
           }
         },
@@ -66151,6 +66261,111 @@
           "items",
           "meta"
         ]
+      },
+      "RequestForPaymentDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "1"
+          },
+          "lineNumber": {
+            "type": "number",
+            "minimum": 1,
+            "example": 1
+          },
+          "date": {
+            "type": "string",
+            "example": "2026-09-14"
+          },
+          "refType": {
+            "type": "string",
+            "maxLength": 40,
+            "example": "PO"
+          },
+          "refNumber": {
+            "type": "string",
+            "maxLength": 120,
+            "example": "PO-2026-0001"
+          },
+          "sourceModule": {
+            "enum": [
+              "PO",
+              "APV"
+            ],
+            "type": "string",
+            "description": "Copied source module"
+          },
+          "sourceRecordId": {
+            "type": "string",
+            "example": "42",
+            "description": "Source document primary key"
+          },
+          "sourceDetailId": {
+            "type": "string",
+            "example": "81",
+            "description": "Source line primary key"
+          },
+          "particulars": {
+            "type": "string",
+            "maxLength": 500,
+            "example": "Office equipment purchase"
+          },
+          "responsibilityCenterId": {
+            "type": "string",
+            "example": "1"
+          },
+          "responsibilityCenterCode": {
+            "type": "string",
+            "maxLength": 80,
+            "example": "RC-OPS"
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "maxLength": 150,
+            "example": "Operations"
+          },
+          "amount": {
+            "type": "number",
+            "minimum": 0,
+            "example": 12500
+          },
+          "atcTreatment": {
+            "enum": [
+              "Inclusive",
+              "Top Up",
+              "None"
+            ],
+            "type": "string",
+            "default": "None"
+          },
+          "atcPercent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "example": 2
+          },
+          "atcAmount": {
+            "type": "number",
+            "minimum": 0,
+            "example": 250
+          },
+          "grossAmount": {
+            "type": "number",
+            "minimum": 0,
+            "example": 12500
+          },
+          "totalAmount": {
+            "type": "number",
+            "minimum": 0,
+            "example": 12250
+          },
+          "remarks": {
+            "type": "string",
+            "maxLength": 500,
+            "example": "Urgent request"
+          }
+        }
       },
       "CreateRequestForPaymentDto": {
         "type": "object",
