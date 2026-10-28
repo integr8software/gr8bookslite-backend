@@ -12642,6 +12642,82 @@
         ]
       }
     },
+    "/api/v1/system-administration/module-settings": {
+      "get": {
+        "description": "Returns the company default settings or the selected branch override when one exists.",
+        "operationId": "ModuleSettingsController_list_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "description": "Branch to read; omit for the company default.",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Module settings retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleSettingsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get module settings",
+        "tags": [
+          "Module Settings"
+        ]
+      }
+    },
+    "/api/v1/system-administration/module-settings/cash-advance": {
+      "put": {
+        "description": "Saves the company default or a branch override when branchUnitId is provided.",
+        "operationId": "ModuleSettingsController_saveCashAdvance_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCashAdvanceSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cash Advance module settings saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveCashAdvanceSettingsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save Cash Advance module settings",
+        "tags": [
+          "Module Settings"
+        ]
+      }
+    },
     "/api/v1/system-administration/ocr-maintenance": {
       "get": {
         "operationId": "OcrMaintenanceController_findAll_v1",
@@ -21238,171 +21314,19 @@
         ]
       }
     },
-    "/api/v1/cash-disbursement/advances-to-suppliers": {
+    "/api/v1/cash-disbursement/cash-advance/settlement/candidates": {
       "get": {
-        "operationId": "AdvancesToSuppliersController_findAll_v1",
+        "operationId": "CashAdvanceController_settlementCandidates_v1",
         "parameters": [
           {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "example": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "example": 10,
-              "type": "number"
-            }
-          },
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "example": "Pacific",
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "example": "FOR_APPROVAL",
-              "type": "string"
-            }
-          },
-          {
-            "name": "partyCode",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "example": "S000041",
-              "type": "string"
-            }
-          },
-          {
-            "name": "startDate",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "example": "2026-08-01",
-              "type": "string"
-            }
-          },
-          {
-            "name": "endDate",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "example": "2026-08-31",
-              "type": "string"
-            }
-          },
-          {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "example": "createdAt",
-              "type": "string"
-            }
-          },
-          {
-            "name": "sortOrder",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "example": "desc",
-              "type": "string",
-              "enum": [
-                "asc",
-                "desc"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdvanceToSupplierListResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "List Advances to Suppliers records with pagination and filtering",
-        "tags": [
-          "Advances To Suppliers"
-        ]
-      },
-      "post": {
-        "operationId": "AdvancesToSuppliersController_create_v1",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateAdvanceToSupplierDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdvanceToSupplierResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Create a new Advances to Suppliers record",
-        "tags": [
-          "Advances To Suppliers"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/advances-to-suppliers/copy-from/candidates": {
-      "get": {
-        "operationId": "AdvancesToSuppliersController_findCopyFromCandidates_v1",
-        "parameters": [
-          {
-            "name": "target",
+            "name": "purpose",
             "required": true,
             "in": "query",
             "schema": {
-              "example": "cash-voucher",
               "type": "string",
               "enum": [
-                "cash-voucher",
-                "disbursement-voucher"
+                "REFUND",
+                "REIMBURSEMENT"
               ]
             }
           },
@@ -21410,80 +21334,19 @@
             "name": "branchUnitId",
             "required": false,
             "in": "query",
-            "description": "Branch Unit ID",
             "schema": {
               "minimum": 1,
-              "example": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "partyId",
-            "required": false,
-            "in": "query",
-            "description": "Supplier party primary key ID",
-            "schema": {
-              "example": "1",
-              "type": "string"
-            }
-          },
-          {
-            "name": "partyCode",
-            "required": false,
-            "in": "query",
-            "description": "Supplier party code",
-            "schema": {
-              "example": "SUP-0001",
-              "type": "string"
-            }
-          },
-          {
-            "name": "partyName",
-            "required": false,
-            "in": "query",
-            "description": "Supplier party name filter",
-            "schema": {
-              "example": "ABC Supplier",
-              "type": "string"
-            }
-          },
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "description": "Search by ATS number, PO reference, supplier, project, or remarks",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "example": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "example": 100,
               "type": "number"
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "Available Advances to Suppliers for Copy From.",
+            "description": "Cash advance settlement candidates retrieved.",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/AdvanceToSupplierCopyFromCandidatesResponseDto"
+                  "$ref": "#/components/schemas/CashAdvanceSettlementCandidatesResponseDto"
                 }
               }
             }
@@ -21494,309 +21357,9 @@
             "bearer": []
           }
         ],
-        "summary": "List available Advances to Suppliers for voucher Copy From",
+        "summary": "Get Cash Advances with a refund or reimbursement balance for Copy From",
         "tags": [
-          "Advances To Suppliers"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/advances-to-suppliers/{id}/approval-history": {
-      "get": {
-        "operationId": "AdvancesToSuppliersController_getApprovalHistory_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Advances to Suppliers approval history retrieved."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get approval history for an Advances to Suppliers record",
-        "tags": [
-          "Advances To Suppliers"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/advances-to-suppliers/{id}/audit-trail": {
-      "get": {
-        "operationId": "AdvancesToSuppliersController_getAuditTrail_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "all",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Advances to Suppliers audit trail retrieved."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get audit trail for an Advances to Suppliers record",
-        "tags": [
-          "Advances To Suppliers"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/advances-to-suppliers/{id}/view": {
-      "post": {
-        "operationId": "AdvancesToSuppliersController_recordView_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "mode",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Advances to Suppliers view recorded."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Record an Advances to Suppliers view",
-        "tags": [
-          "Advances To Suppliers"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/advances-to-suppliers/{id}": {
-      "get": {
-        "operationId": "AdvancesToSuppliersController_findOne_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdvanceToSupplierResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get Advances to Suppliers details by ID",
-        "tags": [
-          "Advances To Suppliers"
-        ]
-      },
-      "put": {
-        "operationId": "AdvancesToSuppliersController_updatePut_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateAdvanceToSupplierDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdvanceToSupplierResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Update an Advances to Suppliers record",
-        "tags": [
-          "Advances To Suppliers"
-        ]
-      },
-      "patch": {
-        "operationId": "AdvancesToSuppliersController_update_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateAdvanceToSupplierDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdvanceToSupplierResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Update an existing Advances to Suppliers record",
-        "tags": [
-          "Advances To Suppliers"
-        ]
-      },
-      "delete": {
-        "operationId": "AdvancesToSuppliersController_remove_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Deleted successfully"
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Soft delete an Advances to Suppliers record",
-        "tags": [
-          "Advances To Suppliers"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/advances-to-suppliers/{id}/status": {
-      "patch": {
-        "operationId": "AdvancesToSuppliersController_updateStatus_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateAdvanceToSupplierStatusDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/AdvanceToSupplierResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Update Advances to Suppliers status",
-        "tags": [
-          "Advances To Suppliers"
+          "Cash Advances"
         ]
       }
     },
@@ -22623,6 +22186,568 @@
         "summary": "Submit cash advance record for approval",
         "tags": [
           "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/advances-to-suppliers": {
+      "get": {
+        "operationId": "AdvancesToSuppliersController_findAll_v1",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "example": 10,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "Pacific",
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "FOR_APPROVAL",
+              "type": "string"
+            }
+          },
+          {
+            "name": "partyCode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "S000041",
+              "type": "string"
+            }
+          },
+          {
+            "name": "startDate",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-08-01",
+              "type": "string"
+            }
+          },
+          {
+            "name": "endDate",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "2026-08-31",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "createdAt",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "example": "desc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvanceToSupplierListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Advances to Suppliers records with pagination and filtering",
+        "tags": [
+          "Advances To Suppliers"
+        ]
+      },
+      "post": {
+        "operationId": "AdvancesToSuppliersController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateAdvanceToSupplierDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvanceToSupplierResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a new Advances to Suppliers record",
+        "tags": [
+          "Advances To Suppliers"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/advances-to-suppliers/copy-from/candidates": {
+      "get": {
+        "operationId": "AdvancesToSuppliersController_findCopyFromCandidates_v1",
+        "parameters": [
+          {
+            "name": "target",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "cash-voucher",
+              "type": "string",
+              "enum": [
+                "cash-voucher",
+                "disbursement-voucher"
+              ]
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "description": "Branch Unit ID",
+            "schema": {
+              "minimum": 1,
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "partyId",
+            "required": false,
+            "in": "query",
+            "description": "Supplier party primary key ID",
+            "schema": {
+              "example": "1",
+              "type": "string"
+            }
+          },
+          {
+            "name": "partyCode",
+            "required": false,
+            "in": "query",
+            "description": "Supplier party code",
+            "schema": {
+              "example": "SUP-0001",
+              "type": "string"
+            }
+          },
+          {
+            "name": "partyName",
+            "required": false,
+            "in": "query",
+            "description": "Supplier party name filter",
+            "schema": {
+              "example": "ABC Supplier",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Search by ATS number, PO reference, supplier, project, or remarks",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "example": 100,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Available Advances to Suppliers for Copy From.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvanceToSupplierCopyFromCandidatesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List available Advances to Suppliers for voucher Copy From",
+        "tags": [
+          "Advances To Suppliers"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/advances-to-suppliers/{id}/approval-history": {
+      "get": {
+        "operationId": "AdvancesToSuppliersController_getApprovalHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Advances to Suppliers approval history retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get approval history for an Advances to Suppliers record",
+        "tags": [
+          "Advances To Suppliers"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/advances-to-suppliers/{id}/audit-trail": {
+      "get": {
+        "operationId": "AdvancesToSuppliersController_getAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "all",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Advances to Suppliers audit trail retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get audit trail for an Advances to Suppliers record",
+        "tags": [
+          "Advances To Suppliers"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/advances-to-suppliers/{id}/view": {
+      "post": {
+        "operationId": "AdvancesToSuppliersController_recordView_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Advances to Suppliers view recorded."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record an Advances to Suppliers view",
+        "tags": [
+          "Advances To Suppliers"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/advances-to-suppliers/{id}": {
+      "get": {
+        "operationId": "AdvancesToSuppliersController_findOne_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvanceToSupplierResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Advances to Suppliers details by ID",
+        "tags": [
+          "Advances To Suppliers"
+        ]
+      },
+      "put": {
+        "operationId": "AdvancesToSuppliersController_updatePut_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAdvanceToSupplierDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvanceToSupplierResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update an Advances to Suppliers record",
+        "tags": [
+          "Advances To Suppliers"
+        ]
+      },
+      "patch": {
+        "operationId": "AdvancesToSuppliersController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAdvanceToSupplierDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvanceToSupplierResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update an existing Advances to Suppliers record",
+        "tags": [
+          "Advances To Suppliers"
+        ]
+      },
+      "delete": {
+        "operationId": "AdvancesToSuppliersController_remove_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Deleted successfully"
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Soft delete an Advances to Suppliers record",
+        "tags": [
+          "Advances To Suppliers"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/advances-to-suppliers/{id}/status": {
+      "patch": {
+        "operationId": "AdvancesToSuppliersController_updateStatus_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateAdvanceToSupplierStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdvanceToSupplierResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update Advances to Suppliers status",
+        "tags": [
+          "Advances To Suppliers"
         ]
       }
     },
@@ -28211,82 +28336,6 @@
         "summary": "Get approval history for a purchase order",
         "tags": [
           "Purchase Order"
-        ]
-      }
-    },
-    "/api/v1/system-administration/module-settings": {
-      "get": {
-        "description": "Returns the company default settings or the selected branch override when one exists.",
-        "operationId": "ModuleSettingsController_list_v1",
-        "parameters": [
-          {
-            "name": "branchUnitId",
-            "required": false,
-            "in": "query",
-            "description": "Branch to read; omit for the company default.",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Module settings retrieved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/ModuleSettingsResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get module settings",
-        "tags": [
-          "Module Settings"
-        ]
-      }
-    },
-    "/api/v1/system-administration/module-settings/cash-advance": {
-      "put": {
-        "description": "Saves the company default or a branch override when branchUnitId is provided.",
-        "operationId": "ModuleSettingsController_saveCashAdvance_v1",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SaveCashAdvanceSettingsDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Cash Advance module settings saved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SaveCashAdvanceSettingsResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Save Cash Advance module settings",
-        "tags": [
-          "Module Settings"
         ]
       }
     }
@@ -44620,6 +44669,155 @@
           "fieldKey"
         ]
       },
+      "ModuleSettingsModuleResponseDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "description"
+        ]
+      },
+      "ModuleSettingsBranchResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "CashAdvanceSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "dueOffset": {
+            "type": "number"
+          },
+          "dueOffsetUnit": {
+            "enum": [
+              "HOURS",
+              "DAYS"
+            ],
+            "type": "string"
+          },
+          "defaultLimit": {
+            "type": "number",
+            "nullable": true
+          },
+          "allowPartyLimitOverride": {
+            "type": "boolean"
+          },
+          "allowConcurrentRequests": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dueOffset",
+          "dueOffsetUnit",
+          "defaultLimit",
+          "allowPartyLimitOverride",
+          "allowConcurrentRequests"
+        ]
+      },
+      "ModuleSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModuleSettingsModuleResponseDto"
+            }
+          },
+          "branches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModuleSettingsBranchResponseDto"
+            }
+          },
+          "cashAdvance": {
+            "$ref": "#/components/schemas/CashAdvanceSettingsResponseDto"
+          }
+        },
+        "required": [
+          "modules",
+          "branches",
+          "cashAdvance"
+        ]
+      },
+      "SaveCashAdvanceSettingsDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Branch override; omit for the company default."
+          },
+          "dueOffset": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 8760,
+            "example": 24
+          },
+          "dueOffsetUnit": {
+            "enum": [
+              "HOURS",
+              "DAYS"
+            ],
+            "type": "string"
+          },
+          "defaultLimit": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "example": 5000
+          },
+          "allowPartyLimitOverride": {
+            "type": "boolean"
+          },
+          "allowConcurrentRequests": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dueOffset",
+          "dueOffsetUnit",
+          "allowPartyLimitOverride",
+          "allowConcurrentRequests"
+        ]
+      },
+      "SaveCashAdvanceSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "cashAdvance": {
+            "$ref": "#/components/schemas/CashAdvanceSettingsResponseDto"
+          }
+        },
+        "required": [
+          "cashAdvance"
+        ]
+      },
       "OcrFieldRuleDto": {
         "type": "object",
         "properties": {
@@ -47139,6 +47337,13 @@
       "CreateJournalVoucherDto": {
         "type": "object",
         "properties": {
+          "attachments": {
+            "type": "array",
+            "description": "Supporting files and OCR results",
+            "items": {
+              "type": "object"
+            }
+          },
           "status": {
             "enum": [
               "DRAFT",
@@ -47196,6 +47401,13 @@
       "UpdateJournalVoucherDto": {
         "type": "object",
         "properties": {
+          "attachments": {
+            "type": "array",
+            "description": "Supporting files and OCR results",
+            "items": {
+              "type": "object"
+            }
+          },
           "status": {
             "enum": [
               "DRAFT",
@@ -52928,6 +53140,10 @@
           "transactionNo": {
             "type": "string"
           },
+          "temporaryId": {
+            "type": "string",
+            "nullable": true
+          },
           "documentDate": {
             "type": "string"
           },
@@ -55169,6 +55385,10 @@
           "transactionNo": {
             "type": "string"
           },
+          "temporaryId": {
+            "type": "string",
+            "nullable": true
+          },
           "documentDate": {
             "type": "string"
           },
@@ -55698,6 +55918,11 @@
             "maxLength": 120,
             "example": "SOA-0001"
           },
+          "cashAdvanceRefundNo": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Cash Advance number selected through refund Copy From"
+          },
           "partyId": {
             "type": "string",
             "nullable": true,
@@ -55889,6 +56114,11 @@
             "nullable": true,
             "maxLength": 120,
             "example": "SOA-0001"
+          },
+          "cashAdvanceRefundNo": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Cash Advance number selected through refund Copy From"
           },
           "partyId": {
             "type": "string",
@@ -56210,6 +56440,10 @@
           },
           "transactionNo": {
             "type": "string"
+          },
+          "temporaryId": {
+            "type": "string",
+            "nullable": true
           },
           "documentDate": {
             "type": "string"
@@ -57074,764 +57308,83 @@
           "status"
         ]
       },
-      "AdvanceToSupplierResponseDto": {
+      "CashAdvanceSettlementCandidateDto": {
         "type": "object",
         "properties": {
           "id": {
-            "type": "string",
-            "example": "1"
+            "type": "string"
           },
           "transactionNo": {
-            "type": "string",
-            "example": "ATS-2026-000001"
-          },
-          "temporaryTransactionNo": {
-            "type": "string",
-            "nullable": true,
-            "example": "ATS-TMP-000001"
+            "type": "string"
           },
           "documentDate": {
-            "type": "string",
-            "example": "2026-08-17"
-          },
-          "partyId": {
-            "type": "string",
-            "nullable": true,
-            "example": "17"
-          },
-          "partyCode": {
-            "type": "string",
-            "example": "S000041"
-          },
-          "partyName": {
-            "type": "string",
-            "example": "Pacific Office Solutions, Inc."
-          },
-          "disbursementTypeId": {
-            "type": "string",
-            "nullable": true,
-            "example": "1"
-          },
-          "disbursementType": {
-            "type": "string",
-            "nullable": true,
-            "example": "Advances to Suppliers"
-          },
-          "disbursementAccountId": {
-            "type": "string",
-            "nullable": true,
-            "example": "1"
-          },
-          "creditAccountId": {
-            "type": "string",
-            "nullable": true,
-            "example": "1"
-          },
-          "accountCode": {
-            "type": "string",
-            "example": "104-100"
-          },
-          "accountTitle": {
-            "type": "string",
-            "nullable": true,
-            "example": "Advances to Suppliers"
-          },
-          "responsibilityCenter": {
-            "type": "string",
-            "nullable": true,
-            "example": "Purchasing"
-          },
-          "responsibilityCenterCode": {
-            "type": "string",
-            "nullable": true,
-            "example": "RC-PUR"
-          },
-          "projectName": {
-            "type": "string",
-            "nullable": true,
-            "example": "Branch Expansion"
-          },
-          "projectCode": {
-            "type": "string",
-            "nullable": true,
-            "example": "PRJ-002"
-          },
-          "currency": {
-            "type": "string",
-            "example": "PHP"
-          },
-          "exchangeRate": {
-            "type": "number",
-            "example": 1
-          },
-          "poReference": {
-            "type": "string",
-            "example": "PO-2026-0817"
-          },
-          "totalPoAmount": {
-            "type": "number",
-            "example": 120000
-          },
-          "advancePaymentType": {
-            "enum": [
-              "PERCENTAGE",
-              "FIXED_AMOUNT"
-            ],
-            "type": "string",
-            "example": "PERCENTAGE"
-          },
-          "advancePaymentPercentage": {
-            "type": "number",
-            "example": 30
-          },
-          "amount": {
-            "type": "number",
-            "example": 36000
-          },
-          "remarks": {
-            "type": "string",
-            "nullable": true,
-            "example": "Office equipment advance"
-          },
-          "status": {
-            "enum": [
-              "DRAFT",
-              "FOR_APPROVAL",
-              "POSTED",
-              "DISAPPROVED",
-              "CANCELLED",
-              "CLOSED"
-            ],
-            "type": "string",
-            "example": "DRAFT"
-          },
-          "createdBy": {
-            "type": "string",
-            "nullable": true,
-            "example": "Maria Santos"
-          },
-          "createdAt": {
-            "type": "string",
-            "example": "2026-08-17T09:00:00.000Z"
-          },
-          "updatedBy": {
-            "type": "string",
-            "nullable": true,
-            "example": "Maria Santos"
-          },
-          "updatedAt": {
-            "type": "string",
-            "nullable": true,
-            "example": "2026-08-17T09:00:00.000Z"
-          }
-        },
-        "required": [
-          "id",
-          "transactionNo",
-          "documentDate",
-          "partyCode",
-          "partyName",
-          "accountCode",
-          "currency",
-          "exchangeRate",
-          "poReference",
-          "totalPoAmount",
-          "advancePaymentType",
-          "advancePaymentPercentage",
-          "amount",
-          "status",
-          "createdAt"
-        ]
-      },
-      "NavigablePaginationMetaDto": {
-        "type": "object",
-        "properties": {
-          "page": {
-            "type": "number",
-            "example": 1,
-            "minimum": 1
-          },
-          "limit": {
-            "type": "number",
-            "example": 10,
-            "minimum": 1
-          },
-          "total": {
-            "type": "number",
-            "example": 1,
-            "minimum": 0
-          },
-          "totalPages": {
-            "type": "number",
-            "example": 1,
-            "minimum": 0
-          },
-          "hasNextPage": {
-            "type": "boolean",
-            "example": false
-          },
-          "hasPreviousPage": {
-            "type": "boolean",
-            "example": false
-          }
-        },
-        "required": [
-          "page",
-          "limit",
-          "total",
-          "totalPages",
-          "hasNextPage",
-          "hasPreviousPage"
-        ]
-      },
-      "AdvanceToSupplierListResponseDto": {
-        "type": "object",
-        "properties": {
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdvanceToSupplierResponseDto"
-            }
-          },
-          "meta": {
-            "$ref": "#/components/schemas/NavigablePaginationMetaDto"
-          }
-        },
-        "required": [
-          "items",
-          "meta"
-        ]
-      },
-      "AdvanceToSupplierCopyFromCandidateDetailDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "ATS-2026-000001"
-          },
-          "lineNumber": {
-            "type": "number",
-            "example": 1
-          },
-          "accountCode": {
-            "type": "string",
-            "nullable": true,
-            "example": "104-100"
-          },
-          "accountTitle": {
-            "type": "string",
-            "nullable": true,
-            "example": "Advances to Suppliers"
-          },
-          "grossAmount": {
-            "type": "number",
-            "example": 30000
-          },
-          "amount": {
-            "type": "number",
-            "example": 30000
-          },
-          "consumptionAmount": {
-            "type": "number",
-            "example": 30000
-          },
-          "particulars": {
-            "type": "string",
-            "nullable": true,
-            "example": "Supplier advance for PO-2026-000001"
-          },
-          "responsibilityCenter": {
-            "type": "string",
-            "nullable": true,
-            "example": "Purchasing"
-          },
-          "referenceNo": {
-            "type": "string",
-            "nullable": true,
-            "example": "PO:PO-2026-000001"
-          }
-        },
-        "required": [
-          "id",
-          "lineNumber",
-          "grossAmount",
-          "amount",
-          "consumptionAmount"
-        ]
-      },
-      "AdvanceToSupplierCopyFromCandidateDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "1"
-          },
-          "source": {
-            "type": "string",
-            "example": "Advances to Suppliers"
-          },
-          "sourceNo": {
-            "type": "string",
-            "example": "ATS-2026-000001"
-          },
-          "transactionNo": {
-            "type": "string",
-            "example": "ATS-2026-000001"
-          },
-          "documentDate": {
-            "type": "string",
-            "example": "2026-09-08"
+            "type": "string"
           },
           "branchUnitId": {
             "type": "number",
-            "nullable": true,
-            "example": 1
+            "nullable": true
           },
           "partyId": {
             "type": "string",
-            "nullable": true,
-            "example": "1"
+            "nullable": true
           },
           "partyCode": {
-            "type": "string",
-            "example": "SUP-0001"
+            "type": "string"
           },
           "partyName": {
-            "type": "string",
-            "example": "ABC Supplier"
+            "type": "string"
           },
           "currency": {
-            "type": "string",
-            "example": "PHP"
+            "type": "string"
           },
           "exchangeRate": {
-            "type": "number",
-            "example": 1
-          },
-          "grossAmount": {
-            "type": "number",
-            "example": 30000
-          },
-          "consumedGrossAmount": {
-            "type": "number",
-            "example": 5000
-          },
-          "availableGrossAmount": {
-            "type": "number",
-            "example": 25000
-          },
-          "amount": {
-            "type": "number",
-            "example": 30000
-          },
-          "consumedAmount": {
-            "type": "number",
-            "example": 5000
+            "type": "number"
           },
           "availableAmount": {
-            "type": "number",
-            "example": 25000
+            "type": "number"
           },
-          "poReference": {
-            "type": "string",
-            "nullable": true,
-            "example": "PO:PO-2026-000001"
+          "accountCode": {
+            "type": "string"
           },
-          "projectCode": {
-            "type": "string",
-            "nullable": true,
-            "example": "PRJ-001"
+          "accountTitle": {
+            "type": "string"
           },
-          "projectName": {
-            "type": "string",
-            "nullable": true,
-            "example": "Branch Renovation"
-          },
-          "remarks": {
-            "type": "string",
-            "nullable": true,
-            "example": "Supplier advance"
-          },
-          "details": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/AdvanceToSupplierCopyFromCandidateDetailDto"
-            }
+          "purpose": {
+            "enum": [
+              "REFUND",
+              "REIMBURSEMENT"
+            ],
+            "type": "string"
           }
         },
         "required": [
           "id",
-          "source",
-          "sourceNo",
           "transactionNo",
           "documentDate",
+          "branchUnitId",
+          "partyId",
           "partyCode",
           "partyName",
           "currency",
           "exchangeRate",
-          "grossAmount",
-          "consumedGrossAmount",
-          "availableGrossAmount",
-          "amount",
-          "consumedAmount",
           "availableAmount",
-          "details"
+          "accountCode",
+          "accountTitle",
+          "purpose"
         ]
       },
-      "AdvanceToSupplierCopyFromCandidatesResponseDto": {
+      "CashAdvanceSettlementCandidatesResponseDto": {
         "type": "object",
         "properties": {
           "records": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/AdvanceToSupplierCopyFromCandidateDto"
+              "$ref": "#/components/schemas/CashAdvanceSettlementCandidateDto"
             }
-          },
-          "pagination": {
-            "description": "Pagination metadata",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/PaginationMetaDto"
-              }
-            ]
           }
         },
         "required": [
-          "records",
-          "pagination"
-        ]
-      },
-      "CreateAdvanceToSupplierDto": {
-        "type": "object",
-        "properties": {
-          "branchUnitId": {
-            "type": "number",
-            "minimum": 1,
-            "description": "Branch Unit ID",
-            "example": 1
-          },
-          "partyId": {
-            "type": "string",
-            "description": "Party primary key ID",
-            "example": "1"
-          },
-          "partyCode": {
-            "type": "string",
-            "description": "Supplier party code",
-            "example": "S000041"
-          },
-          "partyName": {
-            "type": "string",
-            "description": "Supplier party name",
-            "example": "Pacific Office Solutions, Inc."
-          },
-          "disbursementTypeId": {
-            "type": "string",
-            "description": "Disbursement type ID",
-            "example": "1"
-          },
-          "disbursementType": {
-            "type": "string",
-            "description": "Disbursement type name snapshot",
-            "example": "Advances to Suppliers"
-          },
-          "disbursementAccountId": {
-            "type": "string",
-            "description": "Linked chart account ID",
-            "example": "1"
-          },
-          "creditAccountId": {
-            "type": "string",
-            "description": "Legacy credit account ID alias",
-            "example": "1"
-          },
-          "accountCode": {
-            "type": "string",
-            "description": "Default account code",
-            "example": "104-100"
-          },
-          "accountTitle": {
-            "type": "string",
-            "description": "Default account title",
-            "example": "Advances to Suppliers"
-          },
-          "responsibilityCenter": {
-            "type": "string",
-            "description": "Responsibility center name",
-            "example": "Purchasing"
-          },
-          "responsibilityCenterCode": {
-            "type": "string",
-            "description": "Responsibility center code",
-            "example": "RC-PUR"
-          },
-          "responsibilityCenterId": {
-            "type": "string",
-            "description": "Responsibility center ID"
-          },
-          "projectName": {
-            "type": "string",
-            "description": "Project name",
-            "example": "Branch Expansion"
-          },
-          "projectCode": {
-            "type": "string",
-            "description": "Project code",
-            "example": "PRJ-002"
-          },
-          "projectId": {
-            "type": "string",
-            "description": "Project ID"
-          },
-          "currency": {
-            "type": "string",
-            "description": "Currency code",
-            "example": "PHP"
-          },
-          "exchangeRate": {
-            "type": "string",
-            "description": "Exchange rate",
-            "example": "1.0000"
-          },
-          "poReference": {
-            "type": "string",
-            "description": "Purchase order reference",
-            "example": "PO-2026-0817"
-          },
-          "totalPoAmount": {
-            "type": "string",
-            "description": "Purchase order total amount",
-            "example": "120000.00"
-          },
-          "advancePaymentType": {
-            "enum": [
-              "PERCENTAGE",
-              "FIXED_AMOUNT"
-            ],
-            "type": "string",
-            "example": "PERCENTAGE"
-          },
-          "advancePaymentPercentage": {
-            "type": "string",
-            "description": "Advance payment percentage",
-            "example": "30.00"
-          },
-          "advancePaymentAmount": {
-            "type": "string",
-            "description": "Advance payment amount",
-            "example": "36000.00"
-          },
-          "documentDate": {
-            "type": "string",
-            "description": "Document date in YYYY-MM-DD format",
-            "example": "2026-08-17"
-          },
-          "transactionNo": {
-            "type": "string",
-            "description": "Custom ATS transaction number",
-            "example": "ATS-2026-000001"
-          },
-          "transNo": {
-            "type": "string",
-            "description": "Legacy alias for transactionNo"
-          },
-          "remarks": {
-            "type": "string",
-            "description": "Remarks",
-            "example": "Office equipment advance"
-          },
-          "status": {
-            "enum": [
-              "DRAFT",
-              "FOR_APPROVAL",
-              "POSTED",
-              "DISAPPROVED",
-              "CANCELLED",
-              "CLOSED"
-            ],
-            "type": "string",
-            "example": "DRAFT"
-          }
-        },
-        "required": [
-          "documentDate"
-        ]
-      },
-      "UpdateAdvanceToSupplierDto": {
-        "type": "object",
-        "properties": {
-          "branchUnitId": {
-            "type": "number",
-            "minimum": 1,
-            "description": "Branch Unit ID",
-            "example": 1
-          },
-          "partyId": {
-            "type": "string",
-            "description": "Party primary key ID",
-            "example": "1"
-          },
-          "partyCode": {
-            "type": "string",
-            "description": "Supplier party code",
-            "example": "S000041"
-          },
-          "partyName": {
-            "type": "string",
-            "description": "Supplier party name",
-            "example": "Pacific Office Solutions, Inc."
-          },
-          "disbursementTypeId": {
-            "type": "string",
-            "description": "Disbursement type ID",
-            "example": "1"
-          },
-          "disbursementType": {
-            "type": "string",
-            "description": "Disbursement type name snapshot",
-            "example": "Advances to Suppliers"
-          },
-          "disbursementAccountId": {
-            "type": "string",
-            "description": "Linked chart account ID",
-            "example": "1"
-          },
-          "creditAccountId": {
-            "type": "string",
-            "description": "Legacy credit account ID alias",
-            "example": "1"
-          },
-          "accountCode": {
-            "type": "string",
-            "description": "Default account code",
-            "example": "104-100"
-          },
-          "accountTitle": {
-            "type": "string",
-            "description": "Default account title",
-            "example": "Advances to Suppliers"
-          },
-          "responsibilityCenter": {
-            "type": "string",
-            "description": "Responsibility center name",
-            "example": "Purchasing"
-          },
-          "responsibilityCenterCode": {
-            "type": "string",
-            "description": "Responsibility center code",
-            "example": "RC-PUR"
-          },
-          "responsibilityCenterId": {
-            "type": "string",
-            "description": "Responsibility center ID"
-          },
-          "projectName": {
-            "type": "string",
-            "description": "Project name",
-            "example": "Branch Expansion"
-          },
-          "projectCode": {
-            "type": "string",
-            "description": "Project code",
-            "example": "PRJ-002"
-          },
-          "projectId": {
-            "type": "string",
-            "description": "Project ID"
-          },
-          "currency": {
-            "type": "string",
-            "description": "Currency code",
-            "example": "PHP"
-          },
-          "exchangeRate": {
-            "type": "string",
-            "description": "Exchange rate",
-            "example": "1.0000"
-          },
-          "poReference": {
-            "type": "string",
-            "description": "Purchase order reference",
-            "example": "PO-2026-0817"
-          },
-          "totalPoAmount": {
-            "type": "string",
-            "description": "Purchase order total amount",
-            "example": "120000.00"
-          },
-          "advancePaymentType": {
-            "enum": [
-              "PERCENTAGE",
-              "FIXED_AMOUNT"
-            ],
-            "type": "string",
-            "example": "PERCENTAGE"
-          },
-          "advancePaymentPercentage": {
-            "type": "string",
-            "description": "Advance payment percentage",
-            "example": "30.00"
-          },
-          "advancePaymentAmount": {
-            "type": "string",
-            "description": "Advance payment amount",
-            "example": "36000.00"
-          },
-          "documentDate": {
-            "type": "string",
-            "description": "Document date in YYYY-MM-DD format",
-            "example": "2026-08-17"
-          },
-          "transactionNo": {
-            "type": "string",
-            "description": "Custom ATS transaction number",
-            "example": "ATS-2026-000001"
-          },
-          "transNo": {
-            "type": "string",
-            "description": "Legacy alias for transactionNo"
-          },
-          "remarks": {
-            "type": "string",
-            "description": "Remarks",
-            "example": "Office equipment advance"
-          },
-          "status": {
-            "enum": [
-              "DRAFT",
-              "FOR_APPROVAL",
-              "POSTED",
-              "DISAPPROVED",
-              "CANCELLED",
-              "CLOSED"
-            ],
-            "type": "string",
-            "example": "DRAFT"
-          }
-        }
-      },
-      "UpdateAdvanceToSupplierStatusDto": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "enum": [
-              "DRAFT",
-              "FOR_APPROVAL",
-              "POSTED",
-              "DISAPPROVED",
-              "CANCELLED",
-              "CLOSED"
-            ],
-            "type": "string",
-            "example": "FOR_APPROVAL"
-          },
-          "reason": {
-            "type": "string",
-            "description": "Reason for status transition"
-          }
-        },
-        "required": [
-          "status"
+          "records"
         ]
       },
       "CashAdvanceLiquidationLineDto": {
@@ -58728,6 +58281,766 @@
         ]
       },
       "UpdateCashAdvanceStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "DRAFT",
+              "FOR_APPROVAL",
+              "POSTED",
+              "DISAPPROVED",
+              "CANCELLED",
+              "CLOSED"
+            ],
+            "type": "string",
+            "example": "FOR_APPROVAL"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Reason for status transition"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "AdvanceToSupplierResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "1"
+          },
+          "transactionNo": {
+            "type": "string",
+            "example": "ATS-2026-000001"
+          },
+          "temporaryTransactionNo": {
+            "type": "string",
+            "nullable": true,
+            "example": "ATS-TMP-000001"
+          },
+          "documentDate": {
+            "type": "string",
+            "example": "2026-08-17"
+          },
+          "partyId": {
+            "type": "string",
+            "nullable": true,
+            "example": "17"
+          },
+          "partyCode": {
+            "type": "string",
+            "example": "S000041"
+          },
+          "partyName": {
+            "type": "string",
+            "example": "Pacific Office Solutions, Inc."
+          },
+          "disbursementTypeId": {
+            "type": "string",
+            "nullable": true,
+            "example": "1"
+          },
+          "disbursementType": {
+            "type": "string",
+            "nullable": true,
+            "example": "Advances to Suppliers"
+          },
+          "disbursementAccountId": {
+            "type": "string",
+            "nullable": true,
+            "example": "1"
+          },
+          "creditAccountId": {
+            "type": "string",
+            "nullable": true,
+            "example": "1"
+          },
+          "accountCode": {
+            "type": "string",
+            "example": "104-100"
+          },
+          "accountTitle": {
+            "type": "string",
+            "nullable": true,
+            "example": "Advances to Suppliers"
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "nullable": true,
+            "example": "Purchasing"
+          },
+          "responsibilityCenterCode": {
+            "type": "string",
+            "nullable": true,
+            "example": "RC-PUR"
+          },
+          "projectName": {
+            "type": "string",
+            "nullable": true,
+            "example": "Branch Expansion"
+          },
+          "projectCode": {
+            "type": "string",
+            "nullable": true,
+            "example": "PRJ-002"
+          },
+          "currency": {
+            "type": "string",
+            "example": "PHP"
+          },
+          "exchangeRate": {
+            "type": "number",
+            "example": 1
+          },
+          "poReference": {
+            "type": "string",
+            "example": "PO-2026-0817"
+          },
+          "totalPoAmount": {
+            "type": "number",
+            "example": 120000
+          },
+          "advancePaymentType": {
+            "enum": [
+              "PERCENTAGE",
+              "FIXED_AMOUNT"
+            ],
+            "type": "string",
+            "example": "PERCENTAGE"
+          },
+          "advancePaymentPercentage": {
+            "type": "number",
+            "example": 30
+          },
+          "amount": {
+            "type": "number",
+            "example": 36000
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "example": "Office equipment advance"
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "FOR_APPROVAL",
+              "POSTED",
+              "DISAPPROVED",
+              "CANCELLED",
+              "CLOSED"
+            ],
+            "type": "string",
+            "example": "DRAFT"
+          },
+          "createdBy": {
+            "type": "string",
+            "nullable": true,
+            "example": "Maria Santos"
+          },
+          "createdAt": {
+            "type": "string",
+            "example": "2026-08-17T09:00:00.000Z"
+          },
+          "updatedBy": {
+            "type": "string",
+            "nullable": true,
+            "example": "Maria Santos"
+          },
+          "updatedAt": {
+            "type": "string",
+            "nullable": true,
+            "example": "2026-08-17T09:00:00.000Z"
+          }
+        },
+        "required": [
+          "id",
+          "transactionNo",
+          "documentDate",
+          "partyCode",
+          "partyName",
+          "accountCode",
+          "currency",
+          "exchangeRate",
+          "poReference",
+          "totalPoAmount",
+          "advancePaymentType",
+          "advancePaymentPercentage",
+          "amount",
+          "status",
+          "createdAt"
+        ]
+      },
+      "NavigablePaginationMetaDto": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "number",
+            "example": 1,
+            "minimum": 1
+          },
+          "limit": {
+            "type": "number",
+            "example": 10,
+            "minimum": 1
+          },
+          "total": {
+            "type": "number",
+            "example": 1,
+            "minimum": 0
+          },
+          "totalPages": {
+            "type": "number",
+            "example": 1,
+            "minimum": 0
+          },
+          "hasNextPage": {
+            "type": "boolean",
+            "example": false
+          },
+          "hasPreviousPage": {
+            "type": "boolean",
+            "example": false
+          }
+        },
+        "required": [
+          "page",
+          "limit",
+          "total",
+          "totalPages",
+          "hasNextPage",
+          "hasPreviousPage"
+        ]
+      },
+      "AdvanceToSupplierListResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdvanceToSupplierResponseDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/NavigablePaginationMetaDto"
+          }
+        },
+        "required": [
+          "items",
+          "meta"
+        ]
+      },
+      "AdvanceToSupplierCopyFromCandidateDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "ATS-2026-000001"
+          },
+          "lineNumber": {
+            "type": "number",
+            "example": 1
+          },
+          "accountCode": {
+            "type": "string",
+            "nullable": true,
+            "example": "104-100"
+          },
+          "accountTitle": {
+            "type": "string",
+            "nullable": true,
+            "example": "Advances to Suppliers"
+          },
+          "grossAmount": {
+            "type": "number",
+            "example": 30000
+          },
+          "amount": {
+            "type": "number",
+            "example": 30000
+          },
+          "consumptionAmount": {
+            "type": "number",
+            "example": 30000
+          },
+          "particulars": {
+            "type": "string",
+            "nullable": true,
+            "example": "Supplier advance for PO-2026-000001"
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "nullable": true,
+            "example": "Purchasing"
+          },
+          "referenceNo": {
+            "type": "string",
+            "nullable": true,
+            "example": "PO:PO-2026-000001"
+          }
+        },
+        "required": [
+          "id",
+          "lineNumber",
+          "grossAmount",
+          "amount",
+          "consumptionAmount"
+        ]
+      },
+      "AdvanceToSupplierCopyFromCandidateDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "1"
+          },
+          "source": {
+            "type": "string",
+            "example": "Advances to Suppliers"
+          },
+          "sourceNo": {
+            "type": "string",
+            "example": "ATS-2026-000001"
+          },
+          "transactionNo": {
+            "type": "string",
+            "example": "ATS-2026-000001"
+          },
+          "documentDate": {
+            "type": "string",
+            "example": "2026-09-08"
+          },
+          "branchUnitId": {
+            "type": "number",
+            "nullable": true,
+            "example": 1
+          },
+          "partyId": {
+            "type": "string",
+            "nullable": true,
+            "example": "1"
+          },
+          "partyCode": {
+            "type": "string",
+            "example": "SUP-0001"
+          },
+          "partyName": {
+            "type": "string",
+            "example": "ABC Supplier"
+          },
+          "currency": {
+            "type": "string",
+            "example": "PHP"
+          },
+          "exchangeRate": {
+            "type": "number",
+            "example": 1
+          },
+          "grossAmount": {
+            "type": "number",
+            "example": 30000
+          },
+          "consumedGrossAmount": {
+            "type": "number",
+            "example": 5000
+          },
+          "availableGrossAmount": {
+            "type": "number",
+            "example": 25000
+          },
+          "amount": {
+            "type": "number",
+            "example": 30000
+          },
+          "consumedAmount": {
+            "type": "number",
+            "example": 5000
+          },
+          "availableAmount": {
+            "type": "number",
+            "example": 25000
+          },
+          "poReference": {
+            "type": "string",
+            "nullable": true,
+            "example": "PO:PO-2026-000001"
+          },
+          "projectCode": {
+            "type": "string",
+            "nullable": true,
+            "example": "PRJ-001"
+          },
+          "projectName": {
+            "type": "string",
+            "nullable": true,
+            "example": "Branch Renovation"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "example": "Supplier advance"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdvanceToSupplierCopyFromCandidateDetailDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "sourceNo",
+          "transactionNo",
+          "documentDate",
+          "partyCode",
+          "partyName",
+          "currency",
+          "exchangeRate",
+          "grossAmount",
+          "consumedGrossAmount",
+          "availableGrossAmount",
+          "amount",
+          "consumedAmount",
+          "availableAmount",
+          "details"
+        ]
+      },
+      "AdvanceToSupplierCopyFromCandidatesResponseDto": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdvanceToSupplierCopyFromCandidateDto"
+            }
+          },
+          "pagination": {
+            "description": "Pagination metadata",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PaginationMetaDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "records",
+          "pagination"
+        ]
+      },
+      "CreateAdvanceToSupplierDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Branch Unit ID",
+            "example": 1
+          },
+          "partyId": {
+            "type": "string",
+            "description": "Party primary key ID",
+            "example": "1"
+          },
+          "partyCode": {
+            "type": "string",
+            "description": "Supplier party code",
+            "example": "S000041"
+          },
+          "partyName": {
+            "type": "string",
+            "description": "Supplier party name",
+            "example": "Pacific Office Solutions, Inc."
+          },
+          "disbursementTypeId": {
+            "type": "string",
+            "description": "Disbursement type ID",
+            "example": "1"
+          },
+          "disbursementType": {
+            "type": "string",
+            "description": "Disbursement type name snapshot",
+            "example": "Advances to Suppliers"
+          },
+          "disbursementAccountId": {
+            "type": "string",
+            "description": "Linked chart account ID",
+            "example": "1"
+          },
+          "creditAccountId": {
+            "type": "string",
+            "description": "Legacy credit account ID alias",
+            "example": "1"
+          },
+          "accountCode": {
+            "type": "string",
+            "description": "Default account code",
+            "example": "104-100"
+          },
+          "accountTitle": {
+            "type": "string",
+            "description": "Default account title",
+            "example": "Advances to Suppliers"
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "description": "Responsibility center name",
+            "example": "Purchasing"
+          },
+          "responsibilityCenterCode": {
+            "type": "string",
+            "description": "Responsibility center code",
+            "example": "RC-PUR"
+          },
+          "responsibilityCenterId": {
+            "type": "string",
+            "description": "Responsibility center ID"
+          },
+          "projectName": {
+            "type": "string",
+            "description": "Project name",
+            "example": "Branch Expansion"
+          },
+          "projectCode": {
+            "type": "string",
+            "description": "Project code",
+            "example": "PRJ-002"
+          },
+          "projectId": {
+            "type": "string",
+            "description": "Project ID"
+          },
+          "currency": {
+            "type": "string",
+            "description": "Currency code",
+            "example": "PHP"
+          },
+          "exchangeRate": {
+            "type": "string",
+            "description": "Exchange rate",
+            "example": "1.0000"
+          },
+          "poReference": {
+            "type": "string",
+            "description": "Purchase order reference",
+            "example": "PO-2026-0817"
+          },
+          "totalPoAmount": {
+            "type": "string",
+            "description": "Purchase order total amount",
+            "example": "120000.00"
+          },
+          "advancePaymentType": {
+            "enum": [
+              "PERCENTAGE",
+              "FIXED_AMOUNT"
+            ],
+            "type": "string",
+            "example": "PERCENTAGE"
+          },
+          "advancePaymentPercentage": {
+            "type": "string",
+            "description": "Advance payment percentage",
+            "example": "30.00"
+          },
+          "advancePaymentAmount": {
+            "type": "string",
+            "description": "Advance payment amount",
+            "example": "36000.00"
+          },
+          "documentDate": {
+            "type": "string",
+            "description": "Document date in YYYY-MM-DD format",
+            "example": "2026-08-17"
+          },
+          "transactionNo": {
+            "type": "string",
+            "description": "Custom ATS transaction number",
+            "example": "ATS-2026-000001"
+          },
+          "transNo": {
+            "type": "string",
+            "description": "Legacy alias for transactionNo"
+          },
+          "remarks": {
+            "type": "string",
+            "description": "Remarks",
+            "example": "Office equipment advance"
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "FOR_APPROVAL",
+              "POSTED",
+              "DISAPPROVED",
+              "CANCELLED",
+              "CLOSED"
+            ],
+            "type": "string",
+            "example": "DRAFT"
+          }
+        },
+        "required": [
+          "documentDate"
+        ]
+      },
+      "UpdateAdvanceToSupplierDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Branch Unit ID",
+            "example": 1
+          },
+          "partyId": {
+            "type": "string",
+            "description": "Party primary key ID",
+            "example": "1"
+          },
+          "partyCode": {
+            "type": "string",
+            "description": "Supplier party code",
+            "example": "S000041"
+          },
+          "partyName": {
+            "type": "string",
+            "description": "Supplier party name",
+            "example": "Pacific Office Solutions, Inc."
+          },
+          "disbursementTypeId": {
+            "type": "string",
+            "description": "Disbursement type ID",
+            "example": "1"
+          },
+          "disbursementType": {
+            "type": "string",
+            "description": "Disbursement type name snapshot",
+            "example": "Advances to Suppliers"
+          },
+          "disbursementAccountId": {
+            "type": "string",
+            "description": "Linked chart account ID",
+            "example": "1"
+          },
+          "creditAccountId": {
+            "type": "string",
+            "description": "Legacy credit account ID alias",
+            "example": "1"
+          },
+          "accountCode": {
+            "type": "string",
+            "description": "Default account code",
+            "example": "104-100"
+          },
+          "accountTitle": {
+            "type": "string",
+            "description": "Default account title",
+            "example": "Advances to Suppliers"
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "description": "Responsibility center name",
+            "example": "Purchasing"
+          },
+          "responsibilityCenterCode": {
+            "type": "string",
+            "description": "Responsibility center code",
+            "example": "RC-PUR"
+          },
+          "responsibilityCenterId": {
+            "type": "string",
+            "description": "Responsibility center ID"
+          },
+          "projectName": {
+            "type": "string",
+            "description": "Project name",
+            "example": "Branch Expansion"
+          },
+          "projectCode": {
+            "type": "string",
+            "description": "Project code",
+            "example": "PRJ-002"
+          },
+          "projectId": {
+            "type": "string",
+            "description": "Project ID"
+          },
+          "currency": {
+            "type": "string",
+            "description": "Currency code",
+            "example": "PHP"
+          },
+          "exchangeRate": {
+            "type": "string",
+            "description": "Exchange rate",
+            "example": "1.0000"
+          },
+          "poReference": {
+            "type": "string",
+            "description": "Purchase order reference",
+            "example": "PO-2026-0817"
+          },
+          "totalPoAmount": {
+            "type": "string",
+            "description": "Purchase order total amount",
+            "example": "120000.00"
+          },
+          "advancePaymentType": {
+            "enum": [
+              "PERCENTAGE",
+              "FIXED_AMOUNT"
+            ],
+            "type": "string",
+            "example": "PERCENTAGE"
+          },
+          "advancePaymentPercentage": {
+            "type": "string",
+            "description": "Advance payment percentage",
+            "example": "30.00"
+          },
+          "advancePaymentAmount": {
+            "type": "string",
+            "description": "Advance payment amount",
+            "example": "36000.00"
+          },
+          "documentDate": {
+            "type": "string",
+            "description": "Document date in YYYY-MM-DD format",
+            "example": "2026-08-17"
+          },
+          "transactionNo": {
+            "type": "string",
+            "description": "Custom ATS transaction number",
+            "example": "ATS-2026-000001"
+          },
+          "transNo": {
+            "type": "string",
+            "description": "Legacy alias for transactionNo"
+          },
+          "remarks": {
+            "type": "string",
+            "description": "Remarks",
+            "example": "Office equipment advance"
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "FOR_APPROVAL",
+              "POSTED",
+              "DISAPPROVED",
+              "CANCELLED",
+              "CLOSED"
+            ],
+            "type": "string",
+            "example": "DRAFT"
+          }
+        }
+      },
+      "UpdateAdvanceToSupplierStatusDto": {
         "type": "object",
         "properties": {
           "status": {
@@ -64042,6 +64355,15 @@
             "description": "ATC Code",
             "example": "WC100"
           },
+          "atcTreatment": {
+            "type": "string",
+            "enum": [
+              "Inclusive",
+              "Top Up",
+              "None"
+            ],
+            "default": "None"
+          },
           "atcRate": {
             "type": "number",
             "description": "ATC Percent",
@@ -64425,6 +64747,14 @@
             "nullable": true,
             "description": "EWT code",
             "example": "WC100"
+          },
+          "atcTreatment": {
+            "type": "string",
+            "enum": [
+              "Inclusive",
+              "Top Up",
+              "None"
+            ]
           },
           "ewtId": {
             "type": "number",
@@ -65122,6 +65452,15 @@
             "description": "EWT Code",
             "example": "WC100"
           },
+          "atcTreatment": {
+            "type": "string",
+            "enum": [
+              "Inclusive",
+              "Top Up",
+              "None"
+            ],
+            "default": "None"
+          },
           "atcRate": {
             "type": "number",
             "description": "ATC rate",
@@ -65475,6 +65814,11 @@
             "description": "VAT type/code",
             "example": "Input VAT"
           },
+          "vatTypeId": {
+            "type": "number",
+            "nullable": true,
+            "description": "VAT tax ID"
+          },
           "vatPercent": {
             "type": "number",
             "description": "VAT percent",
@@ -65490,6 +65834,14 @@
             "nullable": true,
             "description": "EWT code",
             "example": "WC100"
+          },
+          "atcTreatment": {
+            "type": "string",
+            "enum": [
+              "Inclusive",
+              "Top Up",
+              "None"
+            ]
           },
           "atcId": {
             "type": "number",
@@ -68316,155 +68668,6 @@
             }
           }
         }
-      },
-      "ModuleSettingsModuleResponseDto": {
-        "type": "object",
-        "properties": {
-          "code": {
-            "type": "string"
-          },
-          "name": {
-            "type": "string"
-          },
-          "description": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "required": [
-          "code",
-          "name",
-          "description"
-        ]
-      },
-      "ModuleSettingsBranchResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "number"
-          },
-          "code": {
-            "type": "string",
-            "nullable": true
-          },
-          "name": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "code",
-          "name"
-        ]
-      },
-      "CashAdvanceSettingsResponseDto": {
-        "type": "object",
-        "properties": {
-          "dueOffset": {
-            "type": "number"
-          },
-          "dueOffsetUnit": {
-            "enum": [
-              "HOURS",
-              "DAYS"
-            ],
-            "type": "string"
-          },
-          "defaultLimit": {
-            "type": "number",
-            "nullable": true
-          },
-          "allowPartyLimitOverride": {
-            "type": "boolean"
-          },
-          "allowConcurrentRequests": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "dueOffset",
-          "dueOffsetUnit",
-          "defaultLimit",
-          "allowPartyLimitOverride",
-          "allowConcurrentRequests"
-        ]
-      },
-      "ModuleSettingsResponseDto": {
-        "type": "object",
-        "properties": {
-          "modules": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ModuleSettingsModuleResponseDto"
-            }
-          },
-          "branches": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/ModuleSettingsBranchResponseDto"
-            }
-          },
-          "cashAdvance": {
-            "$ref": "#/components/schemas/CashAdvanceSettingsResponseDto"
-          }
-        },
-        "required": [
-          "modules",
-          "branches",
-          "cashAdvance"
-        ]
-      },
-      "SaveCashAdvanceSettingsDto": {
-        "type": "object",
-        "properties": {
-          "branchUnitId": {
-            "type": "number",
-            "minimum": 1,
-            "description": "Branch override; omit for the company default."
-          },
-          "dueOffset": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 8760,
-            "example": 24
-          },
-          "dueOffsetUnit": {
-            "enum": [
-              "HOURS",
-              "DAYS"
-            ],
-            "type": "string"
-          },
-          "defaultLimit": {
-            "type": "number",
-            "nullable": true,
-            "minimum": 0,
-            "example": 5000
-          },
-          "allowPartyLimitOverride": {
-            "type": "boolean"
-          },
-          "allowConcurrentRequests": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "dueOffset",
-          "dueOffsetUnit",
-          "allowPartyLimitOverride",
-          "allowConcurrentRequests"
-        ]
-      },
-      "SaveCashAdvanceSettingsResponseDto": {
-        "type": "object",
-        "properties": {
-          "cashAdvance": {
-            "$ref": "#/components/schemas/CashAdvanceSettingsResponseDto"
-          }
-        },
-        "required": [
-          "cashAdvance"
-        ]
       }
     }
   }
