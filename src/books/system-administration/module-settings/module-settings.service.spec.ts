@@ -1,10 +1,16 @@
 import type { CoreLookupService } from '../../../core/access/core-lookup.service';
 import type { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import type { EntitlementService } from '../../../common/access/entitlements/entitlement.service';
+import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { DefaultCashAdvanceSettings, ModuleSettingsService } from './module-settings.service';
 
 describe('ModuleSettingsService cash advance settings', () => {
   const findFirst = jest.fn();
-  const service = new ModuleSettingsService({ persistence: { moduleSetting: { findFirst } } } as unknown as BooksPrismaService, {} as CoreLookupService);
+  const service = new ModuleSettingsService(
+    { persistence: { moduleSetting: { findFirst } } } as unknown as BooksPrismaService,
+    {} as CoreLookupService,
+    {} as EntitlementService,
+  );
 
   beforeEach(() => findFirst.mockReset());
 
@@ -52,5 +58,24 @@ describe('ModuleSettingsService cash advance settings', () => {
     findFirst.mockResolvedValueOnce(null);
 
     await expect(service.getCashAdvanceSettings(12)).resolves.toEqual(DefaultCashAdvanceSettings);
+  });
+});
+
+describe('ModuleSettingsService available modules', () => {
+  it('lists only active modules from the selected company subscription', async () => {
+    const findManyModules = jest.fn().mockResolvedValue([{ code: 'CA', name: 'Cash Advance', description: null }]);
+    const findManyCompanyUnits = jest.fn().mockResolvedValue([]);
+    const getCompanyAllowedModules = jest.fn().mockResolvedValue([{ code: 'CA' }, { code: 'PCV' }]);
+    const service = new ModuleSettingsService(
+      { persistence: { moduleSetting: { findFirst: jest.fn().mockResolvedValue(null) } } } as unknown as BooksPrismaService,
+      { assertCompanyAccess: jest.fn(), findManyModules, findManyCompanyUnits } as unknown as CoreLookupService,
+      { getCompanyAllowedModules } as unknown as EntitlementService,
+    );
+
+    const result = await service.list({ id: 9, companyId: 12 } as AuthUser);
+
+    expect(getCompanyAllowedModules).toHaveBeenCalledWith(12);
+    expect(findManyModules).toHaveBeenCalledWith(expect.objectContaining({ where: { isActive: true, code: { in: ['CA', 'PCV'] } } }));
+    expect(result.modules).toEqual([{ code: 'CA', name: 'Cash Advance', description: null }]);
   });
 });

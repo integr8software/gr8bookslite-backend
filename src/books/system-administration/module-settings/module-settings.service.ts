@@ -3,6 +3,7 @@ import { CompanyUnitType } from '#gr8neo/prisma/core';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import { ensureModuleAction } from '../../../common/utils/module-permissions.util';
+import { EntitlementService } from '../../../common/access/entitlements/entitlement.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { SaveCashAdvanceSettingsDto } from './save-cash-advance-settings.dto';
@@ -28,6 +29,7 @@ export class ModuleSettingsService {
   constructor(
     private readonly books: BooksPrismaService,
     private readonly core: CoreLookupService,
+    private readonly entitlements: EntitlementService,
   ) {}
 
   private get companySettings() {
@@ -39,8 +41,9 @@ export class ModuleSettingsService {
     await this.core.assertCompanyAccess(user, companyId);
     const branchUnitId = requestedBranchUnitId ? Number(requestedBranchUnitId) : null;
     if (branchUnitId !== null) await this.assertBranch(companyId, branchUnitId);
+    const subscribedModuleCodes = (await this.entitlements.getCompanyAllowedModules(companyId)).map((module) => module.code);
     const modules = await this.core.findManyModules({
-      where: { isActive: true },
+      where: { isActive: true, code: { in: subscribedModuleCodes } },
       orderBy: [{ name: 'asc' }, { code: 'asc' }],
       select: { code: true, name: true, description: true },
     });

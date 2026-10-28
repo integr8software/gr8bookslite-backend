@@ -41,13 +41,12 @@ import { RevolvingFundInclude } from './prisma/revolving-fund.include';
 export const RevolvingFundModuleCode = 'RF';
 export const RevolvingFundCopySourceLabel = 'Revolving Fund';
 
-const ActiveRevolvingFundReplenishmentStatuses = [
-  RevolvingFundReplenishmentStatus.DRAFT,
-  RevolvingFundReplenishmentStatus.FOR_APPROVAL,
-  RevolvingFundReplenishmentStatus.SAVED,
+const ProtectedRevolvingFundStatuses: RevolvingFundStatus[] = [
+  RevolvingFundStatus.DRAFT,
+  RevolvingFundStatus.FOR_APPROVAL,
+  RevolvingFundStatus.SAVED,
+  RevolvingFundStatus.CANCELLED,
 ];
-
-const ProtectedRevolvingFundStatuses: RevolvingFundStatus[] = [RevolvingFundStatus.DRAFT, RevolvingFundStatus.FOR_APPROVAL, RevolvingFundStatus.CANCELLED];
 
 type PartyWithAddresses = Party & { addresses: PartyAddress[] };
 
@@ -734,6 +733,13 @@ export class RevolvingFundService {
     }
 
     if (existing.status === targetStatus) return RevolvingFundMapper.toResponseDto(existing);
+    if (
+      ((existing.status === RevolvingFundStatus.SAVED && targetStatus === RevolvingFundStatus.DRAFT) ||
+        (existing.status === RevolvingFundStatus.CANCELLED && targetStatus === RevolvingFundStatus.SAVED)) &&
+      (await this.resolveApprovalAwareSubmissionStatus(companyId, RevolvingFundStatus.FOR_APPROVAL)) !== RevolvingFundStatus.SAVED
+    ) {
+      throw new BadRequestException('This action is available only when approval is disabled.');
+    }
     assertTransactionStatusChange(existing, targetStatus);
     if (targetStatus !== existing.status) {
       await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
@@ -749,6 +755,16 @@ export class RevolvingFundService {
       status: targetStatus,
       updatedByUserId: user.id,
     };
+    if (existing.status === RevolvingFundStatus.SAVED && targetStatus === RevolvingFundStatus.DRAFT) {
+      statusData.approvedByUserId = null;
+      statusData.approvedAt = null;
+      statusData.postedByUserId = null;
+      statusData.postedAt = null;
+    }
+    if (existing.status === RevolvingFundStatus.CANCELLED && targetStatus === RevolvingFundStatus.SAVED) {
+      statusData.cancelledByUserId = null;
+      statusData.cancelledAt = null;
+    }
     if (targetStatus !== RevolvingFundStatus.DRAFT && existing.temporaryTransactionNo) {
       statusData.transactionNo = await resolveTransactionNumberForCompanyBranch(
         this.prisma,
@@ -1091,7 +1107,7 @@ export class RevolvingFundService {
         replenishment: {
           deletedAt: null,
 
-          status: { in: ActiveRevolvingFundReplenishmentStatuses },
+          status: { not: RevolvingFundReplenishmentStatus.CANCELLED },
         },
       },
 
@@ -1389,15 +1405,15 @@ type StatusRecord = { status: RevolvingFundStatus; postedAt?: Date | null };
 const allowedStatusTransitions: Record<RevolvingFundStatus, readonly RevolvingFundStatus[]> = {
   [RevolvingFundStatus.DRAFT]: [RevolvingFundStatus.FOR_APPROVAL, RevolvingFundStatus.SAVED],
   [RevolvingFundStatus.FOR_APPROVAL]: [RevolvingFundStatus.DRAFT, RevolvingFundStatus.SAVED, RevolvingFundStatus.DISAPPROVED, RevolvingFundStatus.CANCELLED],
-  [RevolvingFundStatus.SAVED]: [RevolvingFundStatus.FOR_APPROVAL, RevolvingFundStatus.CANCELLED],
+  [RevolvingFundStatus.SAVED]: [RevolvingFundStatus.DRAFT, RevolvingFundStatus.FOR_APPROVAL, RevolvingFundStatus.CANCELLED],
   [RevolvingFundStatus.DISAPPROVED]: [RevolvingFundStatus.DRAFT, RevolvingFundStatus.FOR_APPROVAL, RevolvingFundStatus.CANCELLED],
-  [RevolvingFundStatus.CANCELLED]: [],
+  [RevolvingFundStatus.CANCELLED]: [RevolvingFundStatus.SAVED],
   [RevolvingFundStatus.CLOSED]: [],
 };
 
 function assertTransactionStatusChange(record: StatusRecord, target: RevolvingFundStatus): void {
   if (record.status === target) return;
-  if (record.postedAt) {
+  if (record.postedAt && !(record.status === RevolvingFundStatus.SAVED && target === RevolvingFundStatus.DRAFT)) {
     throw new BadRequestException(
       target === RevolvingFundStatus.CANCELLED
         ? 'Cannot cancel: this transaction is already posted.'

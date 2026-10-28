@@ -45,7 +45,10 @@ describe('PettyCashReplenishmentService', () => {
     const approved = { status: PettyCashReplenishmentStatus.SAVED, postedAt: new Date() };
     expect(() => assertTransactionStatusChange(approved, PettyCashReplenishmentStatus.CANCELLED)).not.toThrow();
     expect(() => assertTransactionStatusChange(approved, PettyCashReplenishmentStatus.FOR_APPROVAL)).not.toThrow();
-    expect(() => assertTransactionStatusChange(approved, PettyCashReplenishmentStatus.DRAFT)).toThrow(BadRequestException);
+    expect(() => assertTransactionStatusChange(approved, PettyCashReplenishmentStatus.DRAFT)).not.toThrow();
+    expect(() =>
+      assertTransactionStatusChange({ status: PettyCashReplenishmentStatus.CANCELLED, postedAt: null }, PettyCashReplenishmentStatus.SAVED),
+    ).not.toThrow();
     expect(() => assertDraftCanBeDeleted(approved)).toThrow(BadRequestException);
     expect(() => assertDraftCanBeDeleted({ status: PettyCashReplenishmentStatus.DRAFT })).not.toThrow();
   });
@@ -104,8 +107,8 @@ describe('PettyCashReplenishmentService', () => {
     expect(service.isSubmittedStatus(PettyCashReplenishmentStatus.CANCELLED)).toBe(false);
   });
 
-  it.each([PettyCashReplenishmentStatus.CANCELLED, PettyCashReplenishmentStatus.FOR_APPROVAL])(
-    'blocks %s after a Cash Voucher has copied the replenishment, even if that voucher was cancelled',
+  it.each([PettyCashReplenishmentStatus.CANCELLED, PettyCashReplenishmentStatus.DRAFT, PettyCashReplenishmentStatus.FOR_APPROVAL])(
+    'blocks %s after an active Cash Voucher has copied the replenishment',
     async (targetStatus) => {
       const cashFindFirst = jest.fn().mockResolvedValue({ voucher: { transactionNo: 'CV-9' } });
       const statusService = new PettyCashReplenishmentService(
@@ -122,11 +125,34 @@ describe('PettyCashReplenishmentService', () => {
       await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 88n, 'PCR-88', targetStatus)).rejects.toThrow('CV-9');
       expect(cashFindFirst).toHaveBeenCalledWith(
         expect.objectContaining({
-          where: expect.objectContaining({ voucher: expect.not.objectContaining({ status: expect.anything() }) }),
+          where: expect.objectContaining({ voucher: expect.objectContaining({ status: { not: 'CANCELLED' } }) }),
         }),
       );
     },
   );
+
+  it('allows return to Draft when copied Cash and Disbursement Vouchers are cancelled', async () => {
+    const cashFindFirst = jest.fn().mockResolvedValue(null);
+    const disbursementFindFirst = jest.fn().mockResolvedValue(null);
+    const statusService = new PettyCashReplenishmentService(
+      {
+        persistence: {
+          cashVoucherDetail: { findFirst: cashFindFirst },
+          disbursementVoucherDetail: { findFirst: disbursementFindFirst },
+        },
+      } as unknown as BooksPrismaService,
+      dummyCore,
+      {} as CompanyCurrencyService,
+    ) as unknown as PettyCashReplenishmentServiceInternals;
+
+    await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 88n, 'PCR-88', PettyCashReplenishmentStatus.DRAFT)).resolves.toBeUndefined();
+    expect(cashFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ voucher: expect.objectContaining({ status: { not: 'CANCELLED' } }) }) }),
+    );
+    expect(disbursementFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ voucher: expect.objectContaining({ status: { not: 'CANCELLED' } }) }) }),
+    );
+  });
 
   it('blocks cancellation after a Disbursement Voucher has copied the replenishment', async () => {
     const statusService = new PettyCashReplenishmentService(

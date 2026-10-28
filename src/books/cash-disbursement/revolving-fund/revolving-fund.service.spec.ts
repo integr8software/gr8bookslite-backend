@@ -7,6 +7,7 @@ import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { RevolvingFundService } from './revolving-fund.service';
 
 type RevolvingFundServiceInternals = {
+  assertStatusChangeAllowedWhenUsed: (companyId: number, recordId: bigint, transactionNo: string, targetStatus: RevolvingFundStatus) => Promise<void>;
   isSubmittedStatus: (status: RevolvingFundStatus) => boolean;
   getPostedAuditData: (status: RevolvingFundStatus, userId: number) => Record<string, unknown>;
   resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: RevolvingFundStatus) => Promise<RevolvingFundStatus>;
@@ -25,6 +26,26 @@ type RevolvingFundServiceInternals = {
 };
 
 describe('RevolvingFundService', () => {
+  it('allows Return to Draft after a cancelled replenishment, but blocks an active one', async () => {
+    const findFirst = jest
+      .fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ replenishment: { transactionNo: 'RFR-42' } });
+    const statusService = new RevolvingFundService(
+      { persistence: { revolvingFundReplenishmentDetail: { findFirst } } } as unknown as BooksPrismaService,
+      {} as CoreLookupService,
+      {} as CompanyCurrencyService,
+    ) as unknown as RevolvingFundServiceInternals;
+
+    await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 301n, 'RF-301', RevolvingFundStatus.DRAFT)).resolves.toBeUndefined();
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ replenishment: expect.objectContaining({ status: { not: 'CANCELLED' } }) }),
+      }),
+    );
+    await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 301n, 'RF-301', RevolvingFundStatus.DRAFT)).rejects.toThrow('RFR-42');
+  });
+
   const dummyCore = {
     assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
     auditUserNames: jest.fn().mockResolvedValue(new Map()),

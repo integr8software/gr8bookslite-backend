@@ -34,7 +34,8 @@ describe('PettyCashVoucherService', () => {
     const approved = { status: PettyCashVoucherStatus.SAVED, postedAt: new Date() };
     expect(() => assertTransactionStatusChange(approved, PettyCashVoucherStatus.CANCELLED)).not.toThrow();
     expect(() => assertTransactionStatusChange(approved, PettyCashVoucherStatus.FOR_APPROVAL)).not.toThrow();
-    expect(() => assertTransactionStatusChange(approved, PettyCashVoucherStatus.DRAFT)).toThrow(BadRequestException);
+    expect(() => assertTransactionStatusChange(approved, PettyCashVoucherStatus.DRAFT)).not.toThrow();
+    expect(() => assertTransactionStatusChange({ status: PettyCashVoucherStatus.CANCELLED, postedAt: null }, PettyCashVoucherStatus.SAVED)).not.toThrow();
     expect(() => assertDraftCanBeDeleted(approved)).toThrow(BadRequestException);
     expect(() => assertDraftCanBeDeleted({ status: PettyCashVoucherStatus.DRAFT })).not.toThrow();
   });
@@ -52,7 +53,7 @@ describe('PettyCashVoucherService', () => {
     expect(service.isSubmittedStatus(PettyCashVoucherStatus.CANCELLED)).toBe(false);
   });
 
-  it.each([PettyCashVoucherStatus.CANCELLED, PettyCashVoucherStatus.FOR_APPROVAL])(
+  it.each([PettyCashVoucherStatus.CANCELLED, PettyCashVoucherStatus.DRAFT, PettyCashVoucherStatus.FOR_APPROVAL])(
     'allows %s when a copied replenishment is also cancelled',
     async (targetStatus) => {
       const findFirst = jest.fn().mockResolvedValue(null);
@@ -67,14 +68,14 @@ describe('PettyCashVoucherService', () => {
         expect.objectContaining({
           where: expect.objectContaining({
             pettyCashVoucherId: 301n,
-            replenishment: expect.objectContaining({ status: { in: expect.not.arrayContaining(['CANCELLED']) } }),
+            replenishment: expect.objectContaining({ status: { not: 'CANCELLED' } }),
           }),
         }),
       );
     },
   );
 
-  it.each([PettyCashVoucherStatus.CANCELLED, PettyCashVoucherStatus.FOR_APPROVAL])(
+  it.each([PettyCashVoucherStatus.CANCELLED, PettyCashVoucherStatus.DRAFT, PettyCashVoucherStatus.FOR_APPROVAL])(
     'blocks %s while an active replenishment uses the voucher',
     async (targetStatus) => {
       const statusService = new PettyCashVoucherService(

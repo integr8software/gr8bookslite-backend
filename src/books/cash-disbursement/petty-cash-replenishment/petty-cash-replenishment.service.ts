@@ -1,5 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  CashVoucherStatus,
+  DisbursementVoucherStatus,
   Party,
   PartyAddress,
   PettyCashVoucherStatus,
@@ -52,6 +54,7 @@ const ActivePettyCashReplenishmentStatuses = [
 const ProtectedPettyCashReplenishmentStatuses: PettyCashReplenishmentStatus[] = [
   PettyCashReplenishmentStatus.DRAFT,
   PettyCashReplenishmentStatus.FOR_APPROVAL,
+  PettyCashReplenishmentStatus.SAVED,
   PettyCashReplenishmentStatus.CANCELLED,
 ];
 
@@ -506,6 +509,13 @@ export class PettyCashReplenishmentService {
     }
 
     if (existing.status === targetStatus) return PettyCashReplenishmentMapper.toResponseDto(existing);
+    if (
+      ((existing.status === PettyCashReplenishmentStatus.SAVED && targetStatus === PettyCashReplenishmentStatus.DRAFT) ||
+        (existing.status === PettyCashReplenishmentStatus.CANCELLED && targetStatus === PettyCashReplenishmentStatus.SAVED)) &&
+      (await this.resolveApprovalAwareSubmissionStatus(companyId, PettyCashReplenishmentStatus.FOR_APPROVAL)) !== PettyCashReplenishmentStatus.SAVED
+    ) {
+      throw new BadRequestException('This action is available only when approval is disabled.');
+    }
     assertTransactionStatusChange(existing, targetStatus);
     if (targetStatus !== existing.status) {
       await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
@@ -527,6 +537,16 @@ export class PettyCashReplenishmentService {
     if (existing.status === PettyCashReplenishmentStatus.SAVED && targetStatus === PettyCashReplenishmentStatus.FOR_APPROVAL) {
       statusData.approvedByUserId = null;
       statusData.approvedAt = null;
+    }
+    if (targetStatus === PettyCashReplenishmentStatus.DRAFT && existing.status === PettyCashReplenishmentStatus.SAVED) {
+      statusData.approvedByUserId = null;
+      statusData.approvedAt = null;
+    }
+    if (existing.status === PettyCashReplenishmentStatus.CANCELLED && targetStatus === PettyCashReplenishmentStatus.SAVED) {
+      statusData.cancelledByUserId = null;
+      statusData.cancelledAt = null;
+      statusData.postedByUserId = user.id;
+      statusData.postedAt = now;
     }
     if (targetStatus === PettyCashReplenishmentStatus.SAVED) {
       statusData.approvedByUserId = user.id;
@@ -1010,6 +1030,7 @@ export class PettyCashReplenishmentService {
           voucher: {
             deletedAt: null,
             referenceModule: PettyCashReplenishmentCopySourceLabel,
+            status: { not: CashVoucherStatus.CANCELLED },
           },
         },
         select: { id: true, voucher: { select: { transactionNo: true } } },
@@ -1021,6 +1042,7 @@ export class PettyCashReplenishmentService {
           voucher: {
             deletedAt: null,
             referenceModule: PettyCashReplenishmentCopySourceLabel,
+            status: { not: DisbursementVoucherStatus.CANCELLED },
           },
         },
         select: { id: true, voucher: { select: { transactionNo: true } } },
@@ -1226,13 +1248,13 @@ const allowedStatusTransitions: Record<PettyCashReplenishmentStatus, readonly Pe
     PettyCashReplenishmentStatus.DISAPPROVED,
     PettyCashReplenishmentStatus.CANCELLED,
   ],
-  [PettyCashReplenishmentStatus.SAVED]: [PettyCashReplenishmentStatus.FOR_APPROVAL, PettyCashReplenishmentStatus.CANCELLED],
+  [PettyCashReplenishmentStatus.SAVED]: [PettyCashReplenishmentStatus.DRAFT, PettyCashReplenishmentStatus.FOR_APPROVAL, PettyCashReplenishmentStatus.CANCELLED],
   [PettyCashReplenishmentStatus.DISAPPROVED]: [
     PettyCashReplenishmentStatus.DRAFT,
     PettyCashReplenishmentStatus.FOR_APPROVAL,
     PettyCashReplenishmentStatus.CANCELLED,
   ],
-  [PettyCashReplenishmentStatus.CANCELLED]: [],
+  [PettyCashReplenishmentStatus.CANCELLED]: [PettyCashReplenishmentStatus.SAVED],
   [PettyCashReplenishmentStatus.CLOSED]: [],
 };
 
@@ -1242,7 +1264,9 @@ export function assertTransactionStatusChange(record: StatusRecord, target: Pett
     record.postedAt &&
     !(
       record.status === PettyCashReplenishmentStatus.SAVED &&
-      (target === PettyCashReplenishmentStatus.FOR_APPROVAL || target === PettyCashReplenishmentStatus.CANCELLED)
+      (target === PettyCashReplenishmentStatus.DRAFT ||
+        target === PettyCashReplenishmentStatus.FOR_APPROVAL ||
+        target === PettyCashReplenishmentStatus.CANCELLED)
     )
   ) {
     throw new BadRequestException(

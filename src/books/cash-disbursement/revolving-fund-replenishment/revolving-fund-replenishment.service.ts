@@ -53,11 +53,10 @@ const ActiveRevolvingFundReplenishmentStatuses = [
   RevolvingFundReplenishmentStatus.FOR_APPROVAL,
   RevolvingFundReplenishmentStatus.SAVED,
 ];
-const ActiveCashVoucherStatuses = [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.POSTED];
-const ActiveDisbursementVoucherStatuses = [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.POSTED];
 const ProtectedRevolvingFundReplenishmentStatuses: RevolvingFundReplenishmentStatus[] = [
   RevolvingFundReplenishmentStatus.DRAFT,
   RevolvingFundReplenishmentStatus.FOR_APPROVAL,
+  RevolvingFundReplenishmentStatus.SAVED,
   RevolvingFundReplenishmentStatus.CANCELLED,
 ];
 @Injectable()
@@ -416,6 +415,13 @@ export class RevolvingFundReplenishmentService {
       throw new NotFoundException(`RevolvingFundReplenishment #${id} not found.`);
     }
     if (existing.status === targetStatus) return RevolvingFundReplenishmentMapper.toResponseDto(existing);
+    if (
+      ((existing.status === RevolvingFundReplenishmentStatus.SAVED && targetStatus === RevolvingFundReplenishmentStatus.DRAFT) ||
+        (existing.status === RevolvingFundReplenishmentStatus.CANCELLED && targetStatus === RevolvingFundReplenishmentStatus.SAVED)) &&
+      (await this.resolveApprovalAwareSubmissionStatus(companyId, RevolvingFundReplenishmentStatus.FOR_APPROVAL)) !== RevolvingFundReplenishmentStatus.SAVED
+    ) {
+      throw new BadRequestException('This action is available only when approval is disabled.');
+    }
     assertTransactionStatusChange(existing, targetStatus);
     if (targetStatus !== existing.status) {
       await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
@@ -428,6 +434,18 @@ export class RevolvingFundReplenishmentService {
       status: targetStatus,
       updatedByUserId: user.id,
     };
+    if (existing.status === RevolvingFundReplenishmentStatus.SAVED && targetStatus !== RevolvingFundReplenishmentStatus.SAVED) {
+      statusData.postedByUserId = null;
+      statusData.postedAt = null;
+    }
+    if (existing.status === RevolvingFundReplenishmentStatus.SAVED && targetStatus === RevolvingFundReplenishmentStatus.DRAFT) {
+      statusData.approvedByUserId = null;
+      statusData.approvedAt = null;
+    }
+    if (existing.status === RevolvingFundReplenishmentStatus.CANCELLED && targetStatus === RevolvingFundReplenishmentStatus.SAVED) {
+      statusData.cancelledByUserId = null;
+      statusData.cancelledAt = null;
+    }
     if (targetStatus !== RevolvingFundReplenishmentStatus.DRAFT && existing.temporaryTransactionNo) {
       statusData.transactionNo = await resolveTransactionNumberForCompanyBranch(
         this.prisma,
@@ -829,7 +847,7 @@ export class RevolvingFundReplenishmentService {
           voucher: {
             deletedAt: null,
             referenceModule: RevolvingFundReplenishmentCopySourceLabel,
-            status: { in: ActiveCashVoucherStatuses },
+            status: { not: CashVoucherStatus.CANCELLED },
           },
         },
         select: { id: true, voucher: { select: { transactionNo: true } } },
@@ -841,7 +859,7 @@ export class RevolvingFundReplenishmentService {
           voucher: {
             deletedAt: null,
             referenceModule: RevolvingFundReplenishmentCopySourceLabel,
-            status: { in: ActiveDisbursementVoucherStatuses },
+            status: { not: DisbursementVoucherStatus.CANCELLED },
           },
         },
         select: { id: true, voucher: { select: { transactionNo: true } } },
@@ -1023,19 +1041,29 @@ const allowedStatusTransitions: Record<RevolvingFundReplenishmentStatus, readonl
     RevolvingFundReplenishmentStatus.DISAPPROVED,
     RevolvingFundReplenishmentStatus.CANCELLED,
   ],
-  [RevolvingFundReplenishmentStatus.SAVED]: [RevolvingFundReplenishmentStatus.FOR_APPROVAL, RevolvingFundReplenishmentStatus.CANCELLED],
+  [RevolvingFundReplenishmentStatus.SAVED]: [
+    RevolvingFundReplenishmentStatus.DRAFT,
+    RevolvingFundReplenishmentStatus.FOR_APPROVAL,
+    RevolvingFundReplenishmentStatus.CANCELLED,
+  ],
   [RevolvingFundReplenishmentStatus.DISAPPROVED]: [
     RevolvingFundReplenishmentStatus.DRAFT,
     RevolvingFundReplenishmentStatus.FOR_APPROVAL,
     RevolvingFundReplenishmentStatus.CANCELLED,
   ],
-  [RevolvingFundReplenishmentStatus.CANCELLED]: [],
+  [RevolvingFundReplenishmentStatus.CANCELLED]: [RevolvingFundReplenishmentStatus.SAVED],
   [RevolvingFundReplenishmentStatus.CLOSED]: [],
 };
 
 function assertTransactionStatusChange(record: StatusRecord, target: RevolvingFundReplenishmentStatus): void {
   if (record.status === target) return;
-  if (record.postedAt) {
+  if (
+    record.postedAt &&
+    !(
+      record.status === RevolvingFundReplenishmentStatus.SAVED &&
+      (target === RevolvingFundReplenishmentStatus.DRAFT || target === RevolvingFundReplenishmentStatus.CANCELLED)
+    )
+  ) {
     throw new BadRequestException(
       target === RevolvingFundReplenishmentStatus.CANCELLED
         ? 'Cannot cancel: this transaction is already posted.'

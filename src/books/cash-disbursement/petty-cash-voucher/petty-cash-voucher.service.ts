@@ -45,6 +45,7 @@ const ActivePettyCashReplenishmentStatuses = [
 const ProtectedPettyCashVoucherStatuses: PettyCashVoucherStatus[] = [
   PettyCashVoucherStatus.DRAFT,
   PettyCashVoucherStatus.FOR_APPROVAL,
+  PettyCashVoucherStatus.SAVED,
   PettyCashVoucherStatus.CANCELLED,
 ];
 
@@ -597,6 +598,13 @@ export class PettyCashVoucherService {
     }
 
     if (existing.status === targetStatus) return PettyCashVoucherMapper.toResponseDto(existing);
+    if (
+      ((existing.status === PettyCashVoucherStatus.SAVED && targetStatus === PettyCashVoucherStatus.DRAFT) ||
+        (existing.status === PettyCashVoucherStatus.CANCELLED && targetStatus === PettyCashVoucherStatus.SAVED)) &&
+      (await this.resolveApprovalAwareSubmissionStatus(companyId, PettyCashVoucherStatus.FOR_APPROVAL)) !== PettyCashVoucherStatus.SAVED
+    ) {
+      throw new BadRequestException('This action is available only when approval is disabled.');
+    }
     assertTransactionStatusChange(existing, targetStatus);
 
     if (targetStatus !== existing.status) {
@@ -620,6 +628,14 @@ export class PettyCashVoucherService {
     if (existing.status === PettyCashVoucherStatus.SAVED && targetStatus === PettyCashVoucherStatus.FOR_APPROVAL) {
       statusData.approvedByUserId = null;
       statusData.approvedAt = null;
+    }
+    if (existing.status === PettyCashVoucherStatus.SAVED && targetStatus === PettyCashVoucherStatus.DRAFT) {
+      statusData.approvedByUserId = null;
+      statusData.approvedAt = null;
+    }
+    if (existing.status === PettyCashVoucherStatus.CANCELLED && targetStatus === PettyCashVoucherStatus.SAVED) {
+      statusData.cancelledByUserId = null;
+      statusData.cancelledAt = null;
     }
 
     if (targetStatus === PettyCashVoucherStatus.SAVED) {
@@ -834,7 +850,7 @@ export class PettyCashVoucherService {
         pettyCashVoucherId: recordId,
         replenishment: {
           deletedAt: null,
-          status: { in: ActivePettyCashReplenishmentStatuses },
+          status: { not: PettyCashReplenishmentStatus.CANCELLED },
         },
       },
       select: {
@@ -1108,9 +1124,9 @@ const allowedStatusTransitions: Record<PettyCashVoucherStatus, readonly PettyCas
     PettyCashVoucherStatus.DISAPPROVED,
     PettyCashVoucherStatus.CANCELLED,
   ],
-  [PettyCashVoucherStatus.SAVED]: [PettyCashVoucherStatus.FOR_APPROVAL, PettyCashVoucherStatus.CANCELLED],
+  [PettyCashVoucherStatus.SAVED]: [PettyCashVoucherStatus.DRAFT, PettyCashVoucherStatus.FOR_APPROVAL, PettyCashVoucherStatus.CANCELLED],
   [PettyCashVoucherStatus.DISAPPROVED]: [PettyCashVoucherStatus.DRAFT, PettyCashVoucherStatus.FOR_APPROVAL, PettyCashVoucherStatus.CANCELLED],
-  [PettyCashVoucherStatus.CANCELLED]: [],
+  [PettyCashVoucherStatus.CANCELLED]: [PettyCashVoucherStatus.SAVED],
   [PettyCashVoucherStatus.CLOSED]: [],
 };
 
@@ -1118,7 +1134,10 @@ export function assertTransactionStatusChange(record: StatusRecord, target: Pett
   if (record.status === target) return;
   if (
     record.postedAt &&
-    !(record.status === PettyCashVoucherStatus.SAVED && (target === PettyCashVoucherStatus.FOR_APPROVAL || target === PettyCashVoucherStatus.CANCELLED))
+    !(
+      record.status === PettyCashVoucherStatus.SAVED &&
+      (target === PettyCashVoucherStatus.DRAFT || target === PettyCashVoucherStatus.FOR_APPROVAL || target === PettyCashVoucherStatus.CANCELLED)
+    )
   ) {
     throw new BadRequestException(
       target === PettyCashVoucherStatus.CANCELLED
