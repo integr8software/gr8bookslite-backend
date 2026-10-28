@@ -2,6 +2,12 @@ import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, Max, Min } from 'class-validator';
 
 export class SaveCashAdvanceSettingsDto {
+  @ApiPropertyOptional({ description: 'Branch override; omit for the company default.' })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  branchUnitId?: number;
+
   @ApiProperty({ example: 24 })
   @IsInt()
   @Min(1)

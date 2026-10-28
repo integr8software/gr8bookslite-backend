@@ -28213,6 +28213,82 @@
           "Purchase Order"
         ]
       }
+    },
+    "/api/v1/system-administration/module-settings": {
+      "get": {
+        "description": "Returns the company default settings or the selected branch override when one exists.",
+        "operationId": "ModuleSettingsController_list_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "description": "Branch to read; omit for the company default.",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Module settings retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ModuleSettingsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get module settings",
+        "tags": [
+          "Module Settings"
+        ]
+      }
+    },
+    "/api/v1/system-administration/module-settings/cash-advance": {
+      "put": {
+        "description": "Saves the company default or a branch override when branchUnitId is provided.",
+        "operationId": "ModuleSettingsController_saveCashAdvance_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCashAdvanceSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cash Advance module settings saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveCashAdvanceSettingsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save Cash Advance module settings",
+        "tags": [
+          "Module Settings"
+        ]
+      }
     }
   },
   "info": {
@@ -68240,6 +68316,155 @@
             }
           }
         }
+      },
+      "ModuleSettingsModuleResponseDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "code",
+          "name",
+          "description"
+        ]
+      },
+      "ModuleSettingsBranchResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string",
+            "nullable": true
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "CashAdvanceSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "dueOffset": {
+            "type": "number"
+          },
+          "dueOffsetUnit": {
+            "enum": [
+              "HOURS",
+              "DAYS"
+            ],
+            "type": "string"
+          },
+          "defaultLimit": {
+            "type": "number",
+            "nullable": true
+          },
+          "allowPartyLimitOverride": {
+            "type": "boolean"
+          },
+          "allowConcurrentRequests": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dueOffset",
+          "dueOffsetUnit",
+          "defaultLimit",
+          "allowPartyLimitOverride",
+          "allowConcurrentRequests"
+        ]
+      },
+      "ModuleSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModuleSettingsModuleResponseDto"
+            }
+          },
+          "branches": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ModuleSettingsBranchResponseDto"
+            }
+          },
+          "cashAdvance": {
+            "$ref": "#/components/schemas/CashAdvanceSettingsResponseDto"
+          }
+        },
+        "required": [
+          "modules",
+          "branches",
+          "cashAdvance"
+        ]
+      },
+      "SaveCashAdvanceSettingsDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Branch override; omit for the company default."
+          },
+          "dueOffset": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 8760,
+            "example": 24
+          },
+          "dueOffsetUnit": {
+            "enum": [
+              "HOURS",
+              "DAYS"
+            ],
+            "type": "string"
+          },
+          "defaultLimit": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "example": 5000
+          },
+          "allowPartyLimitOverride": {
+            "type": "boolean"
+          },
+          "allowConcurrentRequests": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "dueOffset",
+          "dueOffsetUnit",
+          "allowPartyLimitOverride",
+          "allowConcurrentRequests"
+        ]
+      },
+      "SaveCashAdvanceSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "cashAdvance": {
+            "$ref": "#/components/schemas/CashAdvanceSettingsResponseDto"
+          }
+        },
+        "required": [
+          "cashAdvance"
+        ]
       }
     }
   }

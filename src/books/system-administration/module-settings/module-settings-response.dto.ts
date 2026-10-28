@@ -1,0 +1,56 @@
+import { ApiProperty } from '@nestjs/swagger';
+
+export class ModuleSettingsModuleResponseDto {
+  @ApiProperty()
+  code!: string;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty({ nullable: true, type: String })
+  description!: string | null;
+}
+
+export class ModuleSettingsBranchResponseDto {
+  @ApiProperty()
+  id!: number;
+
+  @ApiProperty({ nullable: true, type: String })
+  code!: string | null;
+
+  @ApiProperty()
+  name!: string;
+}
+
+export class CashAdvanceSettingsResponseDto {
+  @ApiProperty()
+  dueOffset!: number;
+
+  @ApiProperty({ enum: ['HOURS', 'DAYS'] })
+  dueOffsetUnit!: 'HOURS' | 'DAYS';
+
+  @ApiProperty({ nullable: true, type: Number })
+  defaultLimit!: number | null;
+
+  @ApiProperty()
+  allowPartyLimitOverride!: boolean;
+
+  @ApiProperty()
+  allowConcurrentRequests!: boolean;
+}
+
+export class ModuleSettingsResponseDto {
+  @ApiProperty({ type: () => ModuleSettingsModuleResponseDto, isArray: true })
+  modules!: ModuleSettingsModuleResponseDto[];
+
+  @ApiProperty({ type: () => ModuleSettingsBranchResponseDto, isArray: true })
+  branches!: ModuleSettingsBranchResponseDto[];
+
+  @ApiProperty({ type: () => CashAdvanceSettingsResponseDto })
+  cashAdvance!: CashAdvanceSettingsResponseDto;
+}
+
+export class SaveCashAdvanceSettingsResponseDto {
+  @ApiProperty({ type: () => CashAdvanceSettingsResponseDto })
+  cashAdvance!: CashAdvanceSettingsResponseDto;
+}

@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import { CompanyUnitType } from '#gr8neo/prisma/core';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import { ensureModuleAction } from '../../../common/utils/module-permissions.util';
@@ -33,19 +34,32 @@ export class ModuleSettingsService {
     return this.books.persistence.moduleSetting;
   }
 
-  async list(user: AuthUser) {
+  async list(user: AuthUser, requestedBranchUnitId?: string) {
     const companyId = this.getCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
+    const branchUnitId = requestedBranchUnitId ? Number(requestedBranchUnitId) : null;
+    if (branchUnitId !== null) await this.assertBranch(companyId, branchUnitId);
     const modules = await this.core.findManyModules({
       where: { isActive: true },
       orderBy: [{ name: 'asc' }, { code: 'asc' }],
       select: { code: true, name: true, description: true },
     });
-    return { modules, cashAdvance: await this.getCashAdvanceSettings(companyId) };
+    const branches = await this.core.findManyCompanyUnits({
+      where: {
+        companyId,
+        isActive: true,
+        type: { in: [CompanyUnitType.HEAD_OFFICE, CompanyUnitType.BRANCH, CompanyUnitType.SATELLITE] },
+      },
+      orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      select: { id: true, name: true, code: true },
+    });
+    return { modules, branches, cashAdvance: await this.getCashAdvanceSettings(companyId, branchUnitId) };
   }
 
-  async getCashAdvanceSettings(companyId: number): Promise<CashAdvanceSettings> {
-    const row = await this.companySettings.findUnique({ where: { companyId_moduleCode: { companyId, moduleCode: 'CA' } } });
+  async getCashAdvanceSettings(companyId: number, branchUnitId?: number | null): Promise<CashAdvanceSettings> {
+    const row =
+      (branchUnitId ? await this.companySettings.findFirst({ where: { companyId, branchUnitId, moduleCode: 'CA' } }) : null) ??
+      (await this.companySettings.findFirst({ where: { companyId, branchUnitId: null, moduleCode: 'CA' } }));
     if (!row || !row.settings || typeof row.settings !== 'object' || Array.isArray(row.settings)) return { ...DefaultCashAdvanceSettings };
     const settings = row.settings as Record<string, unknown>;
     return {
@@ -65,6 +79,8 @@ export class ModuleSettingsService {
     const companyId = this.getCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, 'MS', PermissionAction.UPDATE, 'You do not have permission to update Module Settings.');
+    const branchUnitId = dto.branchUnitId ?? null;
+    if (branchUnitId !== null) await this.assertBranch(companyId, branchUnitId);
     const settings: CashAdvanceSettings = {
       dueOffset: dto.dueOffset,
       dueOffsetUnit: dto.dueOffsetUnit,
@@ -72,12 +88,27 @@ export class ModuleSettingsService {
       allowPartyLimitOverride: dto.allowPartyLimitOverride,
       allowConcurrentRequests: dto.allowConcurrentRequests,
     };
-    await this.companySettings.upsert({
-      where: { companyId_moduleCode: { companyId, moduleCode: 'CA' } },
-      create: { companyId, moduleCode: 'CA', settings: settings, updatedByUserId: user.id },
-      update: { settings: settings, updatedByUserId: user.id },
-    });
+    const existing = await this.companySettings.findFirst({ where: { companyId, branchUnitId, moduleCode: 'CA' }, select: { id: true } });
+    if (existing) {
+      await this.companySettings.update({ where: { id: existing.id }, data: { settings, updatedByUserId: user.id } });
+    } else {
+      await this.companySettings.create({ data: { companyId, branchUnitId, moduleCode: 'CA', settings, updatedByUserId: user.id } });
+    }
     return { cashAdvance: settings };
+  }
+
+  private async assertBranch(companyId: number, branchUnitId: number): Promise<void> {
+    if (!Number.isSafeInteger(branchUnitId) || branchUnitId < 1) throw new BadRequestException('Select an active branch.');
+    const branch = await this.core.findFirstCompanyUnit({
+      where: {
+        id: branchUnitId,
+        companyId,
+        isActive: true,
+        type: { in: [CompanyUnitType.HEAD_OFFICE, CompanyUnitType.BRANCH, CompanyUnitType.SATELLITE] },
+      },
+      select: { id: true },
+    });
+    if (!branch) throw new BadRequestException('Select an active branch.');
   }
 
   private getCompanyId(user: AuthUser): number {

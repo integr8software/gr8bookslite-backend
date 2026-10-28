@@ -237,7 +237,7 @@ export class CashAdvanceService {
 
     if (this.isSubmittedStatus(targetStatus)) {
       this.assertCashAdvanceDtoReady(dto);
-      await this.assertRequestPolicy(companyId, dto.items ?? []);
+      await this.assertRequestPolicy(companyId, branchUnitId, dto.items ?? []);
     }
 
     await this.prisma.$transaction(async (tx) => {
@@ -279,16 +279,16 @@ export class CashAdvanceService {
     }
 
     const batchNo = getBatchTransNo(rows[0].transactionNo);
+    const branchUnitId = rows[0].branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId));
     const targetStatus = dto.status !== undefined ? await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status) : rows[0].status;
     if (this.isSubmittedStatus(targetStatus)) {
       this.assertCashAdvanceDtoReady(dto);
-      await this.assertRequestPolicy(companyId, dto.items ?? [], rows[0].id);
+      await this.assertRequestPolicy(companyId, branchUnitId, dto.items ?? [], rows[0].id);
     }
 
     let resultingBatchNo = batchNo;
     await this.prisma.$transaction(async (tx) => {
       await tx.cashAdvanceDetail.deleteMany({ where: { cashAdvanceId: rows[0].id } });
-      const branchUnitId = rows[0].branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId));
       const assignedBatchNo =
         targetStatus === CashAdvanceStatus.DRAFT || !rows[0].temporaryTransactionNo
           ? batchNo
@@ -358,6 +358,7 @@ export class CashAdvanceService {
       this.assertCashAdvanceRowsReady(rows);
       await this.assertRequestPolicy(
         companyId,
+        rows[0].branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
         rows[0].details.map((item) => ({ partyCode: item.partyCodeSnapshot, amount: item.amount.toString() })),
         rows[0].id,
       );
@@ -511,7 +512,7 @@ export class CashAdvanceService {
     existingHeaderId?: bigint,
     temporaryTransactionNo?: string | null,
   ) {
-    const settings = await this.moduleSettings.getCashAdvanceSettings(companyId);
+    const settings = await this.moduleSettings.getCashAdvanceSettings(companyId, branchUnitId);
     const status = dto.status ?? CashAdvanceStatus.DRAFT;
     const sourceItems =
       status === CashAdvanceStatus.DRAFT
@@ -865,8 +866,13 @@ export class CashAdvanceService {
     return new Date(date.getTime() + hours * 60 * 60 * 1000);
   }
 
-  private async assertRequestPolicy(companyId: number, items: { partyCode?: string; amount?: string }[], excludeId?: bigint): Promise<void> {
-    const settings = await this.moduleSettings.getCashAdvanceSettings(companyId);
+  private async assertRequestPolicy(
+    companyId: number,
+    branchUnitId: number,
+    items: { partyCode?: string; amount?: string }[],
+    excludeId?: bigint,
+  ): Promise<void> {
+    const settings = await this.moduleSettings.getCashAdvanceSettings(companyId, branchUnitId);
     const requested = new Map<string, Prisma.Decimal>();
     for (const item of items) {
       const code = item.partyCode?.trim();
