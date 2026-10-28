@@ -7,6 +7,7 @@ import { AccountsPayableVoucherCopySourceService } from '../../accounts-payable/
 import { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
 import { AdvanceToSupplierCopySourceService } from '../advances-to-suppliers/copy-from/advance-to-supplier-copy-source.service';
 import { CashAdvanceCopySourceService } from '../cash-advance/copy-from/cash-advance-copy-source.service';
+import { CashAdvanceSettlementService } from '../cash-advance/cash-advance-settlement.service';
 import { PettyCashReplenishmentCopySourceService } from '../petty-cash-replenishment/copy-from/petty-cash-replenishment-copy-source.service';
 import { RevolvingFundReplenishmentCopySourceService } from '../revolving-fund-replenishment/copy-from/revolving-fund-replenishment-copy-source.service';
 import { CashVoucherService } from './cash-voucher.service';
@@ -236,6 +237,7 @@ function createService(prisma: Record<string, unknown> = {}, core: Record<string
     {} as AccountsPayableVoucherCopySourceService,
     {} as AdvanceToSupplierCopySourceService,
     {} as CashAdvanceCopySourceService,
+    {} as CashAdvanceSettlementService,
     {} as JournalVoucherCopySourceService,
     {} as PettyCashReplenishmentCopySourceService,
     {} as RevolvingFundReplenishmentCopySourceService,
