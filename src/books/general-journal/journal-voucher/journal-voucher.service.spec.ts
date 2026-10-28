@@ -11,6 +11,7 @@ type JournalVoucherServiceInternals = {
   buildListWhere: (companyId: number, branchUnitId: number, query: GetJournalVoucherListQueryDto) => Promise<Prisma.JournalVoucherWhereInput>;
   ensureStatusTransitionAllowed: (currentStatus: JournalVoucherStatus, targetStatus: JournalVoucherStatus) => void;
   getJournalEntryStatus: (status: JournalVoucherStatus) => string;
+  resolveSourceVoucherLink: (tx: Prisma.TransactionClient, companyId: number, branchUnitId: number, details: Array<{ source: string; voucherNo: string }>) => Promise<{ cvId: bigint | null; dvId: bigint | null }>;
   resolveNextJournalEntryNo: (tx: Prisma.TransactionClient, companyId: number) => Promise<bigint>;
 };
 
@@ -55,6 +56,43 @@ describe('JournalVoucherService', () => {
       branchUnitId: 4,
       sourceDetails: { array_contains: [{ source: 'CV', voucherNo: 'CV-001' }] },
     });
+  });
+
+  it('links a copied JV to the posted voucher in its company and branch', async () => {
+    const findCashVoucher = jest.fn().mockResolvedValue({ id: 31n });
+    const findDisbursementVoucher = jest.fn().mockResolvedValue({ id: 42n });
+    const tx = {
+      cashVoucher: { findFirst: findCashVoucher },
+      disbursementVoucher: { findFirst: findDisbursementVoucher },
+    } as unknown as Prisma.TransactionClient;
+
+    await expect(service.resolveSourceVoucherLink(tx, 17, 4, [{ source: 'CV', voucherNo: 'CV-001' }]))
+      .resolves.toEqual({ cvId: 31n, dvId: null });
+    expect(findCashVoucher).toHaveBeenCalledWith({
+      where: { companyId: 17, branchUnitId: 4, transactionNo: 'CV-001', status: 'POSTED', deletedAt: null },
+      select: { id: true },
+    });
+
+    await expect(service.resolveSourceVoucherLink(tx, 17, 4, [{ source: 'DV', voucherNo: 'DV-001' }]))
+      .resolves.toEqual({ cvId: null, dvId: 42n });
+    expect(findDisbursementVoucher).toHaveBeenCalledWith({
+      where: { companyId: 17, branchUnitId: 4, transactionNo: 'DV-001', status: 'POSTED', deletedAt: null },
+      select: { id: true },
+    });
+  });
+
+  it('rejects missing or multiple copied voucher references', async () => {
+    const tx = {
+      cashVoucher: { findFirst: jest.fn().mockResolvedValue(null) },
+      disbursementVoucher: { findFirst: jest.fn().mockResolvedValue(null) },
+    } as unknown as Prisma.TransactionClient;
+
+    await expect(service.resolveSourceVoucherLink(tx, 17, 4, [{ source: 'CV', voucherNo: 'CV-404' }]))
+      .rejects.toThrow(BadRequestException);
+    await expect(service.resolveSourceVoucherLink(tx, 17, 4, [
+      { source: 'CV', voucherNo: 'CV-001' },
+      { source: 'DV', voucherNo: 'DV-001' },
+    ])).rejects.toThrow(BadRequestException);
   });
 
   it('locks journal-number allocation before reading the latest JV journal number', async () => {

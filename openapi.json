@@ -57520,6 +57520,14 @@
             "type": "string",
             "example": "Maria Santos"
           },
+          "disbursementTypeId": {
+            "type": "string",
+            "description": "Employee Advances disbursement type ID"
+          },
+          "disbursementType": {
+            "type": "string",
+            "description": "Disbursement type name snapshot"
+          },
           "cashAdvanceLimit": {
             "type": "string",
             "example": "50000.00"
@@ -57706,6 +57714,22 @@
             "type": "string",
             "example": "Check"
           },
+          "fromBankId": {
+            "type": "string",
+            "description": "From Bank account ID for the payment voucher"
+          },
+          "fromAccountNo": {
+            "type": "string",
+            "description": "From Account No. snapshot"
+          },
+          "toBank": {
+            "type": "string",
+            "description": "To Bank for bank transfer"
+          },
+          "toAccountNo": {
+            "type": "string",
+            "description": "To Account No. for bank transfer"
+          },
           "status": {
             "enum": [
               "DRAFT",
@@ -57842,6 +57866,22 @@
             "type": "string",
             "nullable": true,
             "example": "Check"
+          },
+          "fromBankId": {
+            "type": "string",
+            "nullable": true
+          },
+          "fromAccountNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "toBank": {
+            "type": "string",
+            "nullable": true
+          },
+          "toAccountNo": {
+            "type": "string",
+            "nullable": true
           },
           "status": {
             "enum": [
@@ -58080,6 +58120,24 @@
             "nullable": true,
             "example": "Check"
           },
+          "fromBankId": {
+            "type": "string",
+            "nullable": true,
+            "description": "From Bank account ID from the Cash Advance"
+          },
+          "fromAccountNo": {
+            "type": "string",
+            "nullable": true,
+            "description": "From Account No. from the Cash Advance"
+          },
+          "toBank": {
+            "type": "string",
+            "nullable": true
+          },
+          "toAccountNo": {
+            "type": "string",
+            "nullable": true
+          },
           "referencePrefix": {
             "type": "string",
             "example": "CA"
@@ -58250,6 +58308,22 @@
           "paymentMethod": {
             "type": "string",
             "example": "Check"
+          },
+          "fromBankId": {
+            "type": "string",
+            "description": "From Bank account ID for the payment voucher"
+          },
+          "fromAccountNo": {
+            "type": "string",
+            "description": "From Account No. snapshot"
+          },
+          "toBank": {
+            "type": "string",
+            "description": "To Bank for bank transfer"
+          },
+          "toAccountNo": {
+            "type": "string",
+            "description": "To Account No. for bank transfer"
           },
           "status": {
             "enum": [

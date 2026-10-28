@@ -20,6 +20,16 @@ export class CashAdvanceItemDto {
   @IsOptional()
   partyName?: string;
 
+  @ApiPropertyOptional({ description: 'Employee Advances disbursement type ID' })
+  @IsString()
+  @IsOptional()
+  disbursementTypeId?: string;
+
+  @ApiPropertyOptional({ description: 'Disbursement type name snapshot' })
+  @IsString()
+  @IsOptional()
+  disbursementType?: string;
+
   @ApiPropertyOptional({ example: '50000.00' })
   @IsString()
   @IsOptional()
@@ -237,6 +247,26 @@ export class CreateCashAdvanceDto {
   @IsOptional()
   paymentMethod?: string;
 
+  @ApiPropertyOptional({ description: 'From Bank account ID for the payment voucher' })
+  @IsString()
+  @IsOptional()
+  fromBankId?: string;
+
+  @ApiPropertyOptional({ description: 'From Account No. snapshot' })
+  @IsString()
+  @IsOptional()
+  fromAccountNo?: string;
+
+  @ApiPropertyOptional({ description: 'To Bank for bank transfer' })
+  @IsString()
+  @IsOptional()
+  toBank?: string;
+
+  @ApiPropertyOptional({ description: 'To Account No. for bank transfer' })
+  @IsString()
+  @IsOptional()
+  toAccountNo?: string;
+
   @ApiPropertyOptional({ enum: CashAdvanceStatus, example: CashAdvanceStatus.DRAFT })
   @IsEnum(CashAdvanceStatus)
   @IsOptional()
@@ -409,6 +439,18 @@ export class CashAdvanceRecordResponseDto {
 
   @ApiPropertyOptional({ example: 'Check' })
   paymentMethod?: string | null;
+
+  @ApiPropertyOptional()
+  fromBankId?: string | null;
+
+  @ApiPropertyOptional()
+  fromAccountNo?: string | null;
+
+  @ApiPropertyOptional()
+  toBank?: string | null;
+
+  @ApiPropertyOptional()
+  toAccountNo?: string | null;
 
   @ApiProperty({ enum: CashAdvanceStatus, example: CashAdvanceStatus.DRAFT })
   status: CashAdvanceStatus;

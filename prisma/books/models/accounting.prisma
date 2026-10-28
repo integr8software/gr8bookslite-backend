@@ -50,6 +50,7 @@ model CashVoucher {
   creditAccount ChartAccount?       @relation(fields: [creditAccountId], references: [id], onDelete: SetNull)
   project       ProjectMaintenance? @relation("CashVoucherProject", fields: [projectId], references: [id], onDelete: SetNull)
   details       CashVoucherDetail[]
+  journalVouchers JournalVoucher[]
 
   @@unique([companyId, transactionNo], map: "cash_vouchers_company_transaction_no_key")
   @@index([companyId, status], map: "cash_vouchers_company_status_idx")
@@ -189,6 +190,7 @@ model DisbursementVoucher {
   creditAccount ChartAccount?               @relation(fields: [creditAccountId], references: [id], onDelete: SetNull)
   project       ProjectMaintenance?         @relation("DisbursementVoucherProject", fields: [projectId], references: [id], onDelete: SetNull)
   details       DisbursementVoucherDetail[]
+  journalVouchers JournalVoucher[]
 
   @@unique([companyId, transactionNo], map: "disbursement_vouchers_company_transaction_no_key")
   @@index([companyId, status], map: "disbursement_vouchers_company_status_idx")
@@ -308,6 +310,10 @@ model CashAdvance {
   exchangeRate Decimal           @default(1.00) @map("exchange_rate") @db.Decimal(18, 6)
   amount       Decimal           @db.Decimal(18, 2)
   paymentMethod String?           @map("payment_method") @db.VarChar(255)
+  fromBankId BigInt?     @map("from_bank_id")
+  fromAccountNo String?  @map("from_account_no") @db.VarChar(80)
+  toBank String?         @map("to_bank") @db.VarChar(120)
+  toAccountNo String?    @map("to_account_no") @db.VarChar(80)
   remarks      String?           @db.VarChar(500)
   status       CashAdvanceStatus @default(DRAFT)
 
@@ -427,6 +433,8 @@ model CashAdvanceDetail {
   partyId           BigInt? @map("party_id")
   partyCodeSnapshot String  @map("party_code_snapshot") @db.VarChar(80)
   partyNameSnapshot String  @map("party_name_snapshot") @db.VarChar(255)
+  disbursementTypeId BigInt? @map("disbursement_type_id")
+  disbursementTypeSnapshot String? @map("disbursement_type_snapshot") @db.VarChar(250)
 
   responsibilityCenterId           BigInt? @map("responsibility_center_id")
   responsibilityCenterCodeSnapshot String? @map("responsibility_center_code_snapshot") @db.VarChar(80)
@@ -446,6 +454,7 @@ model CashAdvanceDetail {
   @@unique([cashAdvanceId, lineNumber], map: "cash_advance_details_advance_line_key")
   @@index([companyId], map: "cash_advance_details_company_idx")
   @@index([partyId], map: "cash_advance_details_party_idx")
+  @@index([disbursementTypeId], map: "cash_advance_details_disbursement_type_idx")
   @@index([responsibilityCenterId], map: "cash_advance_details_rc_idx")
   @@map("cash_advance_details")
 }
@@ -1428,6 +1437,8 @@ model JournalVoucher {
   documentDate        DateTime             @map("document_date") @db.Date
   remarks             String?              @db.VarChar(500)
   sourceDetails       Json                 @default("[]") @map("source_details")
+  cvId                BigInt?              @map("cv_id")
+  dvId                BigInt?              @map("dv_id")
   attachments         Json                 @default("[]")
   draftLines          Json                 @default("[]") @map("draft_lines")
   currencyCode        String               @map("currency_code") @db.VarChar(10)
@@ -1445,10 +1456,14 @@ model JournalVoucher {
   cancelledAt         DateTime?            @map("cancelled_at")
   createdAt           DateTime             @default(now()) @map("created_at")
   updatedAt           DateTime             @updatedAt @map("updated_at")
+  cashVoucher         CashVoucher?         @relation(fields: [cvId], references: [id], onDelete: SetNull)
+  disbursementVoucher DisbursementVoucher? @relation(fields: [dvId], references: [id], onDelete: SetNull)
 
   @@unique([companyId, branchUnitId, transactionNo], map: "journal_vouchers_company_branch_transaction_no_key")
   @@index([companyId, branchUnitId, status], map: "journal_vouchers_company_branch_status_idx")
   @@index([companyId, documentDate], map: "journal_vouchers_company_document_date_idx")
+  @@index([cvId], map: "journal_vouchers_cv_id_idx")
+  @@index([dvId], map: "journal_vouchers_dv_id_idx")
   @@map("journal_vouchers")
 }
 

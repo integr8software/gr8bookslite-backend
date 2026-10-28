@@ -5,6 +5,8 @@ import { CompanyUnitType } from '#gr8neo/prisma/core';
 import {
   ChartAccount,
   ChartAccountStatus,
+  CashVoucherStatus,
+  DisbursementVoucherStatus,
   JournalVoucherStatus,
   Party,
   PartyClassification,
@@ -201,6 +203,7 @@ export class JournalVoucherService {
 
     try {
       return await this.prisma.$transaction(async (tx) => {
+        const sourceLink = await this.resolveSourceVoucherLink(tx, companyId, branchUnitId, dto.sourceDetails);
         const lines = saveStatus === JournalVoucherStatus.DRAFT ? [] : await this.resolveJournalVoucherLines(tx, companyId, dto.lines);
         const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
           tx,
@@ -228,6 +231,8 @@ export class JournalVoucherService {
             remarks: normalized.remarks,
             attachments: (dto.attachments ?? []) as Prisma.InputJsonValue,
             sourceDetails: (dto.sourceDetails ?? []) as unknown as Prisma.InputJsonValue,
+            cvId: sourceLink.cvId,
+            dvId: sourceLink.dvId,
             draftLines: (saveStatus === JournalVoucherStatus.DRAFT ? dto.lines : []) as unknown as Prisma.InputJsonValue,
             status: saveStatus,
             submittedAt: saveStatus === JournalVoucherStatus.FOR_APPROVAL ? new Date() : null,
@@ -304,6 +309,7 @@ export class JournalVoucherService {
 
     try {
       const voucher = await this.prisma.$transaction(async (tx) => {
+        const sourceLink = await this.resolveSourceVoucherLink(tx, companyId, current.branchUnitId, dto.sourceDetails);
         const lines = saveStatus === JournalVoucherStatus.DRAFT ? [] : await this.resolveJournalVoucherLines(tx, companyId, dto.lines);
         const transactionNo = await this.resolveTransactionNumberForUpdate(tx, {
           branchUnitId: current.branchUnitId,
@@ -322,6 +328,8 @@ export class JournalVoucherService {
             remarks: normalized.remarks,
             attachments: (dto.attachments ?? []) as Prisma.InputJsonValue,
             sourceDetails: (dto.sourceDetails ?? []) as unknown as Prisma.InputJsonValue,
+            cvId: sourceLink.cvId,
+            dvId: sourceLink.dvId,
             draftLines: (saveStatus === JournalVoucherStatus.DRAFT ? dto.lines : []) as unknown as Prisma.InputJsonValue,
             ...(current.status === saveStatus ? {} : this.getStatusAuditData(saveStatus, user.id)),
             status: saveStatus,
@@ -752,6 +760,36 @@ export class JournalVoucherService {
     }
 
     return voucher;
+  }
+
+  private async resolveSourceVoucherLink(
+    tx: Prisma.TransactionClient,
+    companyId: number,
+    branchUnitId: number,
+    details: CreateJournalVoucherDto['sourceDetails'],
+  ): Promise<{ cvId: bigint | null; dvId: bigint | null }> {
+    const references = [...new Map((details ?? [])
+      .filter((detail) => detail.source === 'CV' || detail.source === 'DV')
+      .map((detail) => [`${detail.source}:${detail.voucherNo}`, detail] as const)).values()];
+    if (references.length === 0) return { cvId: null, dvId: null };
+    if (references.length !== 1 || !references[0].voucherNo.trim()) {
+      throw new BadRequestException('A Journal Voucher can reference only one Cash Voucher or Disbursement Voucher.');
+    }
+    const reference = references[0];
+    if (reference.source === 'CV') {
+      const voucher = await tx.cashVoucher.findFirst({
+        where: { companyId, branchUnitId, transactionNo: reference.voucherNo.trim(), status: CashVoucherStatus.POSTED, deletedAt: null },
+        select: { id: true },
+      });
+      if (!voucher) throw new BadRequestException('Referenced Cash Voucher was not found or is not posted.');
+      return { cvId: voucher.id, dvId: null };
+    }
+    const voucher = await tx.disbursementVoucher.findFirst({
+      where: { companyId, branchUnitId, transactionNo: reference.voucherNo.trim(), status: DisbursementVoucherStatus.POSTED, deletedAt: null },
+      select: { id: true },
+    });
+    if (!voucher) throw new BadRequestException('Referenced Disbursement Voucher was not found or is not posted.');
+    return { cvId: null, dvId: voucher.id };
   }
 
   private async normalizeVoucherInput(companyId: number, dto: CreateJournalVoucherDto) {

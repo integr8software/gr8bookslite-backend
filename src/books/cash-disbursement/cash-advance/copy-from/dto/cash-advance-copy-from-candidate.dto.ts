@@ -97,6 +97,18 @@ export class CashAdvanceCopyFromCandidateDto {
   @ApiPropertyOptional({ example: 'Check' })
   paymentMethod?: string | null;
 
+  @ApiPropertyOptional({ description: 'From Bank account ID from the Cash Advance' })
+  fromBankId?: string | null;
+
+  @ApiPropertyOptional({ description: 'From Account No. from the Cash Advance' })
+  fromAccountNo?: string | null;
+
+  @ApiPropertyOptional()
+  toBank?: string | null;
+
+  @ApiPropertyOptional()
+  toAccountNo?: string | null;
+
   @ApiProperty({ example: 'CA' })
   referencePrefix: string;
 
