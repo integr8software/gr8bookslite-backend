@@ -661,6 +661,7 @@ export class RevolvingFundReplenishmentService {
           vatPercent: line.vatPercent ?? 0,
           vatAmount,
           atcId: await resolveTaxId(tx, line.atcId, line.atcCode, { taxTypes: ['EWT', 'CWT', 'FWT', 'WVAT'], label: 'ATC' }),
+          atcTreatment: line.atcTreatment ?? (line.atcCode || line.atcId ? 'Inclusive' : 'None'),
           atcRate: line.atcRate ?? 0,
           atcAmount,
           netPayableAmount,

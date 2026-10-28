@@ -86,6 +86,7 @@ export class RevolvingFundReplenishmentMapper {
       vatPercent: Number(detail.vatPercent),
       vatAmount: Number(detail.vatAmount),
       atcCode: detail.atcTax?.officialAtcCode ?? detail.atcTax?.taxCode ?? undefined,
+      atcTreatment: detail.atcTreatment,
       atcRate: Number(detail.atcRate),
       atcAmount: Number(detail.atcAmount),
       netPayableAmount: Number(detail.netPayableAmount),

@@ -11,6 +11,7 @@ import {
   ResponsibilityCenter,
   ResponsibilityCenterStatus,
   AcknowledgementReceiptStatus,
+  CashAdvanceSettlementDocumentPurpose,
   TransactionNumberInputMode,
 } from '#gr8neo/prisma/books';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
@@ -23,8 +24,11 @@ import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-n
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
+import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
+import { resolveReceiptNo } from '../shared/receipt-number.util';
 import {
   findTransactionNumberForCompanyBranch,
+  generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
@@ -68,6 +72,7 @@ export class AcknowledgementReceiptService {
     private readonly core: CoreLookupService,
     private readonly accountingService: AcknowledgementReceiptAccountingService,
     private readonly journalVoucherCopySourceService: JournalVoucherCopySourceService,
+    private readonly cashAdvanceSettlementService: CashAdvanceSettlementService,
   ) {}
 
   async findAll(user: AuthUser, query: GetAcknowledgementReceiptListQueryDto) {
@@ -192,11 +197,20 @@ export class AcknowledgementReceiptService {
           partyCode: references.party?.partyCodeNo ?? dto.customerCode,
           target: 'acknowledgement-receipt',
         });
-        const transactionNo = await this.resolveTransactionNumberForCreate(tx, {
-          branchUnitId,
-          companyId,
-          requestedTransactionNo: dto.transactionNo,
-        });
+        const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
+          tx,
+          { branchUnitId, companyId, moduleCode: AcknowledgementReceiptModuleCode },
+          this.core.numberingReferences(),
+        );
+        const numbering = await findTransactionNumberForCompanyBranch(
+          tx,
+          { branchUnitId, companyId, moduleCode: AcknowledgementReceiptModuleCode },
+          this.core.numberingReferences(),
+        );
+        const transactionNo =
+          numbering?.inputMode === TransactionNumberInputMode.MANUAL
+            ? await this.resolveTransactionNumberForCreate(tx, { branchUnitId, companyId, requestedTransactionNo: dto.transactionNo })
+            : temporaryId;
 
         const created = await tx.acknowledgementReceipt.create({
           data: {
@@ -211,7 +225,7 @@ export class AcknowledgementReceiptService {
             ewtAmount: normalized.ewtAmount,
             exchangeRate: normalized.exchangeRate,
             grossAmount: normalized.grossAmount,
-            receiptNo: cleanOptional(dto.receiptNo),
+            receiptNo: resolveReceiptNo(dto.receiptNo, dto.transactionNo, transactionNo),
             netAmount: normalized.netAmount,
             partyCodeSnapshot: references.party?.partyCodeNo ?? cleanOptional(dto.customerCode) ?? '',
             partyId: references.party?.id ?? null,
@@ -231,6 +245,7 @@ export class AcknowledgementReceiptService {
             referenceNo: cleanOptional(dto.referenceNo),
             remarks: cleanOptional(dto.remarks),
             status: AcknowledgementReceiptStatus.DRAFT,
+            temporaryId,
             transactionNo,
             vatAmount: normalized.vatAmount,
             wvatAmount: normalized.wvatAmount,
@@ -240,6 +255,21 @@ export class AcknowledgementReceiptService {
 
         await this.replaceDetails(tx, created.id, companyId, branchUnitId, references.details);
         await this.replaceJournalEntries(tx, created.id, companyId, branchUnitId, normalized.currencyCode, normalized.exchangeRate, references.journalEntries);
+
+        if (dto.cashAdvanceRefundNo) {
+          const advance = await tx.cashAdvance.findFirst({
+            where: { companyId, transactionNo: dto.cashAdvanceRefundNo.trim(), deletedAt: null },
+            select: { id: true },
+          });
+          if (!advance || dto.referenceNo?.trim() !== dto.cashAdvanceRefundNo.trim())
+            throw new BadRequestException('Refund Copy From must reference the selected Cash Advance.');
+          await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
+            advanceId: advance.id,
+            documentType: 'AR',
+            documentId: created.id,
+            purpose: CashAdvanceSettlementDocumentPurpose.REFUND,
+          });
+        }
 
         const saved = await tx.acknowledgementReceipt.findUniqueOrThrow({ where: { id: created.id }, include: AcknowledgementReceiptInclude });
         return (await this.attachJournalEntries([saved], tx))[0];
@@ -343,6 +373,18 @@ export class AcknowledgementReceiptService {
           references.journalEntries,
         );
 
+        const refundLink = await tx.cashAdvanceSettlementDocument.findUnique({
+          where: { documentType_documentId: { documentType: 'AR', documentId: acknowledgementReceiptId } },
+        });
+        if (refundLink?.purpose === CashAdvanceSettlementDocumentPurpose.REFUND) {
+          await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
+            advanceId: refundLink.cashAdvanceId,
+            documentType: 'AR',
+            documentId: acknowledgementReceiptId,
+            purpose: CashAdvanceSettlementDocumentPurpose.REFUND,
+          });
+        }
+
         const saved = await tx.acknowledgementReceipt.findUniqueOrThrow({ where: { id: acknowledgementReceiptId }, include: AcknowledgementReceiptInclude });
         return (await this.attachJournalEntries([saved], tx))[0];
       });
@@ -392,11 +434,17 @@ export class AcknowledgementReceiptService {
     }
 
     const receipt = await this.prisma.$transaction(async (tx) => {
+      const transactionNo =
+        targetStatus === AcknowledgementReceiptStatus.POSTED && current.temporaryId && current.transactionNo === current.temporaryId
+          ? await this.resolveTransactionNumberForCreate(tx, { branchUnitId: current.branchUnitId, companyId, requestedTransactionNo: null })
+          : current.transactionNo;
       const updated = await tx.acknowledgementReceipt.update({
         where: { id: acknowledgementReceiptId },
         data: {
           ...this.getStatusAuditData(targetStatus, user.id),
           status: targetStatus,
+          transactionNo,
+          ...(transactionNo !== current.transactionNo && current.receiptNo === current.transactionNo ? { receiptNo: transactionNo } : {}),
           updatedByUserId: user.id,
         },
         include: AcknowledgementReceiptInclude,
@@ -404,6 +452,7 @@ export class AcknowledgementReceiptService {
       await tx.journalEntryHeader.updateMany({
         where: { companyId, referenceType: 'AR', referenceId: acknowledgementReceiptId },
         data: {
+          referenceNo: transactionNo,
           status:
             targetStatus === AcknowledgementReceiptStatus.POSTED
               ? 'Posted'
@@ -416,6 +465,19 @@ export class AcknowledgementReceiptService {
                     : 'Draft',
         },
       });
+      if (targetStatus === AcknowledgementReceiptStatus.POSTED) {
+        const refundLink = await tx.cashAdvanceSettlementDocument.findUnique({
+          where: { documentType_documentId: { documentType: 'AR', documentId: acknowledgementReceiptId } },
+        });
+        if (refundLink?.purpose === CashAdvanceSettlementDocumentPurpose.REFUND) {
+          await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
+            advanceId: refundLink.cashAdvanceId,
+            documentType: 'AR',
+            documentId: acknowledgementReceiptId,
+            purpose: CashAdvanceSettlementDocumentPurpose.REFUND,
+          });
+        }
+      }
       return updated;
     });
     const saved = (await this.attachJournalEntries([receipt]))[0];
@@ -576,8 +638,15 @@ export class AcknowledgementReceiptService {
   }
 
   private async resolveReceiptReferences(tx: PrismaWriteClient, companyId: number, dto: CreateAcknowledgementReceiptDto) {
+    const isCashAdvanceRefund = Boolean(
+      dto.referenceNo &&
+      (await tx.cashAdvance.findFirst({
+        where: { companyId, transactionNo: dto.referenceNo, deletedAt: null },
+        select: { id: true },
+      })),
+    );
     const [party, payment, receivableAccount, details, journalEntries] = await Promise.all([
-      this.resolveParty(tx, companyId, { partyCode: dto.customerCode, partyId: dto.partyId }),
+      this.resolveParty(tx, companyId, { partyCode: dto.customerCode, partyId: dto.partyId, allowEmployee: isCashAdvanceRefund }),
       this.resolvePaymentType(tx, companyId, dto.paymentId),
       this.resolvePostingAccount(tx, companyId, {
         accountCode: dto.receivableAccountCode,
@@ -829,7 +898,11 @@ export class AcknowledgementReceiptService {
     return account;
   }
 
-  private async resolveParty(tx: PrismaWriteClient, companyId: number, { partyCode, partyId }: { partyCode?: string | null; partyId?: string | null }) {
+  private async resolveParty(
+    tx: PrismaWriteClient,
+    companyId: number,
+    { partyCode, partyId, allowEmployee = false }: { partyCode?: string | null; partyId?: string | null; allowEmployee?: boolean },
+  ) {
     const parsedPartyId = parseOptionalPositiveBigIntId(partyId, 'partyId');
     const normalizedCode = cleanOptional(partyCode);
 
@@ -850,7 +923,7 @@ export class AcknowledgementReceiptService {
       return null;
     }
 
-    if (!party.partyTypes.some((partyType) => CustomerPartyTypes.has(partyType))) {
+    if (!party.partyTypes.some((partyType) => CustomerPartyTypes.has(partyType) || (allowEmployee && partyType === PartyType.EMPLOYEE))) {
       throw new BadRequestException('Party must be a customer or member for acknowledgement receipt.');
     }
 

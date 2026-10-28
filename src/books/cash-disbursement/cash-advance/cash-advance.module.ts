@@ -6,9 +6,10 @@ import { CashAdvanceController } from './cash-advance.controller';
 import { CashAdvanceService } from './cash-advance.service';
 import { CashAdvanceCopySourceService } from './copy-from/cash-advance-copy-source.service';
 import { CashAdvanceSettlementService } from './cash-advance-settlement.service';
+import { ModuleSettingsModule } from '../../system-administration/module-settings/module-settings.module';
 
 @Module({
-  imports: [PrismaModule, AccessControlModule, AuthModule],
+  imports: [PrismaModule, AccessControlModule, AuthModule, ModuleSettingsModule],
   controllers: [CashAdvanceController],
   providers: [CashAdvanceService, CashAdvanceCopySourceService, CashAdvanceSettlementService],
   exports: [CashAdvanceService, CashAdvanceCopySourceService, CashAdvanceSettlementService],

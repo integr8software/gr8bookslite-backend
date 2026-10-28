@@ -26,9 +26,11 @@ import { cleanCurrencyCode, cleanOptional, normalizeIdentityValue } from '../../
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import {
   findTransactionNumberForCompanyBranch,
+  generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
   suggestTransactionNumberForCompanyBranch,
+  suggestTemporaryTransactionNumberForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateJournalVoucherDto } from './dto/create-journal-voucher.dto';
 import { GetJournalVoucherListQueryDto } from './dto/get-journal-voucher-list-query.dto';
@@ -160,13 +162,21 @@ export class JournalVoucherService {
       },
       this.core.numberingReferences(),
     );
+    const temporaryId =
+      suggestion.inputMode === TransactionNumberInputMode.AUTO
+        ? await suggestTemporaryTransactionNumberForCompanyBranch(
+            this.prisma,
+            { branchUnitId, companyId, moduleCode: JournalVoucherModuleCode },
+            this.core.numberingReferences(),
+          )
+        : '';
 
     return {
       branchUnitId,
       inputMode: suggestion.inputMode,
       moduleCode: suggestion.moduleCode,
       sequenceId: suggestion.sequenceId,
-      transactionNo: suggestion.transactionNumber,
+      transactionNo: temporaryId || suggestion.transactionNumber,
     };
   }
 
@@ -192,11 +202,20 @@ export class JournalVoucherService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         const lines = saveStatus === JournalVoucherStatus.DRAFT ? [] : await this.resolveJournalVoucherLines(tx, companyId, dto.lines);
-        const transactionNo = await this.resolveTransactionNumberForCreate(tx, {
-          branchUnitId,
-          companyId,
-          requestedTransactionNo: dto.transactionNo,
-        });
+        const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
+          tx,
+          { branchUnitId, companyId, moduleCode: JournalVoucherModuleCode },
+          this.core.numberingReferences(),
+        );
+        const numbering = await findTransactionNumberForCompanyBranch(
+          tx,
+          { branchUnitId, companyId, moduleCode: JournalVoucherModuleCode },
+          this.core.numberingReferences(),
+        );
+        const transactionNo =
+          numbering?.inputMode === TransactionNumberInputMode.MANUAL
+            ? await this.resolveTransactionNumberForCreate(tx, { branchUnitId, companyId, requestedTransactionNo: dto.transactionNo })
+            : temporaryId;
 
         const created = await tx.journalVoucher.create({
           data: {
@@ -207,12 +226,14 @@ export class JournalVoucherService {
             documentDate: normalized.documentDate,
             exchangeRate: normalized.exchangeRate,
             remarks: normalized.remarks,
+            attachments: (dto.attachments ?? []) as Prisma.InputJsonValue,
             sourceDetails: (dto.sourceDetails ?? []) as unknown as Prisma.InputJsonValue,
             draftLines: (saveStatus === JournalVoucherStatus.DRAFT ? dto.lines : []) as unknown as Prisma.InputJsonValue,
             status: saveStatus,
             submittedAt: saveStatus === JournalVoucherStatus.FOR_APPROVAL ? new Date() : null,
             submittedByUserId: saveStatus === JournalVoucherStatus.FOR_APPROVAL ? user.id : null,
             transactionNo,
+            temporaryId,
           },
         });
 
@@ -299,6 +320,7 @@ export class JournalVoucherService {
             documentDate: normalized.documentDate,
             exchangeRate: normalized.exchangeRate,
             remarks: normalized.remarks,
+            attachments: (dto.attachments ?? []) as Prisma.InputJsonValue,
             sourceDetails: (dto.sourceDetails ?? []) as unknown as Prisma.InputJsonValue,
             draftLines: (saveStatus === JournalVoucherStatus.DRAFT ? dto.lines : []) as unknown as Prisma.InputJsonValue,
             ...(current.status === saveStatus ? {} : this.getStatusAuditData(saveStatus, user.id)),
@@ -383,11 +405,23 @@ export class JournalVoucherService {
         this.accountingService.validatePersistedPayload(withEntries.journalEntries);
       }
 
+      const transactionNo =
+        targetStatus === JournalVoucherStatus.POSTED &&
+        currentInTransaction.temporaryId &&
+        currentInTransaction.transactionNo === currentInTransaction.temporaryId
+          ? await this.resolveTransactionNumberForCreate(tx, {
+              branchUnitId: currentInTransaction.branchUnitId,
+              companyId,
+              requestedTransactionNo: null,
+            })
+          : currentInTransaction.transactionNo;
+
       const updated = await tx.journalVoucher.update({
         where: { id: voucherId },
         data: {
           ...this.getStatusAuditData(targetStatus, user.id),
           status: targetStatus,
+          transactionNo,
           updatedByUserId: user.id,
         },
       });
@@ -398,7 +432,7 @@ export class JournalVoucherService {
           referenceId: voucherId,
           referenceType: JournalVoucherReferenceType,
         },
-        data: { status: this.getJournalEntryStatus(targetStatus) },
+        data: { referenceNo: transactionNo, status: this.getJournalEntryStatus(targetStatus) },
       });
 
       await this.recordFinancialAudit(tx, user, companyId, updated, 'STATUS_CHANGE');

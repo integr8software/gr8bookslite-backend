@@ -14,6 +14,7 @@ import {
 } from './dto/cash-advance-liquidation.dto';
 import { CashAdvanceCopyFromCandidatesResponseDto } from './copy-from/dto/cash-advance-copy-from-candidate.dto';
 import { GetCashAdvanceCopyFromCandidatesQueryDto } from './copy-from/dto/get-cash-advance-copy-from-candidates-query.dto';
+import { GetCashAdvanceSettlementCandidatesQueryDto } from './dto/cash-advance-settlement-candidates.dto';
 import {
   CashAdvanceListResponseDto,
   CashAdvanceSingleResponseDto,
@@ -36,6 +37,12 @@ export class CashAdvanceController {
     private readonly cashAdvanceCopySourceService: CashAdvanceCopySourceService,
     private readonly settlementService: CashAdvanceSettlementService,
   ) {}
+
+  @Get('settlement/candidates')
+  @ApiOperation({ summary: 'Get Cash Advances with a refund or reimbursement balance for Copy From' })
+  settlementCandidates(@CurrentUser() user: AuthUser, @Query() query: GetCashAdvanceSettlementCandidatesQueryDto) {
+    return this.settlementService.findSettlementCandidates(user, query);
+  }
 
   @Get(':id/settlement')
   @ApiOperation({ summary: 'Get settlement status and balances for a cash advance' })

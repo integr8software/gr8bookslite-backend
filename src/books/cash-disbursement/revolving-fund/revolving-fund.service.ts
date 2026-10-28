@@ -322,6 +322,8 @@ export class RevolvingFundService {
 
             ewtCode: detail.atcTax?.officialAtcCode ?? detail.atcTax?.taxCode ?? null,
 
+            atcTreatment: detail.atcTreatment,
+
             ewtPercent: Number(detail.atcRate),
 
             grossAmount: detailGrossAmount,
@@ -1007,6 +1009,8 @@ export class RevolvingFundService {
           vatAmount,
 
           atcId: await resolveTaxId(tx, line.atcId, line.atcCode, { taxTypes: ['EWT', 'CWT', 'FWT', 'WVAT'], label: 'ATC' }),
+
+          atcTreatment: line.atcTreatment ?? (line.atcCode || line.atcId ? 'Inclusive' : 'None'),
 
           atcRate: line.atcRate ?? 0,
 

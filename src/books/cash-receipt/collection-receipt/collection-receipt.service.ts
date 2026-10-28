@@ -22,9 +22,11 @@ import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../c
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
+import { resolveReceiptNo } from '../shared/receipt-number.util';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
   findTransactionNumberForCompanyBranch,
+  resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateCollectionReceiptDto } from './dto/create-collection-receipt.dto';
@@ -191,7 +193,25 @@ export class CollectionReceiptService {
           },
           this.core.numberingReferences(),
         );
-        const transactionNo = temporaryId ?? dto.transactionNo;
+        const numbering = await findTransactionNumberForCompanyBranch(
+          tx,
+          { branchUnitId, companyId, moduleCode: CollectionReceiptModuleCode },
+          this.core.numberingReferences(),
+        );
+        const transactionNo =
+          numbering?.inputMode === TransactionNumberInputMode.MANUAL
+            ? await resolveTransactionNumberForCompanyBranch(
+                tx,
+                {
+                  branchUnitId,
+                  companyId,
+                  moduleCode: CollectionReceiptModuleCode,
+                  requestedTransactionNumber: dto.transactionNo,
+                  isIssued: (number, context) => this.isTransactionNoIssued(tx, companyId, branchUnitId, number, context.scope),
+                },
+                this.core.numberingReferences(),
+              )
+            : temporaryId;
 
         const created = await tx.collectionReceipt.create({
           data: {
@@ -378,14 +398,38 @@ export class CollectionReceiptService {
       });
     }
 
-    const receipt = await this.prisma.collectionReceipt.update({
-      where: { id: collectionReceiptId },
-      data: {
-        ...this.getStatusAuditData(targetStatus, user.id),
-        status: targetStatus,
-        updatedByUserId: user.id,
-      },
-      include: CollectionReceiptInclude,
+    const receipt = await this.prisma.$transaction(async (tx) => {
+      const transactionNo =
+        targetStatus === CollectionReceiptStatus.POSTED && current.temporaryId && current.transactionNo === current.temporaryId
+          ? await resolveTransactionNumberForCompanyBranch(
+              tx,
+              {
+                branchUnitId: current.branchUnitId,
+                companyId,
+                moduleCode: CollectionReceiptModuleCode,
+                isIssued: (number, context) => this.isTransactionNoIssued(tx, companyId, current.branchUnitId, number, context.scope),
+              },
+              this.core.numberingReferences(),
+            )
+          : current.transactionNo;
+      const updated = await tx.collectionReceipt.update({
+        where: { id: collectionReceiptId },
+        data: {
+          ...this.getStatusAuditData(targetStatus, user.id),
+          status: targetStatus,
+          transactionNo,
+          ...(transactionNo !== current.transactionNo && current.receiptNo === current.transactionNo ? { receiptNo: transactionNo } : {}),
+          updatedByUserId: user.id,
+        },
+        include: CollectionReceiptInclude,
+      });
+      if (transactionNo !== current.transactionNo) {
+        await tx.journalEntryHeader.updateMany({
+          where: { companyId, referenceId: collectionReceiptId, referenceType: CollectionReceiptReferenceType },
+          data: { referenceNo: transactionNo },
+        });
+      }
+      return updated;
     });
     const saved = (await this.attachJournalEntries([receipt]))[0];
 
@@ -1120,8 +1164,5 @@ export function resolveCollectionReceiptNo(
   requestedTransactionNo: string | null | undefined,
   resolvedTransactionNo: string,
 ) {
-  const normalizedReceiptNo = cleanOptional(receiptNo);
-  const normalizedRequestedNo = cleanOptional(requestedTransactionNo);
-
-  return normalizedReceiptNo && normalizedReceiptNo !== normalizedRequestedNo ? normalizedReceiptNo : resolvedTransactionNo;
+  return resolveReceiptNo(receiptNo, requestedTransactionNo, resolvedTransactionNo);
 }

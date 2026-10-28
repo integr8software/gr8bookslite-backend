@@ -81,6 +81,18 @@ describe('CashAdvanceCopySourceService', () => {
     );
   });
 
+  it('counts vouchers using tagged Cash Advance detail references as consumed', async () => {
+    const prisma = createPrismaMock();
+    prisma.cashVoucherDetail.findMany.mockResolvedValue([
+      { referenceId: 'CA-DETAIL:10', netPayableAmount: 100, grossAmount: 100, debit: 100, credit: 0, accountTitleSnapshot: 'Advances to Employees' },
+    ]);
+    const service = new CashAdvanceCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, coreMock);
+
+    const result = await service.findCandidates(authUser, { target: 'disbursement-voucher' });
+
+    expect(result.records[0]).toEqual(expect.objectContaining({ availableAmount: 499900 }));
+  });
+
   it('uses the CA reference for a configured transaction number prefix', async () => {
     const prisma = createPrismaMock();
     const rows = await prisma.cashAdvanceDetail.findMany();
@@ -170,7 +182,7 @@ describe('CashAdvanceCopySourceService', () => {
         companyId: 1,
         currencyCode: 'PHP',
         details: [
-          { referenceId: '10', debit: 100 },
+          { referenceId: 'CA-DETAIL:10', debit: 100 },
           { referenceId: '11', debit: 250 },
         ],
         partyCode: 'PM-000003',

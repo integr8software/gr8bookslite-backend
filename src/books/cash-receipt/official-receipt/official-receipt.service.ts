@@ -23,8 +23,10 @@ import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-n
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
+import { resolveReceiptNo } from '../shared/receipt-number.util';
 import {
   findTransactionNumberForCompanyBranch,
+  generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
@@ -192,11 +194,20 @@ export class OfficialReceiptService {
           partyCode: references.party?.partyCodeNo ?? dto.customerCode,
           target: 'official-receipt',
         });
-        const transactionNo = await this.resolveTransactionNumberForCreate(tx, {
-          branchUnitId,
-          companyId,
-          requestedTransactionNo: dto.transactionNo,
-        });
+        const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
+          tx,
+          { branchUnitId, companyId, moduleCode: OfficialReceiptModuleCode },
+          this.core.numberingReferences(),
+        );
+        const numbering = await findTransactionNumberForCompanyBranch(
+          tx,
+          { branchUnitId, companyId, moduleCode: OfficialReceiptModuleCode },
+          this.core.numberingReferences(),
+        );
+        const transactionNo =
+          numbering?.inputMode === TransactionNumberInputMode.MANUAL
+            ? await this.resolveTransactionNumberForCreate(tx, { branchUnitId, companyId, requestedTransactionNo: dto.transactionNo })
+            : temporaryId;
 
         const created = await tx.officialReceipt.create({
           data: {
@@ -211,7 +222,7 @@ export class OfficialReceiptService {
             ewtAmount: normalized.ewtAmount,
             exchangeRate: normalized.exchangeRate,
             grossAmount: normalized.grossAmount,
-            receiptNo: cleanOptional(dto.receiptNo),
+            receiptNo: resolveReceiptNo(dto.receiptNo, dto.transactionNo, transactionNo),
             netAmount: normalized.netAmount,
             partyCodeSnapshot: references.party?.partyCodeNo ?? cleanOptional(dto.customerCode) ?? '',
             partyId: references.party?.id ?? null,
@@ -231,6 +242,7 @@ export class OfficialReceiptService {
             referenceNo: cleanOptional(dto.referenceNo),
             remarks: cleanOptional(dto.remarks),
             status: OfficialReceiptStatus.DRAFT,
+            temporaryId,
             transactionNo,
             vatAmount: normalized.vatAmount,
             wvatAmount: normalized.wvatAmount,
@@ -391,14 +403,29 @@ export class OfficialReceiptService {
       });
     }
 
-    const receipt = await this.prisma.officialReceipt.update({
-      where: { id: officialReceiptId },
-      data: {
-        ...this.getStatusAuditData(targetStatus, user.id),
-        status: targetStatus,
-        updatedByUserId: user.id,
-      },
-      include: OfficialReceiptInclude,
+    const receipt = await this.prisma.$transaction(async (tx) => {
+      const transactionNo =
+        targetStatus === OfficialReceiptStatus.POSTED && current.temporaryId && current.transactionNo === current.temporaryId
+          ? await this.resolveTransactionNumberForCreate(tx, { branchUnitId: current.branchUnitId, companyId, requestedTransactionNo: null })
+          : current.transactionNo;
+      const updated = await tx.officialReceipt.update({
+        where: { id: officialReceiptId },
+        data: {
+          ...this.getStatusAuditData(targetStatus, user.id),
+          status: targetStatus,
+          transactionNo,
+          ...(transactionNo !== current.transactionNo && current.receiptNo === current.transactionNo ? { receiptNo: transactionNo } : {}),
+          updatedByUserId: user.id,
+        },
+        include: OfficialReceiptInclude,
+      });
+      if (transactionNo !== current.transactionNo) {
+        await tx.journalEntryHeader.updateMany({
+          where: { companyId, referenceId: officialReceiptId, referenceType: OfficialReceiptReferenceType },
+          data: { referenceNo: transactionNo },
+        });
+      }
+      return updated;
     });
     const saved = (await this.attachJournalEntries([receipt]))[0];
 

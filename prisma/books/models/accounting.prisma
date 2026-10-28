@@ -283,6 +283,7 @@ model CashAdvance {
   documentDate            DateTime  @map("document_date") @db.Date
   dueDate                 DateTime? @map("due_date") @db.Date
   liquidationDueDate      DateTime? @map("liquidation_due_date") @db.Date
+  dateNeededAt            DateTime? @map("date_needed_at")
   returnedForCorrectionAt DateTime? @map("returned_for_correction_at")
 
   partyId           BigInt? @map("party_id")
@@ -858,6 +859,7 @@ model RevolvingFundDetail {
   vatAmount        Decimal  @default(0) @map("vat_amount") @db.Decimal(18, 2)
   netOfVatAmount   Decimal  @default(0) @map("net_of_vat_amount") @db.Decimal(18, 2)
   atcId            Int?     @map("atc_id")
+  atcTreatment     String   @default("None") @map("atc_treatment") @db.VarChar(20)
   atcRate          Decimal  @default(0) @map("atc_rate") @db.Decimal(8, 4)
   atcAmount        Decimal  @default(0) @map("atc_amount") @db.Decimal(18, 2)
   netPayableAmount Decimal  @default(0) @map("net_payable_amount") @db.Decimal(18, 2)
@@ -975,6 +977,7 @@ model RevolvingFundReplenishmentDetail {
   vatAmount        Decimal @default(0) @map("vat_amount") @db.Decimal(18, 2)
   netOfVatAmount   Decimal @default(0) @map("net_of_vat_amount") @db.Decimal(18, 2)
   atcId            Int?    @map("atc_id")
+  atcTreatment     String  @default("None") @map("atc_treatment") @db.VarChar(20)
   atcRate          Decimal @default(0) @map("atc_rate") @db.Decimal(8, 4)
   atcAmount        Decimal @default(0) @map("atc_amount") @db.Decimal(18, 2)
   netPayableAmount Decimal @default(0) @map("net_payable_amount") @db.Decimal(18, 2)
@@ -1421,9 +1424,11 @@ model JournalVoucher {
   companyId           Int                  @map("company_id")
   branchUnitId        Int                  @map("branch_unit_id")
   transactionNo       String               @map("transaction_no") @db.VarChar(80)
+  temporaryId         String?              @map("temporary_id") @db.VarChar(100)
   documentDate        DateTime             @map("document_date") @db.Date
   remarks             String?              @db.VarChar(500)
   sourceDetails       Json                 @default("[]") @map("source_details")
+  attachments         Json                 @default("[]")
   draftLines          Json                 @default("[]") @map("draft_lines")
   currencyCode        String               @map("currency_code") @db.VarChar(10)
   exchangeRate        Decimal              @map("exchange_rate") @db.Decimal(18, 6)

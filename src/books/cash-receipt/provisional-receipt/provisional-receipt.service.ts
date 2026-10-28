@@ -22,8 +22,10 @@ import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../c
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
+import { resolveReceiptNo } from '../shared/receipt-number.util';
 import {
   findTransactionNumberForCompanyBranch,
+  generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
@@ -182,11 +184,20 @@ export class ProvisionalReceiptService {
       const receipt = await this.prisma.$transaction(async (tx) => {
         const references = await this.resolveReceiptReferences(tx, companyId, dto);
         const fromBank = await this.resolveFromBank(tx, companyId, dto.fromBank);
-        const transactionNo = await this.resolveTransactionNumberForCreate(tx, {
-          branchUnitId,
-          companyId,
-          requestedTransactionNo: dto.transactionNo,
-        });
+        const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
+          tx,
+          { branchUnitId, companyId, moduleCode: ProvisionalReceiptModuleCode },
+          this.core.numberingReferences(),
+        );
+        const numbering = await findTransactionNumberForCompanyBranch(
+          tx,
+          { branchUnitId, companyId, moduleCode: ProvisionalReceiptModuleCode },
+          this.core.numberingReferences(),
+        );
+        const transactionNo =
+          numbering?.inputMode === TransactionNumberInputMode.MANUAL
+            ? await this.resolveTransactionNumberForCreate(tx, { branchUnitId, companyId, requestedTransactionNo: dto.transactionNo })
+            : temporaryId;
 
         const created = await tx.provisionalReceipt.create({
           data: {
@@ -201,7 +212,7 @@ export class ProvisionalReceiptService {
             ewtAmount: normalized.ewtAmount,
             exchangeRate: normalized.exchangeRate,
             grossAmount: normalized.grossAmount,
-            receiptNo: cleanOptional(dto.receiptNo),
+            receiptNo: resolveReceiptNo(dto.receiptNo, dto.transactionNo, transactionNo),
             netAmount: normalized.netAmount,
             partyCodeSnapshot: references.party?.partyCodeNo ?? cleanOptional(dto.customerCode) ?? '',
             partyId: references.party?.id ?? null,
@@ -221,6 +232,7 @@ export class ProvisionalReceiptService {
             referenceNo: cleanOptional(dto.referenceNo),
             remarks: cleanOptional(dto.remarks),
             status: ProvisionalReceiptStatus.DRAFT,
+            temporaryId,
             transactionNo,
             vatAmount: normalized.vatAmount,
             wvatAmount: normalized.wvatAmount,
@@ -372,14 +384,29 @@ export class ProvisionalReceiptService {
       });
     }
 
-    const receipt = await this.prisma.provisionalReceipt.update({
-      where: { id: provisionalReceiptId },
-      data: {
-        ...this.getStatusAuditData(targetStatus, user.id),
-        status: targetStatus,
-        updatedByUserId: user.id,
-      },
-      include: ProvisionalReceiptInclude,
+    const receipt = await this.prisma.$transaction(async (tx) => {
+      const transactionNo =
+        targetStatus === ProvisionalReceiptStatus.POSTED && current.temporaryId && current.transactionNo === current.temporaryId
+          ? await this.resolveTransactionNumberForCreate(tx, { branchUnitId: current.branchUnitId, companyId, requestedTransactionNo: null })
+          : current.transactionNo;
+      const updated = await tx.provisionalReceipt.update({
+        where: { id: provisionalReceiptId },
+        data: {
+          ...this.getStatusAuditData(targetStatus, user.id),
+          status: targetStatus,
+          transactionNo,
+          ...(transactionNo !== current.transactionNo && current.receiptNo === current.transactionNo ? { receiptNo: transactionNo } : {}),
+          updatedByUserId: user.id,
+        },
+        include: ProvisionalReceiptInclude,
+      });
+      if (transactionNo !== current.transactionNo) {
+        await tx.journalEntryHeader.updateMany({
+          where: { companyId, referenceId: provisionalReceiptId, referenceType: ProvisionalReceiptReferenceType },
+          data: { referenceNo: transactionNo },
+        });
+      }
+      return updated;
     });
     const saved = (await this.attachJournalEntries([receipt]))[0];
 

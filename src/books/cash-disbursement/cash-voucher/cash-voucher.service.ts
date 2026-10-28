@@ -31,7 +31,9 @@ import {
 } from '../../accounts-payable/accounts-payable-voucher/copy-from/accounts-payable-voucher-copy-source.service';
 import { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
 import { AdvanceToSupplierCopySourceService } from '../advances-to-suppliers/copy-from/advance-to-supplier-copy-source.service';
-import { CashAdvanceCopySourceService } from '../cash-advance/copy-from/cash-advance-copy-source.service';
+import { CashAdvanceCopySourceService, CashAdvanceReimbursementCopySourceLabel } from '../cash-advance/copy-from/cash-advance-copy-source.service';
+import { CashAdvanceSettlementService } from '../cash-advance/cash-advance-settlement.service';
+import { CashAdvanceSettlementDocumentPurpose } from '#gr8neo/prisma/books';
 import { PettyCashReplenishmentCopySourceService } from '../petty-cash-replenishment/copy-from/petty-cash-replenishment-copy-source.service';
 import { RevolvingFundReplenishmentCopySourceService } from '../revolving-fund-replenishment/copy-from/revolving-fund-replenishment-copy-source.service';
 import {
@@ -93,6 +95,7 @@ export class CashVoucherService {
     private readonly accountsPayableVoucherCopySourceService: AccountsPayableVoucherCopySourceService,
     private readonly advanceToSupplierCopySourceService: AdvanceToSupplierCopySourceService,
     private readonly cashAdvanceCopySourceService: CashAdvanceCopySourceService,
+    private readonly cashAdvanceSettlementService: CashAdvanceSettlementService,
     private readonly journalVoucherCopySourceService: JournalVoucherCopySourceService,
     private readonly pettyCashReplenishmentCopySourceService: PettyCashReplenishmentCopySourceService,
     private readonly revolvingFundReplenishmentCopySourceService: RevolvingFundReplenishmentCopySourceService,
@@ -442,6 +445,19 @@ export class CashVoucherService {
           references.journalEntries,
           targetStatus,
         );
+
+        if (effectiveDto.referenceModule === CashAdvanceReimbursementCopySourceLabel) {
+          const sourceIds = [
+            ...new Set((effectiveDto.details ?? []).map((line) => /^CA-REIMBURSEMENT:(\d+)$/i.exec(line.referenceId ?? '')?.[1]).filter(Boolean)),
+          ];
+          if (sourceIds.length !== 1) throw new BadRequestException('Copy exactly one Cash Advance reimbursement source.');
+          await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
+            advanceId: BigInt(sourceIds[0]!),
+            documentType: 'CV',
+            documentId: created.id,
+            purpose: CashAdvanceSettlementDocumentPurpose.REIMBURSEMENT,
+          });
+        }
 
         const saved = await tx.cashVoucher.findUniqueOrThrow({
           where: { id: created.id },
@@ -804,6 +820,18 @@ export class CashVoucherService {
       });
 
       await this.updateJournalEntryHeaderStatus(tx, companyId, voucherId, targetStatus);
+      if (targetStatus === CashVoucherStatus.POSTED) {
+        const link = await tx.cashAdvanceSettlementDocument.findUnique({ where: { documentType_documentId: { documentType: 'CV', documentId: voucherId } } });
+        if (!link && updated.referenceModule === CashAdvanceReimbursementCopySourceLabel)
+          throw new BadRequestException('Cash Advance reimbursement link is missing.');
+        if (link?.purpose === CashAdvanceSettlementDocumentPurpose.REIMBURSEMENT)
+          await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
+            advanceId: link.cashAdvanceId,
+            documentType: 'CV',
+            documentId: voucherId,
+            purpose: CashAdvanceSettlementDocumentPurpose.REIMBURSEMENT,
+          });
+      }
 
       await this.writeAuditEvent(
         user,

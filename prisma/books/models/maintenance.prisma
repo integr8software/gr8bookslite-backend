@@ -873,6 +873,18 @@ model OcrModuleConfig {
   @@map("ocr_module_configs")
 }
 
+model ModuleSetting {
+  id              BigInt   @id @default(autoincrement())
+  companyId       Int      @map("company_id")
+  moduleCode      String   @map("module_code") @db.VarChar(30)
+  settings        Json
+  updatedByUserId Int?     @map("updated_by_user_id")
+  updatedAt       DateTime @updatedAt @map("updated_at")
+
+  @@unique([companyId, moduleCode], map: "module_settings_company_module_key")
+  @@map("module_settings")
+}
+
 enum TransactionNumberInputMode {
   AUTO
   MANUAL

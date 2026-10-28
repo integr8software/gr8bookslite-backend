@@ -16,6 +16,7 @@ import type { CashAdvanceCopyFromTarget } from './dto/get-cash-advance-copy-from
 import { GetCashAdvanceCopyFromCandidatesQueryDto } from './dto/get-cash-advance-copy-from-candidates-query.dto';
 
 export const CashAdvanceCopySourceLabel = 'Employee Advance';
+export const CashAdvanceReimbursementCopySourceLabel = 'Cash Advance Reimbursement';
 
 const CashAdvanceModuleCode = 'CA';
 const CashAdvanceAllocationLockNamespace = 7094n;
@@ -328,9 +329,12 @@ export class CashAdvanceCopySourceService {
         continue;
       }
 
-      const normalizedReference = /^\d+$/.test(reference)
-        ? parsePositiveBigIntId(reference, 'detail referenceId').toString()
-        : formatCashAdvanceReference(parseCashAdvanceReference(reference));
+      const detailId = parseCashAdvanceDetailReference(reference);
+      const normalizedReference =
+        detailId ??
+        (/^\d+$/.test(reference)
+          ? parsePositiveBigIntId(reference, 'detail referenceId').toString()
+          : formatCashAdvanceReference(parseCashAdvanceReference(reference)));
       const amount = getCashAdvanceCopiedAmount(detail);
       if (amount <= 0) {
         continue;
@@ -362,6 +366,7 @@ export class CashAdvanceCopySourceService {
     const sourceIdByReference = new Map<string, string>();
     for (const source of sources) {
       sourceIdByReference.set(source.id, source.id);
+      sourceIdByReference.set(formatCashAdvanceDetailReference(source.id), source.id);
       if (source.legacyId) sourceIdByReference.set(source.legacyId, source.id);
       sourceIdByReference.set(formatCashAdvanceReference(source.transactionNo), source.id);
     }
@@ -463,6 +468,15 @@ function getCashAdvanceCopiedAmount(detail: CopiedDetailInput) {
 
 export function formatCashAdvanceReference(transactionNo: string) {
   return `${CashAdvanceModuleCode}:${transactionNo.trim()}`;
+}
+
+function formatCashAdvanceDetailReference(id: string) {
+  return `${CashAdvanceModuleCode}-DETAIL:${id}`;
+}
+
+function parseCashAdvanceDetailReference(reference: string) {
+  const match = /^CA-DETAIL:(\d+)$/i.exec(reference);
+  return match ? parsePositiveBigIntId(match[1], 'detail referenceId').toString() : null;
 }
 
 function parseCashAdvanceReference(reference: string) {
