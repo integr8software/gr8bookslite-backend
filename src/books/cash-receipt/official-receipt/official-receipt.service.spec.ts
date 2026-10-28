@@ -1,8 +1,9 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PaymentTypeStatus } from '#gr8neo/prisma/books';
 import type { PaymentType, Prisma } from '#gr8neo/prisma/books';
 import type { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import type { CoreLookupService } from '../../../core/access/core-lookup.service';
+import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import type { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
 import { OfficialReceiptService } from './official-receipt.service';
 import type { OfficialReceiptAccountingService } from './services/official-receipt-accounting.service';
@@ -60,5 +61,22 @@ describe('OfficialReceiptService payment type resolution', () => {
     await expect(service['resolvePaymentType'](prisma, 12, '31')).rejects.toThrow(
       new BadRequestException('Payment type must reference an active company payment type.'),
     );
+  });
+});
+
+describe('OfficialReceiptService write permissions', () => {
+  const core = { assertCompanyAccess: jest.fn().mockResolvedValue(undefined) } as unknown as CoreLookupService;
+  const service = new OfficialReceiptService(
+    { persistence: {} } as unknown as BooksPrismaService,
+    core,
+    {} as OfficialReceiptAccountingService,
+    {} as JournalVoucherCopySourceService,
+  );
+  const user = { companyId: 12, role: 'USER', permissions: ['OTHER:create', 'OTHER:update'] } as unknown as AuthUser;
+
+  it('denies create, update, and approval submission without module permissions', async () => {
+    await expect(service.create(user, {} as never)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.update(user, '1', {})).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.updateStatus(user, '1', { status: 'FOR_APPROVAL' })).rejects.toBeInstanceOf(ForbiddenException);
   });
 });
