@@ -119,19 +119,27 @@ describe('CashAdvanceService', () => {
     const findLiquidation = jest.fn().mockResolvedValue(null);
     const findCashCopy = jest.fn().mockResolvedValue(null);
     const findDisbursementCopy = jest.fn().mockResolvedValue(null);
-    const guardedService = new CashAdvanceService({ persistence: {
-      cashAdvanceLiquidationBatch: { findFirst: findLiquidation },
-      cashVoucherDetail: { findFirst: findCashCopy },
-      disbursementVoucherDetail: { findFirst: findDisbursementCopy },
-    } } as unknown as BooksPrismaService, dummyCore, dummyModuleSettings) as unknown as {
+    const guardedService = new CashAdvanceService(
+      {
+        persistence: {
+          cashAdvanceLiquidationBatch: { findFirst: findLiquidation },
+          cashVoucherDetail: { findFirst: findCashCopy },
+          disbursementVoucherDetail: { findFirst: findDisbursementCopy },
+        },
+      } as unknown as BooksPrismaService,
+      dummyCore,
+      dummyModuleSettings,
+    ) as unknown as {
       assertStatusChangeAllowedWhenUsed: (companyId: number, rows: { id: bigint; transactionNo: string }[], status: CashAdvanceStatus) => Promise<void>;
     };
     const rows = [{ id: 91n, transactionNo: 'CA-000001' }];
 
     await expect(guardedService.assertStatusChangeAllowedWhenUsed(7, rows, CashAdvanceStatus.DRAFT)).resolves.toBeUndefined();
-    expect(findCashCopy).toHaveBeenCalledWith(expect.objectContaining({
-      where: expect.objectContaining({ voucher: expect.objectContaining({ status: { in: expect.not.arrayContaining(['CANCELLED']) } }) }),
-    }));
+    expect(findCashCopy).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ voucher: expect.objectContaining({ status: { in: expect.not.arrayContaining(['CANCELLED']) } }) }),
+      }),
+    );
 
     findCashCopy.mockResolvedValueOnce({ id: 12n, voucher: { transactionNo: 'CV-000001' } });
     await expect(guardedService.assertStatusChangeAllowedWhenUsed(7, rows, CashAdvanceStatus.DRAFT)).rejects.toThrow('already used in CV-000001');
@@ -185,22 +193,47 @@ describe('CashAdvanceService', () => {
       cashAdvance: { create: jest.fn().mockResolvedValue({ id: 91n }) },
       cashAdvanceDetail: { createMany: jest.fn().mockResolvedValue({ count: 1 }) },
     };
-    const persistenceService = new CashAdvanceService({ persistence: { party: { findFirst: jest.fn().mockResolvedValue(null) } } } as unknown as BooksPrismaService,
-      dummyCore, dummyModuleSettings) as unknown as { createRows: (...args: unknown[]) => Promise<void> };
+    const persistenceService = new CashAdvanceService(
+      { persistence: { party: { findFirst: jest.fn().mockResolvedValue(null) } } } as unknown as BooksPrismaService,
+      dummyCore,
+      dummyModuleSettings,
+    ) as unknown as { createRows: (...args: unknown[]) => Promise<void> };
 
-    await persistenceService.createRows({ id: 7 }, 1, 2, 'CA-000001', {
-      documentDate: '2026-10-28', status: CashAdvanceStatus.DRAFT, fromBankId: '12', toBank: 'Receiving Bank', toAccountNo: '99887766',
-      items: [{ partyCode: 'EMP-1', partyName: 'Employee', amount: '100.00', disbursementTypeId: '6' }],
-    }, tx);
+    await persistenceService.createRows(
+      { id: 7 },
+      1,
+      2,
+      'CA-000001',
+      {
+        documentDate: '2026-10-28',
+        status: CashAdvanceStatus.DRAFT,
+        fromBankId: '12',
+        toBank: 'Receiving Bank',
+        toAccountNo: '99887766',
+        items: [{ partyCode: 'EMP-1', partyName: 'Employee', amount: '100.00', disbursementTypeId: '6' }],
+      },
+      tx,
+    );
 
     expect(tx.bankAccount.findFirst).toHaveBeenCalledWith({ where: { id: 12n, companyId: 1, status: 'ACTIVE' } });
-    expect(tx.cashAdvance.create).toHaveBeenCalledWith({ data: expect.objectContaining({
-      fromBankId: 12n, fromAccountNo: '1234567890', toBank: 'Receiving Bank', toAccountNo: '99887766',
-      disbursementTypeId: 6n, accountCodeSnapshot: '1130',
-    }) });
-    expect(tx.cashAdvanceDetail.createMany).toHaveBeenCalledWith({ data: [expect.objectContaining({
-      disbursementTypeId: 6n, disbursementTypeSnapshot: 'Employee Advances',
-    })] });
+    expect(tx.cashAdvance.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        fromBankId: 12n,
+        fromAccountNo: '1234567890',
+        toBank: 'Receiving Bank',
+        toAccountNo: '99887766',
+        disbursementTypeId: 6n,
+        accountCodeSnapshot: '1130',
+      }),
+    });
+    expect(tx.cashAdvanceDetail.createMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          disbursementTypeId: 6n,
+          disbursementTypeSnapshot: 'Employee Advances',
+        }),
+      ],
+    });
   });
 
   it('loads approval history and audit trail for a cash advance', async () => {

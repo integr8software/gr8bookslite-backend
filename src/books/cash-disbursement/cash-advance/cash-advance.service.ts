@@ -353,7 +353,10 @@ export class CashAdvanceService {
     if (!approvalEnabled && rows[0].status === CashAdvanceStatus.CANCELLED && targetStatus !== CashAdvanceStatus.POSTED) {
       throw new BadRequestException('A cancelled Cash Advance can only be restored to Saved.');
     }
-    if (approvalEnabled && (rows[0].status === CashAdvanceStatus.CANCELLED || (rows[0].status === CashAdvanceStatus.POSTED && targetStatus === CashAdvanceStatus.DRAFT))) {
+    if (
+      approvalEnabled &&
+      (rows[0].status === CashAdvanceStatus.CANCELLED || (rows[0].status === CashAdvanceStatus.POSTED && targetStatus === CashAdvanceStatus.DRAFT))
+    ) {
       throw new BadRequestException('This status action is available only when approval is disabled.');
     }
     if (rows.every((row) => row.status === targetStatus)) return this.findOne(user, id);
@@ -542,8 +545,10 @@ export class CashAdvanceService {
       throw new BadRequestException('Add at least one cash advance entry.');
     }
 
-    const selectedDisbursementTypeId = (validItems[0]?.disbursementTypeId || dto.disbursementTypeId)
-      ? parsePositiveBigIntId((validItems[0]?.disbursementTypeId || dto.disbursementTypeId)!, 'Disbursement Type ID') : null;
+    const selectedDisbursementTypeId =
+      validItems[0]?.disbursementTypeId || dto.disbursementTypeId
+        ? parsePositiveBigIntId((validItems[0]?.disbursementTypeId || dto.disbursementTypeId)!, 'Disbursement Type ID')
+        : null;
     const disbursementTypeName = cleanOptional(dto.disbursementType) || cleanOptional(dto.disbursementType);
     const disbursementType = selectedDisbursementTypeId
       ? await tx.defaultAccount.findFirst({
@@ -639,8 +644,8 @@ export class CashAdvanceService {
         partyId: party?.id ?? null,
         partyCodeSnapshot: partyCode,
         partyNameSnapshot: partyName,
-        disbursementTypeId: itemDisbursementType?.id ?? (index === 0 ? disbursementType?.id ?? null : null),
-        disbursementTypeSnapshot: itemDisbursementType?.name ?? (index === 0 ? disbursementType?.name ?? null : null),
+        disbursementTypeId: itemDisbursementType?.id ?? (index === 0 ? (disbursementType?.id ?? null) : null),
+        disbursementTypeSnapshot: itemDisbursementType?.name ?? (index === 0 ? (disbursementType?.name ?? null) : null),
         responsibilityCenterId: responsibilityCenter?.id ?? null,
         responsibilityCenterSnapshot: responsibilityCenter?.name ?? null,
         responsibilityCenterCodeSnapshot: responsibilityCenter?.code ?? null,
@@ -681,8 +686,8 @@ export class CashAdvanceService {
       exchangeRate: new Prisma.Decimal((dto.exchangeRate || '1.0000').replaceAll(',', '').trim() || '1.0000'),
       amount,
       paymentMethod: dto.paymentMethod === undefined ? undefined : cleanOptional(dto.paymentMethod),
-      fromBankId: dto.fromBankId === undefined ? undefined : fromBank?.id ?? null,
-      fromAccountNo: dto.fromBankId === undefined ? undefined : fromBank?.accountNumber ?? null,
+      fromBankId: dto.fromBankId === undefined ? undefined : (fromBank?.id ?? null),
+      fromAccountNo: dto.fromBankId === undefined ? undefined : (fromBank?.accountNumber ?? null),
       toBank: dto.toBank === undefined ? undefined : cleanOptional(dto.toBank),
       toAccountNo: dto.toAccountNo === undefined ? undefined : cleanOptional(dto.toAccountNo),
       remarks: cleanOptional(dto.remarks),

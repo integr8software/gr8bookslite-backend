@@ -768,9 +768,13 @@ export class JournalVoucherService {
     branchUnitId: number,
     details: CreateJournalVoucherDto['sourceDetails'],
   ): Promise<{ cvId: bigint | null; dvId: bigint | null }> {
-    const references = [...new Map((details ?? [])
-      .filter((detail) => detail.source === 'CV' || detail.source === 'DV')
-      .map((detail) => [`${detail.source}:${detail.voucherNo}`, detail] as const)).values()];
+    const references = [
+      ...new Map(
+        (details ?? [])
+          .filter((detail) => detail.source === 'CV' || detail.source === 'DV')
+          .map((detail) => [`${detail.source}:${detail.voucherNo}`, detail] as const),
+      ).values(),
+    ];
     if (references.length === 0) return { cvId: null, dvId: null };
     if (references.length !== 1 || !references[0].voucherNo.trim()) {
       throw new BadRequestException('A Journal Voucher can reference only one Cash Voucher or Disbursement Voucher.');
