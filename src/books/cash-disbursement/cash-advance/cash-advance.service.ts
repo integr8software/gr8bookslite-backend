@@ -650,8 +650,8 @@ export class CashAdvanceService {
         responsibilityCenterSnapshot: responsibilityCenter?.name ?? null,
         responsibilityCenterCodeSnapshot: responsibilityCenter?.code ?? null,
         amount: new Prisma.Decimal((item.amount || '0.00').replaceAll(',', '').trim() || '0.00'),
-        particulars: cleanOptional(item.particulars),
-        remarks: cleanOptional(item.remarks),
+        particulars: cleanOptional(item.particulars) || cleanOptional(item.remarks) || cleanOptional(dto.remarks),
+        remarks: cleanOptional(item.particulars) || cleanOptional(item.remarks) || cleanOptional(dto.remarks),
       });
     }
     const first = details[0];

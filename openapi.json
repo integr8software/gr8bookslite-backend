@@ -57906,6 +57906,7 @@
           },
           "remarks": {
             "type": "string",
+            "maxLength": 500,
             "example": "Batch remarks"
           },
           "paymentMethod": {
@@ -58501,6 +58502,7 @@
           },
           "remarks": {
             "type": "string",
+            "maxLength": 500,
             "example": "Batch remarks"
           },
           "paymentMethod": {

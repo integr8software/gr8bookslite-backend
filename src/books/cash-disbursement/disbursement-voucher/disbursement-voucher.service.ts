@@ -434,12 +434,8 @@ export class DisbursementVoucherService {
     const voucherId = parsePositiveBigIntId(id);
     const current = await this.findVoucherOrThrow(companyId, voucherId);
 
-    if (
-      current.status !== DisbursementVoucherStatus.DRAFT &&
-      current.status !== DisbursementVoucherStatus.FOR_APPROVAL &&
-      current.status !== DisbursementVoucherStatus.POSTED
-    ) {
-      throw new BadRequestException('Only draft, for approval, or posted disbursement vouchers can be edited.');
+    if (current.status !== DisbursementVoucherStatus.DRAFT || current.postedAt) {
+      throw new BadRequestException('Only an unposted draft disbursement voucher can be edited.');
     }
 
     const branchUnitId = current.branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId));
@@ -451,12 +447,7 @@ export class DisbursementVoucherService {
       details: dto.details ?? [],
     });
     const requestedStatus = this.normalizeStatus(dto.status || current.status);
-    const submissionStatus =
-      current.status === DisbursementVoucherStatus.POSTED ||
-      current.status === DisbursementVoucherStatus.FOR_APPROVAL ||
-      requestedStatus === DisbursementVoucherStatus.POSTED
-        ? DisbursementVoucherStatus.FOR_APPROVAL
-        : requestedStatus;
+    const submissionStatus = requestedStatus === DisbursementVoucherStatus.POSTED ? DisbursementVoucherStatus.FOR_APPROVAL : requestedStatus;
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, submissionStatus);
     const temporaryTransactionNo =
       targetStatus !== DisbursementVoucherStatus.DRAFT
@@ -639,14 +630,6 @@ export class DisbursementVoucherService {
             status: targetStatus,
             temporaryTransactionNo,
             updatedByUserId: user.id ? Number(user.id) : null,
-            ...(current.status === DisbursementVoucherStatus.POSTED
-              ? {
-                  approvedByUserId: null,
-                  approvedAt: null,
-                  postedByUserId: null,
-                  postedAt: null,
-                }
-              : {}),
           },
         });
         await this.applySubmissionAuditData(tx, voucherId, targetStatus, user.id ? Number(user.id) : null);

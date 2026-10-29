@@ -171,12 +171,17 @@ export class CashAdvanceSettlementService {
       advance.transactionNo,
       formatCashAdvanceReference(advance.transactionNo),
       ...sourceDetails.map((detail) => detail.id.toString()),
+      ...sourceDetails.map((detail) => `CA-DETAIL:${detail.id}`),
     ];
     const sourceWhere = {
       companyId: advance.companyId,
       deletedAt: null,
       referenceModule: CashAdvanceCopySourceLabel,
-      details: { some: { referenceId: { in: references } } },
+      details: {
+        some: {
+          OR: [{ referenceId: { in: references } }, { sourceAllocations: { some: { cashAdvanceDetailId: { in: sourceDetails.map((detail) => detail.id) } } } }],
+        },
+      },
     };
     const [pendingCashVoucher, pendingDisbursementVoucher, postedCashVouchers, postedDisbursementVouchers] = await Promise.all([
       tx.cashVoucher.findFirst({ where: { ...sourceWhere, status: { in: [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL] } }, select: { id: true } }),
@@ -184,11 +189,61 @@ export class CashAdvanceSettlementService {
         where: { ...sourceWhere, status: { in: [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL] } },
         select: { id: true },
       }),
-      tx.cashVoucher.findMany({ where: { ...sourceWhere, status: CashVoucherStatus.POSTED }, select: { id: true } }),
-      tx.disbursementVoucher.findMany({ where: { ...sourceWhere, status: DisbursementVoucherStatus.POSTED }, select: { id: true } }),
+      tx.cashVoucher.findMany({ where: { ...sourceWhere, status: CashVoucherStatus.POSTED }, include: { details: { include: { sourceAllocations: true } } } }),
+      tx.disbursementVoucher.findMany({
+        where: { ...sourceWhere, status: DisbursementVoucherStatus.POSTED },
+        include: { details: { include: { sourceAllocations: true } } },
+      }),
     ]);
     const pendingReleaseVoucher = Boolean(pendingCashVoucher || pendingDisbursementVoucher);
     const linkedDocumentKeys = new Set(documents.map((document) => `${document.type}:${document.documentId}`));
+    const sourceIds = new Set(sourceDetails.map((detail) => detail.id.toString()));
+    // Copy From is the release link; count only this CA's allocation in a combined voucher.
+    for (const { type, voucher } of [
+      ...postedCashVouchers.map((voucher) => ({ type: 'CV' as const, voucher })),
+      ...postedDisbursementVouchers.map((voucher) => ({ type: 'DV' as const, voucher })),
+    ]) {
+      const key = `${type}:${voucher.id}`;
+      if (linkedDocumentKeys.has(key)) continue;
+      const amount = voucher.details.reduce((sum, line) => {
+        if (line.sourceAllocations.length) {
+          return sum.plus(
+            line.sourceAllocations
+              .filter((allocation) => allocation.cashAdvanceDetailId && sourceIds.has(allocation.cashAdvanceDetailId.toString()))
+              .reduce((total, allocation) => total.plus(allocation.amountApplied), zero()),
+          );
+        }
+        return line.referenceId && references.includes(line.referenceId) && money(line.debit).gt(0) ? sum.plus(line.debit) : sum;
+      }, zero());
+      const journal = await tx.journalEntryHeader.findFirst({
+        where: { companyId: advance.companyId, referenceType: type, referenceId: voucher.id },
+        include: { details: true },
+      });
+      const advanceAccountId = advance.disbursementAccountId ?? advance.party?.employeeAdvanceAccountId;
+      const advanceDebit =
+        journal?.details.filter((line) => line.accountId === advanceAccountId).reduce((sum, line) => sum.plus(line.debit).minus(line.credit), zero()) ?? zero();
+      if (
+        !amount.gt(0) ||
+        !journal ||
+        journal.status !== 'Posted' ||
+        !money(journal.totalDebit).eq(voucher.amount) ||
+        !money(journal.totalCredit).eq(voucher.amount) ||
+        advanceDebit.lt(amount)
+      )
+        continue;
+      documents.push({
+        id: key,
+        type,
+        documentId: voucher.id.toString(),
+        number: voucher.transactionNo,
+        purpose: Purpose.ADVANCE_RELEASE,
+        amount,
+        status: voucher.status,
+        effective: true,
+        journal,
+      });
+      linkedDocumentKeys.add(key);
+    }
     const unlinkedPostedSources = [
       ...postedCashVouchers.map((voucher) => `CV:${voucher.id}`),
       ...postedDisbursementVouchers.map((voucher) => `DV:${voucher.id}`),
@@ -202,8 +257,53 @@ export class CashAdvanceSettlementService {
     const released = total(Purpose.ADVANCE_RELEASE);
     const refunded = total(Purpose.REFUND);
     const reimbursed = total(Purpose.REIMBURSEMENT);
-    const liquidated = calculateLiquidationNet(batches.filter((b) => b.status === L.POSTED && postedJournalIds.has(b.id.toString())).flatMap((b) => b.lines));
-    const finalPosted = batches.some((b) => b.status === L.POSTED && b.isFinal && postedJournalIds.has(b.id.toString()));
+    let liquidated = calculateLiquidationNet(batches.filter((b) => b.status === L.POSTED && postedJournalIds.has(b.id.toString())).flatMap((b) => b.lines));
+    let finalPosted = batches.some((b) => b.status === L.POSTED && b.isFinal && postedJournalIds.has(b.id.toString()));
+    // The document workflow records expenses in JVs copied from the posted release vouchers.
+    const releases = documents.filter((document) => document.purpose === Purpose.ADVANCE_RELEASE && document.effective);
+    if (!batches.some((batch) => !([L.REJECTED, L.REVERSED] as L[]).includes(batch.status)) && releases.length) {
+      const vouchers = await tx.journalVoucher.findMany({
+        where: {
+          companyId: advance.companyId,
+          branchUnitId: advance.branchUnitId!,
+          status: 'POSTED',
+          currencyCode: advance.currencyCode,
+          exchangeRate: advance.exchangeRate,
+          OR: releases.map((release) => (release.type === 'CV' ? { cvId: BigInt(release.documentId) } : { dvId: BigInt(release.documentId) })),
+        },
+      });
+      const completed = new Set<string>();
+      let clearedTotal = zero();
+      let payableTotal = zero();
+      for (const voucher of vouchers) {
+        const release = releases.find((document) => `${document.type}:${document.documentId}` === (voucher.cvId ? `CV:${voucher.cvId}` : `DV:${voucher.dvId}`));
+        // A combined voucher cannot attribute a JV adjustment to one CA reliably.
+        if (!release || (release.journal && !money(release.journal.totalDebit).eq(release.amount))) continue;
+        const journal = await tx.journalEntryHeader.findFirst({
+          where: { companyId: advance.companyId, referenceType: 'JV', referenceId: voucher.id, status: 'Posted' },
+          include: { details: true },
+        });
+        if (!journal || journal.status !== 'Posted' || !money(journal.totalDebit).gt(0) || !money(journal.totalDebit).eq(journal.totalCredit)) continue;
+        const employeeLines = journal.details.filter((line) => line.partyCodeSnapshot === advance.partyCodeSnapshot);
+        const advanceAccountId = advance.disbursementAccountId ?? advance.party?.employeeAdvanceAccountId;
+        const advanceCleared = employeeLines
+          .filter((line) => line.accountId === advanceAccountId)
+          .reduce((sum, line) => sum.plus(line.credit).minus(line.debit), zero());
+        const payable = employeeLines
+          .filter((line) => line.accountId === advance.party?.employeePayableAccountId)
+          .reduce((sum, line) => sum.plus(line.credit).minus(line.debit), zero());
+        if (advanceCleared.lt(0) || payable.lt(0) || !advanceCleared.plus(payable).gt(0)) continue;
+        liquidated = liquidated.plus(advanceCleared).plus(payable);
+        clearedTotal = clearedTotal.plus(advanceCleared);
+        payableTotal = payableTotal.plus(payable);
+        completed.add(voucher.cvId ? `CV:${voucher.cvId}` : `DV:${voucher.dvId}`);
+      }
+      finalPosted =
+        clearedTotal.lte(released) &&
+        (payableTotal.eq(0) || clearedTotal.eq(released)) &&
+        released.plus(advance.cancelledReleaseAmount).eq(advance.amount) &&
+        releases.every((release) => completed.has(`${release.type}:${release.documentId}`));
+    }
     const finalPending = batches.some((b) => b.isFinal && !([L.REVERSED, L.REJECTED, L.POSTED] as L[]).includes(b.status));
     const pendingBatches = batches.some((b) => !([L.REJECTED, L.REVERSED, L.POSTED] as L[]).includes(b.status));
     const calculated = calculateCashAdvanceSettlement({ released, liquidated, refunded, reimbursed, finalPosted });
@@ -431,33 +531,17 @@ export class CashAdvanceSettlementService {
           : advance.status === CashAdvanceStatus.DRAFT && advance.returnedForCorrectionAt
             ? 'Returned for Correction'
             : labelRequestStatus(advance.status);
-    const pendingSettlement = state.documents.find(
-      (document) =>
-        (document.purpose === Purpose.REFUND || document.purpose === Purpose.REIMBURSEMENT) &&
-        !document.effective &&
-        !['CANCELLED', 'DISAPPROVED'].includes(document.status),
-    );
     const displayStatus = needsReconciliation
       ? 'Reconciliation Required'
       : advance.status === CashAdvanceStatus.CLOSED
         ? 'Closed'
         : advance.status !== CashAdvanceStatus.POSTED
           ? requestStatus
-          : pendingSettlement
-            ? `${pendingSettlement.purpose === Purpose.REFUND ? 'Refund' : 'Reimbursement'} ${labelRequestStatus(pendingSettlement.status)}`
-            : state.settlementStatus !== 'Not Ready'
-              ? state.settlementStatus
-              : state.batches.some((b) => b.status === L.FOR_APPROVAL)
-                ? 'For Liquidation Approval'
-                : state.batches.some((b) => b.status === L.FOR_REVIEW)
-                  ? 'For Liquidation Review'
-                  : state.liquidated.gt(0)
-                    ? 'Partially Liquidated'
-                    : state.releaseStatus === 'Fully Released'
-                      ? 'For Liquidation'
-                      : state.releaseStatus === 'Partially Released'
-                        ? 'Partially Released'
-                        : 'For Release';
+          : state.finalPosted
+            ? state.settlementStatus
+            : state.releaseStatus === 'Not Released'
+              ? 'For Release'
+              : state.releaseStatus;
     const can = (action: PermissionAction) => canAccessModuleAction(user, companyId, 'CA', action);
     return {
       classificationWarning:

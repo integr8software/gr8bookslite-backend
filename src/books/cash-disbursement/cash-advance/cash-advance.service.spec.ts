@@ -168,9 +168,10 @@ describe('CashAdvanceService', () => {
       {
         documentDate: '2026-09-01',
         status: CashAdvanceStatus.DRAFT,
+        remarks: '  Field visit  ',
         items: [
           { partyCode: 'EMP-1', partyName: 'First', amount: '100.00' },
-          { partyCode: 'EMP-2', partyName: 'Second', amount: '200.00' },
+          { partyCode: 'EMP-2', partyName: 'Second', amount: '200.00', particulars: '  Client meeting  ' },
         ],
       },
       tx,
@@ -181,7 +182,10 @@ describe('CashAdvanceService', () => {
     expect(tx.cashAdvance.create.mock.calls[0][0].data).toEqual(expect.objectContaining({ transactionNo: 'CA-000001', amount: expect.objectContaining({}) }));
     expect(String(tx.cashAdvance.create.mock.calls[0][0].data.amount)).toBe('300');
     expect(tx.cashAdvanceDetail.createMany).toHaveBeenCalledWith({
-      data: [expect.objectContaining({ cashAdvanceId: 91n, lineNumber: 1 }), expect.objectContaining({ cashAdvanceId: 91n, lineNumber: 2 })],
+      data: [
+        expect.objectContaining({ cashAdvanceId: 91n, lineNumber: 1, particulars: 'Field visit', remarks: 'Field visit' }),
+        expect.objectContaining({ cashAdvanceId: 91n, lineNumber: 2, particulars: 'Client meeting', remarks: 'Client meeting' }),
+      ],
     });
   });
 

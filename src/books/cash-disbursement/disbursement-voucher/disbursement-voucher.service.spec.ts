@@ -14,6 +14,14 @@ import { DisbursementVoucherService } from './disbursement-voucher.service';
 import { DisbursementVoucherAccountingService } from './services/disbursement-voucher-accounting.service';
 
 describe('DisbursementVoucherService', () => {
+  it('rejects editing a posted voucher before changing its details or accounting entries', async () => {
+    const service = createService();
+    const internals = service as unknown as { findVoucherOrThrow: (...args: unknown[]) => Promise<unknown> };
+    jest.spyOn(internals, 'findVoucherOrThrow').mockResolvedValue({ id: 5n, status: DisbursementVoucherStatus.POSTED, postedAt: new Date() });
+    await expect(service.update({ id: 1, companyId: 1, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '5', {})).rejects.toThrow(
+      'Only an unposted draft disbursement voucher can be edited.',
+    );
+  });
   it('saves the displayed CA reference and an exact Cash Advance source allocation', async () => {
     const detailCreateMany = jest.fn().mockResolvedValue({ count: 1 });
     const allocationCreateMany = jest.fn().mockResolvedValue({ count: 1 });

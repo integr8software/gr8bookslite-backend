@@ -95,6 +95,42 @@ describe('CashAdvanceCopySourceService', () => {
     expect(result.records[0]).toEqual(expect.objectContaining({ availableAmount: 499900 }));
   });
 
+  it.each(['cash-voucher', 'disbursement-voucher'] as const)('copies CA header Remarks separately from line Particulars for %s', async (target) => {
+    const prisma = createPrismaMock();
+    const [row] = await prisma.cashAdvanceDetail.findMany();
+    prisma.cashAdvanceDetail.findMany.mockResolvedValue([
+      {
+        ...row,
+        particulars: 'Medical consultation',
+        remarks: 'Legacy detail note',
+        cashAdvance: { ...row.cashAdvance, remarks: 'Cash Advance for medical bills' },
+      },
+    ]);
+    const service = new CashAdvanceCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, coreMock);
+
+    const result = await service.findCandidates(authUser, { target });
+
+    expect(result.records[0]).toMatchObject({
+      remarks: 'Cash Advance for medical bills',
+      details: [{ particulars: 'Medical consultation' }],
+    });
+  });
+
+  it.each([null, 'Operations'])('keeps the project separate from responsibility center %s', async (responsibilityCenter) => {
+    const prisma = createPrismaMock();
+    const [row] = await prisma.cashAdvanceDetail.findMany();
+    prisma.cashAdvanceDetail.findMany.mockResolvedValue([
+      {
+        ...row,
+        responsibilityCenterSnapshot: responsibilityCenter,
+        cashAdvance: { ...row.cashAdvance, projectCodeSnapshot: 'PRJ-001', projectNameSnapshot: 'Medical Assistance' },
+      },
+    ]);
+    const service = new CashAdvanceCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, coreMock);
+    const result = await service.findCandidates(authUser, { target: 'disbursement-voucher' });
+    expect(result.records[0]).toMatchObject({ projectCode: 'PRJ-001', projectName: 'Medical Assistance', details: [{ responsibilityCenter }] });
+  });
+
   it('counts allocated amounts against the exact Cash Advance detail when one transaction has multiple employees', async () => {
     const prisma = createPrismaMock();
     const [first] = await prisma.cashAdvanceDetail.findMany();

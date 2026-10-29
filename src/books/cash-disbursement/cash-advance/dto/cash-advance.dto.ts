@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CashAdvanceStatus } from '#gr8neo/prisma/books';
 import { Transform, Type } from 'class-transformer';
-import { IsArray, IsDateString, IsEnum, IsInt, IsNotEmpty, IsNumberString, IsOptional, IsString, Max, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsDateString, IsEnum, IsInt, IsNotEmpty, IsNumberString, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { normalizeNumberStringInput } from '../../../../common/utils/dto-transform.util';
 
 export class CashAdvanceItemDto {
@@ -237,9 +237,10 @@ export class CreateCashAdvanceDto {
   @IsOptional()
   costCenter?: string;
 
-  @ApiPropertyOptional({ example: 'Batch remarks' })
+  @ApiPropertyOptional({ example: 'Batch remarks', maxLength: 500 })
   @IsString()
   @IsOptional()
+  @MaxLength(500)
   remarks?: string;
 
   @ApiPropertyOptional({ example: 'Check' })
