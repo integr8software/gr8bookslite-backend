@@ -525,6 +525,12 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     type: Maintenance,
   },
   {
+    code: 'MS',
+    name: 'Module Settings',
+    icon: 'settings',
+    type: Maintenance,
+  },
+  {
     code: 'MM',
     name: 'Mail Maintenance',
     icon: 'mail',

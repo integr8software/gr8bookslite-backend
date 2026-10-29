@@ -3,13 +3,14 @@ import { AccessControlModule } from '../../../common/access/access-control.modul
 import { PrismaModule } from '../../../prisma/prisma.module';
 import { AuthModule } from '../../../core/auth/auth.module';
 import { JournalVoucherModule } from '../../general-journal/journal-voucher/journal-voucher.module';
+import { CashAdvanceModule } from '../../cash-disbursement/cash-advance/cash-advance.module';
 import { TransactionNumberSequencesModule } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequences.module';
 import { AcknowledgementReceiptController } from './acknowledgement-receipt.controller';
 import { AcknowledgementReceiptService } from './acknowledgement-receipt.service';
 import { AcknowledgementReceiptAccountingService } from './services/acknowledgement-receipt-accounting.service';
 
 @Module({
-  imports: [PrismaModule, AccessControlModule, AuthModule, JournalVoucherModule, TransactionNumberSequencesModule],
+  imports: [PrismaModule, AccessControlModule, AuthModule, JournalVoucherModule, CashAdvanceModule, TransactionNumberSequencesModule],
   controllers: [AcknowledgementReceiptController],
   providers: [AcknowledgementReceiptService, AcknowledgementReceiptAccountingService],
 })

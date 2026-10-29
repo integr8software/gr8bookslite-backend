@@ -20,6 +20,7 @@ import {
 import { PartyClassification, PartyStatus, PartyType } from '#gr8neo/prisma/books';
 import { PartyPurchaseTypeOptions } from '../utils/party-purchase-type.util';
 import { CreatePartyAddressDto } from './create-party-address.dto';
+import { PartyEntityTypeNameOptions } from '../../../../common/constants/organization-type.constant';
 
 export class CreatePartyDto {
   @ApiPropertyOptional({ minimum: 1 })
@@ -38,8 +39,9 @@ export class CreatePartyDto {
   @IsEnum(PartyClassification)
   classification!: PartyClassification;
 
-  @ApiPropertyOptional({ maxLength: 120, nullable: true })
+  @ApiPropertyOptional({ enum: PartyEntityTypeNameOptions, nullable: true })
   @IsOptional()
+  @IsIn(PartyEntityTypeNameOptions)
   @IsString()
   @MaxLength(120)
   partyEntityType?: string | null;

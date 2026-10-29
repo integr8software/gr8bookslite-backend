@@ -1,6 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { BillingCycle, CompanyStatus, CompanyUnitType, TaxpayerType } from '#gr8neo/prisma/core';
 import { WorkspaceUserResponseDto } from '../../users/dto/workspace-user-response.dto';
+import { OrganizationTypeOptions } from '../../../../common/constants/organization-type.constant';
 
 export class WorkspaceCompanyCreatedByResponseDto {
   @ApiProperty()
@@ -120,7 +121,7 @@ export class WorkspaceCompanyResponseDto {
   @ApiProperty({ nullable: true })
   ownerMiddleName!: string | null;
 
-  @ApiProperty({ nullable: true })
+  @ApiProperty({ enum: OrganizationTypeOptions, nullable: true })
   organizationType!: string | null;
 
   @ApiProperty({ nullable: true })

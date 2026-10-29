@@ -65,6 +65,13 @@ export const SystemAdministrationProfiles = defineAiModuleProfiles([
     summary: 'Configures supported module fields and field requirements.',
   },
   {
+    moduleCode: 'MS',
+    name: 'Module Settings',
+    area: 'System Administration',
+    aliases: ['company module settings', 'branch module settings', 'module rules'],
+    summary: 'Configures company and branch rules for supported modules, including Cash Advance.',
+  },
+  {
     moduleCode: 'MM',
     name: 'Mail Maintenance',
     area: 'System Administration',

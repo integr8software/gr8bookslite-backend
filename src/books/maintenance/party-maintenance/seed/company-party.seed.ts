@@ -9,6 +9,7 @@ type CompanyPartyProfile = {
   name: string;
   legalName: string | null;
   taxpayerType: TaxpayerType | null;
+  organizationType?: string | null;
   ownerFirstName: string | null;
   ownerMiddleName: string | null;
   ownerLastName: string | null;
@@ -25,8 +26,19 @@ export async function syncCompanyParty(
   references?: TransactionNumberReferences,
 ) {
   const isIndividual = company.taxpayerType === TaxpayerType.INDIVIDUAL;
+  const organizationType = company.organizationType?.trim();
+  let partyEntityTypeId: bigint | null = null;
+  if (!isIndividual && organizationType) {
+    const entityType = await tx.partyEntityType.findFirst({
+      where: { name: { equals: organizationType, mode: 'insensitive' }, classification: PartyClassification.NON_INDIVIDUAL, status: PartyStatus.ACTIVE },
+      select: { id: true },
+    });
+    if (!entityType) throw new Error(`Active party entity type not found for organization type ${organizationType}.`);
+    partyEntityTypeId = entityType.id;
+  }
   const data = {
     classification: isIndividual ? PartyClassification.INDIVIDUAL : PartyClassification.NON_INDIVIDUAL,
+    ...(isIndividual || organizationType ? { partyEntityTypeId } : {}),
     partyName: isIndividual ? null : company.legalName || company.name,
     firstName: isIndividual ? company.ownerFirstName : null,
     middleName: isIndividual ? company.ownerMiddleName : null,

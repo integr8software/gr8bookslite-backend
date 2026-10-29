@@ -28,6 +28,7 @@ import { ApprovalManagementModule } from './system-administration/approval-manag
 import { ApproverSetupsModule } from './system-administration/approver-setups/approver-setups.module';
 import { CustomizedReportsModule } from './system-administration/customized-reports/customized-reports.module';
 import { FieldManagementModule } from './system-administration/field-management/field-management.module';
+import { ModuleSettingsModule } from './system-administration/module-settings/module-settings.module';
 import { OcrMaintenanceModule } from './system-administration/ocr-maintenance/ocr-maintenance.module';
 import { TransactionNumberSequencesModule } from './system-administration/transaction-number-sequences/transaction-number-sequences.module';
 import { PurchasingModule } from './purchasing/purchasing.module';
@@ -65,6 +66,7 @@ import { BooksCompanyProvisioningModule } from './company-provisioning/books-com
     ApproverSetupsModule,
     TransactionNumberSequencesModule,
     FieldManagementModule,
+    ModuleSettingsModule,
     OcrMaintenanceModule,
     CustomizedReportsModule,
     OcrModule,

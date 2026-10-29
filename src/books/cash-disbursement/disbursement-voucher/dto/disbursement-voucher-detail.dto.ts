@@ -169,11 +169,16 @@ export class DisbursementVoucherDetailDto {
   @MaxLength(150)
   responsibilityCenter?: string | null;
 
-  @ApiPropertyOptional({ description: 'ID of the source transaction record copied into this voucher', example: '123' })
+  @ApiPropertyOptional({ description: 'Reference No shown on the voucher detail', example: 'CA:CA000001' })
   @IsString()
   @IsOptional()
   @MaxLength(120)
   referenceId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Cash Advance source detail ID', example: '123' })
+  @IsString()
+  @IsOptional()
+  cashAdvanceDetailId?: string | null;
 
   @ApiPropertyOptional({ description: 'Check Date (YYYY-MM-DD)', example: '2026-06-11' })
   @IsDateString()

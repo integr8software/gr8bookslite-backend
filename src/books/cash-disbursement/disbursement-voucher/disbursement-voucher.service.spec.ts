@@ -7,12 +7,79 @@ import { AccountsPayableVoucherCopySourceService } from '../../accounts-payable/
 import { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
 import { AdvanceToSupplierCopySourceService } from '../advances-to-suppliers/copy-from/advance-to-supplier-copy-source.service';
 import { CashAdvanceCopySourceService } from '../cash-advance/copy-from/cash-advance-copy-source.service';
+import { CashAdvanceSettlementService } from '../cash-advance/cash-advance-settlement.service';
 import { PettyCashReplenishmentCopySourceService } from '../petty-cash-replenishment/copy-from/petty-cash-replenishment-copy-source.service';
 import { RevolvingFundReplenishmentCopySourceService } from '../revolving-fund-replenishment/copy-from/revolving-fund-replenishment-copy-source.service';
 import { DisbursementVoucherService } from './disbursement-voucher.service';
 import { DisbursementVoucherAccountingService } from './services/disbursement-voucher-accounting.service';
 
 describe('DisbursementVoucherService', () => {
+  it('rejects editing a posted voucher before changing its details or accounting entries', async () => {
+    const service = createService();
+    const internals = service as unknown as { findVoucherOrThrow: (...args: unknown[]) => Promise<unknown> };
+    jest.spyOn(internals, 'findVoucherOrThrow').mockResolvedValue({ id: 5n, status: DisbursementVoucherStatus.POSTED, postedAt: new Date() });
+    await expect(service.update({ id: 1, companyId: 1, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '5', {})).rejects.toThrow(
+      'Only an unposted draft disbursement voucher can be edited.',
+    );
+  });
+  it('saves the displayed CA reference and an exact Cash Advance source allocation', async () => {
+    const detailCreateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const allocationCreateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const tx = {
+      disbursementVoucherDetail: {
+        deleteMany: jest.fn(),
+        createMany: detailCreateMany,
+        findMany: jest.fn().mockResolvedValue([{ id: 50n, lineNumber: 1 }]),
+      },
+      disbursementVoucherSourceAllocation: { createMany: allocationCreateMany },
+    };
+    const service = createService() as unknown as {
+      replaceDetails: (
+        tx: unknown,
+        voucherId: bigint,
+        companyId: number,
+        branchUnitId: number | null,
+        details: unknown[],
+        referenceModule: string,
+      ) => Promise<void>;
+    };
+
+    await service.replaceDetails(
+      tx,
+      5n,
+      1,
+      null,
+      [
+        {
+          account: null,
+          disbursementType: null,
+          input: {
+            lineNumber: 1,
+            accountCode: '1130-CA',
+            accountTitle: 'Employee Advance',
+            referenceId: 'CA:CA000001',
+            cashAdvanceDetailId: '10',
+            debit: 100,
+            credit: 0,
+            netPayableAmount: 100,
+          },
+          party: null,
+          responsibilityCenter: null,
+        },
+      ],
+      'Employee Advance',
+    );
+
+    expect(detailCreateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: [expect.objectContaining({ referenceId: 'CA:CA000001' })],
+      }),
+    );
+    expect(allocationCreateMany).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ disbursementVoucherDetailId: 50n, cashAdvanceDetailId: 10n, amountApplied: new Prisma.Decimal(100) })],
+    });
+  });
+
   it('does not allocate Cash Advance detail IDs as Accounts Payable Voucher details', () => {
     const service = createService() as unknown as {
       isAccountsPayableVoucherCopyPayload: (details: { referenceId: string; debit: number }[], referenceModule: string, voucherReferenceNo: string) => boolean;
@@ -257,6 +324,7 @@ function createService(prisma: Record<string, unknown> = {}, core: Record<string
     {} as AccountsPayableVoucherCopySourceService,
     {} as AdvanceToSupplierCopySourceService,
     {} as CashAdvanceCopySourceService,
+    {} as CashAdvanceSettlementService,
     {} as JournalVoucherCopySourceService,
     {} as PettyCashReplenishmentCopySourceService,
     {} as RevolvingFundReplenishmentCopySourceService,

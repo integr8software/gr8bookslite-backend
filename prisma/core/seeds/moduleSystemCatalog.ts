@@ -158,6 +158,7 @@ export const AccountingSidebarTemplate = [
       link('system-administration-form-signatory', 'FS', 'fileSignature'),
       link('system-administration-customized-reports', 'CRPT', 'fileCog', 'Customize Report'),
       link('system-administration-field-management', 'FM', 'listTree'),
+      link('system-administration-module-settings', 'MS', 'settings'),
       link('system-administration-mail-maintenance', 'MM', 'mail'),
     ],
   },

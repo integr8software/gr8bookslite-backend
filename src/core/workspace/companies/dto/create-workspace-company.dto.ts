@@ -1,7 +1,8 @@
 import { IsEnum, IsEmail, IsIn, IsInt, IsOptional, IsString, Matches, Max, Min, MinLength, ValidateNested, ValidateIf } from 'class-validator';
 import { Type } from 'class-transformer';
 import { BillingCycle, BillingMode } from '#gr8neo/prisma/core';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { OrganizationTypeOptions } from '../../../../common/constants/organization-type.constant';
 
 const NamePattern = /^[\p{L}\p{M}]+(?:[ .'-]+[\p{L}\p{M}]+)*$/u;
 const OptionalNamePattern = /^(?:$|[\p{L}\p{M}]+(?:[ .'-]+[\p{L}\p{M}]+)*)$/u;
@@ -88,11 +89,13 @@ export class CreateWorkspaceCompanyDto {
   companyName?: string;
 
   @ValidateIf((dto: CreateWorkspaceCompanyDto) => dto.taxpayerType === 'non-individual')
+  @ApiPropertyOptional({ enum: OrganizationTypeOptions })
+  @IsIn(OrganizationTypeOptions)
   @IsString()
   @MinLength(2)
   nonIndividualType?: string;
 
-  @ValidateIf((dto: CreateWorkspaceCompanyDto) => dto.taxpayerType === 'non-individual' && dto.nonIndividualType === 'Others')
+  @ValidateIf((dto: CreateWorkspaceCompanyDto) => dto.taxpayerType === 'non-individual' && dto.nonIndividualType === 'Other')
   @IsString()
   @MinLength(2)
   nonIndividualTypeOther?: string;

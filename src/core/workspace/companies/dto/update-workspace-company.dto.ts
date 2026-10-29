@@ -1,5 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEmail, IsIn, IsOptional, IsString, Matches, MinLength } from 'class-validator';
+import { OrganizationTypeOptions } from '../../../../common/constants/organization-type.constant';
 
 const NamePattern = /^[\p{L}\p{M}]+(?:[ .'-]+[\p{L}\p{M}]+)*$/u;
 const OptionalNamePattern = /^(?:$|[\p{L}\p{M}]+(?:[ .'-]+[\p{L}\p{M}]+)*)$/u;
@@ -51,6 +52,8 @@ export class UpdateWorkspaceCompanyDto {
   companyName?: string;
 
   @IsOptional()
+  @ApiPropertyOptional({ enum: OrganizationTypeOptions })
+  @IsIn(OrganizationTypeOptions)
   @IsString()
   @MinLength(2)
   nonIndividualType?: string;

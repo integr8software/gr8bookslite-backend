@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { BillingCycle, BillingMode, SubscriptionStatus } from '#gr8neo/prisma/core';
+import { OrganizationTypeOptions } from '../../../common/constants/organization-type.constant';
 
 export class OnboardingPlanPriceSummaryResponseDto {
   @ApiProperty()
@@ -156,7 +157,7 @@ export class OnboardingDraftCompanyDetailsResponseDto {
   @ApiProperty({ nullable: true })
   companyName!: string | null;
 
-  @ApiProperty({ nullable: true })
+  @ApiProperty({ enum: OrganizationTypeOptions, nullable: true })
   nonIndividualType!: string | null;
 
   @ApiProperty({ nullable: true })
@@ -344,7 +345,7 @@ export class OnboardingCompanyDetailsResponseDto {
   @ApiProperty({ nullable: true })
   companyName!: string | null;
 
-  @ApiProperty({ nullable: true })
+  @ApiProperty({ enum: OrganizationTypeOptions, nullable: true })
   nonIndividualType!: string | null;
 
   @ApiProperty({ nullable: true })

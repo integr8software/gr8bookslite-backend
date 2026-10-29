@@ -1,5 +1,4 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
 
 import {
   Party,
@@ -42,13 +41,12 @@ import { RevolvingFundInclude } from './prisma/revolving-fund.include';
 export const RevolvingFundModuleCode = 'RF';
 export const RevolvingFundCopySourceLabel = 'Revolving Fund';
 
-const ActiveRevolvingFundReplenishmentStatuses = [
-  RevolvingFundReplenishmentStatus.DRAFT,
-  RevolvingFundReplenishmentStatus.FOR_APPROVAL,
-  RevolvingFundReplenishmentStatus.SAVED,
+const ProtectedRevolvingFundStatuses: RevolvingFundStatus[] = [
+  RevolvingFundStatus.DRAFT,
+  RevolvingFundStatus.FOR_APPROVAL,
+  RevolvingFundStatus.SAVED,
+  RevolvingFundStatus.CANCELLED,
 ];
-
-const ProtectedRevolvingFundStatuses: RevolvingFundStatus[] = [RevolvingFundStatus.DRAFT, RevolvingFundStatus.FOR_APPROVAL, RevolvingFundStatus.CANCELLED];
 
 type PartyWithAddresses = Party & { addresses: PartyAddress[] };
 
@@ -322,6 +320,8 @@ export class RevolvingFundService {
             ewtAmount: Number(detail.atcAmount),
 
             ewtCode: detail.atcTax?.officialAtcCode ?? detail.atcTax?.taxCode ?? null,
+
+            atcTreatment: detail.atcTreatment,
 
             ewtPercent: Number(detail.atcRate),
 
@@ -733,6 +733,13 @@ export class RevolvingFundService {
     }
 
     if (existing.status === targetStatus) return RevolvingFundMapper.toResponseDto(existing);
+    if (
+      ((existing.status === RevolvingFundStatus.SAVED && targetStatus === RevolvingFundStatus.DRAFT) ||
+        (existing.status === RevolvingFundStatus.CANCELLED && targetStatus === RevolvingFundStatus.SAVED)) &&
+      (await this.resolveApprovalAwareSubmissionStatus(companyId, RevolvingFundStatus.FOR_APPROVAL)) !== RevolvingFundStatus.SAVED
+    ) {
+      throw new BadRequestException('This action is available only when approval is disabled.');
+    }
     assertTransactionStatusChange(existing, targetStatus);
     if (targetStatus !== existing.status) {
       await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
@@ -748,6 +755,16 @@ export class RevolvingFundService {
       status: targetStatus,
       updatedByUserId: user.id,
     };
+    if (existing.status === RevolvingFundStatus.SAVED && targetStatus === RevolvingFundStatus.DRAFT) {
+      statusData.approvedByUserId = null;
+      statusData.approvedAt = null;
+      statusData.postedByUserId = null;
+      statusData.postedAt = null;
+    }
+    if (existing.status === RevolvingFundStatus.CANCELLED && targetStatus === RevolvingFundStatus.SAVED) {
+      statusData.cancelledByUserId = null;
+      statusData.cancelledAt = null;
+    }
     if (targetStatus !== RevolvingFundStatus.DRAFT && existing.temporaryTransactionNo) {
       statusData.transactionNo = await resolveTransactionNumberForCompanyBranch(
         this.prisma,
@@ -1009,6 +1026,8 @@ export class RevolvingFundService {
 
           atcId: await resolveTaxId(tx, line.atcId, line.atcCode, { taxTypes: ['EWT', 'CWT', 'FWT', 'WVAT'], label: 'ATC' }),
 
+          atcTreatment: line.atcTreatment ?? (line.atcCode || line.atcId ? 'Inclusive' : 'None'),
+
           atcRate: line.atcRate ?? 0,
 
           atcAmount,
@@ -1088,7 +1107,7 @@ export class RevolvingFundService {
         replenishment: {
           deletedAt: null,
 
-          status: { in: ActiveRevolvingFundReplenishmentStatuses },
+          status: { not: RevolvingFundReplenishmentStatus.CANCELLED },
         },
       },
 
@@ -1379,4 +1398,42 @@ export class RevolvingFundService {
 
 export function formatRevolvingFundReference(transactionNo: string) {
   return `RF:${transactionNo.trim()}`;
+}
+
+type StatusRecord = { status: RevolvingFundStatus; postedAt?: Date | null };
+
+const allowedStatusTransitions: Record<RevolvingFundStatus, readonly RevolvingFundStatus[]> = {
+  [RevolvingFundStatus.DRAFT]: [RevolvingFundStatus.FOR_APPROVAL, RevolvingFundStatus.SAVED],
+  [RevolvingFundStatus.FOR_APPROVAL]: [RevolvingFundStatus.DRAFT, RevolvingFundStatus.SAVED, RevolvingFundStatus.DISAPPROVED, RevolvingFundStatus.CANCELLED],
+  [RevolvingFundStatus.SAVED]: [RevolvingFundStatus.DRAFT, RevolvingFundStatus.FOR_APPROVAL, RevolvingFundStatus.CANCELLED],
+  [RevolvingFundStatus.DISAPPROVED]: [RevolvingFundStatus.DRAFT, RevolvingFundStatus.FOR_APPROVAL, RevolvingFundStatus.CANCELLED],
+  [RevolvingFundStatus.CANCELLED]: [RevolvingFundStatus.SAVED],
+  [RevolvingFundStatus.CLOSED]: [],
+};
+
+function assertTransactionStatusChange(record: StatusRecord, target: RevolvingFundStatus): void {
+  if (record.status === target) return;
+  if (record.postedAt && !(record.status === RevolvingFundStatus.SAVED && target === RevolvingFundStatus.DRAFT)) {
+    throw new BadRequestException(
+      target === RevolvingFundStatus.CANCELLED
+        ? 'Cannot cancel: this transaction is already posted.'
+        : 'Cannot change status: this transaction is already posted.',
+    );
+  }
+  if (target === RevolvingFundStatus.CANCELLED && record.status === RevolvingFundStatus.DRAFT) {
+    throw new BadRequestException('Cannot cancel a draft. Use Delete Draft instead.');
+  }
+  if (!allowedStatusTransitions[record.status].includes(target)) {
+    throw new BadRequestException(
+      target === RevolvingFundStatus.CANCELLED
+        ? 'Cannot cancel: this transaction is already posted.'
+        : `Cannot change status from ${record.status} to ${target}.`,
+    );
+  }
+}
+
+function assertDraftCanBeDeleted(record: StatusRecord): void {
+  if (record.status !== RevolvingFundStatus.DRAFT || record.postedAt) {
+    throw new BadRequestException('Only an unposted Draft can be deleted.');
+  }
 }

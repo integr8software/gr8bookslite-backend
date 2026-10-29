@@ -157,6 +157,13 @@ export class PartyMaintenanceService {
 
     const partyId = parsePositiveBigIntId(id);
     const current = await this.findPartyOrThrow(companyId, partyId);
+    if (
+      current.isCompanyParty &&
+      ((dto.classification !== undefined && dto.classification !== current.classification) ||
+        (dto.partyEntityType !== undefined && (dto.partyEntityType?.trim() ?? '') !== (current.partyEntityType?.name ?? '')))
+    ) {
+      throw new BadRequestException('Change the company party entity type in Workspace Company settings.');
+    }
     const merged = this.mergePartyDto(current, dto);
     const normalized = await this.normalizeCreateDto(companyId, merged);
 
@@ -603,6 +610,15 @@ export class PartyMaintenanceService {
 
     if (dto.classification === PartyClassification.NON_INDIVIDUAL && !dto.partyEntityTypeId) {
       throw new BadRequestException('Select a party entity type.');
+    }
+
+    if (dto.partyTypes.includes(PartyType.EMPLOYEE)) {
+      if (!dto.employeeAdvanceAccount) {
+        throw new BadRequestException('Default Employee Advance Disbursement Type is required.');
+      }
+      if (!dto.employeePayableAccount) {
+        throw new BadRequestException('Default Employee Payable Account is required.');
+      }
     }
   }
 

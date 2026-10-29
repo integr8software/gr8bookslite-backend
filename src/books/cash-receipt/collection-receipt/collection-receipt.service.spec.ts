@@ -1,9 +1,10 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { CollectionReceiptStatus, PaymentTypeStatus } from '#gr8neo/prisma/books';
 import type { PaymentType, Prisma } from '#gr8neo/prisma/books';
 import type { CollectionReceiptDetailDto } from './dto/collection-receipt-detail.dto';
 import type { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import type { CoreLookupService } from '../../../core/access/core-lookup.service';
+import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { CollectionReceiptService, resolveCollectionReceiptNo } from './collection-receipt.service';
 import type { CollectionReceiptAccountingService } from './services/collection-receipt-accounting.service';
 
@@ -199,5 +200,17 @@ describe('CollectionReceiptService entry persistence', () => {
         },
       },
     });
+  });
+});
+
+describe('CollectionReceiptService write permissions', () => {
+  const core = { assertCompanyAccess: jest.fn().mockResolvedValue(undefined) } as unknown as CoreLookupService;
+  const service = new CollectionReceiptService({ persistence: {} } as unknown as BooksPrismaService, core, {} as CollectionReceiptAccountingService);
+  const user = { companyId: 12, role: 'USER', permissions: ['OTHER:create', 'OTHER:update'] } as unknown as AuthUser;
+
+  it('denies create, update, and approval submission without module permissions', async () => {
+    await expect(service.create(user, {} as never)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.update(user, '1', {})).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.updateStatus(user, '1', { status: 'FOR_APPROVAL' })).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

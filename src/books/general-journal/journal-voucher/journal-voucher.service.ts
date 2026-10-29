@@ -5,6 +5,8 @@ import { CompanyUnitType } from '#gr8neo/prisma/core';
 import {
   ChartAccount,
   ChartAccountStatus,
+  CashVoucherStatus,
+  DisbursementVoucherStatus,
   JournalVoucherStatus,
   Party,
   PartyClassification,
@@ -26,9 +28,11 @@ import { cleanCurrencyCode, cleanOptional, normalizeIdentityValue } from '../../
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import {
   findTransactionNumberForCompanyBranch,
+  generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
   suggestTransactionNumberForCompanyBranch,
+  suggestTemporaryTransactionNumberForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateJournalVoucherDto } from './dto/create-journal-voucher.dto';
 import { GetJournalVoucherListQueryDto } from './dto/get-journal-voucher-list-query.dto';
@@ -160,13 +164,21 @@ export class JournalVoucherService {
       },
       this.core.numberingReferences(),
     );
+    const temporaryId =
+      suggestion.inputMode === TransactionNumberInputMode.AUTO
+        ? await suggestTemporaryTransactionNumberForCompanyBranch(
+            this.prisma,
+            { branchUnitId, companyId, moduleCode: JournalVoucherModuleCode },
+            this.core.numberingReferences(),
+          )
+        : '';
 
     return {
       branchUnitId,
       inputMode: suggestion.inputMode,
       moduleCode: suggestion.moduleCode,
       sequenceId: suggestion.sequenceId,
-      transactionNo: suggestion.transactionNumber,
+      transactionNo: temporaryId || suggestion.transactionNumber,
     };
   }
 
@@ -177,11 +189,12 @@ export class JournalVoucherService {
 
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const normalized = await this.normalizeVoucherInput(companyId, dto);
-    const saveStatus = dto.status ?? JournalVoucherStatus.FOR_APPROVAL;
-    if (saveStatus !== JournalVoucherStatus.DRAFT && saveStatus !== JournalVoucherStatus.FOR_APPROVAL) {
+    const requestedStatus = dto.status ?? JournalVoucherStatus.FOR_APPROVAL;
+    if (requestedStatus !== JournalVoucherStatus.DRAFT && requestedStatus !== JournalVoucherStatus.FOR_APPROVAL) {
       throw new BadRequestException('A journal voucher can only be saved as draft or for approval.');
     }
-    if (saveStatus === JournalVoucherStatus.FOR_APPROVAL) {
+    const saveStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus);
+    if (saveStatus !== JournalVoucherStatus.DRAFT) {
       this.accountingService.validateSubmittedPayload({
         currencyCode: normalized.currencyCode,
         exchangeRate: normalized.exchangeRate,
@@ -191,12 +204,29 @@ export class JournalVoucherService {
 
     try {
       return await this.prisma.$transaction(async (tx) => {
+        const sourceLink = await this.resolveSourceVoucherLink(tx, companyId, branchUnitId, dto.sourceDetails);
         const lines = saveStatus === JournalVoucherStatus.DRAFT ? [] : await this.resolveJournalVoucherLines(tx, companyId, dto.lines);
-        const transactionNo = await this.resolveTransactionNumberForCreate(tx, {
-          branchUnitId,
-          companyId,
-          requestedTransactionNo: dto.transactionNo,
-        });
+        const temporaryId =
+          saveStatus === JournalVoucherStatus.POSTED
+            ? null
+            : await generateTemporaryTransactionNumberForCompanyBranch(
+                tx,
+                { branchUnitId, companyId, moduleCode: JournalVoucherModuleCode },
+                this.core.numberingReferences(),
+              );
+        const numbering = await findTransactionNumberForCompanyBranch(
+          tx,
+          { branchUnitId, companyId, moduleCode: JournalVoucherModuleCode },
+          this.core.numberingReferences(),
+        );
+        const transactionNo =
+          saveStatus === JournalVoucherStatus.POSTED || numbering?.inputMode === TransactionNumberInputMode.MANUAL
+            ? await this.resolveTransactionNumberForCreate(tx, {
+                branchUnitId,
+                companyId,
+                requestedTransactionNo: numbering?.inputMode === TransactionNumberInputMode.MANUAL ? dto.transactionNo : null,
+              })
+            : temporaryId!;
 
         const created = await tx.journalVoucher.create({
           data: {
@@ -207,16 +237,22 @@ export class JournalVoucherService {
             documentDate: normalized.documentDate,
             exchangeRate: normalized.exchangeRate,
             remarks: normalized.remarks,
+            attachments: (dto.attachments ?? []) as Prisma.InputJsonValue,
             sourceDetails: (dto.sourceDetails ?? []) as unknown as Prisma.InputJsonValue,
+            cvId: sourceLink.cvId,
+            dvId: sourceLink.dvId,
             draftLines: (saveStatus === JournalVoucherStatus.DRAFT ? dto.lines : []) as unknown as Prisma.InputJsonValue,
             status: saveStatus,
             submittedAt: saveStatus === JournalVoucherStatus.FOR_APPROVAL ? new Date() : null,
             submittedByUserId: saveStatus === JournalVoucherStatus.FOR_APPROVAL ? user.id : null,
+            postedAt: saveStatus === JournalVoucherStatus.POSTED ? new Date() : null,
+            postedByUserId: saveStatus === JournalVoucherStatus.POSTED ? user.id : null,
             transactionNo,
+            temporaryId,
           },
         });
 
-        if (saveStatus === JournalVoucherStatus.FOR_APPROVAL) {
+        if (saveStatus !== JournalVoucherStatus.DRAFT) {
           await this.replaceJournalEntries(tx, {
             branchUnitId,
             companyId,
@@ -266,14 +302,15 @@ export class JournalVoucherService {
     }
 
     const normalized = await this.normalizeVoucherInput(companyId, dto);
-    const saveStatus = dto.status ?? JournalVoucherStatus.FOR_APPROVAL;
-    if (saveStatus !== JournalVoucherStatus.DRAFT && saveStatus !== JournalVoucherStatus.FOR_APPROVAL) {
+    const requestedStatus = dto.status ?? JournalVoucherStatus.FOR_APPROVAL;
+    if (requestedStatus !== JournalVoucherStatus.DRAFT && requestedStatus !== JournalVoucherStatus.FOR_APPROVAL) {
       throw new BadRequestException('A journal voucher can only be saved as draft or for approval.');
     }
+    const saveStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus);
     if (saveStatus === JournalVoucherStatus.DRAFT && current.status !== JournalVoucherStatus.DRAFT) {
       throw new BadRequestException('Only a draft journal voucher can be updated as draft.');
     }
-    if (saveStatus === JournalVoucherStatus.FOR_APPROVAL) {
+    if (saveStatus !== JournalVoucherStatus.DRAFT) {
       this.accountingService.validateSubmittedPayload({
         currencyCode: normalized.currencyCode,
         exchangeRate: normalized.exchangeRate,
@@ -283,14 +320,18 @@ export class JournalVoucherService {
 
     try {
       const voucher = await this.prisma.$transaction(async (tx) => {
+        const sourceLink = await this.resolveSourceVoucherLink(tx, companyId, current.branchUnitId, dto.sourceDetails);
         const lines = saveStatus === JournalVoucherStatus.DRAFT ? [] : await this.resolveJournalVoucherLines(tx, companyId, dto.lines);
-        const transactionNo = await this.resolveTransactionNumberForUpdate(tx, {
-          branchUnitId: current.branchUnitId,
-          companyId,
-          currentTransactionNo: current.transactionNo,
-          excludedVoucherId: voucherId,
-          requestedTransactionNo: dto.transactionNo,
-        });
+        const transactionNo =
+          saveStatus === JournalVoucherStatus.POSTED && current.temporaryId && current.transactionNo === current.temporaryId
+            ? await this.resolveTransactionNumberForCreate(tx, { branchUnitId: current.branchUnitId, companyId, requestedTransactionNo: null })
+            : await this.resolveTransactionNumberForUpdate(tx, {
+                branchUnitId: current.branchUnitId,
+                companyId,
+                currentTransactionNo: current.transactionNo,
+                excludedVoucherId: voucherId,
+                requestedTransactionNo: dto.transactionNo,
+              });
 
         await tx.journalVoucher.update({
           where: { id: voucherId },
@@ -299,16 +340,20 @@ export class JournalVoucherService {
             documentDate: normalized.documentDate,
             exchangeRate: normalized.exchangeRate,
             remarks: normalized.remarks,
+            attachments: (dto.attachments ?? []) as Prisma.InputJsonValue,
             sourceDetails: (dto.sourceDetails ?? []) as unknown as Prisma.InputJsonValue,
+            cvId: sourceLink.cvId,
+            dvId: sourceLink.dvId,
             draftLines: (saveStatus === JournalVoucherStatus.DRAFT ? dto.lines : []) as unknown as Prisma.InputJsonValue,
             ...(current.status === saveStatus ? {} : this.getStatusAuditData(saveStatus, user.id)),
             status: saveStatus,
             transactionNo,
+            ...(saveStatus === JournalVoucherStatus.POSTED ? { temporaryId: null } : {}),
             updatedByUserId: user.id,
           },
         });
 
-        if (saveStatus === JournalVoucherStatus.FOR_APPROVAL) {
+        if (saveStatus !== JournalVoucherStatus.DRAFT) {
           await this.replaceJournalEntries(tx, {
             branchUnitId: current.branchUnitId,
             companyId,
@@ -345,7 +390,7 @@ export class JournalVoucherService {
   async updateStatus(user: AuthUser, id: string, dto: UpdateJournalVoucherStatusDto) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
-    const targetStatus = this.normalizeStatus(dto.status);
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, this.normalizeStatus(dto.status));
     const voucherId = parsePositiveBigIntId(id);
     const current = await this.findVoucherOrThrow(companyId, voucherId);
     const requiredAction =
@@ -383,11 +428,23 @@ export class JournalVoucherService {
         this.accountingService.validatePersistedPayload(withEntries.journalEntries);
       }
 
+      const transactionNo =
+        targetStatus === JournalVoucherStatus.POSTED &&
+        currentInTransaction.temporaryId &&
+        currentInTransaction.transactionNo === currentInTransaction.temporaryId
+          ? await this.resolveTransactionNumberForCreate(tx, {
+              branchUnitId: currentInTransaction.branchUnitId,
+              companyId,
+              requestedTransactionNo: null,
+            })
+          : currentInTransaction.transactionNo;
+
       const updated = await tx.journalVoucher.update({
         where: { id: voucherId },
         data: {
           ...this.getStatusAuditData(targetStatus, user.id),
           status: targetStatus,
+          transactionNo,
           updatedByUserId: user.id,
         },
       });
@@ -398,7 +455,7 @@ export class JournalVoucherService {
           referenceId: voucherId,
           referenceType: JournalVoucherReferenceType,
         },
-        data: { status: this.getJournalEntryStatus(targetStatus) },
+        data: { referenceNo: transactionNo, status: this.getJournalEntryStatus(targetStatus) },
       });
 
       await this.recordFinancialAudit(tx, user, companyId, updated, 'STATUS_CHANGE');
@@ -718,6 +775,40 @@ export class JournalVoucherService {
     }
 
     return voucher;
+  }
+
+  private async resolveSourceVoucherLink(
+    tx: Prisma.TransactionClient,
+    companyId: number,
+    branchUnitId: number,
+    details: CreateJournalVoucherDto['sourceDetails'],
+  ): Promise<{ cvId: bigint | null; dvId: bigint | null }> {
+    const references = [
+      ...new Map(
+        (details ?? [])
+          .filter((detail) => detail.source === 'CV' || detail.source === 'DV')
+          .map((detail) => [`${detail.source}:${detail.voucherNo}`, detail] as const),
+      ).values(),
+    ];
+    if (references.length === 0) return { cvId: null, dvId: null };
+    if (references.length !== 1 || !references[0].voucherNo.trim()) {
+      throw new BadRequestException('A Journal Voucher can reference only one Cash Voucher or Disbursement Voucher.');
+    }
+    const reference = references[0];
+    if (reference.source === 'CV') {
+      const voucher = await tx.cashVoucher.findFirst({
+        where: { companyId, branchUnitId, transactionNo: reference.voucherNo.trim(), status: CashVoucherStatus.POSTED, deletedAt: null },
+        select: { id: true },
+      });
+      if (!voucher) throw new BadRequestException('Referenced Cash Voucher was not found or is not posted.');
+      return { cvId: voucher.id, dvId: null };
+    }
+    const voucher = await tx.disbursementVoucher.findFirst({
+      where: { companyId, branchUnitId, transactionNo: reference.voucherNo.trim(), status: DisbursementVoucherStatus.POSTED, deletedAt: null },
+      select: { id: true },
+    });
+    if (!voucher) throw new BadRequestException('Referenced Disbursement Voucher was not found or is not posted.');
+    return { cvId: null, dvId: voucher.id };
   }
 
   private async normalizeVoucherInput(companyId: number, dto: CreateJournalVoucherDto) {
@@ -1048,13 +1139,22 @@ export class JournalVoucherService {
     return branch.id;
   }
 
+  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: JournalVoucherStatus) {
+    if (requestedStatus !== JournalVoucherStatus.FOR_APPROVAL) return requestedStatus;
+    const workflow = await this.prisma.approvalRule.findFirst({
+      where: { companyId, moduleScope: JournalVoucherModuleCode, status: 'Active', approverSetup: { status: 'Active', approvers: { some: {} } } },
+      select: { id: true },
+    });
+    return workflow ? JournalVoucherStatus.FOR_APPROVAL : JournalVoucherStatus.POSTED;
+  }
+
   private ensureStatusTransitionAllowed(currentStatus: JournalVoucherStatus, targetStatus: JournalVoucherStatus) {
     const allowedStatuses: Record<JournalVoucherStatus, JournalVoucherStatus[]> = {
       [JournalVoucherStatus.CANCELLED]: [JournalVoucherStatus.FOR_APPROVAL],
       [JournalVoucherStatus.DISAPPROVED]: [JournalVoucherStatus.FOR_APPROVAL],
-      [JournalVoucherStatus.DRAFT]: [JournalVoucherStatus.CANCELLED, JournalVoucherStatus.FOR_APPROVAL],
+      [JournalVoucherStatus.DRAFT]: [JournalVoucherStatus.CANCELLED, JournalVoucherStatus.FOR_APPROVAL, JournalVoucherStatus.POSTED],
       [JournalVoucherStatus.FOR_APPROVAL]: [JournalVoucherStatus.CANCELLED, JournalVoucherStatus.DISAPPROVED, JournalVoucherStatus.POSTED],
-      [JournalVoucherStatus.POSTED]: [JournalVoucherStatus.FOR_APPROVAL],
+      [JournalVoucherStatus.POSTED]: [],
     };
 
     if (!allowedStatuses[currentStatus].includes(targetStatus)) {

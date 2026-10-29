@@ -1227,8 +1227,6 @@ export class CustomizedReportsService {
       status: record.status,
       partyCode: record.partyCodeSnapshot,
       partyName: record.partyNameSnapshot,
-      partyTin: record.partyTinSnapshot ?? '',
-      partyAddress: record.partyAddressSnapshot ?? '',
       paymentType: record.paymentTypeNameSnapshot ?? '',
       projectName: record.projectNameSnapshot ?? '',
       remarks: record.remarks ?? '',

@@ -129,6 +129,9 @@ export class AcknowledgementReceiptResponseDto {
   @ApiProperty()
   transactionNo!: string;
 
+  @ApiPropertyOptional({ nullable: true })
+  temporaryId!: string | null;
+
   @ApiProperty()
   documentDate!: string;
 

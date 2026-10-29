@@ -1,10 +1,12 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { PaymentTypeStatus } from '#gr8neo/prisma/books';
 import type { PaymentType, Prisma } from '#gr8neo/prisma/books';
 import type { AcknowledgementReceiptDetailDto } from './dto/acknowledgement-receipt-detail.dto';
 import type { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import type { CoreLookupService } from '../../../core/access/core-lookup.service';
+import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import type { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
+import type { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
 import { AcknowledgementReceiptService } from './acknowledgement-receipt.service';
 import type { AcknowledgementReceiptAccountingService } from './services/acknowledgement-receipt-accounting.service';
 
@@ -25,6 +27,7 @@ describe('AcknowledgementReceiptService payment type resolution', () => {
     dummyCore,
     {} as AcknowledgementReceiptAccountingService,
     {} as JournalVoucherCopySourceService,
+    {} as CashAdvanceSettlementService,
   );
 
   beforeEach(() => {
@@ -70,6 +73,7 @@ describe('AcknowledgementReceiptService entry persistence', () => {
     dummyCore,
     {} as AcknowledgementReceiptAccountingService,
     {} as JournalVoucherCopySourceService,
+    {} as CashAdvanceSettlementService,
   );
 
   it('stores each collection item and its hidden columns in AcknowledgementReceiptDetails', async () => {
@@ -167,5 +171,23 @@ describe('AcknowledgementReceiptService entry persistence', () => {
         },
       },
     });
+  });
+});
+
+describe('AcknowledgementReceiptService write permissions', () => {
+  const core = { assertCompanyAccess: jest.fn().mockResolvedValue(undefined) } as unknown as CoreLookupService;
+  const service = new AcknowledgementReceiptService(
+    { persistence: {} } as unknown as BooksPrismaService,
+    core,
+    {} as AcknowledgementReceiptAccountingService,
+    {} as JournalVoucherCopySourceService,
+    {} as CashAdvanceSettlementService,
+  );
+  const user = { companyId: 12, role: 'USER', permissions: ['OTHER:create', 'OTHER:update'] } as unknown as AuthUser;
+
+  it('denies create, update, and approval submission without module permissions', async () => {
+    await expect(service.create(user, {} as never)).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.update(user, '1', {})).rejects.toBeInstanceOf(ForbiddenException);
+    await expect(service.updateStatus(user, '1', { status: 'FOR_APPROVAL' })).rejects.toBeInstanceOf(ForbiddenException);
   });
 });

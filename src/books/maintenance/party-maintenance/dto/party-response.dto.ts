@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PartyClassification, PartyStatus, PartyType } from '#gr8neo/prisma/books';
+import { PartyEntityTypeNameOptions } from '../../../../common/constants/organization-type.constant';
 
 export class PartyAddressResponseDto {
   @ApiProperty()
@@ -98,7 +99,7 @@ export class PartyResponseDto {
   @ApiProperty({ enum: PartyClassification })
   classification!: PartyClassification;
 
-  @ApiProperty({ nullable: true })
+  @ApiProperty({ enum: PartyEntityTypeNameOptions, nullable: true })
   partyEntityType!: string | null;
 
   @ApiProperty({ enum: PartyType, isArray: true })
@@ -393,7 +394,7 @@ export class PartyOptionResponseDto {
   @ApiPropertyOptional({ description: 'Cash advance limit remaining after active advances.' })
   availableCashAdvance?: string;
 
-  @ApiPropertyOptional({ nullable: true })
+  @ApiPropertyOptional({ enum: PartyEntityTypeNameOptions, nullable: true })
   partyEntityType?: string | null;
 
   @ApiPropertyOptional()

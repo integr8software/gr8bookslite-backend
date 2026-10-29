@@ -42,18 +42,6 @@ export class CreateRequestForPaymentDto {
   @MaxLength(255)
   partyName?: string;
 
-  @ApiPropertyOptional({ example: '123-456-789-000', maxLength: 80 })
-  @IsOptional()
-  @IsString()
-  @MaxLength(80)
-  partyTin?: string;
-
-  @ApiPropertyOptional({ example: 'Makati City', maxLength: 500 })
-  @IsOptional()
-  @IsString()
-  @MaxLength(500)
-  partyAddress?: string;
-
   @ApiPropertyOptional({ example: '1' })
   @IsOptional()
   @IsString()
@@ -92,6 +80,18 @@ export class CreateRequestForPaymentDto {
   @IsString()
   @MaxLength(255)
   bankName?: string;
+
+  @ApiPropertyOptional({ example: 'BPI', maxLength: 120 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  toBank?: string;
+
+  @ApiPropertyOptional({ example: '2390119283', maxLength: 120 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  toAccountNo?: string;
 
   @ApiPropertyOptional({ example: '1' })
   @IsOptional()
