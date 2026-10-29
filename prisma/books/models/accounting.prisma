@@ -125,14 +125,18 @@ model CashVoucherDetail {
 model CashVoucherSourceAllocation {
   id                             BigInt  @id @default(autoincrement())
   cashVoucherDetailId            BigInt  @map("cash_voucher_detail_id")
-  accountsPayableVoucherDetailId BigInt  @map("accounts_payable_voucher_detail_id")
+  accountsPayableVoucherDetailId BigInt? @map("accounts_payable_voucher_detail_id")
+  cashAdvanceDetailId            BigInt? @map("cash_advance_detail_id")
   amountApplied                  Decimal @map("amount_applied") @db.Decimal(18, 2)
 
   cashVoucherDetail CashVoucherDetail             @relation(fields: [cashVoucherDetailId], references: [id], onDelete: Cascade, map: "cash_voucher_source_allocations_cv_detail_fkey")
-  sourceDetail      AccountsPayableVoucherDetails @relation(fields: [accountsPayableVoucherDetailId], references: [id], onDelete: Restrict, map: "cash_voucher_source_allocations_apv_detail_fkey")
+  sourceDetail      AccountsPayableVoucherDetails? @relation(fields: [accountsPayableVoucherDetailId], references: [id], onDelete: Restrict, map: "cash_voucher_source_allocations_apv_detail_fkey")
+  cashAdvanceDetail CashAdvanceDetail?             @relation(fields: [cashAdvanceDetailId], references: [id], onDelete: Restrict, map: "cash_voucher_source_allocations_ca_detail_fkey")
 
   @@unique([cashVoucherDetailId, accountsPayableVoucherDetailId], map: "cash_voucher_source_allocations_detail_source_key")
+  @@unique([cashVoucherDetailId, cashAdvanceDetailId], map: "cash_voucher_source_allocations_detail_ca_key")
   @@index([accountsPayableVoucherDetailId], map: "cash_voucher_source_allocations_source_detail_idx")
+  @@index([cashAdvanceDetailId], map: "cash_voucher_source_allocations_ca_detail_idx")
   @@map("cash_voucher_source_allocations")
 }
 
@@ -265,14 +269,18 @@ model DisbursementVoucherDetail {
 model DisbursementVoucherSourceAllocation {
   id                             BigInt  @id @default(autoincrement())
   disbursementVoucherDetailId    BigInt  @map("disbursement_voucher_detail_id")
-  accountsPayableVoucherDetailId BigInt  @map("accounts_payable_voucher_detail_id")
+  accountsPayableVoucherDetailId BigInt? @map("accounts_payable_voucher_detail_id")
+  cashAdvanceDetailId            BigInt? @map("cash_advance_detail_id")
   amountApplied                  Decimal @map("amount_applied") @db.Decimal(18, 2)
 
   disbursementVoucherDetail DisbursementVoucherDetail     @relation(fields: [disbursementVoucherDetailId], references: [id], onDelete: Cascade, map: "disbursement_voucher_source_allocations_dv_detail_fkey")
-  sourceDetail              AccountsPayableVoucherDetails @relation(fields: [accountsPayableVoucherDetailId], references: [id], onDelete: Restrict, map: "disbursement_voucher_source_allocations_apv_detail_fkey")
+  sourceDetail              AccountsPayableVoucherDetails? @relation(fields: [accountsPayableVoucherDetailId], references: [id], onDelete: Restrict, map: "disbursement_voucher_source_allocations_apv_detail_fkey")
+  cashAdvanceDetail         CashAdvanceDetail?             @relation(fields: [cashAdvanceDetailId], references: [id], onDelete: Restrict, map: "disbursement_voucher_source_allocations_ca_detail_fkey")
 
   @@unique([disbursementVoucherDetailId, accountsPayableVoucherDetailId], map: "disbursement_voucher_source_allocations_detail_source_key")
+  @@unique([disbursementVoucherDetailId, cashAdvanceDetailId], map: "disbursement_voucher_source_allocations_detail_ca_key")
   @@index([accountsPayableVoucherDetailId], map: "disbursement_voucher_source_allocations_source_detail_idx")
+  @@index([cashAdvanceDetailId], map: "disbursement_voucher_source_allocations_ca_detail_idx")
   @@map("disbursement_voucher_source_allocations")
 }
 
@@ -448,6 +456,8 @@ model CashAdvanceDetail {
   updatedAt DateTime @updatedAt @map("updated_at")
 
   cashAdvance          CashAdvance           @relation(fields: [cashAdvanceId], references: [id], onDelete: Cascade)
+  cashVoucherAllocations CashVoucherSourceAllocation[]
+  disbursementVoucherAllocations DisbursementVoucherSourceAllocation[]
   party                Party?                @relation(fields: [partyId], references: [id], onDelete: SetNull)
   responsibilityCenter ResponsibilityCenter? @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
 

@@ -33,6 +33,7 @@ type CashAdvanceSourceIdentity = {
 };
 
 type CopiedDetailInput = {
+  cashAdvanceDetailId?: string | null;
   accountName?: string | null;
   accountTitle?: string | null;
   amount?: number | Prisma.Decimal;
@@ -238,9 +239,15 @@ export class CashAdvanceCopySourceService {
         cashAdvance: { select: { status: true, currencyCode: true, transactionNo: true, partyId: true, partyCodeSnapshot: true } },
       },
     });
-    const recordsByReference = new Map(
-      records.flatMap((record) => [[record.id.toString(), record] as const, [formatCashAdvanceReference(record.cashAdvance.transactionNo), record] as const]),
-    );
+    const recordsByReference = new Map(records.map((record) => [record.id.toString(), record] as const));
+    const recordsByTransaction = new Map<string, typeof records>();
+    for (const record of records) {
+      const reference = formatCashAdvanceReference(record.cashAdvance.transactionNo);
+      recordsByTransaction.set(reference, [...(recordsByTransaction.get(reference) ?? []), record]);
+    }
+    for (const [reference, matches] of recordsByTransaction) {
+      if (matches.length === 1) recordsByReference.set(reference, matches[0]);
+    }
 
     if (allocations.some((allocation) => !recordsByReference.has(allocation.reference))) {
       throw new BadRequestException('One or more Employee Advances were not found.');
@@ -259,6 +266,16 @@ export class CashAdvanceCopySourceService {
         record,
         amount: roundMoney(current.amount + allocation.amount),
       });
+    }
+
+    for (const detail of input.details ?? []) {
+      const sourceId = cleanOptional(detail.cashAdvanceDetailId);
+      const displayedReference = cleanOptional(detail.referenceId);
+      if (!sourceId || !displayedReference?.toUpperCase().startsWith(`${CashAdvanceModuleCode}:`)) continue;
+      const source = recordsByReference.get(sourceId);
+      if (source && formatCashAdvanceReference(source.cashAdvance.transactionNo) !== displayedReference) {
+        throw new BadRequestException('Employee Advance detail ID does not match its Reference No.');
+      }
     }
 
     const consumedAmounts = await this.getConsumedAmounts(
@@ -328,7 +345,7 @@ export class CashAdvanceCopySourceService {
         continue;
       }
 
-      const reference = cleanOptional(detail.referenceId);
+      const reference = cleanOptional(detail.cashAdvanceDetailId) ?? cleanOptional(detail.referenceId);
       if (!reference) {
         continue;
       }
@@ -376,7 +393,7 @@ export class CashAdvanceCopySourceService {
     }
     const references = [...sourceIdByReference.keys()];
 
-    const [cashDetails, disbursementDetails] = await Promise.all([
+    const [cashDetails, disbursementDetails, cashAllocations, disbursementAllocations] = await Promise.all([
       tx.cashVoucherDetail.findMany({
         where: {
           companyId,
@@ -388,7 +405,7 @@ export class CashAdvanceCopySourceService {
             ...(target === 'cash-voucher' && currentTargetId ? { id: { not: currentTargetId } } : {}),
           },
         },
-        select: { accountTitleSnapshot: true, credit: true, debit: true, netPayableAmount: true, grossAmount: true, referenceId: true },
+        select: { id: true, accountTitleSnapshot: true, credit: true, debit: true, netPayableAmount: true, grossAmount: true, referenceId: true },
       }),
       tx.disbursementVoucherDetail.findMany({
         where: {
@@ -401,11 +418,49 @@ export class CashAdvanceCopySourceService {
             ...(target === 'disbursement-voucher' && currentTargetId ? { id: { not: currentTargetId } } : {}),
           },
         },
-        select: { accountTitleSnapshot: true, credit: true, debit: true, netPayableAmount: true, grossAmount: true, referenceId: true },
+        select: { id: true, accountTitleSnapshot: true, credit: true, debit: true, netPayableAmount: true, grossAmount: true, referenceId: true },
+      }),
+      tx.cashVoucherSourceAllocation.findMany({
+        where: {
+          cashAdvanceDetailId: { in: sources.map((source) => BigInt(source.id)) },
+          cashVoucherDetail: {
+            companyId,
+            voucher: {
+              deletedAt: null,
+              status: { in: ActiveCashVoucherStatuses },
+              ...(target === 'cash-voucher' && currentTargetId ? { id: { not: currentTargetId } } : {}),
+            },
+          },
+        },
+        select: { cashAdvanceDetailId: true, cashVoucherDetailId: true, amountApplied: true },
+      }),
+      tx.disbursementVoucherSourceAllocation.findMany({
+        where: {
+          cashAdvanceDetailId: { in: sources.map((source) => BigInt(source.id)) },
+          disbursementVoucherDetail: {
+            companyId,
+            voucher: {
+              deletedAt: null,
+              status: { in: ActiveDisbursementVoucherStatuses },
+              ...(target === 'disbursement-voucher' && currentTargetId ? { id: { not: currentTargetId } } : {}),
+            },
+          },
+        },
+        select: { cashAdvanceDetailId: true, disbursementVoucherDetailId: true, amountApplied: true },
       }),
     ]);
 
-    for (const detail of [...cashDetails, ...disbursementDetails]) {
+    const allocatedCashDetailIds = new Set(cashAllocations.map((allocation) => allocation.cashVoucherDetailId.toString()));
+    const allocatedDisbursementDetailIds = new Set(disbursementAllocations.map((allocation) => allocation.disbursementVoucherDetailId.toString()));
+    for (const allocation of [...cashAllocations, ...disbursementAllocations]) {
+      const sourceId = allocation.cashAdvanceDetailId?.toString();
+      if (sourceId) consumedAmounts.set(sourceId, roundMoney((consumedAmounts.get(sourceId) ?? 0) + Number(allocation.amountApplied)));
+    }
+
+    for (const detail of [
+      ...cashDetails.filter((line) => !allocatedCashDetailIds.has(line.id.toString())),
+      ...disbursementDetails.filter((line) => !allocatedDisbursementDetailIds.has(line.id.toString())),
+    ]) {
       if (isGeneratedTargetDetailRow({ ...detail, accountTitle: detail.accountTitleSnapshot })) {
         continue;
       }

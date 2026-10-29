@@ -59491,7 +59491,13 @@
           "referenceId": {
             "type": "string",
             "nullable": true,
-            "description": "ID of the source transaction record copied into this voucher",
+            "description": "Reference No shown on the voucher detail",
+            "example": "CA:CA000001"
+          },
+          "cashAdvanceDetailId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Cash Advance source detail ID",
             "example": "123"
           },
           "checkDate": {
@@ -60110,7 +60116,13 @@
             "type": "string",
             "nullable": true,
             "maxLength": 120,
-            "description": "ID of the source transaction record copied into this voucher",
+            "description": "Reference No shown on the voucher detail",
+            "example": "CA:CA000001"
+          },
+          "cashAdvanceDetailId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Cash Advance source detail ID",
             "example": "123"
           },
           "checkDate": {
@@ -60822,7 +60834,13 @@
           "referenceId": {
             "type": "string",
             "nullable": true,
-            "description": "ID of the source transaction record copied into this voucher",
+            "description": "Reference No shown on the voucher detail",
+            "example": "CA:CA000001"
+          },
+          "cashAdvanceDetailId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Cash Advance source detail ID",
             "example": "123"
           },
           "checkDate": {
@@ -61405,7 +61423,13 @@
             "type": "string",
             "nullable": true,
             "maxLength": 120,
-            "description": "ID of the source transaction record copied into this voucher",
+            "description": "Reference No shown on the voucher detail",
+            "example": "CA:CA000001"
+          },
+          "cashAdvanceDetailId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Cash Advance source detail ID",
             "example": "123"
           },
           "checkDate": {

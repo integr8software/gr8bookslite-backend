@@ -95,7 +95,6 @@ export class BooksCompanyProvisioningService {
     const userProfile = await this.getUserProfile(tx, input.userId);
     return this.runProvisioning(async () => {
       await syncCompanyParty(db, input.company, input.headOfficeId, references);
-      await ensureUserParty(db, input.company.id, input.userId, input.headOfficeId, userProfile ?? undefined, references);
 
       // Keep the established company initialization order. Some defaults depend on earlier catalogs.
       await seedCompanyTermsMaintenanceDefaults(db, input.company.id);
@@ -106,6 +105,7 @@ export class BooksCompanyProvisioningService {
       await seedCompanyServicesMaintenanceDefaults(db, input.company.id);
       await seedCompanyCreditDebitMaintenanceDefaults(db, input.company.id);
       await seedCompanyDisbursementTypes(db, input.company.id);
+      await ensureUserParty(db, input.company.id, input.userId, input.headOfficeId, userProfile ?? undefined, references);
       await seedCompanyCollectionTypes(db, input.company.id);
       await seedCompanyItemCategoryDefaults(db, input.company.id);
       await seedCompanyDiscountMaintenanceDefaults(db, input.company.id);

@@ -14,6 +14,64 @@ import { CashVoucherService } from './cash-voucher.service';
 import { CashVoucherAccountingService } from './services/cash-voucher-accounting.service';
 
 describe('CashVoucherService', () => {
+  it('saves the displayed CA reference and an exact Cash Advance source allocation', async () => {
+    const detailCreateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const allocationCreateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const tx = {
+      cashVoucherDetail: {
+        deleteMany: jest.fn(),
+        createMany: detailCreateMany,
+        findMany: jest.fn().mockResolvedValue([{ id: 50n, lineNumber: 1 }]),
+      },
+      cashVoucherSourceAllocation: { createMany: allocationCreateMany },
+    };
+    const service = createService() as unknown as {
+      replaceDetails: (
+        tx: unknown,
+        voucherId: bigint,
+        companyId: number,
+        branchUnitId: number | null,
+        details: unknown[],
+        referenceModule: string,
+      ) => Promise<void>;
+    };
+
+    await service.replaceDetails(
+      tx,
+      5n,
+      1,
+      null,
+      [
+        {
+          account: null,
+          disbursementType: null,
+          input: {
+            lineNumber: 1,
+            accountCode: '1130-CA',
+            accountTitle: 'Employee Advance',
+            referenceId: 'CA:CA000001',
+            cashAdvanceDetailId: '10',
+            debit: 100,
+            credit: 0,
+            netPayableAmount: 100,
+          },
+          party: null,
+          responsibilityCenter: null,
+        },
+      ],
+      'Employee Advance',
+    );
+
+    expect(detailCreateMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: [expect.objectContaining({ referenceId: 'CA:CA000001' })],
+      }),
+    );
+    expect(allocationCreateMany).toHaveBeenCalledWith({
+      data: [expect.objectContaining({ cashVoucherDetailId: 50n, cashAdvanceDetailId: 10n, amountApplied: new Prisma.Decimal(100) })],
+    });
+  });
+
   it('does not allocate Cash Advance detail IDs as Accounts Payable Voucher details', () => {
     const service = createService() as unknown as {
       isAccountsPayableVoucherCopyPayload: (details: { referenceId: string; debit: number }[], referenceModule: string, voucherReferenceNo: string) => boolean;

@@ -611,6 +611,15 @@ export class PartyMaintenanceService {
     if (dto.classification === PartyClassification.NON_INDIVIDUAL && !dto.partyEntityTypeId) {
       throw new BadRequestException('Select a party entity type.');
     }
+
+    if (dto.partyTypes.includes(PartyType.EMPLOYEE)) {
+      if (!dto.employeeAdvanceAccount) {
+        throw new BadRequestException('Default Employee Advance Disbursement Type is required.');
+      }
+      if (!dto.employeePayableAccount) {
+        throw new BadRequestException('Default Employee Payable Account is required.');
+      }
+    }
   }
 
   private async ensureIdentityAvailable(companyId: number, dto: CreatePartyDto, excludedPartyId?: bigint, tx: Prisma.TransactionClient = this.prisma) {

@@ -58,6 +58,8 @@ function createPrismaMock() {
     disbursementVoucherDetail: {
       findMany: jest.fn().mockResolvedValue([]),
     },
+    cashVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
+    disbursementVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
   };
 }
 
@@ -84,13 +86,34 @@ describe('CashAdvanceCopySourceService', () => {
   it('counts vouchers using tagged Cash Advance detail references as consumed', async () => {
     const prisma = createPrismaMock();
     prisma.cashVoucherDetail.findMany.mockResolvedValue([
-      { referenceId: 'CA-DETAIL:10', netPayableAmount: 100, grossAmount: 100, debit: 100, credit: 0, accountTitleSnapshot: 'Advances to Employees' },
+      { id: 40n, referenceId: 'CA-DETAIL:10', netPayableAmount: 100, grossAmount: 100, debit: 100, credit: 0, accountTitleSnapshot: 'Advances to Employees' },
     ]);
     const service = new CashAdvanceCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, coreMock);
 
     const result = await service.findCandidates(authUser, { target: 'disbursement-voucher' });
 
     expect(result.records[0]).toEqual(expect.objectContaining({ availableAmount: 499900 }));
+  });
+
+  it('counts allocated amounts against the exact Cash Advance detail when one transaction has multiple employees', async () => {
+    const prisma = createPrismaMock();
+    const [first] = await prisma.cashAdvanceDetail.findMany();
+    prisma.cashAdvanceDetail.findMany.mockResolvedValue([
+      first,
+      { ...first, id: 11n, lineNumber: 2, partyCodeSnapshot: 'PM-000004', partyNameSnapshot: 'Second Employee', amount: '250.00' },
+    ]);
+    prisma.disbursementVoucherDetail.findMany.mockResolvedValue([
+      { id: 41n, referenceId: 'CA:CA-000001', netPayableAmount: 100, grossAmount: 100, debit: 100, credit: 0, accountTitleSnapshot: 'Advances to Employees' },
+    ]);
+    prisma.disbursementVoucherSourceAllocation.findMany.mockResolvedValue([{ cashAdvanceDetailId: 10n, disbursementVoucherDetailId: 41n, amountApplied: 100 }]);
+    const service = new CashAdvanceCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, coreMock);
+
+    const result = await service.findCandidates(authUser, { target: 'cash-voucher' });
+
+    expect(result.records.map((record) => [record.id, record.availableAmount])).toEqual([
+      ['10', 499900],
+      ['11', 250],
+    ]);
   });
 
   it('uses the CA reference for a configured transaction number prefix', async () => {
@@ -173,6 +196,8 @@ describe('CashAdvanceCopySourceService', () => {
       },
       cashVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
       disbursementVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
+      cashVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
+      disbursementVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const service = new CashAdvanceCopySourceService({ persistence: {} } as BooksPrismaService, coreMock);
 

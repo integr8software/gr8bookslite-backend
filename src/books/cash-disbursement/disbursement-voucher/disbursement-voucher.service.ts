@@ -32,7 +32,11 @@ import {
 } from '../../accounts-payable/accounts-payable-voucher/copy-from/accounts-payable-voucher-copy-source.service';
 import { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
 import { AdvanceToSupplierCopySourceService } from '../advances-to-suppliers/copy-from/advance-to-supplier-copy-source.service';
-import { CashAdvanceCopySourceService, CashAdvanceReimbursementCopySourceLabel } from '../cash-advance/copy-from/cash-advance-copy-source.service';
+import {
+  CashAdvanceCopySourceService,
+  CashAdvanceCopySourceLabel,
+  CashAdvanceReimbursementCopySourceLabel,
+} from '../cash-advance/copy-from/cash-advance-copy-source.service';
 import { CashAdvanceSettlementService } from '../cash-advance/cash-advance-settlement.service';
 import { CashAdvanceSettlementDocumentPurpose } from '#gr8neo/prisma/books';
 import { PettyCashReplenishmentCopySourceService } from '../petty-cash-replenishment/copy-from/petty-cash-replenishment-copy-source.service';
@@ -1100,6 +1104,37 @@ export class DisbursementVoucherService {
         })),
       ),
     });
+
+    if (cleanOptional(referenceModule)?.toLowerCase() === CashAdvanceCopySourceLabel.toLowerCase()) {
+      const sourceLines = details
+        .map((line, index) => ({
+          lineNumber: line.input.lineNumber || index + 1,
+          sourceDetailId: cleanOptional(line.input.cashAdvanceDetailId) ?? /^CA-DETAIL:(\d+)$/i.exec(line.input.referenceId ?? '')?.[1] ?? null,
+          amountApplied: Number(line.input.netPayableAmount || line.input.debit || line.input.grossAmount || 0),
+        }))
+        .filter((line) => line.sourceDetailId && /^\d+$/.test(line.sourceDetailId) && line.amountApplied > 0);
+      if (sourceLines.length) {
+        const savedLines = await tx.disbursementVoucherDetail.findMany({
+          where: { dvId: voucherId, lineNumber: { in: sourceLines.map((line) => line.lineNumber) } },
+          select: { id: true, lineNumber: true },
+        });
+        const savedByLineNumber = new Map(savedLines.map((line) => [line.lineNumber, line.id]));
+        await tx.disbursementVoucherSourceAllocation.createMany({
+          data: sourceLines.flatMap((line) => {
+            const disbursementVoucherDetailId = savedByLineNumber.get(line.lineNumber);
+            return disbursementVoucherDetailId
+              ? [
+                  {
+                    disbursementVoucherDetailId,
+                    cashAdvanceDetailId: BigInt(line.sourceDetailId!),
+                    amountApplied: new Prisma.Decimal(String(roundCurrency(line.amountApplied))),
+                  },
+                ]
+              : [];
+          }),
+        });
+      }
+    }
 
     if (cleanOptional(referenceModule)?.toLowerCase() === AccountsPayableVoucherCopySourceLabel.toLowerCase()) {
       const sourceLines = details

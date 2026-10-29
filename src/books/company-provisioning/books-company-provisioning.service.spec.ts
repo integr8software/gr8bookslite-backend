@@ -34,7 +34,6 @@ describe('BooksCompanyProvisioningService', () => {
 
   const operations = [
     [companyPartySeed, 'syncCompanyParty', 'company-party'],
-    [userPartySeed, 'ensureUserParty', 'user-party'],
     [termsSeeds, 'seedCompanyTermsMaintenanceDefaults', 'terms'],
     [variationSeeds, 'seedCompanyItemVariationDefaults', 'item-variations'],
     [unitSeeds, 'seedCompanyUnitOfMeasurementDefaults', 'units'],
@@ -43,6 +42,7 @@ describe('BooksCompanyProvisioningService', () => {
     [serviceSeeds, 'seedCompanyServicesMaintenanceDefaults', 'services'],
     [creditDebitSeeds, 'seedCompanyCreditDebitMaintenanceDefaults', 'credit-debit'],
     [disbursementSeeds, 'seedCompanyDisbursementTypes', 'disbursement-types'],
+    [userPartySeed, 'ensureUserParty', 'user-party'],
     [collectionSeeds, 'seedCompanyCollectionTypes', 'collection-types'],
     [categorySeeds, 'seedCompanyItemCategoryDefaults', 'item-categories'],
     [discountSeeds, 'seedCompanyDiscountMaintenanceDefaults', 'discounts'],
@@ -101,7 +101,7 @@ describe('BooksCompanyProvisioningService', () => {
     const result = await service.initializeCompany(tx, { company, userId: 7, headOfficeId: 43 });
 
     expect(result).toEqual({ success: false, error: failure });
-    expect(calls).toEqual(['company-party', 'user-party', 'terms', 'item-variations', 'units', 'payment-types']);
+    expect(calls).toEqual(['company-party', 'terms', 'item-variations', 'units', 'payment-types']);
   });
 
   it('allows explicit re-entry through the same initialization sequence', async () => {
