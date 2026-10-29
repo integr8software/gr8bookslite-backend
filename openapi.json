@@ -28858,7 +28858,26 @@
           },
           "organizationType": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "enum": [
+              "Partnership",
+              "Corporation",
+              "Non Stock",
+              "Association",
+              "Cooperative",
+              "Non Profit Organization",
+              "NGO / Non-Government Organization",
+              "Foundation",
+              "Government Agency",
+              "Local Government Unit",
+              "Government-Owned or Controlled Corporation",
+              "Educational Institution",
+              "Religious Organization",
+              "Healthcare Institution",
+              "Foreign Company",
+              "International Organization",
+              "Other"
+            ]
           },
           "organizationTypeOther": {
             "type": "string",
@@ -29193,6 +29212,29 @@
       "CreateWorkspaceCompanyDto": {
         "type": "object",
         "properties": {
+          "nonIndividualType": {
+            "type": "string",
+            "enum": [
+              "Partnership",
+              "Corporation",
+              "Non Stock",
+              "Association",
+              "Cooperative",
+              "Non Profit Organization",
+              "NGO / Non-Government Organization",
+              "Foundation",
+              "Government Agency",
+              "Local Government Unit",
+              "Government-Owned or Controlled Corporation",
+              "Educational Institution",
+              "Religious Organization",
+              "Healthcare Institution",
+              "Foreign Company",
+              "International Organization",
+              "Other"
+            ],
+            "minLength": 2
+          },
           "countryCode": {
             "type": "string",
             "pattern": "^[A-Z]{2}$",
@@ -29222,10 +29264,6 @@
             "type": "string"
           },
           "companyName": {
-            "type": "string",
-            "minLength": 2
-          },
-          "nonIndividualType": {
             "type": "string",
             "minLength": 2
           },
@@ -29297,6 +29335,29 @@
             "pattern": "^[A-Z]{3}$",
             "example": "PHP"
           },
+          "nonIndividualType": {
+            "type": "string",
+            "enum": [
+              "Partnership",
+              "Corporation",
+              "Non Stock",
+              "Association",
+              "Cooperative",
+              "Non Profit Organization",
+              "NGO / Non-Government Organization",
+              "Foundation",
+              "Government Agency",
+              "Local Government Unit",
+              "Government-Owned or Controlled Corporation",
+              "Educational Institution",
+              "Religious Organization",
+              "Healthcare Institution",
+              "Foreign Company",
+              "International Organization",
+              "Other"
+            ],
+            "minLength": 2
+          },
           "taxpayerType": {
             "enum": [
               "individual",
@@ -29316,10 +29377,6 @@
             "type": "string"
           },
           "companyName": {
-            "type": "string",
-            "minLength": 2
-          },
-          "nonIndividualType": {
             "type": "string",
             "minLength": 2
           },
@@ -31847,7 +31904,26 @@
           },
           "nonIndividualType": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "enum": [
+              "Partnership",
+              "Corporation",
+              "Non Stock",
+              "Association",
+              "Cooperative",
+              "Non Profit Organization",
+              "NGO / Non-Government Organization",
+              "Foundation",
+              "Government Agency",
+              "Local Government Unit",
+              "Government-Owned or Controlled Corporation",
+              "Educational Institution",
+              "Religious Organization",
+              "Healthcare Institution",
+              "Foreign Company",
+              "International Organization",
+              "Other"
+            ]
           },
           "nonIndividualTypeOther": {
             "type": "string",
@@ -32278,6 +32354,29 @@
       "SaveOnboardingCompanyDetailsDto": {
         "type": "object",
         "properties": {
+          "nonIndividualType": {
+            "type": "string",
+            "enum": [
+              "Partnership",
+              "Corporation",
+              "Non Stock",
+              "Association",
+              "Cooperative",
+              "Non Profit Organization",
+              "NGO / Non-Government Organization",
+              "Foundation",
+              "Government Agency",
+              "Local Government Unit",
+              "Government-Owned or Controlled Corporation",
+              "Educational Institution",
+              "Religious Organization",
+              "Healthcare Institution",
+              "Foreign Company",
+              "International Organization",
+              "Other"
+            ],
+            "minLength": 2
+          },
           "countryCode": {
             "type": "string",
             "pattern": "^[A-Z]{2}$"
@@ -32305,10 +32404,6 @@
             "type": "string"
           },
           "companyName": {
-            "type": "string",
-            "minLength": 2
-          },
-          "nonIndividualType": {
             "type": "string",
             "minLength": 2
           },
@@ -32398,7 +32493,26 @@
           },
           "nonIndividualType": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "enum": [
+              "Partnership",
+              "Corporation",
+              "Non Stock",
+              "Association",
+              "Cooperative",
+              "Non Profit Organization",
+              "NGO / Non-Government Organization",
+              "Foundation",
+              "Government Agency",
+              "Local Government Unit",
+              "Government-Owned or Controlled Corporation",
+              "Educational Institution",
+              "Religious Organization",
+              "Healthcare Institution",
+              "Foreign Company",
+              "International Organization",
+              "Other"
+            ]
           },
           "nonIndividualTypeOther": {
             "type": "string",
@@ -37900,7 +38014,28 @@
           },
           "partyEntityType": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "enum": [
+              "Individual / Sole Proprietor",
+              "Professional / Freelancer",
+              "Partnership",
+              "Corporation",
+              "Non Stock",
+              "Association",
+              "Cooperative",
+              "Non Profit Organization",
+              "NGO / Non-Government Organization",
+              "Foundation",
+              "Government Agency",
+              "Local Government Unit",
+              "Government-Owned or Controlled Corporation",
+              "Educational Institution",
+              "Religious Organization",
+              "Healthcare Institution",
+              "Foreign Company",
+              "International Organization",
+              "Other"
+            ]
           },
           "partyTypes": {
             "type": "array",
@@ -38473,7 +38608,28 @@
           },
           "partyEntityType": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "enum": [
+              "Individual / Sole Proprietor",
+              "Professional / Freelancer",
+              "Partnership",
+              "Corporation",
+              "Non Stock",
+              "Association",
+              "Cooperative",
+              "Non Profit Organization",
+              "NGO / Non-Government Organization",
+              "Foundation",
+              "Government Agency",
+              "Local Government Unit",
+              "Government-Owned or Controlled Corporation",
+              "Educational Institution",
+              "Religious Organization",
+              "Healthcare Institution",
+              "Foreign Company",
+              "International Organization",
+              "Other"
+            ]
           },
           "partyName": {
             "type": "string"
@@ -38755,6 +38911,27 @@
           "partyEntityType": {
             "type": "string",
             "nullable": true,
+            "enum": [
+              "Individual / Sole Proprietor",
+              "Professional / Freelancer",
+              "Partnership",
+              "Corporation",
+              "Non Stock",
+              "Association",
+              "Cooperative",
+              "Non Profit Organization",
+              "NGO / Non-Government Organization",
+              "Foundation",
+              "Government Agency",
+              "Local Government Unit",
+              "Government-Owned or Controlled Corporation",
+              "Educational Institution",
+              "Religious Organization",
+              "Healthcare Institution",
+              "Foreign Company",
+              "International Organization",
+              "Other"
+            ],
             "maxLength": 120
           },
           "partyTypes": {
@@ -39066,6 +39243,27 @@
           "partyEntityType": {
             "type": "string",
             "nullable": true,
+            "enum": [
+              "Individual / Sole Proprietor",
+              "Professional / Freelancer",
+              "Partnership",
+              "Corporation",
+              "Non Stock",
+              "Association",
+              "Cooperative",
+              "Non Profit Organization",
+              "NGO / Non-Government Organization",
+              "Foundation",
+              "Government Agency",
+              "Local Government Unit",
+              "Government-Owned or Controlled Corporation",
+              "Educational Institution",
+              "Religious Organization",
+              "Healthcare Institution",
+              "Foreign Company",
+              "International Organization",
+              "Other"
+            ],
             "maxLength": 120
           },
           "partyTypes": {

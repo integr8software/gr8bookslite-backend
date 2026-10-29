@@ -1,4 +1,6 @@
 import { IsEmail, IsIn, IsOptional, IsString, Matches, MinLength, ValidateIf } from 'class-validator';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { OrganizationTypeOptions } from '../../../common/constants/organization-type.constant';
 
 const NamePattern = /^[\p{L}\p{M}]+(?:[ .'-]+[\p{L}\p{M}]+)*$/u;
 const OptionalNamePattern = /^(?:$|[\p{L}\p{M}]+(?:[ .'-]+[\p{L}\p{M}]+)*)$/u;
@@ -52,11 +54,13 @@ export class SaveOnboardingCompanyDetailsDto {
   companyName?: string;
 
   @ValidateIf((dto: SaveOnboardingCompanyDetailsDto) => dto.taxpayerType === 'non-individual')
+  @ApiPropertyOptional({ enum: OrganizationTypeOptions })
+  @IsIn(OrganizationTypeOptions)
   @IsString()
   @MinLength(2)
   nonIndividualType?: string;
 
-  @ValidateIf((dto: SaveOnboardingCompanyDetailsDto) => dto.taxpayerType === 'non-individual' && dto.nonIndividualType === 'Others')
+  @ValidateIf((dto: SaveOnboardingCompanyDetailsDto) => dto.taxpayerType === 'non-individual' && dto.nonIndividualType === 'Other')
   @IsString()
   @MinLength(2)
   nonIndividualTypeOther?: string;

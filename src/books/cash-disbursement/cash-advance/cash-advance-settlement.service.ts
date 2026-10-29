@@ -724,6 +724,7 @@ export class CashAdvanceSettlementService {
     batch: {
       id: bigint;
       isFinal: boolean;
+      remarks: string | null;
       payableAccountId: bigint | null;
       lines: Array<{ accountId: bigint; amount: Prisma.Decimal; entrySide: string; particulars: string | null }>;
     },
@@ -757,7 +758,7 @@ export class CashAdvanceSettlementService {
             accountId: line.accountId,
             debit: line.entrySide === 'CREDIT' ? zero() : money(line.amount),
             credit: line.entrySide === 'CREDIT' ? money(line.amount) : zero(),
-            particulars: line.particulars,
+            particulars: line.particulars?.trim() || batch.remarks?.trim() || advance.remarks?.trim() || 'Cash Advance liquidation',
           })),
           ...(applied.gt(0) ? [{ accountId: advanceAccountId, debit: zero(), credit: applied, particulars: 'Employee advance cleared' }] : []),
           ...(payable.gt(0) ? [{ accountId: payableAccountId!, debit: zero(), credit: payable, particulars: 'Employee reimbursement payable' }] : []),
@@ -786,7 +787,9 @@ export class CashAdvanceSettlementService {
         status: 'Posted',
         totalDebit,
         totalCredit,
-        remarks: reverse ? 'Liquidation reversal' : 'Cash Advance liquidation',
+        remarks: reverse
+          ? `Reversal of ${batch.remarks?.trim() || advance.remarks?.trim() || 'Cash Advance liquidation'}`
+          : batch.remarks?.trim() || advance.remarks?.trim() || 'Cash Advance liquidation',
         details: {
           create: entries.map((entry, index) => ({
             lineNumber: index + 1,

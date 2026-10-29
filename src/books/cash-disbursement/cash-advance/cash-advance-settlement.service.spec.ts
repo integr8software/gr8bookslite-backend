@@ -36,8 +36,8 @@ function setup() {
     cashVoucher: { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) },
     disbursementVoucher: { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) },
     acknowledgementReceipt: { findFirst: jest.fn().mockResolvedValue(null) },
-    chartAccount: { count: jest.fn().mockResolvedValue(1) },
-    journalEntryHeader: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn() },
+    chartAccount: { count: jest.fn().mockResolvedValue(1), findMany: jest.fn() },
+    journalEntryHeader: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn(), create: jest.fn() },
     auditLog: { create: jest.fn().mockResolvedValue({ id: 1n }) },
     $executeRaw: jest.fn().mockResolvedValue(1),
   };
@@ -256,6 +256,40 @@ describe('CashAdvanceSettlementService guards', () => {
     tx.journalEntryHeader.findFirst.mockResolvedValue({ id: 3n });
     await expect(service.transition(user, '19', '41', { status: CashAdvanceLiquidationStatus.POSTED })).rejects.toThrow('already exists');
     expect(tx.cashAdvanceLiquidationBatch.update).not.toHaveBeenCalled();
+  });
+
+  it('posts liquidation remarks and uses them for a line without particulars', async () => {
+    const { service, tx } = setup();
+    tx.cashAdvanceLiquidationBatch.findFirst.mockResolvedValue({
+      id: 41n,
+      cashAdvanceId: 19n,
+      companyId: 7,
+      status: CashAdvanceLiquidationStatus.APPROVED,
+      isFinal: true,
+      remarks: 'Travel expenses reconciled',
+      payableAccountId: null,
+      lines: [{ accountId: 88n, amount: new Prisma.Decimal(10000), entrySide: 'DEBIT', particulars: null }],
+    });
+    jest.spyOn(service as never, 'state').mockResolvedValue({
+      commitmentComplete: true,
+      released: new Prisma.Decimal(10000),
+      liquidated: new Prisma.Decimal(0),
+      refunded: new Prisma.Decimal(0),
+    } as never);
+    tx.journalEntryHeader.findFirst.mockResolvedValue(null);
+    tx.chartAccount.findMany.mockResolvedValue([
+      { id: 88n, accountCode: '5000', accountTitle: 'Travel expenses' },
+      { id: 12n, accountCode: '1100', accountTitle: 'Employee advances' },
+    ]);
+
+    await service.transition(user, '19', '41', { status: CashAdvanceLiquidationStatus.POSTED });
+
+    expect(tx.journalEntryHeader.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        remarks: 'Travel expenses reconciled',
+        details: { create: expect.arrayContaining([expect.objectContaining({ particulars: 'Travel expenses reconciled' })]) },
+      }),
+    });
   });
 
   it('reopens a closed CA whose effective balances no longer reconcile', async () => {

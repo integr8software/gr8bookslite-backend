@@ -157,6 +157,13 @@ export class PartyMaintenanceService {
 
     const partyId = parsePositiveBigIntId(id);
     const current = await this.findPartyOrThrow(companyId, partyId);
+    if (
+      current.isCompanyParty &&
+      ((dto.classification !== undefined && dto.classification !== current.classification) ||
+        (dto.partyEntityType !== undefined && (dto.partyEntityType?.trim() ?? '') !== (current.partyEntityType?.name ?? '')))
+    ) {
+      throw new BadRequestException('Change the company party entity type in Workspace Company settings.');
+    }
     const merged = this.mergePartyDto(current, dto);
     const normalized = await this.normalizeCreateDto(companyId, merged);
 
