@@ -21,6 +21,7 @@ import { PartyClassification, PartyStatus, PartyType } from '#gr8neo/prisma/book
 import { PartyPurchaseTypeOptions } from '../utils/party-purchase-type.util';
 import { CreatePartyAddressDto } from './create-party-address.dto';
 import { PartyEntityTypeNameOptions } from '../../../../common/constants/organization-type.constant';
+import { TinPattern, TinInvalidMessage } from '../../../../common/constants/tin.constant';
 
 export class CreatePartyDto {
   @ApiPropertyOptional({ minimum: 1 })
@@ -211,10 +212,10 @@ export class CreatePartyDto {
   @MaxLength(120)
   defaultBankAccountNo?: string | null;
 
-  @ApiPropertyOptional({ pattern: '^\\d{3}-\\d{3}-\\d{3}-\\d{3}$', nullable: true })
+  @ApiPropertyOptional({ pattern: TinPattern.source, nullable: true })
   @IsOptional()
-  @Matches(/^\d{3}-\d{3}-\d{3}-\d{3}$/, {
-    message: 'TIN must use the format 000-000-000-000.',
+  @Matches(TinPattern, {
+    message: TinInvalidMessage,
   })
   @IsString()
   tin?: string | null;
@@ -225,7 +226,7 @@ export class CreatePartyDto {
   @MaxLength(40)
   atcCode?: string | null;
 
-  @ApiPropertyOptional({ enum: ['Top Up', 'Inclusive', 'None'], default: 'None' })
+  @ApiPropertyOptional({ enum: ['Top Up', 'Inclusive', 'None'], description: 'Top Up is shown as Gross Up in the Party UI. None means no EWT treatment.' })
   @IsOptional()
   @IsIn(['Top Up', 'Inclusive', 'None'])
   defaultTaxTreatment?: string;
