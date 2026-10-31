@@ -57,9 +57,9 @@ export class CashAdvanceLiquidationTransitionDto {
 }
 
 export class LinkCashAdvanceDocumentDto {
-  @ApiProperty({ enum: ['CV', 'DV', 'AR'] })
-  @IsIn(['CV', 'DV', 'AR'])
-  documentType: 'CV' | 'DV' | 'AR';
+  @ApiProperty({ enum: ['CV', 'DV', 'AR', 'CR', 'OR'] })
+  @IsIn(['CV', 'DV', 'AR', 'CR', 'OR'])
+  documentType: 'CV' | 'DV' | 'AR' | 'CR' | 'OR';
 
   @ApiProperty()
   @IsString()

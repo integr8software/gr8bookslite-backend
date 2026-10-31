@@ -38216,6 +38216,12 @@
           "updatedAt": {
             "type": "string",
             "nullable": true
+          },
+          "liquidationTermId": {
+            "type": "string"
+          },
+          "liquidationTermName": {
+            "type": "string"
           }
         },
         "required": [
@@ -38273,7 +38279,9 @@
           "createdBy",
           "createdAt",
           "updatedBy",
-          "updatedAt"
+          "updatedAt",
+          "liquidationTermId",
+          "liquidationTermName"
         ]
       },
       "PartyStatisticsResponseDto": {
@@ -39162,6 +39170,10 @@
             "type": "string",
             "nullable": true,
             "maxLength": 40
+          },
+          "liquidationTermId": {
+            "type": "string",
+            "nullable": true
           }
         },
         "required": [
@@ -39494,6 +39506,10 @@
             "type": "string",
             "nullable": true,
             "maxLength": 40
+          },
+          "liquidationTermId": {
+            "type": "string",
+            "nullable": true
           }
         }
       },

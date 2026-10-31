@@ -11,6 +11,7 @@ import {
   ResponsibilityCenter,
   ResponsibilityCenterStatus,
   CollectionReceiptStatus,
+  CashAdvanceSettlementDocumentPurpose,
   TransactionNumberInputMode,
 } from '#gr8neo/prisma/books';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
@@ -22,6 +23,7 @@ import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../c
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
+import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
 import { resolveReceiptNo } from '../shared/receipt-number.util';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
@@ -68,6 +70,7 @@ export class CollectionReceiptService {
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
     private readonly accountingService: CollectionReceiptAccountingService,
+    private readonly cashAdvanceSettlementService: CashAdvanceSettlementService,
   ) {}
 
   async findAll(user: AuthUser, query: GetCollectionReceiptListQueryDto) {
@@ -254,8 +257,21 @@ export class CollectionReceiptService {
           include: CollectionReceiptInclude,
         });
 
+        const refundAdvance = dto.cashAdvanceRefundNo ? await this.findRefundAdvance(tx, companyId, dto.cashAdvanceRefundNo) : null;
+        if (dto.cashAdvanceRefundNo && (!refundAdvance || dto.referenceNo?.trim() !== dto.cashAdvanceRefundNo.trim()))
+          throw new BadRequestException('Refund Copy From must reference the selected Cash Advance.');
+        if (refundAdvance) await this.cashAdvanceSettlementService.lockAdvanceForSettlement(tx, refundAdvance.id);
         await this.replaceDetails(tx, created.id, companyId, branchUnitId, references.details);
         await this.replaceJournalEntries(tx, created.id, companyId, branchUnitId, normalized.currencyCode, normalized.exchangeRate, references.journalEntries);
+
+        if (refundAdvance) {
+          await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
+            advanceId: refundAdvance.id,
+            documentType: 'CR',
+            documentId: created.id,
+            purpose: CashAdvanceSettlementDocumentPurpose.REFUND,
+          });
+        }
 
         const saved = await tx.collectionReceipt.findUniqueOrThrow({ where: { id: created.id }, include: CollectionReceiptInclude });
         return (await this.attachJournalEntries([saved], tx))[0];
@@ -339,6 +355,14 @@ export class CollectionReceiptService {
           },
         });
 
+        const refundLink = await tx.cashAdvanceSettlementDocument.findUnique({
+          where: { documentType_documentId: { documentType: 'CR', documentId: collectionReceiptId } },
+        });
+        const refundAdvance = fullDto.cashAdvanceRefundNo ? await this.findRefundAdvance(tx, companyId, fullDto.cashAdvanceRefundNo) : null;
+        if (fullDto.cashAdvanceRefundNo && (!refundAdvance || fullDto.referenceNo?.trim() !== fullDto.cashAdvanceRefundNo.trim()))
+          throw new BadRequestException('Refund Copy From must reference the selected Cash Advance.');
+        const refundAdvanceId = refundLink?.cashAdvanceId ?? refundAdvance?.id;
+        if (refundAdvanceId) await this.cashAdvanceSettlementService.lockAdvanceForSettlement(tx, refundAdvanceId);
         await this.replaceDetails(tx, collectionReceiptId, companyId, current.branchUnitId, references.details);
         await this.replaceJournalEntries(
           tx,
@@ -349,6 +373,15 @@ export class CollectionReceiptService {
           normalized.exchangeRate,
           references.journalEntries,
         );
+
+        if (refundAdvanceId) {
+          await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
+            advanceId: refundAdvanceId,
+            documentType: 'CR',
+            documentId: collectionReceiptId,
+            purpose: CashAdvanceSettlementDocumentPurpose.REFUND,
+          });
+        }
 
         const saved = await tx.collectionReceipt.findUniqueOrThrow({ where: { id: collectionReceiptId }, include: CollectionReceiptInclude });
         return (await this.attachJournalEntries([saved], tx))[0];
@@ -423,12 +456,20 @@ export class CollectionReceiptService {
         },
         include: CollectionReceiptInclude,
       });
-      if (transactionNo !== current.transactionNo) {
-        await tx.journalEntryHeader.updateMany({
-          where: { companyId, referenceId: collectionReceiptId, referenceType: CollectionReceiptReferenceType },
-          data: { referenceNo: transactionNo },
-        });
-      }
+      await tx.journalEntryHeader.updateMany({
+        where: { companyId, referenceId: collectionReceiptId, referenceType: CollectionReceiptReferenceType },
+        data: {
+          ...(transactionNo !== current.transactionNo ? { referenceNo: transactionNo } : {}),
+          status:
+            targetStatus === CollectionReceiptStatus.FOR_APPROVAL
+              ? 'For Approval'
+              : targetStatus === CollectionReceiptStatus.DISAPPROVED
+                ? 'Disapproved'
+                : targetStatus === CollectionReceiptStatus.CANCELLED
+                  ? 'Cancelled'
+                  : 'Draft',
+        },
+      });
       return updated;
     });
     const saved = (await this.attachJournalEntries([receipt]))[0];
@@ -589,8 +630,9 @@ export class CollectionReceiptService {
   }
 
   private async resolveReceiptReferences(tx: PrismaWriteClient, companyId: number, dto: CreateCollectionReceiptDto) {
+    const refundAdvance = await this.findRefundAdvance(tx, companyId, dto.referenceNo);
     const [party, payment, receivableAccount, details, journalEntries] = await Promise.all([
-      this.resolveParty(tx, companyId, { partyCode: dto.customerCode, partyId: dto.partyId }),
+      this.resolveParty(tx, companyId, { partyCode: dto.customerCode, partyId: dto.partyId, allowEmployee: Boolean(refundAdvance) }),
       this.resolvePaymentType(tx, companyId, dto.paymentId),
       this.resolvePostingAccount(tx, companyId, {
         accountCode: dto.receivableAccountCode,
@@ -602,6 +644,11 @@ export class CollectionReceiptService {
     ]);
 
     return { details, journalEntries, party, payment, receivableAccount };
+  }
+
+  private findRefundAdvance(tx: PrismaWriteClient, companyId: number, referenceNo?: string | null) {
+    if (!referenceNo?.trim()) return Promise.resolve(null);
+    return tx.cashAdvance.findFirst({ where: { companyId, transactionNo: referenceNo.trim(), deletedAt: null }, select: { id: true } });
   }
 
   private async resolveDetailLine(tx: PrismaWriteClient, companyId: number, input: CollectionReceiptDetailDto): Promise<ResolvedDetailLine> {
@@ -825,7 +872,11 @@ export class CollectionReceiptService {
     return account;
   }
 
-  private async resolveParty(tx: PrismaWriteClient, companyId: number, { partyCode, partyId }: { partyCode?: string | null; partyId?: string | null }) {
+  private async resolveParty(
+    tx: PrismaWriteClient,
+    companyId: number,
+    { partyCode, partyId, allowEmployee = false }: { partyCode?: string | null; partyId?: string | null; allowEmployee?: boolean },
+  ) {
     const parsedPartyId = parseOptionalPositiveBigIntId(partyId, 'partyId');
     const normalizedCode = cleanOptional(partyCode);
 
@@ -846,8 +897,8 @@ export class CollectionReceiptService {
       return null;
     }
 
-    if (!party.partyTypes.some((partyType) => CustomerPartyTypes.has(partyType))) {
-      throw new BadRequestException('Party must be a customer or member for collection receipt.');
+    if (!party.partyTypes.some((partyType) => CustomerPartyTypes.has(partyType) || (allowEmployee && partyType === PartyType.EMPLOYEE))) {
+      throw new BadRequestException('Party must be a customer, member, or a Cash Advance refund employee.');
     }
 
     return party;

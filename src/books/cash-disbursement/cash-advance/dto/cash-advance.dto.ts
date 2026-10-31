@@ -456,6 +456,18 @@ export class CashAdvanceRecordResponseDto {
   @ApiProperty({ enum: CashAdvanceStatus, example: CashAdvanceStatus.DRAFT })
   status: CashAdvanceStatus;
 
+  @ApiPropertyOptional({ description: 'Derived status shown on the Cash Advance list.' })
+  displayStatus?: string;
+
+  @ApiPropertyOptional({ description: 'Aggregate liquidation progress derived from posted evidence.' })
+  liquidationProgress?: string;
+
+  @ApiPropertyOptional({ description: 'Derived settlement status.' })
+  settlementStatus?: string;
+
+  @ApiPropertyOptional({ description: 'Remaining refund or reimbursement amount in transaction currency.' })
+  settlementOutstanding?: string | null;
+
   @ApiPropertyOptional({ type: () => CreateCashAdvanceDto })
   formValues?: CreateCashAdvanceDto;
 

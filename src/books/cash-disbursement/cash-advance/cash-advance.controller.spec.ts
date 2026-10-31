@@ -17,7 +17,15 @@ describe('CashAdvanceController', () => {
   const copySourceService = {
     findCandidates: jest.fn(),
   };
-  const settlementService = { summary: jest.fn().mockResolvedValue({ displayStatus: 'Draft' }) };
+  const settlementService = {
+    summary: jest.fn().mockResolvedValue({
+      displayStatus: 'Draft',
+      liquidationProgress: 'Not Started',
+      settlementStatus: 'Not Ready',
+      outcome: null,
+      amounts: { advanceOutstanding: '0.00', reimbursementOutstanding: '0.00' },
+    }),
+  };
   const controller = new CashAdvanceController(
     service as unknown as CashAdvanceService,
     copySourceService as unknown as CashAdvanceCopySourceService,
@@ -57,7 +65,18 @@ describe('CashAdvanceController', () => {
     service.submitApproval.mockResolvedValue({ ...record, status: 'FOR_APPROVAL' });
     service.remove.mockResolvedValue({ message: 'Cash advance batch cancelled.' });
 
-    await expect(controller.findAll(user, listQuery)).resolves.toEqual({ ...list, data: [{ ...record, displayStatus: 'Draft' }] });
+    await expect(controller.findAll(user, listQuery)).resolves.toEqual({
+      ...list,
+      data: [
+        {
+          ...record,
+          displayStatus: 'Draft',
+          liquidationProgress: 'Not Started',
+          settlementStatus: 'Not Ready',
+          settlementOutstanding: null,
+        },
+      ],
+    });
     await expect(controller.findOne(user, id)).resolves.toEqual({ data: { ...record, displayStatus: 'Draft' } });
     await expect(controller.create(user, createDto)).resolves.toBe(record);
     await controller.update(user, id, updateDto);

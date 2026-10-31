@@ -181,6 +181,12 @@ export class PartyResponseDto {
   termName!: string;
 
   @ApiProperty()
+  liquidationTermId!: string;
+
+  @ApiProperty()
+  liquidationTermName!: string;
+
+  @ApiProperty()
   defaultResponsibilityCenterId!: string;
 
   @ApiProperty()

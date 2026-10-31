@@ -125,10 +125,20 @@ export class CashAdvanceSettlementService {
                   where: { id: link.documentId, companyId, deletedAt: null },
                   select: { transactionNo: true, status: true, amount: true, partyId: true, branchUnitId: true },
                 })
-              : await tx.acknowledgementReceipt.findFirst({
-                  where: { id: link.documentId, companyId, deletedAt: null },
-                  select: { transactionNo: true, status: true, grossAmount: true, partyId: true, branchUnitId: true },
-                });
+              : link.documentType === 'CR'
+                ? await tx.collectionReceipt.findFirst({
+                    where: { id: link.documentId, companyId, deletedAt: null },
+                    select: { transactionNo: true, status: true, grossAmount: true, partyId: true, branchUnitId: true },
+                  })
+                : link.documentType === 'OR'
+                  ? await tx.officialReceipt.findFirst({
+                      where: { id: link.documentId, companyId, deletedAt: null },
+                      select: { transactionNo: true, status: true, grossAmount: true, partyId: true, branchUnitId: true },
+                    })
+                  : await tx.acknowledgementReceipt.findFirst({
+                      where: { id: link.documentId, companyId, deletedAt: null },
+                      select: { transactionNo: true, status: true, grossAmount: true, partyId: true, branchUnitId: true },
+                    });
         const journal = await tx.journalEntryHeader.findFirst({
           where: { companyId, referenceType: link.documentType, referenceId: link.documentId },
           include: { details: true },
@@ -322,6 +332,16 @@ export class CashAdvanceSettlementService {
       commitmentComplete &&
       settlementStatus === 'Settled' &&
       !pendingDocuments;
+    const hasPostedLiquidation = liquidated.gt(0);
+    const liquidationProgress = finalPosted
+      ? canClose
+        ? 'Fully Liquidated'
+        : 'For Settlement'
+      : hasPostedLiquidation
+        ? 'Partially Liquidated'
+        : released.gt(0)
+          ? 'For Liquidation'
+          : 'Not Started';
     return {
       batches,
       documents,
@@ -335,6 +355,7 @@ export class CashAdvanceSettlementService {
       payableBalance,
       settlementStatus,
       releaseStatus,
+      liquidationProgress,
       commitmentComplete,
       pendingReleaseVoucher,
       unlinkedPostedSources,
@@ -420,10 +441,13 @@ export class CashAdvanceSettlementService {
   async reserveCopiedSettlement(
     tx: Prisma.TransactionClient,
     user: AuthUser,
-    input: { advanceId: bigint; documentType: 'CV' | 'DV' | 'AR'; documentId: bigint; purpose: Purpose },
+    input: { advanceId: bigint; documentType: 'CV' | 'DV' | 'AR' | 'CR' | 'OR'; documentId: bigint; purpose: Purpose },
   ) {
+    if ((input.purpose === Purpose.REFUND) !== ['AR', 'CR', 'OR'].includes(input.documentType))
+      throw new BadRequestException('Refunds require AR, CR or OR; reimbursements require CV or DV.');
     const companyId = getActiveCompanyId(user);
     const advance = await this.advance(tx, companyId, input.advanceId.toString(), user);
+    if (['AR', 'CR', 'OR'].includes(input.documentType)) await this.lockAdvanceForSettlement(tx, advance.id);
     if (
       advance.status !== CashAdvanceStatus.POSTED ||
       !advance.partyId ||
@@ -447,7 +471,11 @@ export class CashAdvanceSettlementService {
         ? await tx.cashVoucher.findFirst({ where: { id: input.documentId, companyId, deletedAt: null } })
         : input.documentType === 'DV'
           ? await tx.disbursementVoucher.findFirst({ where: { id: input.documentId, companyId, deletedAt: null } })
-          : await tx.acknowledgementReceipt.findFirst({ where: { id: input.documentId, companyId, deletedAt: null } });
+          : input.documentType === 'CR'
+            ? await tx.collectionReceipt.findFirst({ where: { id: input.documentId, companyId, deletedAt: null } })
+            : input.documentType === 'OR'
+              ? await tx.officialReceipt.findFirst({ where: { id: input.documentId, companyId, deletedAt: null } })
+              : await tx.acknowledgementReceipt.findFirst({ where: { id: input.documentId, companyId, deletedAt: null } });
     if (
       !document ||
       document.branchUnitId !== advance.branchUnitId ||
@@ -456,7 +484,7 @@ export class CashAdvanceSettlementService {
       !money(document.exchangeRate).eq(advance.exchangeRate)
     )
       throw new BadRequestException('Settlement document must match the Cash Advance branch, employee, currency and exchange rate.');
-    if (input.documentType === 'AR') {
+    if (['AR', 'CR', 'OR'].includes(input.documentType)) {
       if (!('referenceNo' in document) || document.referenceNo?.trim() !== advance.transactionNo)
         throw new BadRequestException('Refund receipt must reference this Cash Advance number.');
     } else if (
@@ -489,7 +517,7 @@ export class CashAdvanceSettlementService {
         .reduce((sum, line) => sum.plus(input.purpose === Purpose.REFUND ? line.credit : line.debit), zero()) ?? zero();
     if (!accountId || !journal || !accountTotal.eq(amount) || !money(journal.totalDebit).eq(amount) || !money(journal.totalCredit).eq(amount))
       throw new BadRequestException('Settlement journal must post the full amount to the employee advance or payable account.');
-    if (input.documentType === 'AR') {
+    if (['AR', 'CR', 'OR'].includes(input.documentType)) {
       const debits = journal.details.filter((line) => money(line.debit).gt(0));
       const cashAccounts = await tx.chartAccount.count({
         where: {
@@ -518,11 +546,24 @@ export class CashAdvanceSettlementService {
     }
   }
 
+  async lockAdvanceForSettlement(tx: Prisma.TransactionClient, advanceId: bigint) {
+    await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(7095::int, ${advanceId}::int)`);
+  }
+
   async summary(user: AuthUser, id: string) {
     const companyId = await this.access(user, PermissionAction.VIEW);
     const advance = await this.advance(this.prisma, companyId, id, user);
     const state = await this.state(this.prisma, advance);
     const needsReconciliation = advance.status === CashAdvanceStatus.CLOSED && !state.canClose;
+    const financialStatus = needsReconciliation
+      ? 'Reconciliation Required'
+      : advance.status === CashAdvanceStatus.CLOSED
+        ? 'Closed'
+        : advance.status === CashAdvanceStatus.CANCELLED
+          ? 'Cancelled'
+          : state.canClose
+            ? 'Liquidated'
+            : 'Open';
     const requestStatus =
       advance.status === CashAdvanceStatus.POSTED || advance.status === CashAdvanceStatus.CLOSED
         ? 'Approved'
@@ -544,6 +585,7 @@ export class CashAdvanceSettlementService {
               : state.releaseStatus;
     const can = (action: PermissionAction) => canAccessModuleAction(user, companyId, 'CA', action);
     return {
+      currencyCode: advance.currencyCode,
       classificationWarning:
         !advance.partyId ||
         !advance.party?.partyTypes.includes(PartyType.EMPLOYEE) ||
@@ -556,6 +598,8 @@ export class CashAdvanceSettlementService {
         : null,
       requestStatus,
       releaseStatus: state.releaseStatus,
+      liquidationProgress: state.liquidationProgress,
+      financialStatus,
       settlementStatus: state.settlementStatus,
       outcome: !state.finalPosted
         ? null
@@ -587,6 +631,8 @@ export class CashAdvanceSettlementService {
         canCreateCv: canAccessModuleAction(user, companyId, 'CV', PermissionAction.CREATE),
         canCreateDv: canAccessModuleAction(user, companyId, 'DV', PermissionAction.CREATE),
         canCreateAr: canAccessModuleAction(user, companyId, 'AR', PermissionAction.CREATE),
+        canCreateCr: canAccessModuleAction(user, companyId, 'CR', PermissionAction.CREATE),
+        canCreateOr: canAccessModuleAction(user, companyId, 'OR', PermissionAction.CREATE),
       },
       batches: state.batches.map((b) => ({
         id: b.id.toString(),
@@ -898,8 +944,8 @@ export class CashAdvanceSettlementService {
       if (!advance.partyId || !advance.party?.partyTypes.includes(PartyType.EMPLOYEE)) throw new BadRequestException('Cash Advance must identify an employee.');
       if (advance.details.length !== 1 || advance.details[0].partyId !== advance.partyId)
         throw new BadRequestException('This CA must identify exactly one employee for settlement.');
-      if ((dto.purpose === Purpose.REFUND) !== (dto.documentType === 'AR'))
-        throw new BadRequestException('Refunds require AR; releases and reimbursements require CV or DV.');
+      if ((dto.purpose === Purpose.REFUND) !== (['AR', 'CR', 'OR'] as string[]).includes(dto.documentType))
+        throw new BadRequestException('Refunds require AR, CR or OR; releases and reimbursements require CV or DV.');
       const documentId = parsePositiveBigIntId(dto.documentId);
       const exists = await tx.cashAdvanceSettlementDocument.findUnique({ where: { documentType_documentId: { documentType: dto.documentType, documentId } } });
       if (exists) throw new BadRequestException('Document is already linked to a Cash Advance.');
@@ -908,14 +954,18 @@ export class CashAdvanceSettlementService {
           ? await tx.cashVoucher.findFirst({ where: { id: documentId, companyId, deletedAt: null } })
           : dto.documentType === 'DV'
             ? await tx.disbursementVoucher.findFirst({ where: { id: documentId, companyId, deletedAt: null } })
-            : await tx.acknowledgementReceipt.findFirst({ where: { id: documentId, companyId, deletedAt: null } });
+            : dto.documentType === 'CR'
+              ? await tx.collectionReceipt.findFirst({ where: { id: documentId, companyId, deletedAt: null } })
+              : dto.documentType === 'OR'
+                ? await tx.officialReceipt.findFirst({ where: { id: documentId, companyId, deletedAt: null } })
+                : await tx.acknowledgementReceipt.findFirst({ where: { id: documentId, companyId, deletedAt: null } });
       if (!doc || doc.branchUnitId !== advance.branchUnitId || doc.partyId !== advance.partyId || doc.currencyCode !== advance.currencyCode)
         throw new BadRequestException('Document company, branch, employee and currency must match this Cash Advance.');
       if (!new Prisma.Decimal(doc.exchangeRate).eq(advance.exchangeRate))
         throw new BadRequestException('Settlement document exchange rate must match this Cash Advance.');
-      if (dto.documentType === 'AR') {
+      if (['AR', 'CR', 'OR'].includes(dto.documentType)) {
         if (!('referenceNo' in doc) || doc.referenceNo?.trim().toLowerCase() !== advance.transactionNo.toLowerCase())
-          throw new BadRequestException('Refund AR reference number must be the Cash Advance number.');
+          throw new BadRequestException('Refund receipt reference number must be the Cash Advance number.');
       } else if (
         !('voucherReferenceNoSnapshot' in doc) ||
         !doc.voucherReferenceNoSnapshot?.toLowerCase().includes(advance.transactionNo.toLowerCase()) ||
@@ -972,7 +1022,7 @@ export class CashAdvanceSettlementService {
           select: { id: true },
         });
         if (debitLines.length === 0 || debitAccounts.length !== debitLines.length)
-          throw new BadRequestException('Refund AR must debit a posting cash or bank asset account.');
+          throw new BadRequestException('Refund receipt must debit a posting cash or bank asset account.');
       }
       const state = await this.state(tx, advance);
       const limit =

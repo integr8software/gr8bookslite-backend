@@ -12,6 +12,7 @@ export const PartyInclude = {
   employeePayableAccount: true,
   partyEntityType: true,
   term: true,
+  liquidationTerm: true,
   defaultResponsibilityCenter: true,
   defaultPaymentType: true,
   defaultBankAccount: true,

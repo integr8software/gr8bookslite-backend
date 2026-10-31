@@ -114,10 +114,21 @@ export class CashAdvanceController {
     return {
       ...result,
       data: await Promise.all(
-        result.data.map(async (record) => ({
-          ...record,
-          displayStatus: (await this.settlementService.summary(user, record.id)).displayStatus,
-        })),
+        result.data.map(async (record) => {
+          const summary = await this.settlementService.summary(user, record.id);
+          return {
+            ...record,
+            displayStatus: summary.displayStatus,
+            liquidationProgress: summary.liquidationProgress,
+            settlementStatus: summary.settlementStatus,
+            settlementOutstanding:
+              summary.outcome === 'For Refund'
+                ? summary.amounts.advanceOutstanding
+                : summary.outcome === 'For Reimbursement'
+                  ? summary.amounts.reimbursementOutstanding
+                  : null,
+          };
+        }),
       ),
     };
   }

@@ -253,9 +253,7 @@ export class AcknowledgementReceiptService {
           include: AcknowledgementReceiptInclude,
         });
 
-        await this.replaceDetails(tx, created.id, companyId, branchUnitId, references.details);
-        await this.replaceJournalEntries(tx, created.id, companyId, branchUnitId, normalized.currencyCode, normalized.exchangeRate, references.journalEntries);
-
+        let refundAdvanceId: bigint | null = null;
         if (dto.cashAdvanceRefundNo) {
           const advance = await tx.cashAdvance.findFirst({
             where: { companyId, transactionNo: dto.cashAdvanceRefundNo.trim(), deletedAt: null },
@@ -263,8 +261,15 @@ export class AcknowledgementReceiptService {
           });
           if (!advance || dto.referenceNo?.trim() !== dto.cashAdvanceRefundNo.trim())
             throw new BadRequestException('Refund Copy From must reference the selected Cash Advance.');
+          refundAdvanceId = advance.id;
+          await this.cashAdvanceSettlementService.lockAdvanceForSettlement(tx, advance.id);
+        }
+        await this.replaceDetails(tx, created.id, companyId, branchUnitId, references.details);
+        await this.replaceJournalEntries(tx, created.id, companyId, branchUnitId, normalized.currencyCode, normalized.exchangeRate, references.journalEntries);
+
+        if (refundAdvanceId) {
           await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
-            advanceId: advance.id,
+            advanceId: refundAdvanceId,
             documentType: 'AR',
             documentId: created.id,
             purpose: CashAdvanceSettlementDocumentPurpose.REFUND,
@@ -362,6 +367,11 @@ export class AcknowledgementReceiptService {
           },
         });
 
+        const refundLink = await tx.cashAdvanceSettlementDocument.findUnique({
+          where: { documentType_documentId: { documentType: 'AR', documentId: acknowledgementReceiptId } },
+        });
+        if (refundLink?.purpose === CashAdvanceSettlementDocumentPurpose.REFUND)
+          await this.cashAdvanceSettlementService.lockAdvanceForSettlement(tx, refundLink.cashAdvanceId);
         await this.replaceDetails(tx, acknowledgementReceiptId, companyId, current.branchUnitId, references.details);
         await this.replaceJournalEntries(
           tx,
@@ -373,9 +383,6 @@ export class AcknowledgementReceiptService {
           references.journalEntries,
         );
 
-        const refundLink = await tx.cashAdvanceSettlementDocument.findUnique({
-          where: { documentType_documentId: { documentType: 'AR', documentId: acknowledgementReceiptId } },
-        });
         if (refundLink?.purpose === CashAdvanceSettlementDocumentPurpose.REFUND) {
           await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
             advanceId: refundLink.cashAdvanceId,

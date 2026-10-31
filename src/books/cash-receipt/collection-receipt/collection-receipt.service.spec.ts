@@ -7,6 +7,7 @@ import type { CoreLookupService } from '../../../core/access/core-lookup.service
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { CollectionReceiptService, resolveCollectionReceiptNo } from './collection-receipt.service';
 import type { CollectionReceiptAccountingService } from './services/collection-receipt-accounting.service';
+import type { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
 
 describe('CollectionReceiptService payment type resolution', () => {
   const findFirst = jest.fn();
@@ -15,7 +16,7 @@ describe('CollectionReceiptService payment type resolution', () => {
   };
   const prismaProvider = { persistence: prisma } as unknown as BooksPrismaService;
   const core = {} as CoreLookupService;
-  const service = new CollectionReceiptService(prismaProvider, core, {} as CollectionReceiptAccountingService);
+  const service = new CollectionReceiptService(prismaProvider, core, {} as CollectionReceiptAccountingService, {} as CashAdvanceSettlementService);
 
   beforeEach(() => {
     findFirst.mockReset();
@@ -74,6 +75,7 @@ describe('CollectionReceiptService approval transitions', () => {
     { persistence: {} } as unknown as BooksPrismaService,
     {} as CoreLookupService,
     {} as CollectionReceiptAccountingService,
+    {} as CashAdvanceSettlementService,
   );
 
   it('allows a draft receipt to be submitted for approval', () => {
@@ -87,11 +89,49 @@ describe('CollectionReceiptService approval transitions', () => {
   });
 });
 
+describe('CollectionReceiptService approval journal sync', () => {
+  it('moves the journal to For Approval when a CA refund CR is submitted', async () => {
+    const current = {
+      id: 7n,
+      status: CollectionReceiptStatus.DRAFT,
+      temporaryId: null,
+      transactionNo: 'CR-7',
+      partyCodeSnapshot: 'EMP-7',
+      currencyCode: 'PHP',
+      exchangeRate: 1,
+      grossAmount: 500,
+      details: [],
+      journalEntries: [],
+    };
+    const updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const tx = {
+      collectionReceipt: { update: jest.fn().mockResolvedValue({ ...current, status: CollectionReceiptStatus.FOR_APPROVAL }) },
+      journalEntryHeader: { updateMany },
+    };
+    const service = new CollectionReceiptService(
+      { persistence: { $transaction: (callback: (client: typeof tx) => Promise<unknown>) => callback(tx) } } as unknown as BooksPrismaService,
+      { assertCompanyAccess: jest.fn().mockResolvedValue(undefined) } as unknown as CoreLookupService,
+      { validatePersistedPayload: jest.fn() } as unknown as CollectionReceiptAccountingService,
+      {} as CashAdvanceSettlementService,
+    );
+    jest.spyOn(service as never, 'findReceiptOrThrow').mockResolvedValue(current as never);
+    jest.spyOn(service as never, 'attachJournalEntries').mockResolvedValue([current] as never);
+    jest.spyOn(service as never, 'mapReceiptsWithAuditUsers').mockResolvedValue([current] as never);
+
+    await service.updateStatus({ companyId: 12, permissions: ['CR:update'] } as AuthUser, '7', { status: 'FOR_APPROVAL' });
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { companyId: 12, referenceId: 7n, referenceType: 'CR' },
+      data: { status: 'For Approval' },
+    });
+  });
+});
+
 describe('CollectionReceiptService entry persistence', () => {
   const service = new CollectionReceiptService(
     { persistence: {} } as unknown as BooksPrismaService,
     {} as CoreLookupService,
     {} as CollectionReceiptAccountingService,
+    {} as CashAdvanceSettlementService,
   );
 
   it('keeps a draft without journal entries free of a journal header', async () => {
@@ -205,7 +245,12 @@ describe('CollectionReceiptService entry persistence', () => {
 
 describe('CollectionReceiptService write permissions', () => {
   const core = { assertCompanyAccess: jest.fn().mockResolvedValue(undefined) } as unknown as CoreLookupService;
-  const service = new CollectionReceiptService({ persistence: {} } as unknown as BooksPrismaService, core, {} as CollectionReceiptAccountingService);
+  const service = new CollectionReceiptService(
+    { persistence: {} } as unknown as BooksPrismaService,
+    core,
+    {} as CollectionReceiptAccountingService,
+    {} as CashAdvanceSettlementService,
+  );
   const user = { companyId: 12, role: 'USER', permissions: ['OTHER:create', 'OTHER:update'] } as unknown as AuthUser;
 
   it('denies create, update, and approval submission without module permissions', async () => {
