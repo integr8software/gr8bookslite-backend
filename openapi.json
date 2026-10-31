@@ -39091,7 +39091,7 @@
           "tin": {
             "type": "string",
             "nullable": true,
-            "pattern": "^\\d{3}-\\d{3}-\\d{3}-\\d{3}$"
+            "pattern": "^(?:\\d{9}|\\d{14}|\\d{3}-\\d{3}-\\d{3}(?:-\\d{5})?)$"
           },
           "atcCode": {
             "type": "string",
@@ -39105,7 +39105,7 @@
               "Inclusive",
               "None"
             ],
-            "default": "None"
+            "description": "Top Up is shown as Gross Up in the Party UI. None means no EWT treatment."
           },
           "defaultPurchaseInputVatTaxSourceKey": {
             "type": "string",
@@ -39423,7 +39423,7 @@
           "tin": {
             "type": "string",
             "nullable": true,
-            "pattern": "^\\d{3}-\\d{3}-\\d{3}-\\d{3}$"
+            "pattern": "^(?:\\d{9}|\\d{14}|\\d{3}-\\d{3}-\\d{3}(?:-\\d{5})?)$"
           },
           "atcCode": {
             "type": "string",
@@ -39437,7 +39437,7 @@
               "Inclusive",
               "None"
             ],
-            "default": "None"
+            "description": "Top Up is shown as Gross Up in the Party UI. None means no EWT treatment."
           },
           "defaultPurchaseInputVatTaxSourceKey": {
             "type": "string",

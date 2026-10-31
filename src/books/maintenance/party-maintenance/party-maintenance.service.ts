@@ -476,7 +476,7 @@ export class PartyMaintenanceService {
       defaultBankAccountNo: this.normalizeOptionalString(dto.defaultBankAccountNo),
       tin: this.normalizeOptionalString(dto.tin),
       atcCode: this.normalizeOptionalString(dto.atcCode),
-      defaultTaxTreatment: dto.defaultTaxTreatment ?? 'None',
+      defaultTaxTreatment: dto.defaultTaxTreatment ?? (partyTypes.includes(PartyType.VENDOR) ? 'Inclusive' : 'None'),
       defaultPurchaseInputVatTaxSourceKey: this.normalizeOptionalString(dto.defaultPurchaseInputVatTaxSourceKey),
       defaultPurchaseEwtTaxSourceKey: this.normalizeOptionalString(dto.defaultPurchaseEwtTaxSourceKey),
       defaultPurchaseFwtTaxSourceKey: partyEntityTypeIsGovernment ? this.normalizeOptionalString(dto.defaultPurchaseFwtTaxSourceKey) : null,

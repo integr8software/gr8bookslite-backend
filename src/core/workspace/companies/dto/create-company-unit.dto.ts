@@ -1,6 +1,6 @@
 import { IsEmail, IsIn, IsInt, IsOptional, IsString, Matches, MinLength } from 'class-validator';
 
-const TinPattern = /^\d{3}-\d{3}-\d{3}$|^\d{3}-\d{3}-\d{3}-\d{3}$|^\d{9}$|^\d{12}$/;
+import { TinPattern, TinInvalidMessage } from '../../../../common/constants/tin.constant';
 const ContactNumberPattern = /^\+63 [\d ]{7,14}$/;
 
 export class CreateCompanyUnitDto {
@@ -17,7 +17,7 @@ export class CreateCompanyUnitDto {
 
   @IsOptional()
   @IsString()
-  @Matches(TinPattern)
+  @Matches(TinPattern, { message: TinInvalidMessage })
   tin?: string;
 
   @IsOptional()
