@@ -111,6 +111,9 @@ export class OnboardingPlanResponseDto {
   @ApiProperty()
   name!: string;
 
+  @ApiPropertyOptional({ description: 'Primary system identifier (BOOKS, PAYROLL, CRM)' })
+  system?: string;
+
   @ApiProperty({ nullable: true })
   description!: string | null;
 
