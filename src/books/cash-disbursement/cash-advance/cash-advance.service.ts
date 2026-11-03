@@ -23,26 +23,13 @@ const BatchTransNoPattern = /^(CA-(?:\d{4}-)?\d{6})/;
 const CashAdvanceModuleCode = 'CA';
 
 export const CashAdvanceInclude = {
-  details: { orderBy: { lineNumber: 'asc' as const } },
+  details: { orderBy: { lineNumber: 'asc' as const }, include: { disbursementAccount: true, disbursementType: true } },
   party: {
     select: {
       id: true,
       partyCodeNo: true,
       partyName: true,
       cashAdvanceLimit: true,
-    },
-  },
-  disbursementType: {
-    select: {
-      id: true,
-      name: true,
-    },
-  },
-  disbursementAccount: {
-    select: {
-      id: true,
-      accountCode: true,
-      accountTitle: true,
     },
   },
 } satisfies Prisma.CashAdvanceInclude;
@@ -468,13 +455,6 @@ export class CashAdvanceService {
     rows: Array<{ id: bigint; transactionNo: string; legacyId?: string | null }>,
     targetStatus: CashAdvanceStatus,
   ) {
-    const activeLiquidation = await this.prisma.cashAdvanceLiquidationBatch.findFirst({
-      where: { companyId, cashAdvanceId: { in: rows.map((row) => row.id) }, status: { not: 'REVERSED' } },
-      select: { id: true },
-    });
-    if (activeLiquidation) {
-      throw new BadRequestException('Cannot change Cash Advance status because it has an active liquidation.');
-    }
     const references = rows
       .flatMap((row) => [row.id.toString(), row.transactionNo, row.legacyId, formatCashAdvanceReference(row.transactionNo)])
       .filter(Boolean) as string[];
@@ -549,7 +529,7 @@ export class CashAdvanceService {
       validItems[0]?.disbursementTypeId || dto.disbursementTypeId
         ? parsePositiveBigIntId((validItems[0]?.disbursementTypeId || dto.disbursementTypeId)!, 'Disbursement Type ID')
         : null;
-    const disbursementTypeName = cleanOptional(dto.disbursementType) || cleanOptional(dto.disbursementType);
+    const disbursementTypeName = cleanOptional(dto.disbursementType);
     const disbursementType = selectedDisbursementTypeId
       ? await tx.defaultAccount.findFirst({
           where: { id: selectedDisbursementTypeId, companyId, type: 'EXPENSE', deletedAt: null },
@@ -615,6 +595,7 @@ export class CashAdvanceService {
       const itemDisbursementType = item.disbursementTypeId
         ? await tx.defaultAccount.findFirst({
             where: { id: parsePositiveBigIntId(item.disbursementTypeId, 'Disbursement Type ID'), companyId, type: 'EXPENSE', deletedAt: null },
+            include: { expenseCoa: true },
           })
         : null;
       if (item.disbursementTypeId && !itemDisbursementType) {
@@ -644,6 +625,9 @@ export class CashAdvanceService {
         partyId: party?.id ?? null,
         partyCodeSnapshot: partyCode,
         partyNameSnapshot: partyName,
+        disbursementAccountId: itemDisbursementType?.expenseCoa?.id ?? (index === 0 ? disbursementAccount?.id : null),
+        accountCodeSnapshot: itemDisbursementType?.expenseCoa?.accountCode ?? (index === 0 ? accountCode : ''),
+        accountTitleSnapshot: itemDisbursementType?.expenseCoa?.accountTitle ?? (index === 0 ? disbursementAccount?.accountTitle : null),
         disbursementTypeId: itemDisbursementType?.id ?? (index === 0 ? (disbursementType?.id ?? null) : null),
         disbursementTypeSnapshot: itemDisbursementType?.name ?? (index === 0 ? (disbursementType?.name ?? null) : null),
         responsibilityCenterId: responsibilityCenter?.id ?? null,
@@ -655,27 +639,56 @@ export class CashAdvanceService {
       });
     }
     const first = details[0];
+    const requestorName = cleanOptional(dto.partyName);
+    const requestorMatches = requestorName
+      ? await tx.party.findMany({ where: { companyId, partyName: requestorName, deletedAt: null }, include: { liquidationTerm: true }, take: 2 })
+      : [];
+    const requestor = requestorMatches.length === 1 ? requestorMatches[0] : null;
+    const employee = first.partyId ? await this.prisma.party.findFirst({ where: { id: first.partyId, companyId }, include: { liquidationTerm: true } }) : null;
+    const defaultTermParty = requestor ?? employee;
+    let selectedTerm = defaultTermParty?.liquidationTerm ?? null;
+    if (settings.allowLiquidationTermOverride && dto.liquidationTermId !== undefined) {
+      selectedTerm = dto.liquidationTermId
+        ? dto.liquidationTermId === defaultTermParty?.liquidationTermId?.toString()
+          ? defaultTermParty.liquidationTerm
+          : await tx.term.findFirst({
+              where: { id: parsePositiveBigIntId(dto.liquidationTermId, 'Liquidation Term ID'), companyId, deletedAt: null, status: 'ACTIVE' },
+            })
+        : null;
+    }
+    if (settings.allowLiquidationTermOverride && dto.liquidationTermId && !selectedTerm) {
+      throw new BadRequestException('Liquidation Term does not belong to this company or is inactive.');
+    }
+    let liquidationDueDate = calculateCashAdvanceLiquidationDueDate(dto.documentDate, settings.defaultLiquidationDueDays, 'DAY');
+    if (selectedTerm) {
+      liquidationDueDate = calculateCashAdvanceLiquidationDueDate(dto.documentDate, selectedTerm.period, selectedTerm.dateMode);
+    } else if (dto.liquidationDueDate) {
+      liquidationDueDate = new Date(dto.liquidationDueDate);
+    }
     const amount = validItems.reduce(
       (sum, item) => sum.plus(new Prisma.Decimal((item.amount || '0.00').replaceAll(',', '').trim() || '0.00')),
       new Prisma.Decimal(0),
     );
+    const latestDateNeeded = this.dateNeededAt(dto.documentDate, settings);
+    const requestedDateNeeded = dto.dateNeededAt ? new Date(dto.dateNeededAt) : latestDateNeeded;
+    if (requestedDateNeeded < new Date(dto.documentDate) || requestedDateNeeded > latestDateNeeded) {
+      throw new BadRequestException('Date Needed must be between the CA Date and the configured Date Needed limit.');
+    }
     const headerData = {
       companyId,
       branchUnitId,
       partyId: first.partyId,
-      disbursementTypeId: disbursementType?.id ?? null,
-      disbursementTypeSnapshot: disbursementType?.name ?? cleanOptional(dto.disbursementType) ?? cleanOptional(dto.disbursementType) ?? null,
-      disbursementAccountId: disbursementAccount?.id ?? null,
       transactionNo: batchNo,
       temporaryTransactionNo: temporaryTransactionNo ?? null,
       documentDate: new Date(dto.documentDate),
-      dueDate: new Date(dto.documentDate),
-      liquidationDueDate: dto.liquidationDueDate ? new Date(dto.liquidationDueDate) : null,
-      dateNeededAt: this.dateNeededAt(dto.documentDate, settings),
+      liquidationDueDate,
+      liquidationTermId: selectedTerm?.id ?? null,
+      liquidationTermNameSnapshot: selectedTerm?.name ?? null,
+      liquidationTermPeriodSnapshot: selectedTerm?.period ?? null,
+      liquidationTermUnitSnapshot: selectedTerm?.dateMode ?? null,
+      dateNeededAt: requestedDateNeeded,
       partyCodeSnapshot: first.partyCodeSnapshot,
-      partyNameSnapshot: first.partyNameSnapshot,
-      accountCodeSnapshot: accountCode,
-      accountTitleSnapshot: cleanOptional(dto.accountTitle) || disbursementType?.name || disbursementAccount?.accountTitle || null,
+      partyNameSnapshot: cleanOptional(dto.partyName) ?? first.partyNameSnapshot,
       responsibilityCenterId: first.responsibilityCenterId,
       responsibilityCenterSnapshot: first.responsibilityCenterSnapshot,
       responsibilityCenterCodeSnapshot: first.responsibilityCenterCodeSnapshot,
@@ -793,8 +806,8 @@ export class CashAdvanceService {
       }));
       const accountingEntries = items.map((item, index) => ({
         id: `${batchNo}-accounting-${index + 1}`,
-        accountCode: first.accountCodeSnapshot,
-        accountTitle: first.accountTitleSnapshot ?? first.disbursementAccount?.accountTitle ?? '',
+        accountCode: first.details[index]?.accountCodeSnapshot ?? '',
+        accountTitle: first.details[index]?.accountTitleSnapshot ?? '',
         debit: item.amount,
         credit: '',
         partyCode: item.partyCode,
@@ -810,18 +823,20 @@ export class CashAdvanceService {
         temporaryTransactionNo: first.temporaryTransactionNo,
         documentDate: first.documentDate.toISOString().slice(0, 10),
         liquidationDueDate: first.liquidationDueDate?.toISOString().slice(0, 10) ?? '',
+        liquidationTermId: first.liquidationTermId?.toString() ?? null,
+        liquidationTermName: first.liquidationTermNameSnapshot ?? '',
         dateNeededAt: first.dateNeededAt?.toISOString() ?? '',
         partyCode: first.partyCodeSnapshot,
         partyName: first.partyNameSnapshot,
         projectCode: first.projectCodeSnapshot ?? '',
         projectName: first.projectNameSnapshot ?? '',
-        disbursementTypeId: first.disbursementTypeId?.toString() ?? null,
-        disbursementTypeSnapshot: first.disbursementTypeSnapshot ?? null,
-        disbursementType: first.disbursementType?.name ?? first.disbursementTypeSnapshot ?? null,
-        disbursementAccountId: first.disbursementAccountId?.toString() ?? null,
-        creditAccountId: first.disbursementAccountId?.toString() ?? null,
-        accountCode: first.accountCodeSnapshot,
-        accountTitle: first.accountTitleSnapshot ?? first.disbursementAccount?.accountTitle ?? '',
+        disbursementTypeId: first.details[0]?.disbursementTypeId?.toString() ?? null,
+        disbursementTypeSnapshot: first.details[0]?.disbursementTypeSnapshot ?? null,
+        disbursementType: first.details[0]?.disbursementType?.name ?? first.details[0]?.disbursementTypeSnapshot ?? null,
+        disbursementAccountId: first.details[0]?.disbursementAccountId?.toString() ?? null,
+        creditAccountId: first.details[0]?.disbursementAccountId?.toString() ?? null,
+        accountCode: first.details[0]?.accountCodeSnapshot,
+        accountTitle: first.details[0]?.accountTitleSnapshot ?? first.details[0]?.disbursementAccount?.accountTitle ?? '',
         costCenter: first.responsibilityCenterSnapshot ?? '',
         amount,
         paymentMethod: first.paymentMethod ?? '',
@@ -832,12 +847,12 @@ export class CashAdvanceService {
         remarks: first.remarks ?? '',
         status: first.status,
         formValues: {
-          disbursementTypeId: first.disbursementTypeId?.toString() ?? undefined,
-          disbursementType: first.disbursementType?.name ?? first.disbursementTypeSnapshot ?? undefined,
-          disbursementAccountId: first.disbursementAccountId?.toString() ?? undefined,
-          creditAccountId: first.disbursementAccountId?.toString() ?? undefined,
-          accountCode: first.accountCodeSnapshot,
-          accountTitle: first.accountTitleSnapshot ?? first.disbursementAccount?.accountTitle ?? '',
+          disbursementTypeId: first.details[0]?.disbursementTypeId?.toString() ?? undefined,
+          disbursementType: first.details[0]?.disbursementType?.name ?? first.details[0]?.disbursementTypeSnapshot ?? undefined,
+          disbursementAccountId: first.details[0]?.disbursementAccountId?.toString() ?? undefined,
+          creditAccountId: first.details[0]?.disbursementAccountId?.toString() ?? undefined,
+          accountCode: first.details[0]?.accountCodeSnapshot,
+          accountTitle: first.details[0]?.accountTitleSnapshot ?? first.details[0]?.disbursementAccount?.accountTitle ?? '',
           accountingEntries,
           attachments: [],
           contractNo: '',
@@ -845,6 +860,8 @@ export class CashAdvanceService {
           currency: first.currencyCode,
           documentDate: first.documentDate.toISOString().slice(0, 10),
           liquidationDueDate: first.liquidationDueDate?.toISOString().slice(0, 10) ?? '',
+          liquidationTermId: first.liquidationTermId?.toString() ?? '',
+          liquidationTermName: first.liquidationTermNameSnapshot ?? '',
           dateNeededAt: first.dateNeededAt?.toISOString() ?? '',
           exchangeRate: Number(first.exchangeRate).toFixed(2),
           items,
@@ -898,7 +915,7 @@ export class CashAdvanceService {
   }
 
   private assertCashAdvanceRowsReady(rows: CashAdvanceBatchRow[]) {
-    if (rows.some((row) => !row.accountCodeSnapshot?.trim())) {
+    if (rows.some((row) => row.details.some((detail) => !detail.accountCodeSnapshot?.trim()))) {
       throw new BadRequestException('Select a default account before submitting this Cash Advance.');
     }
 
@@ -1109,4 +1126,19 @@ function assertDraftCanBeDeleted(record: StatusRecord): void {
   if (record.status !== CashAdvanceStatus.DRAFT || record.postedAt) {
     throw new BadRequestException('Only an unposted Draft can be deleted.');
   }
+}
+
+export function calculateCashAdvanceLiquidationDueDate(documentDate: string, period: number, dateMode: 'DAY' | 'MONTH' | 'YEAR'): Date {
+  const start = new Date(documentDate);
+  const due = new Date(start);
+  if (dateMode === 'DAY') {
+    due.setUTCDate(due.getUTCDate() + period);
+  } else {
+    const targetMonth = due.getUTCMonth() + (dateMode === 'MONTH' ? period : period * 12);
+    const lastDay = new Date(Date.UTC(due.getUTCFullYear(), targetMonth + 1, 0)).getUTCDate();
+    due.setUTCDate(1);
+    due.setUTCMonth(targetMonth);
+    due.setUTCDate(Math.min(start.getUTCDate(), lastDay));
+  }
+  return due;
 }

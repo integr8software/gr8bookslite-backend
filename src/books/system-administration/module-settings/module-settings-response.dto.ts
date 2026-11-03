@@ -29,6 +29,12 @@ export class CashAdvanceSettingsResponseDto {
   @ApiProperty({ enum: ['HOURS', 'DAYS'] })
   dueOffsetUnit!: 'HOURS' | 'DAYS';
 
+  @ApiProperty({ example: 7 })
+  defaultLiquidationDueDays!: number;
+
+  @ApiProperty()
+  allowLiquidationTermOverride!: boolean;
+
   @ApiProperty({ nullable: true, type: Number })
   defaultLimit!: number | null;
 
@@ -37,6 +43,9 @@ export class CashAdvanceSettingsResponseDto {
 
   @ApiProperty()
   allowConcurrentRequests!: boolean;
+
+  @ApiProperty()
+  allowMultipleRefundDestinations!: boolean;
 }
 
 export class ModuleSettingsResponseDto {

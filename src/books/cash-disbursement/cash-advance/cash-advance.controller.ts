@@ -6,15 +6,15 @@ import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { CashAdvanceService } from './cash-advance.service';
 import { CashAdvanceCopySourceService } from './copy-from/cash-advance-copy-source.service';
 import { CashAdvanceSettlementService } from './cash-advance-settlement.service';
-import {
-  CancelCashAdvanceReleaseDto,
-  CashAdvanceLiquidationTransitionDto,
-  CreateCashAdvanceLiquidationDto,
-  LinkCashAdvanceDocumentDto,
-} from './dto/cash-advance-liquidation.dto';
+import { CancelCashAdvanceReleaseDto, LinkCashAdvanceDocumentDto } from './dto/cash-advance-liquidation.dto';
 import { CashAdvanceCopyFromCandidatesResponseDto } from './copy-from/dto/cash-advance-copy-from-candidate.dto';
 import { GetCashAdvanceCopyFromCandidatesQueryDto } from './copy-from/dto/get-cash-advance-copy-from-candidates-query.dto';
-import { CashAdvanceSettlementCandidatesResponseDto, GetCashAdvanceSettlementCandidatesQueryDto } from './dto/cash-advance-settlement-candidates.dto';
+import {
+  CashAdvanceSettlementCandidatesResponseDto,
+  GetCashAdvanceSettlementCandidatesQueryDto,
+  GetCashAdvanceReceiptSourceQueryDto,
+  GetCashAdvanceVoucherSourceQueryDto,
+} from './dto/cash-advance-settlement-candidates.dto';
 import {
   CashAdvanceListResponseDto,
   CashAdvanceSingleResponseDto,
@@ -38,6 +38,18 @@ export class CashAdvanceController {
     private readonly settlementService: CashAdvanceSettlementService,
   ) {}
 
+  @Get('settlement/voucher-source')
+  @ApiOperation({ summary: 'Resolve the Cash Advance from voucher foreign keys and source allocations' })
+  voucherSource(@CurrentUser() user: AuthUser, @Query() query: GetCashAdvanceVoucherSourceQueryDto) {
+    return this.settlementService.findVoucherSource(user, query.documentType, query.documentId);
+  }
+
+  @Get('settlement/receipt-source')
+  @ApiOperation({ summary: 'Resolve a receipt Cash Advance source from its saved settlement link' })
+  receiptSource(@CurrentUser() user: AuthUser, @Query() query: GetCashAdvanceReceiptSourceQueryDto) {
+    return this.settlementService.findReceiptSource(user, query.documentType, query.documentId);
+  }
+
   @Get('settlement/candidates')
   @ApiOperation({ summary: 'Get Cash Advances with a refund or reimbursement balance for Copy From' })
   @ApiOkResponse({ description: 'Cash advance settlement candidates retrieved.', type: CashAdvanceSettlementCandidatesResponseDto })
@@ -50,32 +62,6 @@ export class CashAdvanceController {
   @ApiOkResponse({ description: 'Cash advance settlement summary retrieved.' })
   settlement(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.settlementService.summary(user, id);
-  }
-
-  @Post(':id/liquidations')
-  @ApiOperation({ summary: 'Create a liquidation batch for a cash advance' })
-  @ApiCreatedResponse({ description: 'Cash advance liquidation batch created.' })
-  createLiquidation(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: CreateCashAdvanceLiquidationDto) {
-    return this.settlementService.createBatch(user, id, dto);
-  }
-
-  @Put(':id/liquidations/:batchId')
-  @ApiOperation({ summary: 'Update a draft cash advance liquidation batch' })
-  @ApiOkResponse({ description: 'Cash advance liquidation batch updated.' })
-  updateLiquidation(@CurrentUser() user: AuthUser, @Param('id') id: string, @Param('batchId') batchId: string, @Body() dto: CreateCashAdvanceLiquidationDto) {
-    return this.settlementService.updateBatch(user, id, batchId, dto);
-  }
-
-  @Patch(':id/liquidations/:batchId/status')
-  @ApiOperation({ summary: 'Transition a cash advance liquidation batch' })
-  @ApiOkResponse({ description: 'Cash advance liquidation status updated.' })
-  transitionLiquidation(
-    @CurrentUser() user: AuthUser,
-    @Param('id') id: string,
-    @Param('batchId') batchId: string,
-    @Body() dto: CashAdvanceLiquidationTransitionDto,
-  ) {
-    return this.settlementService.transition(user, id, batchId, dto);
   }
 
   @Post(':id/settlement/documents')

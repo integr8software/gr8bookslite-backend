@@ -1,4 +1,5 @@
 model CashVoucher {
+  cashAdvanceSettlementDocument CashAdvanceSettlementDocument?
   id BigInt @id @default(autoincrement())
 
   companyId    Int  @map("company_id")
@@ -141,6 +142,7 @@ model CashVoucherSourceAllocation {
 }
 
 model DisbursementVoucher {
+  cashAdvanceSettlementDocument CashAdvanceSettlementDocument?
   id BigInt @id @default(autoincrement())
 
   companyId    Int  @map("company_id")
@@ -288,23 +290,22 @@ model CashAdvance {
   id                      BigInt    @id @default(autoincrement())
   companyId               Int       @map("company_id")
   branchUnitId            Int?      @map("branch_unit_id")
+
   transactionNo           String    @map("transaction_no") @db.VarChar(80)
   temporaryTransactionNo  String?   @map("temporary_transaction_no") @db.VarChar(120)
   documentDate            DateTime  @map("document_date") @db.Date
-  dueDate                 DateTime? @map("due_date") @db.Date
+
   liquidationDueDate      DateTime? @map("liquidation_due_date") @db.Date
+  liquidationTermId BigInt? @map("liquidation_term_id")
+  liquidationTermNameSnapshot String? @map("liquidation_term_snapshot") @db.VarChar(150)
+  liquidationTermPeriodSnapshot Int? @map("liquidation_term_period_snapshot")
+  liquidationTermUnitSnapshot TermDateMode? @map("liquidation_term_unit_snapshot")
   dateNeededAt            DateTime? @map("date_needed_at")
-  returnedForCorrectionAt DateTime? @map("returned_for_correction_at")
 
   partyId           BigInt? @map("party_id")
   partyCodeSnapshot String  @map("party_code_snapshot") @db.VarChar(80)
   partyNameSnapshot String  @map("party_name_snapshot") @db.VarChar(255)
 
-  disbursementTypeId       BigInt? @map("disbursement_type_id")
-  disbursementTypeSnapshot String? @map("disbursement_type_snapshot") @db.VarChar(250)
-  disbursementAccountId    BigInt? @map("disbursement_account_id")
-  accountCodeSnapshot      String  @map("account_code_snapshot") @db.VarChar(80)
-  accountTitleSnapshot     String? @map("account_title_snapshot") @db.VarChar(255)
 
   responsibilityCenterId           BigInt? @map("responsibility_center_id")
   responsibilityCenterCodeSnapshot String? @map("responsibility_center_code_snapshot") @db.VarChar(80)
@@ -317,11 +318,13 @@ model CashAdvance {
   currencyCode String            @default("PHP") @map("currency_code") @db.VarChar(10)
   exchangeRate Decimal           @default(1.00) @map("exchange_rate") @db.Decimal(18, 6)
   amount       Decimal           @db.Decimal(18, 2)
+
   paymentMethod String?           @map("payment_method") @db.VarChar(255)
   fromBankId BigInt?     @map("from_bank_id")
   fromAccountNo String?  @map("from_account_no") @db.VarChar(80)
   toBank String?         @map("to_bank") @db.VarChar(120)
   toAccountNo String?    @map("to_account_no") @db.VarChar(80)
+
   remarks      String?           @db.VarChar(500)
   status       CashAdvanceStatus @default(DRAFT)
 
@@ -329,6 +332,8 @@ model CashAdvance {
   createdAt           DateTime  @default(now()) @map("created_at")
   updatedByUserId     Int?      @map("updated_by_user_id")
   updatedAt           DateTime  @updatedAt @map("updated_at")
+  returnedForCorrectionAt DateTime? @map("returned_for_correction_at")
+
   approvedByUserId    Int?      @map("approved_by_user_id")
   approvedAt          DateTime? @map("approved_at")
   disapprovedByUserId Int?      @map("disapproved_by_user_id")
@@ -340,19 +345,16 @@ model CashAdvance {
   deletedAt           DateTime? @map("deleted_at")
 
   party                  Party?                          @relation(fields: [partyId], references: [id], onDelete: SetNull)
-  disbursementType       DefaultAccount?                 @relation("CashAdvanceDisbursementType", fields: [disbursementTypeId], references: [id], onDelete: SetNull)
-  disbursementAccount    ChartAccount?                   @relation("CashAdvanceDisbursementAccount", fields: [disbursementAccountId], references: [id], onDelete: SetNull)
   responsibilityCenter   ResponsibilityCenter?           @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
   project                ProjectMaintenance?             @relation("CashAdvanceProject", fields: [projectId], references: [id], onDelete: SetNull)
+  liquidationTerm Term? @relation("CashAdvanceLiquidationTerm", fields: [liquidationTermId], references: [id], onDelete: SetNull)
   details                CashAdvanceDetail[]
-  liquidationBatches     CashAdvanceLiquidationBatch[]
   settlementDocuments    CashAdvanceSettlementDocument[]
   cancelledReleaseAmount Decimal                         @default(0) @map("cancelled_release_amount") @db.Decimal(18, 2)
 
   @@unique([companyId, transactionNo], map: "cash_advances_company_transaction_no_key")
   @@index([branchUnitId])
-  @@index([disbursementTypeId])
-  @@index([disbursementAccountId])
+  @@index([liquidationTermId])
   @@index([responsibilityCenterId])
   @@index([projectId])
   @@index([companyId, status], map: "cash_advances_company_status_idx")
@@ -362,61 +364,23 @@ model CashAdvance {
   @@map("cash_advances")
 }
 
-enum CashAdvanceLiquidationStatus {
-  DRAFT
-  FOR_REVIEW
-  FOR_APPROVAL
-  RETURNED_FOR_CORRECTION
-  APPROVED
-  POSTED
-  REJECTED
-  REVERSED
-}
-
 enum CashAdvanceSettlementDocumentPurpose {
   ADVANCE_RELEASE
   REIMBURSEMENT
   REFUND
 }
 
-model CashAdvanceLiquidationBatch {
-  id               BigInt                       @id @default(autoincrement())
-  cashAdvanceId    BigInt                       @map("cash_advance_id")
-  companyId        Int                          @map("company_id")
-  branchUnitId     Int                          @map("branch_unit_id")
-  status           CashAdvanceLiquidationStatus @default(DRAFT)
-  isFinal          Boolean                      @default(false) @map("is_final")
-  payableAccountId BigInt?                      @map("payable_account_id")
-  remarks          String?                      @db.VarChar(500)
-  createdByUserId  Int?                         @map("created_by_user_id")
-  approvedByUserId Int?                         @map("approved_by_user_id")
-  postedByUserId   Int?                         @map("posted_by_user_id")
-  createdAt        DateTime                     @default(now()) @map("created_at")
-  updatedAt        DateTime                     @updatedAt @map("updated_at")
-  postedAt         DateTime?                    @map("posted_at")
-  cashAdvance      CashAdvance                  @relation(fields: [cashAdvanceId], references: [id], onDelete: Restrict)
-  lines            CashAdvanceLiquidationLine[]
-
-  @@index([cashAdvanceId, status])
-  @@map("cash_advance_liquidation_batches")
-}
-
-model CashAdvanceLiquidationLine {
-  id          BigInt                      @id @default(autoincrement())
-  batchId     BigInt                      @map("batch_id")
-  lineNumber  Int                         @map("line_number")
-  accountId   BigInt                      @map("account_id")
-  amount      Decimal                     @db.Decimal(18, 2)
-  entrySide   String                      @default("DEBIT") @map("entry_side") @db.VarChar(6)
-  particulars String?                     @db.VarChar(500)
-  evidenceRef String?                     @map("evidence_ref") @db.VarChar(255)
-  batch       CashAdvanceLiquidationBatch @relation(fields: [batchId], references: [id], onDelete: Restrict)
-
-  @@unique([batchId, lineNumber])
-  @@map("cash_advance_liquidation_lines")
-}
-
 model CashAdvanceSettlementDocument {
+  cashVoucherId BigInt? @unique @map("cash_voucher_id")
+  cashVoucher CashVoucher? @relation(fields: [cashVoucherId], references: [id], onDelete: Restrict)
+  disbursementVoucherId BigInt? @unique @map("disbursement_voucher_id")
+  disbursementVoucher DisbursementVoucher? @relation(fields: [disbursementVoucherId], references: [id], onDelete: Restrict)
+  officialReceiptId BigInt? @unique @map("official_receipt_id")
+  officialReceipt OfficialReceipt? @relation(fields: [officialReceiptId], references: [id], onDelete: Restrict)
+  acknowledgementReceiptId BigInt? @unique @map("acknowledgement_receipt_id")
+  acknowledgementReceipt AcknowledgementReceipt? @relation(fields: [acknowledgementReceiptId], references: [id], onDelete: Restrict)
+  collectionReceiptId BigInt? @unique @map("collection_receipt_id")
+  collectionReceipt CollectionReceipt? @relation(fields: [collectionReceiptId], references: [id], onDelete: Restrict)
   id            BigInt                               @id @default(autoincrement())
   cashAdvanceId BigInt                               @map("cash_advance_id")
   companyId     Int                                  @map("company_id")
@@ -441,6 +405,12 @@ model CashAdvanceDetail {
   partyId           BigInt? @map("party_id")
   partyCodeSnapshot String  @map("party_code_snapshot") @db.VarChar(80)
   partyNameSnapshot String  @map("party_name_snapshot") @db.VarChar(255)
+
+  disbursementAccountId BigInt? @map("disbursement_account_id")
+  accountCodeSnapshot String @default("") @map("account_code_snapshot") @db.VarChar(80)
+  accountTitleSnapshot String? @map("account_title_snapshot") @db.VarChar(255)
+  disbursementType DefaultAccount? @relation("CashAdvanceDetailDisbursementType", fields: [disbursementTypeId], references: [id], onDelete: SetNull)
+  disbursementAccount ChartAccount? @relation("CashAdvanceDetailDisbursementAccount", fields: [disbursementAccountId], references: [id], onDelete: SetNull)
   disbursementTypeId BigInt? @map("disbursement_type_id")
   disbursementTypeSnapshot String? @map("disbursement_type_snapshot") @db.VarChar(250)
 

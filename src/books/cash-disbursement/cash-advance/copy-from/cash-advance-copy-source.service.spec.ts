@@ -31,6 +31,7 @@ function createPrismaMock() {
           branchUnitId: 2,
           responsibilityCenterCodeSnapshot: null,
           responsibilityCenterSnapshot: null,
+          disbursementAccount: { accountCode: '1130', accountTitle: 'Advances to Employees' },
           cashAdvance: {
             branchUnitId: 2,
             disbursementAccount: { accountCode: '1130', accountTitle: 'Advances to Employees' },
@@ -78,7 +79,7 @@ describe('CashAdvanceCopySourceService', () => {
         id: '10',
         paymentMethod: 'Cash',
         transactionNo: 'CA-000001',
-        details: [expect.objectContaining({ id: '10', referenceNo: 'CA:CA-000001' })],
+        details: [expect.objectContaining({ id: '10', referenceNo: 'CA:CA-000001', accountCode: '1130', accountTitle: 'Advances to Employees' })],
       }),
     );
   });

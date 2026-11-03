@@ -1,11 +1,12 @@
 import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
-import { CashAdvanceLiquidationStatus, CashAdvanceSettlementDocumentPurpose, CashAdvanceStatus, Prisma } from '#gr8neo/prisma/books';
+import { CashAdvanceSettlementDocumentPurpose, CashAdvanceStatus, Prisma } from '#gr8neo/prisma/books';
 import { AccessScopeLevel, MembershipStatus } from '#gr8neo/prisma/core';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { CashAdvanceSettlementService } from './cash-advance-settlement.service';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
+import { DefaultCashAdvanceSettings, ModuleSettingsService } from '../../system-administration/module-settings/module-settings.service';
 
 const user = { id: 2, companyId: 7, role: AppRole.USER, permissions: ['CA:update', 'CA:view'] } as AuthUser;
 const advance = {
@@ -30,9 +31,8 @@ function setup() {
     assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
   } as unknown as CoreLookupService;
   const tx = {
-    cashAdvance: { findFirst: jest.fn().mockResolvedValue(advance), update: jest.fn() },
+    cashAdvance: { findFirst: jest.fn().mockResolvedValue(advance), findMany: jest.fn().mockResolvedValue([]), update: jest.fn() },
     cashAdvanceSettlementDocument: { findUnique: jest.fn(), findMany: jest.fn().mockResolvedValue([]), create: jest.fn() },
-    cashAdvanceLiquidationBatch: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn(), update: jest.fn() },
     cashAdvanceDetail: { findMany: jest.fn().mockResolvedValue([]) },
     cashVoucher: { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) },
     disbursementVoucher: { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) },
@@ -41,7 +41,7 @@ function setup() {
     officialReceipt: { findFirst: jest.fn().mockResolvedValue(null) },
     chartAccount: { count: jest.fn().mockResolvedValue(1), findMany: jest.fn() },
     journalEntryHeader: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn(), create: jest.fn() },
-    journalVoucher: { findMany: jest.fn().mockResolvedValue([]) },
+    journalVoucher: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn() },
     auditLog: { create: jest.fn().mockResolvedValue({ id: 1n }) },
     $executeRaw: jest.fn().mockResolvedValue(1),
   };
@@ -50,10 +50,189 @@ function setup() {
     membership: { findUnique: jest.fn().mockResolvedValue({ status: MembershipStatus.ACTIVE }) },
     $transaction: jest.fn((callback: (client: typeof tx) => Promise<unknown>) => callback(tx)),
   };
-  return { service: new CashAdvanceSettlementService({ persistence: prisma } as unknown as BooksPrismaService, dummyCore), tx, prisma };
+  const settings = { getCashAdvanceSettings: jest.fn().mockResolvedValue(DefaultCashAdvanceSettings) } as unknown as ModuleSettingsService;
+  return { service: new CashAdvanceSettlementService({ persistence: prisma } as unknown as BooksPrismaService, dummyCore, settings), tx, prisma, settings };
 }
 
 describe('CashAdvanceSettlementService guards', () => {
+  it('does not count a release from matching reference text without a source allocation', async () => {
+    const { service, tx } = setup();
+    tx.cashVoucher.findMany.mockResolvedValue([
+      {
+        id: 31n,
+        transactionNo: 'CV-31',
+        status: 'POSTED',
+        amount: new Prisma.Decimal(10000),
+        details: [{ debit: new Prisma.Decimal(10000), referenceId: 'CA:CA-0019', sourceAllocations: [] }],
+      },
+    ] as never);
+    const summary = await service.summary(user, '19');
+    expect(summary.amounts.released).toBe('0.00');
+    expect(summary.canClose).toBe(false);
+  });
+  it.each(['OR', 'AR', 'CR'] as const)('resolves %s through its saved link with a customized CA number', async (type) => {
+    const { service, tx } = setup();
+    tx.cashAdvanceSettlementDocument.findUnique.mockResolvedValue({ companyId: 7, cashAdvanceId: 19n, purpose: 'REFUND' });
+    tx.cashAdvance.findFirst.mockResolvedValue({ ...advance, transactionNo: 'EMP-ADV/2026/42' });
+    await expect(service.findReceiptSource(user, type, '32')).resolves.toEqual({ id: '19', no: 'EMP-ADV/2026/42' });
+    const field = type === 'OR' ? 'officialReceiptId' : type === 'AR' ? 'acknowledgementReceiptId' : 'collectionReceiptId';
+    expect(tx.cashAdvanceSettlementDocument.findUnique).toHaveBeenCalledWith({ where: { [field]: 32n } });
+  });
+
+  it.each(['CV', 'DV', 'JV'] as const)('resolves a saved %s using allocation and voucher foreign keys', async (type) => {
+    const { service, tx } = setup();
+    tx.cashAdvance.findMany.mockResolvedValue([{ id: 19n }] as never);
+    tx.journalVoucher.findFirst.mockResolvedValue({ cvId: 31n, dvId: null });
+    await expect(service.findVoucherSource(user, type, '71')).resolves.toEqual({ id: '19', no: advance.transactionNo });
+    expect(tx.cashAdvance.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ companyId: 7, OR: expect.any(Array) }) }));
+    if (type === 'JV') expect(tx.journalVoucher.findFirst).toHaveBeenCalledWith({ where: { id: 71n, companyId: 7 }, select: { cvId: true, dvId: true } });
+  });
+
+  it('does not guess a single CA for a voucher allocated across multiple advances', async () => {
+    const { service, tx } = setup();
+    tx.cashAdvance.findMany.mockResolvedValue([{ id: 19n }, { id: 20n }] as never);
+    await expect(service.findVoucherSource(user, 'CV', '31')).resolves.toBeNull();
+  });
+
+  it('does not resolve a receipt linked to another company', async () => {
+    const { service, tx } = setup();
+    tx.cashAdvanceSettlementDocument.findUnique.mockResolvedValue({ companyId: 8, cashAdvanceId: 19n, purpose: 'REFUND' });
+    await expect(service.findReceiptSource(user, 'OR', '32')).resolves.toBeNull();
+    expect(tx.cashAdvance.findFirst).not.toHaveBeenCalled();
+  });
+  it.each([
+    ['CV', 'OR'],
+    ['CV', 'AR'],
+    ['CV', 'CR'],
+    ['DV', 'OR'],
+    ['DV', 'AR'],
+    ['DV', 'CR'],
+  ] as const)('returns the unused 1000 from a 3000 %s advance through %s after 2000 JV expenses', async (type, receiptType) => {
+    const { service, tx } = setup();
+    tx.cashAdvance.findFirst.mockResolvedValue({ ...advance, amount: new Prisma.Decimal(3000), details: [{ partyId: 9n, disbursementAccountId: 12n }] });
+    const release = { id: '1', type, documentId: '31', purpose: 'ADVANCE_RELEASE', effective: true, amount: new Prisma.Decimal(3000), status: 'POSTED' };
+    const documents = jest.spyOn(service as never, 'documents').mockResolvedValue([release] as never);
+    tx.journalVoucher.findMany.mockResolvedValue([
+      {
+        id: 71n,
+        transactionNo: 'JV-71',
+        documentDate: new Date('2026-11-03'),
+        status: 'POSTED',
+        cvId: type === 'CV' ? 31n : null,
+        dvId: type === 'DV' ? 31n : null,
+      },
+    ] as never);
+    tx.journalEntryHeader.findFirst.mockResolvedValue({
+      status: 'Posted',
+      totalDebit: new Prisma.Decimal(2000),
+      totalCredit: new Prisma.Decimal(2000),
+      details: [
+        { accountId: 20n, partyCodeSnapshot: 'EMP9', debit: new Prisma.Decimal(2000), credit: new Prisma.Decimal(0), particulars: 'Actual expenses' },
+        { accountId: 12n, partyCodeSnapshot: 'EMP9', debit: new Prisma.Decimal(0), credit: new Prisma.Decimal(2000) },
+      ],
+    });
+    const summary = await service.summary(user, '19');
+    expect(summary.outcome).toBe('For Refund');
+    expect(summary.displayStatus).toBe('Under Liquidation');
+    expect(summary.amounts.advanceOutstanding).toBe('1000.00');
+    expect(summary.amounts.reimbursementOutstanding).toBe('0.00');
+    expect(summary.canClose).toBe(false);
+    const receipt = { id: '2', type: receiptType, documentId: '32', purpose: 'REFUND', effective: false, amount: new Prisma.Decimal(1000), status: 'DRAFT' };
+    documents.mockResolvedValue([release, receipt] as never);
+    expect((await service.summary(user, '19')).amounts.advanceOutstanding).toBe('1000.00');
+    documents.mockResolvedValue([release, { ...receipt, effective: true, status: 'POSTED', amount: new Prisma.Decimal(400) }] as never);
+    const partial = await service.summary(user, '19');
+    expect(partial.settlementStatus).toBe('Partially Refunded');
+    expect(partial.amounts.advanceOutstanding).toBe('600.00');
+    expect(partial.canClose).toBe(false);
+    documents.mockResolvedValue([release, { ...receipt, effective: true, status: 'POSTED' }] as never);
+    const returned = await service.summary(user, '19');
+    expect(returned.amounts.advanceOutstanding).toBe('0.00');
+    expect(returned.settlementStatus).toBe('Settled');
+    expect(returned.displayStatus).toBe('Liquidated');
+    expect(returned.canClose).toBe(true);
+  });
+  it.each([
+    ['CV', 500],
+    ['DV', 500],
+    ['CV', 300],
+    ['DV', 300],
+  ] as const)('settles a %s advance of %s against 500 expenses through the JV', async (type, releasedAmount) => {
+    const { service, tx } = setup();
+    tx.cashAdvance.findFirst.mockResolvedValue({
+      ...advance,
+      amount: new Prisma.Decimal(releasedAmount),
+      details: [{ partyId: 9n, disbursementAccountId: 12n }],
+    });
+    jest
+      .spyOn(service as never, 'documents')
+      .mockResolvedValue([
+        { id: '1', type, documentId: '31', purpose: 'ADVANCE_RELEASE', effective: true, amount: new Prisma.Decimal(releasedAmount), status: 'POSTED' },
+      ] as never);
+    tx.journalVoucher.findMany.mockResolvedValue([
+      {
+        id: 71n,
+        transactionNo: 'JV-71',
+        documentDate: new Date('2026-11-03'),
+        status: 'POSTED',
+        cvId: type === 'CV' ? 31n : null,
+        dvId: type === 'DV' ? 31n : null,
+      },
+    ] as never);
+    tx.journalEntryHeader.findFirst.mockResolvedValue({
+      status: 'Posted',
+      totalDebit: new Prisma.Decimal(500),
+      totalCredit: new Prisma.Decimal(500),
+      details: [
+        { accountId: 20n, partyCodeSnapshot: 'EMP9', debit: new Prisma.Decimal(50), credit: new Prisma.Decimal(0), particulars: 'Toll Fee' },
+        { accountId: 21n, partyCodeSnapshot: 'EMP9', debit: new Prisma.Decimal(150), credit: new Prisma.Decimal(0), particulars: 'Meals' },
+        { accountId: 22n, partyCodeSnapshot: 'EMP9', debit: new Prisma.Decimal(300), credit: new Prisma.Decimal(0), particulars: 'Gasoline' },
+        { accountId: 12n, partyCodeSnapshot: 'EMP9', debit: new Prisma.Decimal(0), credit: new Prisma.Decimal(releasedAmount) },
+        { accountId: 13n, partyCodeSnapshot: 'EMP9', debit: new Prisma.Decimal(0), credit: new Prisma.Decimal(500 - releasedAmount) },
+      ],
+    });
+    const summary = await service.summary(user, '19');
+    expect(summary.outcome).toBe(releasedAmount === 500 ? 'Exact' : 'For Reimbursement');
+    expect(summary.displayStatus).toBe(releasedAmount === 500 ? 'Liquidated' : 'Over Liquidated');
+    expect(summary.amounts.liquidated).toBe('500.00');
+    expect(summary.settlementStatus).toBe(releasedAmount === 500 ? 'Settled' : 'For Reimbursement');
+    expect(summary.canClose).toBe(releasedAmount === 500);
+    if (releasedAmount === 300) {
+      expect(summary.amounts.reimbursementOutstanding).toBe('200.00');
+      jest.spyOn(service as never, 'documents').mockResolvedValue([
+        { id: '1', type, documentId: '31', purpose: 'ADVANCE_RELEASE', effective: true, amount: new Prisma.Decimal(300), status: 'POSTED' },
+        { id: '2', type, documentId: '32', purpose: 'REIMBURSEMENT', effective: false, amount: new Prisma.Decimal(200), status: 'DRAFT' },
+      ] as never);
+      expect((await service.summary(user, '19')).canClose).toBe(false);
+      jest.spyOn(service as never, 'documents').mockResolvedValue([
+        { id: '1', type, documentId: '31', purpose: 'ADVANCE_RELEASE', effective: true, amount: new Prisma.Decimal(300), status: 'POSTED' },
+        { id: '2', type, documentId: '32', purpose: 'REIMBURSEMENT', effective: true, amount: new Prisma.Decimal(200), status: 'POSTED' },
+      ] as never);
+      const paid = await service.summary(user, '19');
+      expect(paid.amounts.reimbursementOutstanding).toBe('0.00');
+      expect(paid.displayStatus).toBe('Liquidated');
+      expect(paid.canClose).toBe(true);
+    }
+    tx.journalVoucher.findMany.mockResolvedValue([]);
+    expect((await service.summary(user, '19')).canClose).toBe(false);
+  });
+  it.each([false, true])('enforces the refund destination setting (%s)', async (allowMultipleRefundDestinations) => {
+    const { service, tx, settings } = setup();
+    jest.mocked(settings.getCashAdvanceSettings).mockResolvedValue({ ...DefaultCashAdvanceSettings, allowMultipleRefundDestinations });
+    jest.spyOn(service as never, 'state').mockResolvedValue({
+      finalPosted: true,
+      advanceBalance: new Prisma.Decimal(1000),
+      payableBalance: new Prisma.Decimal(0),
+      documents: [{ purpose: 'REFUND', type: 'AR', status: 'POSTED', effective: true }],
+    } as never);
+    const result = service.reserveCopiedSettlement(tx as never, user, {
+      advanceId: 19n,
+      documentType: 'CR',
+      documentId: 77n,
+      purpose: CashAdvanceSettlementDocumentPurpose.REFUND,
+    });
+    await expect(result).rejects.toThrow(allowMultipleRefundDestinations ? 'Settlement document must match' : 'already uses AR for refunds');
+  });
   it.each(['CR', 'OR'] as const)('counts a posted %s refund only after its journal is posted', async (documentType) => {
     const { service, tx } = setup();
     tx.cashAdvanceSettlementDocument.findMany.mockResolvedValue([
@@ -143,7 +322,9 @@ describe('CashAdvanceSettlementService guards', () => {
     ];
     if (reason === 'remaining release JV') releases.push({ ...releases[0], id: '2', documentId: '32' });
     jest.spyOn(service as never, 'documents').mockResolvedValue(releases as never);
-    tx.journalVoucher.findMany.mockResolvedValue([{ id: 71n, dvId: 31n, cvId: null }] as never);
+    tx.journalVoucher.findMany.mockResolvedValue([
+      { id: 71n, transactionNo: 'JV-71', documentDate: new Date('2026-10-01'), status: 'POSTED', dvId: 31n, cvId: null },
+    ] as never);
     if (reason !== 'missing journal')
       tx.journalEntryHeader.findFirst.mockResolvedValue({
         status: 'Posted',
@@ -179,32 +360,115 @@ describe('CashAdvanceSettlementService guards', () => {
     expect(result.outcome).toBeNull();
   });
 
-  it.each([
-    [false, '3000', 'Partially Liquidated', 'Open'],
-    [true, '10000', 'Fully Liquidated', 'Liquidated'],
-  ])('derives aggregate liquidation progress after a posted batch (final: %s)', async (isFinal, amount, progress, financialStatus) => {
+  it('returns each CV/DV Journal Voucher link alongside repeated releases and a refund', async () => {
     const { service, tx } = setup();
-    jest
-      .spyOn(service as never, 'documents')
-      .mockResolvedValue([
-        { id: '1', type: 'DV', documentId: '31', purpose: 'ADVANCE_RELEASE', effective: true, amount: new Prisma.Decimal(10000), status: 'POSTED' },
-      ] as never);
-    tx.cashAdvanceLiquidationBatch.findMany.mockResolvedValue([
+    jest.spyOn(service as never, 'documents').mockResolvedValue([
       {
-        id: 71n,
-        status: CashAdvanceLiquidationStatus.POSTED,
-        isFinal,
-        remarks: null,
-        createdByUserId: 3,
-        lines: [{ id: 72n, accountId: 20n, amount: new Prisma.Decimal(amount), entrySide: 'DEBIT', particulars: null, evidenceRef: 'R-1' }],
+        id: '1',
+        type: 'CV',
+        documentId: '31',
+        number: 'CV-31',
+        documentDate: new Date('2026-09-29'),
+        purpose: 'ADVANCE_RELEASE',
+        effective: false,
+        amount: new Prisma.Decimal(3000),
+        status: 'DRAFT',
+      },
+      {
+        id: '2',
+        type: 'DV',
+        documentId: '32',
+        number: 'DV-32',
+        purpose: 'ADVANCE_RELEASE',
+        effective: false,
+        amount: new Prisma.Decimal(7000),
+        status: 'DRAFT',
+      },
+      { id: '3', type: 'AR', documentId: '33', number: 'AR-33', purpose: 'REFUND', effective: false, amount: new Prisma.Decimal(500), status: 'DRAFT' },
+    ] as never);
+    tx.journalVoucher.findMany.mockResolvedValue([
+      { id: 71n, transactionNo: 'JV-71', documentDate: new Date('2026-10-01'), status: 'POSTED', cvId: 31n, dvId: null },
+      {
+        id: 72n,
+        transactionNo: 'JV-72',
+        documentDate: new Date('2026-10-02'),
+        status: 'DRAFT',
+        cvId: null,
+        dvId: 32n,
+        draftLines: [
+          { debit: 7000, credit: 0 },
+          { debit: 0, credit: 7000 },
+        ],
       },
     ] as never);
-    tx.journalEntryHeader.findMany.mockResolvedValue([{ referenceId: 71n, status: 'Posted' }] as never);
+    tx.journalEntryHeader.findMany.mockImplementation(({ where }: { where: { referenceType: string } }) =>
+      Promise.resolve(where.referenceType === 'JV' ? ([{ referenceId: 71n, totalDebit: new Prisma.Decimal(3000) }] as never) : ([] as never)),
+    );
+
     const result = await service.summary(user, '19');
-    expect(result.liquidationProgress).toBe(progress);
-    expect(result.financialStatus).toBe(financialStatus);
-    expect(result.settlementStatus).toBe(isFinal ? 'Settled' : 'Not Ready');
-    expect(result.outcome).toBe(isFinal ? 'Exact' : null);
+
+    expect(tx.journalVoucher.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { companyId: 7, branchUnitId: 4, OR: [{ cvId: 31n }, { dvId: 32n }] },
+      }),
+    );
+    expect(result.documents.map((document) => document.type)).toEqual(['CV', 'DV', 'AR']);
+    expect(result.documents[0]?.documentDate).toBe('2026-09-29T00:00:00.000Z');
+    expect(result.journalVouchers).toEqual([
+      expect.objectContaining({ number: 'JV-71', sourceType: 'CV', sourceDocumentId: '31', amount: '3000.00' }),
+      expect.objectContaining({ number: 'JV-72', sourceType: 'DV', sourceDocumentId: '32', amount: '7000.00' }),
+    ]);
+  });
+
+  it('lists every pending Copy From release without counting it as released cash', async () => {
+    const { service, tx } = setup();
+    tx.cashAdvanceDetail.findMany.mockResolvedValue([{ id: 51n }] as never);
+    tx.cashVoucher.findMany.mockImplementation(({ where }: { where: { status: unknown } }) =>
+      typeof where.status === 'object'
+        ? Promise.resolve([
+            {
+              id: 31n,
+              transactionNo: 'CV-31',
+              documentDate: new Date('2026-10-01'),
+              status: 'DRAFT',
+              details: [
+                {
+                  debit: new Prisma.Decimal(3000),
+                  referenceId: 'CA:CA-0019',
+                  sourceAllocations: [{ cashAdvanceDetailId: 51n, amountApplied: new Prisma.Decimal(3000) }],
+                },
+              ],
+            },
+            {
+              id: 32n,
+              transactionNo: 'CV-32',
+              documentDate: new Date('2026-10-02'),
+              status: 'FOR_APPROVAL',
+              details: [
+                {
+                  debit: new Prisma.Decimal(7000),
+                  referenceId: 'CA:CA-0019',
+                  sourceAllocations: [{ cashAdvanceDetailId: 51n, amountApplied: new Prisma.Decimal(7000) }],
+                },
+              ],
+            },
+          ] as never)
+        : Promise.resolve([] as never),
+    );
+
+    const result = await service.summary(user, '19');
+
+    expect(result.pendingReleaseDocuments).toEqual([
+      expect.objectContaining({ type: 'CV', documentId: '31', number: 'CV-31', status: 'DRAFT', amount: '3000.00' }),
+      expect.objectContaining({ type: 'CV', documentId: '32', number: 'CV-32', status: 'FOR_APPROVAL', amount: '7000.00' }),
+    ]);
+    expect(result.amounts.released).toBe('0.00');
+    expect(result.documents).toEqual([]);
+    expect(tx.journalVoucher.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ OR: [{ cvId: 31n }, { cvId: 32n }] }),
+      }),
+    );
   });
 
   it.each([
@@ -222,7 +486,9 @@ describe('CashAdvanceSettlementService guards', () => {
       { id: '2', type: 'AR', documentId: '32', purpose: 'REFUND', effective: true, amount: new Prisma.Decimal(refunded), status: 'POSTED' },
       { id: '3', type: 'CV', documentId: '33', purpose: 'REIMBURSEMENT', effective: true, amount: new Prisma.Decimal(reimbursed), status: 'POSTED' },
     ] as never);
-    tx.journalVoucher.findMany.mockResolvedValue([{ id: 71n, dvId: 31n, cvId: null }] as never);
+    tx.journalVoucher.findMany.mockResolvedValue([
+      { id: 71n, transactionNo: 'JV-71', documentDate: new Date('2026-10-01'), status: 'POSTED', dvId: 31n, cvId: null },
+    ] as never);
     tx.journalEntryHeader.findFirst.mockResolvedValue({
       status: 'Posted',
       totalDebit: new Prisma.Decimal(cleared).plus(payable),
@@ -234,7 +500,7 @@ describe('CashAdvanceSettlementService guards', () => {
     });
     const result = await service.summary(user, '19');
     expect(result.settlementStatus).toBe(status);
-    expect(result.displayStatus).toBe(status);
+    expect(result.displayStatus).toBe(status === 'Settled' ? 'Liquidated' : new Prisma.Decimal(payable).gt(0) ? 'Over Liquidated' : 'Under Liquidation');
     expect(result.liquidationProgress).toBe(status === 'Settled' ? 'Fully Liquidated' : 'For Settlement');
     expect(result.financialStatus).toBe(status === 'Settled' ? 'Liquidated' : 'Open');
     expect(result.amounts.advanceOutstanding).toBe(refund);
@@ -445,96 +711,6 @@ describe('CashAdvanceSettlementService guards', () => {
     });
     expect(tx.cashAdvanceSettlementDocument.create).toHaveBeenCalledWith({
       data: expect.objectContaining({ cashAdvanceId: 19n, documentType: 'DV', documentId: 41n, purpose: 'REIMBURSEMENT' }),
-    });
-  });
-
-  it('reopens a closed CA when its posted liquidation is reversed', async () => {
-    const { service, tx } = setup();
-    tx.cashAdvance.findFirst.mockResolvedValue({ ...advance, status: CashAdvanceStatus.CLOSED });
-    tx.cashAdvanceLiquidationBatch.findFirst.mockResolvedValue({
-      id: 41n,
-      cashAdvanceId: 19n,
-      companyId: 7,
-      status: CashAdvanceLiquidationStatus.POSTED,
-      isFinal: true,
-      payableAccountId: null,
-      lines: [],
-    });
-    jest.spyOn(service as never, 'post').mockResolvedValue(undefined as never);
-    await expect(service.transition(user, '19', '41', { status: CashAdvanceLiquidationStatus.REVERSED })).resolves.toEqual({ id: '41', status: 'REVERSED' });
-    expect(tx.cashAdvance.update).toHaveBeenCalledWith({ where: { id: 19n }, data: { status: CashAdvanceStatus.POSTED } });
-    expect(tx.cashAdvanceLiquidationBatch.update).toHaveBeenCalledWith(
-      expect.objectContaining({ data: expect.objectContaining({ status: CashAdvanceLiquidationStatus.REVERSED }) }),
-    );
-  });
-
-  it('does not edit approved or posted liquidation lines', async () => {
-    const { service, tx } = setup();
-    tx.cashAdvanceLiquidationBatch.findFirst.mockResolvedValue({ id: 41n, status: CashAdvanceLiquidationStatus.POSTED });
-    await expect(service.updateBatch(user, '19', '41', { isFinal: true, lines: [] })).rejects.toThrow('Only draft');
-  });
-
-  it('does not let a preparer approve their own liquidation', async () => {
-    const { service, tx } = setup();
-    tx.cashAdvanceLiquidationBatch.findFirst.mockResolvedValue({
-      id: 41n,
-      cashAdvanceId: 19n,
-      companyId: 7,
-      createdByUserId: user.id,
-      status: CashAdvanceLiquidationStatus.FOR_APPROVAL,
-      lines: [],
-    });
-    await expect(service.transition(user, '19', '41', { status: CashAdvanceLiquidationStatus.APPROVED })).rejects.toBeInstanceOf(ForbiddenException);
-    expect(tx.cashAdvanceLiquidationBatch.update).not.toHaveBeenCalled();
-  });
-
-  it('does not post a liquidation journal twice', async () => {
-    const { service, tx } = setup();
-    tx.cashAdvanceLiquidationBatch.findFirst.mockResolvedValue({
-      id: 41n,
-      cashAdvanceId: 19n,
-      companyId: 7,
-      status: CashAdvanceLiquidationStatus.APPROVED,
-      isFinal: false,
-      payableAccountId: null,
-      lines: [{ accountId: 88n, amount: new Prisma.Decimal(100), entrySide: 'DEBIT', particulars: null }],
-    });
-    tx.journalEntryHeader.findFirst.mockResolvedValue({ id: 3n });
-    await expect(service.transition(user, '19', '41', { status: CashAdvanceLiquidationStatus.POSTED })).rejects.toThrow('already exists');
-    expect(tx.cashAdvanceLiquidationBatch.update).not.toHaveBeenCalled();
-  });
-
-  it('posts liquidation remarks and uses them for a line without particulars', async () => {
-    const { service, tx } = setup();
-    tx.cashAdvanceLiquidationBatch.findFirst.mockResolvedValue({
-      id: 41n,
-      cashAdvanceId: 19n,
-      companyId: 7,
-      status: CashAdvanceLiquidationStatus.APPROVED,
-      isFinal: true,
-      remarks: 'Travel expenses reconciled',
-      payableAccountId: null,
-      lines: [{ accountId: 88n, amount: new Prisma.Decimal(10000), entrySide: 'DEBIT', particulars: null }],
-    });
-    jest.spyOn(service as never, 'state').mockResolvedValue({
-      commitmentComplete: true,
-      released: new Prisma.Decimal(10000),
-      liquidated: new Prisma.Decimal(0),
-      refunded: new Prisma.Decimal(0),
-    } as never);
-    tx.journalEntryHeader.findFirst.mockResolvedValue(null);
-    tx.chartAccount.findMany.mockResolvedValue([
-      { id: 88n, accountCode: '5000', accountTitle: 'Travel expenses' },
-      { id: 12n, accountCode: '1100', accountTitle: 'Employee advances' },
-    ]);
-
-    await service.transition(user, '19', '41', { status: CashAdvanceLiquidationStatus.POSTED });
-
-    expect(tx.journalEntryHeader.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({
-        remarks: 'Travel expenses reconciled',
-        details: { create: expect.arrayContaining([expect.objectContaining({ particulars: 'Travel expenses reconciled' })]) },
-      }),
     });
   });
 

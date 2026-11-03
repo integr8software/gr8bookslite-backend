@@ -14093,6 +14093,16 @@
         "operationId": "JournalVoucherController_findAll_v1",
         "parameters": [
           {
+            "name": "sourceVoucherId",
+            "required": false,
+            "in": "query",
+            "description": "Originating voucher foreign key.",
+            "schema": {
+              "pattern": "^[1-9]\\d*$",
+              "type": "string"
+            }
+          },
+          {
             "name": "sourceVoucherKind",
             "required": false,
             "in": "query",
@@ -14278,6 +14288,16 @@
       "get": {
         "operationId": "JournalVoucherController_suggestTransactionNumber_v1",
         "parameters": [
+          {
+            "name": "sourceVoucherId",
+            "required": false,
+            "in": "query",
+            "description": "Originating voucher foreign key.",
+            "schema": {
+              "pattern": "^[1-9]\\d*$",
+              "type": "string"
+            }
+          },
           {
             "name": "sourceVoucherKind",
             "required": false,
@@ -14595,6 +14615,16 @@
             "required": true,
             "in": "path",
             "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sourceVoucherId",
+            "required": false,
+            "in": "query",
+            "description": "Originating voucher foreign key.",
+            "schema": {
+              "pattern": "^[1-9]\\d*$",
               "type": "string"
             }
           },
@@ -21314,6 +21344,106 @@
         ]
       }
     },
+    "/api/v1/cash-disbursement/cash-advance/settlement/voucher-source": {
+      "get": {
+        "operationId": "CashAdvanceController_voucherSource_v1",
+        "parameters": [
+          {
+            "name": "documentType",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CV",
+                "DV",
+                "JV"
+              ]
+            }
+          },
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "pattern": "^[1-9]\\d*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Resolve the Cash Advance from voucher foreign keys and source allocations",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/settlement/receipt-source": {
+      "get": {
+        "operationId": "CashAdvanceController_receiptSource_v1",
+        "parameters": [
+          {
+            "name": "documentType",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "AR",
+                "CR",
+                "OR"
+              ]
+            }
+          },
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "pattern": "^[1-9]\\d*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Resolve a receipt Cash Advance source from its saved settlement link",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
     "/api/v1/cash-disbursement/cash-advance/settlement/candidates": {
       "get": {
         "operationId": "CashAdvanceController_settlementCandidates_v1",
@@ -21327,6 +21457,20 @@
               "enum": [
                 "REFUND",
                 "REIMBURSEMENT"
+              ]
+            }
+          },
+          {
+            "name": "documentType",
+            "required": false,
+            "in": "query",
+            "description": "Target receipt module for refund Copy From.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "AR",
+                "CR",
+                "OR"
               ]
             }
           },
@@ -21387,139 +21531,6 @@
           }
         ],
         "summary": "Get settlement status and balances for a cash advance",
-        "tags": [
-          "Cash Advances"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/cash-advance/{id}/liquidations": {
-      "post": {
-        "operationId": "CashAdvanceController_createLiquidation_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateCashAdvanceLiquidationDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Cash advance liquidation batch created."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Create a liquidation batch for a cash advance",
-        "tags": [
-          "Cash Advances"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/cash-advance/{id}/liquidations/{batchId}": {
-      "put": {
-        "operationId": "CashAdvanceController_updateLiquidation_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "batchId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateCashAdvanceLiquidationDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Cash advance liquidation batch updated."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Update a draft cash advance liquidation batch",
-        "tags": [
-          "Cash Advances"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/cash-advance/{id}/liquidations/{batchId}/status": {
-      "patch": {
-        "operationId": "CashAdvanceController_transitionLiquidation_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "batchId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CashAdvanceLiquidationTransitionDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Cash advance liquidation status updated."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Transition a cash advance liquidation batch",
         "tags": [
           "Cash Advances"
         ]
@@ -38134,6 +38145,12 @@
           "termName": {
             "type": "string"
           },
+          "liquidationTermId": {
+            "type": "string"
+          },
+          "liquidationTermName": {
+            "type": "string"
+          },
           "defaultResponsibilityCenterId": {
             "type": "string"
           },
@@ -38216,12 +38233,6 @@
           "updatedAt": {
             "type": "string",
             "nullable": true
-          },
-          "liquidationTermId": {
-            "type": "string"
-          },
-          "liquidationTermName": {
-            "type": "string"
           }
         },
         "required": [
@@ -38255,6 +38266,8 @@
           "accountingAccounts",
           "termId",
           "termName",
+          "liquidationTermId",
+          "liquidationTermName",
           "defaultResponsibilityCenterId",
           "defaultResponsibilityCenterName",
           "defaultPaymentTypeId",
@@ -38279,9 +38292,7 @@
           "createdBy",
           "createdAt",
           "updatedBy",
-          "updatedAt",
-          "liquidationTermId",
-          "liquidationTermName"
+          "updatedAt"
         ]
       },
       "PartyStatisticsResponseDto": {
@@ -39074,6 +39085,10 @@
             "type": "string",
             "nullable": true
           },
+          "liquidationTermId": {
+            "type": "string",
+            "nullable": true
+          },
           "defaultResponsibilityCenterId": {
             "type": "string",
             "nullable": true
@@ -39170,10 +39185,6 @@
             "type": "string",
             "nullable": true,
             "maxLength": 40
-          },
-          "liquidationTermId": {
-            "type": "string",
-            "nullable": true
           }
         },
         "required": [
@@ -39410,6 +39421,10 @@
             "type": "string",
             "nullable": true
           },
+          "liquidationTermId": {
+            "type": "string",
+            "nullable": true
+          },
           "defaultResponsibilityCenterId": {
             "type": "string",
             "nullable": true
@@ -39506,10 +39521,6 @@
             "type": "string",
             "nullable": true,
             "maxLength": 40
-          },
-          "liquidationTermId": {
-            "type": "string",
-            "nullable": true
           }
         }
       },
@@ -44936,6 +44947,13 @@
             ],
             "type": "string"
           },
+          "defaultLiquidationDueDays": {
+            "type": "number",
+            "example": 7
+          },
+          "allowLiquidationTermOverride": {
+            "type": "boolean"
+          },
           "defaultLimit": {
             "type": "number",
             "nullable": true
@@ -44945,14 +44963,20 @@
           },
           "allowConcurrentRequests": {
             "type": "boolean"
+          },
+          "allowMultipleRefundDestinations": {
+            "type": "boolean"
           }
         },
         "required": [
           "dueOffset",
           "dueOffsetUnit",
+          "defaultLiquidationDueDays",
+          "allowLiquidationTermOverride",
           "defaultLimit",
           "allowPartyLimitOverride",
-          "allowConcurrentRequests"
+          "allowConcurrentRequests",
+          "allowMultipleRefundDestinations"
         ]
       },
       "ModuleSettingsResponseDto": {
@@ -45001,6 +45025,17 @@
             ],
             "type": "string"
           },
+          "defaultLiquidationDueDays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3650,
+            "example": 7,
+            "description": "Default number of calendar days from the CA Date when the employee has no Liquidation Term."
+          },
+          "allowLiquidationTermOverride": {
+            "type": "boolean",
+            "description": "Allow selecting a different Liquidation Term from the employee default on a Cash Advance."
+          },
           "defaultLimit": {
             "type": "number",
             "nullable": true,
@@ -45012,6 +45047,10 @@
           },
           "allowConcurrentRequests": {
             "type": "boolean"
+          },
+          "allowMultipleRefundDestinations": {
+            "type": "boolean",
+            "description": "Allow partial Cash Advance refunds across AR, CR and OR. Defaults to one receipt module."
           }
         },
         "required": [
@@ -53851,6 +53890,11 @@
       "CreateOfficialReceiptDto": {
         "type": "object",
         "properties": {
+          "cashAdvanceRefundNo": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Cash Advance number selected through refund Copy From"
+          },
           "paymentId": {
             "type": "string",
             "nullable": true,
@@ -54019,6 +54063,11 @@
       "UpdateOfficialReceiptDto": {
         "type": "object",
         "properties": {
+          "cashAdvanceRefundNo": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Cash Advance number selected through refund Copy From"
+          },
           "paymentId": {
             "type": "string",
             "nullable": true,
@@ -55101,6 +55150,11 @@
       "CreateCollectionReceiptDto": {
         "type": "object",
         "properties": {
+          "cashAdvanceRefundNo": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Cash Advance number selected through refund Copy From"
+          },
           "paymentId": {
             "type": "string",
             "nullable": true,
@@ -55269,6 +55323,11 @@
       "UpdateCollectionReceiptDto": {
         "type": "object",
         "properties": {
+          "cashAdvanceRefundNo": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Cash Advance number selected through refund Copy From"
+          },
           "paymentId": {
             "type": "string",
             "nullable": true,
@@ -57601,82 +57660,6 @@
           "records"
         ]
       },
-      "CashAdvanceLiquidationLineDto": {
-        "type": "object",
-        "properties": {
-          "accountId": {
-            "type": "string"
-          },
-          "amount": {
-            "type": "string",
-            "pattern": "^\\d+(\\.\\d{1,2})?$",
-            "example": "8000.00"
-          },
-          "entrySide": {
-            "enum": [
-              "DEBIT",
-              "CREDIT"
-            ],
-            "type": "string",
-            "default": "DEBIT"
-          },
-          "particulars": {
-            "type": "string",
-            "maxLength": 500
-          },
-          "evidenceRef": {
-            "type": "string",
-            "maxLength": 255
-          }
-        },
-        "required": [
-          "accountId",
-          "amount"
-        ]
-      },
-      "CreateCashAdvanceLiquidationDto": {
-        "type": "object",
-        "properties": {
-          "isFinal": {
-            "type": "boolean"
-          },
-          "remarks": {
-            "type": "string",
-            "maxLength": 500
-          },
-          "lines": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CashAdvanceLiquidationLineDto"
-            }
-          }
-        },
-        "required": [
-          "isFinal",
-          "lines"
-        ]
-      },
-      "CashAdvanceLiquidationTransitionDto": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "enum": [
-              "DRAFT",
-              "FOR_REVIEW",
-              "FOR_APPROVAL",
-              "RETURNED_FOR_CORRECTION",
-              "APPROVED",
-              "POSTED",
-              "REJECTED",
-              "REVERSED"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "status"
-        ]
-      },
       "LinkCashAdvanceDocumentDto": {
         "type": "object",
         "properties": {
@@ -57684,7 +57667,9 @@
             "enum": [
               "CV",
               "DV",
-              "AR"
+              "AR",
+              "CR",
+              "OR"
             ],
             "type": "string"
           },
@@ -57866,10 +57851,22 @@
             "type": "string",
             "example": "2026-08-28"
           },
+          "liquidationTermName": {
+            "type": "string",
+            "description": "Liquidation Term name used when the due date was set."
+          },
+          "liquidationTermId": {
+            "type": "string",
+            "description": "Liquidation Term ID selected for this Cash Advance."
+          },
           "liquidationDueDate": {
             "type": "string",
             "description": "Liquidation due date",
             "example": "2026-09-30"
+          },
+          "dateNeededAt": {
+            "type": "string",
+            "description": "Requested Date Needed, no later than the configured CA Date offset."
           },
           "transactionNo": {
             "type": "string",
@@ -57990,6 +57987,23 @@
             "nullable": true,
             "example": "CA-TMP-000001"
           },
+          "liquidationTermName": {
+            "type": "string",
+            "description": "Liquidation Term name saved with the Cash Advance."
+          },
+          "liquidationTermId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Liquidation Term ID saved with the Cash Advance."
+          },
+          "liquidationDueDate": {
+            "type": "string",
+            "description": "Liquidation deadline."
+          },
+          "dateNeededAt": {
+            "type": "string",
+            "description": "Requested Date Needed."
+          },
           "projectId": {
             "type": "string",
             "nullable": true,
@@ -58109,6 +58123,23 @@
             ],
             "type": "string",
             "example": "DRAFT"
+          },
+          "displayStatus": {
+            "type": "string",
+            "description": "Derived status shown on the Cash Advance list."
+          },
+          "liquidationProgress": {
+            "type": "string",
+            "description": "Aggregate liquidation progress derived from posted evidence."
+          },
+          "settlementStatus": {
+            "type": "string",
+            "description": "Derived settlement status."
+          },
+          "settlementOutstanding": {
+            "type": "string",
+            "nullable": true,
+            "description": "Remaining refund or reimbursement amount in transaction currency."
           },
           "formValues": {
             "$ref": "#/components/schemas/CreateCashAdvanceDto"
@@ -58462,10 +58493,22 @@
             "type": "string",
             "example": "2026-08-28"
           },
+          "liquidationTermName": {
+            "type": "string",
+            "description": "Liquidation Term name used when the due date was set."
+          },
+          "liquidationTermId": {
+            "type": "string",
+            "description": "Liquidation Term ID selected for this Cash Advance."
+          },
           "liquidationDueDate": {
             "type": "string",
             "description": "Liquidation due date",
             "example": "2026-09-30"
+          },
+          "dateNeededAt": {
+            "type": "string",
+            "description": "Requested Date Needed, no later than the configured CA Date offset."
           },
           "transactionNo": {
             "type": "string",

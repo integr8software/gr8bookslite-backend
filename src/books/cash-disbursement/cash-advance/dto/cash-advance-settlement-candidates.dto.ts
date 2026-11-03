@@ -1,12 +1,37 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsIn, IsInt, IsOptional, Min } from 'class-validator';
+import { IsIn, IsInt, IsOptional, Min, Matches } from 'class-validator';
 import { toOptionalInt } from '../../../../common/utils/dto-transform.util';
+
+export class GetCashAdvanceReceiptSourceQueryDto {
+  @ApiProperty({ enum: ['AR', 'CR', 'OR'] })
+  @IsIn(['AR', 'CR', 'OR'])
+  documentType: 'AR' | 'CR' | 'OR';
+
+  @ApiProperty()
+  @Matches(/^[1-9]\d*$/)
+  documentId: string;
+}
+
+export class GetCashAdvanceVoucherSourceQueryDto {
+  @ApiProperty({ enum: ['CV', 'DV', 'JV'] })
+  @IsIn(['CV', 'DV', 'JV'])
+  documentType: 'CV' | 'DV' | 'JV';
+
+  @ApiProperty()
+  @Matches(/^[1-9]\d*$/)
+  documentId: string;
+}
 
 export class GetCashAdvanceSettlementCandidatesQueryDto {
   @ApiProperty({ enum: ['REFUND', 'REIMBURSEMENT'] })
   @IsIn(['REFUND', 'REIMBURSEMENT'])
   purpose: 'REFUND' | 'REIMBURSEMENT';
+
+  @ApiPropertyOptional({ enum: ['AR', 'CR', 'OR'], description: 'Target receipt module for refund Copy From.' })
+  @IsOptional()
+  @IsIn(['AR', 'CR', 'OR'])
+  documentType?: 'AR' | 'CR' | 'OR';
 
   @ApiPropertyOptional()
   @IsOptional()

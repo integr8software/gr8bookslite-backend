@@ -666,9 +666,13 @@ export class JournalVoucherService {
     const baseWhere: Prisma.JournalVoucherWhereInput = {
       branchUnitId,
       companyId,
-      ...(query.sourceVoucherKind && query.sourceVoucherNo?.trim()
-        ? { sourceDetails: { array_contains: [{ source: query.sourceVoucherKind, voucherNo: query.sourceVoucherNo.trim() }] } }
-        : {}),
+      ...(query.sourceVoucherKind && query.sourceVoucherId
+        ? query.sourceVoucherKind === 'CV'
+          ? { cvId: parsePositiveBigIntId(query.sourceVoucherId) }
+          : { dvId: parsePositiveBigIntId(query.sourceVoucherId) }
+        : query.sourceVoucherKind && query.sourceVoucherNo?.trim()
+          ? { sourceDetails: { array_contains: [{ source: query.sourceVoucherKind, voucherNo: query.sourceVoucherNo.trim() }] } }
+          : {}),
       ...(query.status ? { status: this.normalizeStatus(query.status) } : {}),
       ...(documentDateFrom || documentDateTo
         ? {

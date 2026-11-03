@@ -264,7 +264,7 @@ model ChartAccount {
   journalEntryDetails                      JournalEntryDetail[]
   acknowledgementReceipts                  AcknowledgementReceipt[]
   provisionalReceipts                      ProvisionalReceipt[]
-  cashAdvances                             CashAdvance[]                      @relation("CashAdvanceDisbursementAccount")
+  cashAdvanceDetails CashAdvanceDetail[] @relation("CashAdvanceDetailDisbursementAccount")
   advancesToSuppliers                      AdvancesToSupplier[]               @relation("AdvanceToSupplierDisbursementAccount")
   cashVouchers                             CashVoucher[]
   cashVoucherDetails                       CashVoucherDetail[]
@@ -326,7 +326,7 @@ model DefaultAccount {
   revolvingFundDetails              RevolvingFundDetail[]              @relation("RevolvingFundDetailDisbursementType")
   pettyCashReplenishmentDetails     PettyCashReplenishmentDetail[]     @relation("PettyCashReplenishmentDetailDisbursementType")
   revolvingFundReplenishmentDetails RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentDetailDisbursementType")
-  cashAdvances                      CashAdvance[]                      @relation("CashAdvanceDisbursementType")
+  cashAdvanceDetails CashAdvanceDetail[] @relation("CashAdvanceDetailDisbursementType")
   advancesToSuppliers               AdvancesToSupplier[]               @relation("AdvanceToSupplierDisbursementType")
   employeeAdvanceParties            Party[]                            @relation("PartyEmployeeAdvanceDisbursementType")
 
@@ -401,6 +401,7 @@ model ServiceMaintenance {
 }
 
 model Term {
+  cashAdvances CashAdvance[] @relation("CashAdvanceLiquidationTerm")
   id                      BigInt                   @id @default(autoincrement())
   companyId               Int                      @map("company_id")
   name                    String                   @db.VarChar(150)

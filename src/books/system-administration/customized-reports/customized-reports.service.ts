@@ -243,6 +243,7 @@ export class CustomizedReportsService {
     const advanceId = this.parseTransactionId(dto.cashAdvanceId, 'cashAdvanceId');
     const advance = await this.prisma.cashAdvance.findFirst({
       where: { id: advanceId, companyId, deletedAt: null },
+      include: { details: true },
     });
 
     if (!advance) {
@@ -874,13 +875,13 @@ export class CustomizedReportsService {
     };
   }
 
-  private mapCashAdvanceData(record: Prisma.CashAdvanceGetPayload<Record<string, never>> & { company: ReportCompany }) {
+  private mapCashAdvanceData(record: Prisma.CashAdvanceGetPayload<{ include: { details: true } }> & { company: ReportCompany }) {
     return {
       ...this.mapPreviewCompany(record.company),
       reportTitle: 'CASH ADVANCE',
       documentNo: record.transactionNo,
       documentDate: record.documentDate.toISOString().slice(0, 10),
-      liquidationDate: record.dueDate?.toISOString().slice(0, 10) ?? '',
+      liquidationDate: record.liquidationDueDate?.toISOString().slice(0, 10) ?? '',
       status: record.status,
       employeeCode: record.partyCodeSnapshot,
       partyName: record.partyNameSnapshot,
@@ -888,10 +889,10 @@ export class CustomizedReportsService {
       position: '',
       projectCode: record.projectCodeSnapshot ?? '',
       projectName: record.projectNameSnapshot ?? '',
-      accountTitle: record.accountTitleSnapshot ?? record.accountCodeSnapshot,
+      accountTitle: record.details[0]?.accountTitleSnapshot ?? record.details[0]?.accountCodeSnapshot ?? '',
       costCenter: record.responsibilityCenterSnapshot ?? '',
       purpose: record.remarks ?? '',
-      terms: '',
+      terms: record.liquidationTermNameSnapshot ?? '',
       attachments: '',
       currency: record.currencyCode,
       exchangeRate: Number(record.exchangeRate),

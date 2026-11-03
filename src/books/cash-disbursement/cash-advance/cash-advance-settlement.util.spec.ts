@@ -1,5 +1,5 @@
 import { Prisma } from '#gr8neo/prisma/books';
-import { calculateCashAdvanceSettlement, calculateLiquidationNet, calculateLiquidationPosting } from './cash-advance-settlement.util';
+import { calculateCashAdvanceSettlement } from './cash-advance-settlement.util';
 
 const D = (value: string) => new Prisma.Decimal(value);
 const calculate = (released: string, liquidated: string, refunded = '0', reimbursed = '0', finalPosted = true) =>
@@ -44,31 +44,5 @@ describe('Cash Advance settlement balances', () => {
 
   it('uses decimal cents without floating-point drift', () => {
     expect(calculate('0.30', '0.10', '0.20').status).toBe('Settled');
-  });
-
-  it.each([
-    ['10000', '10000', '10000', '0'],
-    ['12000', '10000', '10000', '2000'],
-    ['8000', '10000', '8000', '0'],
-  ])('posts liquidation %s against release %s once', (amount, released, expectedAdvance, expectedPayable) => {
-    const result = calculateLiquidationPosting({ amount: D(amount), released: D(released), alreadyLiquidated: D('0'), refunded: D('0') });
-    expect(result.advanceCleared.toFixed(2)).toBe(D(expectedAdvance).toFixed(2));
-    expect(result.employeePayable.toFixed(2)).toBe(D(expectedPayable).toFixed(2));
-  });
-
-  it('clears only the remaining advance on a later partial liquidation', () => {
-    const result = calculateLiquidationPosting({ amount: D('7500'), released: D('10000'), alreadyLiquidated: D('3000'), refunded: D('0') });
-    expect(result.advanceCleared.toFixed(2)).toBe('7000.00');
-    expect(result.employeePayable.toFixed(2)).toBe('500.00');
-  });
-
-  it('uses net liquidation after a withholding tax credit', () => {
-    const amount = calculateLiquidationNet([
-      { amount: D('12000'), entrySide: 'DEBIT' },
-      { amount: D('1000'), entrySide: 'CREDIT' },
-    ]);
-    const posting = calculateLiquidationPosting({ amount, released: D('10000'), alreadyLiquidated: D('0'), refunded: D('0') });
-    expect(posting.advanceCleared.toFixed(2)).toBe('10000.00');
-    expect(posting.employeePayable.toFixed(2)).toBe('1000.00');
   });
 });

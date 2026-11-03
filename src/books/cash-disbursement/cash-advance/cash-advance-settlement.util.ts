@@ -1,9 +1,5 @@
 import { Prisma } from '#gr8neo/prisma/books';
 
-export function calculateLiquidationNet(lines: Array<{ amount: Prisma.Decimal; entrySide: string }>) {
-  return lines.reduce((sum, line) => (line.entrySide === 'CREDIT' ? sum.minus(line.amount) : sum.plus(line.amount)), new Prisma.Decimal(0));
-}
-
 export function calculateCashAdvanceSettlement(input: {
   released: Prisma.Decimal;
   liquidated: Prisma.Decimal;
@@ -28,16 +24,4 @@ export function calculateCashAdvanceSettlement(input: {
           ? 'Settled'
           : 'Not Ready';
   return { advanceOutstanding, reimbursementOutstanding, status };
-}
-
-export function calculateLiquidationPosting(input: {
-  amount: Prisma.Decimal;
-  released: Prisma.Decimal;
-  alreadyLiquidated: Prisma.Decimal;
-  refunded: Prisma.Decimal;
-}) {
-  const zero = new Prisma.Decimal(0);
-  const availableAdvance = Prisma.Decimal.max(zero, input.released.minus(input.refunded).minus(Prisma.Decimal.min(input.alreadyLiquidated, input.released)));
-  const advanceCleared = Prisma.Decimal.min(input.amount, availableAdvance);
-  return { advanceCleared, employeePayable: input.amount.minus(advanceCleared) };
 }

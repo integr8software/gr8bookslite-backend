@@ -11,17 +11,23 @@ import { SaveCashAdvanceSettingsDto } from './save-cash-advance-settings.dto';
 export const DefaultCashAdvanceSettings = {
   dueOffset: 24,
   dueOffsetUnit: 'HOURS' as const,
+  defaultLiquidationDueDays: 7,
+  allowLiquidationTermOverride: false,
   defaultLimit: null as number | null,
   allowPartyLimitOverride: true,
-  allowConcurrentRequests: true,
+  allowConcurrentRequests: false,
+  allowMultipleRefundDestinations: false,
 };
 
 export type CashAdvanceSettings = {
   dueOffset: number;
   dueOffsetUnit: 'HOURS' | 'DAYS';
+  defaultLiquidationDueDays: number;
+  allowLiquidationTermOverride: boolean;
   defaultLimit: number | null;
   allowPartyLimitOverride: boolean;
   allowConcurrentRequests: boolean;
+  allowMultipleRefundDestinations: boolean;
 };
 
 @Injectable()
@@ -67,14 +73,27 @@ export class ModuleSettingsService {
     const settings = row.settings as Record<string, unknown>;
     return {
       dueOffset:
-        typeof settings.dueOffset === 'number' && Number.isInteger(settings.dueOffset) && settings.dueOffset > 0
+        typeof settings.dueOffset === 'number' && Number.isInteger(settings.dueOffset) && settings.dueOffset > 0 && settings.dueOffset <= 8760
           ? settings.dueOffset
           : DefaultCashAdvanceSettings.dueOffset,
       dueOffsetUnit: settings.dueOffsetUnit === 'DAYS' ? 'DAYS' : 'HOURS',
+      defaultLiquidationDueDays:
+        typeof settings.defaultLiquidationDueDays === 'number' &&
+        Number.isInteger(settings.defaultLiquidationDueDays) &&
+        settings.defaultLiquidationDueDays >= 0 &&
+        settings.defaultLiquidationDueDays <= 3650
+          ? settings.defaultLiquidationDueDays
+          : DefaultCashAdvanceSettings.defaultLiquidationDueDays,
+      allowLiquidationTermOverride:
+        typeof settings.allowLiquidationTermOverride === 'boolean'
+          ? settings.allowLiquidationTermOverride
+          : DefaultCashAdvanceSettings.allowLiquidationTermOverride,
       defaultLimit:
         typeof settings.defaultLimit === 'number' && Number.isFinite(settings.defaultLimit) && settings.defaultLimit >= 0 ? settings.defaultLimit : null,
       allowPartyLimitOverride: typeof settings.allowPartyLimitOverride === 'boolean' ? settings.allowPartyLimitOverride : true,
-      allowConcurrentRequests: typeof settings.allowConcurrentRequests === 'boolean' ? settings.allowConcurrentRequests : true,
+      allowConcurrentRequests:
+        typeof settings.allowConcurrentRequests === 'boolean' ? settings.allowConcurrentRequests : DefaultCashAdvanceSettings.allowConcurrentRequests,
+      allowMultipleRefundDestinations: typeof settings.allowMultipleRefundDestinations === 'boolean' ? settings.allowMultipleRefundDestinations : false,
     };
   }
 
@@ -87,9 +106,12 @@ export class ModuleSettingsService {
     const settings: CashAdvanceSettings = {
       dueOffset: dto.dueOffset,
       dueOffsetUnit: dto.dueOffsetUnit,
+      defaultLiquidationDueDays: dto.defaultLiquidationDueDays ?? DefaultCashAdvanceSettings.defaultLiquidationDueDays,
+      allowLiquidationTermOverride: dto.allowLiquidationTermOverride ?? DefaultCashAdvanceSettings.allowLiquidationTermOverride,
       defaultLimit: dto.defaultLimit ?? null,
       allowPartyLimitOverride: dto.allowPartyLimitOverride,
       allowConcurrentRequests: dto.allowConcurrentRequests,
+      allowMultipleRefundDestinations: dto.allowMultipleRefundDestinations ?? false,
     };
     const existing = await this.companySettings.findFirst({ where: { companyId, branchUnitId, moduleCode: 'CA' }, select: { id: true } });
     if (existing) {

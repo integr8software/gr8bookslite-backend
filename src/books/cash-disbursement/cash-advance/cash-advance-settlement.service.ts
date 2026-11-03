@@ -1,6 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
-  CashAdvanceLiquidationStatus as L,
   CashAdvanceSettlementDocumentPurpose as Purpose,
   CashAdvanceStatus,
   CashVoucherStatus,
@@ -18,15 +17,12 @@ import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { writeAuditEvent } from '../../../common/utils/audit-trail.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
-import {
-  CancelCashAdvanceReleaseDto,
-  CashAdvanceLiquidationTransitionDto,
-  CreateCashAdvanceLiquidationDto,
-  LinkCashAdvanceDocumentDto,
-} from './dto/cash-advance-liquidation.dto';
-import { calculateCashAdvanceSettlement, calculateLiquidationNet, calculateLiquidationPosting } from './cash-advance-settlement.util';
-import { CashAdvanceCopySourceLabel, CashAdvanceReimbursementCopySourceLabel, formatCashAdvanceReference } from './copy-from/cash-advance-copy-source.service';
+import { CancelCashAdvanceReleaseDto, LinkCashAdvanceDocumentDto } from './dto/cash-advance-liquidation.dto';
+import { calculateCashAdvanceSettlement } from './cash-advance-settlement.util';
+import { CashAdvanceCopySourceLabel, CashAdvanceReimbursementCopySourceLabel } from './copy-from/cash-advance-copy-source.service';
 import { GetCashAdvanceSettlementCandidatesQueryDto } from './dto/cash-advance-settlement-candidates.dto';
+import { getJournalVoucherTotals } from '../../general-journal/journal-voucher/utils/journal-voucher-totals.util';
+import { ModuleSettingsService } from '../../system-administration/module-settings/module-settings.service';
 
 const money = (value: Prisma.Decimal.Value) => new Prisma.Decimal(value).toDecimalPlaces(2);
 const zero = () => money(0);
@@ -52,6 +48,7 @@ export class CashAdvanceSettlementService {
   constructor(
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
+    private readonly moduleSettings: ModuleSettingsService,
   ) {}
 
   private async access(user: AuthUser, action: PermissionAction) {
@@ -66,7 +63,7 @@ export class CashAdvanceSettlementService {
       where: { companyId, id: parsePositiveBigIntId(id), deletedAt: null },
       include: {
         party: { select: { userId: true, employeeAdvanceAccountId: true, employeePayableAccountId: true, partyTypes: true } },
-        details: { select: { partyId: true } },
+        details: { select: { partyId: true, disbursementAccountId: true } },
       },
     });
     if (!advance) throw new NotFoundException('Cash Advance not found.');
@@ -118,26 +115,26 @@ export class CashAdvanceSettlementService {
           link.documentType === 'CV'
             ? await tx.cashVoucher.findFirst({
                 where: { id: link.documentId, companyId, deletedAt: null },
-                select: { transactionNo: true, status: true, amount: true, partyId: true, branchUnitId: true },
+                select: { transactionNo: true, documentDate: true, status: true, amount: true, partyId: true, branchUnitId: true },
               })
             : link.documentType === 'DV'
               ? await tx.disbursementVoucher.findFirst({
                   where: { id: link.documentId, companyId, deletedAt: null },
-                  select: { transactionNo: true, status: true, amount: true, partyId: true, branchUnitId: true },
+                  select: { transactionNo: true, documentDate: true, status: true, amount: true, partyId: true, branchUnitId: true },
                 })
               : link.documentType === 'CR'
                 ? await tx.collectionReceipt.findFirst({
                     where: { id: link.documentId, companyId, deletedAt: null },
-                    select: { transactionNo: true, status: true, grossAmount: true, partyId: true, branchUnitId: true },
+                    select: { transactionNo: true, documentDate: true, status: true, grossAmount: true, partyId: true, branchUnitId: true },
                   })
                 : link.documentType === 'OR'
                   ? await tx.officialReceipt.findFirst({
                       where: { id: link.documentId, companyId, deletedAt: null },
-                      select: { transactionNo: true, status: true, grossAmount: true, partyId: true, branchUnitId: true },
+                      select: { transactionNo: true, documentDate: true, status: true, grossAmount: true, partyId: true, branchUnitId: true },
                     })
                   : await tx.acknowledgementReceipt.findFirst({
                       where: { id: link.documentId, companyId, deletedAt: null },
-                      select: { transactionNo: true, status: true, grossAmount: true, partyId: true, branchUnitId: true },
+                      select: { transactionNo: true, documentDate: true, status: true, grossAmount: true, partyId: true, branchUnitId: true },
                     });
         const journal = await tx.journalEntryHeader.findFirst({
           where: { companyId, referenceType: link.documentType, referenceId: link.documentId },
@@ -158,6 +155,7 @@ export class CashAdvanceSettlementService {
           type: link.documentType,
           documentId: link.documentId.toString(),
           number: doc?.transactionNo ?? null,
+          documentDate: doc?.documentDate ?? null,
           purpose: link.purpose,
           amount: money(amount),
           status: doc?.status ?? 'MISSING',
@@ -169,35 +167,25 @@ export class CashAdvanceSettlementService {
   }
 
   private async state(tx: Tx, advance: Awaited<ReturnType<CashAdvanceSettlementService['advance']>>) {
-    const batches = await tx.cashAdvanceLiquidationBatch.findMany({
-      where: { cashAdvanceId: advance.id, companyId: advance.companyId },
-      include: { lines: { orderBy: { lineNumber: 'asc' } } },
-      orderBy: { id: 'asc' },
-    });
     const documents = await this.documents(tx, advance.id, advance.companyId);
     const sourceDetails = await tx.cashAdvanceDetail.findMany({ where: { cashAdvanceId: advance.id, companyId: advance.companyId }, select: { id: true } });
-    const references = [
-      advance.id.toString(),
-      advance.transactionNo,
-      formatCashAdvanceReference(advance.transactionNo),
-      ...sourceDetails.map((detail) => detail.id.toString()),
-      ...sourceDetails.map((detail) => `CA-DETAIL:${detail.id}`),
-    ];
     const sourceWhere = {
       companyId: advance.companyId,
       deletedAt: null,
-      referenceModule: CashAdvanceCopySourceLabel,
       details: {
         some: {
-          OR: [{ referenceId: { in: references } }, { sourceAllocations: { some: { cashAdvanceDetailId: { in: sourceDetails.map((detail) => detail.id) } } } }],
+          sourceAllocations: { some: { cashAdvanceDetailId: { in: sourceDetails.map((detail) => detail.id) } } },
         },
       },
     };
     const [pendingCashVoucher, pendingDisbursementVoucher, postedCashVouchers, postedDisbursementVouchers] = await Promise.all([
-      tx.cashVoucher.findFirst({ where: { ...sourceWhere, status: { in: [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL] } }, select: { id: true } }),
-      tx.disbursementVoucher.findFirst({
+      tx.cashVoucher.findMany({
+        where: { ...sourceWhere, status: { in: [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL] } },
+        include: { details: { include: { sourceAllocations: true } } },
+      }),
+      tx.disbursementVoucher.findMany({
         where: { ...sourceWhere, status: { in: [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL] } },
-        select: { id: true },
+        include: { details: { include: { sourceAllocations: true } } },
       }),
       tx.cashVoucher.findMany({ where: { ...sourceWhere, status: CashVoucherStatus.POSTED }, include: { details: { include: { sourceAllocations: true } } } }),
       tx.disbursementVoucher.findMany({
@@ -205,9 +193,27 @@ export class CashAdvanceSettlementService {
         include: { details: { include: { sourceAllocations: true } } },
       }),
     ]);
-    const pendingReleaseVoucher = Boolean(pendingCashVoucher || pendingDisbursementVoucher);
+    const pendingReleaseDocuments = [
+      ...pendingCashVoucher
+        .filter((voucher) => voucher.status === CashVoucherStatus.DRAFT || voucher.status === CashVoucherStatus.FOR_APPROVAL)
+        .map((voucher) => ({ type: 'CV' as const, voucher })),
+      ...pendingDisbursementVoucher
+        .filter((voucher) => voucher.status === DisbursementVoucherStatus.DRAFT || voucher.status === DisbursementVoucherStatus.FOR_APPROVAL)
+        .map((voucher) => ({ type: 'DV' as const, voucher })),
+    ];
+    const pendingReleaseVoucher = pendingReleaseDocuments.length > 0;
     const linkedDocumentKeys = new Set(documents.map((document) => `${document.type}:${document.documentId}`));
     const sourceIds = new Set(sourceDetails.map((detail) => detail.id.toString()));
+    const sourceAmount = (voucher: (typeof pendingCashVoucher)[number] | (typeof pendingDisbursementVoucher)[number]) =>
+      voucher.details.reduce(
+        (sum, line) =>
+          sum.plus(
+            line.sourceAllocations
+              .filter((allocation) => allocation.cashAdvanceDetailId && sourceIds.has(allocation.cashAdvanceDetailId.toString()))
+              .reduce((total, allocation) => total.plus(allocation.amountApplied), zero()),
+          ),
+        zero(),
+      );
     // Copy From is the release link; count only this CA's allocation in a combined voucher.
     for (const { type, voucher } of [
       ...postedCashVouchers.map((voucher) => ({ type: 'CV' as const, voucher })),
@@ -215,21 +221,12 @@ export class CashAdvanceSettlementService {
     ]) {
       const key = `${type}:${voucher.id}`;
       if (linkedDocumentKeys.has(key)) continue;
-      const amount = voucher.details.reduce((sum, line) => {
-        if (line.sourceAllocations.length) {
-          return sum.plus(
-            line.sourceAllocations
-              .filter((allocation) => allocation.cashAdvanceDetailId && sourceIds.has(allocation.cashAdvanceDetailId.toString()))
-              .reduce((total, allocation) => total.plus(allocation.amountApplied), zero()),
-          );
-        }
-        return line.referenceId && references.includes(line.referenceId) && money(line.debit).gt(0) ? sum.plus(line.debit) : sum;
-      }, zero());
+      const amount = sourceAmount(voucher);
       const journal = await tx.journalEntryHeader.findFirst({
         where: { companyId: advance.companyId, referenceType: type, referenceId: voucher.id },
         include: { details: true },
       });
-      const advanceAccountId = advance.disbursementAccountId ?? advance.party?.employeeAdvanceAccountId;
+      const advanceAccountId = advance.details[0]?.disbursementAccountId ?? advance.party?.employeeAdvanceAccountId;
       const advanceDebit =
         journal?.details.filter((line) => line.accountId === advanceAccountId).reduce((sum, line) => sum.plus(line.debit).minus(line.credit), zero()) ?? zero();
       if (
@@ -246,6 +243,7 @@ export class CashAdvanceSettlementService {
         type,
         documentId: voucher.id.toString(),
         number: voucher.transactionNo,
+        documentDate: voucher.documentDate,
         purpose: Purpose.ADVANCE_RELEASE,
         amount,
         status: voucher.status,
@@ -258,20 +256,15 @@ export class CashAdvanceSettlementService {
       ...postedCashVouchers.map((voucher) => `CV:${voucher.id}`),
       ...postedDisbursementVouchers.map((voucher) => `DV:${voucher.id}`),
     ].filter((key) => !linkedDocumentKeys.has(key));
-    const liquidationJournals = await tx.journalEntryHeader.findMany({
-      where: { companyId: advance.companyId, referenceType: 'CAL', referenceId: { in: batches.map((batch) => batch.id) } },
-      select: { referenceId: true, status: true },
-    });
-    const postedJournalIds = new Set(liquidationJournals.filter((journal) => journal.status === 'Posted').map((journal) => journal.referenceId.toString()));
     const total = (purpose: Purpose) => documents.filter((d) => d.purpose === purpose && d.effective).reduce((sum, d) => sum.plus(d.amount), zero());
     const released = total(Purpose.ADVANCE_RELEASE);
     const refunded = total(Purpose.REFUND);
     const reimbursed = total(Purpose.REIMBURSEMENT);
-    let liquidated = calculateLiquidationNet(batches.filter((b) => b.status === L.POSTED && postedJournalIds.has(b.id.toString())).flatMap((b) => b.lines));
-    let finalPosted = batches.some((b) => b.status === L.POSTED && b.isFinal && postedJournalIds.has(b.id.toString()));
+    let liquidated = zero();
+    let finalPosted = false;
     // The document workflow records expenses in JVs copied from the posted release vouchers.
     const releases = documents.filter((document) => document.purpose === Purpose.ADVANCE_RELEASE && document.effective);
-    if (!batches.some((batch) => !([L.REJECTED, L.REVERSED] as L[]).includes(batch.status)) && releases.length) {
+    if (releases.length) {
       const vouchers = await tx.journalVoucher.findMany({
         where: {
           companyId: advance.companyId,
@@ -295,7 +288,7 @@ export class CashAdvanceSettlementService {
         });
         if (!journal || journal.status !== 'Posted' || !money(journal.totalDebit).gt(0) || !money(journal.totalDebit).eq(journal.totalCredit)) continue;
         const employeeLines = journal.details.filter((line) => line.partyCodeSnapshot === advance.partyCodeSnapshot);
-        const advanceAccountId = advance.disbursementAccountId ?? advance.party?.employeeAdvanceAccountId;
+        const advanceAccountId = advance.details[0]?.disbursementAccountId ?? advance.party?.employeeAdvanceAccountId;
         const advanceCleared = employeeLines
           .filter((line) => line.accountId === advanceAccountId)
           .reduce((sum, line) => sum.plus(line.credit).minus(line.debit), zero());
@@ -314,8 +307,6 @@ export class CashAdvanceSettlementService {
         released.plus(advance.cancelledReleaseAmount).eq(advance.amount) &&
         releases.every((release) => completed.has(`${release.type}:${release.documentId}`));
     }
-    const finalPending = batches.some((b) => b.isFinal && !([L.REVERSED, L.REJECTED, L.POSTED] as L[]).includes(b.status));
-    const pendingBatches = batches.some((b) => !([L.REJECTED, L.REVERSED, L.POSTED] as L[]).includes(b.status));
     const calculated = calculateCashAdvanceSettlement({ released, liquidated, refunded, reimbursed, finalPosted });
     const advanceBalance = calculated.advanceOutstanding;
     const payableBalance = calculated.reimbursementOutstanding;
@@ -324,14 +315,7 @@ export class CashAdvanceSettlementService {
     const commitmentComplete = released.plus(advance.cancelledReleaseAmount).eq(advance.amount);
     const pendingDocuments = documents.some((d) => !d.effective && !['CANCELLED', 'DISAPPROVED'].includes(d.status));
     const canClose =
-      finalPosted &&
-      !finalPending &&
-      !pendingBatches &&
-      !pendingReleaseVoucher &&
-      unlinkedPostedSources.length === 0 &&
-      commitmentComplete &&
-      settlementStatus === 'Settled' &&
-      !pendingDocuments;
+      finalPosted && !pendingReleaseVoucher && unlinkedPostedSources.length === 0 && commitmentComplete && settlementStatus === 'Settled' && !pendingDocuments;
     const hasPostedLiquidation = liquidated.gt(0);
     const liquidationProgress = finalPosted
       ? canClose
@@ -343,14 +327,12 @@ export class CashAdvanceSettlementService {
           ? 'For Liquidation'
           : 'Not Started';
     return {
-      batches,
       documents,
       released,
       refunded,
       reimbursed,
       liquidated,
       finalPosted,
-      finalPending,
       advanceBalance,
       payableBalance,
       settlementStatus,
@@ -358,9 +340,49 @@ export class CashAdvanceSettlementService {
       liquidationProgress,
       commitmentComplete,
       pendingReleaseVoucher,
+      pendingReleaseDocuments: pendingReleaseDocuments.map(({ type, voucher }) => ({ type, voucher, amount: sourceAmount(voucher) })),
       unlinkedPostedSources,
       canClose,
     };
+  }
+
+  async findReceiptSource(user: AuthUser, documentType: 'AR' | 'CR' | 'OR', documentId: string) {
+    const companyId = await this.access(user, PermissionAction.VIEW);
+    const link = await this.prisma.cashAdvanceSettlementDocument.findUnique({
+      where: settlementDocumentForeignKey(documentType, parsePositiveBigIntId(documentId)),
+    });
+    if (!link || link.companyId !== companyId || link.purpose !== Purpose.REFUND) return null;
+    const advance = await this.advance(this.prisma, companyId, link.cashAdvanceId.toString(), user);
+    return { id: advance.id.toString(), no: advance.transactionNo };
+  }
+
+  async findVoucherSource(user: AuthUser, documentType: 'CV' | 'DV' | 'JV', documentId: string) {
+    const companyId = await this.access(user, PermissionAction.VIEW);
+    const id = parsePositiveBigIntId(documentId);
+    if (documentType === 'JV') {
+      const journal = await this.prisma.journalVoucher.findFirst({ where: { id, companyId }, select: { cvId: true, dvId: true } });
+      if (!journal) return null;
+      if (journal.cvId) return this.findVoucherSource(user, 'CV', journal.cvId.toString());
+      if (journal.dvId) return this.findVoucherSource(user, 'DV', journal.dvId.toString());
+      return null;
+    }
+    const advances = await this.prisma.cashAdvance.findMany({
+      where: {
+        companyId,
+        deletedAt: null,
+        OR: [
+          { settlementDocuments: { some: settlementDocumentForeignKey(documentType, id) } },
+          documentType === 'CV'
+            ? { details: { some: { cashVoucherAllocations: { some: { cashVoucherDetail: { cvId: id } } } } } }
+            : { details: { some: { disbursementVoucherAllocations: { some: { disbursementVoucherDetail: { dvId: id } } } } } },
+        ],
+      },
+      select: { id: true },
+      take: 2,
+    });
+    if (advances.length !== 1) return null;
+    const advance = await this.advance(this.prisma, companyId, advances[0].id.toString(), user);
+    return { id: advance.id.toString(), no: advance.transactionNo };
   }
 
   async findSettlementCandidates(user: AuthUser, query: GetCashAdvanceSettlementCandidatesQueryDto) {
@@ -395,6 +417,13 @@ export class CashAdvanceSettlementService {
       )
         continue;
       const state = await this.state(this.prisma, advance);
+      if (query.purpose === 'REFUND' && query.documentType) {
+        const settings = await this.moduleSettings.getCashAdvanceSettings(companyId, advance.branchUnitId);
+        const selectedType = state.documents.find(
+          (document) => document.purpose === Purpose.REFUND && !['CANCELLED', 'DISAPPROVED'].includes(document.status),
+        )?.type;
+        if (!settings.allowMultipleRefundDestinations && selectedType && selectedType !== query.documentType) continue;
+      }
       const amount = query.purpose === 'REFUND' ? state.advanceBalance : state.payableBalance;
       if (
         !state.finalPosted ||
@@ -402,17 +431,8 @@ export class CashAdvanceSettlementService {
         state.documents.some((document) => document.purpose === query.purpose && !['CANCELLED', 'DISAPPROVED'].includes(document.status) && !document.effective)
       )
         continue;
-      const payableAccountId =
-        query.purpose === 'REIMBURSEMENT'
-          ? ((
-              await this.prisma.cashAdvanceLiquidationBatch.findFirst({
-                where: { cashAdvanceId: advance.id, companyId, status: L.POSTED, payableAccountId: { not: null } },
-                orderBy: { id: 'desc' },
-                select: { payableAccountId: true },
-              })
-            )?.payableAccountId ?? advance.party?.employeePayableAccountId)
-          : null;
-      const accountId = query.purpose === 'REFUND' ? (advance.disbursementAccountId ?? advance.party?.employeeAdvanceAccountId) : payableAccountId;
+      const payableAccountId = query.purpose === 'REIMBURSEMENT' ? advance.party?.employeePayableAccountId : null;
+      const accountId = query.purpose === 'REFUND' ? (advance.details[0]?.disbursementAccountId ?? advance.party?.employeeAdvanceAccountId) : payableAccountId;
       if (!accountId) continue;
       const account = await this.prisma.chartAccount.findFirst({
         where: { id: accountId, companyId, deletedAt: null },
@@ -463,6 +483,14 @@ export class CashAdvanceSettlementService {
     });
     if (existing && (existing.cashAdvanceId !== advance.id || existing.purpose !== input.purpose))
       throw new BadRequestException('Document is already linked to a different Cash Advance settlement.');
+    if (input.purpose === Purpose.REFUND && !existing) {
+      const settings = await this.moduleSettings.getCashAdvanceSettings(companyId, advance.branchUnitId);
+      const selectedType = state.documents.find(
+        (document) => document.purpose === Purpose.REFUND && !['CANCELLED', 'DISAPPROVED'].includes(document.status),
+      )?.type;
+      if (!settings.allowMultipleRefundDestinations && selectedType && selectedType !== input.documentType)
+        throw new BadRequestException(`This Cash Advance already uses ${selectedType} for refunds.`);
+    }
     if (!existing) ensureModuleAction(user, companyId, 'CA', PermissionAction.VIEW, 'You do not have permission to copy from this Cash Advance.');
     if (existing && (state.advanceBalance.lt(0) || state.payableBalance.lt(0)))
       throw new BadRequestException('Settlement document exceeds the remaining Cash Advance balance.');
@@ -500,17 +528,9 @@ export class CashAdvanceSettlementService {
       where: { companyId, referenceType: input.documentType, referenceId: input.documentId },
       include: { details: true },
     });
-    const payableAccountId =
-      input.purpose === Purpose.REIMBURSEMENT
-        ? ((
-            await tx.cashAdvanceLiquidationBatch.findFirst({
-              where: { cashAdvanceId: advance.id, companyId, status: L.POSTED, payableAccountId: { not: null } },
-              orderBy: { id: 'desc' },
-              select: { payableAccountId: true },
-            })
-          )?.payableAccountId ?? advance.party?.employeePayableAccountId)
-        : null;
-    const accountId = input.purpose === Purpose.REFUND ? (advance.disbursementAccountId ?? advance.party?.employeeAdvanceAccountId) : payableAccountId;
+    const payableAccountId = input.purpose === Purpose.REIMBURSEMENT ? advance.party?.employeePayableAccountId : null;
+    const accountId =
+      input.purpose === Purpose.REFUND ? (advance.details[0]?.disbursementAccountId ?? advance.party?.employeeAdvanceAccountId) : payableAccountId;
     const accountTotal =
       journal?.details
         .filter((line) => line.accountId === accountId)
@@ -541,7 +561,14 @@ export class CashAdvanceSettlementService {
       if (state.documents.some((row) => row.purpose === input.purpose && !row.effective && !['CANCELLED', 'DISAPPROVED'].includes(row.status)))
         throw new BadRequestException('Another settlement document is pending for this Cash Advance.');
       await tx.cashAdvanceSettlementDocument.create({
-        data: { cashAdvanceId: advance.id, companyId, documentType: input.documentType, documentId: input.documentId, purpose: input.purpose },
+        data: {
+          cashAdvanceId: advance.id,
+          companyId,
+          documentType: input.documentType,
+          documentId: input.documentId,
+          purpose: input.purpose,
+          ...settlementDocumentForeignKey(input.documentType, input.documentId),
+        },
       });
     }
   }
@@ -554,6 +581,32 @@ export class CashAdvanceSettlementService {
     const companyId = await this.access(user, PermissionAction.VIEW);
     const advance = await this.advance(this.prisma, companyId, id, user);
     const state = await this.state(this.prisma, advance);
+    const paymentDocuments = state.documents.filter((document) => document.type === 'CV' || document.type === 'DV');
+    const pendingReleaseDocuments = state.pendingReleaseDocuments.filter(
+      ({ type, voucher }) => !paymentDocuments.some((document) => document.type === type && document.documentId === voucher.id.toString()),
+    );
+    const journalSources = [
+      ...paymentDocuments.map((document) => (document.type === 'CV' ? { cvId: BigInt(document.documentId) } : { dvId: BigInt(document.documentId) })),
+      ...pendingReleaseDocuments.map(({ type, voucher }) => (type === 'CV' ? { cvId: voucher.id } : { dvId: voucher.id })),
+    ];
+    const journalVouchers = journalSources.length
+      ? await this.prisma.journalVoucher.findMany({
+          where: {
+            companyId,
+            ...(advance.branchUnitId ? { branchUnitId: advance.branchUnitId } : {}),
+            OR: journalSources,
+          },
+          select: { id: true, transactionNo: true, documentDate: true, status: true, cvId: true, dvId: true, draftLines: true },
+          orderBy: [{ documentDate: 'asc' }, { id: 'asc' }],
+        })
+      : [];
+    const journalHeaders = journalVouchers.length
+      ? await this.prisma.journalEntryHeader.findMany({
+          where: { companyId, referenceType: 'JV', referenceId: { in: journalVouchers.map((voucher) => voucher.id) } },
+          select: { referenceId: true, totalDebit: true },
+        })
+      : [];
+    const journalAmountById = new Map(journalHeaders.map((header) => [header.referenceId.toString(), money(header.totalDebit).toFixed(2)]));
     const needsReconciliation = advance.status === CashAdvanceStatus.CLOSED && !state.canClose;
     const financialStatus = needsReconciliation
       ? 'Reconciliation Required'
@@ -575,17 +628,31 @@ export class CashAdvanceSettlementService {
     const displayStatus = needsReconciliation
       ? 'Reconciliation Required'
       : advance.status === CashAdvanceStatus.CLOSED
-        ? 'Closed'
+        ? 'Liquidated'
         : advance.status !== CashAdvanceStatus.POSTED
           ? requestStatus
           : state.finalPosted
-            ? state.settlementStatus
+            ? state.settlementStatus === 'Settled'
+              ? 'Liquidated'
+              : state.liquidated.gt(state.released)
+                ? 'Over Liquidated'
+                : state.liquidated.lt(state.released)
+                  ? 'Under Liquidation'
+                  : 'Liquidated'
             : state.releaseStatus === 'Not Released'
               ? 'For Release'
               : state.releaseStatus;
     const can = (action: PermissionAction) => canAccessModuleAction(user, companyId, 'CA', action);
+    const settings = await this.moduleSettings.getCashAdvanceSettings(companyId, advance.branchUnitId);
+    const refundDocumentType =
+      state.documents.find((document) => document.purpose === Purpose.REFUND && !['CANCELLED', 'DISAPPROVED'].includes(document.status))?.type ?? null;
     return {
+      id: advance.id.toString(),
+      transactionNo: advance.transactionNo,
+      documentDate: advance.documentDate?.toISOString().slice(0, 10) ?? null,
       currencyCode: advance.currencyCode,
+      allowMultipleRefundDestinations: settings.allowMultipleRefundDestinations,
+      refundDocumentType,
       classificationWarning:
         !advance.partyId ||
         !advance.party?.partyTypes.includes(PartyType.EMPLOYEE) ||
@@ -611,7 +678,12 @@ export class CashAdvanceSettlementService {
       lifecycle: advance.status === CashAdvanceStatus.CLOSED && !needsReconciliation ? 'Closed' : 'Open',
       displayStatus,
       needsReconciliation,
-      overdue: Boolean(advance.liquidationDueDate && advance.liquidationDueDate < new Date() && !state.canClose),
+      overdue: Boolean(
+        advance.status === CashAdvanceStatus.POSTED &&
+        advance.liquidationDueDate &&
+        advance.liquidationDueDate.toISOString().slice(0, 10) < new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date()) &&
+        !state.canClose,
+      ),
       amounts: {
         requested: money(advance.amount).toFixed(2),
         approved: advance.status === CashAdvanceStatus.POSTED || advance.status === CashAdvanceStatus.CLOSED ? money(advance.amount).toFixed(2) : '0.00',
@@ -634,307 +706,39 @@ export class CashAdvanceSettlementService {
         canCreateCr: canAccessModuleAction(user, companyId, 'CR', PermissionAction.CREATE),
         canCreateOr: canAccessModuleAction(user, companyId, 'OR', PermissionAction.CREATE),
       },
-      batches: state.batches.map((b) => ({
-        id: b.id.toString(),
-        status: b.status,
-        isFinal: b.isFinal,
-        remarks: b.remarks,
-        canApprove: can(PermissionAction.UPDATE) && (b.createdByUserId !== user.id || hasReservedRoleAccess(user, companyId)),
-        amount: calculateLiquidationNet(b.lines).toFixed(2),
-        lines: b.lines.map((l) => ({
-          id: l.id.toString(),
-          accountId: l.accountId.toString(),
-          amount: money(l.amount).toFixed(2),
-          entrySide: l.entrySide,
-          particulars: l.particulars,
-          evidenceRef: l.evidenceRef,
-        })),
-      })),
       documents: state.documents.map((d) => ({
         id: d.id,
         type: d.type,
         documentId: d.documentId,
         number: d.number,
+        documentDate: d.documentDate?.toISOString() ?? null,
         purpose: d.purpose,
         amount: d.amount.toFixed(2),
         status: d.status,
         effective: d.effective,
       })),
+      pendingReleaseDocuments: pendingReleaseDocuments.map(({ type, voucher, amount }) => ({
+        type,
+        documentId: voucher.id.toString(),
+        number: voucher.transactionNo,
+        documentDate: voucher.documentDate?.toISOString() ?? null,
+        status: voucher.status,
+        amount: amount.toFixed(2),
+      })),
+      journalVouchers: journalVouchers.map((voucher) => ({
+        id: voucher.id.toString(),
+        number: voucher.transactionNo,
+        documentDate: voucher.documentDate.toISOString(),
+        status: voucher.status,
+        amount:
+          journalAmountById.get(voucher.id.toString()) ??
+          (Array.isArray(voucher.draftLines)
+            ? money(getJournalVoucherTotals(voucher.draftLines as Array<{ debit: number | string; credit: number | string }>).debit).toFixed(2)
+            : null),
+        sourceType: voucher.cvId ? 'CV' : 'DV',
+        sourceDocumentId: (voucher.cvId ?? voucher.dvId)!.toString(),
+      })),
     };
-  }
-
-  async createBatch(user: AuthUser, id: string, dto: CreateCashAdvanceLiquidationDto) {
-    const companyId = await this.access(user, PermissionAction.CREATE);
-    return this.locked(user, companyId, id, async (tx, advance) => {
-      if (advance.status !== CashAdvanceStatus.POSTED) throw new BadRequestException('Approve the Cash Advance before liquidation.');
-      if (advance.details.length !== 1 || advance.details[0].partyId !== advance.partyId)
-        throw new BadRequestException('This CA must identify exactly one employee for liquidation.');
-      if (!advance.branchUnitId) throw new BadRequestException('Set a branch on this Cash Advance before liquidation.');
-      if (!advance.partyId || !advance.party?.partyTypes.includes(PartyType.EMPLOYEE)) throw new BadRequestException('An employee party is required.');
-      const state = await this.state(tx, advance);
-      if (state.batches.some((b) => b.isFinal && !([L.REVERSED, L.REJECTED] as L[]).includes(b.status)))
-        throw new BadRequestException('A final liquidation already exists.');
-      if (dto.isFinal && !state.commitmentComplete) throw new BadRequestException('Complete or cancel the remaining release before final liquidation.');
-      if (!dto.lines?.length) throw new BadRequestException('Add at least one liquidation line.');
-      if (dto.lines.some((line) => !line.evidenceRef?.trim())) throw new BadRequestException('Each liquidation line requires an evidence reference.');
-      const evidenceRefs = dto.lines.map((line) => line.evidenceRef!.trim().toLowerCase());
-      if (
-        new Set(evidenceRefs).size !== evidenceRefs.length ||
-        state.batches
-          .filter((b) => !([L.REJECTED, L.REVERSED] as L[]).includes(b.status))
-          .some((b) => b.lines.some((line) => line.evidenceRef && evidenceRefs.includes(line.evidenceRef.trim().toLowerCase())))
-      )
-        throw new BadRequestException('Expense evidence is already used in this Cash Advance.');
-      const ids = dto.lines.map((line) => parsePositiveBigIntId(line.accountId, 'accountId'));
-      const accounts = await tx.chartAccount.findMany({ where: { id: { in: ids }, companyId, isPostingAccount: true, deletedAt: null } });
-      if (accounts.length !== new Set(ids.map(String)).size) throw new BadRequestException('Select valid posting accounts in this company.');
-      const accountById = new Map(accounts.map((account) => [account.id.toString(), account]));
-      if (
-        dto.lines.some((line, index) => {
-          const accountType = accountById.get(ids[index].toString())?.accountType;
-          return line.entrySide === 'CREDIT'
-            ? accountType !== ChartAccountType.LIABILITY
-            : accountType !== ChartAccountType.EXPENSE && accountType !== ChartAccountType.ASSET;
-        })
-      )
-        throw new BadRequestException('Debit expense, asset or input-tax accounts; credit only withholding or tax liabilities.');
-      const advanceAccountId = advance.disbursementAccountId ?? advance.party.employeeAdvanceAccountId;
-      if (!advanceAccountId) throw new BadRequestException('Configure the employee advance account.');
-      if (ids.some((accountId) => accountId === advanceAccountId || accountId === advance.party?.employeePayableAccountId))
-        throw new BadRequestException('Liquidation lines cannot post to employee advance or payable accounts.');
-      const amounts = dto.lines.map((line) => positive(line.amount));
-      const amount = amounts.reduce((sum, value, index) => (dto.lines[index].entrySide === 'CREDIT' ? sum.minus(value) : sum.plus(value)), zero());
-      if (!amount.gt(0)) throw new BadRequestException('Liquidation debits must exceed tax or withholding credits.');
-      const releasedAvailable = state.released.minus(state.refunded).minus(state.liquidated.lt(state.released) ? state.liquidated : state.released);
-      if (!dto.isFinal && amount.gt(releasedAvailable)) throw new BadRequestException('Interim liquidation cannot exceed released funds.');
-      const payableAccountId = advance.party.employeePayableAccountId;
-      if (amount.gt(releasedAvailable) && !payableAccountId) throw new BadRequestException('Configure the employee payable account for excess expenses.');
-      const batch = await tx.cashAdvanceLiquidationBatch.create({
-        data: {
-          cashAdvanceId: advance.id,
-          companyId,
-          branchUnitId: advance.branchUnitId,
-          isFinal: dto.isFinal,
-          remarks: dto.remarks,
-          payableAccountId,
-          createdByUserId: user.id,
-          lines: {
-            create: dto.lines.map((line, index) => ({
-              lineNumber: index + 1,
-              accountId: ids[index],
-              amount: amounts[index],
-              entrySide: line.entrySide ?? 'DEBIT',
-              particulars: line.particulars,
-              evidenceRef: line.evidenceRef,
-            })),
-          },
-        },
-      });
-      await this.audit(tx, user, advance.id, companyId, 'LIQUIDATION_DRAFT_CREATED', { batchId: batch.id.toString(), isFinal: dto.isFinal });
-      return { id: batch.id.toString(), status: batch.status };
-    });
-  }
-
-  async updateBatch(user: AuthUser, id: string, batchId: string, dto: CreateCashAdvanceLiquidationDto) {
-    const companyId = await this.access(user, PermissionAction.UPDATE);
-    return this.locked(user, companyId, id, async (tx, advance) => {
-      const current = await tx.cashAdvanceLiquidationBatch.findFirst({ where: { id: parsePositiveBigIntId(batchId), cashAdvanceId: advance.id, companyId } });
-      if (!current) throw new NotFoundException('Liquidation batch not found.');
-      if (current.status !== L.DRAFT) throw new BadRequestException('Only draft liquidation batches can be edited.');
-      if (advance.details.length !== 1 || advance.details[0].partyId !== advance.partyId)
-        throw new BadRequestException('This CA must identify exactly one employee for liquidation.');
-      if (advance.status !== CashAdvanceStatus.POSTED || !advance.branchUnitId) throw new BadRequestException('Cash Advance must be open and approved.');
-      const state = await this.state(tx, advance);
-      if (dto.isFinal && state.batches.some((batch) => batch.id !== current.id && batch.isFinal && !([L.REVERSED, L.REJECTED] as L[]).includes(batch.status)))
-        throw new BadRequestException('A final liquidation already exists.');
-      if (dto.isFinal && !state.commitmentComplete) throw new BadRequestException('Complete or cancel the release before final liquidation.');
-      if (!dto.lines?.length || dto.lines.some((line) => !line.evidenceRef?.trim()))
-        throw new BadRequestException('Each liquidation line requires an amount and evidence reference.');
-      const evidenceRefs = dto.lines.map((line) => line.evidenceRef!.trim().toLowerCase());
-      if (
-        new Set(evidenceRefs).size !== evidenceRefs.length ||
-        state.batches
-          .filter((batch) => batch.id !== current.id && !([L.REJECTED, L.REVERSED] as L[]).includes(batch.status))
-          .some((batch) => batch.lines.some((line) => line.evidenceRef && evidenceRefs.includes(line.evidenceRef.trim().toLowerCase())))
-      )
-        throw new BadRequestException('Expense evidence is already used in this Cash Advance.');
-      const ids = dto.lines.map((line) => parsePositiveBigIntId(line.accountId, 'accountId'));
-      const accounts = await tx.chartAccount.findMany({ where: { id: { in: ids }, companyId, isPostingAccount: true, deletedAt: null } });
-      if (accounts.length !== new Set(ids.map(String)).size) throw new BadRequestException('Select valid posting accounts in this company.');
-      const accountById = new Map(accounts.map((account) => [account.id.toString(), account]));
-      if (
-        dto.lines.some((line, index) => {
-          const accountType = accountById.get(ids[index].toString())?.accountType;
-          return line.entrySide === 'CREDIT'
-            ? accountType !== ChartAccountType.LIABILITY
-            : accountType !== ChartAccountType.EXPENSE && accountType !== ChartAccountType.ASSET;
-        })
-      )
-        throw new BadRequestException('Debit expense, asset or input-tax accounts; credit only withholding or tax liabilities.');
-      const advanceAccountId = advance.disbursementAccountId ?? advance.party?.employeeAdvanceAccountId;
-      if (ids.some((accountId) => accountId === advanceAccountId || accountId === advance.party?.employeePayableAccountId))
-        throw new BadRequestException('Liquidation lines cannot post to employee advance or payable accounts.');
-      const amounts = dto.lines.map((line) => positive(line.amount));
-      const total = amounts.reduce((sum, amount, index) => (dto.lines[index].entrySide === 'CREDIT' ? sum.minus(amount) : sum.plus(amount)), zero());
-      if (!total.gt(0)) throw new BadRequestException('Liquidation debits must exceed tax or withholding credits.');
-      const available = state.released.minus(state.refunded).minus(Prisma.Decimal.min(state.liquidated, state.released));
-      if (!dto.isFinal && total.gt(available)) throw new BadRequestException('Interim liquidation cannot exceed released funds.');
-      if (total.gt(available) && !advance.party?.employeePayableAccountId) throw new BadRequestException('Configure the employee payable account.');
-      await tx.cashAdvanceLiquidationLine.deleteMany({ where: { batchId: current.id } });
-      await tx.cashAdvanceLiquidationBatch.update({
-        where: { id: current.id },
-        data: {
-          isFinal: dto.isFinal,
-          remarks: dto.remarks,
-          payableAccountId: advance.party?.employeePayableAccountId,
-          lines: {
-            create: dto.lines.map((line, index) => ({
-              lineNumber: index + 1,
-              accountId: ids[index],
-              amount: amounts[index],
-              entrySide: line.entrySide ?? 'DEBIT',
-              particulars: line.particulars,
-              evidenceRef: line.evidenceRef,
-            })),
-          },
-        },
-      });
-      await this.audit(tx, user, advance.id, companyId, 'LIQUIDATION_DRAFT_UPDATED', { batchId: current.id.toString(), isFinal: dto.isFinal });
-      return { id: current.id.toString(), status: L.DRAFT };
-    });
-  }
-
-  async transition(user: AuthUser, id: string, batchId: string, dto: CashAdvanceLiquidationTransitionDto) {
-    const companyId = await this.access(user, PermissionAction.UPDATE);
-    return this.locked(user, companyId, id, async (tx, advance) => {
-      const batch = await tx.cashAdvanceLiquidationBatch.findFirst({
-        where: { id: parsePositiveBigIntId(batchId), cashAdvanceId: advance.id, companyId },
-        include: { lines: true },
-      });
-      if (!batch) throw new NotFoundException('Liquidation batch not found.');
-      const allowed: Record<L, L[]> = {
-        [L.DRAFT]: [L.FOR_REVIEW],
-        [L.FOR_REVIEW]: [L.FOR_APPROVAL, L.RETURNED_FOR_CORRECTION],
-        [L.FOR_APPROVAL]: [L.APPROVED, L.RETURNED_FOR_CORRECTION, L.REJECTED],
-        [L.RETURNED_FOR_CORRECTION]: [L.DRAFT],
-        [L.APPROVED]: [L.POSTED],
-        [L.POSTED]: [L.REVERSED],
-        [L.REJECTED]: [],
-        [L.REVERSED]: [],
-      };
-      if (!allowed[batch.status].includes(dto.status)) throw new BadRequestException('Invalid liquidation transition.');
-      if (dto.status === L.APPROVED && batch.createdByUserId === user.id && !hasReservedRoleAccess(user, companyId))
-        throw new ForbiddenException('The liquidation preparer cannot approve their own batch.');
-      if (dto.status === L.POSTED || dto.status === L.REVERSED) {
-        await this.post(tx, advance, batch, dto.status === L.REVERSED);
-      }
-      if (dto.status === L.REVERSED && advance.status === CashAdvanceStatus.CLOSED) {
-        await tx.cashAdvance.update({ where: { id: advance.id }, data: { status: CashAdvanceStatus.POSTED } });
-      }
-      await tx.cashAdvanceLiquidationBatch.update({
-        where: { id: batch.id },
-        data: {
-          status: dto.status,
-          ...(dto.status === L.APPROVED ? { approvedByUserId: user.id } : {}),
-          ...(dto.status === L.POSTED ? { postedByUserId: user.id, postedAt: new Date() } : {}),
-        },
-      });
-      await this.audit(tx, user, advance.id, companyId, 'LIQUIDATION_STATUS_CHANGE', {
-        batchId: batch.id.toString(),
-        fromStatus: batch.status,
-        status: dto.status,
-      });
-      return { id: batch.id.toString(), status: dto.status };
-    });
-  }
-
-  private async post(
-    tx: Tx,
-    advance: Awaited<ReturnType<CashAdvanceSettlementService['advance']>>,
-    batch: {
-      id: bigint;
-      isFinal: boolean;
-      remarks: string | null;
-      payableAccountId: bigint | null;
-      lines: Array<{ accountId: bigint; amount: Prisma.Decimal; entrySide: string; particulars: string | null }>;
-    },
-    reverse: boolean,
-  ) {
-    const state = await this.state(tx, advance);
-    if (!reverse && batch.isFinal && !state.commitmentComplete) throw new BadRequestException('Complete or cancel the release before final posting.');
-    const existing = await tx.journalEntryHeader.findFirst({
-      where: { companyId: advance.companyId, referenceType: reverse ? 'CALR' : 'CAL', referenceId: batch.id },
-    });
-    if (existing) throw new BadRequestException('Liquidation posting already exists.');
-    const advanceAccountId = advance.disbursementAccountId ?? advance.party?.employeeAdvanceAccountId;
-    const payableAccountId = batch.payableAccountId;
-    if (!advanceAccountId) throw new BadRequestException('Configure the employee advance account.');
-    const amount = calculateLiquidationNet(batch.lines);
-    const posting = calculateLiquidationPosting({ amount, released: state.released, alreadyLiquidated: state.liquidated, refunded: state.refunded });
-    const applied = reverse ? zero() : posting.advanceCleared;
-    const payable = reverse ? zero() : posting.employeePayable;
-    if (!reverse && payable.gt(0) && !payableAccountId) throw new BadRequestException('Configure the employee payable account.');
-    const original = reverse
-      ? await tx.journalEntryHeader.findFirst({
-          where: { companyId: advance.companyId, referenceType: 'CAL', referenceId: batch.id },
-          include: { details: true },
-        })
-      : null;
-    if (reverse && !original) throw new BadRequestException('Original liquidation journal not found.');
-    const entries = reverse
-      ? original!.details.map((line) => ({ accountId: line.accountId!, debit: money(line.credit), credit: money(line.debit), particulars: line.particulars }))
-      : [
-          ...batch.lines.map((line) => ({
-            accountId: line.accountId,
-            debit: line.entrySide === 'CREDIT' ? zero() : money(line.amount),
-            credit: line.entrySide === 'CREDIT' ? money(line.amount) : zero(),
-            particulars: line.particulars?.trim() || batch.remarks?.trim() || advance.remarks?.trim() || 'Cash Advance liquidation',
-          })),
-          ...(applied.gt(0) ? [{ accountId: advanceAccountId, debit: zero(), credit: applied, particulars: 'Employee advance cleared' }] : []),
-          ...(payable.gt(0) ? [{ accountId: payableAccountId!, debit: zero(), credit: payable, particulars: 'Employee reimbursement payable' }] : []),
-        ];
-    const accounts = await tx.chartAccount.findMany({
-      where: { companyId: advance.companyId, id: { in: entries.map((e) => e.accountId) }, ...(reverse ? {} : { isPostingAccount: true, deletedAt: null }) },
-    });
-    const byId = new Map(accounts.map((account) => [account.id.toString(), account]));
-    if (entries.some((entry) => !byId.has(entry.accountId.toString()))) throw new BadRequestException('Journal account is unavailable.');
-    await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(7082::int, ${advance.companyId}::int)`);
-    const latest = await tx.journalEntryHeader.findFirst({ where: { companyId: advance.companyId }, orderBy: { jeno: 'desc' }, select: { jeno: true } });
-    const totalDebit = entries.reduce((sum, entry) => sum.plus(entry.debit), zero());
-    const totalCredit = entries.reduce((sum, entry) => sum.plus(entry.credit), zero());
-    if (!totalDebit.eq(totalCredit)) throw new BadRequestException('Liquidation journal does not balance.');
-    await tx.journalEntryHeader.create({
-      data: {
-        companyId: advance.companyId,
-        branchUnitId: advance.branchUnitId!,
-        jeno: (latest?.jeno ?? 0n) + 1n,
-        referenceType: reverse ? 'CALR' : 'CAL',
-        referenceId: batch.id,
-        referenceNo: advance.transactionNo,
-        transactionDate: new Date(),
-        currencyCode: advance.currencyCode,
-        exchangeRate: advance.exchangeRate,
-        status: 'Posted',
-        totalDebit,
-        totalCredit,
-        remarks: reverse
-          ? `Reversal of ${batch.remarks?.trim() || advance.remarks?.trim() || 'Cash Advance liquidation'}`
-          : batch.remarks?.trim() || advance.remarks?.trim() || 'Cash Advance liquidation',
-        details: {
-          create: entries.map((entry, index) => ({
-            lineNumber: index + 1,
-            accountId: entry.accountId,
-            accountCodeSnapshot: byId.get(entry.accountId.toString())!.accountCode,
-            accountTitleSnapshot: byId.get(entry.accountId.toString())!.accountTitle,
-            debit: entry.debit,
-            credit: entry.credit,
-            particulars: entry.particulars,
-            partyCodeSnapshot: advance.partyCodeSnapshot,
-            partyNameSnapshot: advance.partyNameSnapshot,
-          })),
-        },
-      },
-    });
   }
 
   async linkDocument(user: AuthUser, id: string, dto: LinkCashAdvanceDocumentDto) {
@@ -980,15 +784,8 @@ export class CashAdvanceSettlementService {
         where: { companyId, referenceType: dto.documentType, referenceId: documentId },
         include: { details: true },
       });
-      const advanceAccount = advance.disbursementAccountId ?? advance.party?.employeeAdvanceAccountId;
-      const payableAccount =
-        (
-          await tx.cashAdvanceLiquidationBatch.findFirst({
-            where: { cashAdvanceId: advance.id, companyId, status: L.POSTED, payableAccountId: { not: null } },
-            orderBy: { id: 'desc' },
-            select: { payableAccountId: true },
-          })
-        )?.payableAccountId ?? advance.party?.employeePayableAccountId;
+      const advanceAccount = advance.details[0]?.disbursementAccountId ?? advance.party?.employeeAdvanceAccountId;
+      const payableAccount = advance.party?.employeePayableAccountId;
       const requiredAccount = dto.purpose === Purpose.REIMBURSEMENT ? payableAccount : advanceAccount;
       const requiredSide = dto.purpose === Purpose.ADVANCE_RELEASE ? 'debit' : 'credit';
       const actualSide = dto.purpose === Purpose.REIMBURSEMENT ? 'debit' : requiredSide;
@@ -1032,9 +829,24 @@ export class CashAdvanceSettlementService {
             ? Prisma.Decimal.max(zero(), state.advanceBalance)
             : Prisma.Decimal.max(zero(), state.payableBalance);
       if (amount.gt(limit)) throw new BadRequestException('Document exceeds the remaining Cash Advance balance.');
+      if (dto.purpose === Purpose.REFUND) {
+        const settings = await this.moduleSettings.getCashAdvanceSettings(companyId, advance.branchUnitId);
+        const selectedType = state.documents.find(
+          (document) => document.purpose === Purpose.REFUND && !['CANCELLED', 'DISAPPROVED'].includes(document.status),
+        )?.type;
+        if (!settings.allowMultipleRefundDestinations && selectedType && selectedType !== dto.documentType)
+          throw new BadRequestException(`This Cash Advance already uses ${selectedType} for refunds.`);
+      }
       if (dto.purpose !== Purpose.ADVANCE_RELEASE && !state.finalPosted) throw new BadRequestException('Post final liquidation before settlement.');
       await tx.cashAdvanceSettlementDocument.create({
-        data: { cashAdvanceId: advance.id, companyId, documentType: dto.documentType, documentId, purpose: dto.purpose },
+        data: {
+          cashAdvanceId: advance.id,
+          companyId,
+          documentType: dto.documentType,
+          documentId,
+          purpose: dto.purpose,
+          ...settlementDocumentForeignKey(dto.documentType, documentId),
+        },
       });
       await this.audit(tx, user, advance.id, companyId, 'SETTLEMENT_DOCUMENT_LINKED', {
         documentType: dto.documentType,
@@ -1082,5 +894,22 @@ export class CashAdvanceSettlementService {
       await this.audit(tx, user, advance.id, companyId, 'REOPENED_FOR_RECONCILIATION', {});
       return { status: 'POSTED' };
     });
+  }
+}
+
+function settlementDocumentForeignKey(type: string, id: bigint) {
+  switch (type) {
+    case 'CV':
+      return { cashVoucherId: id };
+    case 'DV':
+      return { disbursementVoucherId: id };
+    case 'OR':
+      return { officialReceiptId: id };
+    case 'AR':
+      return { acknowledgementReceiptId: id };
+    case 'CR':
+      return { collectionReceiptId: id };
+    default:
+      throw new BadRequestException('Unsupported settlement document type.');
   }
 }

@@ -89,7 +89,7 @@ export class CashAdvanceCopySourceService {
 
     const allDetails = await this.prisma.cashAdvanceDetail.findMany({
       where,
-      include: { cashAdvance: { include: { disbursementAccount: true } } },
+      include: { cashAdvance: true, disbursementAccount: true },
       orderBy: [{ cashAdvance: { documentDate: 'desc' } }, { id: 'desc' }],
     });
     const groups = new Map<string, typeof allDetails>();
@@ -143,8 +143,8 @@ export class CashAdvanceCopySourceService {
           currency: header.currencyCode,
           details: [
             {
-              accountCode: header.accountCodeSnapshot || header.disbursementAccount?.accountCode || null,
-              accountTitle: header.accountTitleSnapshot || header.disbursementAccount?.accountTitle || null,
+              accountCode: record.accountCodeSnapshot || record.disbursementAccount?.accountCode || null,
+              accountTitle: record.accountTitleSnapshot || record.disbursementAccount?.accountTitle || null,
               amount,
               consumptionAmount: availableAmount,
               grossAmount: availableAmount,

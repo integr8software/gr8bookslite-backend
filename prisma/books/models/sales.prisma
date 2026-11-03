@@ -95,6 +95,7 @@ model ServiceInvoiceDetails {
 }
 
 model OfficialReceipt {
+  cashAdvanceSettlementDocument CashAdvanceSettlementDocument?
   temporaryId         String?                   @map("temporary_id") @db.VarChar(100)
   isMultiCheckNumber  Boolean                    @default(false) @map("is_multi_check_number")
   id                  BigInt                   @id @default(autoincrement())
@@ -190,6 +191,7 @@ model OfficialReceiptDetails {
 }
 
 model CollectionReceipt {
+  cashAdvanceSettlementDocument CashAdvanceSettlementDocument?
   isMultiCheckNumber  Boolean                    @default(false) @map("is_multi_check_number")
   id                  BigInt                     @id @default(autoincrement())
   companyId           Int                        @map("company_id")
@@ -284,6 +286,7 @@ model CollectionReceiptDetails {
 }
 
 model AcknowledgementReceipt {
+  cashAdvanceSettlementDocument CashAdvanceSettlementDocument?
   temporaryId         String?                   @map("temporary_id") @db.VarChar(100)
   isMultiCheckNumber  Boolean                    @default(false) @map("is_multi_check_number")
   id                  BigInt                          @id @default(autoincrement())

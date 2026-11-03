@@ -144,6 +144,12 @@ describe('JournalVoucherService', () => {
     });
   });
 
+  it.each(['CV', 'DV'] as const)('uses the %s foreign key before source-number snapshots', async (sourceVoucherKind) => {
+    const where = await service.buildListWhere(17, 4, { sourceVoucherKind, sourceVoucherId: '31', sourceVoucherNo: 'An old snapshot' });
+    expect(where).toMatchObject({ companyId: 17, branchUnitId: 4, [sourceVoucherKind === 'CV' ? 'cvId' : 'dvId']: 31n });
+    expect(where).not.toHaveProperty('sourceDetails');
+  });
+
   it('links a copied JV to the posted voucher in its company and branch', async () => {
     const findCashVoucher = jest.fn().mockResolvedValue({ id: 31n });
     const findDisbursementVoucher = jest.fn().mockResolvedValue({ id: 42n });
