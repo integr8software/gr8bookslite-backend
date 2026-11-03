@@ -46,6 +46,14 @@ export class SaveModuleSystemModulesDto {
   moduleCodes!: string[];
 }
 
+export class ListAvailableModulesQueryDto {
+  @ApiPropertyOptional({ description: 'Filter modules by system (BOOKS, PAYROLL, CRM)', maxLength: 32 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(32)
+  system?: string;
+}
+
 export class ModuleSystemSidebarItemDto {
   @ApiPropertyOptional({ minimum: 1, nullable: true, type: Number })
   @IsOptional()
