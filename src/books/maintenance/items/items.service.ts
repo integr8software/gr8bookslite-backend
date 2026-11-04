@@ -10,7 +10,9 @@ import { ensureModuleAction } from '../../../common/utils/module-permissions.uti
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CreateItemBasicInfoDto, UpdateItemBasicInfoDto, ItemBasicInfoResponseDto, ItemBasicInfoStatus } from './dto/item-basic-info.dto';
+import type { ItemBasicInfoType } from './dto/item-basic-info.dto';
 import { UpsertItemPricingDto, ItemPricingResponseDto } from './dto/item-pricing.dto';
+import { CreateItemsQuickEntryDto } from './dto/item-quick-entry.dto';
 import {
   findTransactionNumberForCompanyBranch,
   generateTransactionNumberForCompanyBranch,
@@ -101,6 +103,78 @@ export class ItemsService {
       });
 
       return mapItem(item);
+    } catch (error) {
+      throwConflictOnPrismaUniqueError(error, 'An item with this code already exists.');
+      throw error;
+    }
+  }
+
+  async createQuickEntry(user: AuthUser, dto: CreateItemsQuickEntryDto): Promise<{ items: ItemBasicInfoResponseDto[] }> {
+    const companyId = await this.authorize(user, PermissionAction.CREATE);
+    if (!dto.items?.length || dto.items.length > 50) throw new BadRequestException('Enter between 1 and 50 items.');
+    for (const [index, row] of dto.items.entries()) {
+      try {
+        await this.validateReferences(companyId, row);
+      } catch {
+        throw new BadRequestException(`Row ${index + 1}: select an active category and unit of measurement in the current company.`);
+      }
+    }
+
+    try {
+      const items = await this.prisma.$transaction(async (tx) => {
+        const branchUnitId = dto.branchUnitId ?? (await this.findItemNumberingBranch(tx, companyId));
+        const sequence = branchUnitId
+          ? await findTransactionNumberForCompanyBranch(tx, { branchUnitId, companyId, moduleCode: 'I' }, this.core.numberingReferences())
+          : null;
+        const created: Item[] = [];
+
+        for (const [index, row] of dto.items.entries()) {
+          let code = row.code?.trim() ?? '';
+          if (sequence?.inputMode === TransactionNumberInputMode.AUTO && branchUnitId) {
+            const generated = await generateTransactionNumberForCompanyBranch(
+              tx,
+              { branchUnitId, companyId, moduleCode: 'I', isIssued: (candidate) => this.isItemCodeIssued(tx, companyId, candidate) },
+              this.core.numberingReferences(),
+            );
+            code = generated.transactionNumber;
+          } else {
+            try {
+              await this.validateCode(companyId, code, undefined, tx);
+            } catch {
+              throw new BadRequestException(`Row ${index + 1}: enter a unique item code.`);
+            }
+          }
+
+          created.push(
+            await tx.itemBasicInfo.create({
+              data: {
+                companyId,
+                code,
+                name: row.name.trim(),
+                itemType: row.itemType,
+                categoryId: parsePositiveBigIntId(row.categoryId),
+                unitOfMeasurementId: parsePositiveBigIntId(row.unitOfMeasurementId),
+                brand: row.brand?.trim() ?? '',
+                tags: [],
+                createdByUserId: user.id,
+                pricing: {
+                  create: {
+                    companyId,
+                    cost: row.cost,
+                    suggestedPrice: row.suggestedPrice,
+                    sellingPrice: row.sellingPrice,
+                    taxTreatment: row.taxTreatment?.trim() || null,
+                    createdByUserId: user.id,
+                  },
+                },
+              },
+              include,
+            }),
+          );
+        }
+        return created;
+      });
+      return { items: items.map(mapItem) };
     } catch (error) {
       throwConflictOnPrismaUniqueError(error, 'An item with this code already exists.');
       throw error;
@@ -291,6 +365,7 @@ function mapItem(item: Item): ItemBasicInfoResponseDto {
     code: item.code,
     skuCode: item.skuCode ?? '',
     name: item.name,
+    itemType: item.itemType as ItemBasicInfoType | null,
     barcode: item.barcode ?? '',
     categoryId: item.categoryId.toString(),
     categoryName: item.category.name,
