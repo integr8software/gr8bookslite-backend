@@ -25,7 +25,11 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { stringifyAuditMetadataValue } from '../../../common/utils/audit-metadata.util';
-import { resolveTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+import {
+  formatTransactionNumber,
+  resolveTransactionNumberForCompanyBranch,
+  resolveTransactionNumberSequenceForCompanyBranch,
+} from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { ApprovalTransactionActionDto } from './dto/approval-transaction-action.dto';
 import { UpsertApprovalWorkflowDto } from './dto/upsert-approval-workflow.dto';
 import { ApprovalRuleInclude, ApprovalRulePayload, mapApprovalRulesToWorkflows } from './mappers/approval-workflow.mapper';
@@ -2104,22 +2108,81 @@ export class ApprovalManagementService {
                     select: { receiptNo: true, temporaryId: true, transactionNo: true },
                   })
                 : null;
+      const sourceSalesTransaction =
+        header.referenceType === SalesQuotationReferenceType
+          ? await db.salesQuotation.findFirst({
+              where: { companyId: header.companyId, id: header.referenceId },
+              select: { temporaryId: true, transactionNo: true },
+            })
+          : header.referenceType === SalesOrderReferenceType
+            ? await db.salesOrder.findFirst({
+                where: { companyId: header.companyId, id: header.referenceId },
+                select: { temporaryId: true, transactionNo: true },
+              })
+            : header.referenceType === 'DR'
+              ? await db.deliveryReceipt.findFirst({
+                  where: { companyId: header.companyId, id: header.referenceId },
+                  select: { salesOrderId: true, temporaryId: true, transactionNo: true },
+                })
+              : header.referenceType === 'SALE'
+                ? await db.salesInvoice.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { transactionNo: true } })
+                : null;
+      let linkedDeliveryReceiptNumber: string | undefined;
+      if (
+        header.referenceType === 'DR' &&
+        sourceSalesTransaction &&
+        'salesOrderId' in sourceSalesTransaction &&
+        sourceSalesTransaction.salesOrderId &&
+        typeof sourceSalesTransaction.transactionNo === 'string' &&
+        (sourceSalesTransaction.transactionNo === sourceSalesTransaction.temporaryId || sourceSalesTransaction.transactionNo.includes('TMP-'))
+      ) {
+        const salesOrder = await db.salesOrder.findFirst({
+          where: { companyId: header.companyId, id: sourceSalesTransaction.salesOrderId },
+          select: { transactionNo: true },
+        });
+        if (typeof salesOrder?.transactionNo !== 'string' || salesOrder.transactionNo.includes('TMP-')) {
+          throw new BadRequestException('Approve the linked Sales Order before assigning a Delivery Receipt number.');
+        }
+        const runningNumber = Number(salesOrder.transactionNo.match(/(\d+)(?!.*\d)/)?.[1]);
+        if (!Number.isSafeInteger(runningNumber) || runningNumber <= 0) {
+          throw new BadRequestException('The linked Sales Order number has no valid numeric sequence.');
+        }
+        const sequence = await resolveTransactionNumberSequenceForCompanyBranch(
+          client as Prisma.TransactionClient,
+          { branchUnitId, companyId: header.companyId, moduleCode: 'DR', createDefaultIfMissing: true },
+          this.core ? this.core.numberingReferences() : undefined,
+        );
+        linkedDeliveryReceiptNumber = formatTransactionNumber(sequence, runningNumber);
+        const numberOwner = await db.deliveryReceipt.findFirst({
+          where: { companyId: header.companyId, branchUnitId, transactionNo: linkedDeliveryReceiptNumber, deletedAt: null },
+          select: { id: true },
+        });
+        if (numberOwner && numberOwner.id !== header.referenceId) {
+          throw new BadRequestException(`Delivery Receipt ${linkedDeliveryReceiptNumber} is already assigned to another Sales Order.`);
+        }
+      }
       const officialNumber =
         typeof sourceJournalVoucher?.transactionNo === 'string' && sourceJournalVoucher.transactionNo !== sourceJournalVoucher.temporaryId
           ? sourceJournalVoucher.transactionNo
           : typeof sourceReceipt?.transactionNo === 'string' && sourceReceipt.transactionNo !== sourceReceipt.temporaryId
             ? sourceReceipt.transactionNo
-            : await resolveTransactionNumberForCompanyBranch(
-                client as Prisma.TransactionClient,
-                {
-                  branchUnitId,
-                  companyId: header.companyId,
-                  moduleCode: header.referenceType === 'BILL' ? 'B' : header.referenceType === 'SALE' ? 'SI' : header.referenceType,
-                  isIssued: (transactionNumber, context) =>
-                    isApprovalSourceNumberIssued(db, header.referenceType, header.companyId, branchUnitId, transactionNumber, context.scope),
-                },
-                this.core ? this.core.numberingReferences() : undefined,
-              );
+            : typeof sourceSalesTransaction?.transactionNo === 'string' &&
+                (header.referenceType === 'SALE'
+                  ? !sourceSalesTransaction.transactionNo.includes('TMP-')
+                  : 'temporaryId' in sourceSalesTransaction && sourceSalesTransaction.transactionNo !== sourceSalesTransaction.temporaryId)
+              ? sourceSalesTransaction.transactionNo
+              : (linkedDeliveryReceiptNumber ??
+                (await resolveTransactionNumberForCompanyBranch(
+                  client as Prisma.TransactionClient,
+                  {
+                    branchUnitId,
+                    companyId: header.companyId,
+                    moduleCode: header.referenceType === 'BILL' ? 'B' : header.referenceType === 'SALE' ? 'SI' : header.referenceType,
+                    isIssued: (transactionNumber, context) =>
+                      isApprovalSourceNumberIssued(db, header.referenceType, header.companyId, branchUnitId, transactionNumber, context.scope),
+                  },
+                  this.core ? this.core.numberingReferences() : undefined,
+                )));
       const sourcePurchaseOrder =
         header.referenceType === 'PO'
           ? await db.purchaseOrder.findFirst({

@@ -138,18 +138,7 @@ export class SalesQuotationService {
     let quotation: SalesQuotationWithEntries;
     try {
       quotation = await this.prisma.$transaction(async (tx) => {
-        const temporaryId =
-          existing.temporaryId ??
-          (await generateTemporaryTransactionNumberForCompanyBranch(
-            tx,
-            {
-              branchUnitId,
-              companyId,
-              moduleCode: 'SQ',
-            },
-            this.core.numberingReferences(),
-          ));
-
+        const isApproved = existing.status === 'Approved';
         const updated = await tx.salesQuotation.update({
           where: { id: quotationId },
           data: {
@@ -158,13 +147,12 @@ export class SalesQuotationService {
             formValues: this.toJson(dto.formValues),
             grossAmount: new Prisma.Decimal(dto.grossAmount),
             quotationDate: new Date(dto.quotationDate),
-            status: 'DRAFT',
-            temporaryId,
-            transactionNo: temporaryId,
+            status: isApproved ? 'Approved' : 'DRAFT',
+            transactionNo: existing.transactionNo,
             updatedByUserId: user.id,
           },
         });
-        const status = await this.approvalManagement.resolveSalesQuotationSubmissionStatus(tx, updated);
+        const status = isApproved ? 'Approved' : await this.approvalManagement.resolveSalesQuotationSubmissionStatus(tx, updated);
         const saved = status === updated.status ? updated : await tx.salesQuotation.update({ where: { id: updated.id }, data: { status } });
         await this.replaceEntries(tx, companyId, branchUnitId, saved.id, dto.formValues.items);
         return tx.salesQuotation.findUniqueOrThrow({ where: { id: saved.id }, include: salesQuotationInclude });

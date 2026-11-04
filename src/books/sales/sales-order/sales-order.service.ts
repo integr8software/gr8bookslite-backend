@@ -136,17 +136,7 @@ export class SalesOrderService {
     let order: SalesOrderWithEntries;
     try {
       order = await this.prisma.$transaction(async (tx) => {
-        const temporaryId =
-          existing.temporaryId ??
-          (await generateTemporaryTransactionNumberForCompanyBranch(
-            tx,
-            {
-              branchUnitId,
-              companyId,
-              moduleCode: 'SO',
-            },
-            this.core.numberingReferences(),
-          ));
+        const isApproved = existing.status === 'Approved';
         const updated = await tx.salesOrder.update({
           where: { id: orderId },
           data: {
@@ -155,13 +145,12 @@ export class SalesOrderService {
             formValues: this.toJson(dto.formValues),
             grossAmount: new Prisma.Decimal(dto.grossAmount),
             orderDate: new Date(dto.orderDate),
-            status: 'DRAFT',
-            temporaryId,
-            transactionNo: temporaryId,
+            status: isApproved ? 'Approved' : 'DRAFT',
+            transactionNo: existing.transactionNo,
             updatedByUserId: user.id,
           },
         });
-        const status = await this.approvalManagement.resolveSalesOrderSubmissionStatus(tx, updated);
+        const status = isApproved ? 'Approved' : await this.approvalManagement.resolveSalesOrderSubmissionStatus(tx, updated);
         const saved = status === updated.status ? updated : await tx.salesOrder.update({ where: { id: updated.id }, data: { status } });
         await this.replaceEntries(tx, companyId, branchUnitId, saved.id, dto.formValues.items);
         return tx.salesOrder.findUniqueOrThrow({ where: { id: saved.id }, include: salesOrderInclude });
