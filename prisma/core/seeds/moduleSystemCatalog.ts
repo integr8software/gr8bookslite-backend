@@ -265,12 +265,105 @@ export const AccountingAndInventorySidebarTemplate = [
   AccountingSidebarTemplate[9],
 ] as const satisfies readonly ModuleSystemSidebarSeedItem[];
 
+export const PayrollSidebarTemplate = [
+  link('payroll-dashboard', 'PRD', 'dashboard', 'Dashboard'),
+  {
+    itemType: 'SECTION',
+    key: 'company-setup',
+    label: 'Company Setup',
+    iconName: 'building',
+    children: [
+      link('company-setup-organization', 'ORG', 'building', 'Organization'),
+      link('company-setup-information', 'CI', 'fileText', 'Company Information'),
+    ],
+  },
+  {
+    itemType: 'SECTION',
+    key: 'employee-management',
+    label: 'Employee Management',
+    iconName: 'users',
+    children: [link('employee-management-employees', 'EMP', 'users', 'Employees'), link('employee-management-records', 'ER', 'userCheck', 'Employee Records')],
+  },
+  {
+    itemType: 'SECTION',
+    key: 'payroll-setup',
+    label: 'Payroll Setup',
+    iconName: 'settings',
+    children: [
+      link('payroll-setup-calendar', 'CAL', 'calendar', 'Payroll Calendar'),
+      link('payroll-setup-timekeeping-rules', 'PTR', 'scale', 'Payroll & Timekeeping Rules'),
+      link('payroll-setup-ledger-types', 'LED', 'journal', 'Ledger Types'),
+      link('payroll-setup-statutory-references', 'STAT', 'fileCheck', 'Statutory References'),
+      link('payroll-setup-bank-payments', 'BP', 'bank', 'Bank Payments'),
+      link('payroll-setup-signatories', 'SIG', 'fileSignature', 'Signatories'),
+    ],
+  },
+  {
+    itemType: 'SECTION',
+    key: 'timekeeping-setup',
+    label: 'Timekeeping Setup',
+    iconName: 'clock',
+    children: [
+      link('timekeeping-setup-schedules-shifts', 'SS', 'clock', 'Schedules & Shifts'),
+      link('timekeeping-setup-leave-types', 'LT', 'calendar', 'Leave Types'),
+      link('timekeeping-setup-holidays', 'HOL', 'calendar', 'Holidays'),
+    ],
+  },
+] as const satisfies readonly ModuleSystemSidebarSeedItem[];
+
+export const CrmSidebarTemplate = [
+  link('crm-dashboard', 'CRMD', 'dashboard', 'Dashboard'),
+  {
+    itemType: 'SECTION',
+    key: 'crm-sales',
+    label: 'Sales & Pipeline',
+    iconName: 'target',
+    children: [
+      link('crm-leads', 'LEAD', 'userPlus', 'Leads'),
+      link('crm-deals', 'DEAL', 'target', 'Deals & Pipeline'),
+      link('crm-contacts', 'CONT', 'users', 'Contacts & Accounts'),
+      link('crm-activities', 'ACT', 'calendar', 'Activities & Tasks'),
+    ],
+  },
+  {
+    itemType: 'SECTION',
+    key: 'crm-reports',
+    label: 'CRM Reports',
+    iconName: 'fileCheck',
+    children: [link('crm-reports-overview', 'CREP', 'fileCheck', 'CRM Reports')],
+  },
+] as const satisfies readonly ModuleSystemSidebarSeedItem[];
+
 export const ModuleSystemCatalog = [
+  {
+    code: 'BOOKS',
+    name: 'Books',
+    description: 'Financial management, accounting, trading, and inventory workflows.',
+    sortOrder: 10,
+    moduleCodes: ModuleCatalog.filter((m) => !m.system || m.system === 'BOOKS').map((m) => m.code),
+    sidebar: AccountingAndInventorySidebarTemplate,
+  },
+  {
+    code: 'PAYROLL',
+    name: 'Payroll',
+    description: 'Employee management, payroll computation, timekeeping, and government statutory compliance.',
+    sortOrder: 20,
+    moduleCodes: collectModuleCodes(PayrollSidebarTemplate),
+    sidebar: PayrollSidebarTemplate,
+  },
+  {
+    code: 'CRM',
+    name: 'CRM',
+    description: 'Customer relationship management, leads, pipeline, and sales activity tracking.',
+    sortOrder: 30,
+    moduleCodes: collectModuleCodes(CrmSidebarTemplate),
+    sidebar: CrmSidebarTemplate,
+  },
   {
     code: 'ACCOUNTING',
     name: 'Accounting',
     description: 'Accounting modules and workflows.',
-    sortOrder: 10,
+    sortOrder: 100,
     moduleCodes: collectModuleCodes(AccountingSidebarTemplate),
     sidebar: AccountingSidebarTemplate,
   },
@@ -278,8 +371,8 @@ export const ModuleSystemCatalog = [
     code: 'ACCOUNTING_AND_INVENTORY',
     name: 'Accounting and Inventory',
     description: 'Accounting with trading, inventory, sales, and purchasing workflows.',
-    sortOrder: 20,
-    moduleCodes: ModuleCatalog.map((module) => module.code),
+    sortOrder: 110,
+    moduleCodes: ModuleCatalog.filter((m) => !m.system || m.system === 'BOOKS').map((m) => m.code),
     sidebar: AccountingAndInventorySidebarTemplate,
   },
 ] as const;

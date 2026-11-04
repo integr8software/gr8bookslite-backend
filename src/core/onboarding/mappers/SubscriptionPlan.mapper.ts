@@ -30,11 +30,13 @@ export function mapSubscriptionPlan(plan: SubscriptionPlan | OnboardingSubscript
   const usageRules = 'usageRules' in plan ? plan.usageRules : [];
   const discountTiers = 'discountTiers' in plan ? plan.discountTiers : [];
   const modules = deriveModules(plan);
+  const system = derivePrimarySystem(plan);
 
   return {
     code: plan.code,
     name: plan.name,
     description: plan.description,
+    system,
     trialDays: plan.trialDays,
     trialPriceInCents: plan.trialPriceInCents,
     trialPriceDisplay: formatPhpAmount(plan.trialPriceInCents),
@@ -116,4 +118,21 @@ function deriveModules(plan: SubscriptionPlan | OnboardingSubscriptionPlanRecord
         name: module.module.name,
       }))
     : [];
+}
+
+function derivePrimarySystem(plan: SubscriptionPlan | OnboardingSubscriptionPlanRecord): string {
+  if ('systems' in plan && plan.systems && plan.systems.length > 0) {
+    const codes = plan.systems.map((s) => s.system?.code).filter(Boolean);
+    if (codes.includes('PAYROLL')) return 'PAYROLL';
+    if (codes.includes('CRM')) return 'CRM';
+    if (codes.includes('BOOKS') || codes.includes('ACCOUNTING') || codes.includes('ACCOUNTING_AND_INVENTORY')) {
+      return 'BOOKS';
+    }
+  }
+
+  const upperCode = plan.code?.toUpperCase() ?? '';
+  const upperName = plan.name?.toUpperCase() ?? '';
+  if (upperCode.includes('PAYROLL') || upperName.includes('PAYROLL')) return 'PAYROLL';
+  if (upperCode.includes('CRM') || upperName.includes('CRM')) return 'CRM';
+  return 'BOOKS';
 }

@@ -1,7 +1,8 @@
-import { BadRequestException, Injectable } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { BillingCycle, BillingIntervalUnit, Prisma, SubscriptionPlanStatus } from '#gr8neo/prisma/core';
 import { CorePrismaService } from '../../../prisma/core-prisma.service';
 import { CreateMasterPlanAndPackageDto } from './dto/create-master-plan-and-package.dto';
+import { UpdateMasterPlanAndPackageDto, UpdateMasterPlanAndPackageStatusDto } from './dto/update-master-plan-and-package.dto';
 import { mapMasterPlanAndPackage, masterPlanAndPackageInclude } from './mappers/MasterPlanAndPackage.mapper';
 
 @Injectable()
@@ -101,6 +102,158 @@ export class MasterPlanAndPackagesService {
     return {
       message: 'Plan created.',
       plan: mapMasterPlanAndPackage(plan),
+    };
+  }
+
+  async updatePlan(planId: number, dto: UpdateMasterPlanAndPackageDto) {
+    const existing = await this.prisma.subscriptionPlan.findUnique({
+      where: { id: planId },
+      include: masterPlanAndPackageInclude,
+    });
+    if (!existing) {
+      throw new NotFoundException('Plan not found.');
+    }
+
+    let normalizedCode = existing.code;
+    if (dto.code && dto.code.trim()) {
+      const candidateCode = this.normalizeCode(dto.code);
+      if (candidateCode !== existing.code) {
+        const conflict = await this.prisma.subscriptionPlan.findUnique({
+          where: { code: candidateCode },
+          select: { id: true },
+        });
+        if (conflict) {
+          throw new BadRequestException('A plan with this code already exists.');
+        }
+        normalizedCode = candidateCode;
+      }
+    }
+
+    const resolvedScope = dto.scopes || dto.scope ? this.resolveScope(dto as CreateMasterPlanAndPackageDto) : existing.scope;
+    const isActive = dto.status ? dto.status === SubscriptionPlanStatus.ACTIVE : existing.isActive;
+
+    const data: Prisma.SubscriptionPlanUpdateInput = {
+      code: normalizedCode,
+      ...(dto.name ? { name: dto.name.trim() } : {}),
+      ...(dto.description !== undefined ? { description: dto.description?.trim() || null } : {}),
+      ...(dto.status ? { status: dto.status, isActive } : {}),
+      ...(dto.trialDays !== undefined ? { trialDays: dto.trialDays } : {}),
+      ...(dto.trialPriceInCents !== undefined ? { trialPriceInCents: dto.trialPriceInCents } : {}),
+      scope: resolvedScope,
+    };
+
+    if (dto.systemCodes && dto.systemCodes.length > 0) {
+      const normalizedSystemCodes = this.normalizeCodes(dto.systemCodes);
+      const selectedSystems = await this.prisma.moduleSystem.findMany({
+        where: { code: { in: normalizedSystemCodes }, isActive: true },
+        select: { id: true, code: true },
+      });
+      if (selectedSystems.length !== normalizedSystemCodes.length) {
+        throw new BadRequestException('One or more system codes are invalid.');
+      }
+      const systemIdByCode = new Map(selectedSystems.map((system) => [system.code, system.id]));
+
+      data.systems = {
+        deleteMany: {},
+        create: normalizedSystemCodes.map((systemCode) => ({
+          systemId: systemIdByCode.get(systemCode)!,
+          isEnabled: true,
+        })),
+      };
+    }
+
+    if (dto.prices && dto.prices.length > 0) {
+      const normalizedPrices = this.normalizePrices(dto.prices);
+      const monthlyPrice = normalizedPrices.find((price) => price.billingCycle === BillingCycle.MONTHLY);
+      const yearlyPrice = normalizedPrices.find((price) => price.billingCycle === BillingCycle.YEARLY);
+
+      if (!monthlyPrice || !yearlyPrice) {
+        throw new BadRequestException('Monthly and yearly prices are required.');
+      }
+
+      data.prices = {
+        deleteMany: {},
+        create: normalizedPrices.map((price) => ({
+          billingCycle: price.billingCycle,
+          intervalCount: price.intervalCount,
+          intervalUnit: price.intervalUnit,
+          priceInCents: price.priceInCents,
+          compareAtInCents: price.compareAtInCents ?? null,
+          isActive,
+        })),
+      };
+    }
+
+    if (dto.usageRules) {
+      const normalizedUsageRules = this.normalizeUsageRules(dto.usageRules);
+      data.usageRules = {
+        deleteMany: {},
+        create: normalizedUsageRules.map((rule) => ({
+          metric: rule.metric,
+          freeCount: rule.freeCount,
+          unitPriceInCents: rule.unitPriceInCents,
+          isActive,
+        })),
+      };
+    }
+
+    if (dto.discountTiers) {
+      const normalizedDiscountTiers = this.normalizeDiscountTiers(dto.discountTiers);
+      data.discountTiers = {
+        deleteMany: {},
+        create: normalizedDiscountTiers.map((tier) => ({
+          metric: tier.metric,
+          thresholdCount: tier.thresholdCount,
+          discountPercent: new Prisma.Decimal(tier.discountPercent),
+          isActive,
+        })),
+      };
+    }
+
+    const updated = await this.prisma.subscriptionPlan.update({
+      where: { id: planId },
+      data,
+      include: masterPlanAndPackageInclude,
+    });
+
+    return {
+      message: 'Plan updated.',
+      plan: mapMasterPlanAndPackage(updated),
+    };
+  }
+
+  async updateStatus(planId: number, dto: UpdateMasterPlanAndPackageStatusDto) {
+    const existing = await this.prisma.subscriptionPlan.findUnique({
+      where: { id: planId },
+      select: { id: true, status: true, isActive: true },
+    });
+    if (!existing) {
+      throw new NotFoundException('Plan not found.');
+    }
+
+    let isActive = existing.isActive;
+    let status = existing.status;
+
+    if (dto.status) {
+      status = dto.status;
+      isActive = dto.status === SubscriptionPlanStatus.ACTIVE;
+    } else if (dto.isActive !== undefined) {
+      isActive = dto.isActive;
+      status = dto.isActive ? SubscriptionPlanStatus.ACTIVE : SubscriptionPlanStatus.INACTIVE;
+    }
+
+    const updated = await this.prisma.subscriptionPlan.update({
+      where: { id: planId },
+      data: {
+        isActive,
+        status,
+      },
+      include: masterPlanAndPackageInclude,
+    });
+
+    return {
+      message: `Plan ${isActive ? 'activated' : 'deactivated'}.`,
+      plan: mapMasterPlanAndPackage(updated),
     };
   }
 

@@ -41,16 +41,23 @@ export class ModuleSystemsService {
     return { systems: systems.map((system) => this.mapSystem(system)) };
   }
 
-  async listAvailableModules() {
+  async listAvailableModules(systemFilter?: string) {
+    const normalizedSystem = systemFilter?.trim().toUpperCase();
+    const where: Prisma.ModuleWhereInput = {
+      isActive: true,
+      ...(normalizedSystem && normalizedSystem !== 'ALL' ? { system: normalizedSystem } : {}),
+    };
+
     const modules = await this.prisma.module.findMany({
-      where: { isActive: true },
-      orderBy: [{ name: 'asc' }, { code: 'asc' }],
+      where,
+      orderBy: [{ system: 'asc' }, { name: 'asc' }, { code: 'asc' }],
       select: {
         id: true,
         code: true,
         name: true,
         description: true,
         icon: true,
+        system: true,
         isActive: true,
       },
     });
@@ -328,6 +335,7 @@ export class ModuleSystemsService {
         name: item.module.name,
         description: item.module.description ?? '',
         iconKey: item.module.icon,
+        system: item.module.system,
         sortOrder: item.sortOrder,
         isActive: item.module.isActive && item.isActive,
       })),
