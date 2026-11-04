@@ -113,9 +113,7 @@ describe('JournalVoucherLookupService', () => {
         expect.objectContaining({
           where: expect.objectContaining({
             status: TaxStatus.ACTIVE,
-            OR: expect.arrayContaining([
-              { transactionType: 'Purchases', taxType: 'FWT' },
-            ]),
+            OR: expect.arrayContaining([{ transactionType: 'Purchases', taxType: 'FWT' }]),
           }),
         }),
       );

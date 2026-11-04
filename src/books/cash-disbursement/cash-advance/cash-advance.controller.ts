@@ -11,6 +11,7 @@ import { CashAdvanceCopyFromCandidatesResponseDto } from './copy-from/dto/cash-a
 import { GetCashAdvanceCopyFromCandidatesQueryDto } from './copy-from/dto/get-cash-advance-copy-from-candidates-query.dto';
 import {
   CashAdvanceSettlementCandidatesResponseDto,
+  CashAdvanceSourceResponseSchema,
   GetCashAdvanceSettlementCandidatesQueryDto,
   GetCashAdvanceReceiptSourceQueryDto,
   GetCashAdvanceVoucherSourceQueryDto,
@@ -40,12 +41,20 @@ export class CashAdvanceController {
 
   @Get('settlement/voucher-source')
   @ApiOperation({ summary: 'Resolve the Cash Advance from voucher foreign keys and source allocations' })
+  @ApiOkResponse({
+    description: 'Cash Advance source, or null when no unique source is found.',
+    schema: CashAdvanceSourceResponseSchema,
+  })
   voucherSource(@CurrentUser() user: AuthUser, @Query() query: GetCashAdvanceVoucherSourceQueryDto) {
     return this.settlementService.findVoucherSource(user, query.documentType, query.documentId);
   }
 
   @Get('settlement/receipt-source')
   @ApiOperation({ summary: 'Resolve a receipt Cash Advance source from its saved settlement link' })
+  @ApiOkResponse({
+    description: 'Cash Advance source, or null when no matching refund settlement link is found.',
+    schema: CashAdvanceSourceResponseSchema,
+  })
   receiptSource(@CurrentUser() user: AuthUser, @Query() query: GetCashAdvanceReceiptSourceQueryDto) {
     return this.settlementService.findReceiptSource(user, query.documentType, query.documentId);
   }

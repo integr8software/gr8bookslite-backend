@@ -3,6 +3,16 @@ import { Transform } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, Min, Matches } from 'class-validator';
 import { toOptionalInt } from '../../../../common/utils/dto-transform.util';
 
+export const CashAdvanceSourceResponseSchema = {
+  type: 'object' as const,
+  nullable: true,
+  required: ['id', 'no'],
+  properties: {
+    id: { type: 'string' as const, description: 'Cash Advance ID.' },
+    no: { type: 'string' as const, description: 'Cash Advance transaction number.' },
+  },
+};
+
 export class GetCashAdvanceReceiptSourceQueryDto {
   @ApiProperty({ enum: ['AR', 'CR', 'OR'] })
   @IsIn(['AR', 'CR', 'OR'])
