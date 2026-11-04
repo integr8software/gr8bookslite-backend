@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { PaymentTypeStatus } from '#gr8neo/prisma/books';
+import { AcknowledgementReceiptStatus, PaymentTypeStatus } from '#gr8neo/prisma/books';
 import type { PaymentType, Prisma } from '#gr8neo/prisma/books';
 import type { AcknowledgementReceiptDetailDto } from './dto/acknowledgement-receipt-detail.dto';
 import type { BooksPrismaService } from '../../../prisma/books-prisma.service';
@@ -11,6 +11,7 @@ import { AcknowledgementReceiptService } from './acknowledgement-receipt.service
 import type { AcknowledgementReceiptAccountingService } from './services/acknowledgement-receipt-accounting.service';
 
 const dummyCore = {
+  createAuditLog: jest.fn().mockResolvedValue({}),
   assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
   auditUserNames: jest.fn().mockResolvedValue(new Map()),
   numberingReferences: jest.fn().mockReturnValue({}),
@@ -189,5 +190,67 @@ describe('AcknowledgementReceiptService write permissions', () => {
     await expect(service.create(user, {} as never)).rejects.toBeInstanceOf(ForbiddenException);
     await expect(service.update(user, '1', {})).rejects.toBeInstanceOf(ForbiddenException);
     await expect(service.updateStatus(user, '1', { status: 'FOR_APPROVAL' })).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
+
+describe('AcknowledgementReceiptService save submission and audit', () => {
+  it.each([true, false])('submits with approval workflow = %s and synchronizes the journal and audit', async (hasWorkflow) => {
+    const target = hasWorkflow ? AcknowledgementReceiptStatus.FOR_APPROVAL : AcknowledgementReceiptStatus.POSTED;
+    const current = {
+      id: 18n,
+      branchUnitId: 4,
+      status: AcknowledgementReceiptStatus.DRAFT,
+      temporaryId: null,
+      transactionNo: 'AR-18',
+      receiptNo: 'AR-18',
+      partyCodeSnapshot: 'EMP-18',
+      currencyCode: 'PHP',
+      exchangeRate: 1,
+      grossAmount: 500,
+      details: [],
+      journalEntries: [],
+    };
+    const update = jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...current, ...data }));
+    const updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const createAuditLog = jest.fn().mockResolvedValue({});
+    const reserveCopiedSettlement = jest.fn().mockResolvedValue(undefined);
+    const tx = {
+      approvalRule: { findFirst: jest.fn().mockResolvedValue(hasWorkflow ? { id: 1 } : null) },
+      acknowledgementReceipt: { update },
+      journalEntryHeader: { updateMany },
+      cashAdvanceSettlementDocument: { findUnique: jest.fn().mockResolvedValue({ cashAdvanceId: 9n, purpose: 'REFUND' }) },
+    };
+    const provider = {
+      persistence: { ...tx, $transaction: (callback: (client: typeof tx) => Promise<unknown>) => callback(tx) },
+    } as unknown as BooksPrismaService;
+    const core = { assertCompanyAccess: jest.fn().mockResolvedValue(undefined), createAuditLog } as unknown as CoreLookupService;
+    const accounting = { validatePersistedPayload: jest.fn() } as unknown as AcknowledgementReceiptAccountingService;
+    const settlement = { reserveCopiedSettlement } as unknown as CashAdvanceSettlementService;
+    const service = new AcknowledgementReceiptService(provider, core, accounting, {} as JournalVoucherCopySourceService, settlement);
+    jest.spyOn(service as never, 'findReceiptOrThrow').mockResolvedValue(current as never);
+    jest.spyOn(service as never, 'attachJournalEntries').mockImplementation(async (rows) => rows);
+    jest.spyOn(service as never, 'mapReceiptsWithAuditUsers').mockImplementation(async (rows) => rows);
+    const result = await service.updateStatus({ id: 2, companyId: 12, permissions: ['AR:update'] } as AuthUser, '18', {
+      status: AcknowledgementReceiptStatus.FOR_APPROVAL,
+    });
+    expect(result.receipt.status).toBe(target);
+    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: hasWorkflow ? 'For Approval' : 'Posted' }) }));
+    expect(createAuditLog).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        actorUserId: 2,
+        companyId: 12,
+        entityType: 'Acknowledgement Receipt',
+        entityId: '18',
+        action: 'STATUS_CHANGE',
+        metadata: expect.objectContaining({ status: target, module: 'Acknowledgement Receipt', referenceNo: 'AR-18' }),
+      }),
+    });
+    if (hasWorkflow) expect(reserveCopiedSettlement).not.toHaveBeenCalled();
+    else
+      expect(reserveCopiedSettlement).toHaveBeenCalledWith(
+        tx,
+        expect.anything(),
+        expect.objectContaining({ advanceId: 9n, documentType: 'AR', documentId: 18n, purpose: 'REFUND' }),
+      );
   });
 });

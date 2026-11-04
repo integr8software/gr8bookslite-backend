@@ -109,8 +109,13 @@ describe('CollectionReceiptService approval journal sync', () => {
       journalEntryHeader: { updateMany },
     };
     const service = new CollectionReceiptService(
-      { persistence: { $transaction: (callback: (client: typeof tx) => Promise<unknown>) => callback(tx) } } as unknown as BooksPrismaService,
-      { assertCompanyAccess: jest.fn().mockResolvedValue(undefined) } as unknown as CoreLookupService,
+      {
+        persistence: {
+          approvalRule: { findFirst: jest.fn().mockResolvedValue({ id: 1 }) },
+          $transaction: (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+        },
+      } as unknown as BooksPrismaService,
+      { assertCompanyAccess: jest.fn().mockResolvedValue(undefined), createAuditLog: jest.fn().mockResolvedValue({}) } as unknown as CoreLookupService,
       { validatePersistedPayload: jest.fn() } as unknown as CollectionReceiptAccountingService,
       {} as CashAdvanceSettlementService,
     );
@@ -118,7 +123,7 @@ describe('CollectionReceiptService approval journal sync', () => {
     jest.spyOn(service as never, 'attachJournalEntries').mockResolvedValue([current] as never);
     jest.spyOn(service as never, 'mapReceiptsWithAuditUsers').mockResolvedValue([current] as never);
 
-    await service.updateStatus({ companyId: 12, permissions: ['CR:update'] } as AuthUser, '7', { status: 'FOR_APPROVAL' });
+    await service.updateStatus({ id: 2, companyId: 12, permissions: ['CR:update'] } as AuthUser, '7', { status: 'FOR_APPROVAL' });
     expect(updateMany).toHaveBeenCalledWith({
       where: { companyId: 12, referenceId: 7n, referenceType: 'CR' },
       data: { status: 'For Approval' },
@@ -257,5 +262,67 @@ describe('CollectionReceiptService write permissions', () => {
     await expect(service.create(user, {} as never)).rejects.toBeInstanceOf(ForbiddenException);
     await expect(service.update(user, '1', {})).rejects.toBeInstanceOf(ForbiddenException);
     await expect(service.updateStatus(user, '1', { status: 'FOR_APPROVAL' })).rejects.toBeInstanceOf(ForbiddenException);
+  });
+});
+
+describe('CollectionReceiptService save submission and audit', () => {
+  it.each([true, false])('submits with approval workflow = %s and synchronizes the journal and audit', async (hasWorkflow) => {
+    const target = hasWorkflow ? CollectionReceiptStatus.FOR_APPROVAL : CollectionReceiptStatus.POSTED;
+    const current = {
+      id: 18n,
+      branchUnitId: 4,
+      status: CollectionReceiptStatus.DRAFT,
+      temporaryId: null,
+      transactionNo: 'CR-18',
+      receiptNo: 'CR-18',
+      partyCodeSnapshot: 'EMP-18',
+      currencyCode: 'PHP',
+      exchangeRate: 1,
+      grossAmount: 500,
+      details: [],
+      journalEntries: [],
+    };
+    const update = jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...current, ...data }));
+    const updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const createAuditLog = jest.fn().mockResolvedValue({});
+    const reserveCopiedSettlement = jest.fn().mockResolvedValue(undefined);
+    const tx = {
+      approvalRule: { findFirst: jest.fn().mockResolvedValue(hasWorkflow ? { id: 1 } : null) },
+      collectionReceipt: { update },
+      journalEntryHeader: { updateMany },
+      cashAdvanceSettlementDocument: { findUnique: jest.fn().mockResolvedValue({ cashAdvanceId: 9n, purpose: 'REFUND' }) },
+    };
+    const provider = {
+      persistence: { ...tx, $transaction: (callback: (client: typeof tx) => Promise<unknown>) => callback(tx) },
+    } as unknown as BooksPrismaService;
+    const core = { assertCompanyAccess: jest.fn().mockResolvedValue(undefined), createAuditLog } as unknown as CoreLookupService;
+    const accounting = { validatePersistedPayload: jest.fn() } as unknown as CollectionReceiptAccountingService;
+    const settlement = { reserveCopiedSettlement } as unknown as CashAdvanceSettlementService;
+    const service = new CollectionReceiptService(provider, core, accounting, settlement);
+    jest.spyOn(service as never, 'findReceiptOrThrow').mockResolvedValue(current as never);
+    jest.spyOn(service as never, 'attachJournalEntries').mockImplementation(async (rows) => rows);
+    jest.spyOn(service as never, 'mapReceiptsWithAuditUsers').mockImplementation(async (rows) => rows);
+    const result = await service.updateStatus({ id: 2, companyId: 12, permissions: ['CR:update'] } as AuthUser, '18', {
+      status: CollectionReceiptStatus.FOR_APPROVAL,
+    });
+    expect(result.receipt.status).toBe(target);
+    expect(updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: hasWorkflow ? 'For Approval' : 'Posted' }) }));
+    expect(createAuditLog).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        actorUserId: 2,
+        companyId: 12,
+        entityType: 'Collection Receipt',
+        entityId: '18',
+        action: 'STATUS_CHANGE',
+        metadata: expect.objectContaining({ status: target, module: 'Collection Receipt', referenceNo: 'CR-18' }),
+      }),
+    });
+    if (hasWorkflow) expect(reserveCopiedSettlement).not.toHaveBeenCalled();
+    else
+      expect(reserveCopiedSettlement).toHaveBeenCalledWith(
+        tx,
+        expect.anything(),
+        expect.objectContaining({ advanceId: 9n, documentType: 'CR', documentId: 18n, purpose: 'REFUND' }),
+      );
   });
 });

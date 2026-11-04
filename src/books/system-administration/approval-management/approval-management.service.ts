@@ -2349,6 +2349,9 @@ const PettyCashReplenishmentReferenceType = 'PCR';
 const RevolvingFundReferenceType = 'RF';
 const RevolvingFundReplenishmentReferenceType = 'RFR';
 const AdvancesToSuppliersReferenceType = 'ATS';
+const AcknowledgementReceiptReferenceType = 'AR';
+const OfficialReceiptReferenceType = 'OR';
+const CollectionReceiptReferenceType = 'CR';
 const CashAdvanceReferenceType = 'CA';
 const JournalEntryStatusPosted = 'Posted';
 const ApprovalStatusApproved = 'Approved';
@@ -2360,6 +2363,12 @@ const ApprovalActionRemarksMaxLength = 500;
 
 function getApprovalAuditTarget(referenceType: string): { entityType: string; module: string } | null {
   switch (referenceType) {
+    case AcknowledgementReceiptReferenceType:
+      return { entityType: 'Acknowledgement Receipt', module: 'Acknowledgement Receipt' };
+    case OfficialReceiptReferenceType:
+      return { entityType: 'Official Receipt', module: 'Official Receipt' };
+    case CollectionReceiptReferenceType:
+      return { entityType: 'Collection Receipt', module: 'Collection Receipt' };
     case PurchaseRequestReferenceType:
       return { entityType: 'PurchaseRequest', module: 'Purchase Request' };
     case PurchaseOrderReferenceType:

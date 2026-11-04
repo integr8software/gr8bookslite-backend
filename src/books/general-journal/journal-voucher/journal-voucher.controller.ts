@@ -62,6 +62,27 @@ export class JournalVoucherController {
     return this.journalVoucherCopySourceService.findCandidates(user, query);
   }
 
+  @Get('payment-voucher-usage')
+  @ApiOperation({ summary: 'List payment voucher sources already used by active journal vouchers' })
+  @ApiOkResponse({ description: 'Payment voucher source usage retrieved.' })
+  findPaymentVoucherUsage(@CurrentUser() user: AuthUser, @Query() query: GetJournalVoucherListQueryDto) {
+    return this.journalVoucherService.findPaymentVoucherUsage(user, query.branchUnitId);
+  }
+
+  @Get(':id/audit-trail')
+  @ApiOperation({ summary: 'Get audit trail for a journal voucher' })
+  @ApiOkResponse({ description: 'Journal voucher audit trail retrieved.' })
+  getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('all') all?: string) {
+    return this.journalVoucherService.getAuditTrail(user, id, all === 'true');
+  }
+
+  @Post(':id/view')
+  @ApiOperation({ summary: 'Record a journal voucher view' })
+  @ApiOkResponse({ description: 'Journal voucher view recorded.' })
+  recordView(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('mode') mode?: string) {
+    return this.journalVoucherService.recordView(user, id, mode);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get a journal voucher by ID' })
   @ApiOkResponse({ description: 'Journal voucher retrieved.' })

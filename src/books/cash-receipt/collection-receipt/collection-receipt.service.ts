@@ -16,10 +16,12 @@ import {
 } from '#gr8neo/prisma/books';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
+import { MaintenanceTransactionOptions } from '../../../common/constants/transaction.constant';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../common/utils/id.util';
+import { writeAuditEvent } from '../../../common/utils/audit-trail.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
@@ -274,8 +276,9 @@ export class CollectionReceiptService {
         }
 
         const saved = await tx.collectionReceipt.findUniqueOrThrow({ where: { id: created.id }, include: CollectionReceiptInclude });
+        await this.recordReceiptAudit(user, companyId, saved, 'CREATE');
         return (await this.attachJournalEntries([saved], tx))[0];
-      });
+      }, MaintenanceTransactionOptions);
 
       return {
         receipt: (await this.mapReceiptsWithAuditUsers([receipt]))[0],
@@ -384,8 +387,9 @@ export class CollectionReceiptService {
         }
 
         const saved = await tx.collectionReceipt.findUniqueOrThrow({ where: { id: collectionReceiptId }, include: CollectionReceiptInclude });
+        await this.recordReceiptAudit(user, companyId, saved, 'UPDATE');
         return (await this.attachJournalEntries([saved], tx))[0];
-      });
+      }, MaintenanceTransactionOptions);
 
       return {
         receipt: (await this.mapReceiptsWithAuditUsers([receipt]))[0],
@@ -401,12 +405,13 @@ export class CollectionReceiptService {
   async updateStatus(user: AuthUser, id: string, dto: UpdateCollectionReceiptStatusDto) {
     const companyId = this.getActiveCompanyId(user);
     await this.ensureCompanyAccess(user, companyId);
-    const targetStatus = this.normalizeStatus(dto.status);
-    const requiredAction = targetStatus === CollectionReceiptStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE;
+    const requestedStatus = this.normalizeStatus(dto.status);
+    const requiredAction = requestedStatus === CollectionReceiptStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE;
 
     this.ensureCan(user, companyId, requiredAction);
     const collectionReceiptId = parsePositiveBigIntId(id);
     const current = await this.findReceiptOrThrow(companyId, collectionReceiptId);
+    const targetStatus = await this.resolveSubmissionStatus(companyId, requestedStatus);
 
     if (current.status === targetStatus) {
       return {
@@ -416,7 +421,7 @@ export class CollectionReceiptService {
       };
     }
 
-    this.ensureStatusTransitionAllowed(current.status, targetStatus);
+    this.ensureStatusTransitionAllowed(current.status, requestedStatus);
 
     if (targetStatus === CollectionReceiptStatus.FOR_APPROVAL || targetStatus === CollectionReceiptStatus.POSTED) {
       if (!current.partyCodeSnapshot.trim() || current.partyCodeSnapshot === 'MANUAL') {
@@ -461,17 +466,33 @@ export class CollectionReceiptService {
         data: {
           ...(transactionNo !== current.transactionNo ? { referenceNo: transactionNo } : {}),
           status:
-            targetStatus === CollectionReceiptStatus.FOR_APPROVAL
-              ? 'For Approval'
-              : targetStatus === CollectionReceiptStatus.DISAPPROVED
-                ? 'Disapproved'
-                : targetStatus === CollectionReceiptStatus.CANCELLED
-                  ? 'Cancelled'
-                  : 'Draft',
+            targetStatus === CollectionReceiptStatus.POSTED
+              ? 'Posted'
+              : targetStatus === CollectionReceiptStatus.FOR_APPROVAL
+                ? 'For Approval'
+                : targetStatus === CollectionReceiptStatus.DISAPPROVED
+                  ? 'Disapproved'
+                  : targetStatus === CollectionReceiptStatus.CANCELLED
+                    ? 'Cancelled'
+                    : 'Draft',
         },
       });
+      if (targetStatus === CollectionReceiptStatus.POSTED) {
+        const refundLink = await tx.cashAdvanceSettlementDocument.findUnique({
+          where: { documentType_documentId: { documentType: 'CR', documentId: collectionReceiptId } },
+        });
+        if (refundLink?.purpose === CashAdvanceSettlementDocumentPurpose.REFUND) {
+          await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
+            advanceId: refundLink.cashAdvanceId,
+            documentType: 'CR',
+            documentId: collectionReceiptId,
+            purpose: CashAdvanceSettlementDocumentPurpose.REFUND,
+          });
+        }
+      }
+      await this.recordReceiptAudit(user, companyId, updated, 'STATUS_CHANGE');
       return updated;
-    });
+    }, MaintenanceTransactionOptions);
     const saved = (await this.attachJournalEntries([receipt]))[0];
 
     return {
@@ -1106,6 +1127,29 @@ export class CollectionReceiptService {
     }
 
     return dto as CreateCollectionReceiptDto;
+  }
+
+  private async resolveSubmissionStatus(companyId: number, requestedStatus: CollectionReceiptStatus) {
+    if (requestedStatus !== CollectionReceiptStatus.FOR_APPROVAL) return requestedStatus;
+    const workflow = await this.prisma.approvalRule.findFirst({
+      where: { companyId, moduleScope: CollectionReceiptModuleCode, status: 'Active', approverSetup: { status: 'Active', approvers: { some: {} } } },
+      select: { id: true },
+    });
+    return workflow ? CollectionReceiptStatus.FOR_APPROVAL : CollectionReceiptStatus.POSTED;
+  }
+
+  private recordReceiptAudit(user: AuthUser, companyId: number, record: { id: bigint; transactionNo: string; status: string }, action: string) {
+    return writeAuditEvent(this.core, {
+      user,
+      companyId,
+      entityType: 'Collection Receipt',
+      entityId: record.id,
+      action,
+      module: 'Collection Receipt',
+      referenceNo: record.transactionNo,
+      description: `Collection Receipt ${record.transactionNo} ${action.toLowerCase().replaceAll('_', ' ')}.`,
+      details: { status: record.status },
+    });
   }
 
   private normalizeStatus(status: string) {
