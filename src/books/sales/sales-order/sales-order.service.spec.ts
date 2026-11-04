@@ -24,6 +24,56 @@ describe('SalesOrderService', () => {
     generateTemporaryNumber.mockReset().mockResolvedValue('SO-TMP-000001');
   });
 
+  it('keeps an approved order number and status when edited', async () => {
+    const existing = {
+      id: 31n,
+      branchUnitId: 4,
+      companyId: 12,
+      customerName: 'Acme Trading',
+      formValues: {},
+      grossAmount: new Prisma.Decimal(100),
+      orderDate: new Date('2026-10-08'),
+      status: 'Approved',
+      temporaryId: 'SO-TMP-000001',
+      transactionNo: 'SO000001',
+      entries: [],
+    };
+    const update = jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...existing, ...data }));
+    const tx = {
+      salesOrder: { update, findUniqueOrThrow: jest.fn().mockResolvedValue(existing) },
+      salesOrderEntry: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    };
+    const prisma = {
+      persistence: {
+        salesOrder: { findFirst: jest.fn().mockResolvedValue(existing) },
+        $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
+      },
+    } as unknown as BooksPrismaService;
+    const core = {
+      assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+      findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 4 }),
+    } as unknown as CoreLookupService;
+    const resolveSubmissionStatus = jest.fn();
+    const service = new SalesOrderService(prisma, core, { resolveSalesOrderSubmissionStatus: resolveSubmissionStatus } as unknown as ApprovalManagementService);
+
+    const result = await service.update(user, '31', {
+      branchUnitId: 4,
+      customerName: 'Acme Trading',
+      orderDate: '2026-10-09',
+      grossAmount: 100,
+      formValues: { items: [] },
+    });
+
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'Approved', transactionNo: 'SO000001' }),
+      }),
+    );
+    expect(resolveSubmissionStatus).not.toHaveBeenCalled();
+    expect(generateTemporaryNumber).not.toHaveBeenCalled();
+    expect(result.order).toMatchObject({ status: 'Approved', transNo: 'SO000001' });
+  });
+
   it('creates the order in the resolved approval state and maps it to the client contract', async () => {
     const createdOrder = {
       id: 31n,

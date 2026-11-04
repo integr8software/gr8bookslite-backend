@@ -90,6 +90,7 @@ export class SalesInvoiceService {
     const existing = await this.findRecord(companyId, recordId);
     const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
     this.validateStatus(dto.status);
+    const status = existing.status === 'Approved' || existing.status === 'Posted' ? existing.status : dto.status;
     const record = await this.prisma.$transaction(async (tx) => {
       const deliveryReceipts = await this.validateReferencedDeliveryReceipts(tx, companyId, branchUnitId, dto.formValues);
       const headerReferences = await this.resolveHeaderReferences(tx, companyId, dto.formValues);
@@ -100,11 +101,11 @@ export class SalesInvoiceService {
           customerName: dto.customerName.trim(),
           ...headerReferences,
           dueDate: new Date(dto.dueDate),
-          formValues: dto.formValues as Prisma.InputJsonValue,
+          formValues: { ...dto.formValues, invoiceNo: existing.transactionNo, transNo: existing.transactionNo, status },
           grossAmount: new Prisma.Decimal(dto.grossAmount),
           invoiceDate: new Date(dto.invoiceDate),
-          status: dto.status,
-          transactionNo: dto.transactionNo.trim(),
+          status,
+          transactionNo: existing.transactionNo,
           attachments: (dto.attachments ?? existing.attachments) as Prisma.InputJsonValue,
           updatedByUserId: user.id,
         },
