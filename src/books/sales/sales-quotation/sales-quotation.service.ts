@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { isDeepStrictEqual } from 'node:util';
 import { Prisma } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../common/utils/id.util';
@@ -135,10 +136,17 @@ export class SalesQuotationService {
     const quotationId = parsePositiveBigIntId(id);
     const existing = await this.findRecord(companyId, quotationId);
     const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
+    if (!hasSalesQuotationChanges(existing, dto, branchUnitId)) {
+      return { quotation: this.map(existing), message: 'Sales quotation has no changes.' };
+    }
     let quotation: SalesQuotationWithEntries;
     try {
       quotation = await this.prisma.$transaction(async (tx) => {
         const isApproved = existing.status === 'Approved';
+        const temporaryId = isApproved
+          ? undefined
+          : (existing.temporaryId ??
+            (await generateTemporaryTransactionNumberForCompanyBranch(tx, { branchUnitId, companyId, moduleCode: 'SQ' }, this.core.numberingReferences())));
         const updated = await tx.salesQuotation.update({
           where: { id: quotationId },
           data: {
@@ -148,7 +156,7 @@ export class SalesQuotationService {
             grossAmount: new Prisma.Decimal(dto.grossAmount),
             quotationDate: new Date(dto.quotationDate),
             status: isApproved ? 'Approved' : 'DRAFT',
-            transactionNo: existing.transactionNo,
+            ...(temporaryId === undefined ? { transactionNo: existing.transactionNo } : { temporaryId, transactionNo: temporaryId }),
             updatedByUserId: user.id,
           },
         });
@@ -340,6 +348,53 @@ export class SalesQuotationService {
 
     if (entries.length > 0) await tx.salesQuotationEntry.createMany({ data: entries });
   }
+}
+
+function hasSalesQuotationChanges(existing: SalesQuotationWithEntries, dto: SaveSalesQuotationDto, branchUnitId: number) {
+  if (existing.branchUnitId !== branchUnitId || existing.customerName !== dto.customerName.trim()) return true;
+  if (existing.quotationDate.toISOString().slice(0, 10) !== dto.quotationDate.slice(0, 10)) return true;
+  if (Number(existing.grossAmount) !== dto.grossAmount) return true;
+
+  const ignoredHeaderKeys = new Set(['items', 'id', 'branchUnitId', 'transNo', 'temporaryId', 'status', 'partyName', 'prDate']);
+  const comparableHeader = (values: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(values).filter(([key, value]) => !ignoredHeaderKeys.has(key) && value !== undefined));
+  if (!isDeepStrictEqual(comparableHeader(existing.formValues as Record<string, unknown>), comparableHeader(dto.formValues))) return true;
+
+  const submittedItems = Array.isArray(dto.formValues.items) ? dto.formValues.items.filter(isRecord) : [];
+  if (existing.entries.length !== submittedItems.length) return true;
+  return existing.entries.some(
+    (entry, index) => !isDeepStrictEqual(comparableSalesQuotationItem(mapSalesQuotationEntry(entry)), comparableSalesQuotationItem(submittedItems[index])),
+  );
+}
+
+function comparableSalesQuotationItem(item: Record<string, unknown>) {
+  const text = (key: string) => {
+    const value = item[key];
+    if (typeof value === 'string') return value.trim();
+    if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') return String(value);
+    return '';
+  };
+  const number = (key: string) => Number(item[key] ?? 0);
+  const discountValueType = text('discountValueType') || 'Percentage';
+  return {
+    itemId: text('itemId'),
+    itemCode: text('itemCode'),
+    barcode: text('barcode'),
+    itemName: text('itemName'),
+    itemCategory: text('itemCategory'),
+    quantity: number('quantity'),
+    uom: text('uom'),
+    itemPrice: number('itemPrice'),
+    discountMaintenanceId: text('discountMaintenanceId'),
+    discountValueType,
+    discountPercent: discountValueType === 'Fixed' ? 0 : number('discountPercent'),
+    discountAmount: discountValueType === 'Fixed' ? number('discountAmount') : 0,
+    vatable: text('vatable'),
+    vatInclusive: text('vatInclusive'),
+    vatType: text('vatType'),
+    ewtRate: number('ewtRate'),
+    responsibilityCenter: text('responsibilityCenter'),
+  };
 }
 
 function mapSalesQuotationEntry(entry: SalesQuotationWithEntries['entries'][number]) {
