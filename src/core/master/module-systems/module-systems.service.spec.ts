@@ -9,6 +9,9 @@ describe('ModuleSystemsService', () => {
       update: jest.Mock;
       findMany: jest.Mock;
     };
+    module: {
+      findMany: jest.Mock;
+    };
   };
 
   beforeEach(() => {
@@ -17,6 +20,9 @@ describe('ModuleSystemsService', () => {
         findUnique: jest.fn(),
         create: jest.fn(),
         update: jest.fn(),
+        findMany: jest.fn(),
+      },
+      module: {
         findMany: jest.fn(),
       },
     };
@@ -96,5 +102,47 @@ describe('ModuleSystemsService', () => {
       }),
     );
     expect(result.system.code).toBe('EXISTING_CODE');
+  });
+
+  it('lists available modules ordered by system, name, and code', async () => {
+    prisma.module.findMany.mockResolvedValue([
+      { id: 1, code: 'COA', name: 'Chart of Accounts', description: null, icon: 'scale', system: 'BOOKS', isActive: true },
+      { id: 2, code: 'PRD', name: 'Payroll Dashboard', description: null, icon: 'dashboard', system: 'PAYROLL', isActive: true },
+      { id: 3, code: 'CRMD', name: 'CRM Dashboard', description: null, icon: 'dashboard', system: 'CRM', isActive: true },
+    ]);
+
+    const result = await service.listAvailableModules();
+
+    expect(prisma.module.findMany).toHaveBeenCalledWith({
+      where: { isActive: true },
+      orderBy: [{ system: 'asc' }, { name: 'asc' }, { code: 'asc' }],
+      select: {
+        id: true,
+        code: true,
+        name: true,
+        description: true,
+        icon: true,
+        system: true,
+        isActive: true,
+      },
+    });
+    expect(result.modules).toHaveLength(3);
+    expect(result.modules[0].system).toBe('BOOKS');
+  });
+
+  it('filters available modules by system when specified', async () => {
+    prisma.module.findMany.mockResolvedValue([
+      { id: 2, code: 'PRD', name: 'Payroll Dashboard', description: null, icon: 'dashboard', system: 'PAYROLL', isActive: true },
+    ]);
+
+    const result = await service.listAvailableModules('PAYROLL');
+
+    expect(prisma.module.findMany).toHaveBeenCalledWith({
+      where: { isActive: true, system: 'PAYROLL' },
+      orderBy: [{ system: 'asc' }, { name: 'asc' }, { code: 'asc' }],
+      select: expect.objectContaining({ system: true }),
+    });
+    expect(result.modules).toHaveLength(1);
+    expect(result.modules[0].code).toBe('PRD');
   });
 });
