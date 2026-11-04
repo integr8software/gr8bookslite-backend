@@ -509,6 +509,43 @@ describe('CashAdvanceSettlementService guards', () => {
     expect(result.outcome).toBe(expense.eq(10000) ? 'Exact' : expense.gt(10000) ? 'For Reimbursement' : 'For Refund');
   });
 
+  it.each([
+    [5000, 'Settled', '0.00', '0.00'],
+    [4000, 'For Refund', '1000.00', '0.00'],
+    [6000, 'For Reimbursement', '0.00', '1000.00'],
+  ] as const)('reconciles gross spending of %s without treating withholding as unused cash', async (gross, status, refund, reimbursement) => {
+    const { service, tx } = setup();
+    tx.cashAdvance.findFirst.mockResolvedValue({ ...advance, amount: new Prisma.Decimal(5000) });
+    jest.spyOn(service as never, 'documents').mockResolvedValue([
+      { id: '1', type: 'DV', documentId: '31', purpose: 'ADVANCE_RELEASE', effective: true, amount: new Prisma.Decimal(5000), status: 'POSTED' },
+    ] as never);
+    tx.journalVoucher.findMany.mockResolvedValue([
+      {
+        id: 71n, transactionNo: 'JV-71', documentDate: new Date('2026-11-04'), status: 'POSTED', dvId: 31n, cvId: null,
+        sourceDetails: [
+          { source: 'DV', grossAmount: 5000 },
+          { source: 'JV', grossAmount: gross, atcAmount: 80.35 },
+        ],
+      },
+    ] as never);
+    const net = new Prisma.Decimal(gross).minus('80.35');
+    tx.journalEntryHeader.findFirst.mockResolvedValue({
+      status: 'Posted', totalDebit: new Prisma.Decimal(gross), totalCredit: new Prisma.Decimal(gross),
+      details: [
+        { accountId: 20n, debit: new Prisma.Decimal(gross), credit: new Prisma.Decimal(0) },
+        { accountId: 12n, partyCodeSnapshot: 'EMP9', debit: new Prisma.Decimal(0), credit: Prisma.Decimal.min(net, 5000) },
+        { accountId: 13n, partyCodeSnapshot: 'EMP9', debit: new Prisma.Decimal(0), credit: Prisma.Decimal.max(net.minus(5000), 0) },
+        { accountId: 30n, debit: new Prisma.Decimal(0), credit: new Prisma.Decimal('80.35') },
+      ],
+    });
+    const summary = await service.summary(user, '19');
+    expect(summary.amounts.liquidated).toBe(new Prisma.Decimal(gross).toFixed(2));
+    expect(summary.amounts.advanceOutstanding).toBe(refund);
+    expect(summary.amounts.reimbursementOutstanding).toBe(reimbursement);
+    expect(summary.settlementStatus).toBe(status);
+    expect(summary.canClose).toBe(status === 'Settled');
+  });
+
   it.each(['CV', 'DV'] as const)('recognizes a posted Copy From %s release without manual linkage', async (type) => {
     const { service, tx } = setup();
     tx.cashAdvanceDetail.findMany.mockResolvedValue([{ id: 51n }] as never);

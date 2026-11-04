@@ -296,9 +296,21 @@ export class CashAdvanceSettlementService {
           .filter((line) => line.accountId === advance.party?.employeePayableAccountId)
           .reduce((sum, line) => sum.plus(line.credit).minus(line.debit), zero());
         if (advanceCleared.lt(0) || payable.lt(0) || !advanceCleared.plus(payable).gt(0)) continue;
-        liquidated = liquidated.plus(advanceCleared).plus(payable);
-        clearedTotal = clearedTotal.plus(advanceCleared);
-        payableTotal = payableTotal.plus(payable);
+        // Liquidation measures recorded gross spending, including VAT. Withholding
+        // reduces the employee-account credit but is not an unused advance.
+        // Exclude copied CV/DV details, which describe the original release.
+        const grossExpenses = (Array.isArray(voucher.sourceDetails) ? voucher.sourceDetails : []).reduce<Prisma.Decimal>((sum, detail) => {
+          if (!detail || typeof detail !== 'object' || Array.isArray(detail) || detail.source !== 'JV') return sum;
+          const amount = detail.grossAmount;
+          return typeof amount === 'number' && Number.isFinite(amount) ? sum.plus(money(amount)) : sum;
+        }, zero());
+        // Use source details only when they reconcile to the balanced posted JV;
+        // older vouchers without detail metadata retain their existing behavior.
+        const usesGrossExpenses = grossExpenses.gt(0) && grossExpenses.eq(money(journal.totalDebit));
+        const expenseAmount = usesGrossExpenses ? grossExpenses : advanceCleared.plus(payable);
+        liquidated = liquidated.plus(expenseAmount);
+        clearedTotal = clearedTotal.plus(usesGrossExpenses ? Prisma.Decimal.min(expenseAmount, release.amount) : advanceCleared);
+        payableTotal = payableTotal.plus(usesGrossExpenses ? Prisma.Decimal.max(expenseAmount.minus(release.amount), 0) : payable);
         completed.add(voucher.cvId ? `CV:${voucher.cvId}` : `DV:${voucher.dvId}`);
       }
       finalPosted =
