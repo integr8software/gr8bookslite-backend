@@ -47,7 +47,7 @@ export class RevolvingFundCopyFromCandidateDetailDto {
   @ApiPropertyOptional({ description: 'EWT code', example: 'WC100' })
   ewtCode?: string | null;
 
-  @ApiPropertyOptional({ enum: ['Inclusive', 'Top Up', 'None'] })
+  @ApiPropertyOptional({ enum: ['Inclusive', 'Gross Up', 'None'] })
   atcTreatment?: string;
 
   @ApiPropertyOptional({ description: 'EWT tax ID' })

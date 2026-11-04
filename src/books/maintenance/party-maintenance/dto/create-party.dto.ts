@@ -231,9 +231,9 @@ export class CreatePartyDto {
   @MaxLength(40)
   atcCode?: string | null;
 
-  @ApiPropertyOptional({ enum: ['Top Up', 'Inclusive', 'None'], description: 'Top Up is shown as Gross Up in the Party UI. None means no EWT treatment.' })
+  @ApiPropertyOptional({ enum: ['Gross Up', 'Inclusive', 'None'], description: 'EWT treatment. None means no EWT treatment.' })
   @IsOptional()
-  @IsIn(['Top Up', 'Inclusive', 'None'])
+  @IsIn(['Gross Up', 'Inclusive', 'None'])
   defaultTaxTreatment?: string;
 
   @ApiPropertyOptional({ maxLength: 40, nullable: true })

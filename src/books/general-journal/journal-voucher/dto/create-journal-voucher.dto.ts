@@ -147,11 +147,10 @@ export class JournalVoucherSourceDetailDto {
   @MaxLength(100)
   atc?: string;
 
-  @ApiPropertyOptional({ description: 'ATC treatment' })
+  @ApiPropertyOptional({ description: 'EWT treatment', enum: ['Inclusive', 'Gross Up', 'None'] })
   @IsOptional()
-  @IsString()
-  @MaxLength(100)
-  atcTreatment?: string;
+  @IsIn(['Inclusive', 'Gross Up', 'None'])
+  atcTreatment?: 'Inclusive' | 'Gross Up' | 'None';
 
   @ApiPropertyOptional({ description: 'ATC percentage' })
   @IsOptional()

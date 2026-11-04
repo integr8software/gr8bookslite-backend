@@ -144,9 +144,9 @@ export class RevolvingFundDetailDto {
   @MaxLength(80)
   atcCode?: string;
 
-  @ApiPropertyOptional({ enum: ['Inclusive', 'Top Up', 'None'], default: 'None' })
+  @ApiPropertyOptional({ enum: ['Inclusive', 'Gross Up', 'None'], default: 'None' })
   @IsOptional()
-  @IsIn(['Inclusive', 'Top Up', 'None'])
+  @IsIn(['Inclusive', 'Gross Up', 'None'])
   atcTreatment?: string;
 
   @ApiPropertyOptional({ description: 'ATC Percent', example: 2.0 })

@@ -38181,7 +38181,7 @@
           "defaultTaxTreatment": {
             "type": "string",
             "enum": [
-              "Top Up",
+              "Gross Up",
               "Inclusive",
               "None"
             ]
@@ -38755,7 +38755,7 @@
           "defaultTaxTreatment": {
             "type": "string",
             "enum": [
-              "Top Up",
+              "Gross Up",
               "Inclusive",
               "None"
             ]
@@ -39124,11 +39124,11 @@
           "defaultTaxTreatment": {
             "type": "string",
             "enum": [
-              "Top Up",
+              "Gross Up",
               "Inclusive",
               "None"
             ],
-            "description": "Top Up is shown as Gross Up in the Party UI. None means no EWT treatment."
+            "description": "EWT treatment. None means no EWT treatment."
           },
           "defaultPurchaseInputVatTaxSourceKey": {
             "type": "string",
@@ -39460,11 +39460,11 @@
           "defaultTaxTreatment": {
             "type": "string",
             "enum": [
-              "Top Up",
+              "Gross Up",
               "Inclusive",
               "None"
             ],
-            "description": "Top Up is shown as Gross Up in the Party UI. None means no EWT treatment."
+            "description": "EWT treatment. None means no EWT treatment."
           },
           "defaultPurchaseInputVatTaxSourceKey": {
             "type": "string",
@@ -46683,7 +46683,7 @@
             "type": "string",
             "enum": [
               "Inclusive",
-              "Top Up",
+              "Gross Up",
               "None"
             ]
           },
@@ -47459,8 +47459,12 @@
           },
           "atcTreatment": {
             "type": "string",
-            "maxLength": 100,
-            "description": "ATC treatment"
+            "description": "EWT treatment",
+            "enum": [
+              "Inclusive",
+              "Gross Up",
+              "None"
+            ]
           },
           "atcPercent": {
             "type": "number",
@@ -59472,7 +59476,7 @@
             "type": "string",
             "enum": [
               "Inclusive",
-              "Top Up",
+              "Gross Up",
               "None"
             ]
           },
@@ -60119,7 +60123,7 @@
           "atcTreatment": {
             "enum": [
               "Inclusive",
-              "Top Up",
+              "Gross Up",
               "None"
             ],
             "type": "string",
@@ -60815,7 +60819,7 @@
             "type": "string",
             "enum": [
               "Inclusive",
-              "Top Up",
+              "Gross Up",
               "None"
             ]
           },
@@ -61426,7 +61430,7 @@
           "atcTreatment": {
             "enum": [
               "Inclusive",
-              "Top Up",
+              "Gross Up",
               "None"
             ],
             "type": "string",
@@ -62172,7 +62176,7 @@
             "type": "string",
             "enum": [
               "Inclusive",
-              "Top Up",
+              "Gross Up",
               "None"
             ],
             "default": "Inclusive"
@@ -62988,7 +62992,7 @@
             "type": "string",
             "enum": [
               "Inclusive",
-              "Top Up",
+              "Gross Up",
               "None"
             ],
             "default": "Inclusive"
@@ -63390,7 +63394,7 @@
             "type": "string",
             "enum": [
               "Inclusive",
-              "Top Up",
+              "Gross Up",
               "None"
             ]
           },
@@ -64716,7 +64720,7 @@
             "type": "string",
             "enum": [
               "Inclusive",
-              "Top Up",
+              "Gross Up",
               "None"
             ],
             "default": "None"
@@ -65109,7 +65113,7 @@
             "type": "string",
             "enum": [
               "Inclusive",
-              "Top Up",
+              "Gross Up",
               "None"
             ]
           },
@@ -65813,7 +65817,7 @@
             "type": "string",
             "enum": [
               "Inclusive",
-              "Top Up",
+              "Gross Up",
               "None"
             ],
             "default": "None"
@@ -66196,7 +66200,7 @@
             "type": "string",
             "enum": [
               "Inclusive",
-              "Top Up",
+              "Gross Up",
               "None"
             ]
           },
@@ -66763,7 +66767,7 @@
           "atcTreatment": {
             "enum": [
               "Inclusive",
-              "Top Up",
+              "Gross Up",
               "None"
             ],
             "type": "string",
@@ -67118,7 +67122,7 @@
           "atcTreatment": {
             "enum": [
               "Inclusive",
-              "Top Up",
+              "Gross Up",
               "None"
             ],
             "type": "string",
