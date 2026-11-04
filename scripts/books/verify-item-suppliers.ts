@@ -6,6 +6,7 @@ import { PrismaModule } from '../../src/prisma/prisma.module';
 import { BooksPrismaService } from '../../src/prisma/books-prisma.service';
 import { domainPrismaClientOptions } from '../../src/prisma/postgres-url';
 import { ItemsService } from '../../src/books/maintenance/items/items.service';
+import { ItemBasicInfoType } from '../../src/books/maintenance/items/dto/item-basic-info.dto';
 import { AppRole } from '../../src/common/enums/app-role.enum';
 import type { AuthUser } from '../../src/common/interfaces/auth-user.interface';
 import { assertLocalDatabase } from '../../prisma/scripts/assertLocalDatabase';
@@ -47,6 +48,7 @@ async function verify() {
           const item = await service.create(user, {
             code: `VERIFY-${Date.now()}`,
             name: 'Supplier persistence verification',
+            itemType: ItemBasicInfoType.GOODS,
             categoryId: category.id.toString(),
             unitOfMeasurementId: unit.id.toString(),
             suppliers: [supplier],

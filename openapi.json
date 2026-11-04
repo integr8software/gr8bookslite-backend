@@ -3981,6 +3981,43 @@
         ]
       }
     },
+    "/api/v1/maintenance/items/quick-entry": {
+      "post": {
+        "operationId": "ItemsController_createQuickEntry_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateItemsQuickEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ItemBasicInfoListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create multiple items with pricing in one transaction",
+        "tags": [
+          "Items"
+        ]
+      }
+    },
     "/api/v1/maintenance/items/{id}/pricing": {
       "get": {
         "operationId": "ItemsController_getPricing_v1",
@@ -33666,6 +33703,16 @@
           "id": {
             "type": "string"
           },
+          "itemType": {
+            "nullable": true,
+            "enum": [
+              "Goods",
+              "Services",
+              "Expenses",
+              "Fixed Asset"
+            ],
+            "type": "string"
+          },
           "categoryName": {
             "type": "string"
           },
@@ -33879,6 +33926,15 @@
             "type": "string",
             "maxLength": 150
           },
+          "itemType": {
+            "enum": [
+              "Goods",
+              "Services",
+              "Expenses",
+              "Fixed Asset"
+            ],
+            "type": "string"
+          },
           "barcode": {
             "type": "string",
             "maxLength": 100
@@ -33933,8 +33989,90 @@
         "required": [
           "code",
           "name",
+          "itemType",
           "categoryId",
           "unitOfMeasurementId"
+        ]
+      },
+      "QuickEntryItemDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 50,
+            "description": "Required when item numbering is manual."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "itemType": {
+            "enum": [
+              "Goods",
+              "Services",
+              "Expenses",
+              "Fixed Asset"
+            ],
+            "type": "string"
+          },
+          "categoryId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "unitOfMeasurementId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "brand": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "cost": {
+            "type": "number",
+            "minimum": 0
+          },
+          "suggestedPrice": {
+            "type": "number",
+            "minimum": 0
+          },
+          "sellingPrice": {
+            "type": "number",
+            "minimum": 0
+          },
+          "taxTreatment": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          }
+        },
+        "required": [
+          "name",
+          "itemType",
+          "categoryId",
+          "unitOfMeasurementId",
+          "cost",
+          "suggestedPrice",
+          "sellingPrice"
+        ]
+      },
+      "CreateItemsQuickEntryDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "items": {
+            "minItems": 1,
+            "maxItems": 50,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/QuickEntryItemDto"
+            }
+          }
+        },
+        "required": [
+          "items"
         ]
       },
       "UpdateItemBasicInfoDto": {
@@ -33959,6 +34097,15 @@
           "name": {
             "type": "string",
             "maxLength": 150
+          },
+          "itemType": {
+            "enum": [
+              "Goods",
+              "Services",
+              "Expenses",
+              "Fixed Asset"
+            ],
+            "type": "string"
           },
           "barcode": {
             "type": "string",

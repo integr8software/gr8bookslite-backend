@@ -1,4 +1,5 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { isDeepStrictEqual } from 'node:util';
 import { Prisma } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../common/utils/id.util';
@@ -133,10 +134,17 @@ export class SalesOrderService {
     const orderId = parsePositiveBigIntId(id);
     const existing = await this.findRecord(companyId, orderId);
     const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
+    if (!hasSalesOrderChanges(existing, dto, branchUnitId)) {
+      return { order: this.map(existing), message: 'Sales order has no changes.' };
+    }
     let order: SalesOrderWithEntries;
     try {
       order = await this.prisma.$transaction(async (tx) => {
         const isApproved = existing.status === 'Approved';
+        const temporaryId = isApproved
+          ? undefined
+          : (existing.temporaryId ??
+            (await generateTemporaryTransactionNumberForCompanyBranch(tx, { branchUnitId, companyId, moduleCode: 'SO' }, this.core.numberingReferences())));
         const updated = await tx.salesOrder.update({
           where: { id: orderId },
           data: {
@@ -146,7 +154,7 @@ export class SalesOrderService {
             grossAmount: new Prisma.Decimal(dto.grossAmount),
             orderDate: new Date(dto.orderDate),
             status: isApproved ? 'Approved' : 'DRAFT',
-            transactionNo: existing.transactionNo,
+            ...(temporaryId === undefined ? { transactionNo: existing.transactionNo } : { temporaryId, transactionNo: temporaryId }),
             updatedByUserId: user.id,
           },
         });
@@ -335,6 +343,53 @@ export class SalesOrderService {
 
     if (entries.length > 0) await tx.salesOrderEntry.createMany({ data: entries });
   }
+}
+
+function hasSalesOrderChanges(existing: SalesOrderWithEntries, dto: SaveSalesOrderDto, branchUnitId: number) {
+  if (existing.branchUnitId !== branchUnitId || existing.customerName !== (dto.customerName.trim() || 'Customer')) return true;
+  if (existing.orderDate.toISOString().slice(0, 10) !== dto.orderDate.slice(0, 10)) return true;
+  if (Number(existing.grossAmount) !== dto.grossAmount) return true;
+
+  const ignoredHeaderKeys = new Set(['items', 'id', 'branchUnitId', 'transNo', 'temporaryId', 'status', 'partyName', 'prDate']);
+  const comparableHeader = (values: Record<string, unknown>) =>
+    Object.fromEntries(Object.entries(values).filter(([key, value]) => !ignoredHeaderKeys.has(key) && value !== undefined));
+  if (!isDeepStrictEqual(comparableHeader(existing.formValues as Record<string, unknown>), comparableHeader(dto.formValues))) return true;
+
+  const submittedItems = Array.isArray(dto.formValues.items) ? dto.formValues.items.filter(isRecord) : [];
+  if (existing.entries.length !== submittedItems.length) return true;
+  return existing.entries.some(
+    (entry, index) => !isDeepStrictEqual(comparableSalesOrderItem(mapSalesOrderEntry(entry)), comparableSalesOrderItem(submittedItems[index])),
+  );
+}
+
+function comparableSalesOrderItem(item: Record<string, unknown>) {
+  const text = (key: string) => {
+    const value = item[key];
+    if (typeof value === 'string') return value.trim();
+    if (typeof value === 'number' || typeof value === 'boolean' || typeof value === 'bigint') return String(value);
+    return '';
+  };
+  const number = (key: string) => Number(item[key] ?? 0);
+  const discountValueType = text('discountValueType') || 'Percentage';
+  return {
+    itemId: text('itemId'),
+    itemCode: text('itemCode'),
+    barcode: text('barcode'),
+    itemName: text('itemName'),
+    itemCategory: text('itemCategory'),
+    quantity: number('quantity'),
+    uom: text('uom'),
+    itemPrice: number('itemPrice'),
+    discountMaintenanceId: text('discountMaintenanceId'),
+    discountValueType,
+    discountPercent: discountValueType === 'Fixed' ? 0 : number('discountPercent'),
+    discountAmount: discountValueType === 'Fixed' ? number('discountAmount') : 0,
+    vatable: text('vatable'),
+    vatInclusive: text('vatInclusive'),
+    vatType: text('vatType'),
+    ewtRate: number('ewtRate'),
+    responsibilityCenter: text('responsibilityCenter'),
+  };
 }
 
 function mapSalesOrderEntry(entry: SalesOrderWithEntries['entries'][number]) {

@@ -11,6 +11,7 @@ import {
   ItemBasicInfoOptionsResponseDto,
 } from './dto/item-basic-info.dto';
 import { UpsertItemPricingDto, ItemPricingResponseDto } from './dto/item-pricing.dto';
+import { CreateItemsQuickEntryDto } from './dto/item-quick-entry.dto';
 import { ItemsService } from './items.service';
 import { ItemsLookupService } from './lookups/items-lookup.service';
 
@@ -50,6 +51,13 @@ export class ItemsController {
   @ApiCreatedResponse({ type: ItemBasicInfoResponseDto })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateItemBasicInfoDto) {
     return this.items.create(user, dto);
+  }
+
+  @Post('quick-entry')
+  @ApiOperation({ summary: 'Create multiple items with pricing in one transaction' })
+  @ApiCreatedResponse({ type: ItemBasicInfoListResponseDto })
+  createQuickEntry(@CurrentUser() user: AuthUser, @Body() dto: CreateItemsQuickEntryDto) {
+    return this.items.createQuickEntry(user, dto);
   }
 
   @Patch(':id')
