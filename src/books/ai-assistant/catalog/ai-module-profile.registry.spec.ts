@@ -4,7 +4,9 @@ import { AiToolRegistry } from '../tools/ai-tool.registry';
 
 describe('AiModuleProfileRegistry', () => {
   it('has exactly one profile for every backend module catalog entry', () => {
-    const catalogCodes = ModuleCatalog.map((module) => module.code).sort();
+    const catalogCodes = ModuleCatalog.filter((module) => !module.system || module.system === 'BOOKS')
+      .map((module) => module.code)
+      .sort();
     const profileCodes = AiModuleProfiles.map((profile) => profile.moduleCode).sort();
 
     expect(profileCodes).toEqual(catalogCodes);

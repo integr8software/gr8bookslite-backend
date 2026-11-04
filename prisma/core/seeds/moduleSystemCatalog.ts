@@ -282,10 +282,7 @@ export const PayrollSidebarTemplate = [
     key: 'employee-management',
     label: 'Employee Management',
     iconName: 'users',
-    children: [
-      link('employee-management-employees', 'EMP', 'users', 'Employees'),
-      link('employee-management-records', 'ER', 'userCheck', 'Employee Records'),
-    ],
+    children: [link('employee-management-employees', 'EMP', 'users', 'Employees'), link('employee-management-records', 'ER', 'userCheck', 'Employee Records')],
   },
   {
     itemType: 'SECTION',
