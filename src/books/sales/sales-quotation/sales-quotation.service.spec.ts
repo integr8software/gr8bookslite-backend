@@ -19,6 +19,60 @@ describe('SalesQuotationService', () => {
     generateTemporaryNumber.mockReset().mockResolvedValue('SQ-TMP-000001');
   });
 
+  it('keeps an approved quotation number and status when edited', async () => {
+    const existing = {
+      id: 31n,
+      branchUnitId: 4,
+      companyId: 12,
+      customerName: 'Acme Trading',
+      formValues: {},
+      grossAmount: new Prisma.Decimal(100),
+      quotationDate: new Date('2026-10-08'),
+      status: 'Approved',
+      temporaryId: 'SQ-TMP-000001',
+      transactionNo: 'SQ000001',
+      entries: [],
+    };
+    const update = jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...existing, ...data }));
+    const tx = {
+      salesQuotation: { update, findUniqueOrThrow: jest.fn().mockResolvedValue(existing) },
+      salesQuotationEntry: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+    };
+    const prisma = {
+      persistence: {
+        salesQuotation: { findFirst: jest.fn().mockResolvedValue(existing) },
+        $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
+      },
+    } as unknown as BooksPrismaService;
+    const core = {
+      assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+      findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 4 }),
+    } as unknown as CoreLookupService;
+    const resolveSubmissionStatus = jest.fn();
+    const service = new SalesQuotationService(prisma, core, {
+      resolveSalesQuotationSubmissionStatus: resolveSubmissionStatus,
+    } as unknown as ApprovalManagementService);
+
+    const result = await service.update(user, '31', {
+      branchUnitId: 4,
+      customerName: 'Acme Trading',
+      quotationDate: '2026-10-09',
+      grossAmount: 100,
+      transactionNo: 'SQ-TMP-999999',
+      status: 'Draft',
+      formValues: { items: [] },
+    });
+
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: 'Approved', transactionNo: 'SQ000001' }),
+      }),
+    );
+    expect(resolveSubmissionStatus).not.toHaveBeenCalled();
+    expect(generateTemporaryNumber).not.toHaveBeenCalled();
+    expect(result.quotation).toMatchObject({ status: 'Approved', transNo: 'SQ000001' });
+  });
+
   it('creates the quotation in the resolved approval state and maps it to the client contract', async () => {
     const createdQuotation = {
       id: 31n,
