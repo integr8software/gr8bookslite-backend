@@ -7,6 +7,14 @@ export enum ItemBasicInfoStatus {
   ACTIVE = 'ACTIVE',
   INACTIVE = 'INACTIVE',
 }
+
+export enum ItemBasicInfoType {
+  GOODS = 'Goods',
+  SERVICES = 'Services',
+  EXPENSES = 'Expenses',
+  FIXED_ASSET = 'Fixed Asset',
+}
+
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
 export class CreateItemBasicInfoDto {
@@ -45,6 +53,10 @@ export class CreateItemBasicInfoDto {
   @IsNotEmpty()
   @MaxLength(150)
   name!: string;
+
+  @ApiProperty({ enum: ItemBasicInfoType })
+  @IsEnum(ItemBasicInfoType)
+  itemType!: ItemBasicInfoType;
 
   @ApiPropertyOptional({ maxLength: 100 })
   @ValidateIf((_o, value) => value !== undefined)
@@ -116,9 +128,10 @@ export class CreateItemBasicInfoDto {
 
 export class UpdateItemBasicInfoDto extends PartialType(OmitType(CreateItemBasicInfoDto, ['branchUnitId'] as const), { skipNullProperties: false }) {}
 
-export class ItemBasicInfoResponseDto extends OmitType(CreateItemBasicInfoDto, ['branchUnitId'] as const) {
+export class ItemBasicInfoResponseDto extends OmitType(CreateItemBasicInfoDto, ['branchUnitId', 'itemType'] as const) {
   @ApiProperty({ type: [ItemSupplierResponseDto] }) suppliers: ItemSupplierResponseDto[] = [];
   @ApiProperty() id!: string;
+  @ApiPropertyOptional({ enum: ItemBasicInfoType, nullable: true }) itemType?: ItemBasicInfoType | null;
   @ApiProperty() categoryName!: string;
   @ApiProperty() unitOfMeasurementSymbol!: string;
   @ApiProperty() responsibilityCenterName!: string;

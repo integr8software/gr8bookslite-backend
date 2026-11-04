@@ -217,6 +217,122 @@ describe('SalesOrderService', () => {
     });
   });
 
+  function createUpdateService() {
+    const itemInput = {
+      id: '51',
+      itemId: '7',
+      itemCode: 'ITM-7',
+      barcode: '',
+      itemName: 'Monitor',
+      itemCategory: 'Electronics',
+      quantity: 1,
+      uom: 'PC',
+      itemPrice: 100,
+      discountValueType: 'Percentage',
+      discountPercent: 0,
+      discountAmount: 0,
+      vatable: 'False',
+      vatInclusive: 'False',
+      ewtRate: 0,
+    };
+    const savedEntry = {
+      id: 51n,
+      itemId: '7',
+      itemCode: 'ITM-7',
+      barcode: null,
+      itemName: 'Monitor',
+      itemCategory: 'Electronics',
+      quantity: new Prisma.Decimal(1),
+      uom: 'PC',
+      itemPrice: new Prisma.Decimal(100),
+      grossAmount: new Prisma.Decimal(100),
+      discountMaintenanceId: null,
+      discountValueType: 'PERCENTAGE',
+      discountRate: new Prisma.Decimal(0),
+      discountAmount: new Prisma.Decimal(0),
+      grossAfterDiscount: new Prisma.Decimal(100),
+      vatable: false,
+      vatInclusive: false,
+      vatType: null,
+      vatAmount: new Prisma.Decimal(0),
+      ewtRate: new Prisma.Decimal(0),
+      ewtAmount: new Prisma.Decimal(0),
+      netOfVatAmount: new Prisma.Decimal(100),
+      netAmount: new Prisma.Decimal(100),
+      responsibilityCenter: null,
+    };
+    const existing = {
+      id: 31n,
+      branchUnitId: 4,
+      companyId: 12,
+      customerName: 'Acme Trading',
+      formValues: { partyCode: 'CUS-1', partyName: 'Acme Trading', prDate: '2026-10-08', remarks: '' },
+      grossAmount: new Prisma.Decimal(100),
+      orderDate: new Date('2026-10-08T00:00:00.000Z'),
+      status: 'APPROVED',
+      temporaryId: 'SO-TMP-000001',
+      transactionNo: 'SO-000001',
+      entries: [savedEntry],
+    };
+    let saved = existing;
+    const update = jest.fn().mockImplementation(({ data }) => {
+      saved = { ...saved, ...data };
+      return Promise.resolve(saved);
+    });
+    const tx = {
+      salesOrder: { update, findUniqueOrThrow: jest.fn().mockImplementation(() => Promise.resolve(saved)) },
+      salesOrderEntry: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    };
+    const prisma = {
+      persistence: {
+        salesOrder: { findFirst: jest.fn().mockResolvedValue(existing) },
+        $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
+      },
+    } as unknown as BooksPrismaService;
+    const core = {
+      assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+      findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 4 }),
+      createAuditLog: jest.fn().mockResolvedValue({}),
+      numberingReferences: jest.fn().mockReturnValue({}),
+    } as unknown as CoreLookupService;
+    const approvalManagement = {
+      resolveSalesOrderSubmissionStatus: jest.fn().mockResolvedValue('FOR_APPROVAL'),
+    } as unknown as ApprovalManagementService;
+    return { service: new SalesOrderService(prisma, core, approvalManagement), update, itemInput };
+  }
+
+  it('keeps the issued SO number and status when saved without changes', async () => {
+    const { service, update, itemInput } = createUpdateService();
+    const result = await service.update(user, '31', {
+      branchUnitId: 4,
+      customerName: 'Acme Trading',
+      orderDate: '2026-10-08',
+      grossAmount: 100,
+      formValues: { partyCode: 'CUS-1', partyName: 'Acme Trading', prDate: '2026-10-08', remarks: '', items: [itemInput] },
+    });
+
+    expect(update).not.toHaveBeenCalled();
+    expect(generateTemporaryNumber).not.toHaveBeenCalled();
+    expect(result.order.transNo).toBe('SO-000001');
+    expect(result.order.status).toBe('APPROVED');
+  });
+
+  it('returns an edited issued SO to its temporary number', async () => {
+    const { service, update, itemInput } = createUpdateService();
+    const result = await service.update(user, '31', {
+      branchUnitId: 4,
+      customerName: 'Acme Trading',
+      orderDate: '2026-10-08',
+      grossAmount: 100,
+      formValues: { partyCode: 'CUS-1', partyName: 'Acme Trading', prDate: '2026-10-08', remarks: 'Revised', items: [itemInput] },
+    });
+
+    expect(update).toHaveBeenCalledWith({ where: { id: 31n }, data: expect.objectContaining({ transactionNo: 'SO-TMP-000001' }) });
+    expect(generateTemporaryNumber).not.toHaveBeenCalled();
+    expect(result.order.transNo).toBe('SO-TMP-000001');
+    expect(result.order.status).toBe('For Approval');
+  });
+
   it('calculates a manual fixed discount before extracting VAT from an inclusive SO line', async () => {
     const createdOrder = {
       id: 32n,
