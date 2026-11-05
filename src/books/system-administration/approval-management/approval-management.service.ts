@@ -1141,7 +1141,7 @@ export class ApprovalManagementService {
       where: {
         companyId,
         deletedAt: null,
-        status: { in: [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL] },
+        status: DisbursementVoucherStatus.FOR_APPROVAL,
       },
       select: {
         amount: true,

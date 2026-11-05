@@ -483,6 +483,9 @@ describe('ApprovalManagementService', () => {
 
     expect(cvCreateArg?.data.referenceNo).toBe('CV-6');
     expect(dvCreateArg?.data.referenceNo).toBe('DV-8');
+    expect(prisma.disbursementVoucher.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ status: 'FOR_APPROVAL' }),
+    }));
   });
 
   it('lists petty cash vouchers for approval without a journal entry header', async () => {

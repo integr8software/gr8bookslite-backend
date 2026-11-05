@@ -192,42 +192,40 @@ export class CashAdvanceService {
     await this.core.assertCompanyAccess(user, companyId);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? CashAdvanceStatus.DRAFT);
-    const temporaryTransactionNo =
-      targetStatus === CashAdvanceStatus.DRAFT
-        ? await generateTemporaryTransactionNumberForCompanyBranch(
-            this.prisma,
-            { branchUnitId, companyId, moduleCode: CashAdvanceModuleCode },
-            this.core.numberingReferences(),
-          )
-        : null;
-    const transactionNo =
-      temporaryTransactionNo ??
-      (await resolveTransactionNumberForCompanyBranch(
-        this.prisma,
-        {
-          branchUnitId,
-          companyId,
-          moduleCode: CashAdvanceModuleCode,
-          requestedTransactionNumber: cleanOptional(dto.transactionNo ?? dto.transNo),
-          isIssued: (transactionNo) => this.isBatchNoIssued(companyId, transactionNo),
-        },
-        this.core.numberingReferences(),
-      ));
-    const existing = await this.prisma.cashAdvance.findFirst({
-      where: { companyId, transactionNo },
-      select: { id: true },
-    });
-
-    if (existing) {
-      throw new BadRequestException('Cash Advance transaction number already exists.');
-    }
-
     if (this.isSubmittedStatus(targetStatus)) {
       this.assertCashAdvanceDtoReady(dto);
       await this.assertRequestPolicy(companyId, branchUnitId, dto.items ?? []);
     }
 
-    await this.prisma.$transaction(async (tx) => {
+    const transactionNo = await this.prisma.$transaction(async (tx) => {
+      const temporaryTransactionNo =
+        targetStatus === CashAdvanceStatus.DRAFT
+          ? await generateTemporaryTransactionNumberForCompanyBranch(
+              tx,
+              { branchUnitId, companyId, moduleCode: CashAdvanceModuleCode },
+              this.core.numberingReferences(),
+            )
+          : null;
+      const transactionNo =
+        temporaryTransactionNo ??
+        (await resolveTransactionNumberForCompanyBranch(
+          tx,
+          {
+            branchUnitId,
+            companyId,
+            moduleCode: CashAdvanceModuleCode,
+            requestedTransactionNumber: cleanOptional(dto.transactionNo ?? dto.transNo),
+            isIssued: (value) => this.isBatchNoIssued(companyId, value, tx),
+          },
+          this.core.numberingReferences(),
+        ));
+      const existing = await tx.cashAdvance.findFirst({
+        where: { companyId, transactionNo },
+        select: { id: true },
+      });
+      if (existing) {
+        throw new BadRequestException('Cash Advance transaction number already exists.');
+      }
       const header = await this.createRows(
         user,
         companyId,
@@ -248,6 +246,7 @@ export class CashAdvanceService {
         { status: header.status },
         tx,
       );
+      return transactionNo;
     });
     return this.findOne(user, transactionNo);
   }
@@ -286,7 +285,7 @@ export class CashAdvanceService {
                 companyId,
                 moduleCode: CashAdvanceModuleCode,
                 requestedTransactionNumber: null,
-                isIssued: (value) => this.isBatchNoIssued(companyId, value),
+                isIssued: (value) => this.isBatchNoIssued(companyId, value, tx),
               },
               this.core.numberingReferences(),
             );
@@ -362,22 +361,23 @@ export class CashAdvanceService {
     }
 
     const batchNo = getBatchTransNo(rows[0].transactionNo);
-    const finalBatchNo =
-      targetStatus !== CashAdvanceStatus.DRAFT && rows[0].temporaryTransactionNo
-        ? await resolveTransactionNumberForCompanyBranch(
-            this.prisma,
-            {
-              branchUnitId: rows[0].branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
-              companyId,
-              moduleCode: CashAdvanceModuleCode,
-              requestedTransactionNumber: null,
-              isIssued: (value) => this.isBatchNoIssued(companyId, value),
-            },
-            this.core.numberingReferences(),
-          )
-        : batchNo;
+    let finalBatchNo = batchNo;
     const actionDate = new Date();
     await this.prisma.$transaction(async (tx) => {
+      finalBatchNo =
+        targetStatus !== CashAdvanceStatus.DRAFT && rows[0].temporaryTransactionNo
+          ? await resolveTransactionNumberForCompanyBranch(
+              tx,
+              {
+                branchUnitId: rows[0].branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
+                companyId,
+                moduleCode: CashAdvanceModuleCode,
+                requestedTransactionNumber: null,
+                isIssued: (value) => this.isBatchNoIssued(companyId, value, tx),
+              },
+              this.core.numberingReferences(),
+            )
+          : batchNo;
       await tx.cashAdvance.updateMany({
         where: { companyId, transactionNo: batchNo, deletedAt: null },
         data: {
@@ -748,9 +748,9 @@ export class CashAdvanceService {
     return rows;
   }
 
-  private async isBatchNoIssued(companyId: number, transactionNo: string) {
+  private async isBatchNoIssued(companyId: number, transactionNo: string, tx: Prisma.TransactionClient = this.prisma) {
     const batchNo = getBatchTransNo(transactionNo);
-    const count = await this.prisma.cashAdvance.count({
+    const count = await tx.cashAdvance.count({
       where: { companyId, transactionNo: batchNo },
     });
     return count > 0;
@@ -957,9 +957,11 @@ export class CashAdvanceService {
     if (!requested.size) return;
     const parties = await this.prisma.party.findMany({
       where: { companyId, deletedAt: null, partyCodeNo: { in: [...requested.keys()] } },
-      select: { id: true, partyCodeNo: true, cashAdvanceLimit: true },
+      select: { id: true, partyCodeNo: true, partyName: true, firstName: true, middleName: true, lastName: true, suffixName: true, cashAdvanceLimit: true },
     });
     for (const party of parties) {
+      const fullName = [party.firstName, party.middleName, party.lastName, party.suffixName].filter(Boolean).join(' ').trim();
+      const partyName = party.partyName?.trim() || fullName || 'Unnamed employee';
       const active = await this.prisma.cashAdvanceDetail.findMany({
         where: {
           companyId,
@@ -973,7 +975,7 @@ export class CashAdvanceService {
         select: { amount: true },
       });
       if (!settings.allowConcurrentRequests && active.length) {
-        throw new BadRequestException(`${party.partyCodeNo} already has a Cash Advance in progress.`);
+        throw new BadRequestException(`${partyName} already has a Cash Advance in progress.`);
       }
       const limit =
         settings.allowPartyLimitOverride && party.cashAdvanceLimit !== null
@@ -984,7 +986,7 @@ export class CashAdvanceService {
       if (limit !== null) {
         const outstanding = active.reduce((sum, row) => sum.plus(row.amount), new Prisma.Decimal(0));
         if (outstanding.plus(requested.get(party.partyCodeNo)!).greaterThan(limit)) {
-          throw new BadRequestException(`${party.partyCodeNo} exceeds the Cash Advance limit of ${limit.toFixed(2)}.`);
+          throw new BadRequestException(`${partyName} exceeds the Cash Advance limit of ${limit.toFixed(2)}.`);
         }
       }
     }
@@ -1018,7 +1020,7 @@ export class CashAdvanceService {
   }
 
   private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: CashAdvanceStatus) {
-    if (requestedStatus !== CashAdvanceStatus.FOR_APPROVAL) {
+    if (requestedStatus !== CashAdvanceStatus.FOR_APPROVAL && requestedStatus !== CashAdvanceStatus.POSTED) {
       return requestedStatus;
     }
 
@@ -1039,6 +1041,9 @@ export class CashAdvanceService {
       },
     });
 
+    if (workflow && requestedStatus === CashAdvanceStatus.POSTED) {
+      throw new BadRequestException('Approve this Cash Advance through the configured approval workflow.');
+    }
     return workflow ? CashAdvanceStatus.FOR_APPROVAL : CashAdvanceStatus.POSTED;
   }
 

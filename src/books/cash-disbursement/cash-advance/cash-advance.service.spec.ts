@@ -15,31 +15,34 @@ type CashAdvanceServiceInternals = {
 
 describe('CashAdvanceService', () => {
   it.each([
-    [true, true, 1000, false],
-    [true, false, 1000, true],
-    [false, true, 5000, true],
-  ])('enforces concurrent=%s and party override=%s with company limit %s', async (allowConcurrentRequests, allowPartyLimitOverride, defaultLimit, rejected) => {
-    const settings = {
-      getCashAdvanceSettings: jest.fn().mockResolvedValue({ ...DefaultCashAdvanceSettings, allowConcurrentRequests, allowPartyLimitOverride, defaultLimit }),
-    };
-    const prisma = {
-      party: {
-        findMany: jest.fn().mockResolvedValue([{ id: 9n, partyCodeNo: 'EMP-1', cashAdvanceLimit: new Prisma.Decimal(5000) }]),
-      },
-      cashAdvanceDetail: { findMany: jest.fn().mockResolvedValue([{ amount: new Prisma.Decimal(500) }]) },
-    };
-    const policy = new CashAdvanceService(
-      { persistence: prisma } as unknown as BooksPrismaService,
-      {} as CoreLookupService,
-      settings as unknown as ModuleSettingsService,
-    ) as unknown as {
-      assertRequestPolicy: (companyId: number, branchId: number, items: { partyCode: string; amount: string }[]) => Promise<void>;
-    };
-    const result = policy.assertRequestPolicy(1, 2, [{ partyCode: 'EMP-1', amount: '600' }]);
-    if (rejected) await expect(result).rejects.toBeInstanceOf(BadRequestException);
-    else await expect(result).resolves.toBeUndefined();
-    expect(settings.getCashAdvanceSettings).toHaveBeenCalledWith(1, 2);
-  });
+    [true, true, 1000, null],
+    [true, false, 1000, 'Jeshua Mark Bay exceeds the Cash Advance limit of 1000.00.'],
+    [false, true, 5000, 'Jeshua Mark Bay already has a Cash Advance in progress.'],
+  ])(
+    'enforces concurrent=%s and party override=%s with company limit %s',
+    async (allowConcurrentRequests, allowPartyLimitOverride, defaultLimit, expectedError) => {
+      const settings = {
+        getCashAdvanceSettings: jest.fn().mockResolvedValue({ ...DefaultCashAdvanceSettings, allowConcurrentRequests, allowPartyLimitOverride, defaultLimit }),
+      };
+      const prisma = {
+        party: {
+          findMany: jest.fn().mockResolvedValue([{ id: 9n, partyCodeNo: 'EMP-1', partyName: 'Jeshua Mark Bay', cashAdvanceLimit: new Prisma.Decimal(5000) }]),
+        },
+        cashAdvanceDetail: { findMany: jest.fn().mockResolvedValue([{ amount: new Prisma.Decimal(500) }]) },
+      };
+      const policy = new CashAdvanceService(
+        { persistence: prisma } as unknown as BooksPrismaService,
+        {} as CoreLookupService,
+        settings as unknown as ModuleSettingsService,
+      ) as unknown as {
+        assertRequestPolicy: (companyId: number, branchId: number, items: { partyCode: string; amount: string }[]) => Promise<void>;
+      };
+      const result = policy.assertRequestPolicy(1, 2, [{ partyCode: 'EMP-1', amount: '600' }]);
+      if (expectedError) await expect(result).rejects.toThrow(expectedError);
+      else await expect(result).resolves.toBeUndefined();
+      expect(settings.getCashAdvanceSettings).toHaveBeenCalledWith(1, 2);
+    },
+  );
   it.each([
     ['2026-11-03', 7, 'DAY', '2026-11-10'],
     ['2026-01-31', 1, 'MONTH', '2026-02-28'],
@@ -58,6 +61,129 @@ describe('CashAdvanceService', () => {
   const dummyModuleSettings = { getCashAdvanceSettings } as unknown as ModuleSettingsService;
 
   const service = new CashAdvanceService({ persistence: {} } as BooksPrismaService, dummyCore, dummyModuleSettings) as unknown as CashAdvanceServiceInternals;
+
+  describe('transaction number allocation', () => {
+    function createNumberingFixture() {
+      const sequence = {
+        id: 3, branchUnitId: 2, moduleId: 4, prefix: 'CA', suffix: '', padding: 6,
+        currentNumber: 2, temporaryCurrentNumber: 1, startingNumber: 1, inputMode: 'AUTO', status: 'ACTIVE',
+      };
+      const updateHeader = jest.fn().mockResolvedValue({ count: 1 });
+      function client(state: typeof sequence) {
+        return {
+          transactionNumberSequence: {
+            findFirst: jest.fn(async () => ({ ...state })),
+            findMany: jest.fn(async () => [{ ...state }]),
+            updateMany: jest.fn(async ({ data }: { data: Partial<typeof sequence> }) => {
+              Object.assign(state, data);
+              return { count: 1 };
+            }),
+          },
+          cashAdvance: {
+            findFirst: jest.fn().mockResolvedValue(null),
+            count: jest.fn().mockResolvedValue(0),
+            updateMany: updateHeader,
+          },
+        };
+      }
+      const prisma = {
+        ...client(sequence),
+        $transaction: jest.fn(async (callback: (tx: ReturnType<typeof client>) => Promise<unknown>) => {
+          const pending = { ...sequence };
+          const result = await callback(client(pending));
+          Object.assign(sequence, pending);
+          return result;
+        }),
+      };
+      const core = {
+        assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+        numberingReferences: () => ({
+          branch: async () => ({ id: 2 }),
+          units: async () => [{ id: 2 }],
+          module: async () => ({ id: 4 }),
+        }),
+      };
+      const caService = new CashAdvanceService(
+        { persistence: prisma } as unknown as BooksPrismaService,
+        core as unknown as CoreLookupService,
+        dummyModuleSettings,
+      );
+      const internals = caService as unknown as CashAdvanceServiceInternals & {
+        resolveBranchUnitId: () => Promise<number>;
+        assertRequestPolicy: () => Promise<void>;
+        createRows: () => Promise<{ id: bigint; status: CashAdvanceStatus }>;
+        writeAuditEvent: () => Promise<void>;
+        findBatchRows: () => Promise<unknown[]>;
+        assertCashAdvanceRowsReady: () => void;
+        assertStatusChangeAllowedWhenUsed: () => Promise<void>;
+      };
+      jest.spyOn(internals, 'resolveBranchUnitId').mockResolvedValue(2);
+      jest.spyOn(internals, 'resolveApprovalAwareSubmissionStatus').mockImplementation(async (_companyId, status) => status);
+      const validate = jest.spyOn(internals, 'assertCashAdvanceDtoReady').mockImplementation(() => undefined);
+      const policy = jest.spyOn(internals, 'assertRequestPolicy').mockResolvedValue(undefined);
+      const createRows = jest.spyOn(internals, 'createRows').mockResolvedValue({ id: 91n, status: CashAdvanceStatus.POSTED });
+      jest.spyOn(internals, 'writeAuditEvent').mockResolvedValue(undefined);
+      const findOne = jest.spyOn(caService, 'findOne').mockResolvedValue({ data: {} } as Awaited<ReturnType<CashAdvanceService['findOne']>>);
+      const user = { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never;
+      return { caService, internals, sequence, prisma, validate, policy, createRows, updateHeader, findOne, user };
+    }
+
+    it.each(['validation', 'policy'])('does not consume a number when %s rejects the request', async (failure) => {
+      const fixture = createNumberingFixture();
+      if (failure === 'validation') fixture.validate.mockImplementation(() => { throw new BadRequestException('Invalid request'); });
+      else fixture.policy.mockRejectedValue(new BadRequestException('Employee limit exceeded'));
+
+      await expect(fixture.caService.create(fixture.user, { documentDate: '2026-11-05', status: CashAdvanceStatus.POSTED })).rejects.toThrow(BadRequestException);
+
+      expect(fixture.sequence.currentNumber).toBe(2);
+      expect(fixture.prisma.transactionNumberSequence.updateMany).not.toHaveBeenCalled();
+      expect(fixture.prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it.each([CashAdvanceStatus.POSTED, CashAdvanceStatus.DRAFT])('rolls back numbering when a %s save fails', async (status) => {
+      const fixture = createNumberingFixture();
+      fixture.createRows.mockRejectedValue(new Error('Save failed'));
+
+      await expect(fixture.caService.create(fixture.user, { documentDate: '2026-11-05', status })).rejects.toThrow('Save failed');
+
+      expect(fixture.sequence.currentNumber).toBe(2);
+      expect(fixture.sequence.temporaryCurrentNumber).toBe(1);
+      expect(fixture.prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(fixture.prisma.transactionNumberSequence.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('reuses the next number after a failed save and increments once per successful save', async () => {
+      const fixture = createNumberingFixture();
+      fixture.createRows.mockRejectedValueOnce(new Error('Save failed'));
+      await expect(fixture.caService.create(fixture.user, { documentDate: '2026-11-05', status: CashAdvanceStatus.POSTED })).rejects.toThrow('Save failed');
+
+      await fixture.caService.create(fixture.user, { documentDate: '2026-11-05', status: CashAdvanceStatus.POSTED });
+      expect(fixture.findOne).toHaveBeenLastCalledWith(fixture.user, 'CA000002');
+      expect(fixture.sequence.currentNumber).toBe(3);
+
+      await fixture.caService.create(fixture.user, { documentDate: '2026-11-05', status: CashAdvanceStatus.POSTED });
+      expect(fixture.findOne).toHaveBeenLastCalledWith(fixture.user, 'CA000003');
+      expect(fixture.sequence.currentNumber).toBe(4);
+    });
+
+    it('rolls back the final number when submitting a draft fails', async () => {
+      const fixture = createNumberingFixture();
+      jest.spyOn(fixture.internals, 'findBatchRows').mockResolvedValue([{
+        id: 91n, transactionNo: 'CATMP-000001', temporaryTransactionNo: 'CATMP-000001',
+        branchUnitId: 2, status: CashAdvanceStatus.DRAFT, details: [],
+      }]);
+      jest.spyOn(fixture.internals, 'assertCashAdvanceRowsReady').mockImplementation(() => undefined);
+      jest.spyOn(fixture.internals, 'assertStatusChangeAllowedWhenUsed').mockResolvedValue(undefined);
+      fixture.updateHeader.mockRejectedValueOnce(new Error('Status save failed'));
+
+      await expect(fixture.caService.updateStatus(fixture.user, '91', { status: CashAdvanceStatus.POSTED })).rejects.toThrow('Status save failed');
+      expect(fixture.sequence.currentNumber).toBe(2);
+
+      await fixture.caService.updateStatus(fixture.user, '91', { status: CashAdvanceStatus.POSTED });
+      expect(fixture.findOne).toHaveBeenLastCalledWith(fixture.user, 'CA000002');
+      expect(fixture.sequence.currentNumber).toBe(3);
+    });
+  });
 
   it('treats only submitted statuses as requiring complete data', () => {
     expect(service.isSubmittedStatus(CashAdvanceStatus.FOR_APPROVAL)).toBe(true);
@@ -146,6 +272,10 @@ describe('CashAdvanceService', () => {
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, CashAdvanceStatus.FOR_APPROVAL)).resolves.toBe(CashAdvanceStatus.FOR_APPROVAL);
     await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, CashAdvanceStatus.FOR_APPROVAL)).resolves.toBe(CashAdvanceStatus.POSTED);
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, CashAdvanceStatus.DRAFT)).resolves.toBe(CashAdvanceStatus.DRAFT);
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, CashAdvanceStatus.POSTED)).rejects.toThrow(
+      'Approve this Cash Advance through the configured approval workflow.',
+    );
+    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, CashAdvanceStatus.POSTED)).resolves.toBe(CashAdvanceStatus.POSTED);
   });
 
   it('allows status changes after a copied voucher is cancelled, but blocks an active copy', async () => {
