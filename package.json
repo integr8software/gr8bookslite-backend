@@ -148,7 +148,6 @@
     "db:seed:default-warehouses:staging": "node scripts/shared/run-with-process-env.cjs staging ts-node scripts/books/seed-default-warehouses.ts",
     "db:seed:default-warehouses:production": "node scripts/shared/run-with-process-env.cjs production ts-node scripts/books/seed-default-warehouses.ts",
     "db:seed:fixtures:local": "node scripts/shared/run-with-env.cjs .env ts-node prisma/scripts/seed-local-fixtures.ts",
-    "db:seed:accounting-inventory-admin:local": "node scripts/shared/run-with-env.cjs .env ts-node prisma/scripts/seed-accounting-inventory-admin.ts",
     "db:bootstrap-admin:current": "node scripts/shared/run-with-env.cjs .env ts-node scripts/core/bootstrap-admin.ts",
     "db:bootstrap-admin:local": "node scripts/shared/run-with-env.cjs .env ts-node scripts/core/bootstrap-admin.ts",
     "db:bootstrap-admin:shared": "node scripts/shared/run-with-env.cjs .env.shared-dev ts-node scripts/core/bootstrap-admin.ts",
