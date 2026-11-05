@@ -59,11 +59,6 @@ Owns general ledger, chart of accounts, maintenance masterfiles, taxes, sales, p
    - Reads active `Module` records from `corePrisma`.
    - Writes `ModuleField` configurations into `booksPrisma`.
 
-2. **`prisma/scripts/seed-accounting-inventory-admin.ts`:**
-   - Pre-seeding: runs `seedModules()`, `seedModuleSystems()`, and `seedSubscriptionPlans()` on `corePrisma`.
-   - Step 1 (Core Transaction): Upserts `User`, `Company`, `CompanyUnit` (head office), `Membership`, `MembershipUnitAccess`, and `CompanySubscription` inside `corePrisma.$transaction`.
-   - Step 2 (Books Transaction): Using `company.id` and `headOffice.id` from Core, seeds company defaults (`seedCompanyDefaults`), demo parties (`seedCompanyParties`), and assigns warehouse manager access (`WarehouseAccess`) inside `booksPrisma.$transaction`.
-
 ### D. Payroll & CRM Domain Seeders
 - `prisma/payroll/seeds/seed-payroll.ts`: Domain entrypoint stub; logs that no models or seeders are defined yet.
 - `prisma/crm/seeds/seed-crm.ts`: Domain entrypoint stub; logs that no models or seeders are defined yet.

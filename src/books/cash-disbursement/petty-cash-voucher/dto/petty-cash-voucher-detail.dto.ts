@@ -102,9 +102,9 @@ export class PettyCashVoucherDetailDto {
   @IsNumber()
   atcId?: number | null;
 
-  @ApiPropertyOptional({ enum: ['Inclusive', 'Top Up', 'None'], default: 'Inclusive' })
+  @ApiPropertyOptional({ enum: ['Inclusive', 'Gross Up', 'None'], default: 'Inclusive' })
   @IsOptional()
-  @IsIn(['Inclusive', 'Top Up', 'None'])
+  @IsIn(['Inclusive', 'Gross Up', 'None'])
   atcTreatment?: string;
 
   @ApiPropertyOptional({ description: 'ATC Code', example: 'WC100' })

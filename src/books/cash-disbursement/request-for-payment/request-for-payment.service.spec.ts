@@ -6,8 +6,8 @@ import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { RequestForPaymentService } from './request-for-payment.service';
 
 type RequestForPaymentServiceInternals = {
-  calculateAmount: (details: Array<{ amount?: number; atcPercent?: number; atcTreatment?: 'Inclusive' | 'Top Up' | 'None' }>) => number;
-  calculateDetailAmount: (detail: { amount?: number; atcPercent?: number; atcTreatment?: 'Inclusive' | 'Top Up' | 'None' }) => {
+  calculateAmount: (details: Array<{ amount?: number; atcPercent?: number; atcTreatment?: 'Inclusive' | 'Gross Up' | 'None' }>) => number;
+  calculateDetailAmount: (detail: { amount?: number; atcPercent?: number; atcTreatment?: 'Inclusive' | 'Gross Up' | 'None' }) => {
     grossAmount: number;
     atcAmount: number;
     totalAmount: number;
@@ -42,7 +42,7 @@ describe('RequestForPaymentService', () => {
       atcAmount: 10,
       totalAmount: 90,
     });
-    expect(service.calculateDetailAmount({ amount: 100, atcPercent: 10, atcTreatment: 'Top Up' })).toEqual({
+    expect(service.calculateDetailAmount({ amount: 100, atcPercent: 10, atcTreatment: 'Gross Up' })).toEqual({
       grossAmount: 111.11,
       atcAmount: 11.11,
       totalAmount: 100,
@@ -52,10 +52,10 @@ describe('RequestForPaymentService', () => {
     expect(
       service.calculateAmount([
         { amount: 100, atcPercent: 10, atcTreatment: 'Inclusive' },
-        { amount: 100, atcPercent: 10, atcTreatment: 'Top Up' },
+        { amount: 100, atcPercent: 10, atcTreatment: 'Gross Up' },
       ]),
     ).toBe(190);
-    expect(() => service.calculateDetailAmount({ amount: 100, atcPercent: 100, atcTreatment: 'Top Up' })).toThrow(BadRequestException);
+    expect(() => service.calculateDetailAmount({ amount: 100, atcPercent: 100, atcTreatment: 'Gross Up' })).toThrow(BadRequestException);
   });
 
   it('treats only submitted statuses as requiring complete data', () => {

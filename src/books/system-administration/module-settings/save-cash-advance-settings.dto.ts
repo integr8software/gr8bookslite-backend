@@ -18,6 +18,18 @@ export class SaveCashAdvanceSettingsDto {
   @IsIn(['HOURS', 'DAYS'])
   dueOffsetUnit: 'HOURS' | 'DAYS';
 
+  @ApiPropertyOptional({ example: 7, description: 'Default number of calendar days from the CA Date when the employee has no Liquidation Term.' })
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(3650)
+  defaultLiquidationDueDays?: number;
+
+  @ApiPropertyOptional({ description: 'Allow selecting a different Liquidation Term from the employee default on a Cash Advance.' })
+  @IsOptional()
+  @IsBoolean()
+  allowLiquidationTermOverride?: boolean;
+
   @ApiPropertyOptional({ nullable: true, example: 5000 })
   @IsOptional()
   @IsNumber({ maxDecimalPlaces: 2 })
@@ -31,4 +43,9 @@ export class SaveCashAdvanceSettingsDto {
   @ApiProperty()
   @IsBoolean()
   allowConcurrentRequests: boolean;
+
+  @ApiPropertyOptional({ description: 'Allow partial Cash Advance refunds across AR, CR and OR. Defaults to one receipt module.' })
+  @IsOptional()
+  @IsBoolean()
+  allowMultipleRefundDestinations?: boolean;
 }

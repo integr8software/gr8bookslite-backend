@@ -178,9 +178,9 @@ export class PettyCashReplenishmentDetailDto {
   @IsNumber()
   atcId?: number | null;
 
-  @ApiPropertyOptional({ enum: ['Inclusive', 'Top Up', 'None'], default: 'Inclusive' })
+  @ApiPropertyOptional({ enum: ['Inclusive', 'Gross Up', 'None'], default: 'Inclusive' })
   @IsOptional()
-  @IsIn(['Inclusive', 'Top Up', 'None'])
+  @IsIn(['Inclusive', 'Gross Up', 'None'])
   atcTreatment?: string;
 
   @ApiPropertyOptional({ description: 'ATC code fallback when atcId is absent', example: 'WC100', deprecated: true })

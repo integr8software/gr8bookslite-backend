@@ -617,10 +617,10 @@ export class RequestForPaymentService {
     const amount = detail.amount ?? 0;
     const rate = (detail.atcPercent ?? 0) / 100;
     const treatment = detail.atcTreatment ?? 'None';
-    if (treatment === 'Top Up' && rate >= 1) throw new BadRequestException('Top Up EWT must be below 100%.');
-    let grossAmount = Math.round((treatment === 'Top Up' ? amount / (1 - rate) : amount) * 100) / 100;
+    if (treatment === 'Gross Up' && rate >= 1) throw new BadRequestException('Gross Up EWT must be below 100%.');
+    let grossAmount = Math.round((treatment === 'Gross Up' ? amount / (1 - rate) : amount) * 100) / 100;
     let atcAmount = treatment === 'None' ? 0 : Math.round(grossAmount * rate * 100) / 100;
-    if (treatment === 'Top Up') {
+    if (treatment === 'Gross Up') {
       for (let attempt = 0; attempt < 4 && Math.round((grossAmount - atcAmount) * 100) !== Math.round(amount * 100); attempt += 1) {
         grossAmount = Math.round((amount + atcAmount) * 100) / 100;
         atcAmount = Math.round(grossAmount * rate * 100) / 100;

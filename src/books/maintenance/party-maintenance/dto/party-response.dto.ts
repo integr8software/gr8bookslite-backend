@@ -181,6 +181,12 @@ export class PartyResponseDto {
   termName!: string;
 
   @ApiProperty()
+  liquidationTermId!: string;
+
+  @ApiProperty()
+  liquidationTermName!: string;
+
+  @ApiProperty()
   defaultResponsibilityCenterId!: string;
 
   @ApiProperty()
@@ -207,7 +213,7 @@ export class PartyResponseDto {
   @ApiProperty()
   atcCode!: string;
 
-  @ApiProperty({ enum: ['Top Up', 'Inclusive', 'None'] })
+  @ApiProperty({ enum: ['Gross Up', 'Inclusive', 'None'] })
   defaultTaxTreatment!: string;
 
   @ApiProperty()
@@ -490,7 +496,7 @@ export class PartyOptionResponseDto {
   @ApiPropertyOptional()
   atcCode?: string;
 
-  @ApiPropertyOptional({ enum: ['Top Up', 'Inclusive', 'None'] })
+  @ApiPropertyOptional({ enum: ['Gross Up', 'Inclusive', 'None'] })
   defaultTaxTreatment?: string;
 
   @ApiPropertyOptional()

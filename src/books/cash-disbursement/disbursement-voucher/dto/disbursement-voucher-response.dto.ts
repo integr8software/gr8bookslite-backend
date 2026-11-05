@@ -41,7 +41,7 @@ export class DisbursementVoucherDetailResponseDto {
   @ApiPropertyOptional({ description: 'ATC Tax ID' })
   atcId?: number | null;
 
-  @ApiProperty({ enum: ['Inclusive', 'Top Up', 'None'] })
+  @ApiProperty({ enum: ['Inclusive', 'Gross Up', 'None'] })
   atcTreatment: string;
 
   @ApiPropertyOptional({ description: 'VAT Type / Label', example: 'VAT Inclusive' })

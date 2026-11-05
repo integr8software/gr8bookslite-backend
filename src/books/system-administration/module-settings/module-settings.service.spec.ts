@@ -21,6 +21,9 @@ describe('ModuleSettingsService cash advance settings', () => {
       defaultLimit: 5000,
       allowPartyLimitOverride: false,
       allowConcurrentRequests: false,
+      defaultLiquidationDueDays: 10,
+      allowLiquidationTermOverride: true,
+      allowMultipleRefundDestinations: true,
     };
     findFirst.mockResolvedValueOnce({ settings });
 
@@ -57,7 +60,16 @@ describe('ModuleSettingsService cash advance settings', () => {
   it('returns defaults when no company settings are saved', async () => {
     findFirst.mockResolvedValueOnce(null);
 
-    await expect(service.getCashAdvanceSettings(12)).resolves.toEqual(DefaultCashAdvanceSettings);
+    await expect(service.getCashAdvanceSettings(12)).resolves.toEqual({
+      dueOffset: 24,
+      dueOffsetUnit: 'HOURS',
+      defaultLiquidationDueDays: 7,
+      allowLiquidationTermOverride: false,
+      defaultLimit: null,
+      allowPartyLimitOverride: true,
+      allowConcurrentRequests: false,
+      allowMultipleRefundDestinations: false,
+    });
   });
 });
 

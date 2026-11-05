@@ -172,10 +172,25 @@ export class CreateCashAdvanceDto {
   @IsNotEmpty()
   documentDate: string;
 
+  @ApiPropertyOptional({ description: 'Liquidation Term ID selected for this Cash Advance.' })
+  @IsOptional()
+  @IsString()
+  liquidationTermId?: string;
+
+  @ApiPropertyOptional({ description: 'Liquidation Term name used when the due date was set.' })
+  @IsOptional()
+  @IsString()
+  liquidationTermName?: string;
+
   @ApiPropertyOptional({ description: 'Liquidation due date', example: '2026-09-30' })
   @IsOptional()
   @IsDateString()
   liquidationDueDate?: string;
+
+  @ApiPropertyOptional({ description: 'Requested Date Needed, no later than the configured CA Date offset.' })
+  @IsOptional()
+  @IsDateString()
+  dateNeededAt?: string;
 
   @ApiPropertyOptional({ example: 'CA-2026-000001' })
   @IsString()
@@ -378,6 +393,18 @@ export class CashAdvanceRecordResponseDto {
   @ApiPropertyOptional({ example: 'CA-TMP-000001' })
   temporaryTransactionNo?: string | null;
 
+  @ApiPropertyOptional({ description: 'Liquidation Term ID saved with the Cash Advance.' })
+  liquidationTermId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Liquidation Term name saved with the Cash Advance.' })
+  liquidationTermName?: string;
+
+  @ApiPropertyOptional({ description: 'Liquidation deadline.' })
+  liquidationDueDate?: string;
+
+  @ApiPropertyOptional({ description: 'Requested Date Needed.' })
+  dateNeededAt?: string;
+
   @ApiPropertyOptional({ description: 'Project ID' })
   projectId?: string | null;
 
@@ -455,6 +482,18 @@ export class CashAdvanceRecordResponseDto {
 
   @ApiProperty({ enum: CashAdvanceStatus, example: CashAdvanceStatus.DRAFT })
   status: CashAdvanceStatus;
+
+  @ApiPropertyOptional({ description: 'Derived status shown on the Cash Advance list.' })
+  displayStatus?: string;
+
+  @ApiPropertyOptional({ description: 'Aggregate liquidation progress derived from posted evidence.' })
+  liquidationProgress?: string;
+
+  @ApiPropertyOptional({ description: 'Derived settlement status.' })
+  settlementStatus?: string;
+
+  @ApiPropertyOptional({ description: 'Remaining refund or reimbursement amount in transaction currency.' })
+  settlementOutstanding?: string | null;
 
   @ApiPropertyOptional({ type: () => CreateCashAdvanceDto })
   formValues?: CreateCashAdvanceDto;

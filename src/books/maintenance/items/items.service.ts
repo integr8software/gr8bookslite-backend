@@ -1,5 +1,6 @@
+import { ImportItemsDto, ImportItemsResponseDto } from './dto/import-items.dto';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { ItemSupplierDto } from './dto/item-supplier.dto';
 import { Prisma, TransactionNumberInputMode, TransactionNumberStatus } from '#gr8neo/prisma/books';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
@@ -179,6 +180,30 @@ export class ItemsService {
       throwConflictOnPrismaUniqueError(error, 'An item with this code already exists.');
       throw error;
     }
+  }
+
+  async importItems(user: AuthUser, dto: ImportItemsDto): Promise<ImportItemsResponseDto> {
+    // Fail authorization before saving any rows or returning row-level results.
+    await this.authorize(user, PermissionAction.CREATE);
+    const items: ItemBasicInfoResponseDto[] = [];
+    for (const [index, row] of dto.items.entries()) {
+      try {
+        items.push(await this.create(user, { ...row, code: row.code ?? '', branchUnitId: dto.branchUnitId }));
+      } catch (error) {
+        // Each create commits its item and sequence together. Report the saved prefix
+        // so clients retain only unsaved rows for correction and retry.
+        if (error instanceof HttpException && [401, 403].includes(error.getStatus())) throw error;
+        return {
+          items,
+          importedCount: items.length,
+          failure: {
+            row: index + 1,
+            message: error instanceof HttpException && error.getStatus() < 500 ? error.message : 'Could not save this item. Please try again.',
+          },
+        };
+      }
+    }
+    return { items, importedCount: items.length, failure: null };
   }
 
   async update(user: AuthUser, id: string, dto: UpdateItemBasicInfoDto) {

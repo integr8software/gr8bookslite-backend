@@ -62,8 +62,8 @@ export class AccountsPayableVoucherDetailsDto {
   atc?: string | null;
 
   @IsOptional()
-  @IsIn(['Inclusive', 'Top Up', 'None'])
-  atcTreatment?: 'Inclusive' | 'Top Up' | 'None';
+  @IsIn(['Inclusive', 'Gross Up', 'None'])
+  atcTreatment?: 'Inclusive' | 'Gross Up' | 'None';
 
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 4 })

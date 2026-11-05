@@ -25,6 +25,8 @@ export function mapJournalVoucherListItem(voucher: JournalVoucherListRow, userNa
 export function mapJournalVoucher(voucher: JournalVoucherWithEntries, userNames: Map<number, string>) {
   return {
     id: voucher.id.toString(),
+    cvId: voucher.cvId?.toString() ?? null,
+    dvId: voucher.dvId?.toString() ?? null,
     companyId: voucher.companyId,
     branchUnitId: voucher.branchUnitId,
     transactionNo: voucher.transactionNo,

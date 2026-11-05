@@ -118,10 +118,10 @@ export class DisbursementVoucherDetailDto {
   @IsNumber()
   atcId?: number | null;
 
-  @ApiPropertyOptional({ enum: ['Inclusive', 'Top Up', 'None'], default: 'Inclusive' })
+  @ApiPropertyOptional({ enum: ['Inclusive', 'Gross Up', 'None'], default: 'Inclusive' })
   @IsOptional()
-  @IsIn(['Inclusive', 'Top Up', 'None'])
-  atcTreatment?: 'Inclusive' | 'Top Up' | 'None';
+  @IsIn(['Inclusive', 'Gross Up', 'None'])
+  atcTreatment?: 'Inclusive' | 'Gross Up' | 'None';
 
   @ApiPropertyOptional({ description: 'ATC Rate', example: 1.0 })
   @IsOptional()

@@ -1,3 +1,4 @@
+import { ImportItemsDto, ImportItemsResponseDto } from './dto/import-items.dto';
 import { Body, Controller, Get, Param, Patch, Post, Put, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
@@ -58,6 +59,13 @@ export class ItemsController {
   @ApiCreatedResponse({ type: ItemBasicInfoListResponseDto })
   createQuickEntry(@CurrentUser() user: AuthUser, @Body() dto: CreateItemsQuickEntryDto) {
     return this.items.createQuickEntry(user, dto);
+  }
+
+  @Post('import')
+  @ApiOperation({ summary: 'Import up to 500 items, stopping at the first failed row' })
+  @ApiCreatedResponse({ type: ImportItemsResponseDto })
+  importItems(@CurrentUser() user: AuthUser, @Body() dto: ImportItemsDto) {
+    return this.items.importItems(user, dto);
   }
 
   @Patch(':id')
