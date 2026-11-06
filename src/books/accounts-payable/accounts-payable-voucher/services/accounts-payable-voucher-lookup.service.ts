@@ -65,7 +65,7 @@ export class AccountsPayableVoucherLookupService {
           },
         },
         defaultPayableAccountId: true,
-        employeePayableAccountId: true,
+        employeePayableDisbursementType: { select: { expenseCoaId: true } },
         termId: true,
         term: { select: { name: true } },
         defaultPurchaseInputVatTaxSourceKey: true,
@@ -92,7 +92,7 @@ export class AccountsPayableVoucherLookupService {
           name: this.getPartyName(party),
           address,
           addresses: party.addresses.map((currentAddress) => this.mapPartyAddress(currentAddress)),
-          defaultPayableAccount: party.defaultPayableAccountId?.toString() ?? party.employeePayableAccountId?.toString() ?? '',
+          defaultPayableAccount: party.defaultPayableAccountId?.toString() ?? party.employeePayableDisbursementType?.expenseCoaId?.toString() ?? '',
           termId: party.termId?.toString() ?? '',
           termName: party.term?.name ?? '',
           defaultPurchaseInputVatTaxSourceKey: party.defaultPurchaseInputVatTaxSourceKey ?? '',
@@ -235,21 +235,35 @@ export class AccountsPayableVoucherLookupService {
 
   async findPayableAccounts(user: AuthUser) {
     const companyId = await this.getAccessibleCompanyId(user);
-    const accounts = await this.prisma.chartAccount.findMany({
-      where: { companyId, deletedAt: null, status: ChartAccountStatus.ACTIVE },
-      orderBy: [{ accountCode: 'asc' }, { orderNo: 'asc' }, { accountTitle: 'asc' }],
-    });
+    const [accounts, disbursementTypes] = await Promise.all([
+      this.prisma.chartAccount.findMany({
+        where: { companyId, deletedAt: null, status: ChartAccountStatus.ACTIVE },
+        orderBy: [{ accountCode: 'asc' }, { orderNo: 'asc' }, { accountTitle: 'asc' }],
+      }),
+      this.prisma.defaultAccount.findMany({
+        where: {
+          companyId,
+          type: DefaultAccountTemplateType.EXPENSE,
+          status: ChartAccountStatus.ACTIVE,
+          deletedAt: null,
+          expenseCoa: { companyId, status: ChartAccountStatus.ACTIVE, deletedAt: null, isPostingAccount: true },
+        },
+        select: { id: true, name: true, description: true, expenseCoa: true },
+        orderBy: [{ name: 'asc' }, { id: 'asc' }],
+      }),
+    ]);
 
-    const options = buildPartyAccountingAccountOptions(accounts);
+    const options = buildPartyAccountingAccountOptions(accounts, disbursementTypes);
+    const payableAccountIds = new Map(disbursementTypes.map((type) => [type.id.toString(), type.expenseCoa?.id.toString() ?? '']));
 
     return {
       defaultAccounts: {
         defaultPayableAccount: options.defaultAccounts.defaultPayableAccount,
-        employeePayableAccount: options.defaultAccounts.employeePayableAccount,
+        employeePayableAccount: payableAccountIds.get(options.defaultAccounts.employeePayableAccount) ?? '',
       },
       accountOptions: {
         defaultPayableAccount: options.accountOptions.defaultPayableAccount,
-        employeePayableAccount: options.accountOptions.employeePayableAccount,
+        employeePayableAccount: options.accountOptions.employeePayableAccount.map((option) => ({ ...option, id: payableAccountIds.get(option.id)! })),
       },
     };
   }

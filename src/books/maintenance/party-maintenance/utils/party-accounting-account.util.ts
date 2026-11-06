@@ -1,5 +1,6 @@
 import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
 import { ChartAccount, ChartAccountStatus, DefaultAccountTemplateType, Prisma } from '#gr8neo/prisma/books';
+import { EmployeeReimbursementPayableDisbursementTypeName } from '../../disbursement-type/seed/disbursement-type-defaults.seed';
 import { StandardDefaultAccountMappings } from '../../chart-of-accounts/seed/chart-of-accounts-system-groups.seed';
 import { accountGroupHasTag, SystemAccountGroupTags } from '../../chart-of-accounts/utils/system-account-groups.util';
 import type {
@@ -10,7 +11,7 @@ import type {
   PartyAccountingAccountRole,
 } from '../types/party-accounting-account.type';
 
-type EmployeeAdvanceDisbursementType = {
+type EmployeeDisbursementType = {
   id: bigint;
   name: string;
   description: string | null;
@@ -73,7 +74,7 @@ const PartyAccountingAccountRoleTags = {
 
 export function buildPartyAccountingAccountOptions(
   accounts: ChartAccount[],
-  employeeAdvanceDisbursementTypes: EmployeeAdvanceDisbursementType[] = [],
+  employeeDisbursementTypes: EmployeeDisbursementType[] = [],
 ): {
   defaultAccounts: PartyAccountingAccountIds;
   accountOptions: PartyAccountingAccountOptions;
@@ -94,23 +95,26 @@ export function buildPartyAccountingAccountOptions(
     }),
   ) as PartyAccountingAccountOptions;
 
-  if (employeeAdvanceDisbursementTypes.length > 0) {
-    defaultAccounts.employeeAdvanceAccount = employeeAdvanceDisbursementTypes.find((type) => type.name === 'Advances To Employees')?.id.toString() ?? '';
-    accountOptions.employeeAdvanceAccount = employeeAdvanceDisbursementTypes.flatMap((disbursementType) => {
-      if (!disbursementType.expenseCoa) {
-        return [];
-      }
-
-      return [
-        {
-          ...mapPartyAccountingAccountOption(disbursementType.expenseCoa),
-          id: disbursementType.id.toString(),
-          accountName: disbursementType.name,
-          description: disbursementType.description ?? disbursementType.expenseCoa.accountTitle,
-        },
-      ];
-    });
-  }
+  const employeeTypes = employeeDisbursementTypes.filter((type) => type.expenseCoa?.isPostingAccount);
+  defaultAccounts.employeeAdvanceAccount = employeeTypes.find((type) => type.name === 'Advances To Employees')?.id.toString() ?? '';
+  const payableDefault =
+    employeeTypes.find((type) => type.name === EmployeeReimbursementPayableDisbursementTypeName) ??
+    employeeTypes.find((type) => type.expenseCoa?.id.toString() === defaultAccounts.employeePayableAccount);
+  defaultAccounts.employeePayableAccount = payableDefault?.id.toString() ?? '';
+  const employeeOptions = employeeTypes.flatMap((type) =>
+    type.expenseCoa
+      ? [
+          {
+            ...mapPartyAccountingAccountOption(type.expenseCoa),
+            id: type.id.toString(),
+            accountName: type.name,
+            description: type.description ?? type.expenseCoa.accountTitle,
+          },
+        ]
+      : [],
+  );
+  accountOptions.employeeAdvanceAccount = employeeOptions;
+  accountOptions.employeePayableAccount = employeeOptions;
 
   return {
     defaultAccounts,
@@ -131,18 +135,18 @@ export async function findPartyAccountingAccountOptions(client: BooksSeedTransac
       status: ChartAccountStatus.ACTIVE,
       deletedAt: null,
       expenseCoaId: { not: null },
-      expenseCoa: { status: ChartAccountStatus.ACTIVE, deletedAt: null },
+      expenseCoa: { companyId, status: ChartAccountStatus.ACTIVE, deletedAt: null, isPostingAccount: true },
     },
     select: { id: true, name: true, description: true, expenseCoa: true },
     orderBy: [{ name: 'asc' }, { id: 'asc' }],
   } satisfies Prisma.DefaultAccountFindManyArgs;
   const findManyDefaultAccount2 = client.defaultAccount.findMany<typeof defaultAccountFindManyArgs2>;
-  const [accounts, employeeAdvanceDisbursementTypes] = await Promise.all([
+  const [accounts, employeeDisbursementTypes] = await Promise.all([
     findManyChartAccount1(chartAccountFindManyArgs1),
     findManyDefaultAccount2(defaultAccountFindManyArgs2),
   ]);
 
-  return buildPartyAccountingAccountOptions(accounts, employeeAdvanceDisbursementTypes);
+  return buildPartyAccountingAccountOptions(accounts, employeeDisbursementTypes);
 }
 
 function findPartyMappedAccount(accounts: ChartAccount[], role: PartyAccountingAccountRole) {

@@ -12,6 +12,13 @@ const calculate = (released: string, liquidated: string, refunded = '0', reimbur
   });
 
 describe('Cash Advance settlement balances', () => {
+  it('reimburses only the posted employee payable after withholding, preserving gross liquidation', () => {
+    const input = { released: D('2500'), liquidated: D('10000'), employeePayable: D('7410.71'), refunded: D('0'), reimbursed: D('0'), finalPosted: true };
+    expect(calculateCashAdvanceSettlement(input).reimbursementOutstanding.toFixed(2)).toBe('7410.71');
+    expect(calculateCashAdvanceSettlement({ ...input, reimbursed: D('1000') }).reimbursementOutstanding.toFixed(2)).toBe('6410.71');
+    expect(calculateCashAdvanceSettlement({ ...input, reimbursed: D('7410.71') }).status).toBe('Settled');
+    expect(calculateCashAdvanceSettlement({ ...input, reimbursed: D('7500') }).status).toBe('Not Ready');
+  });
   it('settles exact ₱10,000 liquidation without another cash document', () => {
     const result = calculate('10000', '10000');
     expect(result.status).toBe('Settled');

@@ -65,8 +65,17 @@ describe('CashAdvanceService', () => {
   describe('transaction number allocation', () => {
     function createNumberingFixture() {
       const sequence = {
-        id: 3, branchUnitId: 2, moduleId: 4, prefix: 'CA', suffix: '', padding: 6,
-        currentNumber: 2, temporaryCurrentNumber: 1, startingNumber: 1, inputMode: 'AUTO', status: 'ACTIVE',
+        id: 3,
+        branchUnitId: 2,
+        moduleId: 4,
+        prefix: 'CA',
+        suffix: '',
+        padding: 6,
+        currentNumber: 2,
+        temporaryCurrentNumber: 1,
+        startingNumber: 1,
+        inputMode: 'AUTO',
+        status: 'ACTIVE',
       };
       const updateHeader = jest.fn().mockResolvedValue({ count: 1 });
       function client(state: typeof sequence) {
@@ -130,10 +139,15 @@ describe('CashAdvanceService', () => {
 
     it.each(['validation', 'policy'])('does not consume a number when %s rejects the request', async (failure) => {
       const fixture = createNumberingFixture();
-      if (failure === 'validation') fixture.validate.mockImplementation(() => { throw new BadRequestException('Invalid request'); });
+      if (failure === 'validation')
+        fixture.validate.mockImplementation(() => {
+          throw new BadRequestException('Invalid request');
+        });
       else fixture.policy.mockRejectedValue(new BadRequestException('Employee limit exceeded'));
 
-      await expect(fixture.caService.create(fixture.user, { documentDate: '2026-11-05', status: CashAdvanceStatus.POSTED })).rejects.toThrow(BadRequestException);
+      await expect(fixture.caService.create(fixture.user, { documentDate: '2026-11-05', status: CashAdvanceStatus.POSTED })).rejects.toThrow(
+        BadRequestException,
+      );
 
       expect(fixture.sequence.currentNumber).toBe(2);
       expect(fixture.prisma.transactionNumberSequence.updateMany).not.toHaveBeenCalled();
@@ -168,10 +182,16 @@ describe('CashAdvanceService', () => {
 
     it('rolls back the final number when submitting a draft fails', async () => {
       const fixture = createNumberingFixture();
-      jest.spyOn(fixture.internals, 'findBatchRows').mockResolvedValue([{
-        id: 91n, transactionNo: 'CATMP-000001', temporaryTransactionNo: 'CATMP-000001',
-        branchUnitId: 2, status: CashAdvanceStatus.DRAFT, details: [],
-      }]);
+      jest.spyOn(fixture.internals, 'findBatchRows').mockResolvedValue([
+        {
+          id: 91n,
+          transactionNo: 'CATMP-000001',
+          temporaryTransactionNo: 'CATMP-000001',
+          branchUnitId: 2,
+          status: CashAdvanceStatus.DRAFT,
+          details: [],
+        },
+      ]);
       jest.spyOn(fixture.internals, 'assertCashAdvanceRowsReady').mockImplementation(() => undefined);
       jest.spyOn(fixture.internals, 'assertStatusChangeAllowedWhenUsed').mockResolvedValue(undefined);
       fixture.updateHeader.mockRejectedValueOnce(new Error('Status save failed'));
@@ -347,6 +367,7 @@ describe('CashAdvanceService', () => {
         transactionNo: 'CA-000001',
         amount: expect.objectContaining({}),
         partyNameSnapshot: 'Requestor',
+        remarks: 'Field visit',
         liquidationTermId: 30n,
         liquidationDueDate: new Date('2026-10-01'),
       }),
@@ -354,10 +375,13 @@ describe('CashAdvanceService', () => {
     expect(String(tx.cashAdvance.create.mock.calls[0][0].data.amount)).toBe('300');
     expect(tx.cashAdvanceDetail.createMany).toHaveBeenCalledWith({
       data: [
-        expect.objectContaining({ cashAdvanceId: 91n, lineNumber: 1, particulars: 'Field visit', remarks: 'Field visit' }),
-        expect.objectContaining({ cashAdvanceId: 91n, lineNumber: 2, particulars: 'Client meeting', remarks: 'Client meeting' }),
+        expect.objectContaining({ cashAdvanceId: 91n, lineNumber: 1, particulars: 'Field visit' }),
+        expect.objectContaining({ cashAdvanceId: 91n, lineNumber: 2, particulars: 'Client meeting' }),
       ],
     });
+    for (const detail of tx.cashAdvanceDetail.createMany.mock.calls[0][0].data) {
+      expect(detail).not.toHaveProperty('remarks');
+    }
   });
 
   it('persists the selected employee disbursement type and optional bank transfer details', async () => {

@@ -41,7 +41,7 @@ describe('party-maintenance.mapper', () => {
     purchaseType: ['Goods', 'Services'],
     employeeAdvanceAccountId: null,
     employeeAdvanceDisbursementTypeId: null,
-    employeePayableAccountId: null,
+    employeePayableDisbursementTypeId: null,
     cashAdvanceLimit: null,
     tin: '123-456-789-000',
     atcCode: 'WC100',
@@ -128,7 +128,7 @@ describe('party-maintenance.mapper', () => {
     } as unknown as PartyWithDetails['vendorAdvanceAccount'],
     employeeAdvanceAccount: null,
     employeeAdvanceDisbursementType: null,
-    employeePayableAccount: null,
+    employeePayableDisbursementType: null,
     addresses: [
       {
         id: 501n,
@@ -195,6 +195,22 @@ describe('party-maintenance.mapper', () => {
     expect(result.createdBy).toBe(SystemGeneratedAuditLabel);
     expect(result.updatedBy).toBeNull();
     expect(result.address.addressName).toBe('Default Address');
+  });
+
+  it('returns the employee payable type ID separately from its posting account summary', () => {
+    const result = mapParty(
+      {
+        ...baseParty,
+        employeePayableDisbursementTypeId: 902n,
+        employeePayableDisbursementType: {
+          expenseCoa: { id: 82n, accountCode: '2010004005', accountTitle: 'Due to Employees' },
+        } as PartyWithDetails['employeePayableDisbursementType'],
+      },
+      new Map(),
+    );
+
+    expect(result.employeePayableAccount).toBe('902');
+    expect(result.accountingAccounts.employeePayableAccount).toEqual({ id: '82', accountCode: '2010004005', accountTitle: 'Due to Employees' });
   });
 
   it('correctly maps party address', () => {

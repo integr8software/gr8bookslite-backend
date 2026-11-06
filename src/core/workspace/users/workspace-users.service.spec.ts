@@ -136,7 +136,7 @@ describe('WorkspaceUsersService', () => {
         userId: 50,
         partyTypes: [PartyType.CUSTOMER, PartyType.EMPLOYEE],
         employeeAdvanceDisbursementTypeId: null,
-        employeePayableAccountId: null,
+        employeePayableDisbursementTypeId: null,
       },
     });
     expect(tx.party.create).not.toHaveBeenCalled();
@@ -156,14 +156,17 @@ describe('WorkspaceUsersService', () => {
       { id: 81n, accountCode: '1010103004', accountGroup: null },
       { id: 82n, accountCode: '2010004005', accountGroup: null },
     ]);
-    tx.defaultAccount.findMany.mockResolvedValue([{ id: 901n, name: 'Advances To Employees', description: null, expenseCoa: { id: 81n } }]);
+    tx.defaultAccount.findMany.mockResolvedValue([
+      { id: 901n, name: 'Advances To Employees', description: null, expenseCoa: { id: 81n } },
+      { id: 903n, name: 'Employee Reimbursement Payable', description: null, expenseCoa: { id: 82n, accountType: 'LIABILITY', isPostingAccount: true } },
+    ]);
 
     await syncEmployeeParties(service, tx, buildCreateDto());
 
     expect(tx.party.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
         employeeAdvanceDisbursementTypeId: 901n,
-        employeePayableAccountId: 82n,
+        employeePayableDisbursementTypeId: 903n,
       }),
     });
   });
@@ -187,21 +190,24 @@ describe('WorkspaceUsersService', () => {
   it('fills missing employee defaults when linking an existing party without replacing its account', async () => {
     const { service, tx } = createService();
     tx.chartAccount.findMany.mockResolvedValue([{ id: 82n, accountCode: '2010004005', accountGroup: null }]);
-    tx.defaultAccount.findMany.mockResolvedValue([{ id: 901n, name: 'Advances To Employees', description: null, expenseCoa: { id: 81n } }]);
+    tx.defaultAccount.findMany.mockResolvedValue([
+      { id: 901n, name: 'Advances To Employees', description: null, expenseCoa: { id: 81n } },
+      { id: 903n, name: 'Employee Reimbursement Payable', description: null, expenseCoa: { id: 82n, accountType: 'LIABILITY', isPostingAccount: true } },
+    ]);
     tx.party.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
       id: 99n,
       companyId: 20,
       userId: null,
       partyTypes: [PartyType.CUSTOMER],
       employeeAdvanceDisbursementTypeId: 902n,
-      employeePayableAccountId: null,
+      employeePayableDisbursementTypeId: null,
     });
 
     await syncEmployeeParties(service, tx, { ...buildCreateDto(), partyAssignments: [{ companyId: 20, partyId: '99' }] });
 
     expect(tx.party.updateMany).toHaveBeenCalledWith({
       where: expect.anything(),
-      data: expect.objectContaining({ employeeAdvanceDisbursementTypeId: 902n, employeePayableAccountId: 82n }),
+      data: expect.objectContaining({ employeeAdvanceDisbursementTypeId: 902n, employeePayableDisbursementTypeId: 903n }),
     });
   });
 

@@ -149,7 +149,7 @@ export class BooksCompanyProvisioningService {
         const selectedId = requested.get(companyId)?.partyId;
         const { defaultAccounts } = await findPartyAccountingAccountOptions(db, companyId);
         const employeeAdvanceDisbursementTypeId = defaultAccounts.employeeAdvanceAccount ? BigInt(defaultAccounts.employeeAdvanceAccount) : null;
-        const employeePayableAccountId = defaultAccounts.employeePayableAccount ? BigInt(defaultAccounts.employeePayableAccount) : null;
+        const employeePayableDisbursementTypeId = defaultAccounts.employeePayableAccount ? BigInt(defaultAccounts.employeePayableAccount) : null;
 
         if (selectedId) {
           const selected = await db.party.findFirst({
@@ -177,7 +177,7 @@ export class BooksCompanyProvisioningService {
               userId: input.userId,
               partyTypes: [...new Set([...selected.partyTypes, PartyType.EMPLOYEE])],
               employeeAdvanceDisbursementTypeId: selected.employeeAdvanceDisbursementTypeId ?? employeeAdvanceDisbursementTypeId,
-              employeePayableAccountId: selected.employeePayableAccountId ?? employeePayableAccountId,
+              employeePayableDisbursementTypeId: selected.employeePayableDisbursementTypeId ?? employeePayableDisbursementTypeId,
             },
           });
           if (result.count !== 1) {
@@ -203,13 +203,13 @@ export class BooksCompanyProvisioningService {
           }
           if (
             (!linked.employeeAdvanceDisbursementTypeId && employeeAdvanceDisbursementTypeId) ||
-            (!linked.employeePayableAccountId && employeePayableAccountId)
+            (!linked.employeePayableDisbursementTypeId && employeePayableDisbursementTypeId)
           ) {
             await db.party.update({
               where: { id: linked.id },
               data: {
                 employeeAdvanceDisbursementTypeId: linked.employeeAdvanceDisbursementTypeId ?? employeeAdvanceDisbursementTypeId,
-                employeePayableAccountId: linked.employeePayableAccountId ?? employeePayableAccountId,
+                employeePayableDisbursementTypeId: linked.employeePayableDisbursementTypeId ?? employeePayableDisbursementTypeId,
               },
             });
           }
@@ -245,7 +245,7 @@ export class BooksCompanyProvisioningService {
             classification: PartyClassification.INDIVIDUAL,
             partyTypes: [PartyType.EMPLOYEE],
             employeeAdvanceDisbursementTypeId,
-            employeePayableAccountId,
+            employeePayableDisbursementTypeId,
             status: input.pendingVerification ? PartyStatus.INACTIVE : PartyStatus.ACTIVE,
             pendingUserVerification: input.pendingVerification ?? false,
             firstName,

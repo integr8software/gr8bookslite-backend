@@ -162,10 +162,10 @@ export class PartyResponseDto {
   @ApiProperty({ type: [String] })
   purchaseType!: string[];
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Employee advance Disbursement Type ID.' })
   employeeAdvanceAccount!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Employee payable Disbursement Type ID, linked to a posting account.' })
   employeePayableAccount!: string;
 
   @ApiProperty()
@@ -454,10 +454,10 @@ export class PartyOptionResponseDto {
   @ApiPropertyOptional()
   vendorAdvanceAccount?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Employee advance Disbursement Type ID.' })
   employeeAdvanceAccount?: string;
 
-  @ApiPropertyOptional()
+  @ApiPropertyOptional({ description: 'Employee payable Disbursement Type ID, linked to a posting account.' })
   employeePayableAccount?: string;
 
   @ApiPropertyOptional({ type: PartyAccountingAccountsResponseDto })
@@ -574,10 +574,10 @@ export class PartyAccountingAccountIdsResponseDto {
   @ApiProperty()
   vendorAdvanceAccount!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Default employee advance Disbursement Type ID.' })
   employeeAdvanceAccount!: string;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Default employee payable Disbursement Type ID, linked to a posting account.' })
   employeePayableAccount!: string;
 }
 

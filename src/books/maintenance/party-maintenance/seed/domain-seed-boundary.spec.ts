@@ -23,7 +23,7 @@ describe('Books seed inputs across the Core boundary', () => {
         lastName: 'Smith',
         partyCodeNo: 'PTY-1',
         employeeAdvanceDisbursementTypeId: 901n,
-        employeePayableAccountId: 82n,
+        employeePayableDisbursementTypeId: 82n,
       }),
     });
   });

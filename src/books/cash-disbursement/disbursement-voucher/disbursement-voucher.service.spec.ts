@@ -330,3 +330,43 @@ function createService(prisma: Record<string, unknown> = {}, core: Record<string
     {} as RevolvingFundReplenishmentCopySourceService,
   );
 }
+
+describe('Cash Advance reimbursement payment account', () => {
+  it.each(['ASSET', 'LIABILITY'])('resolves the journal credit only when it is a posting asset (%s)', async (accountType) => {
+    const service = createService();
+    const debit = { id: 13n, accountCode: 'PAYABLE', accountType: 'LIABILITY' };
+    const cash = { id: 10n, accountCode: 'CUSTOM-CASH', accountType };
+    const internals = service as unknown as {
+      resolvePostingAccount: (tx: unknown, companyId: number, input: { accountCode: string }) => Promise<unknown>;
+    };
+    jest
+      .spyOn(internals, 'resolvePostingAccount')
+      .mockImplementation(async (_tx, _companyId, input: { accountCode: string }) => (input.accountCode === 'CUSTOM-CASH' ? cash : debit));
+    const result = await service['resolveVoucherReferences']({} as never, 7, {
+      referenceModule: 'Cash Advance Reimbursement',
+      journalEntries: [
+        { lineNumber: 1, accountCode: 'PAYABLE', accountTitle: 'Employee payable', debit: 7410.71, credit: 0 },
+        { lineNumber: 2, accountCode: 'CUSTOM-CASH', accountTitle: 'Configured payment account', debit: 0, credit: 7410.71 },
+      ],
+    });
+    expect(result.creditAccount).toEqual(accountType === 'ASSET' ? cash : null);
+  });
+
+  it('does not guess a payment account from multiple journal credit accounts', async () => {
+    const service = createService();
+    const internals = service as unknown as {
+      resolvePostingAccount: (tx: unknown, companyId: number, input: { accountCode: string }) => Promise<unknown>;
+    };
+    jest
+      .spyOn(internals, 'resolvePostingAccount')
+      .mockImplementation(async (_tx, _companyId, input: { accountCode: string }) => ({ id: input.accountCode === 'CASH1' ? 10n : 11n, accountType: 'ASSET' }));
+    const result = await service['resolveVoucherReferences']({} as never, 7, {
+      referenceModule: 'Cash Advance Reimbursement',
+      journalEntries: [
+        { lineNumber: 1, accountCode: 'CASH1', debit: 0, credit: 100 },
+        { lineNumber: 2, accountCode: 'CASH2', debit: 0, credit: 200 },
+      ],
+    } as never);
+    expect(result.creditAccount).toBeNull();
+  });
+});

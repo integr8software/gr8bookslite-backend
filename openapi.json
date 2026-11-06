@@ -21866,7 +21866,7 @@
             "name": "search",
             "required": false,
             "in": "query",
-            "description": "Search across transaction number, employee, or remarks",
+            "description": "Search across transaction number, employee, particulars, or header remarks",
             "schema": {
               "maxLength": 120,
               "example": "CA-2026",
@@ -38275,10 +38275,12 @@
             }
           },
           "employeeAdvanceAccount": {
-            "type": "string"
+            "type": "string",
+            "description": "Employee advance Disbursement Type ID."
           },
           "employeePayableAccount": {
-            "type": "string"
+            "type": "string",
+            "description": "Employee payable Disbursement Type ID, linked to a posting account."
           },
           "cashAdvanceLimit": {
             "type": "string"
@@ -38576,10 +38578,12 @@
             "type": "string"
           },
           "employeeAdvanceAccount": {
-            "type": "string"
+            "type": "string",
+            "description": "Default employee advance Disbursement Type ID."
           },
           "employeePayableAccount": {
-            "type": "string"
+            "type": "string",
+            "description": "Default employee payable Disbursement Type ID, linked to a posting account."
           }
         },
         "required": [
@@ -38858,10 +38862,12 @@
             "type": "string"
           },
           "employeeAdvanceAccount": {
-            "type": "string"
+            "type": "string",
+            "description": "Employee advance Disbursement Type ID."
           },
           "employeePayableAccount": {
-            "type": "string"
+            "type": "string",
+            "description": "Employee payable Disbursement Type ID, linked to a posting account."
           },
           "accountingAccounts": {
             "$ref": "#/components/schemas/PartyAccountingAccountsResponseDto"
@@ -39216,12 +39222,14 @@
           "employeeAdvanceAccount": {
             "type": "string",
             "nullable": true,
-            "maxLength": 80
+            "maxLength": 80,
+            "description": "Employee advance Disbursement Type ID."
           },
           "employeePayableAccount": {
             "type": "string",
             "nullable": true,
-            "maxLength": 80
+            "maxLength": 80,
+            "description": "Employee payable Disbursement Type ID, linked to a posting account."
           },
           "cashAdvanceLimit": {
             "type": "number",
@@ -39552,12 +39560,14 @@
           "employeeAdvanceAccount": {
             "type": "string",
             "nullable": true,
-            "maxLength": 80
+            "maxLength": 80,
+            "description": "Employee advance Disbursement Type ID."
           },
           "employeePayableAccount": {
             "type": "string",
             "nullable": true,
-            "maxLength": 80
+            "maxLength": 80,
+            "description": "Employee payable Disbursement Type ID, linked to a posting account."
           },
           "cashAdvanceLimit": {
             "type": "number",
@@ -45113,6 +45123,16 @@
           },
           "allowMultipleRefundDestinations": {
             "type": "boolean"
+          },
+          "allowedRefundDocumentTypes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "uniqueItems": true,
+            "items": {
+              "type": "string",
+              "enum": ["AR", "CR", "OR"]
+            }
           }
         },
         "required": [
@@ -45123,7 +45143,8 @@
           "defaultLimit",
           "allowPartyLimitOverride",
           "allowConcurrentRequests",
-          "allowMultipleRefundDestinations"
+          "allowMultipleRefundDestinations",
+          "allowedRefundDocumentTypes"
         ]
       },
       "ModuleSettingsResponseDto": {
@@ -45198,6 +45219,17 @@
           "allowMultipleRefundDestinations": {
             "type": "boolean",
             "description": "Allow partial Cash Advance refunds across AR, CR and OR. Defaults to one receipt module."
+          },
+          "allowedRefundDocumentTypes": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 3,
+            "uniqueItems": true,
+            "description": "Allowed receipt modules for unused Cash Advance returns. Select at least one.",
+            "items": {
+              "type": "string",
+              "enum": ["AR", "CR", "OR"]
+            }
           }
         },
         "required": [
@@ -57890,10 +57922,6 @@
             "type": "string",
             "example": "Travel advance"
           },
-          "remarks": {
-            "type": "string",
-            "example": "Remarks"
-          },
           "responsibilityCenter": {
             "type": "string",
             "example": "Operations"
@@ -57946,10 +57974,6 @@
           "responsibilityCenter": {
             "type": "string",
             "example": "Operations"
-          },
-          "remarks": {
-            "type": "string",
-            "example": "Travel advance"
           }
         }
       },

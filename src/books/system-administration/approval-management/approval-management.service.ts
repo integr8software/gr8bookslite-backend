@@ -31,6 +31,7 @@ import {
   resolveTransactionNumberSequenceForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { ApprovalTransactionActionDto } from './dto/approval-transaction-action.dto';
+import { ModuleSettingsService } from '../module-settings/module-settings.service';
 import { UpsertApprovalWorkflowDto } from './dto/upsert-approval-workflow.dto';
 import { ApprovalRuleInclude, ApprovalRulePayload, mapApprovalRulesToWorkflows } from './mappers/approval-workflow.mapper';
 
@@ -43,6 +44,7 @@ export class ApprovalManagementService {
   constructor(
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
+    private readonly moduleSettings: ModuleSettingsService,
   ) {}
 
   async findTransactionModules() {
@@ -419,23 +421,101 @@ export class ApprovalManagementService {
 
     const now = new Date();
     const willComplete = approvers.every((approver) => approver.userId === user.id || approver.status === ApprovalStatusApproved);
+    const isCashAdvance = context.header.referenceType === CashAdvanceReferenceType;
+    if (dto.approvedAmount !== undefined) {
+      throw new BadRequestException('Enter an Approved Amount for each Cash Advance employee row.');
+    }
+    if (dto.cashAdvanceRows !== undefined && !isCashAdvance) {
+      throw new BadRequestException('Employee Approved Amounts apply only to Cash Advances.');
+    }
+    let approvedAmount: Prisma.Decimal | null = null;
+    let amountAudit: Record<string, unknown> = {};
 
     await this.prisma.$transaction(async (tx) => {
       const approvalTx = this.approvalDb(tx);
 
-      await approvalTx.approvalTransactionApprover.update({
-        where: {
-          transactionId_userId: {
-            transactionId: context.progress.id,
-            userId: user.id,
+      if (isCashAdvance) {
+        const source = await tx.cashAdvance.findFirst({
+          where: { id: context.header.referenceId, companyId, deletedAt: null },
+          select: { branchUnitId: true },
+        });
+        const settings = await this.moduleSettings.getCashAdvanceSettings(companyId, source?.branchUnitId);
+        if (settings.approvalAmountEnabled && !dto.cashAdvanceRows?.length) {
+          throw new BadRequestException('Enter an Approved Amount for every Cash Advance employee row.');
+        }
+        if (!settings.approvalAmountEnabled && dto.cashAdvanceRows !== undefined) {
+          throw new BadRequestException('Approval of Amount is disabled in Cash Advance Module Settings. Refresh the Cash Advance.');
+        }
+        const details = await tx.cashAdvanceDetail.findMany({
+          where: { cashAdvanceId: context.header.referenceId, companyId },
+          orderBy: { lineNumber: 'asc' },
+          select: { id: true, amount: true, partyNameSnapshot: true },
+        });
+        const requestedTotal = details.reduce((sum, detail) => sum.plus(detail.amount), new Prisma.Decimal(0));
+        if (!requestedTotal.eq(context.amount))
+          throw new BadRequestException('Cash Advance entries do not match the requested amount. Return the request for correction.');
+        const submitted = settings.approvalAmountEnabled
+          ? dto.cashAdvanceRows!
+          : details.map((detail) => ({ detailId: detail.id.toString(), approvedAmount: detail.amount.toFixed(2) }));
+        const amounts = new Map(submitted.map((row) => [row.detailId, row.approvedAmount]));
+        if (submitted.length !== details.length || amounts.size !== details.length || details.some((detail) => !amounts.has(detail.id.toString()))) {
+          throw new BadRequestException('Enter an Approved Amount for every employee row exactly once. Refresh the Cash Advance and try again.');
+        }
+        const allocations = details.map((detail) => {
+          const value = amounts.get(detail.id.toString())!;
+          if (!/^\d{1,16}(\.\d{1,2})?$/.test(value)) {
+            throw new BadRequestException(`Enter a valid Approved Amount for ${detail.partyNameSnapshot}.`);
+          }
+          const amount = new Prisma.Decimal(value);
+          if (amount.lt(0) || amount.gt(detail.amount)) {
+            throw new BadRequestException(`Approved Amount for ${detail.partyNameSnapshot} must be between zero and the Requested Amount.`);
+          }
+          return amount;
+        });
+        approvedAmount = allocations.reduce((sum, amount) => sum.plus(amount), new Prisma.Decimal(0));
+        if (!approvedAmount.gt(0))
+          throw new BadRequestException('Total Approved Amount must be greater than zero. Disapprove the request if no amount is authorized.');
+        amountAudit = {
+          requestedAmount: context.amount.toFixed(2),
+          approvedAmount: approvedAmount.toFixed(2),
+          cashAdvanceRows: details.map((detail, index) => ({
+            detailId: detail.id.toString(),
+            partyName: detail.partyNameSnapshot,
+            requestedAmount: detail.amount.toFixed(2),
+            approvedAmount: allocations[index].toFixed(2),
+          })),
+        };
+        const decision = await approvalTx.approvalTransactionApprover.updateMany({
+          where: { transactionId: context.progress.id, userId: user.id, status: ApprovalStatusPending },
+          data: { approvedAt: now, remarks, status: ApprovalStatusApproved },
+        });
+        if (decision.count !== 1) throw new BadRequestException('Your approval has already been recorded. Refresh the Cash Advance.');
+        // Claim the pending request before changing approval state. This also
+        // prevents a stale final approval from changing an authorized amount.
+        const updated = await tx.cashAdvance.updateMany({
+          where: { id: context.header.referenceId, companyId, deletedAt: null, status: CashAdvanceStatus.FOR_APPROVAL, amount: context.amount },
+          data: { approvedAmount },
+        });
+        if (updated.count !== 1) throw new BadRequestException('Cash Advance changed. Refresh the request before approving.');
+        for (const [index, detail] of details.entries()) {
+          await tx.cashAdvanceDetail.update({ where: { id: detail.id }, data: { approvedAmount: allocations[index] } });
+        }
+      }
+
+      if (!isCashAdvance)
+        await approvalTx.approvalTransactionApprover.update({
+          where: {
+            transactionId_userId: {
+              transactionId: context.progress.id,
+              userId: user.id,
+            },
           },
-        },
-        data: {
-          approvedAt: now,
-          remarks,
-          status: ApprovalStatusApproved,
-        },
-      });
+          data: {
+            approvedAt: now,
+            remarks,
+            status: ApprovalStatusApproved,
+          },
+        });
 
       await approvalTx.approvalTransaction.update({
         where: {
@@ -456,7 +536,7 @@ export class ApprovalManagementService {
           action: 'APPROVED',
           entityType: `Transaction:${context.header.referenceType}`,
           entityId: context.header.referenceId.toString(),
-          metadata: { label: 'Approved', moduleId: context.header.referenceType, referenceNo: context.displayReferenceNo, remarks },
+          metadata: { label: 'Approved', moduleId: context.header.referenceType, referenceNo: context.displayReferenceNo, remarks, ...amountAudit },
         },
       });
       const auditTarget = getApprovalAuditTarget(context.header.referenceType);
@@ -469,11 +549,14 @@ export class ApprovalManagementService {
             entityType: auditTarget.entityType,
             entityId: context.header.referenceId.toString(),
             metadata: {
-              description: `Approval recorded for ${auditTarget.module} ${context.displayReferenceNo}.`,
+              description: approvedAmount
+                ? `Approved ${approvedAmount.toFixed(2)} of requested ${context.amount.toFixed(2)} for ${auditTarget.module} ${context.displayReferenceNo}.`
+                : `Approval recorded for ${auditTarget.module} ${context.displayReferenceNo}.`,
               module: auditTarget.module,
               referenceNo: context.displayReferenceNo,
               remarks: remarks ?? null,
               approvalComplete: willComplete,
+              ...amountAudit,
             },
           },
         });
@@ -1728,6 +1811,38 @@ export class ApprovalManagementService {
             transactionDate: receipt.documentDate,
           }
         : null;
+    } else if (directSource?.referenceType === DisbursementVoucherReferenceType) {
+      const [source] = (await db.disbursementVoucher.findMany({
+        where: { companyId, deletedAt: null, id: directSource.referenceId },
+        select: {
+          amount: true,
+          branchUnitId: true,
+          companyId: true,
+          createdAt: true,
+          documentDate: true,
+          id: true,
+          remarks: true,
+          status: true,
+          transactionNo: true,
+        },
+      })) as (DisbursementVoucherApprovalSource & { status: DisbursementVoucherStatus })[];
+      header = source
+        ? {
+            branchUnitId: source.branchUnitId,
+            companyId: source.companyId,
+            createdAt: source.createdAt,
+            id: source.id,
+            isJournalEntryBacked: false,
+            jeno: 0n,
+            remarks: source.remarks,
+            referenceId: source.id,
+            referenceNo: source.transactionNo,
+            referenceType: DisbursementVoucherReferenceType,
+            status: source.status === DisbursementVoucherStatus.FOR_APPROVAL ? ApprovalStatusForApproval : source.status,
+            totalDebit: source.amount,
+            transactionDate: source.documentDate,
+          }
+        : null;
     } else if (directSource?.referenceType === PettyCashVoucherReferenceType) {
       const voucher = (await db.pettyCashVoucher.findMany({
         where: {
@@ -2231,10 +2346,21 @@ export class ApprovalManagementService {
       throw new NotFoundException('Source transaction not found.');
     }
 
-    if (header.isJournalEntryBacked !== false) {
+    const journalHeaderId =
+      header.isJournalEntryBacked !== false
+        ? header.id
+        : header.referenceType === DisbursementVoucherReferenceType
+          ? (
+              await db.journalEntryHeader.findFirst({
+                where: { companyId: header.companyId, referenceType: header.referenceType, referenceId: header.referenceId },
+                select: { id: true },
+              })
+            )?.id
+          : null;
+    if (journalHeaderId) {
       await db.journalEntryHeader.update({
         where: {
-          id: header.id,
+          id: journalHeaderId,
         },
         data: {
           status: JournalEntryStatusPosted,
@@ -2255,10 +2381,21 @@ export class ApprovalManagementService {
       throw new NotFoundException('Source transaction not found.');
     }
 
-    if (header.isJournalEntryBacked !== false) {
+    const journalHeaderId =
+      header.isJournalEntryBacked !== false
+        ? header.id
+        : header.referenceType === DisbursementVoucherReferenceType
+          ? (
+              await db.journalEntryHeader.findFirst({
+                where: { companyId: header.companyId, referenceType: header.referenceType, referenceId: header.referenceId },
+                select: { id: true },
+              })
+            )?.id
+          : null;
+    if (journalHeaderId) {
       await db.journalEntryHeader.update({
         where: {
-          id: header.id,
+          id: journalHeaderId,
         },
         data: {
           status: ApprovalStatusDisapproved,
@@ -2523,6 +2660,7 @@ type ApprovalManagementPrismaClient = {
     createMany: (args: Record<string, unknown>) => Promise<unknown>;
     deleteMany: (args: Record<string, unknown>) => Promise<unknown>;
     update: (args: Record<string, unknown>) => Promise<unknown>;
+    updateMany: (args: Record<string, unknown>) => Promise<{ count: number }>;
   };
   approverSetup: {
     findFirst: (args: Record<string, unknown>) => Promise<Record<string, unknown> | null>;

@@ -4,6 +4,7 @@ import {
   CashVoucherStatus,
   ChartAccount,
   ChartAccountStatus,
+  ChartAccountType,
   Party,
   PartyAddress,
   PartyStatus,
@@ -1497,6 +1498,16 @@ export class CashVoucherService {
             responsibilityCenter,
           });
         }
+      }
+    }
+
+    // Reimbursement accounting resolves active company posting accounts already.
+    // Keep the header payment account aligned with its generated journal credit.
+    if (!creditAccount && dto.referenceModule === CashAdvanceReimbursementCopySourceLabel) {
+      const credits = journalEntries.filter(({ input }) => Number(input.credit) > 0);
+      const accountIds = new Set(credits.map(({ account }) => account?.id));
+      if (credits.length && accountIds.size === 1 && credits[0].account?.accountType === ChartAccountType.ASSET) {
+        creditAccount = credits[0].account;
       }
     }
 
