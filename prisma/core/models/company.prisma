@@ -37,6 +37,10 @@ model Company {
   units                  CompanyUnit[]
   userTablePreferences   UserTablePreference[]
   auditLogs              AuditLog[]
+  notifications          Notification[]
+  notificationTargets    NotificationCompanyTarget[]
+  notificationRecipients NotificationRecipient[]
+  announcementTargets    AnnouncementCompanyTarget[]
   onboardingDrafts       UserOnboardingDraft[]   @relation("ProvisionedOnboardingCompany")
   createdByUser          User?                   @relation("CompanyCreatedBy", fields: [createdByUserId], references: [id], onDelete: SetNull)
 

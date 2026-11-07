@@ -24,6 +24,9 @@ model User {
   billingPaymentAttempts BillingPaymentAttempt[]
   createdCompanies       Company[]               @relation("CompanyCreatedBy")
   tablePreferences       UserTablePreference[]
+  createdNotifications   Notification[]          @relation("NotificationActor")
+  notificationRecipients NotificationRecipient[]
+  createdAnnouncements   Announcement[]          @relation("AnnouncementCreatedBy")
 
   @@map("users")
 }

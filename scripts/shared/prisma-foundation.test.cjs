@@ -30,10 +30,10 @@ test('domain schemas contain all required model and enum definitions without cro
   const booksModels = [...books.values()].filter((v) => v.kind === 'model');
   const booksEnums = [...books.values()].filter((v) => v.kind === 'enum');
 
-  assert.equal(coreModels.length, 37);
-  assert.equal(coreEnums.length, 27);
-  assert.equal(booksModels.length, 99);
-  assert.equal(booksEnums.length, 74);
+  assert.equal(coreModels.length, 42);
+  assert.equal(coreEnums.length, 32);
+  assert.equal(booksModels.length, 98);
+  assert.equal(booksEnums.length, 73);
   assert.equal(core.get('AuditLog')?.kind, 'model');
 
   for (const domain of ['payroll', 'crm']) {

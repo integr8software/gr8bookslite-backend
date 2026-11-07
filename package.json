@@ -208,6 +208,8 @@
     "@nestjs/jwt": "^11.0.0",
     "@nestjs/passport": "^11.0.5",
     "@nestjs/platform-express": "^11.0.1",
+    "@nestjs/platform-socket.io": "^11.0.1",
+    "@nestjs/websockets": "^11.0.1",
     "@nestjs/swagger": "^11.4.4",
     "@nestjs/throttler": "^6.5.0",
     "@prisma/client": "^6.19.3",
@@ -225,6 +227,7 @@
     "resend": "^6.12.3",
     "rxjs": "^7.8.1",
     "sharp": "^0.35.4",
+    "socket.io": "^4.8.1",
     "swagger-ui-express": "^5.0.1",
     "express": "^5.2.1",
     "dotenv": "17.4.1"

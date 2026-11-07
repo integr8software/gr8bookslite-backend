@@ -1,0 +1,133 @@
+enum NotificationCategory {
+  APPROVAL
+  ANNOUNCEMENT
+  SYSTEM
+  BILLING
+}
+
+enum NotificationSystem {
+  ALL
+  BOOKS
+  PAYROLL
+  CRM
+}
+
+enum NotificationAudienceScope {
+  DIRECT_USERS
+  EVERYONE
+  SPECIFIC_COMPANIES_ALL
+  SPECIFIC_COMPANIES_ROLE
+}
+
+enum AnnouncementCategory {
+  RELEASE_NOTE
+  PLANNED_MAINTENANCE
+  OUTAGE_ADVISORY
+  GENERAL
+}
+
+enum AnnouncementStatus {
+  DRAFT
+  SCHEDULED
+  PUBLISHED
+  ARCHIVED
+}
+
+model Notification {
+  id                   BigInt                      @id @default(autoincrement())
+  category             NotificationCategory
+  targetSystem         NotificationSystem          @default(ALL) @map("target_system")
+  type                 String                      @db.VarChar(80)
+  title                String                      @db.VarChar(255)
+  body                 String                      @db.Text
+  href                 String                      @db.VarChar(500)
+  companyId            Int?                        @map("company_id")
+  branchUnitId         Int?                        @map("branch_unit_id")
+  actorUserId          Int?                        @map("actor_user_id")
+  audienceScope        NotificationAudienceScope   @default(DIRECT_USERS) @map("audience_scope")
+  targetMembershipRole MembershipRole?             @map("target_membership_role")
+  idempotencyKey       String?                     @unique @map("idempotency_key") @db.VarChar(255)
+  metadata             Json?
+  createdAt            DateTime                    @default(now()) @map("created_at")
+
+  company              Company?                    @relation(fields: [companyId], references: [id], onDelete: Cascade)
+  actorUser            User?                       @relation("NotificationActor", fields: [actorUserId], references: [id], onDelete: SetNull)
+  companyTargets       NotificationCompanyTarget[]
+  recipients           NotificationRecipient[]
+
+  @@index([companyId, createdAt(sort: Desc)])
+  @@index([category, createdAt(sort: Desc)])
+  @@index([targetSystem, createdAt(sort: Desc)])
+  @@map("notifications")
+}
+
+model NotificationCompanyTarget {
+  id             BigInt       @id @default(autoincrement())
+  notificationId BigInt       @map("notification_id")
+  companyId      Int          @map("company_id")
+  createdAt      DateTime     @default(now()) @map("created_at")
+
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  company        Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([notificationId, companyId])
+  @@index([companyId])
+  @@map("notification_company_targets")
+}
+
+model NotificationRecipient {
+  id             BigInt       @id @default(autoincrement())
+  notificationId BigInt       @map("notification_id")
+  userId         Int          @map("user_id")
+  companyId      Int?         @map("company_id")
+  isRead         Boolean      @default(false) @map("is_read")
+  readAt         DateTime?    @map("read_at")
+  createdAt      DateTime     @default(now()) @map("created_at")
+
+  notification   Notification @relation(fields: [notificationId], references: [id], onDelete: Cascade)
+  user           User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  company        Company?     @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([notificationId, userId])
+  @@index([userId, companyId, isRead, createdAt(sort: Desc)])
+  @@index([userId, isRead, createdAt(sort: Desc)])
+  @@map("notification_recipients")
+}
+
+model Announcement {
+  id                   Int                         @id @default(autoincrement())
+  title                String                      @db.VarChar(255)
+  summary              String?                     @db.VarChar(500)
+  content              String                      @db.Text
+  category             AnnouncementCategory        @default(GENERAL)
+  targetSystem         NotificationSystem          @default(ALL) @map("target_system")
+  audienceScope        NotificationAudienceScope   @default(EVERYONE) @map("audience_scope")
+  targetMembershipRole MembershipRole?             @map("target_membership_role")
+  status               AnnouncementStatus          @default(DRAFT)
+  scheduledAt          DateTime?                   @map("scheduled_at")
+  publishedAt          DateTime?                   @map("published_at")
+  createdById          Int?                        @map("created_by_id")
+  createdAt            DateTime                    @default(now()) @map("created_at")
+  updatedAt            DateTime                    @updatedAt @map("updated_at")
+
+  createdBy            User?                       @relation("AnnouncementCreatedBy", fields: [createdById], references: [id], onDelete: SetNull)
+  targetCompanies      AnnouncementCompanyTarget[]
+
+  @@index([status, publishedAt])
+  @@index([targetSystem, status])
+  @@map("announcements")
+}
+
+model AnnouncementCompanyTarget {
+  id             Int          @id @default(autoincrement())
+  announcementId Int          @map("announcement_id")
+  companyId      Int          @map("company_id")
+  createdAt      DateTime     @default(now()) @map("created_at")
+
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+  company        Company      @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, companyId])
+  @@index([companyId])
+  @@map("announcement_company_targets")
+}
