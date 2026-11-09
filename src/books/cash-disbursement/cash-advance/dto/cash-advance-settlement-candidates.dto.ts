@@ -38,10 +38,10 @@ export class GetCashAdvanceSettlementCandidatesQueryDto {
   @IsIn(['REFUND', 'REIMBURSEMENT'])
   purpose: 'REFUND' | 'REIMBURSEMENT';
 
-  @ApiPropertyOptional({ enum: ['AR', 'CR', 'OR'], description: 'Target receipt module for refund Copy From.' })
+  @ApiPropertyOptional({ enum: ['AR', 'CR', 'OR', 'CV', 'DV'], description: 'Target module for settlement Copy From.' })
   @IsOptional()
-  @IsIn(['AR', 'CR', 'OR'])
-  documentType?: 'AR' | 'CR' | 'OR';
+  @IsIn(['AR', 'CR', 'OR', 'CV', 'DV'])
+  documentType?: 'AR' | 'CR' | 'OR' | 'CV' | 'DV';
 
   @ApiPropertyOptional()
   @IsOptional()
@@ -87,6 +87,24 @@ export class CashAdvanceSettlementCandidateDto {
 
   @ApiProperty()
   accountTitle!: string;
+
+  @ApiPropertyOptional()
+  journalVoucherNo?: string;
+
+  @ApiPropertyOptional()
+  journalVoucherId?: string;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  remarks?: string | null;
+
+  @ApiPropertyOptional()
+  employeePayableAmount?: number;
+
+  @ApiPropertyOptional()
+  disbursementTypeId?: string;
+
+  @ApiPropertyOptional()
+  disbursementTypeName?: string;
 
   @ApiProperty({ enum: ['REFUND', 'REIMBURSEMENT'] })
   purpose!: 'REFUND' | 'REIMBURSEMENT';

@@ -1,3 +1,4 @@
+import { buildJournalVoucherDetails, journalVoucherSourceDetails } from './utils/journal-voucher-details.util';
 import { getAuditTrail, writeAuditEvent } from '../../../common/utils/audit-trail.util';
 import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
@@ -32,8 +33,6 @@ import {
   generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
-  suggestTransactionNumberForCompanyBranch,
-  suggestTemporaryTransactionNumberForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateJournalVoucherDto } from './dto/create-journal-voucher.dto';
 import { GetJournalVoucherListQueryDto } from './dto/get-journal-voucher-list-query.dto';
@@ -158,7 +157,7 @@ export class JournalVoucherService {
     const branchUnitId = await this.resolveBranchUnitId(companyId, requestedBranchUnitId);
     const vouchers = await this.prisma.journalVoucher.findMany({
       where: { companyId, branchUnitId, status: { notIn: [JournalVoucherStatus.CANCELLED, JournalVoucherStatus.DISAPPROVED] } },
-      select: { id: true, cvId: true, dvId: true, sourceDetails: true, status: true },
+      select: { id: true, cvId: true, dvId: true, details: { orderBy: { lineNumber: 'asc' } }, status: true },
     });
     const sourceWhere = { companyId, branchUnitId, referenceModule: 'Employee Advance', deletedAt: null };
     const [cashVouchers, disbursementVouchers] = await Promise.all([
@@ -192,7 +191,7 @@ export class JournalVoucherService {
           sourceBalances.find((balance) =>
             voucher.cvId ? balance.cvId === voucher.cvId.toString() : voucher.dvId ? balance.dvId === voucher.dvId.toString() : false,
           )?.availableAmount ?? 0,
-        sources: (Array.isArray(voucher.sourceDetails) ? voucher.sourceDetails : []).flatMap((detail) =>
+        sources: journalVoucherSourceDetails(voucher).flatMap((detail) =>
           detail &&
           typeof detail === 'object' &&
           !Array.isArray(detail) &&
@@ -236,40 +235,6 @@ export class JournalVoucherService {
       details: { mode: mode === 'edit' ? 'edit' : 'view', status: voucher.status },
     });
     return { message: 'Journal voucher view recorded.' };
-  }
-
-  async suggestTransactionNumber(user: AuthUser, requestedBranchUnitId?: number) {
-    const companyId = getActiveCompanyId(user);
-    await this.core.assertCompanyAccess(user, companyId);
-    ensureModuleAction(user, companyId, JournalVoucherModuleCode, PermissionAction.CREATE, 'You do not have permission to create journal vouchers.');
-
-    const branchUnitId = await this.resolveBranchUnitId(companyId, requestedBranchUnitId);
-    const suggestion = await suggestTransactionNumberForCompanyBranch(
-      this.prisma,
-      {
-        branchUnitId,
-        companyId,
-        moduleCode: JournalVoucherModuleCode,
-        isIssued: (transactionNo, context) => this.isTransactionNoIssued(this.prisma, companyId, branchUnitId, transactionNo, context.scope),
-      },
-      this.core.numberingReferences(),
-    );
-    const temporaryId =
-      suggestion.inputMode === TransactionNumberInputMode.AUTO
-        ? await suggestTemporaryTransactionNumberForCompanyBranch(
-            this.prisma,
-            { branchUnitId, companyId, moduleCode: JournalVoucherModuleCode },
-            this.core.numberingReferences(),
-          )
-        : '';
-
-    return {
-      branchUnitId,
-      inputMode: suggestion.inputMode,
-      moduleCode: suggestion.moduleCode,
-      sequenceId: suggestion.sequenceId,
-      transactionNo: temporaryId || suggestion.transactionNumber,
-    };
   }
 
   async create(user: AuthUser, dto: CreateJournalVoucherDto) {
@@ -328,7 +293,7 @@ export class JournalVoucherService {
             exchangeRate: normalized.exchangeRate,
             remarks: normalized.remarks,
             attachments: (dto.attachments ?? []) as Prisma.InputJsonValue,
-            sourceDetails: (dto.sourceDetails ?? []) as unknown as Prisma.InputJsonValue,
+            details: { create: await buildJournalVoucherDetails(tx, companyId, branchUnitId, dto.sourceDetails ?? []) },
             cvId: sourceLink.cvId,
             dvId: sourceLink.dvId,
             draftLines: (saveStatus === JournalVoucherStatus.DRAFT ? dto.lines : []) as unknown as Prisma.InputJsonValue,
@@ -358,6 +323,7 @@ export class JournalVoucherService {
         }
 
         const saved = await tx.journalVoucher.findUniqueOrThrow({
+          include: { details: { orderBy: { lineNumber: 'asc' } } },
           where: { id: created.id },
         });
 
@@ -410,7 +376,13 @@ export class JournalVoucherService {
 
     try {
       const voucher = await this.prisma.$transaction(async (tx) => {
-        const sourceLink = await this.resolveSourceVoucherLink(tx, companyId, current.branchUnitId, dto.sourceDetails, current.id);
+        const sourceLink = await this.resolveSourceVoucherLink(
+          tx,
+          companyId,
+          current.branchUnitId,
+          dto.sourceDetails ?? journalVoucherSourceDetails(current),
+          current.id,
+        );
         const lines = saveStatus === JournalVoucherStatus.DRAFT ? [] : await this.resolveJournalVoucherLines(tx, companyId, dto.lines);
         const transactionNo =
           saveStatus === JournalVoucherStatus.POSTED && current.temporaryId && current.transactionNo === current.temporaryId
@@ -431,7 +403,10 @@ export class JournalVoucherService {
             exchangeRate: normalized.exchangeRate,
             remarks: normalized.remarks,
             attachments: (dto.attachments ?? []) as Prisma.InputJsonValue,
-            sourceDetails: (dto.sourceDetails ?? []) as unknown as Prisma.InputJsonValue,
+            details: {
+              deleteMany: {},
+              create: await buildJournalVoucherDetails(tx, companyId, current.branchUnitId, dto.sourceDetails ?? journalVoucherSourceDetails(current)),
+            },
             cvId: sourceLink.cvId,
             dvId: sourceLink.dvId,
             draftLines: (saveStatus === JournalVoucherStatus.DRAFT ? dto.lines : []) as unknown as Prisma.InputJsonValue,
@@ -459,6 +434,7 @@ export class JournalVoucherService {
         }
 
         const saved = await tx.journalVoucher.findUniqueOrThrow({
+          include: { details: { orderBy: { lineNumber: 'asc' } } },
           where: { id: voucherId },
         });
 
@@ -505,6 +481,7 @@ export class JournalVoucherService {
 
     const voucher = await this.prisma.$transaction(async (tx) => {
       const currentInTransaction = await tx.journalVoucher.findFirst({
+        include: { details: { orderBy: { lineNumber: 'asc' } } },
         where: { id: voucherId, companyId },
       });
 
@@ -517,7 +494,7 @@ export class JournalVoucherService {
           tx,
           companyId,
           currentInTransaction.branchUnitId,
-          currentInTransaction.sourceDetails as unknown as CreateJournalVoucherDto['sourceDetails'],
+          journalVoucherSourceDetails(currentInTransaction),
           currentInTransaction.id,
         );
       }
@@ -771,7 +748,9 @@ export class JournalVoucherService {
           ? { cvId: parsePositiveBigIntId(query.sourceVoucherId) }
           : { dvId: parsePositiveBigIntId(query.sourceVoucherId) }
         : query.sourceVoucherKind && query.sourceVoucherNo?.trim()
-          ? { sourceDetails: { array_contains: [{ source: query.sourceVoucherKind, voucherNo: query.sourceVoucherNo.trim() }] } }
+          ? {
+              details: { some: { source: query.sourceVoucherKind, voucherNo: query.sourceVoucherNo.trim() } },
+            }
           : {}),
       ...(query.status ? { status: this.normalizeStatus(query.status) } : {}),
       ...(documentDateFrom || documentDateTo
@@ -867,6 +846,7 @@ export class JournalVoucherService {
 
   private async findVoucherOrThrow(companyId: number, voucherId: bigint, branchUnitId?: number) {
     const voucher = await this.prisma.journalVoucher.findFirst({
+      include: { details: { orderBy: { lineNumber: 'asc' } } },
       where: {
         companyId,
         id: voucherId,
@@ -958,7 +938,7 @@ export class JournalVoucherService {
         branchUnitId,
         ...(excludedVoucherId ? { id: { not: excludedVoucherId } } : {}),
         status: { in: [JournalVoucherStatus.DRAFT, JournalVoucherStatus.FOR_APPROVAL] },
-        OR: [source === 'CV' ? { cvId: sourceId } : { dvId: sourceId }, { sourceDetails: { array_contains: [{ source, voucherNo }] } }],
+        OR: [source === 'CV' ? { cvId: sourceId } : { dvId: sourceId }, { details: { some: { source, voucherNo } } }],
       },
       select: { transactionNo: true },
     });

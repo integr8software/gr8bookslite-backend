@@ -45,11 +45,6 @@ export class CashAdvanceItemDto {
   @IsOptional()
   particulars?: string;
 
-  @ApiPropertyOptional({ example: 'Remarks' })
-  @IsString()
-  @IsOptional()
-  remarks?: string;
-
   @ApiPropertyOptional({ example: 'Operations' })
   @IsString()
   @IsOptional()
@@ -112,11 +107,6 @@ export class CashAdvanceAccountingEntryDto {
   @IsString()
   @IsOptional()
   responsibilityCenter?: string;
-
-  @ApiPropertyOptional({ example: 'Travel advance' })
-  @IsString()
-  @IsOptional()
-  remarks?: string;
 }
 
 export class CreateCashAdvanceDto {

@@ -30,7 +30,7 @@ export async function ensureUserParty(
     throw new BadRequestException('Configure the default Employee advance disbursement type and payable account before creating an Employee party.');
   }
   const employeeAdvanceDisbursementTypeId = BigInt(defaultAccounts.employeeAdvanceAccount);
-  const employeePayableAccountId = BigInt(defaultAccounts.employeePayableAccount);
+  const employeePayableDisbursementTypeId = BigInt(defaultAccounts.employeePayableAccount);
   const nameParts = user.name.trim().split(/\s+/);
   const lastName = nameParts.length > 1 ? nameParts.pop()! : null;
   const partyCodeNo = await resolveSeedPartyCode(tx, companyId, branchUnitId, references);
@@ -43,7 +43,7 @@ export async function ensureUserParty(
       classification: PartyClassification.INDIVIDUAL,
       partyTypes: [PartyType.EMPLOYEE],
       employeeAdvanceDisbursementTypeId,
-      employeePayableAccountId,
+      employeePayableDisbursementTypeId,
       status: PartyStatus.ACTIVE,
       firstName: nameParts.join(' '),
       lastName,

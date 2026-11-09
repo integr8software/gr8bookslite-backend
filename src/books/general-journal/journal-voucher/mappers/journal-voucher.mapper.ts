@@ -1,3 +1,4 @@
+import { journalVoucherSourceDetails } from '../utils/journal-voucher-details.util';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 import type { JournalVoucherListRow, JournalVoucherWithEntries } from '../types/journal-voucher-with-entries.type';
 import type { JournalVoucherLineDto } from '../dto/journal-voucher-line.dto';
@@ -34,7 +35,7 @@ export function mapJournalVoucher(voucher: JournalVoucherWithEntries, userNames:
     attachments: voucher.attachments,
     documentDate: toDateValue(voucher.documentDate),
     remarks: voucher.remarks ?? null,
-    sourceDetails: voucher.sourceDetails,
+    sourceDetails: journalVoucherSourceDetails(voucher),
     currencyCode: voucher.currencyCode,
     exchangeRate: Number(voucher.exchangeRate),
     totalDebit: Number(voucher.totalDebit),

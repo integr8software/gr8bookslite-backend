@@ -6,9 +6,10 @@ import { ensureModuleAction } from '../../../common/utils/module-permissions.uti
 import { EntitlementService } from '../../../common/access/entitlements/entitlement.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
-import { SaveCashAdvanceSettingsDto } from './save-cash-advance-settings.dto';
+import { CashAdvanceRefundDocumentTypes, SaveCashAdvanceSettingsDto, type CashAdvanceRefundDocumentType } from './save-cash-advance-settings.dto';
 
 export const DefaultCashAdvanceSettings = {
+  approvalAmountEnabled: false,
   dueOffset: 24,
   dueOffsetUnit: 'HOURS' as const,
   defaultLiquidationDueDays: 7,
@@ -17,9 +18,11 @@ export const DefaultCashAdvanceSettings = {
   allowPartyLimitOverride: true,
   allowConcurrentRequests: false,
   allowMultipleRefundDestinations: false,
+  allowedRefundDocumentTypes: [...CashAdvanceRefundDocumentTypes],
 };
 
 export type CashAdvanceSettings = {
+  approvalAmountEnabled: boolean;
   dueOffset: number;
   dueOffsetUnit: 'HOURS' | 'DAYS';
   defaultLiquidationDueDays: number;
@@ -28,6 +31,7 @@ export type CashAdvanceSettings = {
   allowPartyLimitOverride: boolean;
   allowConcurrentRequests: boolean;
   allowMultipleRefundDestinations: boolean;
+  allowedRefundDocumentTypes: CashAdvanceRefundDocumentType[];
 };
 
 @Injectable()
@@ -72,6 +76,7 @@ export class ModuleSettingsService {
     if (!row || !row.settings || typeof row.settings !== 'object' || Array.isArray(row.settings)) return { ...DefaultCashAdvanceSettings };
     const settings = row.settings as Record<string, unknown>;
     return {
+      approvalAmountEnabled: settings.approvalAmountEnabled === true,
       dueOffset:
         typeof settings.dueOffset === 'number' && Number.isInteger(settings.dueOffset) && settings.dueOffset > 0 && settings.dueOffset <= 8760
           ? settings.dueOffset
@@ -94,6 +99,12 @@ export class ModuleSettingsService {
       allowConcurrentRequests:
         typeof settings.allowConcurrentRequests === 'boolean' ? settings.allowConcurrentRequests : DefaultCashAdvanceSettings.allowConcurrentRequests,
       allowMultipleRefundDestinations: typeof settings.allowMultipleRefundDestinations === 'boolean' ? settings.allowMultipleRefundDestinations : false,
+      allowedRefundDocumentTypes:
+        Array.isArray(settings.allowedRefundDocumentTypes) &&
+        settings.allowedRefundDocumentTypes.length > 0 &&
+        settings.allowedRefundDocumentTypes.every((type) => CashAdvanceRefundDocumentTypes.includes(type))
+          ? [...new Set(settings.allowedRefundDocumentTypes as CashAdvanceRefundDocumentType[])]
+          : [...DefaultCashAdvanceSettings.allowedRefundDocumentTypes],
     };
   }
 
@@ -104,6 +115,7 @@ export class ModuleSettingsService {
     const branchUnitId = dto.branchUnitId ?? null;
     if (branchUnitId !== null) await this.assertBranch(companyId, branchUnitId);
     const settings: CashAdvanceSettings = {
+      approvalAmountEnabled: dto.approvalAmountEnabled ?? false,
       dueOffset: dto.dueOffset,
       dueOffsetUnit: dto.dueOffsetUnit,
       defaultLiquidationDueDays: dto.defaultLiquidationDueDays ?? DefaultCashAdvanceSettings.defaultLiquidationDueDays,
@@ -112,6 +124,7 @@ export class ModuleSettingsService {
       allowPartyLimitOverride: dto.allowPartyLimitOverride,
       allowConcurrentRequests: dto.allowConcurrentRequests,
       allowMultipleRefundDestinations: dto.allowMultipleRefundDestinations ?? false,
+      allowedRefundDocumentTypes: dto.allowedRefundDocumentTypes ?? (await this.getCashAdvanceSettings(companyId, branchUnitId)).allowedRefundDocumentTypes,
     };
     const existing = await this.companySettings.findFirst({ where: { companyId, branchUnitId, moduleCode: 'CA' }, select: { id: true } });
     if (existing) {

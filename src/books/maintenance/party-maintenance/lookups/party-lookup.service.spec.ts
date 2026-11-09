@@ -119,6 +119,15 @@ describe('PartyLookupService', () => {
     );
   });
 
+  it('adds approved commitments and pending requests for the same employee', async () => {
+    prisma.cashAdvanceDetail.groupBy.mockResolvedValue([
+      { partyId: 51n, _sum: { amount: new Prisma.Decimal('1000'), approvedAmount: new Prisma.Decimal('300') } },
+      { partyId: 51n, _sum: { amount: new Prisma.Decimal('100'), approvedAmount: null } },
+    ]);
+    const result = await service.findOptions({ companyId: 11, query: {} });
+    expect(result[0]).toMatchObject({ totalCashAdvance: '400.00', availableCashAdvance: '1100.50' });
+  });
+
   it('uses party name as the option label before trade name for non-individual parties', async () => {
     prisma.party.findMany.mockResolvedValue([
       {
@@ -167,7 +176,7 @@ describe('PartyLookupService', () => {
         vendorAdvanceAccountId: null,
         employeeAdvanceAccountId: null,
         employeeAdvanceDisbursementTypeId: 901n,
-        employeePayableAccountId: null,
+        employeePayableDisbursementTypeId: 902n,
         defaultReceivableAccount: null,
         customerAdvanceAccount: null,
         defaultPayableAccount: null,
@@ -176,7 +185,9 @@ describe('PartyLookupService', () => {
         employeeAdvanceDisbursementType: {
           expenseCoa: { id: 801n, accountCode: '1010103004', accountTitle: 'Advances to Employees' },
         },
-        employeePayableAccount: null,
+        employeePayableDisbursementType: {
+          expenseCoa: { id: 82n, accountCode: '2010004005', accountTitle: 'Due to Employees' },
+        },
         termId: null,
         term: null,
         defaultResponsibilityCenterId: 101n,
@@ -213,8 +224,10 @@ describe('PartyLookupService', () => {
         cashAdvanceLimit: '1500.5',
         cashAdvanceBalance: '1500.5',
         employeeAdvanceAccount: '901',
+        employeePayableAccount: '902',
         accountingAccounts: expect.objectContaining({
           employeeAdvanceAccount: { id: '801', accountCode: '1010103004', accountTitle: 'Advances to Employees' },
+          employeePayableAccount: { id: '82', accountCode: '2010004005', accountTitle: 'Due to Employees' },
         }),
         defaultResponsibilityCenterId: '101',
         defaultResponsibilityCenterName: 'IT Department',

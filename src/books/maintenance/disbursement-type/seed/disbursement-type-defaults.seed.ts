@@ -1,4 +1,10 @@
+export const EmployeeReimbursementPayableDisbursementTypeName = 'Employee Reimbursement Payable';
+
 export const StandardDisbursementTypeTemplates = [
+  {
+    name: EmployeeReimbursementPayableDisbursementTypeName,
+    expenseAccountCode: '2010004005',
+  },
   {
     name: 'Advances To Employees',
     expenseAccountCode: '1010103004',

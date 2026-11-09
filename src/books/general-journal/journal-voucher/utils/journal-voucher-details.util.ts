@@ -1,0 +1,157 @@
+import { BadRequestException } from '@nestjs/common';
+import { Prisma, JournalVoucherDetail } from '#gr8neo/prisma/books';
+import type { JournalVoucherSourceDetailDto } from '../dto/create-journal-voucher.dto';
+
+export function journalVoucherSourceDetails(voucher: { details?: JournalVoucherDetail[] }): JournalVoucherSourceDetailDto[] {
+  if (!voucher.details?.length) return [];
+  return [...voucher.details]
+    .sort((a, b) => a.lineNumber - b.lineNumber)
+    .map((row) => ({
+      id: row.clientRowId ?? row.id.toString(),
+      detailId: row.id.toString(),
+      date: row.date?.toISOString().slice(0, 10),
+      source: row.source,
+      voucherNo: row.voucherNo,
+      maintenanceTypeId: (row.serviceId ?? row.defaultAccountId)?.toString() ?? '',
+      maintenanceTypeSource: row.maintenanceTypeSource ?? '',
+      maintenanceTypeName: row.maintenanceTypeSnapshot ?? '',
+      accountCode: row.accountCodeSnapshot ?? '',
+      accountTitle: row.accountTitleSnapshot ?? '',
+      partyId: row.partyId?.toString(),
+      partyCode: row.partyCodeSnapshot ?? '',
+      partyName: row.partyNameSnapshot ?? '',
+      responsibilityCenterId: row.responsibilityCenterId?.toString(),
+      responsibilityCenter: row.responsibilityCenterSnapshot ?? '',
+      grossAmount: Number(row.grossAmount),
+      vatType: row.vatTypeId?.toString() ?? row.vatTypeSnapshot ?? '',
+      vatPercent: Number(row.vatPercent),
+      vatAmount: Number(row.vatAmount),
+      netOfVat: Number(row.netOfVatAmount),
+      atc: row.atcId?.toString() ?? row.atcSnapshot ?? '',
+      atcTreatment: row.atcTreatment as JournalVoucherSourceDetailDto['atcTreatment'],
+      atcPercent: Number(row.atcRate),
+      atcAmount: Number(row.atcAmount),
+      netPayableAmount: Number(row.netPayableAmount),
+      particulars: row.particulars ?? '',
+      referenceNo: row.referenceNo ?? '',
+      debit: Number(row.debit),
+      credit: Number(row.credit),
+    }));
+}
+
+export async function buildJournalVoucherDetails(tx: Prisma.TransactionClient, companyId: number, branchUnitId: number, rows: JournalVoucherSourceDetailDto[]) {
+  const id = (value?: string) => (value && /^[1-9]\d*$/.test(value) ? BigInt(value) : undefined);
+  const identifiers = rows.map((row) => row.id).filter(Boolean);
+  if (new Set(identifiers).size !== identifiers.length) throw new BadRequestException('Journal Voucher detail row identifiers must be unique.');
+  return Promise.all(
+    rows.map(async (row, index) => {
+      const account = row.accountCode ? await tx.chartAccount.findFirst({ where: { companyId, accountCode: row.accountCode, deletedAt: null } }) : null;
+      const party =
+        row.partyId || row.partyCode || row.partyName
+          ? await tx.party.findFirst({
+              where: {
+                companyId,
+                deletedAt: null,
+                ...(row.partyId ? { id: id(row.partyId) ?? -1n } : row.partyCode ? { partyCodeNo: row.partyCode } : { partyName: row.partyName }),
+              },
+            })
+          : null;
+      const center =
+        row.responsibilityCenterId || row.responsibilityCenter
+          ? await tx.responsibilityCenter.findFirst({
+              where: {
+                companyId,
+                deletedAt: null,
+                ...(row.responsibilityCenterId ? { id: id(row.responsibilityCenterId) ?? -1n } : { name: row.responsibilityCenter }),
+              },
+            })
+          : null;
+      const maintenanceId = id(row.maintenanceTypeId);
+      const service =
+        maintenanceId && row.maintenanceTypeSource === 'SERVICE'
+          ? await tx.serviceMaintenance.findFirst({ where: { id: maintenanceId, companyId, deletedAt: null } })
+          : null;
+      const defaults =
+        maintenanceId && ['COLLECTION', 'DISBURSEMENT'].includes(row.maintenanceTypeSource ?? '')
+          ? await tx.defaultAccount.findFirst({
+              where: {
+                id: maintenanceId,
+                companyId,
+                deletedAt: null,
+                type: row.maintenanceTypeSource === 'COLLECTION' ? 'COLLECTION' : { in: ['EXPENSE', 'FIXED_ASSET'] },
+              },
+            })
+          : null;
+      if (
+        (row.accountCode && !account) ||
+        ((row.partyId || row.partyCode) && !party) ||
+        (row.responsibilityCenterId && !center) ||
+        (row.maintenanceTypeId && !service && !defaults)
+      )
+        throw new BadRequestException('Journal Voucher detail references must belong to the active company and maintenance category.');
+      const maintenanceAccountId =
+        service?.revenueCoaId ??
+        (defaults?.type === 'COLLECTION' ? defaults.revenueCoaId : defaults?.type === 'FIXED_ASSET' ? defaults.assetCoaId : defaults?.expenseCoaId);
+      if (account && (service || defaults) && maintenanceAccountId !== account.id)
+        throw new BadRequestException('Journal Voucher detail account must match its maintenance selection.');
+      const tax = async (value?: string) => {
+        if (!value) return null;
+        const keyed = await tx.tax.findFirst({ where: { sourceKey: value } });
+        if (keyed) return keyed;
+        if (/^[1-9]\d*$/.test(value) && Number(value) <= 2147483647) {
+          const numbered = await tx.tax.findFirst({ where: { id: Number(value) } });
+          if (numbered) return numbered;
+        }
+        const matches = await tx.tax.findMany({ where: { taxCode: value }, take: 2 });
+        return matches.length === 1 ? matches[0] : null;
+      };
+      const vat = await tax(row.vatType);
+      const atc = await tax(row.atc);
+      if ((row.vatType && !vat) || (row.atc && !atc)) throw new BadRequestException('Select a valid Journal Voucher tax code.');
+      return {
+        companyId,
+        branchUnitId,
+        lineNumber: index + 1,
+        clientRowId: row.id ?? null,
+        source: row.source,
+        voucherNo: row.voucherNo,
+        date: row.date ? new Date(row.date) : null,
+        partyId: party?.id ?? null,
+        partyCodeSnapshot: party?.partyCodeNo ?? row.partyCode ?? null,
+        partyNameSnapshot: party
+          ? (party.classification === 'NON_INDIVIDUAL'
+              ? party.tradeName || party.partyName
+              : [party.firstName, party.middleName, party.lastName, party.suffixName].filter(Boolean).join(' ') || party.partyName) ||
+            row.partyName ||
+            null
+          : (row.partyName ?? null),
+        responsibilityCenterId: center?.id ?? null,
+        responsibilityCenterCodeSnapshot: center?.code ?? null,
+        responsibilityCenterSnapshot: center?.name ?? row.responsibilityCenter ?? null,
+        maintenanceTypeSource: row.maintenanceTypeSource ?? null,
+        maintenanceTypeSnapshot: service?.serviceName ?? defaults?.name ?? row.maintenanceTypeName,
+        defaultAccountId: defaults?.id ?? null,
+        serviceId: service?.id ?? null,
+        accountId: account?.id ?? null,
+        accountCodeSnapshot: account?.accountCode ?? row.accountCode,
+        accountTitleSnapshot: account?.accountTitle ?? row.accountTitle,
+        grossAmount: row.grossAmount ?? 0,
+        vatTypeId: vat?.id ?? null,
+        vatTypeSnapshot: row.vatType ?? null,
+        vatPercent: row.vatPercent ?? 0,
+        vatAmount: row.vatAmount ?? 0,
+        netOfVatAmount: row.netOfVat ?? 0,
+        atcId: atc?.id ?? null,
+        atcSnapshot: row.atc ?? null,
+        atcTreatment: row.atcTreatment || 'None',
+        atcRate: row.atcPercent ?? 0,
+        atcAmount: row.atcAmount ?? 0,
+        netPayableAmount: row.netPayableAmount ?? 0,
+        particulars: row.particulars ?? null,
+        referenceNo: row.referenceNo ?? null,
+        debit: row.debit,
+        credit: row.credit,
+      };
+    }),
+  );
+}

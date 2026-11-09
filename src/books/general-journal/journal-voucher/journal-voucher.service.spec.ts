@@ -206,7 +206,7 @@ describe('JournalVoucherService', () => {
     await expect(service.buildListWhere(17, 4, { sourceVoucherKind: 'CV', sourceVoucherNo: 'CV-001' })).resolves.toMatchObject({
       companyId: 17,
       branchUnitId: 4,
-      sourceDetails: { array_contains: [{ source: 'CV', voucherNo: 'CV-001' }] },
+      details: { some: { source: 'CV', voucherNo: 'CV-001' } },
     });
   });
 
@@ -255,7 +255,7 @@ describe('JournalVoucherService', () => {
           companyId: 17,
           branchUnitId: 4,
           status: { in: ['DRAFT', 'FOR_APPROVAL'] },
-          OR: [source === 'CV' ? { cvId: 31n } : { dvId: 31n }, { sourceDetails: { array_contains: [{ source, voucherNo: `${source}000001` }] } }],
+          OR: [source === 'CV' ? { cvId: 31n } : { dvId: 31n }, { details: { some: { source, voucherNo: `${source}000001` } } }],
         },
       }),
     );

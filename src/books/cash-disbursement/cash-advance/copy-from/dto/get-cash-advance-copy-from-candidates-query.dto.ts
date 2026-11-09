@@ -12,7 +12,7 @@ export class GetCashAdvanceCopyFromCandidatesQueryDto {
   @IsIn(TargetVoucherValues)
   target: CashAdvanceCopyFromTarget;
 
-  @ApiPropertyOptional({ description: 'Search across transaction number, employee, or remarks', maxLength: 120, example: 'CA-2026' })
+  @ApiPropertyOptional({ description: 'Search across transaction number, employee, particulars, or header remarks', maxLength: 120, example: 'CA-2026' })
   @IsOptional()
   @IsString()
   @MaxLength(120)

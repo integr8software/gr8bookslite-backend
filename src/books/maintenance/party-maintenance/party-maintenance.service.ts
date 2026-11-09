@@ -556,7 +556,7 @@ export class PartyMaintenanceService {
       vendorAdvanceAccount: dto.vendorAdvanceAccount ?? current.vendorAdvanceAccountId?.toString() ?? '',
       purchaseType: dto.purchaseType !== undefined ? (dto.purchaseType ?? []) : normalizePartyPurchaseTypes(current.purchaseType),
       employeeAdvanceAccount: dto.employeeAdvanceAccount ?? current.employeeAdvanceDisbursementTypeId?.toString() ?? '',
-      employeePayableAccount: dto.employeePayableAccount ?? current.employeePayableAccountId?.toString() ?? '',
+      employeePayableAccount: dto.employeePayableAccount ?? current.employeePayableDisbursementTypeId?.toString() ?? '',
       cashAdvanceLimit: dto.cashAdvanceLimit ?? current.cashAdvanceLimit?.toNumber() ?? null,
       liquidationTermId: dto.liquidationTermId !== undefined ? (dto.liquidationTermId ?? '') : (current.liquidationTermId?.toString() ?? ''),
       termId: dto.termId ?? current.termId?.toString() ?? '',
@@ -618,7 +618,7 @@ export class PartyMaintenanceService {
 
     if (dto.partyTypes.includes(PartyType.EMPLOYEE)) {
       if (!dto.employeeAdvanceAccount) {
-        throw new BadRequestException('Default Employee Advance Disbursement Type is required.');
+        throw new BadRequestException('Default Employee Advance Account is required.');
       }
       if (!dto.employeePayableAccount) {
         throw new BadRequestException('Default Employee Payable Account is required.');
@@ -817,7 +817,6 @@ export class PartyMaintenanceService {
       dto.partyTypes.includes(PartyType.CUSTOMER) ? dto.customerAdvanceAccount : null,
       dto.partyTypes.includes(PartyType.VENDOR) ? dto.defaultPayableAccount : null,
       dto.partyTypes.includes(PartyType.VENDOR) ? dto.vendorAdvanceAccount : null,
-      dto.partyTypes.includes(PartyType.EMPLOYEE) ? dto.employeePayableAccount : null,
     ]
       .map((value) => parseOptionalPositiveBigIntId(value))
       .filter((value): value is bigint => value !== null);
@@ -838,15 +837,18 @@ export class PartyMaintenanceService {
       throw new BadRequestException('Select active posting accounts from this company.');
     }
 
-    if (dto.partyTypes.includes(PartyType.EMPLOYEE) && dto.employeeAdvanceAccount) {
+    const employeeDisbursementTypeIds = dto.partyTypes.includes(PartyType.EMPLOYEE)
+      ? [dto.employeeAdvanceAccount, dto.employeePayableAccount].filter((id): id is string => Boolean(id))
+      : [];
+    for (const id of new Set(employeeDisbursementTypeIds)) {
       const disbursementType = await this.prisma.defaultAccount.findFirst({
         where: {
-          id: parsePositiveBigIntId(dto.employeeAdvanceAccount),
+          id: parsePositiveBigIntId(id),
           companyId,
           type: DefaultAccountTemplateType.EXPENSE,
           status: ChartAccountStatus.ACTIVE,
           deletedAt: null,
-          expenseCoa: { status: ChartAccountStatus.ACTIVE, deletedAt: null, isPostingAccount: true },
+          expenseCoa: { companyId, status: ChartAccountStatus.ACTIVE, deletedAt: null, isPostingAccount: true },
         },
         select: { id: true },
       });
@@ -1060,7 +1062,7 @@ export class PartyMaintenanceService {
       purchaseType: dto.partyTypes.includes(PartyType.VENDOR) ? (dto.purchaseType ?? []) : [],
       employeeAdvanceAccountId: null,
       employeeAdvanceDisbursementTypeId: dto.partyTypes.includes(PartyType.EMPLOYEE) ? parseOptionalPositiveBigIntId(dto.employeeAdvanceAccount) : null,
-      employeePayableAccountId: dto.partyTypes.includes(PartyType.EMPLOYEE) ? parseOptionalPositiveBigIntId(dto.employeePayableAccount) : null,
+      employeePayableDisbursementTypeId: dto.partyTypes.includes(PartyType.EMPLOYEE) ? parseOptionalPositiveBigIntId(dto.employeePayableAccount) : null,
       cashAdvanceLimit: dto.partyTypes.includes(PartyType.EMPLOYEE) ? dto.cashAdvanceLimit : null,
       tin: dto.tin,
       atcCode: dto.atcCode,

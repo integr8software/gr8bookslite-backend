@@ -1,0 +1,5 @@
+ALTER TABLE "item_pricing"
+  ADD COLUMN "wholesale_price" DECIMAL(18,4) NOT NULL DEFAULT 0,
+  ADD COLUMN "wholesale_quantity" INTEGER NOT NULL DEFAULT 1,
+  ADD COLUMN "promo_price" DECIMAL(18,4) NOT NULL DEFAULT 0,
+  ADD COLUMN "discount" DECIMAL(8,4) NOT NULL DEFAULT 0;

@@ -1,4 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
+import { CashAdvanceRefundDocumentTypes, type CashAdvanceRefundDocumentType } from './save-cash-advance-settings.dto';
 
 export class ModuleSettingsModuleResponseDto {
   @ApiProperty()
@@ -23,6 +24,9 @@ export class ModuleSettingsBranchResponseDto {
 }
 
 export class CashAdvanceSettingsResponseDto {
+  @ApiProperty({ default: false })
+  approvalAmountEnabled!: boolean;
+
   @ApiProperty()
   dueOffset!: number;
 
@@ -46,6 +50,9 @@ export class CashAdvanceSettingsResponseDto {
 
   @ApiProperty()
   allowMultipleRefundDestinations!: boolean;
+
+  @ApiProperty({ enum: CashAdvanceRefundDocumentTypes, isArray: true, minItems: 1, maxItems: 3, uniqueItems: true })
+  allowedRefundDocumentTypes!: CashAdvanceRefundDocumentType[];
 }
 
 export class ModuleSettingsResponseDto {

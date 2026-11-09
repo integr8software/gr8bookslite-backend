@@ -46,6 +46,8 @@ External service integration documentation.
 
 Feature-specific analysis, plans, verification, and reusable APIs.
 
+- [Cash Advance](modules/cash-disbursement/cash-advance/CASH_ADVANCE_DOCUMENTATION.md) covers approval, release, liquidation, settlement, and the gross reimbursement regression.
+- [Journal Voucher](modules/general-journal/journal-voucher/JOURNAL_VOUCHER_DOCUMENTATION.md) covers API contracts, journal posting, and source reservations.
 - `modules/maintenance/` - Maintenance master documentation, submodule architecture, and reusable lookup APIs
 - `modules/system-administration/approval-management/` - Approval Management workflow rules, approval transactions, frontend contract, and backend status synchronization
 - `modules/tax/` - tax and default-account APIs

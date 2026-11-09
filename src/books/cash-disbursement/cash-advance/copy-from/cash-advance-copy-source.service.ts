@@ -108,9 +108,13 @@ export class CashAdvanceCopySourceService {
       const matchesSearch =
         !search ||
         details.some((detail) =>
-          [detail.cashAdvance.transactionNo, detail.partyCodeSnapshot, detail.partyNameSnapshot, detail.remarks ?? ''].some((value) =>
-            value.toLowerCase().includes(search.toLowerCase()),
-          ),
+          [
+            detail.cashAdvance.transactionNo,
+            detail.partyCodeSnapshot,
+            detail.partyNameSnapshot,
+            detail.particulars ?? '',
+            detail.cashAdvance.remarks ?? '',
+          ].some((value) => value.toLowerCase().includes(search.toLowerCase())),
         );
       return matchesParty && matchesSearch;
     });
@@ -127,7 +131,7 @@ export class CashAdvanceCopySourceService {
     const candidates = records
       .map((record) => {
         const consumedAmount = consumedAmounts.get(record.id.toString()) ?? 0;
-        const amount = roundMoney(Number(record.amount));
+        const amount = roundMoney(Number(record.approvedAmount ?? record.amount));
         const availableAmount = roundMoney(amount - consumedAmount);
         const header = record.cashAdvance;
         const referencePrefix = CashAdvanceModuleCode;
@@ -150,7 +154,7 @@ export class CashAdvanceCopySourceService {
               grossAmount: availableAmount,
               id: record.id.toString(),
               lineNumber: record.lineNumber,
-              particulars: cleanOptional(record.particulars) || cleanOptional(record.remarks) || cleanOptional(header.remarks),
+              particulars: cleanOptional(record.particulars) || cleanOptional(header.remarks),
               referenceNo: sourceReference,
               responsibilityCenter: record.responsibilityCenterSnapshot ?? null,
             },
@@ -232,6 +236,7 @@ export class CashAdvanceCopySourceService {
       },
       select: {
         amount: true,
+        approvedAmount: true,
         branchUnitId: true,
         id: true,
         partyCodeSnapshot: true,
@@ -328,7 +333,7 @@ export class CashAdvanceCopySourceService {
       }
 
       const consumedAmount = consumedAmounts.get(record.id.toString()) ?? 0;
-      const availableAmount = roundMoney(Number(record.amount) - consumedAmount);
+      const availableAmount = roundMoney(Number(record.approvedAmount ?? record.amount) - consumedAmount);
       if (allocation.amount > availableAmount) {
         throw new BadRequestException(
           `${CashAdvanceModuleCode} ${record.cashAdvance.transactionNo} only has ${availableAmount.toFixed(2)} employee advance amount remaining.`,

@@ -1,5 +1,7 @@
 # Journal Voucher Backend Integration
 
+> Historical implementation plan. The maintained API, persistence, and posting reference is `docs/modules/general-journal/journal-voucher/JOURNAL_VOUCHER_DOCUMENTATION.md`.
+
 This document defines the backend integration contract for the frontend Journal
 Voucher module. It is an implementation plan only; this change adds no runtime
 backend or frontend code.
