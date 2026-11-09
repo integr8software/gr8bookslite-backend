@@ -7,6 +7,7 @@ describe('MasterPlanAndPackagesService', () => {
     subscriptionPlan: {
       findUnique: jest.Mock;
       create: jest.Mock;
+      update: jest.Mock;
       findMany: jest.Mock;
     };
     moduleSystem: {

@@ -299,9 +299,9 @@ describe('CollectionReceiptService save submission and audit', () => {
     const accounting = { validatePersistedPayload: jest.fn() } as unknown as CollectionReceiptAccountingService;
     const settlement = { reserveCopiedSettlement } as unknown as CashAdvanceSettlementService;
     const service = new CollectionReceiptService(provider, core, accounting, settlement);
-    jest.spyOn(service as never, 'findReceiptOrThrow').mockResolvedValue(current as never);
-    jest.spyOn(service as never, 'attachJournalEntries').mockImplementation(async (rows) => rows);
-    jest.spyOn(service as never, 'mapReceiptsWithAuditUsers').mockImplementation(async (rows) => rows);
+    jest.spyOn(service as any, 'findReceiptOrThrow').mockResolvedValue(current as never);
+    jest.spyOn(service as any, 'attachJournalEntries').mockImplementation(async (rows) => rows);
+    jest.spyOn(service as any, 'mapReceiptsWithAuditUsers').mockImplementation(async (rows) => rows);
     const result = await service.updateStatus({ id: 2, companyId: 12, permissions: ['CR:update'] } as AuthUser, '18', {
       status: CollectionReceiptStatus.FOR_APPROVAL,
     });
