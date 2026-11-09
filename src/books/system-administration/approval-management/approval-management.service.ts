@@ -3051,7 +3051,7 @@ function parseDirectApprovalSourceId(transactionId: string) {
   const match = transactionId
     .trim()
     .toUpperCase()
-    .match(/^([A-Z]+):(\d+)$/);
+    .match(/^([A-Z]+)[:-](\d+)$/);
 
   if (!match?.[1] || !match[2]) {
     return null;
@@ -3624,7 +3624,7 @@ function mapApprovalContext(context: ApprovalContext, currentUserId: number, use
 
   return {
     id:
-      context.header.isJournalEntryBacked === false ? `${context.header.referenceType}:${context.header.referenceId.toString()}` : context.header.id.toString(),
+      context.header.isJournalEntryBacked === false ? `${context.header.referenceType}-${context.header.referenceId.toString()}` : context.header.id.toString(),
     amount: context.amount.toString(),
     moduleScope: getApprovalModuleScope(context.header.referenceType),
     moduleName: context.rule.moduleName || context.header.referenceType,
