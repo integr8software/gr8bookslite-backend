@@ -139,9 +139,9 @@ describe('ApprovalManagementService', () => {
       .mockResolvedValueOnce(pending)
       .mockResolvedValueOnce(pending)
       .mockResolvedValueOnce({ ...pending, status: 'Approved', approvers: [{ ...pending.approvers[0], status: 'Approved' }] });
-    const result = await service.approveTransaction({ id: 22, companyId: 7 } as AuthUser, kind === 'DV' ? 'DV:2' : '55');
+    const result = await service.approveTransaction({ id: 22, companyId: 7 } as AuthUser, kind === 'DV' ? 'DV-2' : '55');
     expect(result.status).toBe('Approved');
-    expect(result.id).toBe(kind === 'DV' ? 'DV:2' : '55');
+    expect(result.id).toBe(kind === 'DV' ? 'DV-2' : '55');
     expect(sourceDelegate.updateMany).toHaveBeenCalledWith(
       expect.objectContaining({ where: { companyId: 7, id: 2n }, data: expect.objectContaining({ status: 'POSTED', postedByUserId: 22 }) }),
     );
@@ -488,7 +488,7 @@ describe('ApprovalManagementService', () => {
     );
     expect(result.transactions).toEqual([
       expect.objectContaining({
-        id: 'SALE:55',
+        id: 'SALE-55',
         moduleName: 'Sales Invoice',
         moduleScope: 'SI',
         referenceNo: 'SITMP-000001',
@@ -796,7 +796,7 @@ describe('ApprovalManagementService', () => {
         referenceNo: 'CV-000003',
       }),
       expect.objectContaining({
-        id: 'DV:8',
+        id: 'DV-8',
         moduleScope: 'DV',
         referenceNo: 'DV-000004',
       }),
@@ -879,7 +879,7 @@ describe('ApprovalManagementService', () => {
     expect(result.transactions).toEqual([
       expect.objectContaining({
         amount: '825.5',
-        id: 'PCV:45',
+        id: 'PCV-45',
         moduleName: 'Petty Cash Voucher',
         moduleScope: 'PCV',
         referenceId: '45',
@@ -977,7 +977,7 @@ describe('ApprovalManagementService', () => {
       expect.anything(),
     );
     expect(journalEntryUpdate).not.toHaveBeenCalled();
-    expect(result).toEqual(expect.objectContaining({ id: 'PCV:45', status: 'Approved' }));
+    expect(result).toEqual(expect.objectContaining({ id: 'PCV-45', status: 'Approved' }));
   });
 
   it('lists petty cash replenishments for approval without a journal entry header', async () => {
@@ -1046,7 +1046,7 @@ describe('ApprovalManagementService', () => {
     expect(result.transactions).toEqual([
       expect.objectContaining({
         amount: '1500',
-        id: 'PCR:88',
+        id: 'PCR-88',
         moduleName: 'Petty Cash Replenishment',
         moduleScope: 'PCR',
         referenceId: '88',
@@ -1129,7 +1129,7 @@ describe('ApprovalManagementService', () => {
     } as any;
     const service = createService(prisma);
 
-    const result = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'PCR:88');
+    const result = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'PCR-88');
 
     const [updateArgs] = pettyCashReplenishmentUpdate.mock.calls[0] ?? [];
     expect(updateArgs?.where).toEqual({ companyId: 7, id: 88n });
@@ -1145,7 +1145,7 @@ describe('ApprovalManagementService', () => {
       expect.anything(),
     );
     expect(journalEntryUpdate).not.toHaveBeenCalled();
-    expect(result).toEqual(expect.objectContaining({ id: 'PCR:88', status: 'Approved' }));
+    expect(result).toEqual(expect.objectContaining({ id: 'PCR-88', status: 'Approved' }));
   });
 
   it('disapproves a direct petty cash replenishment without updating a journal entry header', async () => {
@@ -1219,7 +1219,7 @@ describe('ApprovalManagementService', () => {
     } as any;
     const service = createService(prisma);
 
-    const result = await service.disapproveTransaction({ companyId: 7, id: 22 } as AuthUser, 'PCR:88', {
+    const result = await service.disapproveTransaction({ companyId: 7, id: 22 } as AuthUser, 'PCR-88', {
       remarks: 'Incomplete receipts',
     });
 
@@ -1228,7 +1228,7 @@ describe('ApprovalManagementService', () => {
     expect(updateArgs?.data.status).toBe('DISAPPROVED');
     expect(updateArgs?.data.disapprovedByUserId).toBe(22);
     expect(journalEntryUpdate).not.toHaveBeenCalled();
-    expect(result).toEqual(expect.objectContaining({ id: 'PCR:88', status: 'Disapproved' }));
+    expect(result).toEqual(expect.objectContaining({ id: 'PCR-88', status: 'Disapproved' }));
   });
 
   it('lists revolving funds for approval without a journal entry header', async () => {
@@ -1297,7 +1297,7 @@ describe('ApprovalManagementService', () => {
     expect(result.transactions).toEqual([
       expect.objectContaining({
         amount: '5000',
-        id: 'RF:12',
+        id: 'RF-12',
         moduleName: 'Revolving Fund',
         moduleScope: 'RF',
         referenceId: '12',
@@ -1428,19 +1428,19 @@ describe('ApprovalManagementService', () => {
     } as any;
     const service = createService(prisma);
 
-    const rfResult = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'RF:12');
+    const rfResult = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'RF-12');
     const [rfUpdateArgs] = revolvingFundUpdate.mock.calls[0] ?? [];
     expect(rfUpdateArgs?.where).toEqual({ companyId: 7, id: 12n });
     expect(rfUpdateArgs?.data.status).toBe('SAVED');
     expect(rfUpdateArgs?.data.postedByUserId).toBe(22);
-    expect(rfResult).toEqual(expect.objectContaining({ id: 'RF:12', status: 'Approved' }));
+    expect(rfResult).toEqual(expect.objectContaining({ id: 'RF-12', status: 'Approved' }));
 
-    const atsResult = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'ATS:34');
+    const atsResult = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'ATS-34');
     const [atsUpdateArgs] = advanceToSupplierUpdate.mock.calls[0] ?? [];
     expect(atsUpdateArgs?.where).toEqual({ companyId: 7, id: 34n });
     expect(atsUpdateArgs?.data.status).toBe('POSTED');
     expect(atsUpdateArgs?.data.postedByUserId).toBe(22);
-    expect(atsResult).toEqual(expect.objectContaining({ id: 'ATS:34', status: 'Approved' }));
+    expect(atsResult).toEqual(expect.objectContaining({ id: 'ATS-34', status: 'Approved' }));
     expect(journalEntryUpdate).not.toHaveBeenCalled();
   });
 
@@ -1520,7 +1520,7 @@ describe('ApprovalManagementService', () => {
     expect(result.transactions).toEqual([
       expect.objectContaining({
         amount: '3500',
-        id: 'CA:50',
+        id: 'CA-50',
         moduleName: 'Cash Advance',
         moduleScope: 'CA',
         referenceId: '50',
@@ -1609,7 +1609,7 @@ describe('ApprovalManagementService', () => {
     } as any;
     const service = createService(prisma);
 
-    const caResult = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50', {
+    const caResult = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA-50', {
       cashAdvanceRows: [{ detailId: '101', approvedAmount }],
     });
     const [caUpdateArgs] = cashAdvanceUpdateMany.mock.calls[1] ?? [];
@@ -1617,7 +1617,7 @@ describe('ApprovalManagementService', () => {
     expect(caUpdateArgs?.data.status).toBe('POSTED');
     expect(caUpdateArgs?.data.postedByUserId).toBe(22);
     expect(caUpdateArgs?.data.approvedByUserId).toBe(22);
-    expect(caResult).toEqual(expect.objectContaining({ id: 'CA:50', status: 'Approved' }));
+    expect(caResult).toEqual(expect.objectContaining({ id: 'CA-50', status: 'Approved' }));
     expect(journalEntryUpdate).not.toHaveBeenCalled();
     expect((cashAdvanceUpdateMany.mock.calls[0][0].data.approvedAmount as Prisma.Decimal).toFixed(2)).toBe(approvedAmount);
     expect(cashAdvanceUpdateMany.mock.calls[0][0].data).not.toHaveProperty('amount');
@@ -1707,14 +1707,14 @@ describe('ApprovalManagementService', () => {
     } as any;
     const service = createService(prisma);
 
-    const caResult = await service.disapproveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50', {
+    const caResult = await service.disapproveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA-50', {
       remarks: 'Budget exceeded',
     });
     const [caDisapproveArgs] = cashAdvanceUpdateMany.mock.calls[0] ?? [];
     expect(caDisapproveArgs?.where).toEqual({ companyId: 7, transactionNo: 'CA-000001' });
     expect(caDisapproveArgs?.data.status).toBe('DISAPPROVED');
     expect(caDisapproveArgs?.data.disapprovedByUserId).toBe(22);
-    expect(caResult).toEqual(expect.objectContaining({ id: 'CA:50', status: 'Disapproved' }));
+    expect(caResult).toEqual(expect.objectContaining({ id: 'CA-50', status: 'Disapproved' }));
     expect(journalEntryUpdate).not.toHaveBeenCalled();
   });
 });
