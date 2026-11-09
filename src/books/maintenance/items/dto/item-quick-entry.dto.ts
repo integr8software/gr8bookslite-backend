@@ -11,6 +11,7 @@ import {
   IsOptional,
   IsString,
   Matches,
+  Max,
   MaxLength,
   Min,
   ValidateNested,
@@ -65,20 +66,39 @@ export class QuickEntryItemDto {
   @Type(() => Number)
   @IsNumber()
   @Min(0)
-  suggestedPrice!: number;
+  wholesalePrice!: number;
+
+  @ApiProperty({ minimum: 1 })
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  wholesaleQuantity!: number;
 
   @ApiProperty({ minimum: 0 })
   @Type(() => Number)
   @IsNumber()
   @Min(0)
-  sellingPrice!: number;
+  promoPrice!: number;
 
-  @ApiPropertyOptional({ maxLength: 100, nullable: true })
-  @IsOptional()
+  @ApiProperty({ minimum: 0, maximum: 100, description: 'Discount percentage.' })
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  @Max(100)
+  discount!: number;
+
+  @ApiProperty({ minimum: 0 })
+  @Type(() => Number)
+  @IsNumber()
+  @Min(0)
+  suggestedPrice!: number;
+
+  @ApiProperty({ maxLength: 100 })
   @Transform(trim)
   @IsString()
+  @IsNotEmpty()
   @MaxLength(100)
-  taxTreatment?: string | null;
+  taxTreatment!: string;
 }
 
 export class CreateItemsQuickEntryDto {

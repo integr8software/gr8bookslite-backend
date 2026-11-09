@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional, OmitType, PartialType } from '@nestjs/swagger';
 import { ItemSupplierDto, ItemSupplierResponseDto } from './item-supplier.dto';
+import { UpsertItemPricingDto } from './item-pricing.dto';
 import { Type, Transform } from 'class-transformer';
 import { ArrayMaxSize, ArrayUnique, IsArray, IsEnum, IsInt, IsNotEmpty, IsString, Matches, MaxLength, Min, ValidateIf, ValidateNested } from 'class-validator';
 
@@ -18,6 +19,12 @@ export enum ItemBasicInfoType {
 const trim = ({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value);
 
 export class CreateItemBasicInfoDto {
+  @ApiPropertyOptional({ type: UpsertItemPricingDto, description: 'Initial item pricing. Omit to use zero-value defaults.' })
+  @ValidateIf((_o, value) => value !== undefined)
+  @ValidateNested()
+  @Type(() => UpsertItemPricingDto)
+  pricing?: UpsertItemPricingDto;
+
   @ApiPropertyOptional({ minimum: 1, description: 'Active branch used to resolve automatic item numbering.' })
   @ValidateIf((_o, value) => value !== undefined)
   @Type(() => Number)
@@ -126,9 +133,9 @@ export class CreateItemBasicInfoDto {
   status?: ItemBasicInfoStatus;
 }
 
-export class UpdateItemBasicInfoDto extends PartialType(OmitType(CreateItemBasicInfoDto, ['branchUnitId'] as const), { skipNullProperties: false }) {}
+export class UpdateItemBasicInfoDto extends PartialType(OmitType(CreateItemBasicInfoDto, ['branchUnitId', 'pricing'] as const), { skipNullProperties: false }) {}
 
-export class ItemBasicInfoResponseDto extends OmitType(CreateItemBasicInfoDto, ['branchUnitId', 'itemType'] as const) {
+export class ItemBasicInfoResponseDto extends OmitType(CreateItemBasicInfoDto, ['branchUnitId', 'itemType', 'pricing'] as const) {
   @ApiProperty({ type: [ItemSupplierResponseDto] }) suppliers: ItemSupplierResponseDto[] = [];
   @ApiProperty() id!: string;
   @ApiPropertyOptional({ enum: ItemBasicInfoType, nullable: true }) itemType?: ItemBasicInfoType | null;
@@ -136,6 +143,10 @@ export class ItemBasicInfoResponseDto extends OmitType(CreateItemBasicInfoDto, [
   @ApiProperty() unitOfMeasurementSymbol!: string;
   @ApiProperty() responsibilityCenterName!: string;
   @ApiPropertyOptional({ type: Number }) costPrice?: number;
+  @ApiPropertyOptional({ type: Number }) wholesalePrice?: number;
+  @ApiPropertyOptional({ type: Number }) wholesaleQuantity?: number;
+  @ApiPropertyOptional({ type: Number }) promoPrice?: number;
+  @ApiPropertyOptional({ type: Number }) discount?: number;
   @ApiPropertyOptional({ type: Number }) sellingPrice?: number;
   @ApiPropertyOptional({ type: Number }) suggestedPrice?: number;
   @ApiPropertyOptional({ type: String, nullable: true }) taxTreatment?: string | null;
@@ -199,6 +210,18 @@ export class ItemBasicInfoOptionResponseDto {
 
   @ApiPropertyOptional({ type: Number })
   costPrice?: number;
+
+  @ApiPropertyOptional({ type: Number })
+  wholesalePrice?: number;
+
+  @ApiPropertyOptional({ type: Number })
+  wholesaleQuantity?: number;
+
+  @ApiPropertyOptional({ type: Number })
+  promoPrice?: number;
+
+  @ApiPropertyOptional({ type: Number })
+  discount?: number;
 
   @ApiPropertyOptional({ type: Number })
   sellingPrice?: number;

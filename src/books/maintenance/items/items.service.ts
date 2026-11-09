@@ -61,7 +61,7 @@ export class ItemsService {
     const companyId = await this.authorize(user, PermissionAction.CREATE);
     await this.validateReferences(companyId, dto);
     await this.validateSuppliers(companyId, dto.suppliers);
-    const { branchUnitId: requestedBranchUnitId, ...itemData } = dto;
+    const { branchUnitId: requestedBranchUnitId, pricing, ...itemData } = dto;
     try {
       const item = await this.prisma.$transaction(async (tx) => {
         const branchUnitId = requestedBranchUnitId ?? (await this.findItemNumberingBranch(tx, companyId));
@@ -98,6 +98,24 @@ export class ItemsService {
             responsibilityCenterId: dto.responsibilityCenterId ? parsePositiveBigIntId(dto.responsibilityCenterId) : null,
             tags: dto.tags ?? [],
             createdByUserId: user.id,
+            pricing: pricing
+              ? {
+                  create: {
+                    companyId,
+                    cost: pricing.cost ?? 0,
+                    wholesalePrice: pricing.wholesalePrice ?? 0,
+                    wholesaleQuantity: pricing.wholesaleQuantity ?? 1,
+                    promoPrice: pricing.promoPrice ?? 0,
+                    discount: pricing.discount ?? 0,
+                    sellingPrice:
+                      pricing.sellingPrice ??
+                      ((pricing.promoPrice ?? 0) > 0 ? pricing.promoPrice! : pricing.wholesalePrice ?? 0),
+                    suggestedPrice: pricing.suggestedPrice ?? 0,
+                    taxTreatment: pricing.taxTreatment?.trim() || null,
+                    createdByUserId: user.id,
+                  },
+                }
+              : undefined,
           },
           include,
         });
@@ -162,9 +180,13 @@ export class ItemsService {
                   create: {
                     companyId,
                     cost: row.cost,
+                    wholesalePrice: row.wholesalePrice,
+                    wholesaleQuantity: row.wholesaleQuantity,
+                    promoPrice: row.promoPrice,
+                    discount: row.discount,
                     suggestedPrice: row.suggestedPrice,
-                    sellingPrice: row.sellingPrice,
-                    taxTreatment: row.taxTreatment?.trim() || null,
+                    sellingPrice: row.promoPrice > 0 ? row.promoPrice : row.wholesalePrice,
+                    taxTreatment: row.taxTreatment.trim() || null,
                     createdByUserId: user.id,
                   },
                 },
@@ -254,6 +276,10 @@ export class ItemsService {
         id: '',
         itemId,
         cost: 0,
+        wholesalePrice: 0,
+        wholesaleQuantity: 1,
+        promoPrice: 0,
+        discount: 0,
         sellingPrice: 0,
         suggestedPrice: 0,
         taxTreatment: null,
@@ -270,6 +296,10 @@ export class ItemsService {
     await this.findOrThrow(companyId, parsedItemId);
 
     const cost = dto.cost !== undefined ? dto.cost : 0;
+    const wholesalePrice = dto.wholesalePrice !== undefined ? dto.wholesalePrice : 0;
+    const wholesaleQuantity = dto.wholesaleQuantity !== undefined ? dto.wholesaleQuantity : 1;
+    const promoPrice = dto.promoPrice !== undefined ? dto.promoPrice : 0;
+    const discount = dto.discount !== undefined ? dto.discount : 0;
     const sellingPrice = dto.sellingPrice !== undefined ? dto.sellingPrice : 0;
     const suggestedPrice = dto.suggestedPrice !== undefined ? dto.suggestedPrice : 0;
     const taxTreatment = dto.taxTreatment !== undefined ? dto.taxTreatment?.trim() || null : undefined;
@@ -281,6 +311,10 @@ export class ItemsService {
       update: {
         companyId,
         cost: dto.cost !== undefined ? cost : undefined,
+        wholesalePrice: dto.wholesalePrice !== undefined ? wholesalePrice : undefined,
+        wholesaleQuantity: dto.wholesaleQuantity !== undefined ? wholesaleQuantity : undefined,
+        promoPrice: dto.promoPrice !== undefined ? promoPrice : undefined,
+        discount: dto.discount !== undefined ? discount : undefined,
         sellingPrice: dto.sellingPrice !== undefined ? sellingPrice : undefined,
         suggestedPrice: dto.suggestedPrice !== undefined ? suggestedPrice : undefined,
         taxTreatment,
@@ -292,6 +326,10 @@ export class ItemsService {
         companyId,
         itemId: parsedItemId,
         cost,
+        wholesalePrice,
+        wholesaleQuantity,
+        promoPrice,
+        discount,
         sellingPrice,
         suggestedPrice,
         taxTreatment: taxTreatment ?? null,
@@ -405,6 +443,10 @@ function mapItem(item: Item): ItemBasicInfoResponseDto {
     tags: Array.isArray(item.tags) ? item.tags.filter((tag): tag is string => typeof tag === 'string') : [],
     status: item.status as ItemBasicInfoStatus,
     costPrice: item.pricing ? Number(item.pricing.cost) : 0,
+    wholesalePrice: item.pricing ? Number(item.pricing.wholesalePrice) : 0,
+    wholesaleQuantity: item.pricing?.wholesaleQuantity ?? 1,
+    promoPrice: item.pricing ? Number(item.pricing.promoPrice) : 0,
+    discount: item.pricing ? Number(item.pricing.discount) : 0,
     sellingPrice: item.pricing ? Number(item.pricing.sellingPrice) : 0,
     suggestedPrice: item.pricing ? Number(item.pricing.suggestedPrice) : 0,
     taxTreatment: item.pricing?.taxTreatment ?? null,
@@ -416,6 +458,10 @@ function mapPricing(pricing: Prisma.ItemPricingGetPayload<object>): ItemPricingR
     id: pricing.id.toString(),
     itemId: pricing.itemId.toString(),
     cost: Number(pricing.cost),
+    wholesalePrice: Number(pricing.wholesalePrice),
+    wholesaleQuantity: pricing.wholesaleQuantity,
+    promoPrice: Number(pricing.promoPrice),
+    discount: Number(pricing.discount),
     sellingPrice: Number(pricing.sellingPrice),
     suggestedPrice: Number(pricing.suggestedPrice),
     taxTreatment: pricing.taxTreatment ?? null,
