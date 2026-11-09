@@ -15,6 +15,28 @@ export class ItemCategoryAccountingSetupResponseDto {
   expenseAccount!: string;
 }
 
+export class ItemCategoryAccountEntryResponseDto {
+  @ApiProperty()
+  accountCode!: string;
+
+  @ApiProperty()
+  accountTitle!: string;
+}
+
+export class ItemCategoryEffectiveAccountEntriesResponseDto {
+  @ApiProperty({ type: ItemCategoryAccountEntryResponseDto, nullable: true })
+  inventoryAccount!: ItemCategoryAccountEntryResponseDto | null;
+
+  @ApiProperty({ type: ItemCategoryAccountEntryResponseDto, nullable: true })
+  salesAccount!: ItemCategoryAccountEntryResponseDto | null;
+
+  @ApiProperty({ type: ItemCategoryAccountEntryResponseDto, nullable: true })
+  costOfSalesAccount!: ItemCategoryAccountEntryResponseDto | null;
+
+  @ApiProperty({ type: ItemCategoryAccountEntryResponseDto, nullable: true })
+  expenseAccount!: ItemCategoryAccountEntryResponseDto | null;
+}
+
 export class ItemCategoryResponseDto {
   @ApiProperty()
   id!: string;
@@ -101,6 +123,9 @@ export class ItemCategoryOptionResponseDto {
 
   @ApiProperty()
   allowSubCategory!: boolean;
+
+  @ApiProperty({ type: ItemCategoryEffectiveAccountEntriesResponseDto })
+  effectiveAccountEntries!: ItemCategoryEffectiveAccountEntriesResponseDto;
 
   @ApiProperty({ enum: ItemCategoryStatus })
   status!: ItemCategoryStatus;
