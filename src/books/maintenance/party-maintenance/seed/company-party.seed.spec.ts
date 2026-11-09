@@ -10,6 +10,7 @@ describe('syncCompanyParty', () => {
     name: 'Example Trading',
     legalName: 'Example Trading Inc.',
     taxpayerType: TaxpayerType.NON_INDIVIDUAL,
+    organizationType: 'Non Stock',
     ownerFirstName: null,
     ownerMiddleName: null,
     ownerLastName: null,
@@ -19,7 +20,10 @@ describe('syncCompanyParty', () => {
   };
 
   it('creates one company party with a PM code and the company profile', async () => {
-    const tx = { party: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({}) } };
+    const tx = {
+      party: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({}) },
+      partyEntityType: { findFirst: jest.fn().mockResolvedValue({ id: 35n }) },
+    };
 
     await syncCompanyParty(tx as never, company, 70);
 
@@ -29,6 +33,7 @@ describe('syncCompanyParty', () => {
         isCompanyParty: true,
         partyCodeNo: 'PM000001',
         classification: PartyClassification.NON_INDIVIDUAL,
+        partyEntityTypeId: 35n,
         partyName: 'Example Trading Inc.',
         partyTypes: [],
         tin: '123456789',
@@ -43,13 +48,14 @@ describe('syncCompanyParty', () => {
         update: jest.fn().mockResolvedValue({}),
         create: jest.fn(),
       },
+      partyEntityType: { findFirst: jest.fn().mockResolvedValue({ id: 35n }) },
     };
 
     await syncCompanyParty(tx as never, { ...company, legalName: 'Example Trading Corporation' });
 
     expect(tx.party.update).toHaveBeenCalledWith({
       where: { id: 81n },
-      data: expect.objectContaining({ partyName: 'Example Trading Corporation' }),
+      data: expect.objectContaining({ partyName: 'Example Trading Corporation', partyEntityTypeId: 35n }),
     });
     expect(tx.party.create).not.toHaveBeenCalled();
   });

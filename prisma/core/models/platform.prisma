@@ -6,6 +6,7 @@ model Module {
   icon                  String?                  @map("default_icon_name")
   category              ModuleCategory           @default(STANDARD)
   type                  Json                     @default("[]") @map("module_types")
+  system                String                   @default("BOOKS") @map("system")
   isActive              Boolean                  @default(true) @map("is_active")
   createdAt             DateTime                 @default(now()) @map("created_at")
   updatedAt             DateTime                 @updatedAt @map("updated_at")
@@ -14,6 +15,7 @@ model Module {
   systemLinks           ModuleSystemModule[]
   systemSidebar         ModuleSystemSidebar[]
 
+  @@index([system])
   @@map("modules")
 }
 

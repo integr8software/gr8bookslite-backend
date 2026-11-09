@@ -77,10 +77,10 @@ export class RequestForPaymentDetailDto {
   @Min(0)
   amount?: number;
 
-  @ApiPropertyOptional({ enum: ['Inclusive', 'Top Up', 'None'], default: 'None' })
+  @ApiPropertyOptional({ enum: ['Inclusive', 'Gross Up', 'None'], default: 'None' })
   @IsOptional()
-  @IsIn(['Inclusive', 'Top Up', 'None'])
-  atcTreatment?: 'Inclusive' | 'Top Up' | 'None';
+  @IsIn(['Inclusive', 'Gross Up', 'None'])
+  atcTreatment?: 'Inclusive' | 'Gross Up' | 'None';
 
   @ApiPropertyOptional({ example: 2, minimum: 0, maximum: 100 })
   @IsOptional()

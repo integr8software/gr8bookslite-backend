@@ -5,6 +5,7 @@ export function mapProvisionalReceipt(receipt: ProvisionalReceiptWithDetails, us
   return {
     id: receipt.id.toString(),
     transactionNo: receipt.transactionNo,
+    temporaryId: receipt.temporaryId ?? null,
     documentDate: toDateValue(receipt.documentDate),
     dueDate: toDateValue(receipt.dueDate),
     receiptNo: receipt.receiptNo ?? null,

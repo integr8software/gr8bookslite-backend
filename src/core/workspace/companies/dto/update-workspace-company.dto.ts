@@ -1,9 +1,10 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { IsEmail, IsIn, IsOptional, IsString, Matches, MinLength } from 'class-validator';
+import { OrganizationTypeOptions } from '../../../../common/constants/organization-type.constant';
 
 const NamePattern = /^[\p{L}\p{M}]+(?:[ .'-]+[\p{L}\p{M}]+)*$/u;
 const OptionalNamePattern = /^(?:$|[\p{L}\p{M}]+(?:[ .'-]+[\p{L}\p{M}]+)*)$/u;
-const TinPattern = /^\d{3}-\d{3}-\d{3}$|^\d{3}-\d{3}-\d{3}-\d{3}$|^\d{9}$|^\d{12}$/;
+import { TinPattern, TinInvalidMessage } from '../../../../common/constants/tin.constant';
 const ContactNumberPattern = /^\+63 [\d ]{7,14}$/;
 const DatePattern = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -51,6 +52,8 @@ export class UpdateWorkspaceCompanyDto {
   companyName?: string;
 
   @IsOptional()
+  @ApiPropertyOptional({ enum: OrganizationTypeOptions })
+  @IsIn(OrganizationTypeOptions)
   @IsString()
   @MinLength(2)
   nonIndividualType?: string;
@@ -83,7 +86,7 @@ export class UpdateWorkspaceCompanyDto {
 
   @IsOptional()
   @IsString()
-  @Matches(TinPattern)
+  @Matches(TinPattern, { message: TinInvalidMessage })
   tin?: string;
 
   @IsOptional()

@@ -6,6 +6,7 @@ export type ModuleCatalogEntry = {
   icon?: string;
   type?: string[];
   category?: ModuleCategory;
+  system?: string;
 };
 
 const Dashboard = ['dashboard'];
@@ -525,9 +526,37 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     type: Maintenance,
   },
   {
+    code: 'MS',
+    name: 'Module Settings',
+    icon: 'settings',
+    type: Maintenance,
+  },
+  {
     code: 'MM',
     name: 'Mail Maintenance',
     icon: 'mail',
     type: Maintenance,
   },
+  // Payroll Modules
+  { code: 'PRD', name: 'Payroll Dashboard', icon: 'dashboard', type: Dashboard, system: 'PAYROLL' },
+  { code: 'ORG', name: 'Organization Setup', icon: 'building', type: Maintenance, system: 'PAYROLL' },
+  { code: 'CI', name: 'Company Information', icon: 'fileText', type: Maintenance, system: 'PAYROLL' },
+  { code: 'EMP', name: 'Employee Management', icon: 'users', type: MaintenanceRegistry, system: 'PAYROLL' },
+  { code: 'ER', name: 'Employee Records', icon: 'userCheck', type: MaintenanceRegistry, system: 'PAYROLL' },
+  { code: 'CAL', name: 'Payroll Calendar', icon: 'calendar', type: Maintenance, system: 'PAYROLL' },
+  { code: 'PTR', name: 'Payroll & Timekeeping Rules', icon: 'scale', type: Maintenance, system: 'PAYROLL' },
+  { code: 'SS', name: 'Schedules & Shifts', icon: 'clock', type: Maintenance, system: 'PAYROLL' },
+  { code: 'LT', name: 'Leave Types', icon: 'calendar', type: Maintenance, system: 'PAYROLL' },
+  { code: 'HOL', name: 'Holidays', icon: 'calendar', type: Maintenance, system: 'PAYROLL' },
+  { code: 'LED', name: 'Ledger Types', icon: 'journal', type: Maintenance, system: 'PAYROLL' },
+  { code: 'STAT', name: 'Statutory References', icon: 'fileCheck', type: Maintenance, system: 'PAYROLL' },
+  { code: 'BP', name: 'Bank Payments', icon: 'bank', type: Maintenance, system: 'PAYROLL' },
+  { code: 'SIG', name: 'Signatories', icon: 'fileSignature', type: Maintenance, system: 'PAYROLL' },
+  // CRM Modules
+  { code: 'CRMD', name: 'CRM Dashboard', icon: 'dashboard', type: Dashboard, system: 'CRM' },
+  { code: 'LEAD', name: 'Leads', icon: 'userPlus', type: TransactionRegistry, system: 'CRM' },
+  { code: 'CONT', name: 'Contacts & Accounts', icon: 'users', type: MaintenanceRegistry, system: 'CRM' },
+  { code: 'DEAL', name: 'Deals & Pipeline', icon: 'target', type: TransactionRegistry, system: 'CRM' },
+  { code: 'ACT', name: 'Activities & Tasks', icon: 'calendar', type: ['transaction'], system: 'CRM' },
+  { code: 'CREP', name: 'CRM Reports', icon: 'fileCheck', type: ReportModule, system: 'CRM' },
 ];

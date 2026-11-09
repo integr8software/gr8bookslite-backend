@@ -4,7 +4,7 @@ import { AppRole } from '../../../common/enums/app-role.enum';
 import { CompanyCurrencyService } from '../../../common/currency/company-currency.service';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
-import { PettyCashVoucherService } from './petty-cash-voucher.service';
+import { assertDraftCanBeDeleted, assertTransactionStatusChange, PettyCashVoucherService } from './petty-cash-voucher.service';
 import { PettyCashVoucherDetailDto } from './dto/petty-cash-voucher-detail.dto';
 
 type PettyCashVoucherServiceInternals = {
@@ -30,6 +30,16 @@ type PettyCashVoucherServiceInternals = {
 };
 
 describe('PettyCashVoucherService', () => {
+  it('allows reversal of an approved voucher while keeping draft deletion separate', () => {
+    const approved = { status: PettyCashVoucherStatus.SAVED, postedAt: new Date() };
+    expect(() => assertTransactionStatusChange(approved, PettyCashVoucherStatus.CANCELLED)).not.toThrow();
+    expect(() => assertTransactionStatusChange(approved, PettyCashVoucherStatus.FOR_APPROVAL)).not.toThrow();
+    expect(() => assertTransactionStatusChange(approved, PettyCashVoucherStatus.DRAFT)).not.toThrow();
+    expect(() => assertTransactionStatusChange({ status: PettyCashVoucherStatus.CANCELLED, postedAt: null }, PettyCashVoucherStatus.SAVED)).not.toThrow();
+    expect(() => assertDraftCanBeDeleted(approved)).toThrow(BadRequestException);
+    expect(() => assertDraftCanBeDeleted({ status: PettyCashVoucherStatus.DRAFT })).not.toThrow();
+  });
+
   const service = new PettyCashVoucherService(
     { persistence: {} } as BooksPrismaService,
     {} as CoreLookupService,
@@ -43,7 +53,7 @@ describe('PettyCashVoucherService', () => {
     expect(service.isSubmittedStatus(PettyCashVoucherStatus.CANCELLED)).toBe(false);
   });
 
-  it.each([PettyCashVoucherStatus.CANCELLED, PettyCashVoucherStatus.FOR_APPROVAL])(
+  it.each([PettyCashVoucherStatus.CANCELLED, PettyCashVoucherStatus.DRAFT, PettyCashVoucherStatus.FOR_APPROVAL])(
     'allows %s when a copied replenishment is also cancelled',
     async (targetStatus) => {
       const findFirst = jest.fn().mockResolvedValue(null);
@@ -58,14 +68,14 @@ describe('PettyCashVoucherService', () => {
         expect.objectContaining({
           where: expect.objectContaining({
             pettyCashVoucherId: 301n,
-            replenishment: expect.objectContaining({ status: { in: expect.not.arrayContaining(['CANCELLED']) } }),
+            replenishment: expect.objectContaining({ status: { not: 'CANCELLED' } }),
           }),
         }),
       );
     },
   );
 
-  it.each([PettyCashVoucherStatus.CANCELLED, PettyCashVoucherStatus.FOR_APPROVAL])(
+  it.each([PettyCashVoucherStatus.CANCELLED, PettyCashVoucherStatus.DRAFT, PettyCashVoucherStatus.FOR_APPROVAL])(
     'blocks %s while an active replenishment uses the voucher',
     async (targetStatus) => {
       const statusService = new PettyCashVoucherService(

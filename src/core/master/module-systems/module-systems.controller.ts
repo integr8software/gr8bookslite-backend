@@ -1,10 +1,16 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, Put, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Roles } from '../../../common/decorators/roles.decorator';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { RolesGuard } from '../../../common/guards/roles.guard';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
-import { SaveModuleSystemModulesDto, SaveModuleSystemSidebarDto, UpdateModuleSystemStatusDto, UpsertModuleSystemDto } from './dto/module-system.dto';
+import {
+  ListAvailableModulesQueryDto,
+  SaveModuleSystemModulesDto,
+  SaveModuleSystemSidebarDto,
+  UpdateModuleSystemStatusDto,
+  UpsertModuleSystemDto,
+} from './dto/module-system.dto';
 import { ModuleSystemsService } from './module-systems.service';
 
 @UseGuards(JwtAuthGuard, RolesGuard)
@@ -28,8 +34,8 @@ export class ModuleSystemsController {
   @Get('modules')
   @ApiOperation({ summary: 'List available modules for module systems' })
   @ApiOkResponse({ description: 'Available modules retrieved.' })
-  listAvailableModules() {
-    return this.moduleSystemsService.listAvailableModules();
+  listAvailableModules(@Query() query?: ListAvailableModulesQueryDto) {
+    return this.moduleSystemsService.listAvailableModules(query?.system);
   }
 
   @Post()

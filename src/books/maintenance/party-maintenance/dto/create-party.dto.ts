@@ -20,6 +20,8 @@ import {
 import { PartyClassification, PartyStatus, PartyType } from '#gr8neo/prisma/books';
 import { PartyPurchaseTypeOptions } from '../utils/party-purchase-type.util';
 import { CreatePartyAddressDto } from './create-party-address.dto';
+import { PartyEntityTypeNameOptions } from '../../../../common/constants/organization-type.constant';
+import { TinPattern, TinInvalidMessage } from '../../../../common/constants/tin.constant';
 
 export class CreatePartyDto {
   @ApiPropertyOptional({ minimum: 1 })
@@ -38,8 +40,9 @@ export class CreatePartyDto {
   @IsEnum(PartyClassification)
   classification!: PartyClassification;
 
-  @ApiPropertyOptional({ maxLength: 120, nullable: true })
+  @ApiPropertyOptional({ enum: PartyEntityTypeNameOptions, nullable: true })
   @IsOptional()
+  @IsIn(PartyEntityTypeNameOptions)
   @IsString()
   @MaxLength(120)
   partyEntityType?: string | null;
@@ -185,6 +188,11 @@ export class CreatePartyDto {
   @ApiPropertyOptional({ nullable: true })
   @IsOptional()
   @IsString()
+  liquidationTermId?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
   defaultResponsibilityCenterId?: string | null;
 
   @ApiPropertyOptional({ nullable: true })
@@ -209,10 +217,10 @@ export class CreatePartyDto {
   @MaxLength(120)
   defaultBankAccountNo?: string | null;
 
-  @ApiPropertyOptional({ pattern: '^\\d{3}-\\d{3}-\\d{3}-\\d{3}$', nullable: true })
+  @ApiPropertyOptional({ pattern: TinPattern.source, nullable: true })
   @IsOptional()
-  @Matches(/^\d{3}-\d{3}-\d{3}-\d{3}$/, {
-    message: 'TIN must use the format 000-000-000-000.',
+  @Matches(TinPattern, {
+    message: TinInvalidMessage,
   })
   @IsString()
   tin?: string | null;
@@ -223,9 +231,9 @@ export class CreatePartyDto {
   @MaxLength(40)
   atcCode?: string | null;
 
-  @ApiPropertyOptional({ enum: ['Top Up', 'Inclusive', 'None'], default: 'None' })
+  @ApiPropertyOptional({ enum: ['Gross Up', 'Inclusive', 'None'], description: 'EWT treatment. None means no EWT treatment.' })
   @IsOptional()
-  @IsIn(['Top Up', 'Inclusive', 'None'])
+  @IsIn(['Gross Up', 'Inclusive', 'None'])
   defaultTaxTreatment?: string;
 
   @ApiPropertyOptional({ maxLength: 40, nullable: true })

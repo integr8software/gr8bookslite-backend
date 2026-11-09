@@ -1,6 +1,6 @@
 import { Transform } from 'class-transformer';
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min, Matches } from 'class-validator';
 import { toOptionalInt } from '../../../../common/utils/dto-transform.util';
 
 export const JournalVoucherStatusInputValues = ['DRAFT', 'FOR_APPROVAL', 'POSTED', 'DISAPPROVED', 'CANCELLED'] as const;
@@ -14,6 +14,10 @@ function toOptionalNumber(value: unknown) {
 }
 
 export class GetJournalVoucherListQueryDto {
+  @IsOptional()
+  @Matches(/^[1-9]\d*$/)
+  @ApiPropertyOptional({ description: 'Originating voucher foreign key.' })
+  sourceVoucherId?: string;
   @IsOptional()
   @IsIn(['CV', 'DV'])
   @ApiPropertyOptional({ enum: ['CV', 'DV'], description: 'Filter by the originating Cash Voucher or Disbursement Voucher kind.' })

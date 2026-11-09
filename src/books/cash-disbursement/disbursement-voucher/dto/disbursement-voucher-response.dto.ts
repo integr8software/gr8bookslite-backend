@@ -41,7 +41,7 @@ export class DisbursementVoucherDetailResponseDto {
   @ApiPropertyOptional({ description: 'ATC Tax ID' })
   atcId?: number | null;
 
-  @ApiProperty({ enum: ['Inclusive', 'Top Up', 'None'] })
+  @ApiProperty({ enum: ['Inclusive', 'Gross Up', 'None'] })
   atcTreatment: string;
 
   @ApiPropertyOptional({ description: 'VAT Type / Label', example: 'VAT Inclusive' })
@@ -83,8 +83,11 @@ export class DisbursementVoucherDetailResponseDto {
   @ApiPropertyOptional({ description: 'Responsibility Center Name / Snapshot', example: 'Admin Dept' })
   responsibilityCenter?: string | null;
 
-  @ApiPropertyOptional({ description: 'ID of the source transaction record copied into this voucher', example: '123' })
+  @ApiPropertyOptional({ description: 'Reference No shown on the voucher detail', example: 'CA:CA000001' })
   referenceId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Cash Advance source detail ID', example: '123' })
+  cashAdvanceDetailId?: string | null;
 
   @ApiPropertyOptional({ description: 'Check Date (YYYY-MM-DD)', example: '2026-06-11' })
   checkDate?: string | null;

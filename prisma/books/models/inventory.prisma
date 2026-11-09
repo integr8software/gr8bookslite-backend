@@ -170,6 +170,7 @@ model ItemBasicInfo {
   code                   String                @map("item_code") @db.VarChar(50)
   skuCode                String?               @map("sku_code") @db.VarChar(100)
   name                   String                @map("item_name") @db.VarChar(150)
+  itemType               String?               @map("item_type") @db.VarChar(30)
   barcode                String?               @db.VarChar(100)
   categoryId             BigInt                @map("category_id")
   unitOfMeasurementId    BigInt                @map("unit_of_measurement_id")

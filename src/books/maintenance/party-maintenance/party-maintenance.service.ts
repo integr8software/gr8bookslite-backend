@@ -157,6 +157,13 @@ export class PartyMaintenanceService {
 
     const partyId = parsePositiveBigIntId(id);
     const current = await this.findPartyOrThrow(companyId, partyId);
+    if (
+      current.isCompanyParty &&
+      ((dto.classification !== undefined && dto.classification !== current.classification) ||
+        (dto.partyEntityType !== undefined && (dto.partyEntityType?.trim() ?? '') !== (current.partyEntityType?.name ?? '')))
+    ) {
+      throw new BadRequestException('Change the company party entity type in Workspace Company settings.');
+    }
     const merged = this.mergePartyDto(current, dto);
     const normalized = await this.normalizeCreateDto(companyId, merged);
 
@@ -412,6 +419,8 @@ export class PartyMaintenanceService {
   ): Promise<NormalizedPartyDto> {
     const partyTypes = this.normalizePartyTypes(dto.partyTypes);
     const termId = this.normalizeOptionalString(dto.termId);
+    const liquidationTermId = partyTypes.includes(PartyType.EMPLOYEE) ? this.normalizeOptionalString(dto.liquidationTermId) : null;
+    if (liquidationTermId) await this.ensureTermBelongsToCompany(companyId, parsePositiveBigIntId(liquidationTermId));
     const defaultResponsibilityCenterId = this.normalizeOptionalString(dto.defaultResponsibilityCenterId);
     const defaultPaymentTypeId = this.normalizeOptionalString(dto.defaultPaymentTypeId);
     const defaultBankAccountId = this.normalizeOptionalString(dto.defaultBankAccountId);
@@ -462,6 +471,7 @@ export class PartyMaintenanceService {
       employeePayableAccount: this.normalizeOptionalString(dto.employeePayableAccount),
       cashAdvanceLimit: partyTypes.includes(PartyType.EMPLOYEE) ? (dto.cashAdvanceLimit ?? null) : null,
       termId,
+      liquidationTermId,
       defaultResponsibilityCenterId,
       defaultPaymentTypeId,
       defaultBankAccountId,
@@ -469,7 +479,7 @@ export class PartyMaintenanceService {
       defaultBankAccountNo: this.normalizeOptionalString(dto.defaultBankAccountNo),
       tin: this.normalizeOptionalString(dto.tin),
       atcCode: this.normalizeOptionalString(dto.atcCode),
-      defaultTaxTreatment: dto.defaultTaxTreatment ?? 'None',
+      defaultTaxTreatment: dto.defaultTaxTreatment ?? (partyTypes.includes(PartyType.VENDOR) ? 'Inclusive' : 'None'),
       defaultPurchaseInputVatTaxSourceKey: this.normalizeOptionalString(dto.defaultPurchaseInputVatTaxSourceKey),
       defaultPurchaseEwtTaxSourceKey: this.normalizeOptionalString(dto.defaultPurchaseEwtTaxSourceKey),
       defaultPurchaseFwtTaxSourceKey: partyEntityTypeIsGovernment ? this.normalizeOptionalString(dto.defaultPurchaseFwtTaxSourceKey) : null,
@@ -548,6 +558,7 @@ export class PartyMaintenanceService {
       employeeAdvanceAccount: dto.employeeAdvanceAccount ?? current.employeeAdvanceDisbursementTypeId?.toString() ?? '',
       employeePayableAccount: dto.employeePayableAccount ?? current.employeePayableAccountId?.toString() ?? '',
       cashAdvanceLimit: dto.cashAdvanceLimit ?? current.cashAdvanceLimit?.toNumber() ?? null,
+      liquidationTermId: dto.liquidationTermId !== undefined ? (dto.liquidationTermId ?? '') : (current.liquidationTermId?.toString() ?? ''),
       termId: dto.termId ?? current.termId?.toString() ?? '',
       defaultResponsibilityCenterId: dto.defaultResponsibilityCenterId ?? current.defaultResponsibilityCenterId?.toString() ?? '',
       defaultPaymentTypeId: dto.defaultPaymentTypeId ?? current.defaultPaymentTypeId?.toString() ?? '',
@@ -603,6 +614,15 @@ export class PartyMaintenanceService {
 
     if (dto.classification === PartyClassification.NON_INDIVIDUAL && !dto.partyEntityTypeId) {
       throw new BadRequestException('Select a party entity type.');
+    }
+
+    if (dto.partyTypes.includes(PartyType.EMPLOYEE)) {
+      if (!dto.employeeAdvanceAccount) {
+        throw new BadRequestException('Default Employee Advance Disbursement Type is required.');
+      }
+      if (!dto.employeePayableAccount) {
+        throw new BadRequestException('Default Employee Payable Account is required.');
+      }
     }
   }
 
@@ -1010,6 +1030,7 @@ export class PartyMaintenanceService {
 
   private toPartyData(dto: NormalizedPartyDto) {
     return {
+      liquidationTermId: dto.liquidationTermId ? parsePositiveBigIntId(dto.liquidationTermId) : null,
       termId: dto.termId ? parsePositiveBigIntId(dto.termId) : null,
       defaultResponsibilityCenterId: dto.defaultResponsibilityCenterId ? parsePositiveBigIntId(dto.defaultResponsibilityCenterId) : null,
       defaultPaymentTypeId: dto.defaultPaymentTypeId ? parsePositiveBigIntId(dto.defaultPaymentTypeId) : null,

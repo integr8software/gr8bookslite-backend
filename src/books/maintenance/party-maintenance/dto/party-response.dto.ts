@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PartyClassification, PartyStatus, PartyType } from '#gr8neo/prisma/books';
+import { PartyEntityTypeNameOptions } from '../../../../common/constants/organization-type.constant';
 
 export class PartyAddressResponseDto {
   @ApiProperty()
@@ -98,7 +99,7 @@ export class PartyResponseDto {
   @ApiProperty({ enum: PartyClassification })
   classification!: PartyClassification;
 
-  @ApiProperty({ nullable: true })
+  @ApiProperty({ enum: PartyEntityTypeNameOptions, nullable: true })
   partyEntityType!: string | null;
 
   @ApiProperty({ enum: PartyType, isArray: true })
@@ -180,6 +181,12 @@ export class PartyResponseDto {
   termName!: string;
 
   @ApiProperty()
+  liquidationTermId!: string;
+
+  @ApiProperty()
+  liquidationTermName!: string;
+
+  @ApiProperty()
   defaultResponsibilityCenterId!: string;
 
   @ApiProperty()
@@ -206,7 +213,7 @@ export class PartyResponseDto {
   @ApiProperty()
   atcCode!: string;
 
-  @ApiProperty({ enum: ['Top Up', 'Inclusive', 'None'] })
+  @ApiProperty({ enum: ['Gross Up', 'Inclusive', 'None'] })
   defaultTaxTreatment!: string;
 
   @ApiProperty()
@@ -393,7 +400,7 @@ export class PartyOptionResponseDto {
   @ApiPropertyOptional({ description: 'Cash advance limit remaining after active advances.' })
   availableCashAdvance?: string;
 
-  @ApiPropertyOptional({ nullable: true })
+  @ApiPropertyOptional({ enum: PartyEntityTypeNameOptions, nullable: true })
   partyEntityType?: string | null;
 
   @ApiPropertyOptional()
@@ -489,7 +496,7 @@ export class PartyOptionResponseDto {
   @ApiPropertyOptional()
   atcCode?: string;
 
-  @ApiPropertyOptional({ enum: ['Top Up', 'Inclusive', 'None'] })
+  @ApiPropertyOptional({ enum: ['Gross Up', 'Inclusive', 'None'] })
   defaultTaxTreatment?: string;
 
   @ApiPropertyOptional()

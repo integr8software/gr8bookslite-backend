@@ -7,6 +7,7 @@ describe('MasterPlanAndPackagesService', () => {
     subscriptionPlan: {
       findUnique: jest.Mock;
       create: jest.Mock;
+      update: jest.Mock;
       findMany: jest.Mock;
     };
     moduleSystem: {
@@ -19,6 +20,7 @@ describe('MasterPlanAndPackagesService', () => {
       subscriptionPlan: {
         findUnique: jest.fn(),
         create: jest.fn(),
+        update: jest.fn(),
         findMany: jest.fn(),
       },
       moduleSystem: {
@@ -135,6 +137,44 @@ describe('MasterPlanAndPackagesService', () => {
         data: expect.objectContaining({
           code: 'STANDARD_PLAN_2',
         }),
+      }),
+    );
+  });
+
+  it('updates plan status to inactive', async () => {
+    prisma.subscriptionPlan.findUnique.mockResolvedValue({
+      id: 13,
+      status: SubscriptionPlanStatus.ACTIVE,
+      isActive: true,
+    });
+    prisma.subscriptionPlan.update.mockResolvedValue({
+      id: 13,
+      code: 'BOOKS_TRIAL',
+      name: 'Books (Free Trial)',
+      description: null,
+      currency: 'PHP',
+      scope: 'ONBOARDING',
+      status: SubscriptionPlanStatus.INACTIVE,
+      trialDays: 15,
+      isActive: false,
+      prices: [],
+      usageRules: [],
+      discountTiers: [],
+      systems: [],
+      modules: [],
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    const result = await service.updateStatus(13, { isActive: false });
+    expect(result.message).toBe('Plan deactivated.');
+    expect(prisma.subscriptionPlan.update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { id: 13 },
+        data: {
+          isActive: false,
+          status: SubscriptionPlanStatus.INACTIVE,
+        },
       }),
     );
   });

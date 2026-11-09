@@ -29,6 +29,9 @@ export class RevolvingFundReplenishmentCopyFromCandidateDetailDto {
   @ApiPropertyOptional({ description: 'VAT type/code', example: 'Input VAT' })
   vatType?: string | null;
 
+  @ApiPropertyOptional({ description: 'VAT tax ID' })
+  vatTypeId?: number | null;
+
   @ApiProperty({ description: 'VAT percent', example: 12 })
   vatPercent: number;
 
@@ -37,6 +40,9 @@ export class RevolvingFundReplenishmentCopyFromCandidateDetailDto {
 
   @ApiPropertyOptional({ description: 'EWT code', example: 'WC100' })
   atcCode?: string | null;
+
+  @ApiPropertyOptional({ enum: ['Inclusive', 'Gross Up', 'None'] })
+  atcTreatment?: string;
 
   @ApiPropertyOptional({ description: 'ATC tax ID', example: 4 })
   atcId?: number | null;

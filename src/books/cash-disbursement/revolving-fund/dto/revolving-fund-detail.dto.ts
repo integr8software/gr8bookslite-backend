@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsDateString, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsDateString, IsIn, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 
 export class RevolvingFundDetailDto {
   @ApiPropertyOptional({ description: 'Line ID', example: '1' })
@@ -143,6 +143,11 @@ export class RevolvingFundDetailDto {
   @IsString()
   @MaxLength(80)
   atcCode?: string;
+
+  @ApiPropertyOptional({ enum: ['Inclusive', 'Gross Up', 'None'], default: 'None' })
+  @IsOptional()
+  @IsIn(['Inclusive', 'Gross Up', 'None'])
+  atcTreatment?: string;
 
   @ApiPropertyOptional({ description: 'ATC Percent', example: 2.0 })
   @IsOptional()

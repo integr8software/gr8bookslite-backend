@@ -1,3 +1,4 @@
+import { ImportItemsDto, ImportItemsResponseDto } from './dto/import-items.dto';
 import { Body, Controller, Get, Param, Patch, Post, Put, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
@@ -11,6 +12,7 @@ import {
   ItemBasicInfoOptionsResponseDto,
 } from './dto/item-basic-info.dto';
 import { UpsertItemPricingDto, ItemPricingResponseDto } from './dto/item-pricing.dto';
+import { CreateItemsQuickEntryDto } from './dto/item-quick-entry.dto';
 import { ItemsService } from './items.service';
 import { ItemsLookupService } from './lookups/items-lookup.service';
 
@@ -50,6 +52,20 @@ export class ItemsController {
   @ApiCreatedResponse({ type: ItemBasicInfoResponseDto })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateItemBasicInfoDto) {
     return this.items.create(user, dto);
+  }
+
+  @Post('quick-entry')
+  @ApiOperation({ summary: 'Create multiple items with pricing in one transaction' })
+  @ApiCreatedResponse({ type: ItemBasicInfoListResponseDto })
+  createQuickEntry(@CurrentUser() user: AuthUser, @Body() dto: CreateItemsQuickEntryDto) {
+    return this.items.createQuickEntry(user, dto);
+  }
+
+  @Post('import')
+  @ApiOperation({ summary: 'Import up to 500 items, stopping at the first failed row' })
+  @ApiCreatedResponse({ type: ImportItemsResponseDto })
+  importItems(@CurrentUser() user: AuthUser, @Body() dto: ImportItemsDto) {
+    return this.items.importItems(user, dto);
   }
 
   @Patch(':id')

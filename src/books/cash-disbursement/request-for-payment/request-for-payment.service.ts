@@ -1,5 +1,4 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
 import { AccountsPayableVoucherStatus, Prisma, PurchaseOrderStatus, RequestForPaymentStatus } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
@@ -418,8 +417,6 @@ export class RequestForPaymentService {
       partyId: dto.partyId ? parsePositiveBigIntId(dto.partyId, 'Party ID') : null,
       partyCodeSnapshot: dto.partyCode ?? '',
       partyNameSnapshot: dto.partyName ?? '',
-      partyTinSnapshot: cleanOptional(dto.partyTin),
-      partyAddressSnapshot: cleanOptional(dto.partyAddress),
       termId: dto.termId ? parsePositiveBigIntId(dto.termId, 'Terms ID') : null,
       termNameSnapshot: cleanOptional(dto.termName),
       paymentTypeId: dto.paymentTypeId ? parsePositiveBigIntId(dto.paymentTypeId, 'Payment Type ID') : null,
@@ -427,6 +424,8 @@ export class RequestForPaymentService {
       bankId: dto.bankId ? parsePositiveBigIntId(dto.bankId, 'Bank ID') : null,
       bankAccountNoSnapshot: cleanOptional(dto.bankAccountNo),
       bankNameSnapshot: cleanOptional(dto.bankName),
+      toBankSnapshot: cleanOptional(dto.toBank),
+      toAccountNoSnapshot: cleanOptional(dto.toAccountNo),
       responsibilityCenterId: dto.responsibilityCenterId ? parsePositiveBigIntId(dto.responsibilityCenterId, 'Responsibility Center ID') : null,
       responsibilityCenterCodeSnapshot: cleanOptional(dto.responsibilityCenterCode),
       responsibilityCenterSnapshot: cleanOptional(dto.responsibilityCenter),
@@ -455,8 +454,6 @@ export class RequestForPaymentService {
     if (dto.partyId !== undefined) data.partyId = dto.partyId ? parsePositiveBigIntId(dto.partyId, 'Party ID') : null;
     if (dto.partyCode !== undefined) data.partyCodeSnapshot = dto.partyCode;
     if (dto.partyName !== undefined) data.partyNameSnapshot = dto.partyName;
-    if (dto.partyTin !== undefined) data.partyTinSnapshot = cleanOptional(dto.partyTin);
-    if (dto.partyAddress !== undefined) data.partyAddressSnapshot = cleanOptional(dto.partyAddress);
     if (dto.termId !== undefined) data.termId = dto.termId ? parsePositiveBigIntId(dto.termId, 'Terms ID') : null;
     if (dto.termName !== undefined) data.termNameSnapshot = cleanOptional(dto.termName);
     if (dto.paymentTypeId !== undefined) data.paymentTypeId = dto.paymentTypeId ? parsePositiveBigIntId(dto.paymentTypeId, 'Payment Type ID') : null;
@@ -464,6 +461,8 @@ export class RequestForPaymentService {
     if (dto.bankId !== undefined) data.bankId = dto.bankId ? parsePositiveBigIntId(dto.bankId, 'Bank ID') : null;
     if (dto.bankAccountNo !== undefined) data.bankAccountNoSnapshot = cleanOptional(dto.bankAccountNo);
     if (dto.bankName !== undefined) data.bankNameSnapshot = cleanOptional(dto.bankName);
+    if (dto.toBank !== undefined) data.toBankSnapshot = cleanOptional(dto.toBank);
+    if (dto.toAccountNo !== undefined) data.toAccountNoSnapshot = cleanOptional(dto.toAccountNo);
     if (dto.responsibilityCenterId !== undefined)
       data.responsibilityCenterId = dto.responsibilityCenterId ? parsePositiveBigIntId(dto.responsibilityCenterId, 'Responsibility Center ID') : null;
     if (dto.responsibilityCenterCode !== undefined) data.responsibilityCenterCodeSnapshot = cleanOptional(dto.responsibilityCenterCode);
@@ -618,10 +617,10 @@ export class RequestForPaymentService {
     const amount = detail.amount ?? 0;
     const rate = (detail.atcPercent ?? 0) / 100;
     const treatment = detail.atcTreatment ?? 'None';
-    if (treatment === 'Top Up' && rate >= 1) throw new BadRequestException('Top Up EWT must be below 100%.');
-    let grossAmount = Math.round((treatment === 'Top Up' ? amount / (1 - rate) : amount) * 100) / 100;
+    if (treatment === 'Gross Up' && rate >= 1) throw new BadRequestException('Gross Up EWT must be below 100%.');
+    let grossAmount = Math.round((treatment === 'Gross Up' ? amount / (1 - rate) : amount) * 100) / 100;
     let atcAmount = treatment === 'None' ? 0 : Math.round(grossAmount * rate * 100) / 100;
-    if (treatment === 'Top Up') {
+    if (treatment === 'Gross Up') {
       for (let attempt = 0; attempt < 4 && Math.round((grossAmount - atcAmount) * 100) !== Math.round(amount * 100); attempt += 1) {
         grossAmount = Math.round((amount + atcAmount) * 100) / 100;
         atcAmount = Math.round(grossAmount * rate * 100) / 100;
@@ -676,8 +675,6 @@ export class RequestForPaymentService {
       partyId: record.partyId?.toString() ?? null,
       partyCode: record.partyCodeSnapshot,
       partyName: record.partyNameSnapshot,
-      partyTin: record.partyTinSnapshot,
-      partyAddress: record.partyAddressSnapshot,
       termId: record.termId?.toString() ?? null,
       termName: record.termNameSnapshot,
       paymentTypeId: record.paymentTypeId?.toString() ?? null,
@@ -685,6 +682,8 @@ export class RequestForPaymentService {
       bankId: record.bankId?.toString() ?? null,
       bankAccountNo: record.bankAccountNoSnapshot,
       bankName: record.bankNameSnapshot,
+      toBank: record.toBankSnapshot,
+      toAccountNo: record.toAccountNoSnapshot,
       responsibilityCenterId: record.responsibilityCenterId?.toString() ?? null,
       responsibilityCenterCode: record.responsibilityCenterCodeSnapshot,
       responsibilityCenter: record.responsibilityCenterSnapshot,
@@ -794,5 +793,48 @@ export class RequestForPaymentService {
         client,
       },
     );
+  }
+}
+
+type StatusRecord = { status: RequestForPaymentStatus; postedAt?: Date | null };
+
+const allowedStatusTransitions: Record<RequestForPaymentStatus, readonly RequestForPaymentStatus[]> = {
+  [RequestForPaymentStatus.DRAFT]: [RequestForPaymentStatus.FOR_APPROVAL, RequestForPaymentStatus.APPROVED],
+  [RequestForPaymentStatus.FOR_APPROVAL]: [
+    RequestForPaymentStatus.DRAFT,
+    RequestForPaymentStatus.APPROVED,
+    RequestForPaymentStatus.DISAPPROVED,
+    RequestForPaymentStatus.CANCELLED,
+  ],
+  [RequestForPaymentStatus.APPROVED]: [RequestForPaymentStatus.FOR_APPROVAL, RequestForPaymentStatus.CANCELLED],
+  [RequestForPaymentStatus.DISAPPROVED]: [RequestForPaymentStatus.DRAFT, RequestForPaymentStatus.FOR_APPROVAL, RequestForPaymentStatus.CANCELLED],
+  [RequestForPaymentStatus.CANCELLED]: [],
+  [RequestForPaymentStatus.CLOSED]: [],
+};
+
+function assertTransactionStatusChange(record: StatusRecord, target: RequestForPaymentStatus): void {
+  if (record.status === target) return;
+  if (record.postedAt) {
+    throw new BadRequestException(
+      target === RequestForPaymentStatus.CANCELLED
+        ? 'Cannot cancel: this transaction is already posted.'
+        : 'Cannot change status: this transaction is already posted.',
+    );
+  }
+  if (target === RequestForPaymentStatus.CANCELLED && record.status === RequestForPaymentStatus.DRAFT) {
+    throw new BadRequestException('Cannot cancel a draft. Use Delete Draft instead.');
+  }
+  if (!allowedStatusTransitions[record.status].includes(target)) {
+    throw new BadRequestException(
+      target === RequestForPaymentStatus.CANCELLED
+        ? 'Cannot cancel: this transaction is already posted.'
+        : `Cannot change status from ${record.status} to ${target}.`,
+    );
+  }
+}
+
+function assertDraftCanBeDeleted(record: StatusRecord): void {
+  if (record.status !== RequestForPaymentStatus.DRAFT || record.postedAt) {
+    throw new BadRequestException('Only an unposted Draft can be deleted.');
   }
 }

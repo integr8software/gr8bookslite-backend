@@ -33,6 +33,7 @@ export async function seedModules() {
         icon: catalogModule.icon ?? null,
         category: catalogModule.category ?? ModuleCategory.STANDARD,
         type: catalogModule.type ?? [],
+        system: catalogModule.system ?? 'BOOKS',
         isActive: true,
       },
       create: {
@@ -41,6 +42,7 @@ export async function seedModules() {
         icon: catalogModule.icon ?? null,
         category: catalogModule.category ?? ModuleCategory.STANDARD,
         type: catalogModule.type ?? [],
+        system: catalogModule.system ?? 'BOOKS',
         isActive: true,
       },
     });

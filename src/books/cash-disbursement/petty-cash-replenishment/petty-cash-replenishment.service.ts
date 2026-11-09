@@ -1,5 +1,4 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
 import {
   CashVoucherStatus,
   DisbursementVoucherStatus,
@@ -52,11 +51,10 @@ const ActivePettyCashReplenishmentStatuses = [
   PettyCashReplenishmentStatus.FOR_APPROVAL,
   PettyCashReplenishmentStatus.SAVED,
 ];
-const ActiveCashVoucherStatuses = [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.POSTED];
-const ActiveDisbursementVoucherStatuses = [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.POSTED];
 const ProtectedPettyCashReplenishmentStatuses: PettyCashReplenishmentStatus[] = [
   PettyCashReplenishmentStatus.DRAFT,
   PettyCashReplenishmentStatus.FOR_APPROVAL,
+  PettyCashReplenishmentStatus.SAVED,
   PettyCashReplenishmentStatus.CANCELLED,
 ];
 
@@ -511,6 +509,13 @@ export class PettyCashReplenishmentService {
     }
 
     if (existing.status === targetStatus) return PettyCashReplenishmentMapper.toResponseDto(existing);
+    if (
+      ((existing.status === PettyCashReplenishmentStatus.SAVED && targetStatus === PettyCashReplenishmentStatus.DRAFT) ||
+        (existing.status === PettyCashReplenishmentStatus.CANCELLED && targetStatus === PettyCashReplenishmentStatus.SAVED)) &&
+      (await this.resolveApprovalAwareSubmissionStatus(companyId, PettyCashReplenishmentStatus.FOR_APPROVAL)) !== PettyCashReplenishmentStatus.SAVED
+    ) {
+      throw new BadRequestException('This action is available only when approval is disabled.');
+    }
     assertTransactionStatusChange(existing, targetStatus);
     if (targetStatus !== existing.status) {
       await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
@@ -525,6 +530,24 @@ export class PettyCashReplenishmentService {
       status: targetStatus,
       updatedByUserId: user.id,
     };
+    if (existing.status === PettyCashReplenishmentStatus.SAVED && targetStatus !== PettyCashReplenishmentStatus.SAVED) {
+      statusData.postedByUserId = null;
+      statusData.postedAt = null;
+    }
+    if (existing.status === PettyCashReplenishmentStatus.SAVED && targetStatus === PettyCashReplenishmentStatus.FOR_APPROVAL) {
+      statusData.approvedByUserId = null;
+      statusData.approvedAt = null;
+    }
+    if (targetStatus === PettyCashReplenishmentStatus.DRAFT && existing.status === PettyCashReplenishmentStatus.SAVED) {
+      statusData.approvedByUserId = null;
+      statusData.approvedAt = null;
+    }
+    if (existing.status === PettyCashReplenishmentStatus.CANCELLED && targetStatus === PettyCashReplenishmentStatus.SAVED) {
+      statusData.cancelledByUserId = null;
+      statusData.cancelledAt = null;
+      statusData.postedByUserId = user.id;
+      statusData.postedAt = now;
+    }
     if (targetStatus === PettyCashReplenishmentStatus.SAVED) {
       statusData.approvedByUserId = user.id;
       statusData.approvedAt = now;
@@ -1007,7 +1030,7 @@ export class PettyCashReplenishmentService {
           voucher: {
             deletedAt: null,
             referenceModule: PettyCashReplenishmentCopySourceLabel,
-            status: { in: ActiveCashVoucherStatuses },
+            status: { not: CashVoucherStatus.CANCELLED },
           },
         },
         select: { id: true, voucher: { select: { transactionNo: true } } },
@@ -1019,7 +1042,7 @@ export class PettyCashReplenishmentService {
           voucher: {
             deletedAt: null,
             referenceModule: PettyCashReplenishmentCopySourceLabel,
-            status: { in: ActiveDisbursementVoucherStatuses },
+            status: { not: DisbursementVoucherStatus.CANCELLED },
           },
         },
         select: { id: true, voucher: { select: { transactionNo: true } } },
@@ -1212,5 +1235,60 @@ export class PettyCashReplenishmentService {
         client,
       },
     );
+  }
+}
+
+type StatusRecord = { status: PettyCashReplenishmentStatus; postedAt?: Date | null };
+
+const allowedStatusTransitions: Record<PettyCashReplenishmentStatus, readonly PettyCashReplenishmentStatus[]> = {
+  [PettyCashReplenishmentStatus.DRAFT]: [PettyCashReplenishmentStatus.FOR_APPROVAL, PettyCashReplenishmentStatus.SAVED],
+  [PettyCashReplenishmentStatus.FOR_APPROVAL]: [
+    PettyCashReplenishmentStatus.DRAFT,
+    PettyCashReplenishmentStatus.SAVED,
+    PettyCashReplenishmentStatus.DISAPPROVED,
+    PettyCashReplenishmentStatus.CANCELLED,
+  ],
+  [PettyCashReplenishmentStatus.SAVED]: [PettyCashReplenishmentStatus.DRAFT, PettyCashReplenishmentStatus.FOR_APPROVAL, PettyCashReplenishmentStatus.CANCELLED],
+  [PettyCashReplenishmentStatus.DISAPPROVED]: [
+    PettyCashReplenishmentStatus.DRAFT,
+    PettyCashReplenishmentStatus.FOR_APPROVAL,
+    PettyCashReplenishmentStatus.CANCELLED,
+  ],
+  [PettyCashReplenishmentStatus.CANCELLED]: [PettyCashReplenishmentStatus.SAVED],
+  [PettyCashReplenishmentStatus.CLOSED]: [],
+};
+
+export function assertTransactionStatusChange(record: StatusRecord, target: PettyCashReplenishmentStatus): void {
+  if (record.status === target) return;
+  if (
+    record.postedAt &&
+    !(
+      record.status === PettyCashReplenishmentStatus.SAVED &&
+      (target === PettyCashReplenishmentStatus.DRAFT ||
+        target === PettyCashReplenishmentStatus.FOR_APPROVAL ||
+        target === PettyCashReplenishmentStatus.CANCELLED)
+    )
+  ) {
+    throw new BadRequestException(
+      target === PettyCashReplenishmentStatus.CANCELLED
+        ? 'Cannot cancel: this transaction is already posted.'
+        : 'Cannot change status: this transaction is already posted.',
+    );
+  }
+  if (target === PettyCashReplenishmentStatus.CANCELLED && record.status === PettyCashReplenishmentStatus.DRAFT) {
+    throw new BadRequestException('Cannot cancel a draft. Use Delete Draft instead.');
+  }
+  if (!allowedStatusTransitions[record.status].includes(target)) {
+    throw new BadRequestException(
+      target === PettyCashReplenishmentStatus.CANCELLED
+        ? 'Cannot cancel: this transaction is already posted.'
+        : `Cannot change status from ${record.status} to ${target}.`,
+    );
+  }
+}
+
+export function assertDraftCanBeDeleted(record: StatusRecord): void {
+  if (record.status !== PettyCashReplenishmentStatus.DRAFT || record.postedAt) {
+    throw new BadRequestException('Only an unposted Draft can be deleted.');
   }
 }

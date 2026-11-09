@@ -1,11 +1,12 @@
 import { IsEnum, IsEmail, IsIn, IsInt, IsOptional, IsString, Matches, Max, Min, MinLength, ValidateNested, ValidateIf } from 'class-validator';
 import { Type } from 'class-transformer';
 import { BillingCycle, BillingMode } from '#gr8neo/prisma/core';
-import { ApiProperty } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { OrganizationTypeOptions } from '../../../../common/constants/organization-type.constant';
+import { TinPattern, TinInvalidMessage } from '../../../../common/constants/tin.constant';
 
 const NamePattern = /^[\p{L}\p{M}]+(?:[ .'-]+[\p{L}\p{M}]+)*$/u;
 const OptionalNamePattern = /^(?:$|[\p{L}\p{M}]+(?:[ .'-]+[\p{L}\p{M}]+)*)$/u;
-const TinPattern = /^\d{3}-\d{3}-\d{3}$|^\d{3}-\d{3}-\d{3}-\d{3}$|^\d{9}$|^\d{12}$/;
 const ContactNumberPattern = /^\+63 [\d ]{7,14}$/;
 const DatePattern = /^\d{4}-\d{2}-\d{2}$/;
 const PaymentMethodPattern = /^pm_[A-Za-z0-9]+$/;
@@ -88,11 +89,13 @@ export class CreateWorkspaceCompanyDto {
   companyName?: string;
 
   @ValidateIf((dto: CreateWorkspaceCompanyDto) => dto.taxpayerType === 'non-individual')
+  @ApiPropertyOptional({ enum: OrganizationTypeOptions })
+  @IsIn(OrganizationTypeOptions)
   @IsString()
   @MinLength(2)
   nonIndividualType?: string;
 
-  @ValidateIf((dto: CreateWorkspaceCompanyDto) => dto.taxpayerType === 'non-individual' && dto.nonIndividualType === 'Others')
+  @ValidateIf((dto: CreateWorkspaceCompanyDto) => dto.taxpayerType === 'non-individual' && dto.nonIndividualType === 'Other')
   @IsString()
   @MinLength(2)
   nonIndividualTypeOther?: string;
@@ -132,7 +135,7 @@ export class CreateWorkspaceCompanyDto {
   baseCurrencyCode!: string;
 
   @IsString()
-  @Matches(TinPattern)
+  @Matches(TinPattern, { message: TinInvalidMessage })
   tin!: string;
 
   @IsEmail()

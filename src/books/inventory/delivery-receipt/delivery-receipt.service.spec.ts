@@ -80,4 +80,38 @@ describe('DeliveryReceiptService', () => {
       exchangeRate: '1',
     });
   });
+
+  it('rejects a second Delivery Receipt for the same Sales Order', async () => {
+    const findFirst = jest.fn().mockResolvedValue({ id: 31n });
+    const create = jest.fn();
+    const tx = { deliveryReceipt: { findFirst, create } };
+    const prisma = {
+      persistence: {
+        $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
+        salesOrder: { findFirst: jest.fn().mockResolvedValue({ id: 21n, transactionNo: 'SO000001', orderDate: new Date(), status: 'Approved' }) },
+      },
+    } as unknown as BooksPrismaService;
+    const core = {
+      assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+      findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 4 }),
+    } as unknown as CoreLookupService;
+    const service = new DeliveryReceiptService(prisma, core, {} as ApprovalManagementService);
+
+    await expect(
+      service.create(user, {
+        branchUnitId: 4,
+        customerName: 'Acme Trading',
+        documentDate: '2026-10-08',
+        deliveryDate: '2026-10-09',
+        totalQuantity: 1,
+        formValues: { soNo: 'SO000001' },
+      }),
+    ).rejects.toThrow('This Sales Order already has a Delivery Receipt');
+
+    expect(findFirst).toHaveBeenCalledWith({
+      where: { companyId: 12, salesOrderId: 21n, deletedAt: null },
+      select: { id: true },
+    });
+    expect(create).not.toHaveBeenCalled();
+  });
 });

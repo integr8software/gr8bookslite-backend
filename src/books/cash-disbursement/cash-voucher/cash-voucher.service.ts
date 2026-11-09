@@ -1,5 +1,4 @@
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
-import { assertDraftCanBeDeleted, assertTransactionStatusChange } from '../transaction-status-policy';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import {
   CashVoucherStatus,
@@ -32,7 +31,13 @@ import {
 } from '../../accounts-payable/accounts-payable-voucher/copy-from/accounts-payable-voucher-copy-source.service';
 import { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
 import { AdvanceToSupplierCopySourceService } from '../advances-to-suppliers/copy-from/advance-to-supplier-copy-source.service';
-import { CashAdvanceCopySourceService } from '../cash-advance/copy-from/cash-advance-copy-source.service';
+import {
+  CashAdvanceCopySourceService,
+  CashAdvanceCopySourceLabel,
+  CashAdvanceReimbursementCopySourceLabel,
+} from '../cash-advance/copy-from/cash-advance-copy-source.service';
+import { CashAdvanceSettlementService } from '../cash-advance/cash-advance-settlement.service';
+import { CashAdvanceSettlementDocumentPurpose } from '#gr8neo/prisma/books';
 import { PettyCashReplenishmentCopySourceService } from '../petty-cash-replenishment/copy-from/petty-cash-replenishment-copy-source.service';
 import { RevolvingFundReplenishmentCopySourceService } from '../revolving-fund-replenishment/copy-from/revolving-fund-replenishment-copy-source.service';
 import {
@@ -94,6 +99,7 @@ export class CashVoucherService {
     private readonly accountsPayableVoucherCopySourceService: AccountsPayableVoucherCopySourceService,
     private readonly advanceToSupplierCopySourceService: AdvanceToSupplierCopySourceService,
     private readonly cashAdvanceCopySourceService: CashAdvanceCopySourceService,
+    private readonly cashAdvanceSettlementService: CashAdvanceSettlementService,
     private readonly journalVoucherCopySourceService: JournalVoucherCopySourceService,
     private readonly pettyCashReplenishmentCopySourceService: PettyCashReplenishmentCopySourceService,
     private readonly revolvingFundReplenishmentCopySourceService: RevolvingFundReplenishmentCopySourceService,
@@ -443,6 +449,19 @@ export class CashVoucherService {
           references.journalEntries,
           targetStatus,
         );
+
+        if (effectiveDto.referenceModule === CashAdvanceReimbursementCopySourceLabel) {
+          const sourceIds = [
+            ...new Set((effectiveDto.details ?? []).map((line) => /^CA-REIMBURSEMENT:(\d+)$/i.exec(line.referenceId ?? '')?.[1]).filter(Boolean)),
+          ];
+          if (sourceIds.length !== 1) throw new BadRequestException('Copy exactly one Cash Advance reimbursement source.');
+          await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
+            advanceId: BigInt(sourceIds[0]!),
+            documentType: 'CV',
+            documentId: created.id,
+            purpose: CashAdvanceSettlementDocumentPurpose.REIMBURSEMENT,
+          });
+        }
 
         const saved = await tx.cashVoucher.findUniqueOrThrow({
           where: { id: created.id },
@@ -805,6 +824,18 @@ export class CashVoucherService {
       });
 
       await this.updateJournalEntryHeaderStatus(tx, companyId, voucherId, targetStatus);
+      if (targetStatus === CashVoucherStatus.POSTED) {
+        const link = await tx.cashAdvanceSettlementDocument.findUnique({ where: { documentType_documentId: { documentType: 'CV', documentId: voucherId } } });
+        if (!link && updated.referenceModule === CashAdvanceReimbursementCopySourceLabel)
+          throw new BadRequestException('Cash Advance reimbursement link is missing.');
+        if (link?.purpose === CashAdvanceSettlementDocumentPurpose.REIMBURSEMENT)
+          await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
+            advanceId: link.cashAdvanceId,
+            documentType: 'CV',
+            documentId: voucherId,
+            purpose: CashAdvanceSettlementDocumentPurpose.REIMBURSEMENT,
+          });
+      }
 
       await this.writeAuditEvent(
         user,
@@ -1119,6 +1150,37 @@ export class CashVoucherService {
         })),
       ),
     });
+
+    if (cleanOptional(referenceModule)?.toLowerCase() === CashAdvanceCopySourceLabel.toLowerCase()) {
+      const sourceLines = details
+        .map((line, index) => ({
+          lineNumber: line.input.lineNumber || index + 1,
+          sourceDetailId: cleanOptional(line.input.cashAdvanceDetailId) ?? /^CA-DETAIL:(\d+)$/i.exec(line.input.referenceId ?? '')?.[1] ?? null,
+          amountApplied: Number(line.input.netPayableAmount || line.input.debit || line.input.grossAmount || 0),
+        }))
+        .filter((line) => line.sourceDetailId && /^\d+$/.test(line.sourceDetailId) && line.amountApplied > 0);
+      if (sourceLines.length) {
+        const savedLines = await tx.cashVoucherDetail.findMany({
+          where: { cvId: voucherId, lineNumber: { in: sourceLines.map((line) => line.lineNumber) } },
+          select: { id: true, lineNumber: true },
+        });
+        const savedByLineNumber = new Map(savedLines.map((line) => [line.lineNumber, line.id]));
+        await tx.cashVoucherSourceAllocation.createMany({
+          data: sourceLines.flatMap((line) => {
+            const cashVoucherDetailId = savedByLineNumber.get(line.lineNumber);
+            return cashVoucherDetailId
+              ? [
+                  {
+                    cashVoucherDetailId,
+                    cashAdvanceDetailId: BigInt(line.sourceDetailId!),
+                    amountApplied: new Prisma.Decimal(String(roundCurrency(line.amountApplied))),
+                  },
+                ]
+              : [];
+          }),
+        });
+      }
+    }
 
     if (cleanOptional(referenceModule)?.toLowerCase() === AccountsPayableVoucherCopySourceLabel.toLowerCase()) {
       const sourceLines = details
@@ -1857,5 +1919,43 @@ export class CashVoucherService {
         client,
       },
     );
+  }
+}
+
+type StatusRecord = { status: CashVoucherStatus; postedAt?: Date | null };
+
+const allowedStatusTransitions: Record<CashVoucherStatus, readonly CashVoucherStatus[]> = {
+  [CashVoucherStatus.DRAFT]: [CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.POSTED],
+  [CashVoucherStatus.FOR_APPROVAL]: [CashVoucherStatus.DRAFT, CashVoucherStatus.POSTED, CashVoucherStatus.DISAPPROVED, CashVoucherStatus.CANCELLED],
+  [CashVoucherStatus.POSTED]: [CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.CANCELLED],
+  [CashVoucherStatus.DISAPPROVED]: [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.CANCELLED],
+  [CashVoucherStatus.CANCELLED]: [],
+  [CashVoucherStatus.CLOSED]: [],
+};
+
+function assertTransactionStatusChange(record: StatusRecord, target: CashVoucherStatus): void {
+  if (record.status === target) return;
+  if (record.status === CashVoucherStatus.POSTED || record.postedAt) {
+    throw new BadRequestException(
+      target === CashVoucherStatus.CANCELLED
+        ? 'Cannot cancel: this transaction is already posted.'
+        : 'Cannot change status: this transaction is already posted.',
+    );
+  }
+  if (target === CashVoucherStatus.CANCELLED && record.status === CashVoucherStatus.DRAFT) {
+    throw new BadRequestException('Cannot cancel a draft. Use Delete Draft instead.');
+  }
+  if (!allowedStatusTransitions[record.status].includes(target)) {
+    throw new BadRequestException(
+      target === CashVoucherStatus.CANCELLED
+        ? 'Cannot cancel: this transaction is already posted.'
+        : `Cannot change status from ${record.status} to ${target}.`,
+    );
+  }
+}
+
+function assertDraftCanBeDeleted(record: StatusRecord): void {
+  if (record.status !== CashVoucherStatus.DRAFT || record.postedAt) {
+    throw new BadRequestException('Only an unposted Draft can be deleted.');
   }
 }

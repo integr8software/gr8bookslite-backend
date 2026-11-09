@@ -38,6 +38,12 @@ export class CreateAcknowledgementReceiptDto {
   @MaxLength(120)
   referenceNo?: string | null;
 
+  @ApiPropertyOptional({ description: 'Cash Advance number selected through refund Copy From', maxLength: 80 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  cashAdvanceRefundNo?: string;
+
   @ApiPropertyOptional({ example: '1', maxLength: 40, nullable: true })
   @IsOptional()
   @IsString()

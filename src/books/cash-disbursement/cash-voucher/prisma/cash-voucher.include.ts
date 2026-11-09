@@ -12,6 +12,7 @@ export const CashVoucherInclude = {
       responsibilityCenter: true,
       vatTypeTax: true,
       atcTax: true,
+      sourceAllocations: true,
     },
     orderBy: {
       lineNumber: 'asc' as const,

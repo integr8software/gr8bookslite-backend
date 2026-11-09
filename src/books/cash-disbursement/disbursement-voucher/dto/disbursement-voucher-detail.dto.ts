@@ -118,10 +118,10 @@ export class DisbursementVoucherDetailDto {
   @IsNumber()
   atcId?: number | null;
 
-  @ApiPropertyOptional({ enum: ['Inclusive', 'Top Up', 'None'], default: 'Inclusive' })
+  @ApiPropertyOptional({ enum: ['Inclusive', 'Gross Up', 'None'], default: 'Inclusive' })
   @IsOptional()
-  @IsIn(['Inclusive', 'Top Up', 'None'])
-  atcTreatment?: 'Inclusive' | 'Top Up' | 'None';
+  @IsIn(['Inclusive', 'Gross Up', 'None'])
+  atcTreatment?: 'Inclusive' | 'Gross Up' | 'None';
 
   @ApiPropertyOptional({ description: 'ATC Rate', example: 1.0 })
   @IsOptional()
@@ -169,11 +169,16 @@ export class DisbursementVoucherDetailDto {
   @MaxLength(150)
   responsibilityCenter?: string | null;
 
-  @ApiPropertyOptional({ description: 'ID of the source transaction record copied into this voucher', example: '123' })
+  @ApiPropertyOptional({ description: 'Reference No shown on the voucher detail', example: 'CA:CA000001' })
   @IsString()
   @IsOptional()
   @MaxLength(120)
   referenceId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Cash Advance source detail ID', example: '123' })
+  @IsString()
+  @IsOptional()
+  cashAdvanceDetailId?: string | null;
 
   @ApiPropertyOptional({ description: 'Check Date (YYYY-MM-DD)', example: '2026-06-11' })
   @IsDateString()

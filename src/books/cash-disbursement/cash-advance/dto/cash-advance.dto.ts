@@ -1,7 +1,7 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CashAdvanceStatus } from '#gr8neo/prisma/books';
 import { Transform, Type } from 'class-transformer';
-import { IsArray, IsDateString, IsEnum, IsInt, IsNotEmpty, IsNumberString, IsOptional, IsString, Max, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsDateString, IsEnum, IsInt, IsNotEmpty, IsNumberString, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
 import { normalizeNumberStringInput } from '../../../../common/utils/dto-transform.util';
 
 export class CashAdvanceItemDto {
@@ -19,6 +19,16 @@ export class CashAdvanceItemDto {
   @IsString()
   @IsOptional()
   partyName?: string;
+
+  @ApiPropertyOptional({ description: 'Employee Advances disbursement type ID' })
+  @IsString()
+  @IsOptional()
+  disbursementTypeId?: string;
+
+  @ApiPropertyOptional({ description: 'Disbursement type name snapshot' })
+  @IsString()
+  @IsOptional()
+  disbursementType?: string;
 
   @ApiPropertyOptional({ example: '50000.00' })
   @IsString()
@@ -162,10 +172,25 @@ export class CreateCashAdvanceDto {
   @IsNotEmpty()
   documentDate: string;
 
+  @ApiPropertyOptional({ description: 'Liquidation Term ID selected for this Cash Advance.' })
+  @IsOptional()
+  @IsString()
+  liquidationTermId?: string;
+
+  @ApiPropertyOptional({ description: 'Liquidation Term name used when the due date was set.' })
+  @IsOptional()
+  @IsString()
+  liquidationTermName?: string;
+
   @ApiPropertyOptional({ description: 'Liquidation due date', example: '2026-09-30' })
   @IsOptional()
   @IsDateString()
   liquidationDueDate?: string;
+
+  @ApiPropertyOptional({ description: 'Requested Date Needed, no later than the configured CA Date offset.' })
+  @IsOptional()
+  @IsDateString()
+  dateNeededAt?: string;
 
   @ApiPropertyOptional({ example: 'CA-2026-000001' })
   @IsString()
@@ -227,15 +252,36 @@ export class CreateCashAdvanceDto {
   @IsOptional()
   costCenter?: string;
 
-  @ApiPropertyOptional({ example: 'Batch remarks' })
+  @ApiPropertyOptional({ example: 'Batch remarks', maxLength: 500 })
   @IsString()
   @IsOptional()
+  @MaxLength(500)
   remarks?: string;
 
   @ApiPropertyOptional({ example: 'Check' })
   @IsString()
   @IsOptional()
   paymentMethod?: string;
+
+  @ApiPropertyOptional({ description: 'From Bank account ID for the payment voucher' })
+  @IsString()
+  @IsOptional()
+  fromBankId?: string;
+
+  @ApiPropertyOptional({ description: 'From Account No. snapshot' })
+  @IsString()
+  @IsOptional()
+  fromAccountNo?: string;
+
+  @ApiPropertyOptional({ description: 'To Bank for bank transfer' })
+  @IsString()
+  @IsOptional()
+  toBank?: string;
+
+  @ApiPropertyOptional({ description: 'To Account No. for bank transfer' })
+  @IsString()
+  @IsOptional()
+  toAccountNo?: string;
 
   @ApiPropertyOptional({ enum: CashAdvanceStatus, example: CashAdvanceStatus.DRAFT })
   @IsEnum(CashAdvanceStatus)
@@ -347,6 +393,18 @@ export class CashAdvanceRecordResponseDto {
   @ApiPropertyOptional({ example: 'CA-TMP-000001' })
   temporaryTransactionNo?: string | null;
 
+  @ApiPropertyOptional({ description: 'Liquidation Term ID saved with the Cash Advance.' })
+  liquidationTermId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Liquidation Term name saved with the Cash Advance.' })
+  liquidationTermName?: string;
+
+  @ApiPropertyOptional({ description: 'Liquidation deadline.' })
+  liquidationDueDate?: string;
+
+  @ApiPropertyOptional({ description: 'Requested Date Needed.' })
+  dateNeededAt?: string;
+
   @ApiPropertyOptional({ description: 'Project ID' })
   projectId?: string | null;
 
@@ -410,8 +468,32 @@ export class CashAdvanceRecordResponseDto {
   @ApiPropertyOptional({ example: 'Check' })
   paymentMethod?: string | null;
 
+  @ApiPropertyOptional()
+  fromBankId?: string | null;
+
+  @ApiPropertyOptional()
+  fromAccountNo?: string | null;
+
+  @ApiPropertyOptional()
+  toBank?: string | null;
+
+  @ApiPropertyOptional()
+  toAccountNo?: string | null;
+
   @ApiProperty({ enum: CashAdvanceStatus, example: CashAdvanceStatus.DRAFT })
   status: CashAdvanceStatus;
+
+  @ApiPropertyOptional({ description: 'Derived status shown on the Cash Advance list.' })
+  displayStatus?: string;
+
+  @ApiPropertyOptional({ description: 'Aggregate liquidation progress derived from posted evidence.' })
+  liquidationProgress?: string;
+
+  @ApiPropertyOptional({ description: 'Derived settlement status.' })
+  settlementStatus?: string;
+
+  @ApiPropertyOptional({ description: 'Remaining refund or reimbursement amount in transaction currency.' })
+  settlementOutstanding?: string | null;
 
   @ApiPropertyOptional({ type: () => CreateCashAdvanceDto })
   formValues?: CreateCashAdvanceDto;

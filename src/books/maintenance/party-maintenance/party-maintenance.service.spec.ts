@@ -94,6 +94,24 @@ describe('PartyMaintenanceService party ownership', () => {
 
     await expect(callPrivate(service, 'ensurePaymentTypeBelongsToCompany', 11, 99n)).rejects.toThrow('Selected payment type does not exist.');
   });
+
+  it('requires both accounting defaults for Employee parties', () => {
+    const { service } = createService();
+    const validateParty = (service as unknown as { validateParty: (party: unknown) => void }).validateParty.bind(service);
+    const employee = {
+      partyCodeNo: 'PM000001',
+      partyTypes: [PartyType.EMPLOYEE],
+      classification: PartyClassification.INDIVIDUAL,
+      firstName: 'Jane',
+      lastName: 'Smith',
+      employeeAdvanceAccount: null,
+      employeePayableAccount: null,
+    };
+
+    expect(() => validateParty(employee)).toThrow('Default Employee Advance Disbursement Type is required.');
+    expect(() => validateParty({ ...employee, employeeAdvanceAccount: '901' })).toThrow('Default Employee Payable Account is required.');
+    expect(() => validateParty({ ...employee, employeeAdvanceAccount: '901', employeePayableAccount: '82' })).not.toThrow();
+  });
 });
 
 function callPrivate(service: PartyMaintenanceService, methodName: string, ...args: unknown[]) {

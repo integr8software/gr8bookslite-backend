@@ -44,7 +44,7 @@ export class PettyCashReplenishmentCopyFromCandidateDetailDto {
   @ApiPropertyOptional({ description: 'EWT code', example: 'WC100' })
   atcCode?: string | null;
 
-  @ApiPropertyOptional({ enum: ['Inclusive', 'Top Up', 'None'] })
+  @ApiPropertyOptional({ enum: ['Inclusive', 'Gross Up', 'None'] })
   atcTreatment?: string;
 
   @ApiPropertyOptional({ description: 'ATC tax ID', example: 4 })

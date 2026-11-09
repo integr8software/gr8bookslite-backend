@@ -423,7 +423,8 @@ export class AccountsPayableVoucherCopySourceService {
 
     const sourceApvIds = new Set(sources.map((source) => source.apvId));
     for (const allocation of [...cashAllocations, ...disbursementAllocations]) {
-      const apvId = allocation.sourceDetail.apvId.toString();
+      const apvId = allocation.sourceDetail?.apvId.toString();
+      if (!apvId) continue;
       if (!sourceApvIds.has(apvId)) continue;
       consumedAmounts.gross.set(apvId, roundMoney((consumedAmounts.gross.get(apvId) ?? 0) + Number(allocation.amountApplied)));
       consumedAmounts.payable.set(apvId, roundMoney((consumedAmounts.payable.get(apvId) ?? 0) + Number(allocation.amountApplied)));

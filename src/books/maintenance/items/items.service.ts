@@ -1,5 +1,6 @@
+import { ImportItemsDto, ImportItemsResponseDto } from './dto/import-items.dto';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, HttpException, Injectable, NotFoundException } from '@nestjs/common';
 import { ItemSupplierDto } from './dto/item-supplier.dto';
 import { Prisma, TransactionNumberInputMode, TransactionNumberStatus } from '#gr8neo/prisma/books';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
@@ -10,7 +11,9 @@ import { ensureModuleAction } from '../../../common/utils/module-permissions.uti
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CreateItemBasicInfoDto, UpdateItemBasicInfoDto, ItemBasicInfoResponseDto, ItemBasicInfoStatus } from './dto/item-basic-info.dto';
+import type { ItemBasicInfoType } from './dto/item-basic-info.dto';
 import { UpsertItemPricingDto, ItemPricingResponseDto } from './dto/item-pricing.dto';
+import { CreateItemsQuickEntryDto } from './dto/item-quick-entry.dto';
 import {
   findTransactionNumberForCompanyBranch,
   generateTransactionNumberForCompanyBranch,
@@ -105,6 +108,102 @@ export class ItemsService {
       throwConflictOnPrismaUniqueError(error, 'An item with this code already exists.');
       throw error;
     }
+  }
+
+  async createQuickEntry(user: AuthUser, dto: CreateItemsQuickEntryDto): Promise<{ items: ItemBasicInfoResponseDto[] }> {
+    const companyId = await this.authorize(user, PermissionAction.CREATE);
+    if (!dto.items?.length || dto.items.length > 50) throw new BadRequestException('Enter between 1 and 50 items.');
+    for (const [index, row] of dto.items.entries()) {
+      try {
+        await this.validateReferences(companyId, row);
+      } catch {
+        throw new BadRequestException(`Row ${index + 1}: select an active category and unit of measurement in the current company.`);
+      }
+    }
+
+    try {
+      const items = await this.prisma.$transaction(async (tx) => {
+        const branchUnitId = dto.branchUnitId ?? (await this.findItemNumberingBranch(tx, companyId));
+        const sequence = branchUnitId
+          ? await findTransactionNumberForCompanyBranch(tx, { branchUnitId, companyId, moduleCode: 'I' }, this.core.numberingReferences())
+          : null;
+        const created: Item[] = [];
+
+        for (const [index, row] of dto.items.entries()) {
+          let code = row.code?.trim() ?? '';
+          if (sequence?.inputMode === TransactionNumberInputMode.AUTO && branchUnitId) {
+            const generated = await generateTransactionNumberForCompanyBranch(
+              tx,
+              { branchUnitId, companyId, moduleCode: 'I', isIssued: (candidate) => this.isItemCodeIssued(tx, companyId, candidate) },
+              this.core.numberingReferences(),
+            );
+            code = generated.transactionNumber;
+          } else {
+            try {
+              await this.validateCode(companyId, code, undefined, tx);
+            } catch {
+              throw new BadRequestException(`Row ${index + 1}: enter a unique item code.`);
+            }
+          }
+
+          created.push(
+            await tx.itemBasicInfo.create({
+              data: {
+                companyId,
+                code,
+                name: row.name.trim(),
+                itemType: row.itemType,
+                categoryId: parsePositiveBigIntId(row.categoryId),
+                unitOfMeasurementId: parsePositiveBigIntId(row.unitOfMeasurementId),
+                brand: row.brand?.trim() ?? '',
+                tags: [],
+                createdByUserId: user.id,
+                pricing: {
+                  create: {
+                    companyId,
+                    cost: row.cost,
+                    suggestedPrice: row.suggestedPrice,
+                    sellingPrice: row.sellingPrice,
+                    taxTreatment: row.taxTreatment?.trim() || null,
+                    createdByUserId: user.id,
+                  },
+                },
+              },
+              include,
+            }),
+          );
+        }
+        return created;
+      });
+      return { items: items.map(mapItem) };
+    } catch (error) {
+      throwConflictOnPrismaUniqueError(error, 'An item with this code already exists.');
+      throw error;
+    }
+  }
+
+  async importItems(user: AuthUser, dto: ImportItemsDto): Promise<ImportItemsResponseDto> {
+    // Fail authorization before saving any rows or returning row-level results.
+    await this.authorize(user, PermissionAction.CREATE);
+    const items: ItemBasicInfoResponseDto[] = [];
+    for (const [index, row] of dto.items.entries()) {
+      try {
+        items.push(await this.create(user, { ...row, code: row.code ?? '', branchUnitId: dto.branchUnitId }));
+      } catch (error) {
+        // Each create commits its item and sequence together. Report the saved prefix
+        // so clients retain only unsaved rows for correction and retry.
+        if (error instanceof HttpException && [401, 403].includes(error.getStatus())) throw error;
+        return {
+          items,
+          importedCount: items.length,
+          failure: {
+            row: index + 1,
+            message: error instanceof HttpException && error.getStatus() < 500 ? error.message : 'Could not save this item. Please try again.',
+          },
+        };
+      }
+    }
+    return { items, importedCount: items.length, failure: null };
   }
 
   async update(user: AuthUser, id: string, dto: UpdateItemBasicInfoDto) {
@@ -291,6 +390,7 @@ function mapItem(item: Item): ItemBasicInfoResponseDto {
     code: item.code,
     skuCode: item.skuCode ?? '',
     name: item.name,
+    itemType: item.itemType as ItemBasicInfoType | null,
     barcode: item.barcode ?? '',
     categoryId: item.categoryId.toString(),
     categoryName: item.category.name,

@@ -7,6 +7,12 @@ import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { RevolvingFundReplenishmentService } from './revolving-fund-replenishment.service';
 
 type RevolvingFundReplenishmentServiceInternals = {
+  assertStatusChangeAllowedWhenUsed: (
+    companyId: number,
+    recordId: bigint,
+    transactionNo: string,
+    targetStatus: RevolvingFundReplenishmentStatus,
+  ) => Promise<void>;
   buildListWhere: (companyId: number, branchUnitId: number | null, query: { sourceRfId?: string }) => Prisma.RevolvingFundReplenishmentWhereInput;
   isSubmittedStatus: (status: RevolvingFundReplenishmentStatus) => boolean;
   resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: RevolvingFundReplenishmentStatus) => Promise<RevolvingFundReplenishmentStatus>;
@@ -22,6 +28,34 @@ type RevolvingFundReplenishmentServiceInternals = {
 };
 
 describe('RevolvingFundReplenishmentService', () => {
+  it('allows Return to Draft after cancelled vouchers, but blocks an active copy', async () => {
+    const cashFindFirst = jest
+      .fn()
+      .mockResolvedValueOnce(null)
+      .mockResolvedValueOnce({ voucher: { transactionNo: 'CV-42' } });
+    const disbursementFindFirst = jest.fn().mockResolvedValue(null);
+    const statusService = new RevolvingFundReplenishmentService(
+      {
+        persistence: { cashVoucherDetail: { findFirst: cashFindFirst }, disbursementVoucherDetail: { findFirst: disbursementFindFirst } },
+      } as unknown as BooksPrismaService,
+      {} as CoreLookupService,
+      {} as CompanyCurrencyService,
+    ) as unknown as RevolvingFundReplenishmentServiceInternals;
+
+    await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 88n, 'RFR-88', RevolvingFundReplenishmentStatus.DRAFT)).resolves.toBeUndefined();
+    expect(cashFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ voucher: expect.objectContaining({ status: { not: 'CANCELLED' } }) }),
+      }),
+    );
+    expect(disbursementFindFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ voucher: expect.objectContaining({ status: { not: 'CANCELLED' } }) }),
+      }),
+    );
+    await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 88n, 'RFR-88', RevolvingFundReplenishmentStatus.DRAFT)).rejects.toThrow('CV-42');
+  });
+
   const dummyCore = {
     assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
     auditUserNames: jest.fn().mockResolvedValue(new Map()),

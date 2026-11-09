@@ -16,6 +16,7 @@ const JournalVoucherTaxOptionFilters = [
   { transactionType: 'Sales', taxType: 'OUTPUT VAT' },
   { transactionType: 'Purchases', taxType: 'EWT' },
   { transactionType: 'Sales', taxType: 'CWT' },
+  { transactionType: 'Purchases', taxType: 'FWT' },
 ] as const;
 
 @Injectable()

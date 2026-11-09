@@ -1,8 +1,10 @@
 import { IsEmail, IsIn, IsOptional, IsString, Matches, MinLength, ValidateIf } from 'class-validator';
+import { ApiPropertyOptional } from '@nestjs/swagger';
+import { OrganizationTypeOptions } from '../../../common/constants/organization-type.constant';
+import { TinPattern, TinInvalidMessage } from '../../../common/constants/tin.constant';
 
 const NamePattern = /^[\p{L}\p{M}]+(?:[ .'-]+[\p{L}\p{M}]+)*$/u;
 const OptionalNamePattern = /^(?:$|[\p{L}\p{M}]+(?:[ .'-]+[\p{L}\p{M}]+)*)$/u;
-const TinPattern = /^\d{3}-\d{3}-\d{3}$|^\d{3}-\d{3}-\d{3}-\d{3}$|^\d{9}$|^\d{12}$/;
 const ContactNumberPattern = /^\+63 \d{3} \d{3} \d{4}$/;
 const DatePattern = /^\d{4}-\d{2}-\d{2}$/;
 
@@ -52,11 +54,13 @@ export class SaveOnboardingCompanyDetailsDto {
   companyName?: string;
 
   @ValidateIf((dto: SaveOnboardingCompanyDetailsDto) => dto.taxpayerType === 'non-individual')
+  @ApiPropertyOptional({ enum: OrganizationTypeOptions })
+  @IsIn(OrganizationTypeOptions)
   @IsString()
   @MinLength(2)
   nonIndividualType?: string;
 
-  @ValidateIf((dto: SaveOnboardingCompanyDetailsDto) => dto.taxpayerType === 'non-individual' && dto.nonIndividualType === 'Others')
+  @ValidateIf((dto: SaveOnboardingCompanyDetailsDto) => dto.taxpayerType === 'non-individual' && dto.nonIndividualType === 'Other')
   @IsString()
   @MinLength(2)
   nonIndividualTypeOther?: string;
@@ -87,7 +91,7 @@ export class SaveOnboardingCompanyDetailsDto {
   address!: string;
 
   @Matches(TinPattern, {
-    message: 'Enter a valid TIN in the format XXX-XXX-XXX or XXX-XXX-XXX-XXX.',
+    message: TinInvalidMessage,
   })
   @IsString()
   tin!: string;

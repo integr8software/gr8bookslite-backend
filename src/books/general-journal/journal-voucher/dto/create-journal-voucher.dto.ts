@@ -5,6 +5,11 @@ import { JournalVoucherStatus } from '#gr8neo/prisma/books';
 import { JournalVoucherLineDto } from './journal-voucher-line.dto';
 
 export class CreateJournalVoucherDto {
+  @ApiPropertyOptional({ description: 'Supporting files and OCR results', type: 'array', items: { type: 'object' } })
+  @IsOptional()
+  @IsArray()
+  attachments?: Record<string, unknown>[];
+
   @ApiPropertyOptional({ enum: [JournalVoucherStatus.DRAFT, JournalVoucherStatus.FOR_APPROVAL], default: JournalVoucherStatus.FOR_APPROVAL })
   @IsOptional()
   @IsIn([JournalVoucherStatus.DRAFT, JournalVoucherStatus.FOR_APPROVAL])
@@ -142,11 +147,10 @@ export class JournalVoucherSourceDetailDto {
   @MaxLength(100)
   atc?: string;
 
-  @ApiPropertyOptional({ description: 'ATC treatment' })
+  @ApiPropertyOptional({ description: 'EWT treatment', enum: ['Inclusive', 'Gross Up', 'None'] })
   @IsOptional()
-  @IsString()
-  @MaxLength(100)
-  atcTreatment?: string;
+  @IsIn(['Inclusive', 'Gross Up', 'None'])
+  atcTreatment?: 'Inclusive' | 'Gross Up' | 'None';
 
   @ApiPropertyOptional({ description: 'ATC percentage' })
   @IsOptional()

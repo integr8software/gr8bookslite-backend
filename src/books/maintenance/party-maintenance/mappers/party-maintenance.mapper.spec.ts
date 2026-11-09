@@ -11,6 +11,8 @@ describe('party-maintenance.mapper', () => {
     userId: null,
     pendingUserVerification: false,
     termId: 10n,
+    liquidationTermId: null,
+    liquidationTerm: null,
     partyEntityTypeId: 2n,
     defaultResponsibilityCenterId: 3n,
     defaultPaymentTypeId: 4n,
