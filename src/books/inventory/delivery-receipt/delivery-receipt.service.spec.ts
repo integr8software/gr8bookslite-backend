@@ -6,6 +6,7 @@ import type { CoreLookupService } from '../../../core/access/core-lookup.service
 import { ApprovalManagementService } from '../../system-administration/approval-management/approval-management.service';
 import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { DeliveryReceiptService } from './delivery-receipt.service';
+import { assertDeliveryReceiptWithinOrder } from './delivery-receipt-fulfillment';
 
 jest.mock('../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper', () => ({
   generateTemporaryTransactionNumberForCompanyBranch: jest.fn(),
@@ -81,37 +82,35 @@ describe('DeliveryReceiptService', () => {
     });
   });
 
-  it('rejects a second Delivery Receipt for the same Sales Order', async () => {
-    const findFirst = jest.fn().mockResolvedValue({ id: 31n });
-    const create = jest.fn();
-    const tx = { deliveryReceipt: { findFirst, create } };
-    const prisma = {
-      persistence: {
-        $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
-        salesOrder: { findFirst: jest.fn().mockResolvedValue({ id: 21n, transactionNo: 'SO000001', orderDate: new Date(), status: 'Approved' }) },
+  it('allows a later Delivery Receipt only up to the quantity left by posted receipts', async () => {
+    const tx = {
+      salesOrder: {
+        findFirst: jest.fn().mockResolvedValue({
+          entries: [{ id: 31n, itemCode: 'ITEM-1', itemName: 'Item 1', uom: 'PC', quantity: new Prisma.Decimal(10) }],
+        }),
       },
-    } as unknown as BooksPrismaService;
-    const core = {
-      assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
-      findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 4 }),
-    } as unknown as CoreLookupService;
-    const service = new DeliveryReceiptService(prisma, core, {} as ApprovalManagementService);
+      deliveryReceipt: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { formValues: { lineEntries: [{ sourceSalesOrderEntryId: '31', itemCode: 'ITEM-1', name: 'Item 1', uom: 'PC', quantity: '6' }] } },
+          ]),
+      },
+    } as unknown as Prisma.TransactionClient;
 
     await expect(
-      service.create(user, {
-        branchUnitId: 4,
-        customerName: 'Acme Trading',
-        documentDate: '2026-10-08',
-        deliveryDate: '2026-10-09',
-        totalQuantity: 1,
-        formValues: { soNo: 'SO000001' },
+      assertDeliveryReceiptWithinOrder(tx, 12, 21n, {
+        lineEntries: [{ sourceSalesOrderEntryId: '31', itemCode: 'ITEM-1', name: 'Item 1', uom: 'PC', quantity: '4' }],
       }),
-    ).rejects.toThrow('This Sales Order already has a Delivery Receipt');
-
-    expect(findFirst).toHaveBeenCalledWith({
-      where: { companyId: 12, salesOrderId: 21n, deletedAt: null },
-      select: { id: true },
+    ).resolves.toBeUndefined();
+    await expect(
+      assertDeliveryReceiptWithinOrder(tx, 12, 21n, {
+        lineEntries: [{ sourceSalesOrderEntryId: '31', itemCode: 'ITEM-1', name: 'Item 1', uom: 'PC', quantity: '5' }],
+      }),
+    ).rejects.toThrow('exceeds the remaining Sales Order quantity');
+    expect(tx.deliveryReceipt.findMany).toHaveBeenCalledWith({
+      where: { companyId: 12, salesOrderId: 21n, status: 'Posted', deletedAt: null },
+      select: { formValues: true },
     });
-    expect(create).not.toHaveBeenCalled();
   });
 });

@@ -281,7 +281,7 @@ export class SalesQuotationService {
       }
 
       const quantity = toNonNegativeNumber(item.quantity, 'Quantity');
-      const itemPrice = toNonNegativeNumber(item.itemPrice, 'Item price');
+      const itemPrice = toNonNegativeNumber(item.itemPrice, 'Unit price');
       const grossAmount = quantity * itemPrice;
       const requestedDiscountValueType = typeof item.discountValueType === 'string' ? item.discountValueType.toLowerCase() : '';
       const discountValueType = maintenanceDiscount ? maintenanceDiscount.valueType : requestedDiscountValueType === 'fixed' ? 'FIXED' : 'PERCENTAGE';

@@ -110,6 +110,39 @@ model Warehouse {
   @@map("warehouses")
 }
 
+model InventoryStockBatch {
+  id                 BigInt                     @id @default(autoincrement())
+  companyId          Int                        @map("company_id")
+  sourceRecordId     String                     @map("source_record_id") @db.VarChar(100)
+  sourceLineId       String                     @map("source_line_id") @db.VarChar(100)
+  itemCode           String                     @map("item_code") @db.VarChar(80)
+  warehouse          String                     @db.VarChar(180)
+  receivedAt         DateTime                   @map("received_at") @db.Date
+  quantityReceived   Decimal                    @map("quantity_received") @db.Decimal(18, 4)
+  quantityRemaining  Decimal                    @map("quantity_remaining") @db.Decimal(18, 4)
+  createdAt          DateTime                   @default(now()) @map("created_at")
+  allocations        InventoryStockAllocation[]
+
+  @@unique([companyId, sourceRecordId, sourceLineId], map: "inventory_stock_batches_source_line_key")
+  @@index([companyId, itemCode, warehouse, receivedAt, id], map: "inventory_stock_batches_fifo_idx")
+  @@map("inventory_stock_batches")
+}
+
+model InventoryStockAllocation {
+  id                 BigInt              @id @default(autoincrement())
+  companyId          Int                 @map("company_id")
+  deliveryReceiptId  BigInt              @map("delivery_receipt_id")
+  deliveryLineId     String              @map("delivery_line_id") @db.VarChar(100)
+  stockBatchId       BigInt              @map("stock_batch_id")
+  quantity           Decimal             @db.Decimal(18, 4)
+  createdAt          DateTime            @default(now()) @map("created_at")
+  batch              InventoryStockBatch @relation(fields: [stockBatchId], references: [id], onDelete: Restrict)
+
+  @@unique([deliveryReceiptId, deliveryLineId, stockBatchId], map: "inventory_stock_allocations_receipt_line_batch_key")
+  @@index([companyId, deliveryReceiptId], map: "inventory_stock_allocations_receipt_idx")
+  @@map("inventory_stock_allocations")
+}
+
 model WarehouseBranch {
   id          BigInt    @id @default(autoincrement())
   warehouseId BigInt    @map("warehouse_id")

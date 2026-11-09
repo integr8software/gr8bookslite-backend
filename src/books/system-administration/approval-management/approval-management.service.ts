@@ -25,11 +25,9 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { stringifyAuditMetadataValue } from '../../../common/utils/audit-metadata.util';
-import {
-  formatTransactionNumber,
-  resolveTransactionNumberForCompanyBranch,
-  resolveTransactionNumberSequenceForCompanyBranch,
-} from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+import { resolveTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+import { assertDeliveryReceiptWithinOrder } from '../../inventory/delivery-receipt/delivery-receipt-fulfillment';
+import { allocateDeliveryReceiptStock } from '../../inventory/delivery-receipt/inventory-stock';
 import { ApprovalTransactionActionDto } from './dto/approval-transaction-action.dto';
 import { UpsertApprovalWorkflowDto } from './dto/upsert-approval-workflow.dto';
 import { ApprovalRuleInclude, ApprovalRulePayload, mapApprovalRulesToWorkflows } from './mappers/approval-workflow.mapper';
@@ -420,65 +418,68 @@ export class ApprovalManagementService {
     const now = new Date();
     const willComplete = approvers.every((approver) => approver.userId === user.id || approver.status === ApprovalStatusApproved);
 
-    await this.prisma.$transaction(async (tx) => {
-      const approvalTx = this.approvalDb(tx);
+    await this.prisma.$transaction(
+      async (tx) => {
+        const approvalTx = this.approvalDb(tx);
 
-      await approvalTx.approvalTransactionApprover.update({
-        where: {
-          transactionId_userId: {
-            transactionId: context.progress.id,
-            userId: user.id,
+        await approvalTx.approvalTransactionApprover.update({
+          where: {
+            transactionId_userId: {
+              transactionId: context.progress.id,
+              userId: user.id,
+            },
           },
-        },
-        data: {
-          approvedAt: now,
-          remarks,
-          status: ApprovalStatusApproved,
-        },
-      });
+          data: {
+            approvedAt: now,
+            remarks,
+            status: ApprovalStatusApproved,
+          },
+        });
 
-      await approvalTx.approvalTransaction.update({
-        where: {
-          id: context.progress.id,
-        },
-        data: {
-          status: willComplete ? ApprovalStatusApproved : ApprovalStatusForApproval,
-        },
-      });
+        await approvalTx.approvalTransaction.update({
+          where: {
+            id: context.progress.id,
+          },
+          data: {
+            status: willComplete ? ApprovalStatusApproved : ApprovalStatusForApproval,
+          },
+        });
 
-      if (willComplete) {
-        await this.syncApprovedSourceTransaction(tx, context.header, user.id, now);
-      }
-      await this.core.createAuditLog({
-        data: {
-          actorUserId: user.id,
-          companyId,
-          action: 'APPROVED',
-          entityType: `Transaction:${context.header.referenceType}`,
-          entityId: context.header.referenceId.toString(),
-          metadata: { label: 'Approved', moduleId: context.header.referenceType, referenceNo: context.displayReferenceNo, remarks },
-        },
-      });
-      const auditTarget = getApprovalAuditTarget(context.header.referenceType);
-      if (auditTarget) {
+        if (willComplete) {
+          await this.syncApprovedSourceTransaction(tx, context.header, user.id, now);
+        }
         await this.core.createAuditLog({
           data: {
             actorUserId: user.id,
             companyId,
-            action: 'APPROVE',
-            entityType: auditTarget.entityType,
+            action: 'APPROVED',
+            entityType: `Transaction:${context.header.referenceType}`,
             entityId: context.header.referenceId.toString(),
-            metadata: {
-              description: `Approval recorded for ${auditTarget.module} ${context.displayReferenceNo}.`,
-              module: auditTarget.module,
-              referenceNo: context.displayReferenceNo,
-              remarks: remarks ?? null,
-              approvalComplete: willComplete,
-            },
+            metadata: { label: 'Approved', moduleId: context.header.referenceType, referenceNo: context.displayReferenceNo, remarks },
           },
         });
-      }
-    });
+        const auditTarget = getApprovalAuditTarget(context.header.referenceType);
+        if (auditTarget) {
+          await this.core.createAuditLog({
+            data: {
+              actorUserId: user.id,
+              companyId,
+              action: 'APPROVE',
+              entityType: auditTarget.entityType,
+              entityId: context.header.referenceId.toString(),
+              metadata: {
+                description: `Approval recorded for ${auditTarget.module} ${context.displayReferenceNo}.`,
+                module: auditTarget.module,
+                referenceNo: context.displayReferenceNo,
+                remarks: remarks ?? null,
+                approvalComplete: willComplete,
+              },
+            },
+          });
+        }
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
 
     return this.mapUpdatedApprovalTransaction(context, user.id);
   }
@@ -2122,44 +2123,20 @@ export class ApprovalManagementService {
             : header.referenceType === 'DR'
               ? await db.deliveryReceipt.findFirst({
                   where: { companyId: header.companyId, id: header.referenceId },
-                  select: { salesOrderId: true, temporaryId: true, transactionNo: true },
+                  select: { salesOrderId: true, formValues: true, temporaryId: true, transactionNo: true },
                 })
               : header.referenceType === 'SALE'
                 ? await db.salesInvoice.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { transactionNo: true } })
                 : null;
-      let linkedDeliveryReceiptNumber: string | undefined;
-      if (
-        header.referenceType === 'DR' &&
-        sourceSalesTransaction &&
-        'salesOrderId' in sourceSalesTransaction &&
-        sourceSalesTransaction.salesOrderId &&
-        typeof sourceSalesTransaction.transactionNo === 'string' &&
-        (sourceSalesTransaction.transactionNo === sourceSalesTransaction.temporaryId || sourceSalesTransaction.transactionNo.includes('TMP-'))
-      ) {
-        const salesOrder = await db.salesOrder.findFirst({
-          where: { companyId: header.companyId, id: sourceSalesTransaction.salesOrderId },
-          select: { transactionNo: true },
-        });
-        if (typeof salesOrder?.transactionNo !== 'string' || salesOrder.transactionNo.includes('TMP-')) {
-          throw new BadRequestException('Approve the linked Sales Order before assigning a Delivery Receipt number.');
-        }
-        const runningNumber = Number(salesOrder.transactionNo.match(/(\d+)(?!.*\d)/)?.[1]);
-        if (!Number.isSafeInteger(runningNumber) || runningNumber <= 0) {
-          throw new BadRequestException('The linked Sales Order number has no valid numeric sequence.');
-        }
-        const sequence = await resolveTransactionNumberSequenceForCompanyBranch(
+      if (header.referenceType === 'DR' && sourceSalesTransaction && 'salesOrderId' in sourceSalesTransaction) {
+        await assertDeliveryReceiptWithinOrder(
           client as Prisma.TransactionClient,
-          { branchUnitId, companyId: header.companyId, moduleCode: 'DR', createDefaultIfMissing: true },
-          this.core ? this.core.numberingReferences() : undefined,
+          header.companyId,
+          typeof sourceSalesTransaction.salesOrderId === 'bigint' ? sourceSalesTransaction.salesOrderId : null,
+          sourceSalesTransaction.formValues,
+          header.referenceId,
         );
-        linkedDeliveryReceiptNumber = formatTransactionNumber(sequence, runningNumber);
-        const numberOwner = await db.deliveryReceipt.findFirst({
-          where: { companyId: header.companyId, branchUnitId, transactionNo: linkedDeliveryReceiptNumber, deletedAt: null },
-          select: { id: true },
-        });
-        if (numberOwner && numberOwner.id !== header.referenceId) {
-          throw new BadRequestException(`Delivery Receipt ${linkedDeliveryReceiptNumber} is already assigned to another Sales Order.`);
-        }
+        await allocateDeliveryReceiptStock(client as Prisma.TransactionClient, header.companyId, header.referenceId, sourceSalesTransaction.formValues);
       }
       const officialNumber =
         typeof sourceJournalVoucher?.transactionNo === 'string' && sourceJournalVoucher.transactionNo !== sourceJournalVoucher.temporaryId
@@ -2171,8 +2148,7 @@ export class ApprovalManagementService {
                   ? !sourceSalesTransaction.transactionNo.includes('TMP-')
                   : 'temporaryId' in sourceSalesTransaction && sourceSalesTransaction.transactionNo !== sourceSalesTransaction.temporaryId)
               ? sourceSalesTransaction.transactionNo
-              : (linkedDeliveryReceiptNumber ??
-                (await resolveTransactionNumberForCompanyBranch(
+              : await resolveTransactionNumberForCompanyBranch(
                   client as Prisma.TransactionClient,
                   {
                     branchUnitId,
@@ -2182,7 +2158,7 @@ export class ApprovalManagementService {
                       isApprovalSourceNumberIssued(db, header.referenceType, header.companyId, branchUnitId, transactionNumber, context.scope),
                   },
                   this.core ? this.core.numberingReferences() : undefined,
-                )));
+                );
       const sourcePurchaseOrder =
         header.referenceType === 'PO'
           ? await db.purchaseOrder.findFirst({
