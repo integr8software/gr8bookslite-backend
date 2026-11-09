@@ -1,7 +1,7 @@
 import type { TransactionNumberReferences } from '../../../system-administration/transaction-number-sequences/types/transaction-number-sequence-runtime.types';
 import type { BooksSeedTransaction } from '../../../../prisma/books-seed-client';
 import { CompanyUnitType, TaxpayerType } from '#gr8neo/prisma/core';
-import { PartyClassification, PartyStatus, Prisma } from '#gr8neo/prisma/books';
+import { PartyClassification, PartyStatus, PartyType, Prisma } from '#gr8neo/prisma/books';
 import { resolveSeedPartyCode } from './party-code.seed';
 
 type CompanyPartyProfile = {
@@ -51,7 +51,10 @@ export async function syncCompanyParty(
   const findFirstParty1 = tx.party.findFirst<typeof partyFindFirstArgs1>;
   const existing = await findFirstParty1(partyFindFirstArgs1);
   if (existing) {
-    const partyUpdateArgs2 = { where: { id: existing.id }, data } satisfies Prisma.PartyUpdateArgs;
+    const partyUpdateArgs2 = {
+      where: { id: existing.id },
+      data: { ...data, ...(existing.partyTypes.length === 0 ? { partyTypes: [PartyType.VENDOR, PartyType.CUSTOMER] } : {}) },
+    } satisfies Prisma.PartyUpdateArgs;
     const updateParty2 = tx.party.update<typeof partyUpdateArgs2>;
     await updateParty2(partyUpdateArgs2);
     return;
@@ -83,7 +86,7 @@ export async function syncCompanyParty(
       companyId: company.id,
       isCompanyParty: true,
       partyCodeNo,
-      partyTypes: [],
+      partyTypes: [PartyType.VENDOR, PartyType.CUSTOMER],
       status: PartyStatus.ACTIVE,
       ...data,
     },

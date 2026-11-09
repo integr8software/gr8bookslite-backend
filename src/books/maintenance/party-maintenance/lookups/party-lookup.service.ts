@@ -212,7 +212,7 @@ export class PartyLookupService {
       defaultPayableAccount: party.defaultPayableAccountId?.toString() ?? '',
       vendorAdvanceAccount: party.vendorAdvanceAccountId?.toString() ?? '',
       employeeAdvanceAccount: party.employeeAdvanceDisbursementTypeId?.toString() ?? '',
-      employeePayableAccount: party.employeePayableAccountId?.toString() ?? '',
+      employeePayableAccount: party.employeePayableDisbursementTypeId?.toString() ?? '',
       cashAdvanceLimit: basicOption.cashAdvanceLimit,
       cashAdvanceBalance: basicOption.cashAdvanceBalance,
       accountingAccounts: {
@@ -221,7 +221,7 @@ export class PartyLookupService {
         defaultPayableAccount: this.mapChartAccountSummary(party.defaultPayableAccount),
         vendorAdvanceAccount: this.mapChartAccountSummary(party.vendorAdvanceAccount),
         employeeAdvanceAccount: this.mapChartAccountSummary(party.employeeAdvanceDisbursementType?.expenseCoa ?? null),
-        employeePayableAccount: this.mapChartAccountSummary(party.employeePayableAccount),
+        employeePayableAccount: this.mapChartAccountSummary(party.employeePayableDisbursementType?.expenseCoa ?? null),
       },
       termId: party.termId?.toString() ?? '',
       termName: party.term?.name ?? '',
@@ -252,17 +252,21 @@ export class PartyLookupService {
 
   private async findActiveCashAdvanceByParty(companyId: number) {
     const activeAdvances = await this.prisma.cashAdvanceDetail.groupBy({
-      by: ['partyId'],
+      by: ['partyId', 'approvedAmount'],
       where: {
         companyId,
         cashAdvance: { deletedAt: null, status: { in: [CashAdvanceStatus.FOR_APPROVAL, CashAdvanceStatus.POSTED] } },
       },
-      _sum: { amount: true },
+      _sum: { amount: true, approvedAmount: true },
     });
 
-    return new Map(
-      activeAdvances.flatMap((advance) => (advance.partyId === null ? [] : [[advance.partyId.toString(), Number(advance._sum.amount ?? 0)] as const])),
-    );
+    const totals = new Map<string, number>();
+    for (const advance of activeAdvances) {
+      if (advance.partyId === null) continue;
+      const key = advance.partyId.toString();
+      totals.set(key, (totals.get(key) ?? 0) + Number(advance._sum.approvedAmount ?? advance._sum.amount ?? 0));
+    }
+    return totals;
   }
 
   private mapChartAccountSummary(account: PartyWithDetails['defaultReceivableAccount']) {

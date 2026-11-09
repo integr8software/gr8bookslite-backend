@@ -47,7 +47,7 @@ describe('mapJournalVoucher', () => {
       transactionNo: 'JV-0001',
       documentDate: new Date('2026-10-24'),
       remarks: null,
-      sourceDetails: [],
+      details: [],
       draftLines: [{ lineNumber: 1, accountCode: '', accountTitle: '', debit: 0, credit: 0 }],
       currencyCode: 'PHP',
       exchangeRate: 1,

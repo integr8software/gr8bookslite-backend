@@ -1,11 +1,13 @@
 import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { DocumentBuilder, SwaggerModule } from '@nestjs/swagger';
+import { Test } from '@nestjs/testing';
 import { plainToInstance } from 'class-transformer';
 import { validate } from 'class-validator';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
-import { ImportItemsDto } from './dto/import-items.dto';
+import { ImportItemsDto, ImportItemsResponseDto } from './dto/import-items.dto';
 import { ItemBasicInfoResponseDto, ItemBasicInfoType } from './dto/item-basic-info.dto';
 import { ItemsService } from './items.service';
 
@@ -31,6 +33,23 @@ describe('Item imports', () => {
     const service = new ItemsService({} as BooksPrismaService, core as unknown as CoreLookupService);
     return { core, service, create: jest.spyOn(service, 'create') };
   }
+
+  it('generates import request and response schemas with an optional string code', async () => {
+    const module = await Test.createTestingModule({}).compile();
+    const app = module.createNestApplication();
+    try {
+      const config = new DocumentBuilder().setTitle('Items').setVersion('1').build();
+      const document = SwaggerModule.createDocument(app, config, { extraModels: [ImportItemsDto, ImportItemsResponseDto] });
+      const schemas = document.components?.schemas;
+      expect(schemas?.ImportItemsDto).toHaveProperty('properties.items.items.$ref', '#/components/schemas/ImportItemRowDto');
+      expect(schemas?.ImportItemRowDto).toHaveProperty('properties.code.type', 'string');
+      expect(schemas?.ImportItemRowDto).toHaveProperty('properties.code.maxLength', 50);
+      expect(schemas?.ImportItemRowDto).toHaveProperty('required', expect.not.arrayContaining(['code']));
+      expect(schemas?.ImportItemsResponseDto).toHaveProperty('properties.failure.allOf.0.$ref', '#/components/schemas/ItemImportFailureDto');
+    } finally {
+      await app.close();
+    }
+  });
 
   it('rejects empty, oversized, and invalid nested requests', async () => {
     for (const items of [[], Array(501).fill(row), [{ ...row, categoryId: 'invalid' }], [{ ...row, name: '' }]]) {

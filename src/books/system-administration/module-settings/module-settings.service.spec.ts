@@ -3,6 +3,8 @@ import type { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import type { EntitlementService } from '../../../common/access/entitlements/entitlement.service';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { DefaultCashAdvanceSettings, ModuleSettingsService } from './module-settings.service';
+import { validate } from 'class-validator';
+import { SaveCashAdvanceSettingsDto, type CashAdvanceRefundDocumentType } from './save-cash-advance-settings.dto';
 
 describe('ModuleSettingsService cash advance settings', () => {
   const findFirst = jest.fn();
@@ -16,6 +18,7 @@ describe('ModuleSettingsService cash advance settings', () => {
 
   it('uses a branch override before the company default', async () => {
     const settings = {
+      approvalAmountEnabled: true,
       dueOffset: 3,
       dueOffsetUnit: 'DAYS',
       defaultLimit: 5000,
@@ -24,6 +27,7 @@ describe('ModuleSettingsService cash advance settings', () => {
       defaultLiquidationDueDays: 10,
       allowLiquidationTermOverride: true,
       allowMultipleRefundDestinations: true,
+      allowedRefundDocumentTypes: ['CR', 'OR'],
     };
     findFirst.mockResolvedValueOnce({ settings });
 
@@ -65,11 +69,89 @@ describe('ModuleSettingsService cash advance settings', () => {
       dueOffsetUnit: 'HOURS',
       defaultLiquidationDueDays: 7,
       allowLiquidationTermOverride: false,
+      approvalAmountEnabled: false,
       defaultLimit: null,
       allowPartyLimitOverride: true,
       allowConcurrentRequests: false,
       allowMultipleRefundDestinations: false,
+      allowedRefundDocumentTypes: ['AR', 'CR', 'OR'],
     });
+  });
+
+  it.each([undefined, false, 'true'])('keeps Approval of Amount disabled for a missing or invalid value (%s)', async (approvalAmountEnabled) => {
+    findFirst.mockResolvedValueOnce({ settings: { approvalAmountEnabled } });
+    expect((await service.getCashAdvanceSettings(12)).approvalAmountEnabled).toBe(false);
+  });
+
+  it.each([[], ['INVALID'], null].map((allowedRefundDocumentTypes) => ({ allowedRefundDocumentTypes })))(
+    'defaults invalid stored return modules ($allowedRefundDocumentTypes)',
+    async ({ allowedRefundDocumentTypes }) => {
+      findFirst.mockResolvedValueOnce({ settings: { allowedRefundDocumentTypes } });
+      expect((await service.getCashAdvanceSettings(12)).allowedRefundDocumentTypes).toEqual(['AR', 'CR', 'OR']);
+    },
+  );
+
+  it.each(
+    [['AR'], ['CR'], ['OR'], ['AR', 'CR'], ['AR', 'OR'], ['CR', 'OR'], ['AR', 'CR', 'OR']].map((types) => ({
+      allowedRefundDocumentTypes: types as CashAdvanceRefundDocumentType[],
+    })),
+  )('saves the return module selection $allowedRefundDocumentTypes', async ({ allowedRefundDocumentTypes }) => {
+    const create = jest.fn();
+    const settingsService = new ModuleSettingsService(
+      { persistence: { moduleSetting: { findFirst: jest.fn().mockResolvedValue(null), create } } } as unknown as BooksPrismaService,
+      { assertCompanyAccess: jest.fn() } as unknown as CoreLookupService,
+      {} as EntitlementService,
+    );
+    const settings = { ...DefaultCashAdvanceSettings, allowedRefundDocumentTypes };
+    expect(await validate(Object.assign(new SaveCashAdvanceSettingsDto(), settings))).toEqual([]);
+    expect(await settingsService.saveCashAdvanceSettings({ id: 9, companyId: 12, permissions: ['MS:update'] } as AuthUser, settings)).toEqual({
+      cashAdvance: settings,
+    });
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ settings }) }));
+  });
+
+  it('preserves restricted return modules when an older client omits the setting', async () => {
+    const create = jest.fn();
+    const settingsService = new ModuleSettingsService(
+      {
+        persistence: {
+          moduleSetting: {
+            findFirst: jest
+              .fn()
+              .mockResolvedValueOnce({ settings: { allowedRefundDocumentTypes: ['OR'] } })
+              .mockResolvedValueOnce(null),
+            create,
+          },
+        },
+      } as unknown as BooksPrismaService,
+      { assertCompanyAccess: jest.fn() } as unknown as CoreLookupService,
+      {} as EntitlementService,
+    );
+    const legacySettings = { ...DefaultCashAdvanceSettings, allowedRefundDocumentTypes: undefined };
+    const saved = await settingsService.saveCashAdvanceSettings({ id: 9, companyId: 12, permissions: ['MS:update'] } as AuthUser, legacySettings);
+    expect(saved.cashAdvance.allowedRefundDocumentTypes).toEqual(['OR']);
+  });
+
+  it.each([[], ['AR', 'AR'], ['CV'], null, 'AR'].map((allowedRefundDocumentTypes) => ({ allowedRefundDocumentTypes })))(
+    'rejects invalid return selections in the API DTO ($allowedRefundDocumentTypes)',
+    async ({ allowedRefundDocumentTypes }) => {
+      const dto = Object.assign(new SaveCashAdvanceSettingsDto(), DefaultCashAdvanceSettings, { allowedRefundDocumentTypes });
+      expect((await validate(dto)).some((error) => error.property === 'allowedRefundDocumentTypes')).toBe(true);
+    },
+  );
+
+  it.each([false, true])('persists Approval of Amount as %s', async (approvalAmountEnabled) => {
+    const create = jest.fn();
+    const settingsService = new ModuleSettingsService(
+      { persistence: { moduleSetting: { findFirst: jest.fn().mockResolvedValue(null), create } } } as unknown as BooksPrismaService,
+      { assertCompanyAccess: jest.fn() } as unknown as CoreLookupService,
+      {} as EntitlementService,
+    );
+    const settings = { ...DefaultCashAdvanceSettings, approvalAmountEnabled };
+    expect(await settingsService.saveCashAdvanceSettings({ id: 9, companyId: 12, permissions: ['MS:update'] } as AuthUser, settings)).toEqual({
+      cashAdvance: settings,
+    });
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ companyId: 12, settings }) }));
   });
 });
 

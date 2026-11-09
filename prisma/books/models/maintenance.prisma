@@ -131,6 +131,8 @@ model Tax {
   createdAt                            DateTime                           @default(now()) @map("created_at")
   updatedAt                            DateTime?                          @map("updated_at")
   postingRules                         TaxPostingRule[]
+  journalVoucherVatDetails             JournalVoucherDetail[]             @relation("JournalVoucherVatTax")
+  journalVoucherAtcDetails             JournalVoucherDetail[]             @relation("JournalVoucherAtcTax")
   cashVoucherVatDetails                CashVoucherDetail[]                @relation("CashVoucherVatTax")
   cashVoucherAtcDetails                CashVoucherDetail[]                @relation("CashVoucherAtcTax")
   disbursementVoucherVatDetails        DisbursementVoucherDetail[]        @relation("DisbursementVoucherVatTax")
@@ -242,7 +244,6 @@ model ChartAccount {
   partyDefaultPayableAccounts              Party[]                            @relation("PartyDefaultPayableAccount")
   partyVendorAdvanceAccounts               Party[]                            @relation("PartyVendorAdvanceAccount")
   partyEmployeeAdvanceAccounts             Party[]                            @relation("PartyEmployeeAdvanceAccount")
-  partyEmployeePayableAccounts             Party[]                            @relation("PartyEmployeePayableAccount")
   defaultExpenseAccounts                   DefaultAccount[]                   @relation("DefaultAccountExpenseCoa")
   defaultRevenueAccounts                   DefaultAccount[]                   @relation("DefaultAccountRevenueCoa")
   defaultAssetAccounts                     DefaultAccount[]                   @relation("DefaultAccountAssetCoa")
@@ -253,6 +254,7 @@ model ChartAccount {
   itemCategoryCostOfSalesAccounts          ItemCategory[]                     @relation("ItemCategoryCostOfSalesAccount")
   itemCategoryExpenseAccounts              ItemCategory[]                     @relation("ItemCategoryExpenseAccount")
   companyAccountMappings                   CompanyAccountMapping[]
+  journalVoucherDetails                    JournalVoucherDetail[]
   accountsPayableVouchers                  AccountsPayableVoucher[]
   accountsPayableVoucherDetails            AccountsPayableVoucherDetails[]
   officialReceipts                         OfficialReceipt[]
@@ -264,7 +266,7 @@ model ChartAccount {
   journalEntryDetails                      JournalEntryDetail[]
   acknowledgementReceipts                  AcknowledgementReceipt[]
   provisionalReceipts                      ProvisionalReceipt[]
-  cashAdvanceDetails CashAdvanceDetail[] @relation("CashAdvanceDetailDisbursementAccount")
+  cashAdvanceDetails                       CashAdvanceDetail[]                @relation("CashAdvanceDetailDisbursementAccount")
   advancesToSuppliers                      AdvancesToSupplier[]               @relation("AdvanceToSupplierDisbursementAccount")
   cashVouchers                             CashVoucher[]
   cashVoucherDetails                       CashVoucherDetail[]
@@ -320,15 +322,17 @@ model DefaultAccount {
   revenueCoa                        ChartAccount?                      @relation("DefaultAccountRevenueCoa", fields: [revenueCoaId], references: [id], onDelete: Restrict)
   assetCoa                          ChartAccount?                      @relation("DefaultAccountAssetCoa", fields: [assetCoaId], references: [id], onDelete: Restrict)
   accumulatedDepreciationCoa        ChartAccount?                      @relation("DefaultAccountAccumulatedDepreciationCoa", fields: [accumulatedDepreciationCoaId], references: [id], onDelete: Restrict)
+  journalVoucherDetails             JournalVoucherDetail[]
   pettyCashVoucherDetails           PettyCashVoucherDetail[]           @relation("PettyCashVoucherDetailDisbursementType")
   cashVoucherDetails                CashVoucherDetail[]                @relation("CashVoucherDetailDisbursementType")
   disbursementVoucherDetails        DisbursementVoucherDetail[]        @relation("DisbursementVoucherDetailDisbursementType")
   revolvingFundDetails              RevolvingFundDetail[]              @relation("RevolvingFundDetailDisbursementType")
   pettyCashReplenishmentDetails     PettyCashReplenishmentDetail[]     @relation("PettyCashReplenishmentDetailDisbursementType")
   revolvingFundReplenishmentDetails RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentDetailDisbursementType")
-  cashAdvanceDetails CashAdvanceDetail[] @relation("CashAdvanceDetailDisbursementType")
+  cashAdvanceDetails                CashAdvanceDetail[]                @relation("CashAdvanceDetailDisbursementType")
   advancesToSuppliers               AdvancesToSupplier[]               @relation("AdvanceToSupplierDisbursementType")
   employeeAdvanceParties            Party[]                            @relation("PartyEmployeeAdvanceDisbursementType")
+  employeePayableParties            Party[]                            @relation("PartyEmployeePayableDisbursementType")
 
   @@unique([companyId, type, name], map: "default_accounts_company_type_name_key")
   @@index([companyId, status], map: "default_accounts_company_status_idx")
@@ -340,32 +344,32 @@ model DefaultAccount {
 }
 
 model BankAccount {
-  id                   BigInt              @id @default(autoincrement())
-  companyId            Int                 @map("company_id")
-  coaId                BigInt              @map("coa_id")
-  bankName             String              @map("bank_name") @db.VarChar(100)
-  branch               String?             @db.VarChar(100)
-  accountNumber        String              @map("account_number") @db.VarChar(100)
-  accountName          String              @map("account_name") @db.VarChar(250)
-  accountType          BankAccountType?    @map("account_type")
-  seriesStart          String?             @map("series_start") @db.VarChar(50)
-  seriesEnd            String?             @map("series_end") @db.VarChar(50)
-  seriesDigits         Int?                @map("series_digits")
-  currencyCode         String?             @map("currency_code") @db.VarChar(10)
-  currencyExchangeRate Decimal?            @map("currency_exchange_rate") @db.Decimal(18, 2)
-  isDefault            Boolean             @default(false) @map("is_default")
-  status               ChartAccountStatus  @default(ACTIVE)
-  createdByUserId      Int?                @map("created_by_user_id")
-  updatedByUserId      Int?                @map("updated_by_user_id")
-  createdAt            DateTime            @default(now()) @map("created_at")
-  updatedAt            DateTime?           @map("updated_at")
-  coa                  ChartAccount        @relation(fields: [coaId], references: [id], onDelete: Restrict)
-  defaultForParties    Party[]             @relation("PartyDefaultBankAccount")
-  requestForPayments   RequestForPayment[]
-  officialReceipts     OfficialReceipt[]   @relation("OfficialReceiptFromBank")
-  collectionReceipts   CollectionReceipt[] @relation("CollectionReceiptFromBank")
+  id                      BigInt                   @id @default(autoincrement())
+  companyId               Int                      @map("company_id")
+  coaId                   BigInt                   @map("coa_id")
+  bankName                String                   @map("bank_name") @db.VarChar(100)
+  branch                  String?                  @db.VarChar(100)
+  accountNumber           String                   @map("account_number") @db.VarChar(100)
+  accountName             String                   @map("account_name") @db.VarChar(250)
+  accountType             BankAccountType?         @map("account_type")
+  seriesStart             String?                  @map("series_start") @db.VarChar(50)
+  seriesEnd               String?                  @map("series_end") @db.VarChar(50)
+  seriesDigits            Int?                     @map("series_digits")
+  currencyCode            String?                  @map("currency_code") @db.VarChar(10)
+  currencyExchangeRate    Decimal?                 @map("currency_exchange_rate") @db.Decimal(18, 2)
+  isDefault               Boolean                  @default(false) @map("is_default")
+  status                  ChartAccountStatus       @default(ACTIVE)
+  createdByUserId         Int?                     @map("created_by_user_id")
+  updatedByUserId         Int?                     @map("updated_by_user_id")
+  createdAt               DateTime                 @default(now()) @map("created_at")
+  updatedAt               DateTime?                @map("updated_at")
+  coa                     ChartAccount             @relation(fields: [coaId], references: [id], onDelete: Restrict)
+  defaultForParties       Party[]                  @relation("PartyDefaultBankAccount")
+  requestForPayments      RequestForPayment[]
+  officialReceipts        OfficialReceipt[]        @relation("OfficialReceiptFromBank")
+  collectionReceipts      CollectionReceipt[]      @relation("CollectionReceiptFromBank")
   acknowledgementReceipts AcknowledgementReceipt[] @relation("AcknowledgementReceiptFromBank")
-  provisionalReceipts  ProvisionalReceipt[] @relation("ProvisionalReceiptFromBank")
+  provisionalReceipts     ProvisionalReceipt[]     @relation("ProvisionalReceiptFromBank")
 
   @@index([coaId], map: "bank_accounts_coa_id_idx")
   @@index([status], map: "bank_accounts_status_idx")
@@ -392,6 +396,7 @@ model ServiceMaintenance {
   revenueCoa                ChartAccount            @relation("ServiceMaintenanceRevenueCoa", fields: [revenueCoaId], references: [id], onDelete: Restrict)
   purchaseRequestEntries    PurchaseRequestEntry[]
   purchaseOrderEntries      PurchaseOrderEntry[]
+  journalVoucherDetails     JournalVoucherDetail[]
 
   @@unique([companyId, serviceName], map: "services_maintenance_company_service_name_unique")
   @@index([companyId], map: "services_maintenance_company_id_idx")
@@ -401,7 +406,7 @@ model ServiceMaintenance {
 }
 
 model Term {
-  cashAdvances CashAdvance[] @relation("CashAdvanceLiquidationTerm")
+  cashAdvances            CashAdvance[]            @relation("CashAdvanceLiquidationTerm")
   id                      BigInt                   @id @default(autoincrement())
   companyId               Int                      @map("company_id")
   name                    String                   @db.VarChar(150)
@@ -418,7 +423,7 @@ model Term {
   createdAt               DateTime                 @default(now()) @map("created_at")
   updatedAt               DateTime?                @map("updated_at")
   parties                 Party[]
-  liquidationParties      Party[] @relation("PartyLiquidationTerm")
+  liquidationParties      Party[]                  @relation("PartyLiquidationTerm")
   accountsPayableVouchers AccountsPayableVoucher[]
   serviceInvoices         ServiceInvoice[]
   billingInvoices         BillingInvoice[]
@@ -580,6 +585,7 @@ model ResponsibilityCenter {
   debitMemos                        DebitMemo[]                        @relation("DebitMemoResponsibilityCenter")
   deliveryReceipts                  DeliveryReceipt[]
   salesInvoices                     SalesInvoice[]
+  journalVoucherDetails             JournalVoucherDetail[]
 
   @@unique([companyId, code], map: "responsibility_centers_company_code_key")
   @@unique([companyId, name], map: "responsibility_centers_company_name_key")
@@ -637,7 +643,7 @@ model Party {
   userId                                     Int?                               @map("user_id")
   pendingUserVerification                    Boolean                            @default(false) @map("pending_user_verification")
   termId                                     BigInt?                            @map("term_id")
-  liquidationTermId                          BigInt? @map("liquidation_term_id")
+  liquidationTermId                          BigInt?                            @map("liquidation_term_id")
   partyEntityTypeId                          BigInt?                            @map("party_entity_type_id")
   defaultResponsibilityCenterId              BigInt?                            @map("default_responsibility_center_id")
   defaultPaymentTypeId                       BigInt?                            @map("default_payment_type_id")
@@ -666,7 +672,7 @@ model Party {
   purchaseType                               Json                               @default("[]") @map("purchase_type") @db.JsonB
   employeeAdvanceAccountId                   BigInt?                            @map("employee_advance_account_id")
   employeeAdvanceDisbursementTypeId          BigInt?                            @map("employee_advance_disbursement_type_id")
-  employeePayableAccountId                   BigInt?                            @map("employee_payable_account_id")
+  employeePayableDisbursementTypeId          BigInt?                            @map("employee_payable_disbursement_type_id")
   cashAdvanceLimit                           Decimal?                           @map("cash_advance_limit") @db.Decimal(18, 2)
   tin                                        String?                            @db.VarChar(20)
   atcCode                                    String?                            @map("atc_code") @db.VarChar(40)
@@ -699,7 +705,7 @@ model Party {
   vendorAdvanceAccount                       ChartAccount?                      @relation("PartyVendorAdvanceAccount", fields: [vendorAdvanceAccountId], references: [id], onDelete: Restrict)
   employeeAdvanceAccount                     ChartAccount?                      @relation("PartyEmployeeAdvanceAccount", fields: [employeeAdvanceAccountId], references: [id], onDelete: Restrict)
   employeeAdvanceDisbursementType            DefaultAccount?                    @relation("PartyEmployeeAdvanceDisbursementType", fields: [employeeAdvanceDisbursementTypeId], references: [id], onDelete: Restrict)
-  employeePayableAccount                     ChartAccount?                      @relation("PartyEmployeePayableAccount", fields: [employeePayableAccountId], references: [id], onDelete: Restrict)
+  employeePayableDisbursementType            DefaultAccount?                    @relation("PartyEmployeePayableDisbursementType", fields: [employeePayableDisbursementTypeId], references: [id], onDelete: Restrict)
   addresses                                  PartyAddress[]
   accountsPayableVouchers                    AccountsPayableVoucher[]
   accountsPayableVoucherDetails              AccountsPayableVoucherDetails[]
@@ -735,6 +741,7 @@ model Party {
   debitMemos                                 DebitMemo[]
   deliveryReceipts                           DeliveryReceipt[]                  @relation("DeliveryReceiptParty")
   salesInvoices                              SalesInvoice[]                     @relation("SalesInvoiceParty")
+  journalVoucherDetails                      JournalVoucherDetail[]
 
   @@unique([companyId, partyCodeNo], map: "parties_company_code_key")
   @@unique([companyId, userId], map: "parties_company_user_key")
@@ -753,7 +760,7 @@ model Party {
   @@index([vendorAdvanceAccountId], map: "parties_vendor_advance_account_id_idx")
   @@index([employeeAdvanceAccountId], map: "parties_employee_advance_account_id_idx")
   @@index([employeeAdvanceDisbursementTypeId], map: "parties_employee_advance_disbursement_type_id_idx")
-  @@index([employeePayableAccountId], map: "parties_employee_payable_account_id_idx")
+  @@index([employeePayableDisbursementTypeId], map: "parties_employee_payable_disbursement_type_id_idx")
   @@map("parties")
 }
 

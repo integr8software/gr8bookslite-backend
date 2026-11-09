@@ -4,6 +4,7 @@ import {
   CashVoucherStatus,
   ChartAccount,
   ChartAccountStatus,
+  ChartAccountType,
   Party,
   PartyAddress,
   PartyStatus,
@@ -734,6 +735,8 @@ export class CashVoucherService {
           include: CashVoucherInclude,
         });
 
+        await this.cashAdvanceSettlementService.validateLinkedSettlement(tx, user, 'CV', voucherId, saved.referenceModule);
+
         await this.writeAuditEvent(
           user,
           companyId,
@@ -825,16 +828,7 @@ export class CashVoucherService {
 
       await this.updateJournalEntryHeaderStatus(tx, companyId, voucherId, targetStatus);
       if (targetStatus === CashVoucherStatus.POSTED) {
-        const link = await tx.cashAdvanceSettlementDocument.findUnique({ where: { documentType_documentId: { documentType: 'CV', documentId: voucherId } } });
-        if (!link && updated.referenceModule === CashAdvanceReimbursementCopySourceLabel)
-          throw new BadRequestException('Cash Advance reimbursement link is missing.');
-        if (link?.purpose === CashAdvanceSettlementDocumentPurpose.REIMBURSEMENT)
-          await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
-            advanceId: link.cashAdvanceId,
-            documentType: 'CV',
-            documentId: voucherId,
-            purpose: CashAdvanceSettlementDocumentPurpose.REIMBURSEMENT,
-          });
+        await this.cashAdvanceSettlementService.validateLinkedSettlement(tx, user, 'CV', voucherId, updated.referenceModule);
       }
 
       await this.writeAuditEvent(
@@ -1497,6 +1491,16 @@ export class CashVoucherService {
             responsibilityCenter,
           });
         }
+      }
+    }
+
+    // Reimbursement accounting resolves active company posting accounts already.
+    // Keep the header payment account aligned with its generated journal credit.
+    if (!creditAccount && dto.referenceModule === CashAdvanceReimbursementCopySourceLabel) {
+      const credits = journalEntries.filter(({ input }) => Number(input.credit) > 0);
+      const accountIds = new Set(credits.map(({ account }) => account?.id));
+      if (credits.length && accountIds.size === 1 && credits[0].account?.accountType === ChartAccountType.ASSET) {
+        creditAccount = credits[0].account;
       }
     }
 

@@ -158,7 +158,7 @@ model CashAdvanceDetail {
   lineNumber            Int                 @map("line_number")
   purpose               String              @db.VarChar(255)
   amount                Decimal             @db.Decimal(18, 2)
-  remarks               String?             @db.VarChar(255)
+  particulars           String?             @db.VarChar(500)
 
   cashAdvance           CashAdvance         @relation(fields: [cashAdvanceId], references: [id], onDelete: Cascade)
 

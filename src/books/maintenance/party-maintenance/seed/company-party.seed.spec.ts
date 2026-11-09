@@ -1,5 +1,5 @@
 import { TaxpayerType } from '#gr8neo/prisma/core';
-import { PartyClassification } from '#gr8neo/prisma/books';
+import { PartyClassification, PartyType } from '#gr8neo/prisma/books';
 import { syncCompanyParty } from './company-party.seed';
 
 jest.mock('./party-code.seed', () => ({ resolveSeedPartyCode: jest.fn().mockResolvedValue('PM000001') }));
@@ -35,7 +35,7 @@ describe('syncCompanyParty', () => {
         classification: PartyClassification.NON_INDIVIDUAL,
         partyEntityTypeId: 35n,
         partyName: 'Example Trading Inc.',
-        partyTypes: [],
+        partyTypes: [PartyType.VENDOR, PartyType.CUSTOMER],
         tin: '123456789',
       }),
     });
@@ -44,7 +44,7 @@ describe('syncCompanyParty', () => {
   it('updates the existing party when onboarding details are saved again', async () => {
     const tx = {
       party: {
-        findFirst: jest.fn().mockResolvedValue({ id: 81n }),
+        findFirst: jest.fn().mockResolvedValue({ id: 81n, partyTypes: [] }),
         update: jest.fn().mockResolvedValue({}),
         create: jest.fn(),
       },
@@ -55,7 +55,7 @@ describe('syncCompanyParty', () => {
 
     expect(tx.party.update).toHaveBeenCalledWith({
       where: { id: 81n },
-      data: expect.objectContaining({ partyName: 'Example Trading Corporation', partyEntityTypeId: 35n }),
+      data: expect.objectContaining({ partyName: 'Example Trading Corporation', partyEntityTypeId: 35n, partyTypes: [PartyType.VENDOR, PartyType.CUSTOMER] }),
     });
     expect(tx.party.create).not.toHaveBeenCalled();
   });

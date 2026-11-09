@@ -166,9 +166,13 @@ describe('OfficialReceiptService save submission and audit', () => {
     const accounting = { validatePersistedPayload: jest.fn() } as unknown as OfficialReceiptAccountingService;
     const settlement = { reserveCopiedSettlement } as unknown as CashAdvanceSettlementService;
     const service = new OfficialReceiptService(provider, core, accounting, {} as JournalVoucherCopySourceService, settlement);
-    jest.spyOn(service as any, 'findReceiptOrThrow').mockResolvedValue(current as never);
-    jest.spyOn(service as any, 'attachJournalEntries').mockImplementation(async (rows) => rows);
-    jest.spyOn(service as any, 'mapReceiptsWithAuditUsers').mockImplementation(async (rows) => rows);
+    jest.spyOn(service as never, 'findReceiptOrThrow').mockResolvedValue(current as never);
+    const internals = service as unknown as {
+      attachJournalEntries: (rows: unknown[]) => Promise<unknown[]>;
+      mapReceiptsWithAuditUsers: (rows: unknown[]) => Promise<unknown[]>;
+    };
+    jest.spyOn(internals, 'attachJournalEntries').mockImplementation(async (rows) => rows);
+    jest.spyOn(internals, 'mapReceiptsWithAuditUsers').mockImplementation(async (rows) => rows);
     const result = await service.updateStatus({ id: 2, companyId: 12, permissions: ['OR:update'] } as AuthUser, '18', {
       status: OfficialReceiptStatus.FOR_APPROVAL,
     });

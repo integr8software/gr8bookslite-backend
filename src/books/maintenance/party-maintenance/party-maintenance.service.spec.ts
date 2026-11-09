@@ -108,9 +108,35 @@ describe('PartyMaintenanceService party ownership', () => {
       employeePayableAccount: null,
     };
 
-    expect(() => validateParty(employee)).toThrow('Default Employee Advance Disbursement Type is required.');
+    expect(() => validateParty(employee)).toThrow('Default Employee Advance Account is required.');
     expect(() => validateParty({ ...employee, employeeAdvanceAccount: '901' })).toThrow('Default Employee Payable Account is required.');
     expect(() => validateParty({ ...employee, employeeAdvanceAccount: '901', employeePayableAccount: '82' })).not.toThrow();
+  });
+
+  it.each(['employeeAdvanceAccount', 'employeePayableAccount'])('validates %s as a Disbursement Type linked to any company posting account', async (field) => {
+    const prisma = {
+      chartAccount: { findMany: jest.fn().mockResolvedValue([]) },
+      defaultAccount: { findFirst: jest.fn().mockResolvedValue({ id: 902n }) },
+    };
+    const service = new PartyMaintenanceService(...booksPersistence(prisma), {} as never);
+    const employee = { partyTypes: [PartyType.EMPLOYEE], [field]: '902' };
+
+    await expect(callPrivate(service, 'ensurePartyChartAccounts', 11, employee)).resolves.toBeUndefined();
+    expect(prisma.chartAccount.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: { in: [] } }) }));
+    expect(prisma.defaultAccount.findFirst).toHaveBeenCalledWith({
+      where: {
+        id: 902n,
+        companyId: 11,
+        type: 'EXPENSE',
+        status: 'ACTIVE',
+        deletedAt: null,
+        expenseCoa: { companyId: 11, status: 'ACTIVE', deletedAt: null, isPostingAccount: true },
+      },
+      select: { id: true },
+    });
+
+    prisma.defaultAccount.findFirst.mockResolvedValue(null);
+    await expect(callPrivate(service, 'ensurePartyChartAccounts', 11, employee)).rejects.toThrow('Select an active Disbursement Type from this company.');
   });
 });
 

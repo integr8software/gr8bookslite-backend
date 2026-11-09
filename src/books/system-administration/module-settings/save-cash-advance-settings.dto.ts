@@ -1,7 +1,15 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { IsBoolean, IsIn, IsInt, IsNumber, IsOptional, Max, Min } from 'class-validator';
+import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, Max, Min, ValidateIf } from 'class-validator';
+
+export const CashAdvanceRefundDocumentTypes = ['AR', 'CR', 'OR'] as const;
+export type CashAdvanceRefundDocumentType = (typeof CashAdvanceRefundDocumentTypes)[number];
 
 export class SaveCashAdvanceSettingsDto {
+  @ApiPropertyOptional({ default: false, description: 'Enable approval of amounts per Cash Advance employee row.' })
+  @IsOptional()
+  @IsBoolean()
+  approvalAmountEnabled?: boolean;
+
   @ApiPropertyOptional({ description: 'Branch override; omit for the company default.' })
   @IsOptional()
   @IsInt()
@@ -43,6 +51,22 @@ export class SaveCashAdvanceSettingsDto {
   @ApiProperty()
   @IsBoolean()
   allowConcurrentRequests: boolean;
+
+  @ApiPropertyOptional({
+    enum: CashAdvanceRefundDocumentTypes,
+    isArray: true,
+    minItems: 1,
+    maxItems: 3,
+    uniqueItems: true,
+    description: 'Allowed receipt modules for unused Cash Advance returns. Select at least one.',
+  })
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(3)
+  @ArrayUnique()
+  @IsIn(CashAdvanceRefundDocumentTypes, { each: true })
+  allowedRefundDocumentTypes?: CashAdvanceRefundDocumentType[];
 
   @ApiPropertyOptional({ description: 'Allow partial Cash Advance refunds across AR, CR and OR. Defaults to one receipt module.' })
   @IsOptional()
