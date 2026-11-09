@@ -133,10 +133,9 @@ export class CreateItemBasicInfoDto {
   status?: ItemBasicInfoStatus;
 }
 
-export class UpdateItemBasicInfoDto extends PartialType(
-  OmitType(CreateItemBasicInfoDto, ['branchUnitId', 'pricing'] as const),
-  { skipNullProperties: false },
-) {}
+export class UpdateItemBasicInfoDto extends PartialType(OmitType(CreateItemBasicInfoDto, ['branchUnitId', 'pricing'] as const), {
+  skipNullProperties: false,
+}) {}
 
 export class ItemBasicInfoResponseDto extends OmitType(CreateItemBasicInfoDto, ['branchUnitId', 'itemType', 'pricing'] as const) {
   @ApiProperty({ type: [ItemSupplierResponseDto] }) suppliers: ItemSupplierResponseDto[] = [];
