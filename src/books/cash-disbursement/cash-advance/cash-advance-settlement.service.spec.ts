@@ -37,7 +37,12 @@ function setup() {
     assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
   } as unknown as CoreLookupService;
   const tx = {
-    cashAdvance: { findFirst: jest.fn().mockResolvedValue(advance), findMany: jest.fn().mockResolvedValue([]), update: jest.fn() },
+    cashAdvance: {
+      findFirst: jest.fn().mockResolvedValue(advance),
+      findMany: jest.fn().mockResolvedValue([]),
+      update: jest.fn(),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    },
     cashAdvanceSettlementDocument: { findUnique: jest.fn(), findMany: jest.fn().mockResolvedValue([]), create: jest.fn() },
     cashAdvanceDetail: { findMany: jest.fn().mockResolvedValue([]) },
     cashVoucher: { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) },
@@ -123,6 +128,30 @@ describe('CashAdvanceSettlementService guards', () => {
     expect((await service.summary(user, '19')).classificationWarning).toContain('multiple or unmatched employee entries');
   });
 
+  it.each([
+    { enabled: true, canClose: true, updated: 1 },
+    { enabled: false, canClose: true, updated: 0 },
+    { enabled: true, canClose: false, updated: 0 },
+  ])('closes a linked liquidation only when enabled and reconciled ($enabled, $canClose)', async ({ enabled, canClose, updated }) => {
+    const { service, tx, settings } = setup();
+    tx.cashAdvance.findMany.mockResolvedValue([advance]);
+    jest.mocked(settings.getCashAdvanceSettings).mockResolvedValue({ ...DefaultCashAdvanceSettings, autoCloseEnabled: enabled });
+    jest.spyOn(service as never, 'state').mockResolvedValue({ canClose, settlementStatus: 'Settled' } as never);
+
+    await service.autoCloseAfterLiquidation(tx as never, user, { branchUnitId: 4, cvId: null, dvId: 31n });
+
+    expect(settings.getCashAdvanceSettings).toHaveBeenCalledWith(7, 4, tx);
+    expect(tx.cashAdvance.updateMany).toHaveBeenCalledTimes(updated);
+    expect(tx.auditLog.create).toHaveBeenCalledTimes(updated);
+    if (updated) {
+      expect(tx.cashAdvance.updateMany).toHaveBeenCalledWith({
+        where: { id: 19n, companyId: 7, status: CashAdvanceStatus.POSTED, deletedAt: null },
+        data: { status: CashAdvanceStatus.CLOSED },
+      });
+      expect(tx.auditLog.create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ action: 'CLOSED' }) }));
+    }
+  });
+
   it('shows a 5000 request approved for 3000 as fully released and settled after spending 3000', async () => {
     const { service, tx } = setup();
     tx.cashAdvance.findFirst.mockResolvedValue({ ...advance, amount: new Prisma.Decimal(5000), approvedAmount: new Prisma.Decimal(3000) });
@@ -176,6 +205,11 @@ describe('CashAdvanceSettlementService guards', () => {
       advanceBalance: new Prisma.Decimal(10000).minus(liquidated).minus(refunded),
     } as never);
     expect((await service.getLiquidationSourceBalance(tx as never, 7, 'DV', 31n)).toFixed(2)).toBe(expected);
+    if (!pending) {
+      const availability = await service.getLiquidationSourceAvailability(tx as never, 7, 'DV', 31n);
+      expect(availability?.cashAdvanceNo).toBe(advance.transactionNo);
+      expect(availability?.availableAmount.toFixed(2)).toBe(expected);
+    }
   });
 
   it.each(['OR', 'CR', 'AR'] as const)('keeps %s refunds available only for the outstanding balance without a pending JV', async (documentType) => {
@@ -527,6 +561,41 @@ describe('CashAdvanceSettlementService guards', () => {
     const { service, settings } = setup();
     jest.mocked(settings.getCashAdvanceSettings).mockResolvedValue({ ...DefaultCashAdvanceSettings, allowedRefundDocumentTypes: ['AR', 'OR'] });
     expect((await service.summary(user, '19')).allowedRefundDocumentTypes).toEqual(['AR', 'OR']);
+  });
+
+  it.each([
+    { status: 'DRAFT', canClose: true, updated: 0 },
+    { status: 'POSTED', canClose: false, updated: 0 },
+    { status: 'POSTED', canClose: true, updated: 1 },
+  ])('checks Auto Close after linking a new $status return (reconciled: $canClose)', async ({ status, canClose, updated }) => {
+    const { service, tx } = setup();
+    const state = jest
+      .spyOn(service as never, 'state')
+      .mockResolvedValueOnce({ finalPosted: true, advanceBalance: new Prisma.Decimal(500), payableBalance: new Prisma.Decimal(0), documents: [] } as never)
+      .mockResolvedValueOnce({ canClose, settlementStatus: 'Settled' } as never);
+    tx.officialReceipt.findFirst.mockResolvedValue({
+      branchUnitId: 4,
+      partyId: 9n,
+      currencyCode: 'PHP',
+      exchangeRate: new Prisma.Decimal(1),
+      referenceNo: 'CA-0019',
+      grossAmount: new Prisma.Decimal(500),
+      status,
+    });
+    tx.journalEntryHeader.findFirst.mockResolvedValue({
+      totalDebit: new Prisma.Decimal(500),
+      totalCredit: new Prisma.Decimal(500),
+      details: [
+        { accountId: 21n, debit: new Prisma.Decimal(500), credit: new Prisma.Decimal(0) },
+        { accountId: 12n, debit: new Prisma.Decimal(0), credit: new Prisma.Decimal(500) },
+      ],
+    });
+
+    await service.reserveCopiedSettlement(tx as never, user, { advanceId: 19n, documentType: 'OR', documentId: 77n, purpose: 'REFUND' });
+
+    expect(tx.cashAdvanceSettlementDocument.create).toHaveBeenCalledTimes(1);
+    expect(tx.cashAdvance.updateMany).toHaveBeenCalledTimes(updated);
+    if (status === 'POSTED') expect(tx.cashAdvanceSettlementDocument.create.mock.invocationCallOrder[0]).toBeLessThan(state.mock.invocationCallOrder[1]);
   });
 
   it.each([false, true])('enforces the refund destination setting (%s)', async (allowMultipleRefundDestinations) => {
@@ -1196,6 +1265,7 @@ describe('CashAdvanceSettlementService guards', () => {
     payment.status = 'Posted';
     documents.mockResolvedValue([release, { ...reimbursement, status: 'POSTED', effective: true, journal: payment }] as never);
     await service.validateLinkedSettlement(tx as never, accountant, type, 41n);
+    expect(tx.cashAdvance.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { status: CashAdvanceStatus.CLOSED } }));
     const paid = await service.summary(accountant, '19');
     expect(paid.amounts).toMatchObject({ released: '5000.00', liquidated: '5450.90', reimbursed: '450.90', reimbursementOutstanding: '0.00' });
     expect(paid.canClose).toBe(true);

@@ -27,6 +27,9 @@ export class CashAdvanceSettingsResponseDto {
   @ApiProperty({ default: false })
   approvalAmountEnabled!: boolean;
 
+  @ApiProperty({ default: true })
+  autoCloseEnabled!: boolean;
+
   @ApiProperty()
   dueOffset!: number;
 

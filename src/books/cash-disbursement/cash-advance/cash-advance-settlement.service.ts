@@ -61,9 +61,9 @@ export class CashAdvanceSettlementService {
     return companyId;
   }
 
-  private async advance(tx: Tx, companyId: number, id: string, user: AuthUser) {
-    const advance = await tx.cashAdvance.findFirst({
-      where: { companyId, id: parsePositiveBigIntId(id), deletedAt: null },
+  private findAdvance(tx: Tx, companyId: number, id: bigint) {
+    return tx.cashAdvance.findFirst({
+      where: { companyId, id, deletedAt: null },
       include: {
         party: {
           select: {
@@ -76,6 +76,10 @@ export class CashAdvanceSettlementService {
         details: { select: { partyId: true, disbursementAccountId: true } },
       },
     });
+  }
+
+  private async advance(tx: Tx, companyId: number, id: string, user: AuthUser) {
+    const advance = await this.findAdvance(tx, companyId, parsePositiveBigIntId(id));
     if (!advance) throw new NotFoundException('Cash Advance not found.');
     if (
       !hasReservedRoleAccess(user, companyId) &&
@@ -430,7 +434,11 @@ export class CashAdvanceSettlementService {
   }
 
   async getLiquidationSourceBalance(tx: Tx, companyId: number, type: 'CV' | 'DV', sourceId: bigint, lock = false) {
-    const advances = await tx.cashAdvance.findMany({
+    return (await this.getLiquidationSourceAvailability(tx, companyId, type, sourceId, lock))?.availableAmount ?? zero();
+  }
+
+  private findReleaseAdvances(tx: Tx, companyId: number, type: 'CV' | 'DV', sourceId: bigint) {
+    return tx.cashAdvance.findMany({
       where: {
         companyId,
         deletedAt: null,
@@ -454,7 +462,11 @@ export class CashAdvanceSettlementService {
       },
       take: 2,
     });
-    if (advances.length !== 1) return zero();
+  }
+
+  async getLiquidationSourceAvailability(tx: Tx, companyId: number, type: 'CV' | 'DV', sourceId: bigint, lock = false) {
+    const advances = await this.findReleaseAdvances(tx, companyId, type, sourceId);
+    if (advances.length !== 1) return null;
     const advance = advances[0];
     if (lock) await this.lockAdvanceForSettlement(tx, advance.id);
     if (
@@ -464,7 +476,7 @@ export class CashAdvanceSettlementService {
       advance.details.length !== 1 ||
       advance.details[0].partyId !== advance.partyId
     )
-      return zero();
+      return null;
     const state = await this.state(tx, advance);
     const release = state.documents.find(
       (document) => document.type === type && document.documentId === sourceId.toString() && document.purpose === Purpose.ADVANCE_RELEASE && document.effective,
@@ -473,9 +485,43 @@ export class CashAdvanceSettlementService {
       !release ||
       state.documents.some((document) => document.purpose === Purpose.REFUND && !document.effective && !['CANCELLED', 'DISAPPROVED'].includes(document.status))
     )
-      return zero();
+      return null;
     const sourceBalance = release.amount.minus(state.liquidatedByRelease.get(`${type}:${sourceId}`) ?? zero());
-    return Prisma.Decimal.max(zero(), Prisma.Decimal.min(sourceBalance, state.advanceBalance));
+    return {
+      cashAdvanceNo: advance.transactionNo,
+      availableAmount: Prisma.Decimal.max(zero(), Prisma.Decimal.min(sourceBalance, state.advanceBalance)),
+    };
+  }
+
+  async autoCloseAfterLiquidation(tx: Prisma.TransactionClient, user: AuthUser, voucher: { branchUnitId: number; cvId: bigint | null; dvId: bigint | null }) {
+    const sourceId = voucher.cvId ?? voucher.dvId;
+    if (!sourceId) return;
+    const companyId = getActiveCompanyId(user);
+    const advances = await this.findReleaseAdvances(tx, companyId, voucher.cvId ? 'CV' : 'DV', sourceId);
+    if (advances.length !== 1 || advances[0].branchUnitId !== voucher.branchUnitId || advances[0].status !== CashAdvanceStatus.POSTED) return;
+
+    await this.lockAdvanceForSettlement(tx, advances[0].id);
+    const advance = await this.findAdvance(tx, companyId, advances[0].id);
+    if (advance?.branchUnitId === voucher.branchUnitId) await this.autoCloseIfReconciled(tx, user, advance);
+  }
+
+  private async autoCloseIfReconciled(
+    tx: Tx,
+    user: AuthUser,
+    advance: Awaited<ReturnType<CashAdvanceSettlementService['advance']>>,
+    currentState?: Awaited<ReturnType<CashAdvanceSettlementService['state']>>,
+  ) {
+    if (advance.status !== CashAdvanceStatus.POSTED) return;
+    const settings = await this.moduleSettings.getCashAdvanceSettings(advance.companyId, advance.branchUnitId, tx);
+    if (!settings.autoCloseEnabled) return;
+
+    const state = currentState ?? (await this.state(tx, advance));
+    if (!state.canClose) return;
+    const result = await tx.cashAdvance.updateMany({
+      where: { id: advance.id, companyId: advance.companyId, status: CashAdvanceStatus.POSTED, deletedAt: null },
+      data: { status: CashAdvanceStatus.CLOSED },
+    });
+    if (result.count) await this.audit(tx, user, advance.id, advance.companyId, 'CLOSED', { automatic: true, settlementStatus: state.settlementStatus });
   }
 
   async findReceiptSource(user: AuthUser, documentType: 'AR' | 'CR' | 'OR', documentId: string) {
@@ -769,6 +815,7 @@ export class CashAdvanceSettlementService {
         },
       });
     }
+    if (document.status === 'POSTED') await this.autoCloseIfReconciled(tx, user, advance, existing ? state : undefined);
   }
 
   async validateLinkedSettlement(
@@ -1097,6 +1144,7 @@ export class CashAdvanceSettlementService {
         documentId: documentId.toString(),
         purpose: dto.purpose,
       });
+      await this.autoCloseIfReconciled(tx, user, advance);
       return { documentType: dto.documentType, documentId: documentId.toString(), purpose: dto.purpose };
     });
   }
@@ -1118,7 +1166,9 @@ export class CashAdvanceSettlementService {
         throw new BadRequestException('Cancelled amount exceeds unreleased commitment.');
       await tx.cashAdvance.update({ where: { id: advance.id }, data: { cancelledReleaseAmount: { increment: amount } } });
       await this.audit(tx, user, advance.id, companyId, 'RELEASE_REMAINDER_CANCELLED', { amount: amount.toFixed(2) });
-      return { cancelledReleaseAmount: money(advance.cancelledReleaseAmount).plus(amount).toFixed(2) };
+      const cancelledReleaseAmount = money(advance.cancelledReleaseAmount).plus(amount);
+      await this.autoCloseIfReconciled(tx, user, { ...advance, cancelledReleaseAmount });
+      return { cancelledReleaseAmount: cancelledReleaseAmount.toFixed(2) };
     });
   }
 

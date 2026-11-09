@@ -64,11 +64,12 @@ type ApprovalTransactionCreateArgs = {
 };
 
 describe('ApprovalManagementService', () => {
-  function paymentApprovalService(kind: 'DV' | 'CV' | 'AR' | 'CR' | 'OR', status = 'FOR_APPROVAL') {
+  function paymentApprovalService(kind: 'DV' | 'CV' | 'AR' | 'CR' | 'OR' | 'JV', status = 'FOR_APPROVAL') {
     const source = {
       id: 2n,
       companyId: 7,
       branchUnitId: 4,
+      ...(kind === 'JV' ? { cvId: null, dvId: 31n } : {}),
       amount: new Prisma.Decimal(5000),
       transactionNo: `${kind}TMP-000002`,
       documentDate: new Date('2026-11-06'),
@@ -109,6 +110,7 @@ describe('ApprovalManagementService', () => {
       acknowledgementReceipt: sourceDelegate,
       collectionReceipt: sourceDelegate,
       officialReceipt: sourceDelegate,
+      journalVoucher: sourceDelegate,
       approvalRule: { findMany: jest.fn().mockResolvedValue([rule]) },
       accountsPayableVoucher: { findMany: jest.fn().mockResolvedValue([]) },
       approvalTransaction: { findFirst: jest.fn().mockResolvedValue(pending), update: jest.fn() },
@@ -127,7 +129,10 @@ describe('ApprovalManagementService', () => {
         update: jest.fn(),
       },
     };
-    const settlement = { validateLinkedSettlement: jest.fn().mockResolvedValue(undefined) };
+    const settlement = {
+      validateLinkedSettlement: jest.fn().mockResolvedValue(undefined),
+      autoCloseAfterLiquidation: jest.fn().mockResolvedValue(undefined),
+    };
     const service = createService(tx, {}, true, settlement);
     return { service, tx, sourceDelegate, pending, settlement };
   }
@@ -148,6 +153,18 @@ describe('ApprovalManagementService', () => {
     expect(tx.journalEntryHeader.update).toHaveBeenCalledWith({ where: { id: 55n }, data: { status: 'Posted' } });
     expect(settlement.validateLinkedSettlement).toHaveBeenCalledWith(tx, expect.objectContaining({ id: 22 }), kind, 2n);
     if (kind === 'DV') expect(sourceDelegate.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { companyId: 7, deletedAt: null, id: 2n } }));
+  });
+
+  it('checks Auto Close after final approval posts the linked liquidation journal', async () => {
+    const { service, tx, settlement } = paymentApprovalService('JV');
+    await service.approveTransaction({ id: 22, companyId: 7 } as AuthUser, '55');
+
+    expect(settlement.autoCloseAfterLiquidation).toHaveBeenCalledWith(
+      tx,
+      expect.objectContaining({ id: 22 }),
+      expect.objectContaining({ branchUnitId: 4, cvId: null, dvId: 31n }),
+    );
+    expect(tx.journalEntryHeader.update.mock.invocationCallOrder[0]).toBeLessThan(settlement.autoCloseAfterLiquidation.mock.invocationCallOrder[0]);
   });
 
   it.each(['CV', 'DV', 'AR', 'CR', 'OR'] as const)('rejects final %s approval when the CA settlement no longer reconciles', async (kind) => {

@@ -171,14 +171,18 @@ export class JournalVoucherService {
       [
         ...cashVouchers.map((voucher) => ({ ...voucher, source: 'CV' as const })),
         ...disbursementVouchers.map((voucher) => ({ ...voucher, source: 'DV' as const })),
-      ].map(async (voucher) => ({
-        id: `source:${voucher.source}:${voucher.id}`,
-        status: 'POSTED',
-        cvId: voucher.source === 'CV' ? voucher.id.toString() : null,
-        dvId: voucher.source === 'DV' ? voucher.id.toString() : null,
-        availableAmount: Number(await this.cashAdvanceSettlement.getLiquidationSourceBalance(this.prisma, companyId, voucher.source, voucher.id)),
-        sources: [{ source: voucher.source, voucherNo: voucher.transactionNo }],
-      })),
+      ].map(async (voucher) => {
+        const availability = await this.cashAdvanceSettlement.getLiquidationSourceAvailability(this.prisma, companyId, voucher.source, voucher.id);
+        return {
+          id: `source:${voucher.source}:${voucher.id}`,
+          status: 'POSTED',
+          cvId: voucher.source === 'CV' ? voucher.id.toString() : null,
+          dvId: voucher.source === 'DV' ? voucher.id.toString() : null,
+          availableAmount: Number(availability?.availableAmount ?? 0),
+          cashAdvanceNo: canAccessModuleAction(user, companyId, voucher.source, PermissionAction.VIEW) ? availability?.cashAdvanceNo : undefined,
+          sources: [{ source: voucher.source, voucherNo: voucher.transactionNo }],
+        };
+      }),
     );
     return [
       ...sourceBalances,
@@ -327,6 +331,8 @@ export class JournalVoucherService {
           where: { id: created.id },
         });
 
+        if (saved.status === JournalVoucherStatus.POSTED && (saved.cvId || saved.dvId))
+          await this.cashAdvanceSettlement.autoCloseAfterLiquidation(tx, user, saved);
         await this.recordFinancialAudit(tx, user, companyId, saved, 'CREATE');
         const voucher = (await this.attachJournalEntries([saved], tx))[0];
         return {
@@ -438,6 +444,8 @@ export class JournalVoucherService {
           where: { id: voucherId },
         });
 
+        if (saved.status === JournalVoucherStatus.POSTED && (saved.cvId || saved.dvId))
+          await this.cashAdvanceSettlement.autoCloseAfterLiquidation(tx, user, saved);
         await this.recordFinancialAudit(tx, user, companyId, saved, 'UPDATE');
         return (await this.attachJournalEntries([saved], tx))[0];
       });
@@ -535,6 +543,8 @@ export class JournalVoucherService {
         data: { referenceNo: transactionNo, status: this.getJournalEntryStatus(targetStatus) },
       });
 
+      if (updated.status === JournalVoucherStatus.POSTED && (updated.cvId || updated.dvId))
+        await this.cashAdvanceSettlement.autoCloseAfterLiquidation(tx, user, updated);
       await this.recordFinancialAudit(tx, user, companyId, updated, 'STATUS_CHANGE');
       return (await this.attachJournalEntries([updated], tx))[0];
     });

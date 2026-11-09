@@ -19,6 +19,7 @@ describe('ModuleSettingsService cash advance settings', () => {
   it('uses a branch override before the company default', async () => {
     const settings = {
       approvalAmountEnabled: true,
+      autoCloseEnabled: false,
       dueOffset: 3,
       dueOffsetUnit: 'DAYS',
       defaultLimit: 5000,
@@ -70,6 +71,7 @@ describe('ModuleSettingsService cash advance settings', () => {
       defaultLiquidationDueDays: 7,
       allowLiquidationTermOverride: false,
       approvalAmountEnabled: false,
+      autoCloseEnabled: true,
       defaultLimit: null,
       allowPartyLimitOverride: true,
       allowConcurrentRequests: false,
@@ -81,6 +83,11 @@ describe('ModuleSettingsService cash advance settings', () => {
   it.each([undefined, false, 'true'])('keeps Approval of Amount disabled for a missing or invalid value (%s)', async (approvalAmountEnabled) => {
     findFirst.mockResolvedValueOnce({ settings: { approvalAmountEnabled } });
     expect((await service.getCashAdvanceSettings(12)).approvalAmountEnabled).toBe(false);
+  });
+
+  it('inherits company Auto Close when older branch settings omit it', async () => {
+    findFirst.mockResolvedValueOnce({ settings: { dueOffset: 2 } }).mockResolvedValueOnce({ settings: { autoCloseEnabled: false } });
+    await expect(service.getCashAdvanceSettings(12, 4)).resolves.toMatchObject({ dueOffset: 2, autoCloseEnabled: false });
   });
 
   it.each([[], ['INVALID'], null].map((allowedRefundDocumentTypes) => ({ allowedRefundDocumentTypes })))(
@@ -110,7 +117,7 @@ describe('ModuleSettingsService cash advance settings', () => {
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ settings }) }));
   });
 
-  it('preserves restricted return modules when an older client omits the setting', async () => {
+  it('preserves restricted return modules and disabled Auto Close when an older client omits the settings', async () => {
     const create = jest.fn();
     const settingsService = new ModuleSettingsService(
       {
@@ -118,7 +125,7 @@ describe('ModuleSettingsService cash advance settings', () => {
           moduleSetting: {
             findFirst: jest
               .fn()
-              .mockResolvedValueOnce({ settings: { allowedRefundDocumentTypes: ['OR'] } })
+              .mockResolvedValueOnce({ settings: { allowedRefundDocumentTypes: ['OR'], autoCloseEnabled: false } })
               .mockResolvedValueOnce(null),
             create,
           },
@@ -127,9 +134,10 @@ describe('ModuleSettingsService cash advance settings', () => {
       { assertCompanyAccess: jest.fn() } as unknown as CoreLookupService,
       {} as EntitlementService,
     );
-    const legacySettings = { ...DefaultCashAdvanceSettings, allowedRefundDocumentTypes: undefined };
+    const legacySettings = { ...DefaultCashAdvanceSettings, allowedRefundDocumentTypes: undefined, autoCloseEnabled: undefined };
     const saved = await settingsService.saveCashAdvanceSettings({ id: 9, companyId: 12, permissions: ['MS:update'] } as AuthUser, legacySettings);
     expect(saved.cashAdvance.allowedRefundDocumentTypes).toEqual(['OR']);
+    expect(saved.cashAdvance.autoCloseEnabled).toBe(false);
   });
 
   it.each([[], ['AR', 'AR'], ['CV'], null, 'AR'].map((allowedRefundDocumentTypes) => ({ allowedRefundDocumentTypes })))(

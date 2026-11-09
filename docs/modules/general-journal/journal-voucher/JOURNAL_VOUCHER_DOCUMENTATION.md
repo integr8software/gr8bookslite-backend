@@ -33,6 +33,8 @@ With an active approval workflow, submission targets `FOR_APPROVAL`. Otherwise a
 
 One JV can reference one posted CV or DV. For an **Employee Advance** release, the service serializes reservation on the source, blocks another active draft or for-approval JV, and checks that the copied amount matches current availability. A later JV may use the remaining eligible source after partial liquidation. Prefer persisted `cvId`/`dvId` relationships for linkage. Source-number lookup uses related detail rows.
 
+The **Cash Advance Disbursement** picker uses the Cash Advance number returned with each posted release's balance from `GET /payment-voucher-usage`. Both values come from the same persisted settlement relationship and calculation. The Cash Advance number is included for releases the caller can view. A Cash Advance with multiple eligible releases appears once per release, and applying a row retains the selected CV or DV link.
+
 The frontend derives expense or income entries from detail rows and applies configured VAT and withholding accounts. In the employee advance copy flow, `reconcileJournalVoucherAdvance` proposes advance-clearing and Employee Payable lines from net entries. The backend validates and posts the journal, while CA settlement uses the same net employee funding and displays qualifying gross expense separately. See the PHP 5,500 gross regression case in `docs/modules/cash-disbursement/cash-advance/CASH_ADVANCE_DOCUMENTATION.md` for the settlement example and payment guard.
 
 ## Contract and regression checks

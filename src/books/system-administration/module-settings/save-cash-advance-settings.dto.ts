@@ -10,6 +10,11 @@ export class SaveCashAdvanceSettingsDto {
   @IsBoolean()
   approvalAmountEnabled?: boolean;
 
+  @ApiPropertyOptional({ default: true, description: 'Automatically close reconciled Cash Advances after final settlement.' })
+  @ValidateIf((_object, value) => value !== undefined)
+  @IsBoolean()
+  autoCloseEnabled?: boolean;
+
   @ApiPropertyOptional({ description: 'Branch override; omit for the company default.' })
   @IsOptional()
   @IsInt()
