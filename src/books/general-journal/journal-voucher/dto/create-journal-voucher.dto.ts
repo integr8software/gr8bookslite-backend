@@ -56,13 +56,20 @@ export class CreateJournalVoucherDto {
 }
 
 export class JournalVoucherSourceDetailDto {
+  @IsOptional() @IsDateString() date?: string;
+  @IsOptional() @IsString() @MaxLength(40) detailId?: string;
+  @IsOptional() @IsString() @MaxLength(40) partyId?: string;
+  @IsOptional() @IsString() @MaxLength(80) partyCode?: string;
+  @IsOptional() @IsString() @MaxLength(40) responsibilityCenterId?: string;
+
   @ApiPropertyOptional({ description: 'Stable identifier for an editable journal voucher detail row' })
   @IsOptional()
   @IsString()
   @MaxLength(80)
   id?: string;
 
-  @ApiProperty({ description: 'Source maintenance category (e.g. SERVICE, COLLECTION, DISBURSEMENT)', example: 'SERVICE' })
+  @ApiProperty({ description: 'Source voucher module', enum: ['CV', 'DV', 'JV'] })
+  @IsIn(['CV', 'DV', 'JV'])
   @IsString()
   @MaxLength(30)
   source!: string;

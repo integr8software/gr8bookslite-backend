@@ -12,12 +12,17 @@ const calculate = (released: string, liquidated: string, refunded = '0', reimbur
   });
 
 describe('Cash Advance settlement balances', () => {
-  it('reimburses only the posted employee payable after withholding, preserving gross liquidation', () => {
-    const input = { released: D('2500'), liquidated: D('10000'), employeePayable: D('7410.71'), refunded: D('0'), reimbursed: D('0'), finalPosted: true };
-    expect(calculateCashAdvanceSettlement(input).reimbursementOutstanding.toFixed(2)).toBe('7410.71');
-    expect(calculateCashAdvanceSettlement({ ...input, reimbursed: D('1000') }).reimbursementOutstanding.toFixed(2)).toBe('6410.71');
-    expect(calculateCashAdvanceSettlement({ ...input, reimbursed: D('7410.71') }).status).toBe('Settled');
-    expect(calculateCashAdvanceSettlement({ ...input, reimbursed: D('7500') }).status).toBe('Not Ready');
+  it('deducts posted reimbursements from net employee spending above the release', () => {
+    expect(calculate('2000', '2500').reimbursementOutstanding.toFixed(2)).toBe('500.00');
+    expect(calculate('2000', '2500', '0', '468.75').reimbursementOutstanding.toFixed(2)).toBe('31.25');
+    expect(calculate('2000', '2500', '0', '500').status).toBe('Settled');
+    expect(calculate('2000', '2500', '0', '500.01').status).toBe('Not Ready');
+  });
+  it('settles inclusive withholding using the actual employee payment', () => {
+    expect(calculate('5000', '5450.90').reimbursementOutstanding.toFixed(2)).toBe('450.90');
+    expect(calculate('5000', '5450.90', '0', '450.90').status).toBe('Settled');
+    expect(calculate('5000', '4950.90').advanceOutstanding.toFixed(2)).toBe('49.10');
+    expect(calculate('5000', '4950.90', '49.10').status).toBe('Settled');
   });
   it('settles exact ₱10,000 liquidation without another cash document', () => {
     const result = calculate('10000', '10000');
@@ -46,6 +51,8 @@ describe('Cash Advance settlement balances', () => {
 
   it('does not settle over-refund or over-reimbursement after a reversal', () => {
     expect(calculate('10000', '8000', '3000').status).toBe('Not Ready');
+    expect(calculate('10000', '12000', '1000').status).toBe('Not Ready');
+    expect(calculate('10000', '8000', '0', '1000').status).toBe('Not Ready');
     expect(calculate('10000', '10000', '0', '2000').status).toBe('Not Ready');
   });
 

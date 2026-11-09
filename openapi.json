@@ -2566,7 +2566,18 @@
     "/api/v1/master/module-systems/modules": {
       "get": {
         "operationId": "ModuleSystemsController_listAvailableModules_v1",
-        "parameters": [],
+        "parameters": [
+          {
+            "name": "system",
+            "required": false,
+            "in": "query",
+            "description": "Filter modules by system (BOOKS, PAYROLL, CRM)",
+            "schema": {
+              "maxLength": 32,
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "Available modules retrieved."
@@ -2836,6 +2847,84 @@
           }
         ],
         "summary": "Create a master subscription plan and package",
+        "tags": [
+          "Master Plan and Packages"
+        ]
+      }
+    },
+    "/api/v1/master/plan-and-packages/{planId}": {
+      "patch": {
+        "operationId": "MasterPlanAndPackagesController_updatePlan_v1",
+        "parameters": [
+          {
+            "name": "planId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMasterPlanAndPackageDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Master plan and package updated."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a master subscription plan and package",
+        "tags": [
+          "Master Plan and Packages"
+        ]
+      }
+    },
+    "/api/v1/master/plan-and-packages/{planId}/status": {
+      "patch": {
+        "operationId": "MasterPlanAndPackagesController_updateStatus_v1",
+        "parameters": [
+          {
+            "name": "planId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMasterPlanAndPackageStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Master plan and package status updated."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a master subscription plan and package status",
         "tags": [
           "Master Plan and Packages"
         ]
@@ -4013,6 +4102,43 @@
           }
         ],
         "summary": "Create multiple items with pricing in one transaction",
+        "tags": [
+          "Items"
+        ]
+      }
+    },
+    "/api/v1/maintenance/items/import": {
+      "post": {
+        "operationId": "ItemsController_importItems_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ImportItemsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ImportItemsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Import up to 500 items, stopping at the first failed row",
         "tags": [
           "Items"
         ]
@@ -13481,6 +13607,894 @@
         ]
       }
     },
+    "/api/v1/cash-disbursement/cash-advance/settlement/voucher-source": {
+      "get": {
+        "operationId": "CashAdvanceController_voucherSource_v1",
+        "parameters": [
+          {
+            "name": "documentType",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CV",
+                "DV",
+                "JV"
+              ]
+            }
+          },
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "pattern": "^[1-9]\\d*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cash Advance source, or null when no unique source is found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "nullable": true,
+                  "required": [
+                    "id",
+                    "no"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "Cash Advance ID."
+                    },
+                    "no": {
+                      "type": "string",
+                      "description": "Cash Advance transaction number."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Resolve the Cash Advance from voucher foreign keys and source allocations",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/settlement/receipt-source": {
+      "get": {
+        "operationId": "CashAdvanceController_receiptSource_v1",
+        "parameters": [
+          {
+            "name": "documentType",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "AR",
+                "CR",
+                "OR"
+              ]
+            }
+          },
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "pattern": "^[1-9]\\d*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cash Advance source, or null when no matching refund settlement link is found.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "nullable": true,
+                  "required": [
+                    "id",
+                    "no"
+                  ],
+                  "properties": {
+                    "id": {
+                      "type": "string",
+                      "description": "Cash Advance ID."
+                    },
+                    "no": {
+                      "type": "string",
+                      "description": "Cash Advance transaction number."
+                    }
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Resolve a receipt Cash Advance source from its saved settlement link",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/settlement/candidates": {
+      "get": {
+        "operationId": "CashAdvanceController_settlementCandidates_v1",
+        "parameters": [
+          {
+            "name": "purpose",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "REFUND",
+                "REIMBURSEMENT"
+              ]
+            }
+          },
+          {
+            "name": "documentType",
+            "required": false,
+            "in": "query",
+            "description": "Target module for settlement Copy From.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "AR",
+                "CR",
+                "OR",
+                "CV",
+                "DV"
+              ]
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cash advance settlement candidates retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashAdvanceSettlementCandidatesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Cash Advances with a refund or reimbursement balance for Copy From",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/{id}/settlement": {
+      "get": {
+        "operationId": "CashAdvanceController_settlement_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cash advance settlement summary retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get settlement status and balances for a cash advance",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/{id}/settlement/documents": {
+      "post": {
+        "operationId": "CashAdvanceController_linkSettlementDocument_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LinkCashAdvanceDocumentDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Settlement document linked to the cash advance."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Link a settlement document to a cash advance",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/{id}/settlement/cancel-release": {
+      "post": {
+        "operationId": "CashAdvanceController_cancelReleaseRemainder_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CancelCashAdvanceReleaseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cash advance release remainder cancelled."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel the remaining release commitment for a cash advance",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/{id}/settlement/close": {
+      "post": {
+        "operationId": "CashAdvanceController_closeSettlement_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cash advance settlement closed."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Close a reconciled cash advance settlement",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/{id}/settlement/reopen": {
+      "post": {
+        "operationId": "CashAdvanceController_reopenForReconciliation_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cash advance reopened for reconciliation."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reopen a cash advance for reconciliation",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance": {
+      "get": {
+        "operationId": "CashAdvanceController_findAll_v1",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 10,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Search transaction no, party, account, or remarks",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "DRAFT, FOR_APPROVAL, POSTED, DISAPPROVED, or CANCELLED",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "partyCode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "startDate",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "endDate",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cash advance list.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashAdvanceListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get paginated cash advance records",
+        "tags": [
+          "Cash Advances"
+        ]
+      },
+      "post": {
+        "operationId": "CashAdvanceController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCashAdvanceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Cash advance created."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a cash advance batch",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/copy-from/candidates": {
+      "get": {
+        "operationId": "CashAdvanceController_findCopyFromCandidates_v1",
+        "parameters": [
+          {
+            "name": "target",
+            "required": true,
+            "in": "query",
+            "description": "Target voucher that will consume the cash advance balance",
+            "schema": {
+              "example": "cash-voucher",
+              "type": "string",
+              "enum": [
+                "cash-voucher",
+                "disbursement-voucher"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Search across transaction number, employee, particulars, or header remarks",
+            "schema": {
+              "maxLength": 120,
+              "example": "CA-2026",
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "description": "Branch unit ID filter",
+            "schema": {
+              "minimum": 1,
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "partyId",
+            "required": false,
+            "in": "query",
+            "description": "Party primary key ID filter",
+            "schema": {
+              "maxLength": 40,
+              "example": "1",
+              "type": "string"
+            }
+          },
+          {
+            "name": "partyCode",
+            "required": false,
+            "in": "query",
+            "description": "Party code filter",
+            "schema": {
+              "maxLength": 80,
+              "example": "EMP-001",
+              "type": "string"
+            }
+          },
+          {
+            "name": "partyName",
+            "required": false,
+            "in": "query",
+            "description": "Party name filter",
+            "schema": {
+              "maxLength": 160,
+              "example": "Juan Dela Cruz",
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Page number",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Items per page",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 50,
+              "example": 10,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Available Employee Advances for Copy From.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashAdvanceCopyFromCandidatesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get available Employee Advances for voucher Copy From",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/{id}/approval-history": {
+      "get": {
+        "operationId": "CashAdvanceController_getApprovalHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cash advance approval history retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get approval history for a cash advance",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/{id}/audit-trail": {
+      "get": {
+        "operationId": "CashAdvanceController_getAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "all",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cash advance audit trail retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get audit trail for a cash advance",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/{id}/view": {
+      "post": {
+        "operationId": "CashAdvanceController_recordView_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cash advance view recorded."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record a cash advance view",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/{id}": {
+      "get": {
+        "operationId": "CashAdvanceController_findOne_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cash advance record.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashAdvanceSingleResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get one cash advance batch",
+        "tags": [
+          "Cash Advances"
+        ]
+      },
+      "put": {
+        "operationId": "CashAdvanceController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCashAdvanceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cash advance updated."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a draft cash advance batch",
+        "tags": [
+          "Cash Advances"
+        ]
+      },
+      "delete": {
+        "operationId": "CashAdvanceController_remove_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cash advance cancelled."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel a cash advance batch",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/{id}/status": {
+      "patch": {
+        "operationId": "CashAdvanceController_updateStatus_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCashAdvanceStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cash advance status updated."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a cash advance batch status",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/{id}/submit-approval": {
+      "post": {
+        "operationId": "CashAdvanceController_submitApproval_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cash advance submitted for approval."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Submit cash advance record for approval",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
     "/api/v1/accounts-payable/accounts-payable-voucher": {
       "get": {
         "operationId": "AccountsPayableVoucherController_findAll_v1",
@@ -14321,9 +15335,163 @@
         ]
       }
     },
-    "/api/v1/general-journal/journal-voucher/transaction-number": {
+    "/api/v1/general-journal/journal-voucher/lookups": {
       "get": {
-        "operationId": "JournalVoucherController_suggestTransactionNumber_v1",
+        "operationId": "JournalVoucherController_findLookupOptions_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Journal voucher lookup options retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get journal voucher lookup options",
+        "tags": [
+          "Journal Voucher"
+        ]
+      }
+    },
+    "/api/v1/general-journal/journal-voucher/maintenance-types": {
+      "get": {
+        "operationId": "JournalVoucherController_findMaintenanceTypes_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Combined active service, collection, and disbursement maintenance types."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List combined active service, collection, and disbursement maintenance types",
+        "tags": [
+          "Journal Voucher"
+        ]
+      }
+    },
+    "/api/v1/general-journal/journal-voucher/copy-from/candidates": {
+      "get": {
+        "operationId": "JournalVoucherController_findCopyFromCandidates_v1",
+        "parameters": [
+          {
+            "name": "target",
+            "required": true,
+            "in": "query",
+            "description": "Target module that will consume the Journal Voucher line balance",
+            "schema": {
+              "example": "cash-voucher",
+              "type": "string",
+              "enum": [
+                "official-receipt",
+                "acknowledgement-receipt",
+                "accounts-payable-voucher",
+                "cash-voucher",
+                "disbursement-voucher"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Search across JV number, account, party, or particulars",
+            "schema": {
+              "maxLength": 120,
+              "example": "JV-2026",
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "description": "Branch unit ID filter",
+            "schema": {
+              "minimum": 1,
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "partyCode",
+            "required": false,
+            "in": "query",
+            "description": "Party code filter",
+            "schema": {
+              "maxLength": 80,
+              "example": "EMP-001",
+              "type": "string"
+            }
+          },
+          {
+            "name": "partyName",
+            "required": false,
+            "in": "query",
+            "description": "Party name filter",
+            "schema": {
+              "maxLength": 160,
+              "example": "Juan Dela Cruz",
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Page number",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Items per page",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 50,
+              "example": 10,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Available Journal Voucher lines for Copy From.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/JournalVoucherCopyFromCandidatesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List available Journal Voucher lines for Copy From",
+        "tags": [
+          "Journal Voucher"
+        ]
+      }
+    },
+    "/api/v1/general-journal/journal-voucher/payment-voucher-usage": {
+      "get": {
+        "operationId": "JournalVoucherController_findPaymentVoucherUsage_v1",
         "parameters": [
           {
             "name": "sourceVoucherId",
@@ -14475,7 +15643,7 @@
         ],
         "responses": {
           "200": {
-            "description": "Journal voucher transaction number retrieved."
+            "description": "Payment voucher source usage retrieved."
           }
         },
         "security": [
@@ -14483,153 +15651,36 @@
             "bearer": []
           }
         ],
-        "summary": "Suggest a journal voucher transaction number",
+        "summary": "List payment voucher sources already used by active journal vouchers",
         "tags": [
           "Journal Voucher"
         ]
       }
     },
-    "/api/v1/general-journal/journal-voucher/lookups": {
+    "/api/v1/general-journal/journal-voucher/{id}/audit-trail": {
       "get": {
-        "operationId": "JournalVoucherController_findLookupOptions_v1",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Journal voucher lookup options retrieved."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get journal voucher lookup options",
-        "tags": [
-          "Journal Voucher"
-        ]
-      }
-    },
-    "/api/v1/general-journal/journal-voucher/maintenance-types": {
-      "get": {
-        "operationId": "JournalVoucherController_findMaintenanceTypes_v1",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Combined active service, collection, and disbursement maintenance types."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "List combined active service, collection, and disbursement maintenance types",
-        "tags": [
-          "Journal Voucher"
-        ]
-      }
-    },
-    "/api/v1/general-journal/journal-voucher/copy-from/candidates": {
-      "get": {
-        "operationId": "JournalVoucherController_findCopyFromCandidates_v1",
+        "operationId": "JournalVoucherController_getAuditTrail_v1",
         "parameters": [
           {
-            "name": "target",
+            "name": "id",
             "required": true,
-            "in": "query",
-            "description": "Target module that will consume the Journal Voucher line balance",
+            "in": "path",
             "schema": {
-              "example": "cash-voucher",
-              "type": "string",
-              "enum": [
-                "official-receipt",
-                "acknowledgement-receipt",
-                "accounts-payable-voucher",
-                "cash-voucher",
-                "disbursement-voucher"
-              ]
-            }
-          },
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "description": "Search across JV number, account, party, or particulars",
-            "schema": {
-              "maxLength": 120,
-              "example": "JV-2026",
               "type": "string"
             }
           },
           {
-            "name": "branchUnitId",
+            "name": "all",
             "required": false,
             "in": "query",
-            "description": "Branch unit ID filter",
             "schema": {
-              "minimum": 1,
-              "example": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "partyCode",
-            "required": false,
-            "in": "query",
-            "description": "Party code filter",
-            "schema": {
-              "maxLength": 80,
-              "example": "EMP-001",
               "type": "string"
-            }
-          },
-          {
-            "name": "partyName",
-            "required": false,
-            "in": "query",
-            "description": "Party name filter",
-            "schema": {
-              "maxLength": 160,
-              "example": "Juan Dela Cruz",
-              "type": "string"
-            }
-          },
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "description": "Page number",
-            "schema": {
-              "minimum": 1,
-              "default": 1,
-              "example": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "description": "Items per page",
-            "schema": {
-              "minimum": 1,
-              "maximum": 500,
-              "default": 50,
-              "example": 10,
-              "type": "number"
             }
           }
         ],
         "responses": {
           "200": {
-            "description": "Available Journal Voucher lines for Copy From.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/JournalVoucherCopyFromCandidatesResponseDto"
-                }
-              }
-            }
+            "description": "Journal voucher audit trail retrieved."
           }
         },
         "security": [
@@ -14637,7 +15688,44 @@
             "bearer": []
           }
         ],
-        "summary": "List available Journal Voucher lines for Copy From",
+        "summary": "Get audit trail for a journal voucher",
+        "tags": [
+          "Journal Voucher"
+        ]
+      }
+    },
+    "/api/v1/general-journal/journal-voucher/{id}/view": {
+      "post": {
+        "operationId": "JournalVoucherController_recordView_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "mode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Journal voucher view recorded."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record a journal voucher view",
         "tags": [
           "Journal Voucher"
         ]
@@ -21378,862 +22466,6 @@
         "summary": "Update a provisional receipt status",
         "tags": [
           "Provisional Receipt"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/cash-advance/settlement/voucher-source": {
-      "get": {
-        "operationId": "CashAdvanceController_voucherSource_v1",
-        "parameters": [
-          {
-            "name": "documentType",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "CV",
-                "DV",
-                "JV"
-              ]
-            }
-          },
-          {
-            "name": "documentId",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "pattern": "^[1-9]\\d*$",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Resolve the Cash Advance from voucher foreign keys and source allocations",
-        "tags": [
-          "Cash Advances"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/cash-advance/settlement/receipt-source": {
-      "get": {
-        "operationId": "CashAdvanceController_receiptSource_v1",
-        "parameters": [
-          {
-            "name": "documentType",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "AR",
-                "CR",
-                "OR"
-              ]
-            }
-          },
-          {
-            "name": "documentId",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "pattern": "^[1-9]\\d*$",
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "object"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Resolve a receipt Cash Advance source from its saved settlement link",
-        "tags": [
-          "Cash Advances"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/cash-advance/settlement/candidates": {
-      "get": {
-        "operationId": "CashAdvanceController_settlementCandidates_v1",
-        "parameters": [
-          {
-            "name": "purpose",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "REFUND",
-                "REIMBURSEMENT"
-              ]
-            }
-          },
-          {
-            "name": "documentType",
-            "required": false,
-            "in": "query",
-            "description": "Target receipt module for refund Copy From.",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "AR",
-                "CR",
-                "OR"
-              ]
-            }
-          },
-          {
-            "name": "branchUnitId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Cash advance settlement candidates retrieved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CashAdvanceSettlementCandidatesResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get Cash Advances with a refund or reimbursement balance for Copy From",
-        "tags": [
-          "Cash Advances"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/cash-advance/{id}/settlement": {
-      "get": {
-        "operationId": "CashAdvanceController_settlement_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Cash advance settlement summary retrieved."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get settlement status and balances for a cash advance",
-        "tags": [
-          "Cash Advances"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/cash-advance/{id}/settlement/documents": {
-      "post": {
-        "operationId": "CashAdvanceController_linkSettlementDocument_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/LinkCashAdvanceDocumentDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Settlement document linked to the cash advance."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Link a settlement document to a cash advance",
-        "tags": [
-          "Cash Advances"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/cash-advance/{id}/settlement/cancel-release": {
-      "post": {
-        "operationId": "CashAdvanceController_cancelReleaseRemainder_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CancelCashAdvanceReleaseDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Cash advance release remainder cancelled."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Cancel the remaining release commitment for a cash advance",
-        "tags": [
-          "Cash Advances"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/cash-advance/{id}/settlement/close": {
-      "post": {
-        "operationId": "CashAdvanceController_closeSettlement_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Cash advance settlement closed."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Close a reconciled cash advance settlement",
-        "tags": [
-          "Cash Advances"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/cash-advance/{id}/settlement/reopen": {
-      "post": {
-        "operationId": "CashAdvanceController_reopenForReconciliation_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Cash advance reopened for reconciliation."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Reopen a cash advance for reconciliation",
-        "tags": [
-          "Cash Advances"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/cash-advance": {
-      "get": {
-        "operationId": "CashAdvanceController_findAll_v1",
-        "parameters": [
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 10,
-              "type": "number"
-            }
-          },
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "description": "Search transaction no, party, account, or remarks",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "status",
-            "required": false,
-            "in": "query",
-            "description": "DRAFT, FOR_APPROVAL, POSTED, DISAPPROVED, or CANCELLED",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "partyCode",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "startDate",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "endDate",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "sortOrder",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Cash advance list.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CashAdvanceListResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get paginated cash advance records",
-        "tags": [
-          "Cash Advances"
-        ]
-      },
-      "post": {
-        "operationId": "CashAdvanceController_create_v1",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreateCashAdvanceDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "Cash advance created."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Create a cash advance batch",
-        "tags": [
-          "Cash Advances"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/cash-advance/copy-from/candidates": {
-      "get": {
-        "operationId": "CashAdvanceController_findCopyFromCandidates_v1",
-        "parameters": [
-          {
-            "name": "target",
-            "required": true,
-            "in": "query",
-            "description": "Target voucher that will consume the cash advance balance",
-            "schema": {
-              "example": "cash-voucher",
-              "type": "string",
-              "enum": [
-                "cash-voucher",
-                "disbursement-voucher"
-              ]
-            }
-          },
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "description": "Search across transaction number, employee, particulars, or header remarks",
-            "schema": {
-              "maxLength": 120,
-              "example": "CA-2026",
-              "type": "string"
-            }
-          },
-          {
-            "name": "branchUnitId",
-            "required": false,
-            "in": "query",
-            "description": "Branch unit ID filter",
-            "schema": {
-              "minimum": 1,
-              "example": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "partyId",
-            "required": false,
-            "in": "query",
-            "description": "Party primary key ID filter",
-            "schema": {
-              "maxLength": 40,
-              "example": "1",
-              "type": "string"
-            }
-          },
-          {
-            "name": "partyCode",
-            "required": false,
-            "in": "query",
-            "description": "Party code filter",
-            "schema": {
-              "maxLength": 80,
-              "example": "EMP-001",
-              "type": "string"
-            }
-          },
-          {
-            "name": "partyName",
-            "required": false,
-            "in": "query",
-            "description": "Party name filter",
-            "schema": {
-              "maxLength": 160,
-              "example": "Juan Dela Cruz",
-              "type": "string"
-            }
-          },
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "description": "Page number",
-            "schema": {
-              "minimum": 1,
-              "default": 1,
-              "example": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "description": "Items per page",
-            "schema": {
-              "minimum": 1,
-              "maximum": 500,
-              "default": 50,
-              "example": 10,
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Available Employee Advances for Copy From.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CashAdvanceCopyFromCandidatesResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get available Employee Advances for voucher Copy From",
-        "tags": [
-          "Cash Advances"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/cash-advance/{id}/approval-history": {
-      "get": {
-        "operationId": "CashAdvanceController_getApprovalHistory_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Cash advance approval history retrieved."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get approval history for a cash advance",
-        "tags": [
-          "Cash Advances"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/cash-advance/{id}/audit-trail": {
-      "get": {
-        "operationId": "CashAdvanceController_getAuditTrail_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "all",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Cash advance audit trail retrieved."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get audit trail for a cash advance",
-        "tags": [
-          "Cash Advances"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/cash-advance/{id}/view": {
-      "post": {
-        "operationId": "CashAdvanceController_recordView_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "mode",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Cash advance view recorded."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Record a cash advance view",
-        "tags": [
-          "Cash Advances"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/cash-advance/{id}": {
-      "get": {
-        "operationId": "CashAdvanceController_findOne_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Cash advance record.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/CashAdvanceSingleResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get one cash advance batch",
-        "tags": [
-          "Cash Advances"
-        ]
-      },
-      "put": {
-        "operationId": "CashAdvanceController_update_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateCashAdvanceDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Cash advance updated."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Update a draft cash advance batch",
-        "tags": [
-          "Cash Advances"
-        ]
-      },
-      "delete": {
-        "operationId": "CashAdvanceController_remove_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Cash advance cancelled."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Cancel a cash advance batch",
-        "tags": [
-          "Cash Advances"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/cash-advance/{id}/status": {
-      "patch": {
-        "operationId": "CashAdvanceController_updateStatus_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdateCashAdvanceStatusDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Cash advance status updated."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Update a cash advance batch status",
-        "tags": [
-          "Cash Advances"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/cash-advance/{id}/submit-approval": {
-      "post": {
-        "operationId": "CashAdvanceController_submitApproval_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Cash advance submitted for approval."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Submit cash advance record for approval",
-        "tags": [
-          "Cash Advances"
         ]
       }
     },
@@ -31855,6 +32087,10 @@
           "name": {
             "type": "string"
           },
+          "system": {
+            "type": "string",
+            "description": "Primary system identifier (BOOKS, PAYROLL, CRM)"
+          },
           "description": {
             "type": "string",
             "nullable": true
@@ -33071,6 +33307,103 @@
           "systemCodes"
         ]
       },
+      "UpdateMasterPlanAndPackageDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 64
+          },
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 160
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "scope": {
+            "enum": [
+              "ALL",
+              "ONBOARDING",
+              "ADDITIONAL_COMPANY"
+            ],
+            "type": "string"
+          },
+          "scopes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "ALL",
+                "ONBOARDING",
+                "ADDITIONAL_COMPANY"
+              ]
+            }
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "DRAFT",
+              "INACTIVE"
+            ],
+            "type": "string"
+          },
+          "trialDays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 365
+          },
+          "trialPriceInCents": {
+            "type": "number",
+            "minimum": 0
+          },
+          "prices": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MasterPlanPriceDto"
+            }
+          },
+          "usageRules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MasterPlanUsageRuleDto"
+            }
+          },
+          "discountTiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MasterPlanDiscountTierDto"
+            }
+          },
+          "systemCodes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "UpdateMasterPlanAndPackageStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "DRAFT",
+              "INACTIVE"
+            ],
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        }
+      },
       "MasterDefaultRoleModuleItemDto": {
         "type": "object",
         "properties": {
@@ -34084,6 +34417,162 @@
         },
         "required": [
           "items"
+        ]
+      },
+      "ImportItemRowDto": {
+        "type": "object",
+        "properties": {
+          "suppliers": {
+            "maxItems": 100,
+            "description": "Replace all supplier rows. Nonempty lists require exactly one default.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemSupplierDto"
+            }
+          },
+          "skuCode": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "itemType": {
+            "enum": [
+              "Goods",
+              "Services",
+              "Expenses",
+              "Fixed Asset"
+            ],
+            "type": "string"
+          },
+          "barcode": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "categoryId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "unitOfMeasurementId": {
+            "type": "string",
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "brand": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "model": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "externalReferenceCode": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "responsibilityCenterId": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[1-9][0-9]*$"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "tags": {
+            "uniqueItems": true,
+            "maxItems": 50,
+            "description": "JSON array of unique tag strings.",
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 50
+            }
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "type": "string"
+          },
+          "code": {
+            "type": "string",
+            "default": "",
+            "maxLength": 50,
+            "description": "Leave blank when automatic item numbering is configured."
+          }
+        },
+        "required": [
+          "name",
+          "itemType",
+          "categoryId",
+          "unitOfMeasurementId"
+        ]
+      },
+      "ImportItemsDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "items": {
+            "minItems": 1,
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ImportItemRowDto"
+            }
+          }
+        },
+        "required": [
+          "items"
+        ]
+      },
+      "ItemImportFailureDto": {
+        "type": "object",
+        "properties": {
+          "row": {
+            "type": "number",
+            "description": "One-based row index within this request."
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "row",
+          "message"
+        ]
+      },
+      "ImportItemsResponseDto": {
+        "type": "object",
+        "properties": {
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ItemBasicInfoResponseDto"
+            }
+          },
+          "importedCount": {
+            "type": "number"
+          },
+          "failure": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ItemImportFailureDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "items",
+          "importedCount",
+          "failure"
         ]
       },
       "UpdateItemBasicInfoDto": {
@@ -39269,7 +39758,7 @@
           "tin": {
             "type": "string",
             "nullable": true,
-            "pattern": "^(?:\\d{9}|\\d{14}|\\d{3}-\\d{3}-\\d{3}(?:-\\d{5})?)$"
+            "pattern": "^(?:\\d{9}|\\d{12,15}|\\d{3}-\\d{3}-\\d{3}(?:-\\d{3,6})?)$"
           },
           "atcCode": {
             "type": "string",
@@ -39607,7 +40096,7 @@
           "tin": {
             "type": "string",
             "nullable": true,
-            "pattern": "^(?:\\d{9}|\\d{14}|\\d{3}-\\d{3}-\\d{3}(?:-\\d{5})?)$"
+            "pattern": "^(?:\\d{9}|\\d{12,15}|\\d{3}-\\d{3}-\\d{3}(?:-\\d{3,6})?)$"
           },
           "atcCode": {
             "type": "string",
@@ -44501,9 +44990,42 @@
           "transactions"
         ]
       },
+      "CashAdvanceRowApprovalDto": {
+        "type": "object",
+        "properties": {
+          "detailId": {
+            "type": "string",
+            "pattern": "^\\d+$",
+            "description": "Cash Advance detail ID."
+          },
+          "approvedAmount": {
+            "type": "string",
+            "pattern": "^\\d{1,16}(\\.\\d{1,2})?$",
+            "description": "Amount authorized for this employee row.",
+            "example": "5000.00"
+          }
+        },
+        "required": [
+          "detailId",
+          "approvedAmount"
+        ]
+      },
       "ApprovalTransactionActionDto": {
         "type": "object",
         "properties": {
+          "approvedAmount": {
+            "type": "string",
+            "pattern": "^\\d{1,16}(\\.\\d{1,2})?$",
+            "description": "Use cashAdvanceRows to authorize each Cash Advance employee row.",
+            "deprecated": true
+          },
+          "cashAdvanceRows": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashAdvanceRowApprovalDto"
+            }
+          },
           "remarks": {
             "type": "string",
             "nullable": true,
@@ -45094,6 +45616,10 @@
       "CashAdvanceSettingsResponseDto": {
         "type": "object",
         "properties": {
+          "approvalAmountEnabled": {
+            "type": "boolean",
+            "default": false
+          },
           "dueOffset": {
             "type": "number"
           },
@@ -45126,16 +45652,21 @@
           },
           "allowedRefundDocumentTypes": {
             "type": "array",
-            "minItems": 1,
-            "maxItems": 3,
-            "uniqueItems": true,
             "items": {
               "type": "string",
-              "enum": ["AR", "CR", "OR"]
-            }
+              "enum": [
+                "AR",
+                "CR",
+                "OR"
+              ]
+            },
+            "minItems": 1,
+            "maxItems": 3,
+            "uniqueItems": true
           }
         },
         "required": [
+          "approvalAmountEnabled",
           "dueOffset",
           "dueOffsetUnit",
           "defaultLiquidationDueDays",
@@ -45175,6 +45706,11 @@
       "SaveCashAdvanceSettingsDto": {
         "type": "object",
         "properties": {
+          "approvalAmountEnabled": {
+            "type": "boolean",
+            "default": false,
+            "description": "Enable approval of amounts per Cash Advance employee row."
+          },
           "branchUnitId": {
             "type": "number",
             "minimum": 1,
@@ -45216,20 +45752,24 @@
           "allowConcurrentRequests": {
             "type": "boolean"
           },
+          "allowedRefundDocumentTypes": {
+            "type": "array",
+            "uniqueItems": true,
+            "minItems": 1,
+            "maxItems": 3,
+            "items": {
+              "type": "string",
+              "enum": [
+                "AR",
+                "CR",
+                "OR"
+              ]
+            },
+            "description": "Allowed receipt modules for unused Cash Advance returns. Select at least one."
+          },
           "allowMultipleRefundDestinations": {
             "type": "boolean",
             "description": "Allow partial Cash Advance refunds across AR, CR and OR. Defaults to one receipt module."
-          },
-          "allowedRefundDocumentTypes": {
-            "type": "array",
-            "minItems": 1,
-            "maxItems": 3,
-            "uniqueItems": true,
-            "description": "Allowed receipt modules for unused Cash Advance returns. Select at least one.",
-            "items": {
-              "type": "string",
-              "enum": ["AR", "CR", "OR"]
-            }
           }
         },
         "required": [
@@ -46446,6 +46986,1104 @@
           "audio"
         ]
       },
+      "CashAdvanceSettlementCandidateDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "transactionNo": {
+            "type": "string"
+          },
+          "documentDate": {
+            "type": "string"
+          },
+          "branchUnitId": {
+            "type": "number",
+            "nullable": true
+          },
+          "partyId": {
+            "type": "string",
+            "nullable": true
+          },
+          "partyCode": {
+            "type": "string"
+          },
+          "partyName": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "exchangeRate": {
+            "type": "number"
+          },
+          "availableAmount": {
+            "type": "number"
+          },
+          "accountCode": {
+            "type": "string"
+          },
+          "accountTitle": {
+            "type": "string"
+          },
+          "journalVoucherNo": {
+            "type": "string"
+          },
+          "journalVoucherId": {
+            "type": "string"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          },
+          "employeePayableAmount": {
+            "type": "number"
+          },
+          "disbursementTypeId": {
+            "type": "string"
+          },
+          "disbursementTypeName": {
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "REFUND",
+              "REIMBURSEMENT"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "transactionNo",
+          "documentDate",
+          "branchUnitId",
+          "partyId",
+          "partyCode",
+          "partyName",
+          "currency",
+          "exchangeRate",
+          "availableAmount",
+          "accountCode",
+          "accountTitle",
+          "purpose"
+        ]
+      },
+      "CashAdvanceSettlementCandidatesResponseDto": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashAdvanceSettlementCandidateDto"
+            }
+          }
+        },
+        "required": [
+          "records"
+        ]
+      },
+      "LinkCashAdvanceDocumentDto": {
+        "type": "object",
+        "properties": {
+          "documentType": {
+            "enum": [
+              "CV",
+              "DV",
+              "AR",
+              "CR",
+              "OR"
+            ],
+            "type": "string"
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "ADVANCE_RELEASE",
+              "REIMBURSEMENT",
+              "REFUND"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "documentType",
+          "documentId",
+          "purpose"
+        ]
+      },
+      "CancelCashAdvanceReleaseDto": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,2})?$",
+            "example": "2000.00"
+          }
+        },
+        "required": [
+          "amount"
+        ]
+      },
+      "CashAdvanceItemDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "EMP-0017"
+          },
+          "partyCode": {
+            "type": "string",
+            "example": "EMP-0017"
+          },
+          "partyName": {
+            "type": "string",
+            "example": "Maria Santos"
+          },
+          "disbursementTypeId": {
+            "type": "string",
+            "description": "Employee Advances disbursement type ID"
+          },
+          "disbursementType": {
+            "type": "string",
+            "description": "Disbursement type name snapshot"
+          },
+          "cashAdvanceLimit": {
+            "type": "string",
+            "example": "50000.00"
+          },
+          "cashAdvanceBalance": {
+            "type": "string",
+            "example": "12500.00"
+          },
+          "particulars": {
+            "type": "string",
+            "example": "Travel advance"
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "example": "Operations"
+          },
+          "responsibilityCenterId": {
+            "type": "string",
+            "description": "Responsibility center ID"
+          },
+          "amount": {
+            "type": "string",
+            "example": "12500.00"
+          }
+        }
+      },
+      "CashAdvanceAccountingEntryDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "5000"
+          },
+          "accountCode": {
+            "type": "string",
+            "example": "1010103000"
+          },
+          "accountTitle": {
+            "type": "string",
+            "example": "Cash Advance - Employees"
+          },
+          "debit": {
+            "type": "string",
+            "example": "12500.00"
+          },
+          "credit": {
+            "type": "string",
+            "example": "0.00"
+          },
+          "partyCode": {
+            "type": "string",
+            "example": "EMP-0017"
+          },
+          "partyName": {
+            "type": "string",
+            "example": "Maria Santos"
+          },
+          "particulars": {
+            "type": "string",
+            "example": "Travel advance"
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "example": "Operations"
+          }
+        }
+      },
+      "CreateCashAdvanceDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Branch Unit ID",
+            "example": 1
+          },
+          "disbursementTypeId": {
+            "type": "string",
+            "description": "Default disbursement type ID",
+            "example": "1"
+          },
+          "disbursementType": {
+            "type": "string",
+            "description": "Disbursement type name snapshot",
+            "example": "Cash Advance"
+          },
+          "disbursementAccountId": {
+            "type": "string",
+            "description": "Linked chart account ID",
+            "example": "2"
+          },
+          "creditAccountId": {
+            "type": "string",
+            "description": "Legacy credit account ID alias",
+            "example": "2"
+          },
+          "accountCode": {
+            "type": "string",
+            "example": "1010103000"
+          },
+          "accountTitle": {
+            "type": "string",
+            "example": "Cash Advance - Employees"
+          },
+          "currency": {
+            "type": "string",
+            "example": "PHP"
+          },
+          "exchangeRate": {
+            "type": "string",
+            "example": "1.0000"
+          },
+          "documentDate": {
+            "type": "string",
+            "example": "2026-08-28"
+          },
+          "liquidationTermId": {
+            "type": "string",
+            "description": "Liquidation Term ID selected for this Cash Advance."
+          },
+          "liquidationTermName": {
+            "type": "string",
+            "description": "Liquidation Term name used when the due date was set."
+          },
+          "liquidationDueDate": {
+            "type": "string",
+            "description": "Liquidation due date",
+            "example": "2026-09-30"
+          },
+          "dateNeededAt": {
+            "type": "string",
+            "description": "Requested Date Needed, no later than the configured CA Date offset."
+          },
+          "transactionNo": {
+            "type": "string",
+            "example": "CA-2026-000001"
+          },
+          "transNo": {
+            "type": "string",
+            "description": "Legacy alias for transactionNo"
+          },
+          "partyCode": {
+            "type": "string",
+            "example": "EMP-0017"
+          },
+          "partyName": {
+            "type": "string",
+            "example": "Maria Santos"
+          },
+          "projectName": {
+            "type": "string",
+            "example": "Implementation Projects"
+          },
+          "projectCode": {
+            "type": "string",
+            "example": "IMPL-PROJ"
+          },
+          "projectId": {
+            "type": "string",
+            "description": "Project ID"
+          },
+          "responsibilityCenterId": {
+            "type": "string",
+            "description": "Responsibility center ID"
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "description": "Responsibility center name"
+          },
+          "responsibilityCenterCode": {
+            "type": "string",
+            "description": "Responsibility center code"
+          },
+          "projectRef": {
+            "type": "string",
+            "description": "Legacy alias for Project Name",
+            "example": "Implementation Projects"
+          },
+          "costCenter": {
+            "type": "string",
+            "example": "Operations"
+          },
+          "remarks": {
+            "type": "string",
+            "maxLength": 500,
+            "example": "Batch remarks"
+          },
+          "paymentMethod": {
+            "type": "string",
+            "example": "Check"
+          },
+          "fromBankId": {
+            "type": "string",
+            "description": "From Bank account ID for the payment voucher"
+          },
+          "fromAccountNo": {
+            "type": "string",
+            "description": "From Account No. snapshot"
+          },
+          "toBank": {
+            "type": "string",
+            "description": "To Bank for bank transfer"
+          },
+          "toAccountNo": {
+            "type": "string",
+            "description": "To Account No. for bank transfer"
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "FOR_APPROVAL",
+              "POSTED",
+              "DISAPPROVED",
+              "CANCELLED",
+              "CLOSED"
+            ],
+            "type": "string",
+            "example": "DRAFT"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashAdvanceItemDto"
+            }
+          },
+          "accountingEntries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashAdvanceAccountingEntryDto"
+            }
+          }
+        },
+        "required": [
+          "documentDate"
+        ]
+      },
+      "CashAdvanceRecordResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "CA-2026-000001"
+          },
+          "transactionNo": {
+            "type": "string",
+            "example": "CA-2026-000001"
+          },
+          "temporaryTransactionNo": {
+            "type": "string",
+            "nullable": true,
+            "example": "CA-TMP-000001"
+          },
+          "liquidationTermId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Liquidation Term ID saved with the Cash Advance."
+          },
+          "liquidationTermName": {
+            "type": "string",
+            "description": "Liquidation Term name saved with the Cash Advance."
+          },
+          "liquidationDueDate": {
+            "type": "string",
+            "description": "Liquidation deadline."
+          },
+          "dateNeededAt": {
+            "type": "string",
+            "description": "Requested Date Needed."
+          },
+          "projectId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Project ID"
+          },
+          "responsibilityCenterId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Responsibility center ID"
+          },
+          "documentDate": {
+            "type": "string",
+            "example": "2026-08-28"
+          },
+          "partyCode": {
+            "type": "string",
+            "example": "EMP-0017"
+          },
+          "partyName": {
+            "type": "string",
+            "example": "Maria Santos"
+          },
+          "projectCode": {
+            "type": "string",
+            "example": "IMPL-PROJ"
+          },
+          "projectName": {
+            "type": "string",
+            "example": "Implementation Projects"
+          },
+          "projectRef": {
+            "type": "string",
+            "example": "Implementation Projects"
+          },
+          "disbursementTypeId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Default disbursement type ID"
+          },
+          "disbursementTypeSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Disbursement type name snapshot"
+          },
+          "disbursementType": {
+            "type": "string",
+            "nullable": true,
+            "description": "Disbursement type name"
+          },
+          "disbursementAccountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Linked chart account ID"
+          },
+          "creditAccountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Legacy credit account ID alias"
+          },
+          "accountCode": {
+            "type": "string",
+            "example": "1010103000"
+          },
+          "accountTitle": {
+            "type": "string",
+            "example": "Cash Advance - Employees"
+          },
+          "costCenter": {
+            "type": "string",
+            "example": "Operations"
+          },
+          "currency": {
+            "type": "string",
+            "example": "PHP"
+          },
+          "exchangeRate": {
+            "type": "object",
+            "example": "1.0000"
+          },
+          "amount": {
+            "type": "number",
+            "example": 12500
+          },
+          "remarks": {
+            "type": "string",
+            "example": "Batch remarks"
+          },
+          "paymentMethod": {
+            "type": "string",
+            "nullable": true,
+            "example": "Check"
+          },
+          "fromBankId": {
+            "type": "string",
+            "nullable": true
+          },
+          "fromAccountNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "toBank": {
+            "type": "string",
+            "nullable": true
+          },
+          "toAccountNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "FOR_APPROVAL",
+              "POSTED",
+              "DISAPPROVED",
+              "CANCELLED",
+              "CLOSED"
+            ],
+            "type": "string",
+            "example": "DRAFT"
+          },
+          "displayStatus": {
+            "type": "string",
+            "description": "Derived status shown on the Cash Advance list."
+          },
+          "liquidationProgress": {
+            "type": "string",
+            "description": "Aggregate liquidation progress derived from posted evidence."
+          },
+          "settlementStatus": {
+            "type": "string",
+            "description": "Derived settlement status."
+          },
+          "settlementOutstanding": {
+            "type": "string",
+            "nullable": true,
+            "description": "Remaining refund or reimbursement amount in transaction currency."
+          },
+          "formValues": {
+            "$ref": "#/components/schemas/CreateCashAdvanceDto"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "transactionNo",
+          "documentDate",
+          "partyCode",
+          "partyName",
+          "accountCode",
+          "accountTitle",
+          "costCenter",
+          "amount",
+          "remarks",
+          "status"
+        ]
+      },
+      "CashAdvancePaginationMetaDto": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "number",
+            "example": 1
+          },
+          "limit": {
+            "type": "number",
+            "example": 10
+          },
+          "total": {
+            "type": "number",
+            "example": 50
+          },
+          "totalPages": {
+            "type": "number",
+            "example": 5
+          }
+        },
+        "required": [
+          "page",
+          "limit",
+          "total",
+          "totalPages"
+        ]
+      },
+      "CashAdvanceListResponseDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashAdvanceRecordResponseDto"
+            }
+          },
+          "meta": {
+            "$ref": "#/components/schemas/CashAdvancePaginationMetaDto"
+          }
+        },
+        "required": [
+          "data",
+          "meta"
+        ]
+      },
+      "CashAdvanceCopyFromCandidateDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "1"
+          },
+          "lineNumber": {
+            "type": "number",
+            "example": 1
+          },
+          "accountCode": {
+            "type": "string",
+            "nullable": true,
+            "example": "1130-CA"
+          },
+          "accountTitle": {
+            "type": "string",
+            "nullable": true,
+            "example": "Cash Advance - Employees"
+          },
+          "amount": {
+            "type": "number",
+            "example": 2500
+          },
+          "grossAmount": {
+            "type": "number",
+            "example": 2500
+          },
+          "consumptionAmount": {
+            "type": "number",
+            "example": 2500
+          },
+          "particulars": {
+            "type": "string",
+            "nullable": true,
+            "example": "Travel advance"
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "nullable": true,
+            "example": "Operations"
+          },
+          "referenceNo": {
+            "type": "string",
+            "nullable": true,
+            "example": "CA:CA-2026-000001"
+          }
+        },
+        "required": [
+          "id",
+          "lineNumber",
+          "amount",
+          "grossAmount",
+          "consumptionAmount"
+        ]
+      },
+      "CashAdvanceCopyFromCandidateDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "1"
+          },
+          "source": {
+            "type": "string",
+            "example": "Employee Advance"
+          },
+          "sourceNo": {
+            "type": "string",
+            "example": "CA-2026-000001"
+          },
+          "transactionNo": {
+            "type": "string",
+            "example": "CA-2026-000001"
+          },
+          "documentDate": {
+            "type": "string",
+            "example": "2026-09-09"
+          },
+          "branchUnitId": {
+            "type": "number",
+            "nullable": true,
+            "example": 12
+          },
+          "partyId": {
+            "type": "string",
+            "nullable": true,
+            "example": "17"
+          },
+          "partyCode": {
+            "type": "string",
+            "example": "EMP-001"
+          },
+          "partyName": {
+            "type": "string",
+            "example": "Juan Dela Cruz"
+          },
+          "currency": {
+            "type": "string",
+            "example": "PHP"
+          },
+          "exchangeRate": {
+            "type": "number",
+            "example": 1
+          },
+          "amount": {
+            "type": "number",
+            "example": 5000
+          },
+          "consumedAmount": {
+            "type": "number",
+            "example": 2000
+          },
+          "availableAmount": {
+            "type": "number",
+            "example": 3000
+          },
+          "grossAmount": {
+            "type": "number",
+            "example": 5000
+          },
+          "consumedGrossAmount": {
+            "type": "number",
+            "example": 2000
+          },
+          "availableGrossAmount": {
+            "type": "number",
+            "example": 3000
+          },
+          "projectCode": {
+            "type": "string",
+            "nullable": true,
+            "example": "CC-001"
+          },
+          "projectName": {
+            "type": "string",
+            "nullable": true,
+            "example": "Operations"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "example": "Travel advance"
+          },
+          "paymentMethod": {
+            "type": "string",
+            "nullable": true,
+            "example": "Check"
+          },
+          "fromBankId": {
+            "type": "string",
+            "nullable": true,
+            "description": "From Bank account ID from the Cash Advance"
+          },
+          "fromAccountNo": {
+            "type": "string",
+            "nullable": true,
+            "description": "From Account No. from the Cash Advance"
+          },
+          "toBank": {
+            "type": "string",
+            "nullable": true
+          },
+          "toAccountNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "referencePrefix": {
+            "type": "string",
+            "example": "CA"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashAdvanceCopyFromCandidateDetailDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "sourceNo",
+          "transactionNo",
+          "documentDate",
+          "partyCode",
+          "partyName",
+          "currency",
+          "exchangeRate",
+          "amount",
+          "consumedAmount",
+          "availableAmount",
+          "grossAmount",
+          "consumedGrossAmount",
+          "availableGrossAmount",
+          "referencePrefix",
+          "details"
+        ]
+      },
+      "PaginationMetaDto": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "number",
+            "example": 1,
+            "minimum": 1
+          },
+          "limit": {
+            "type": "number",
+            "example": 10,
+            "minimum": 1
+          },
+          "total": {
+            "type": "number",
+            "example": 1,
+            "minimum": 0
+          },
+          "totalPages": {
+            "type": "number",
+            "example": 1,
+            "minimum": 0
+          }
+        },
+        "required": [
+          "page",
+          "limit",
+          "total",
+          "totalPages"
+        ]
+      },
+      "CashAdvanceCopyFromCandidatesResponseDto": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashAdvanceCopyFromCandidateDto"
+            }
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PaginationMetaDto"
+          }
+        },
+        "required": [
+          "records",
+          "pagination"
+        ]
+      },
+      "CashAdvanceSingleResponseDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CashAdvanceRecordResponseDto"
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "UpdateCashAdvanceDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Branch Unit ID",
+            "example": 1
+          },
+          "disbursementTypeId": {
+            "type": "string",
+            "description": "Default disbursement type ID",
+            "example": "1"
+          },
+          "disbursementType": {
+            "type": "string",
+            "description": "Disbursement type name snapshot",
+            "example": "Cash Advance"
+          },
+          "disbursementAccountId": {
+            "type": "string",
+            "description": "Linked chart account ID",
+            "example": "2"
+          },
+          "creditAccountId": {
+            "type": "string",
+            "description": "Legacy credit account ID alias",
+            "example": "2"
+          },
+          "accountCode": {
+            "type": "string",
+            "example": "1010103000"
+          },
+          "accountTitle": {
+            "type": "string",
+            "example": "Cash Advance - Employees"
+          },
+          "currency": {
+            "type": "string",
+            "example": "PHP"
+          },
+          "exchangeRate": {
+            "type": "string",
+            "example": "1.0000"
+          },
+          "documentDate": {
+            "type": "string",
+            "example": "2026-08-28"
+          },
+          "liquidationTermId": {
+            "type": "string",
+            "description": "Liquidation Term ID selected for this Cash Advance."
+          },
+          "liquidationTermName": {
+            "type": "string",
+            "description": "Liquidation Term name used when the due date was set."
+          },
+          "liquidationDueDate": {
+            "type": "string",
+            "description": "Liquidation due date",
+            "example": "2026-09-30"
+          },
+          "dateNeededAt": {
+            "type": "string",
+            "description": "Requested Date Needed, no later than the configured CA Date offset."
+          },
+          "transactionNo": {
+            "type": "string",
+            "example": "CA-2026-000001"
+          },
+          "transNo": {
+            "type": "string",
+            "description": "Legacy alias for transactionNo"
+          },
+          "partyCode": {
+            "type": "string",
+            "example": "EMP-0017"
+          },
+          "partyName": {
+            "type": "string",
+            "example": "Maria Santos"
+          },
+          "projectName": {
+            "type": "string",
+            "example": "Implementation Projects"
+          },
+          "projectCode": {
+            "type": "string",
+            "example": "IMPL-PROJ"
+          },
+          "projectId": {
+            "type": "string",
+            "description": "Project ID"
+          },
+          "responsibilityCenterId": {
+            "type": "string",
+            "description": "Responsibility center ID"
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "description": "Responsibility center name"
+          },
+          "responsibilityCenterCode": {
+            "type": "string",
+            "description": "Responsibility center code"
+          },
+          "projectRef": {
+            "type": "string",
+            "description": "Legacy alias for Project Name",
+            "example": "Implementation Projects"
+          },
+          "costCenter": {
+            "type": "string",
+            "example": "Operations"
+          },
+          "remarks": {
+            "type": "string",
+            "maxLength": 500,
+            "example": "Batch remarks"
+          },
+          "paymentMethod": {
+            "type": "string",
+            "example": "Check"
+          },
+          "fromBankId": {
+            "type": "string",
+            "description": "From Bank account ID for the payment voucher"
+          },
+          "fromAccountNo": {
+            "type": "string",
+            "description": "From Account No. snapshot"
+          },
+          "toBank": {
+            "type": "string",
+            "description": "To Bank for bank transfer"
+          },
+          "toAccountNo": {
+            "type": "string",
+            "description": "To Account No. for bank transfer"
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "FOR_APPROVAL",
+              "POSTED",
+              "DISAPPROVED",
+              "CANCELLED",
+              "CLOSED"
+            ],
+            "type": "string",
+            "example": "DRAFT"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashAdvanceItemDto"
+            }
+          },
+          "accountingEntries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashAdvanceAccountingEntryDto"
+            }
+          }
+        },
+        "required": [
+          "documentDate"
+        ]
+      },
+      "UpdateCashAdvanceStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "DRAFT",
+              "FOR_APPROVAL",
+              "POSTED",
+              "DISAPPROVED",
+              "CANCELLED",
+              "CLOSED"
+            ],
+            "type": "string",
+            "example": "FOR_APPROVAL"
+          },
+          "reason": {
+            "type": "string",
+            "description": "Reason for status transition"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
       "AccountsPayableVoucherCopyFromCandidateDetailDto": {
         "type": "object",
         "properties": {
@@ -47559,9 +49197,13 @@
           },
           "source": {
             "type": "string",
+            "enum": [
+              "CV",
+              "DV",
+              "JV"
+            ],
             "maxLength": 30,
-            "description": "Source maintenance category (e.g. SERVICE, COLLECTION, DISBURSEMENT)",
-            "example": "SERVICE"
+            "description": "Source voucher module"
           },
           "voucherNo": {
             "type": "string",
@@ -47637,13 +49279,13 @@
             "description": "ATC code"
           },
           "atcTreatment": {
-            "type": "string",
-            "description": "EWT treatment",
             "enum": [
               "Inclusive",
               "Gross Up",
               "None"
-            ]
+            ],
+            "type": "string",
+            "description": "EWT treatment"
           },
           "atcPercent": {
             "type": "number",
@@ -47676,6 +49318,25 @@
             "type": "number",
             "description": "Credit amount",
             "example": 0
+          },
+          "date": {
+            "type": "string"
+          },
+          "detailId": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "partyId": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "partyCode": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "responsibilityCenterId": {
+            "type": "string",
+            "maxLength": 40
           }
         },
         "required": [
@@ -55066,37 +56727,6 @@
           "details"
         ]
       },
-      "PaginationMetaDto": {
-        "type": "object",
-        "properties": {
-          "page": {
-            "type": "number",
-            "example": 1,
-            "minimum": 1
-          },
-          "limit": {
-            "type": "number",
-            "example": 10,
-            "minimum": 1
-          },
-          "total": {
-            "type": "number",
-            "example": 1,
-            "minimum": 0
-          },
-          "totalPages": {
-            "type": "number",
-            "example": 1,
-            "minimum": 0
-          }
-        },
-        "required": [
-          "page",
-          "limit",
-          "total",
-          "totalPages"
-        ]
-      },
       "CollectionReceiptCopyFromCandidatesResponseDto": {
         "type": "object",
         "properties": {
@@ -57758,1054 +59388,6 @@
               "Posted",
               "Cancelled"
             ]
-          }
-        },
-        "required": [
-          "status"
-        ]
-      },
-      "CashAdvanceSettlementCandidateDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "transactionNo": {
-            "type": "string"
-          },
-          "documentDate": {
-            "type": "string"
-          },
-          "branchUnitId": {
-            "type": "number",
-            "nullable": true
-          },
-          "partyId": {
-            "type": "string",
-            "nullable": true
-          },
-          "partyCode": {
-            "type": "string"
-          },
-          "partyName": {
-            "type": "string"
-          },
-          "currency": {
-            "type": "string"
-          },
-          "exchangeRate": {
-            "type": "number"
-          },
-          "availableAmount": {
-            "type": "number"
-          },
-          "accountCode": {
-            "type": "string"
-          },
-          "accountTitle": {
-            "type": "string"
-          },
-          "purpose": {
-            "enum": [
-              "REFUND",
-              "REIMBURSEMENT"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "transactionNo",
-          "documentDate",
-          "branchUnitId",
-          "partyId",
-          "partyCode",
-          "partyName",
-          "currency",
-          "exchangeRate",
-          "availableAmount",
-          "accountCode",
-          "accountTitle",
-          "purpose"
-        ]
-      },
-      "CashAdvanceSettlementCandidatesResponseDto": {
-        "type": "object",
-        "properties": {
-          "records": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CashAdvanceSettlementCandidateDto"
-            }
-          }
-        },
-        "required": [
-          "records"
-        ]
-      },
-      "LinkCashAdvanceDocumentDto": {
-        "type": "object",
-        "properties": {
-          "documentType": {
-            "enum": [
-              "CV",
-              "DV",
-              "AR",
-              "CR",
-              "OR"
-            ],
-            "type": "string"
-          },
-          "documentId": {
-            "type": "string"
-          },
-          "purpose": {
-            "enum": [
-              "ADVANCE_RELEASE",
-              "REIMBURSEMENT",
-              "REFUND"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "documentType",
-          "documentId",
-          "purpose"
-        ]
-      },
-      "CancelCashAdvanceReleaseDto": {
-        "type": "object",
-        "properties": {
-          "amount": {
-            "type": "string",
-            "pattern": "^\\d+(\\.\\d{1,2})?$",
-            "example": "2000.00"
-          }
-        },
-        "required": [
-          "amount"
-        ]
-      },
-      "CashAdvanceItemDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "EMP-0017"
-          },
-          "partyCode": {
-            "type": "string",
-            "example": "EMP-0017"
-          },
-          "partyName": {
-            "type": "string",
-            "example": "Maria Santos"
-          },
-          "disbursementTypeId": {
-            "type": "string",
-            "description": "Employee Advances disbursement type ID"
-          },
-          "disbursementType": {
-            "type": "string",
-            "description": "Disbursement type name snapshot"
-          },
-          "cashAdvanceLimit": {
-            "type": "string",
-            "example": "50000.00"
-          },
-          "cashAdvanceBalance": {
-            "type": "string",
-            "example": "12500.00"
-          },
-          "particulars": {
-            "type": "string",
-            "example": "Travel advance"
-          },
-          "responsibilityCenter": {
-            "type": "string",
-            "example": "Operations"
-          },
-          "responsibilityCenterId": {
-            "type": "string",
-            "description": "Responsibility center ID"
-          },
-          "amount": {
-            "type": "string",
-            "example": "12500.00"
-          }
-        }
-      },
-      "CashAdvanceAccountingEntryDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "5000"
-          },
-          "accountCode": {
-            "type": "string",
-            "example": "1010103000"
-          },
-          "accountTitle": {
-            "type": "string",
-            "example": "Cash Advance - Employees"
-          },
-          "debit": {
-            "type": "string",
-            "example": "12500.00"
-          },
-          "credit": {
-            "type": "string",
-            "example": "0.00"
-          },
-          "partyCode": {
-            "type": "string",
-            "example": "EMP-0017"
-          },
-          "partyName": {
-            "type": "string",
-            "example": "Maria Santos"
-          },
-          "particulars": {
-            "type": "string",
-            "example": "Travel advance"
-          },
-          "responsibilityCenter": {
-            "type": "string",
-            "example": "Operations"
-          }
-        }
-      },
-      "CreateCashAdvanceDto": {
-        "type": "object",
-        "properties": {
-          "branchUnitId": {
-            "type": "number",
-            "minimum": 1,
-            "description": "Branch Unit ID",
-            "example": 1
-          },
-          "disbursementTypeId": {
-            "type": "string",
-            "description": "Default disbursement type ID",
-            "example": "1"
-          },
-          "disbursementType": {
-            "type": "string",
-            "description": "Disbursement type name snapshot",
-            "example": "Cash Advance"
-          },
-          "disbursementAccountId": {
-            "type": "string",
-            "description": "Linked chart account ID",
-            "example": "2"
-          },
-          "creditAccountId": {
-            "type": "string",
-            "description": "Legacy credit account ID alias",
-            "example": "2"
-          },
-          "accountCode": {
-            "type": "string",
-            "example": "1010103000"
-          },
-          "accountTitle": {
-            "type": "string",
-            "example": "Cash Advance - Employees"
-          },
-          "currency": {
-            "type": "string",
-            "example": "PHP"
-          },
-          "exchangeRate": {
-            "type": "string",
-            "example": "1.0000"
-          },
-          "documentDate": {
-            "type": "string",
-            "example": "2026-08-28"
-          },
-          "liquidationTermName": {
-            "type": "string",
-            "description": "Liquidation Term name used when the due date was set."
-          },
-          "liquidationTermId": {
-            "type": "string",
-            "description": "Liquidation Term ID selected for this Cash Advance."
-          },
-          "liquidationDueDate": {
-            "type": "string",
-            "description": "Liquidation due date",
-            "example": "2026-09-30"
-          },
-          "dateNeededAt": {
-            "type": "string",
-            "description": "Requested Date Needed, no later than the configured CA Date offset."
-          },
-          "transactionNo": {
-            "type": "string",
-            "example": "CA-2026-000001"
-          },
-          "transNo": {
-            "type": "string",
-            "description": "Legacy alias for transactionNo"
-          },
-          "partyCode": {
-            "type": "string",
-            "example": "EMP-0017"
-          },
-          "partyName": {
-            "type": "string",
-            "example": "Maria Santos"
-          },
-          "projectName": {
-            "type": "string",
-            "example": "Implementation Projects"
-          },
-          "projectCode": {
-            "type": "string",
-            "example": "IMPL-PROJ"
-          },
-          "projectId": {
-            "type": "string",
-            "description": "Project ID"
-          },
-          "responsibilityCenterId": {
-            "type": "string",
-            "description": "Responsibility center ID"
-          },
-          "responsibilityCenter": {
-            "type": "string",
-            "description": "Responsibility center name"
-          },
-          "responsibilityCenterCode": {
-            "type": "string",
-            "description": "Responsibility center code"
-          },
-          "projectRef": {
-            "type": "string",
-            "description": "Legacy alias for Project Name",
-            "example": "Implementation Projects"
-          },
-          "costCenter": {
-            "type": "string",
-            "example": "Operations"
-          },
-          "remarks": {
-            "type": "string",
-            "maxLength": 500,
-            "example": "Batch remarks"
-          },
-          "paymentMethod": {
-            "type": "string",
-            "example": "Check"
-          },
-          "fromBankId": {
-            "type": "string",
-            "description": "From Bank account ID for the payment voucher"
-          },
-          "fromAccountNo": {
-            "type": "string",
-            "description": "From Account No. snapshot"
-          },
-          "toBank": {
-            "type": "string",
-            "description": "To Bank for bank transfer"
-          },
-          "toAccountNo": {
-            "type": "string",
-            "description": "To Account No. for bank transfer"
-          },
-          "status": {
-            "enum": [
-              "DRAFT",
-              "FOR_APPROVAL",
-              "POSTED",
-              "DISAPPROVED",
-              "CANCELLED",
-              "CLOSED"
-            ],
-            "type": "string",
-            "example": "DRAFT"
-          },
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CashAdvanceItemDto"
-            }
-          },
-          "accountingEntries": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CashAdvanceAccountingEntryDto"
-            }
-          }
-        },
-        "required": [
-          "documentDate"
-        ]
-      },
-      "CashAdvanceRecordResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "CA-2026-000001"
-          },
-          "transactionNo": {
-            "type": "string",
-            "example": "CA-2026-000001"
-          },
-          "temporaryTransactionNo": {
-            "type": "string",
-            "nullable": true,
-            "example": "CA-TMP-000001"
-          },
-          "liquidationTermName": {
-            "type": "string",
-            "description": "Liquidation Term name saved with the Cash Advance."
-          },
-          "liquidationTermId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Liquidation Term ID saved with the Cash Advance."
-          },
-          "liquidationDueDate": {
-            "type": "string",
-            "description": "Liquidation deadline."
-          },
-          "dateNeededAt": {
-            "type": "string",
-            "description": "Requested Date Needed."
-          },
-          "projectId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Project ID"
-          },
-          "responsibilityCenterId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Responsibility center ID"
-          },
-          "documentDate": {
-            "type": "string",
-            "example": "2026-08-28"
-          },
-          "partyCode": {
-            "type": "string",
-            "example": "EMP-0017"
-          },
-          "partyName": {
-            "type": "string",
-            "example": "Maria Santos"
-          },
-          "projectCode": {
-            "type": "string",
-            "example": "IMPL-PROJ"
-          },
-          "projectName": {
-            "type": "string",
-            "example": "Implementation Projects"
-          },
-          "projectRef": {
-            "type": "string",
-            "example": "Implementation Projects"
-          },
-          "disbursementTypeId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Default disbursement type ID"
-          },
-          "disbursementTypeSnapshot": {
-            "type": "string",
-            "nullable": true,
-            "description": "Disbursement type name snapshot"
-          },
-          "disbursementType": {
-            "type": "string",
-            "nullable": true,
-            "description": "Disbursement type name"
-          },
-          "disbursementAccountId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Linked chart account ID"
-          },
-          "creditAccountId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Legacy credit account ID alias"
-          },
-          "accountCode": {
-            "type": "string",
-            "example": "1010103000"
-          },
-          "accountTitle": {
-            "type": "string",
-            "example": "Cash Advance - Employees"
-          },
-          "costCenter": {
-            "type": "string",
-            "example": "Operations"
-          },
-          "currency": {
-            "type": "string",
-            "example": "PHP"
-          },
-          "exchangeRate": {
-            "type": "object",
-            "example": "1.0000"
-          },
-          "amount": {
-            "type": "number",
-            "example": 12500
-          },
-          "remarks": {
-            "type": "string",
-            "example": "Batch remarks"
-          },
-          "paymentMethod": {
-            "type": "string",
-            "nullable": true,
-            "example": "Check"
-          },
-          "fromBankId": {
-            "type": "string",
-            "nullable": true
-          },
-          "fromAccountNo": {
-            "type": "string",
-            "nullable": true
-          },
-          "toBank": {
-            "type": "string",
-            "nullable": true
-          },
-          "toAccountNo": {
-            "type": "string",
-            "nullable": true
-          },
-          "status": {
-            "enum": [
-              "DRAFT",
-              "FOR_APPROVAL",
-              "POSTED",
-              "DISAPPROVED",
-              "CANCELLED",
-              "CLOSED"
-            ],
-            "type": "string",
-            "example": "DRAFT"
-          },
-          "displayStatus": {
-            "type": "string",
-            "description": "Derived status shown on the Cash Advance list."
-          },
-          "liquidationProgress": {
-            "type": "string",
-            "description": "Aggregate liquidation progress derived from posted evidence."
-          },
-          "settlementStatus": {
-            "type": "string",
-            "description": "Derived settlement status."
-          },
-          "settlementOutstanding": {
-            "type": "string",
-            "nullable": true,
-            "description": "Remaining refund or reimbursement amount in transaction currency."
-          },
-          "formValues": {
-            "$ref": "#/components/schemas/CreateCashAdvanceDto"
-          },
-          "createdAt": {
-            "type": "string"
-          },
-          "createdBy": {
-            "type": "string"
-          },
-          "updatedAt": {
-            "type": "string"
-          },
-          "updatedBy": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "transactionNo",
-          "documentDate",
-          "partyCode",
-          "partyName",
-          "accountCode",
-          "accountTitle",
-          "costCenter",
-          "amount",
-          "remarks",
-          "status"
-        ]
-      },
-      "CashAdvancePaginationMetaDto": {
-        "type": "object",
-        "properties": {
-          "page": {
-            "type": "number",
-            "example": 1
-          },
-          "limit": {
-            "type": "number",
-            "example": 10
-          },
-          "total": {
-            "type": "number",
-            "example": 50
-          },
-          "totalPages": {
-            "type": "number",
-            "example": 5
-          }
-        },
-        "required": [
-          "page",
-          "limit",
-          "total",
-          "totalPages"
-        ]
-      },
-      "CashAdvanceListResponseDto": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CashAdvanceRecordResponseDto"
-            }
-          },
-          "meta": {
-            "$ref": "#/components/schemas/CashAdvancePaginationMetaDto"
-          }
-        },
-        "required": [
-          "data",
-          "meta"
-        ]
-      },
-      "CashAdvanceCopyFromCandidateDetailDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "1"
-          },
-          "lineNumber": {
-            "type": "number",
-            "example": 1
-          },
-          "accountCode": {
-            "type": "string",
-            "nullable": true,
-            "example": "1130-CA"
-          },
-          "accountTitle": {
-            "type": "string",
-            "nullable": true,
-            "example": "Cash Advance - Employees"
-          },
-          "amount": {
-            "type": "number",
-            "example": 2500
-          },
-          "grossAmount": {
-            "type": "number",
-            "example": 2500
-          },
-          "consumptionAmount": {
-            "type": "number",
-            "example": 2500
-          },
-          "particulars": {
-            "type": "string",
-            "nullable": true,
-            "example": "Travel advance"
-          },
-          "responsibilityCenter": {
-            "type": "string",
-            "nullable": true,
-            "example": "Operations"
-          },
-          "referenceNo": {
-            "type": "string",
-            "nullable": true,
-            "example": "CA:CA-2026-000001"
-          }
-        },
-        "required": [
-          "id",
-          "lineNumber",
-          "amount",
-          "grossAmount",
-          "consumptionAmount"
-        ]
-      },
-      "CashAdvanceCopyFromCandidateDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "1"
-          },
-          "source": {
-            "type": "string",
-            "example": "Employee Advance"
-          },
-          "sourceNo": {
-            "type": "string",
-            "example": "CA-2026-000001"
-          },
-          "transactionNo": {
-            "type": "string",
-            "example": "CA-2026-000001"
-          },
-          "documentDate": {
-            "type": "string",
-            "example": "2026-09-09"
-          },
-          "branchUnitId": {
-            "type": "number",
-            "nullable": true,
-            "example": 12
-          },
-          "partyId": {
-            "type": "string",
-            "nullable": true,
-            "example": "17"
-          },
-          "partyCode": {
-            "type": "string",
-            "example": "EMP-001"
-          },
-          "partyName": {
-            "type": "string",
-            "example": "Juan Dela Cruz"
-          },
-          "currency": {
-            "type": "string",
-            "example": "PHP"
-          },
-          "exchangeRate": {
-            "type": "number",
-            "example": 1
-          },
-          "amount": {
-            "type": "number",
-            "example": 5000
-          },
-          "consumedAmount": {
-            "type": "number",
-            "example": 2000
-          },
-          "availableAmount": {
-            "type": "number",
-            "example": 3000
-          },
-          "grossAmount": {
-            "type": "number",
-            "example": 5000
-          },
-          "consumedGrossAmount": {
-            "type": "number",
-            "example": 2000
-          },
-          "availableGrossAmount": {
-            "type": "number",
-            "example": 3000
-          },
-          "projectCode": {
-            "type": "string",
-            "nullable": true,
-            "example": "CC-001"
-          },
-          "projectName": {
-            "type": "string",
-            "nullable": true,
-            "example": "Operations"
-          },
-          "remarks": {
-            "type": "string",
-            "nullable": true,
-            "example": "Travel advance"
-          },
-          "paymentMethod": {
-            "type": "string",
-            "nullable": true,
-            "example": "Check"
-          },
-          "fromBankId": {
-            "type": "string",
-            "nullable": true,
-            "description": "From Bank account ID from the Cash Advance"
-          },
-          "fromAccountNo": {
-            "type": "string",
-            "nullable": true,
-            "description": "From Account No. from the Cash Advance"
-          },
-          "toBank": {
-            "type": "string",
-            "nullable": true
-          },
-          "toAccountNo": {
-            "type": "string",
-            "nullable": true
-          },
-          "referencePrefix": {
-            "type": "string",
-            "example": "CA"
-          },
-          "details": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CashAdvanceCopyFromCandidateDetailDto"
-            }
-          }
-        },
-        "required": [
-          "id",
-          "source",
-          "sourceNo",
-          "transactionNo",
-          "documentDate",
-          "partyCode",
-          "partyName",
-          "currency",
-          "exchangeRate",
-          "amount",
-          "consumedAmount",
-          "availableAmount",
-          "grossAmount",
-          "consumedGrossAmount",
-          "availableGrossAmount",
-          "referencePrefix",
-          "details"
-        ]
-      },
-      "CashAdvanceCopyFromCandidatesResponseDto": {
-        "type": "object",
-        "properties": {
-          "records": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CashAdvanceCopyFromCandidateDto"
-            }
-          },
-          "pagination": {
-            "$ref": "#/components/schemas/PaginationMetaDto"
-          }
-        },
-        "required": [
-          "records",
-          "pagination"
-        ]
-      },
-      "CashAdvanceSingleResponseDto": {
-        "type": "object",
-        "properties": {
-          "data": {
-            "$ref": "#/components/schemas/CashAdvanceRecordResponseDto"
-          }
-        },
-        "required": [
-          "data"
-        ]
-      },
-      "UpdateCashAdvanceDto": {
-        "type": "object",
-        "properties": {
-          "branchUnitId": {
-            "type": "number",
-            "minimum": 1,
-            "description": "Branch Unit ID",
-            "example": 1
-          },
-          "disbursementTypeId": {
-            "type": "string",
-            "description": "Default disbursement type ID",
-            "example": "1"
-          },
-          "disbursementType": {
-            "type": "string",
-            "description": "Disbursement type name snapshot",
-            "example": "Cash Advance"
-          },
-          "disbursementAccountId": {
-            "type": "string",
-            "description": "Linked chart account ID",
-            "example": "2"
-          },
-          "creditAccountId": {
-            "type": "string",
-            "description": "Legacy credit account ID alias",
-            "example": "2"
-          },
-          "accountCode": {
-            "type": "string",
-            "example": "1010103000"
-          },
-          "accountTitle": {
-            "type": "string",
-            "example": "Cash Advance - Employees"
-          },
-          "currency": {
-            "type": "string",
-            "example": "PHP"
-          },
-          "exchangeRate": {
-            "type": "string",
-            "example": "1.0000"
-          },
-          "documentDate": {
-            "type": "string",
-            "example": "2026-08-28"
-          },
-          "liquidationTermName": {
-            "type": "string",
-            "description": "Liquidation Term name used when the due date was set."
-          },
-          "liquidationTermId": {
-            "type": "string",
-            "description": "Liquidation Term ID selected for this Cash Advance."
-          },
-          "liquidationDueDate": {
-            "type": "string",
-            "description": "Liquidation due date",
-            "example": "2026-09-30"
-          },
-          "dateNeededAt": {
-            "type": "string",
-            "description": "Requested Date Needed, no later than the configured CA Date offset."
-          },
-          "transactionNo": {
-            "type": "string",
-            "example": "CA-2026-000001"
-          },
-          "transNo": {
-            "type": "string",
-            "description": "Legacy alias for transactionNo"
-          },
-          "partyCode": {
-            "type": "string",
-            "example": "EMP-0017"
-          },
-          "partyName": {
-            "type": "string",
-            "example": "Maria Santos"
-          },
-          "projectName": {
-            "type": "string",
-            "example": "Implementation Projects"
-          },
-          "projectCode": {
-            "type": "string",
-            "example": "IMPL-PROJ"
-          },
-          "projectId": {
-            "type": "string",
-            "description": "Project ID"
-          },
-          "responsibilityCenterId": {
-            "type": "string",
-            "description": "Responsibility center ID"
-          },
-          "responsibilityCenter": {
-            "type": "string",
-            "description": "Responsibility center name"
-          },
-          "responsibilityCenterCode": {
-            "type": "string",
-            "description": "Responsibility center code"
-          },
-          "projectRef": {
-            "type": "string",
-            "description": "Legacy alias for Project Name",
-            "example": "Implementation Projects"
-          },
-          "costCenter": {
-            "type": "string",
-            "example": "Operations"
-          },
-          "remarks": {
-            "type": "string",
-            "maxLength": 500,
-            "example": "Batch remarks"
-          },
-          "paymentMethod": {
-            "type": "string",
-            "example": "Check"
-          },
-          "fromBankId": {
-            "type": "string",
-            "description": "From Bank account ID for the payment voucher"
-          },
-          "fromAccountNo": {
-            "type": "string",
-            "description": "From Account No. snapshot"
-          },
-          "toBank": {
-            "type": "string",
-            "description": "To Bank for bank transfer"
-          },
-          "toAccountNo": {
-            "type": "string",
-            "description": "To Account No. for bank transfer"
-          },
-          "status": {
-            "enum": [
-              "DRAFT",
-              "FOR_APPROVAL",
-              "POSTED",
-              "DISAPPROVED",
-              "CANCELLED",
-              "CLOSED"
-            ],
-            "type": "string",
-            "example": "DRAFT"
-          },
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CashAdvanceItemDto"
-            }
-          },
-          "accountingEntries": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CashAdvanceAccountingEntryDto"
-            }
-          }
-        },
-        "required": [
-          "documentDate"
-        ]
-      },
-      "UpdateCashAdvanceStatusDto": {
-        "type": "object",
-        "properties": {
-          "status": {
-            "enum": [
-              "DRAFT",
-              "FOR_APPROVAL",
-              "POSTED",
-              "DISAPPROVED",
-              "CANCELLED",
-              "CLOSED"
-            ],
-            "type": "string",
-            "example": "FOR_APPROVAL"
-          },
-          "reason": {
-            "type": "string",
-            "description": "Reason for status transition"
           }
         },
         "required": [

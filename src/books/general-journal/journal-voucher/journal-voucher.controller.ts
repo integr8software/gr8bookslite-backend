@@ -34,13 +34,6 @@ export class JournalVoucherController {
     return this.journalVoucherService.findAll(user, query);
   }
 
-  @Get('transaction-number')
-  @ApiOperation({ summary: 'Suggest a journal voucher transaction number' })
-  @ApiOkResponse({ description: 'Journal voucher transaction number retrieved.' })
-  suggestTransactionNumber(@CurrentUser() user: AuthUser, @Query() query: GetJournalVoucherListQueryDto) {
-    return this.journalVoucherService.suggestTransactionNumber(user, query.branchUnitId);
-  }
-
   @Get('lookups')
   @ApiOperation({ summary: 'Get journal voucher lookup options' })
   @ApiOkResponse({ description: 'Journal voucher lookup options retrieved.' })

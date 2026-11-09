@@ -383,7 +383,7 @@ export class DisbursementVoucherService {
 
         if (effectiveDto.referenceModule === CashAdvanceReimbursementCopySourceLabel) {
           const sourceIds = [
-            ...new Set((effectiveDto.details ?? []).map((line) => /^CA-REIMBURSEMENT:(\d+)$/i.exec(line.referenceId ?? '')?.[1]).filter(Boolean)),
+            ...new Set((effectiveDto.details ?? []).map((line) => /^CA-REIMBURSEMENT(?:-OFFSET)?:(\d+)$/i.exec(line.referenceId ?? '')?.[1]).filter(Boolean)),
           ];
           if (sourceIds.length !== 1) throw new BadRequestException('Copy exactly one Cash Advance reimbursement source.');
           await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
@@ -667,6 +667,10 @@ export class DisbursementVoucherService {
           );
         }
 
+        if (current.referenceModule === CashAdvanceReimbursementCopySourceLabel || referenceModule === CashAdvanceReimbursementCopySourceLabel) {
+          await this.cashAdvanceSettlementService.validateLinkedSettlement(tx, user, 'DV', voucherId, CashAdvanceReimbursementCopySourceLabel);
+        }
+
         const saved = await tx.disbursementVoucher.findUniqueOrThrow({
           where: { id: voucherId },
           include: DisbursementVoucherInclude,
@@ -762,18 +766,8 @@ export class DisbursementVoucherService {
       });
 
       await this.updateJournalEntryHeaderStatus(tx, companyId, voucherId, targetStatus);
-      if (targetStatus === DisbursementVoucherStatus.POSTED) {
-        const link = await tx.cashAdvanceSettlementDocument.findUnique({ where: { documentType_documentId: { documentType: 'DV', documentId: voucherId } } });
-        if (!link && updated.referenceModule === CashAdvanceReimbursementCopySourceLabel)
-          throw new BadRequestException('Cash Advance reimbursement link is missing.');
-        if (link?.purpose === CashAdvanceSettlementDocumentPurpose.REIMBURSEMENT)
-          await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
-            advanceId: link.cashAdvanceId,
-            documentType: 'DV',
-            documentId: voucherId,
-            purpose: CashAdvanceSettlementDocumentPurpose.REIMBURSEMENT,
-          });
-      }
+      if (targetStatus === DisbursementVoucherStatus.POSTED)
+        await this.cashAdvanceSettlementService.validateLinkedSettlement(tx, user, 'DV', voucherId, updated.referenceModule);
 
       await this.writeAuditEvent(
         user,

@@ -6,13 +6,19 @@ import { resolveTransactionNumberForCompanyBranch } from '../../../books/system-
 import { ApprovalRulePayload } from './mappers/approval-workflow.mapper';
 import { ApprovalManagementService } from './approval-management.service';
 import { ModuleSettingsService } from '../module-settings/module-settings.service';
+import type { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
 
 jest.mock('../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper', () => ({
   ...jest.requireActual('../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper'),
   resolveTransactionNumberForCompanyBranch: jest.fn(),
 }));
 
-function createService(prisma: unknown = {}, core: unknown = {}, approvalAmountEnabled = true) {
+function createService(
+  prisma: unknown = {},
+  core: unknown = {},
+  approvalAmountEnabled = true,
+  settlement: unknown = { validateLinkedSettlement: jest.fn().mockResolvedValue(undefined) },
+) {
   const booksPrisma = (prisma && typeof prisma === 'object' && 'persistence' in prisma ? prisma : { persistence: prisma }) as BooksPrismaService;
   const coreLookup = {
     assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
@@ -30,9 +36,12 @@ function createService(prisma: unknown = {}, core: unknown = {}, approvalAmountE
     numberingReferences: jest.fn().mockReturnValue({}),
     ...(core as object),
   } as unknown as CoreLookupService;
-  return new ApprovalManagementService(booksPrisma, coreLookup, {
-    getCashAdvanceSettings: jest.fn().mockResolvedValue({ approvalAmountEnabled }),
-  } as unknown as ModuleSettingsService);
+  return new ApprovalManagementService(
+    booksPrisma,
+    coreLookup,
+    { getCashAdvanceSettings: jest.fn().mockResolvedValue({ approvalAmountEnabled }) } as unknown as ModuleSettingsService,
+    settlement as CashAdvanceSettlementService,
+  );
 }
 
 type ApprovalTransactionApproverCreateInput = {
@@ -55,7 +64,7 @@ type ApprovalTransactionCreateArgs = {
 };
 
 describe('ApprovalManagementService', () => {
-  function paymentApprovalService(kind: 'DV' | 'CV', status = 'FOR_APPROVAL') {
+  function paymentApprovalService(kind: 'DV' | 'CV' | 'AR' | 'CR' | 'OR', status = 'FOR_APPROVAL') {
     const source = {
       id: 2n,
       companyId: 7,
@@ -88,11 +97,18 @@ describe('ApprovalManagementService', () => {
       createdAt: source.createdAt,
       approvers: [{ userId: 22, sequence: 1, status: 'Pending', user: { id: 22, name: 'Approver' }, approvedAt: null, remarks: null }],
     };
-    const sourceDelegate = { findMany: jest.fn().mockResolvedValue([source]), updateMany: jest.fn().mockResolvedValue({ count: 1 }) };
+    const sourceDelegate = {
+      findFirst: jest.fn().mockResolvedValue(source),
+      findMany: jest.fn().mockResolvedValue([source]),
+      updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+    };
     const tx = {
       $transaction: jest.fn((task: (tx: unknown) => Promise<unknown>) => task(tx)),
       disbursementVoucher: sourceDelegate,
       cashVoucher: sourceDelegate,
+      acknowledgementReceipt: sourceDelegate,
+      collectionReceipt: sourceDelegate,
+      officialReceipt: sourceDelegate,
       approvalRule: { findMany: jest.fn().mockResolvedValue([rule]) },
       accountsPayableVoucher: { findMany: jest.fn().mockResolvedValue([]) },
       approvalTransaction: { findFirst: jest.fn().mockResolvedValue(pending), update: jest.fn() },
@@ -111,13 +127,14 @@ describe('ApprovalManagementService', () => {
         update: jest.fn(),
       },
     };
-    const service = createService(tx);
-    return { service, tx, sourceDelegate, pending };
+    const settlement = { validateLinkedSettlement: jest.fn().mockResolvedValue(undefined) };
+    const service = createService(tx, {}, true, settlement);
+    return { service, tx, sourceDelegate, pending, settlement };
   }
 
   it.each(['DV', 'CV'] as const)('approves %s with the identifier emitted by the approval list', async (kind) => {
     if (kind === 'DV') jest.mocked(resolveTransactionNumberForCompanyBranch).mockResolvedValueOnce('DV000002');
-    const { service, tx, sourceDelegate, pending } = paymentApprovalService(kind);
+    const { service, tx, sourceDelegate, pending, settlement } = paymentApprovalService(kind);
     tx.approvalTransaction.findFirst
       .mockResolvedValueOnce(pending)
       .mockResolvedValueOnce(pending)
@@ -129,7 +146,17 @@ describe('ApprovalManagementService', () => {
       expect.objectContaining({ where: { companyId: 7, id: 2n }, data: expect.objectContaining({ status: 'POSTED', postedByUserId: 22 }) }),
     );
     expect(tx.journalEntryHeader.update).toHaveBeenCalledWith({ where: { id: 55n }, data: { status: 'Posted' } });
+    expect(settlement.validateLinkedSettlement).toHaveBeenCalledWith(tx, expect.objectContaining({ id: 22 }), kind, 2n);
     if (kind === 'DV') expect(sourceDelegate.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { companyId: 7, deletedAt: null, id: 2n } }));
+  });
+
+  it.each(['CV', 'DV', 'AR', 'CR', 'OR'] as const)('rejects final %s approval when the CA settlement no longer reconciles', async (kind) => {
+    const { service, settlement } = paymentApprovalService(kind);
+    settlement.validateLinkedSettlement.mockRejectedValueOnce(new Error('Settlement document exceeds the remaining Cash Advance balance.'));
+    await expect(service.approveTransaction({ id: 22, companyId: 7 } as AuthUser, kind === 'DV' ? 'DV:2' : '55')).rejects.toThrow(
+      'exceeds the remaining Cash Advance balance',
+    );
+    expect(settlement.validateLinkedSettlement).toHaveBeenCalledWith(expect.anything(), expect.objectContaining({ id: 22 }), kind, 2n);
   });
 
   it.each(['DV', 'CV'] as const)('disapproves %s with the identifier emitted by the approval list', async (kind) => {

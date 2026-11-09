@@ -34,6 +34,7 @@ import { ApprovalTransactionActionDto } from './dto/approval-transaction-action.
 import { ModuleSettingsService } from '../module-settings/module-settings.service';
 import { UpsertApprovalWorkflowDto } from './dto/upsert-approval-workflow.dto';
 import { ApprovalRuleInclude, ApprovalRulePayload, mapApprovalRulesToWorkflows } from './mappers/approval-workflow.mapper';
+import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
 
 @Injectable()
 export class ApprovalManagementService {
@@ -45,6 +46,7 @@ export class ApprovalManagementService {
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
     private readonly moduleSettings: ModuleSettingsService,
+    private readonly cashAdvanceSettlement: CashAdvanceSettlementService,
   ) {}
 
   async findTransactionModules() {
@@ -528,6 +530,9 @@ export class ApprovalManagementService {
 
       if (willComplete) {
         await this.syncApprovedSourceTransaction(tx, context.header, user.id, now);
+        const settlementType = context.header.referenceType;
+        if (settlementType === 'CV' || settlementType === 'DV' || settlementType === 'AR' || settlementType === 'CR' || settlementType === 'OR')
+          await this.cashAdvanceSettlement.validateLinkedSettlement(tx, user, settlementType, context.header.referenceId);
       }
       await this.core.createAuditLog({
         data: {

@@ -1,4 +1,4 @@
-import type { JournalEntryDetail, JournalVoucher, Prisma } from '#gr8neo/prisma/books';
+import type { JournalEntryDetail, JournalVoucher, JournalVoucherDetail, Prisma } from '#gr8neo/prisma/books';
 
 export type JournalVoucherJournalEntry = JournalEntryDetail & {
   currencyCode: string;
@@ -9,7 +9,7 @@ export type JournalVoucherJournalEntry = JournalEntryDetail & {
   referenceType: string;
 };
 
-export type JournalVoucherBase = JournalVoucher;
+export type JournalVoucherBase = JournalVoucher & { details?: JournalVoucherDetail[] };
 
 export type JournalVoucherWithEntries = JournalVoucherBase & {
   journalEntries: JournalVoucherJournalEntry[];

@@ -157,7 +157,7 @@ describe('WorkspaceUsersService', () => {
       { id: 82n, accountCode: '2010004005', accountGroup: null },
     ]);
     tx.defaultAccount.findMany.mockResolvedValue([
-      { id: 901n, name: 'Advances To Employees', description: null, expenseCoa: { id: 81n } },
+      { id: 901n, name: 'Advances To Employees', description: null, expenseCoa: { id: 81n, accountType: 'ASSET', isPostingAccount: true } },
       { id: 903n, name: 'Employee Reimbursement Payable', description: null, expenseCoa: { id: 82n, accountType: 'LIABILITY', isPostingAccount: true } },
     ]);
 
@@ -191,7 +191,7 @@ describe('WorkspaceUsersService', () => {
     const { service, tx } = createService();
     tx.chartAccount.findMany.mockResolvedValue([{ id: 82n, accountCode: '2010004005', accountGroup: null }]);
     tx.defaultAccount.findMany.mockResolvedValue([
-      { id: 901n, name: 'Advances To Employees', description: null, expenseCoa: { id: 81n } },
+      { id: 901n, name: 'Advances To Employees', description: null, expenseCoa: { id: 81n, accountType: 'ASSET', isPostingAccount: true } },
       { id: 903n, name: 'Employee Reimbursement Payable', description: null, expenseCoa: { id: 82n, accountType: 'LIABILITY', isPostingAccount: true } },
     ]);
     tx.party.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({

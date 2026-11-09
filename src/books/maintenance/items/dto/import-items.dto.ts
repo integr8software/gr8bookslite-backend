@@ -4,7 +4,7 @@ import { ArrayMaxSize, ArrayMinSize, IsArray, IsInt, IsString, MaxLength, Min, V
 import { CreateItemBasicInfoDto, ItemBasicInfoResponseDto } from './item-basic-info.dto';
 
 export class ImportItemRowDto extends OmitType(CreateItemBasicInfoDto, ['code', 'branchUnitId'] as const) {
-  @ApiPropertyOptional({ maxLength: 50, description: 'Leave blank when automatic item numbering is configured.' })
+  @ApiPropertyOptional({ type: String, maxLength: 50, description: 'Leave blank when automatic item numbering is configured.' })
   @Transform(({ value }: { value: unknown }) => (typeof value === 'string' ? value.trim() : value))
   @IsString()
   @MaxLength(50)
