@@ -22,6 +22,7 @@ describe('CashAdvanceController', () => {
       displayStatus: 'Draft',
       liquidationProgress: 'Not Started',
       settlementStatus: 'Not Ready',
+      canManuallyClose: false,
       outcome: null,
       amounts: { advanceOutstanding: '0.00', reimbursementOutstanding: '0.00' },
     }),
@@ -73,6 +74,7 @@ describe('CashAdvanceController', () => {
           displayStatus: 'Draft',
           liquidationProgress: 'Not Started',
           settlementStatus: 'Not Ready',
+          canManuallyClose: false,
           settlementOutstanding: null,
         },
       ],
@@ -91,5 +93,21 @@ describe('CashAdvanceController', () => {
     expect(service.updateStatus).toHaveBeenCalledWith(user, id, statusDto);
     expect(service.submitApproval).toHaveBeenCalledWith(user, id);
     expect(service.remove).toHaveBeenCalledWith(user, id);
+  });
+
+  it('exposes manual close eligibility on list rows', async () => {
+    const record = { id: '19', status: 'POSTED' };
+    service.findAll.mockResolvedValue({ data: [record], meta: { page: 1, limit: 20, total: 1, totalPages: 1 } });
+    settlementService.summary.mockResolvedValueOnce({
+      displayStatus: 'Liquidated',
+      liquidationProgress: 'Fully Liquidated',
+      settlementStatus: 'Settled',
+      canManuallyClose: true,
+      outcome: 'Exact',
+      amounts: { advanceOutstanding: '0.00', reimbursementOutstanding: '0.00' },
+    });
+
+    const result = await controller.findAll(user, {});
+    expect(result.data[0]).toMatchObject({ id: '19', canManuallyClose: true });
   });
 });

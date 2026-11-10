@@ -31,6 +31,23 @@ export class AiAssistantPurchaseRequestPrefillDto {
   items?: AiAssistantPurchaseRequestItemPrefillDto[];
 }
 
+export class AiAssistantTransactionPrefillDto {
+  @ApiPropertyOptional()
+  partyName?: string;
+
+  @ApiPropertyOptional()
+  purpose?: string;
+
+  @ApiPropertyOptional()
+  amount?: number;
+
+  @ApiPropertyOptional()
+  sourceModuleCode?: string;
+
+  @ApiPropertyOptional()
+  sourceReferenceNo?: string;
+}
+
 export class AiAssistantTermsMaintenancePrefillDto {
   @ApiPropertyOptional()
   name?: string;
@@ -77,8 +94,11 @@ export class AiAssistantOpenFormActionDto {
   @ApiProperty({ enum: ['open_form'] })
   type: 'open_form';
 
-  @ApiProperty({ enum: ['purchase_request'] })
-  target: 'purchase_request';
+  @ApiProperty({ enum: ['purchase_request', 'transaction'] })
+  target: 'purchase_request' | 'transaction';
+
+  @ApiPropertyOptional()
+  moduleCode?: string;
 
   @ApiProperty()
   route: string;
@@ -86,8 +106,8 @@ export class AiAssistantOpenFormActionDto {
   @ApiPropertyOptional()
   label?: string;
 
-  @ApiPropertyOptional({ type: AiAssistantPurchaseRequestPrefillDto })
-  prefill?: AiAssistantPurchaseRequestPrefillDto;
+  @ApiPropertyOptional({ oneOf: [{ $ref: getSchemaPath(AiAssistantPurchaseRequestPrefillDto) }, { $ref: getSchemaPath(AiAssistantTransactionPrefillDto) }] })
+  prefill?: AiAssistantPurchaseRequestPrefillDto | AiAssistantTransactionPrefillDto;
 }
 
 export class AiAssistantTermsMaintenanceActionDto {
@@ -129,7 +149,14 @@ const AiAssistantActionOneOfSchemas = [
   { $ref: getSchemaPath(AiAssistantTermsMaintenanceActionDto) },
 ];
 
-@ApiExtraModels(AiAssistantModuleCommandActionDto, AiAssistantNavigateActionDto, AiAssistantOpenFormActionDto, AiAssistantTermsMaintenanceActionDto)
+@ApiExtraModels(
+  AiAssistantModuleCommandActionDto,
+  AiAssistantNavigateActionDto,
+  AiAssistantOpenFormActionDto,
+  AiAssistantPurchaseRequestPrefillDto,
+  AiAssistantTransactionPrefillDto,
+  AiAssistantTermsMaintenanceActionDto,
+)
 export class AiAssistantChatResponseDto {
   @ApiProperty()
   message: string;

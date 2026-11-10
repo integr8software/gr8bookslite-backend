@@ -237,13 +237,25 @@ describe('CashAdvanceService', () => {
     expect(getBatchTransNo('ADV-2026-000001-L002')).toBe('ADV-2026-000001');
   });
 
-  it('returns a stable row ID separately from the displayed CA number', async () => {
-    const mappingService = new CashAdvanceService({ persistence: {} } as BooksPrismaService, dummyCore, dummyModuleSettings) as unknown as {
-      mapGroups: (rows: unknown[]) => Promise<Array<{ id: string; transactionNo: string }>>;
+  it('returns a stable row ID and reports active voucher usage', async () => {
+    const findCashUsage = jest.fn().mockResolvedValue([{ referenceId: 'CA-000001' }]);
+    const findDisbursementUsage = jest.fn().mockResolvedValue([]);
+    const mappingService = new CashAdvanceService(
+      {
+        persistence: {
+          cashVoucherDetail: { findMany: findCashUsage },
+          disbursementVoucherDetail: { findMany: findDisbursementUsage },
+        },
+      } as unknown as BooksPrismaService,
+      dummyCore,
+      dummyModuleSettings,
+    ) as unknown as {
+      mapGroups: (rows: unknown[]) => Promise<Array<{ id: string; transactionNo: string; hasActiveVoucherUsage: boolean }>>;
     };
-    const records = await mappingService.mapGroups([
+    const rows = [
       {
         id: 91n,
+        companyId: 7,
         transactionNo: 'CA-000001',
         details: [],
         amount: 100,
@@ -259,9 +271,19 @@ describe('CashAdvanceService', () => {
         createdAt: new Date('2026-09-30'),
         updatedAt: new Date('2026-09-30'),
       },
-    ]);
+    ];
+    const records = await mappingService.mapGroups(rows);
 
-    expect(records[0]).toMatchObject({ id: '91', transactionNo: 'CA-000001' });
+    expect(records[0]).toMatchObject({ id: '91', transactionNo: 'CA-000001', hasActiveVoucherUsage: true });
+    expect(findCashUsage).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({
+          voucher: expect.objectContaining({ status: { in: expect.not.arrayContaining(['CANCELLED']) } }),
+        }),
+      }),
+    );
+    findCashUsage.mockResolvedValueOnce([]);
+    expect((await mappingService.mapGroups(rows))[0].hasActiveVoucherUsage).toBe(false);
   });
 
   it('includes advances with a configured transaction number prefix in the list', async () => {

@@ -1,8 +1,12 @@
+import { AiModuleTools } from '../ai-module-profile.types';
 import { defineAiModuleProfiles } from './profile.helpers';
+
+const draftTools = [AiModuleTools.EXPLAIN, AiModuleTools.OPEN, AiModuleTools.TRANSACTION_PREPARE] as const;
 
 export const CashDisbursementProfiles = defineAiModuleProfiles([
   {
     moduleCode: 'CV',
+    tools: draftTools,
     name: 'Cash Voucher',
     area: 'Cash Disbursement',
     aliases: ['cash vouchers'],
@@ -10,6 +14,7 @@ export const CashDisbursementProfiles = defineAiModuleProfiles([
   },
   {
     moduleCode: 'DV',
+    tools: draftTools,
     name: 'Disbursement Voucher',
     area: 'Cash Disbursement',
     aliases: ['disbursement vouchers', 'payment voucher'],
@@ -17,6 +22,7 @@ export const CashDisbursementProfiles = defineAiModuleProfiles([
   },
   {
     moduleCode: 'CA',
+    tools: draftTools,
     name: 'Cash Advance',
     area: 'Cash Disbursement',
     aliases: ['cash advances', 'employee advance', 'multiple cash advance', 'cash advance multiple', 'cash advance multiple entry'],
@@ -24,6 +30,7 @@ export const CashDisbursementProfiles = defineAiModuleProfiles([
   },
   {
     moduleCode: 'PCV',
+    tools: draftTools,
     name: 'Petty Cash Voucher',
     area: 'Cash Disbursement',
     aliases: ['petty cash vouchers', 'petty cash fund', 'petty cash funds'],
@@ -31,6 +38,7 @@ export const CashDisbursementProfiles = defineAiModuleProfiles([
   },
   {
     moduleCode: 'PCR',
+    tools: draftTools,
     name: 'Petty Cash Replenishment',
     area: 'Cash Disbursement',
     aliases: ['petty cash replenishment', 'replenish petty cash'],
@@ -45,6 +53,7 @@ export const CashDisbursementProfiles = defineAiModuleProfiles([
   },
   {
     moduleCode: 'RF',
+    tools: draftTools,
     name: 'Revolving Fund',
     area: 'Cash Disbursement',
     aliases: ['revolving funds'],
@@ -52,6 +61,7 @@ export const CashDisbursementProfiles = defineAiModuleProfiles([
   },
   {
     moduleCode: 'RFR',
+    tools: draftTools,
     name: 'Revolving Fund Replenishment',
     area: 'Cash Disbursement',
     aliases: ['revolving fund replenishment', 'replenish revolving fund'],

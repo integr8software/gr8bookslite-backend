@@ -3,6 +3,8 @@ import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsIn
 
 export const CashAdvanceRefundDocumentTypes = ['AR', 'CR', 'OR'] as const;
 export type CashAdvanceRefundDocumentType = (typeof CashAdvanceRefundDocumentTypes)[number];
+export const CashAdvanceJvReleaseModes = ['COMBINED', 'SEPARATE'] as const;
+export type CashAdvanceJvReleaseMode = (typeof CashAdvanceJvReleaseModes)[number];
 
 export class SaveCashAdvanceSettingsDto {
   @ApiPropertyOptional({ default: false, description: 'Enable approval of amounts per Cash Advance employee row.' })
@@ -14,6 +16,11 @@ export class SaveCashAdvanceSettingsDto {
   @ValidateIf((_object, value) => value !== undefined)
   @IsBoolean()
   autoCloseEnabled?: boolean;
+
+  @ApiPropertyOptional({ enum: CashAdvanceJvReleaseModes, default: 'COMBINED', description: 'How Cash Advance releases are copied into a Journal Voucher.' })
+  @IsOptional()
+  @IsIn(CashAdvanceJvReleaseModes)
+  journalVoucherReleaseMode?: CashAdvanceJvReleaseMode;
 
   @ApiPropertyOptional({ description: 'Branch override; omit for the company default.' })
   @IsOptional()

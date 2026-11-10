@@ -23,6 +23,10 @@ type JournalVoucherServiceInternals = {
   ) => Promise<{ cvId: bigint | null; dvId: bigint | null }>;
   resolveNextJournalEntryNo: (tx: Prisma.TransactionClient, companyId: number) => Promise<bigint>;
   resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: JournalVoucherStatus) => Promise<JournalVoucherStatus>;
+  validateMultiReleaseAccounting: (
+    details: Array<{ source: string; voucherNo: string; accountCode?: string; debit?: number }>,
+    lines: Array<{ accountCode: string; refNo?: string; debit: number; credit: number }>,
+  ) => void;
 };
 
 describe('JournalVoucherService', () => {
@@ -32,13 +36,26 @@ describe('JournalVoucherService', () => {
   it('identifies the Cash Advance and remaining balance for each posted release the user can view', async () => {
     const prisma = {
       journalVoucher: { findMany: jest.fn().mockResolvedValue([]) },
-      cashVoucher: { findMany: jest.fn().mockResolvedValue([{ id: 8n, transactionNo: 'CV000008' }]) },
-      disbursementVoucher: { findMany: jest.fn().mockResolvedValue([{ id: 8n, transactionNo: 'DV000008' }]) },
+      cashVoucher: { findMany: jest.fn().mockResolvedValue([{ id: 8n, transactionNo: 'CV000008', documentDate: new Date('2026-11-04') }]) },
+      disbursementVoucher: { findMany: jest.fn().mockResolvedValue([{ id: 8n, transactionNo: 'DV000008', documentDate: new Date('2026-11-05') }]) },
     };
     const getLiquidationSourceAvailability = jest
       .fn()
-      .mockResolvedValueOnce({ cashAdvanceNo: 'CA000004', availableAmount: new Prisma.Decimal('2500.25') })
-      .mockResolvedValueOnce({ cashAdvanceNo: 'CA000005', availableAmount: new Prisma.Decimal('500.00') });
+      .mockResolvedValueOnce({
+        cashAdvanceId: '4',
+        cashAdvanceNo: 'CA000004',
+        cashAdvanceStatus: 'POSTED',
+        releasedAmount: new Prisma.Decimal('5000'),
+        cashAdvanceBalance: new Prisma.Decimal('3000'),
+        availableAmount: new Prisma.Decimal('2500.25'),
+      })
+      .mockResolvedValueOnce({
+        cashAdvanceId: '5',
+        cashAdvanceNo: 'CA000005',
+        releasedAmount: new Prisma.Decimal('500'),
+        cashAdvanceBalance: new Prisma.Decimal('500'),
+        availableAmount: new Prisma.Decimal('500.00'),
+      });
     const usageService = new JournalVoucherService(
       { persistence: prisma } as never,
       { assertCompanyAccess: jest.fn(), findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 2 }) } as never,
@@ -55,8 +72,74 @@ describe('JournalVoucherService', () => {
     expect(getLiquidationSourceAvailability).toHaveBeenCalledWith(prisma, 17, 'CV', 8n);
     expect(getLiquidationSourceAvailability).toHaveBeenCalledWith(prisma, 17, 'DV', 8n);
     expect(usages).toMatchObject([
-      { id: 'source:CV:8', cashAdvanceNo: 'CA000004', availableAmount: 2500.25, sources: [{ source: 'CV', voucherNo: 'CV000008' }] },
-      { id: 'source:DV:8', cashAdvanceNo: undefined, availableAmount: 500, sources: [{ source: 'DV', voucherNo: 'DV000008' }] },
+      {
+        id: 'source:CV:8',
+        cashAdvanceId: '4',
+        cashAdvanceNo: 'CA000004',
+        cashAdvanceStatus: 'POSTED',
+        releasedAmount: 5000,
+        cashAdvanceBalance: 3000,
+        releaseDate: '2026-11-04',
+        availableAmount: 2500.25,
+        sources: [{ source: 'CV', voucherNo: 'CV000008' }],
+      },
+      {
+        id: 'source:DV:8',
+        cashAdvanceId: undefined,
+        cashAdvanceNo: undefined,
+        releasedAmount: 500,
+        cashAdvanceBalance: 500,
+        releaseDate: '2026-11-05',
+        availableAmount: 500,
+        sources: [{ source: 'DV', voucherNo: 'DV000008' }],
+      },
+    ]);
+  });
+
+  it('reports a combined draft JV against each release separately', async () => {
+    const detail = (id: bigint, source: string, voucherNo: string) => ({ id, lineNumber: Number(id), source, voucherNo });
+    const prisma = {
+      journalVoucher: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            id: 71n,
+            cvId: 31n,
+            dvId: 32n,
+            status: JournalVoucherStatus.DRAFT,
+            details: [detail(1n, 'CV', 'CV-31'), detail(2n, 'DV', 'DV-32')],
+          },
+        ]),
+      },
+      cashVoucher: { findMany: jest.fn().mockResolvedValue([{ id: 31n, transactionNo: 'CV-31', documentDate: new Date('2026-11-09') }]) },
+      disbursementVoucher: { findMany: jest.fn().mockResolvedValue([{ id: 32n, transactionNo: 'DV-32', documentDate: new Date('2026-11-09') }]) },
+    };
+    const usageService = new JournalVoucherService(
+      { persistence: prisma } as never,
+      { assertCompanyAccess: jest.fn(), findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 2 }) } as never,
+      {} as CompanyCurrencyService,
+      {} as JournalVoucherAccountingService,
+      {
+        getLiquidationSourceAvailability: jest.fn().mockResolvedValue({
+          cashAdvanceId: '19',
+          cashAdvanceNo: 'CA-19',
+          releasedAmount: new Prisma.Decimal(5000),
+          cashAdvanceBalance: new Prisma.Decimal(5000),
+          availableAmount: new Prisma.Decimal(2500),
+        }),
+      } as unknown as CashAdvanceSettlementService,
+    );
+    const usages = await usageService.findPaymentVoucherUsage(
+      {
+        id: 1,
+        companyId: 17,
+        role: AppRole.USER,
+        permissions: ['JV:view', 'CV:view', 'DV:view'],
+      } as never,
+      2,
+    );
+    expect(usages.filter((usage) => usage.id === '71')).toMatchObject([
+      { cvId: '31', dvId: null, status: JournalVoucherStatus.DRAFT, sources: [{ source: 'CV', voucherNo: 'CV-31' }] },
+      { cvId: null, dvId: '32', status: JournalVoucherStatus.DRAFT, sources: [{ source: 'DV', voucherNo: 'DV-32' }] },
     ]);
   });
 
@@ -248,10 +331,30 @@ describe('JournalVoucherService', () => {
     });
   });
 
-  it.each(['CV', 'DV'] as const)('uses the %s foreign key before source-number snapshots', async (sourceVoucherKind) => {
-    const where = await service.buildListWhere(17, 4, { sourceVoucherKind, sourceVoucherId: '31', sourceVoucherNo: 'An old snapshot' });
-    expect(where).toMatchObject({ companyId: 17, branchUnitId: 4, [sourceVoucherKind === 'CV' ? 'cvId' : 'dvId']: 31n });
-    expect(where).not.toHaveProperty('sourceDetails');
+  it.each(['CV', 'DV'] as const)('finds a %s linked by its foreign key or relational source detail', async (sourceVoucherKind) => {
+    const prisma = {
+      cashVoucher: { findFirst: jest.fn().mockResolvedValue({ transactionNo: 'CV-31' }) },
+      disbursementVoucher: { findFirst: jest.fn().mockResolvedValue({ transactionNo: 'DV-31' }) },
+    };
+    const filterService = new JournalVoucherService(
+      ...booksPersistence(prisma),
+      {} as CompanyCurrencyService,
+      {} as JournalVoucherAccountingService,
+      settlementService,
+    ) as unknown as JournalVoucherServiceInternals;
+    const where = await filterService.buildListWhere(17, 4, { sourceVoucherKind, sourceVoucherId: '31', sourceVoucherNo: 'An old snapshot' });
+    expect(where).toMatchObject({
+      companyId: 17,
+      branchUnitId: 4,
+      AND: [
+        {
+          OR: [
+            { [sourceVoucherKind === 'CV' ? 'cvId' : 'dvId']: 31n },
+            { details: { some: { source: sourceVoucherKind, voucherNo: `${sourceVoucherKind}-31` } } },
+          ],
+        },
+      ],
+    });
   });
 
   it('links a copied JV to the posted voucher in its company and branch', async () => {
@@ -273,6 +376,118 @@ describe('JournalVoucherService', () => {
       where: { companyId: 17, branchUnitId: 4, transactionNo: 'DV-001', status: 'POSTED', deletedAt: null },
       select: { id: true, referenceModule: true },
     });
+  });
+
+  it('links multiple releases from one Cash Advance and enforces the shared remaining balance', async () => {
+    const availability = jest.fn().mockImplementation(async (_tx, _companyId, source: string) => ({
+      cashAdvanceId: source === 'CV' ? '19' : '19',
+      cashAdvanceBalance: new Prisma.Decimal(10000),
+    }));
+    const multiService = new JournalVoucherService(
+      ...booksPersistence({}),
+      {} as CompanyCurrencyService,
+      {} as JournalVoucherAccountingService,
+      {
+        getLiquidationSourceBalance: jest.fn().mockResolvedValue(new Prisma.Decimal(5000)),
+        getLiquidationSourceAvailability: availability,
+        getJournalVoucherReleaseMode: jest.fn().mockResolvedValue('COMBINED'),
+      } as unknown as CashAdvanceSettlementService,
+    ) as unknown as JournalVoucherServiceInternals;
+    const tx = {
+      cashVoucher: { findFirst: jest.fn().mockResolvedValue({ id: 31n, referenceModule: 'Employee Advance' }) },
+      disbursementVoucher: { findFirst: jest.fn().mockResolvedValue({ id: 32n, referenceModule: 'Employee Advance' }) },
+      journalVoucher: { findFirst: jest.fn().mockResolvedValue(null) },
+      $executeRaw: jest.fn().mockResolvedValue(1),
+    } as unknown as Prisma.TransactionClient;
+    const details = [
+      { source: 'CV', voucherNo: 'CV-31', accountCode: '1101', debit: 5000 },
+      { source: 'DV', voucherNo: 'DV-32', accountCode: '1101', debit: 5000 },
+    ];
+    await expect(multiService.resolveSourceVoucherLink(tx, 17, 4, details)).resolves.toEqual({ cvId: 31n, dvId: 32n });
+    expect(availability).toHaveBeenCalledTimes(2);
+    availability.mockImplementation(async () => ({ cashAdvanceId: '19', cashAdvanceBalance: new Prisma.Decimal(8000) }));
+    await expect(multiService.resolveSourceVoucherLink(tx, 17, 4, details)).rejects.toThrow('only 8000.00 remaining across its releases');
+    availability.mockImplementation(async (_tx, _companyId, source: string) => ({
+      cashAdvanceId: source === 'CV' ? '19' : '20',
+      cashAdvanceBalance: new Prisma.Decimal(10000),
+    }));
+    await expect(multiService.resolveSourceVoucherLink(tx, 17, 4, details)).rejects.toThrow('same Cash Advance');
+  });
+
+  it('accepts two CV releases from the same Cash Advance with one legacy header link', async () => {
+    const multiService = new JournalVoucherService(
+      ...booksPersistence({}),
+      {} as CompanyCurrencyService,
+      {} as JournalVoucherAccountingService,
+      {
+        getLiquidationSourceBalance: jest.fn().mockResolvedValue(new Prisma.Decimal(5000)),
+        getLiquidationSourceAvailability: jest.fn().mockResolvedValue({ cashAdvanceId: '19', cashAdvanceBalance: new Prisma.Decimal(10000) }),
+        getJournalVoucherReleaseMode: jest.fn().mockResolvedValue('COMBINED'),
+      } as unknown as CashAdvanceSettlementService,
+    ) as unknown as JournalVoucherServiceInternals;
+    const tx = {
+      cashVoucher: {
+        findFirst: jest
+          .fn()
+          .mockImplementation(({ where }: { where: { transactionNo: string } }) =>
+            Promise.resolve({ id: where.transactionNo === 'CV-31' ? 31n : 32n, referenceModule: 'Employee Advance' }),
+          ),
+      },
+      journalVoucher: { findFirst: jest.fn().mockResolvedValue(null) },
+      $executeRaw: jest.fn().mockResolvedValue(1),
+    } as unknown as Prisma.TransactionClient;
+    await expect(
+      multiService.resolveSourceVoucherLink(tx, 17, 4, [
+        { source: 'CV', voucherNo: 'CV-31', debit: 5000 },
+        { source: 'CV', voucherNo: 'CV-32', debit: 5000 },
+      ]),
+    ).resolves.toEqual({ cvId: 31n, dvId: null });
+  });
+
+  it('rejects a combined JV when Cash Advance settings require separate releases', async () => {
+    const getJournalVoucherReleaseMode = jest.fn().mockResolvedValue('SEPARATE');
+    const separateService = new JournalVoucherService(
+      ...booksPersistence({}),
+      {} as CompanyCurrencyService,
+      {} as JournalVoucherAccountingService,
+      { getJournalVoucherReleaseMode } as unknown as CashAdvanceSettlementService,
+    ) as unknown as JournalVoucherServiceInternals;
+    const tx = {
+      cashVoucher: { findFirst: jest.fn().mockResolvedValue({ id: 31n, referenceModule: 'Employee Advance' }) },
+      disbursementVoucher: { findFirst: jest.fn().mockResolvedValue({ id: 32n, referenceModule: 'Employee Advance' }) },
+    } as unknown as Prisma.TransactionClient;
+    await expect(
+      separateService.resolveSourceVoucherLink(tx, 17, 4, [
+        { source: 'CV', voucherNo: 'CV-31', debit: 5000 },
+        { source: 'DV', voucherNo: 'DV-32', debit: 5000 },
+      ]),
+    ).rejects.toThrow('one release per Journal Voucher');
+    expect(getJournalVoucherReleaseMode).toHaveBeenCalledWith(17, 4, tx);
+  });
+
+  it('requires separate accounting references for a combined Cash Advance JV', () => {
+    const details = [
+      { source: 'CV', voucherNo: 'CV-31', accountCode: '1101', debit: 5000 },
+      { source: 'DV', voucherNo: 'DV-32', accountCode: '1101', debit: 5000 },
+    ];
+    expect(() =>
+      service.validateMultiReleaseAccounting(details, [
+        { accountCode: '1101', refNo: 'CV:CV-31', debit: 0, credit: 5000 },
+        { accountCode: '1101', refNo: 'DV:DV-32', debit: 0, credit: 5000 },
+      ]),
+    ).not.toThrow();
+    expect(() => service.validateMultiReleaseAccounting(details, [{ accountCode: '1101', refNo: 'CV:CV-31', debit: 0, credit: 10000 }])).toThrow(
+      'exceed their copied release amounts',
+    );
+    expect(() => service.validateMultiReleaseAccounting(details, [{ accountCode: '1101', debit: 0, credit: 10000 }])).toThrow(
+      'must identify its copied CV or DV release',
+    );
+    expect(() =>
+      service.validateMultiReleaseAccounting(
+        [{ source: 'CV', voucherNo: 'CV-31', debit: 5000 }, details[1]],
+        [{ accountCode: '1101', refNo: 'DV:DV-32', debit: 0, credit: 5000 }],
+      ),
+    ).toThrow('need an advance account');
   });
 
   it.each(['CV', 'DV'] as const)('rejects reusing a %s Cash Advance release already linked to an active JV', async (source) => {

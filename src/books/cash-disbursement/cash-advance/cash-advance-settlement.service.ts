@@ -41,6 +41,29 @@ const positive = (value: string) => {
 };
 
 type Tx = BooksPrismaService['persistence'] | Prisma.TransactionClient;
+type ReleaseReference = { type: string; documentId: string; number: string | null };
+
+const journalReleaseFilters = (releases: ReleaseReference[]): Prisma.JournalVoucherWhereInput[] =>
+  releases.flatMap((release) => [
+    release.type === 'CV' ? { cvId: BigInt(release.documentId) } : { dvId: BigInt(release.documentId) },
+    ...(release.number ? [{ details: { some: { source: release.type, voucherNo: release.number } } }] : []),
+  ]);
+
+const journalLinkedReleases = <T extends ReleaseReference>(
+  voucher: { cvId: bigint | null; dvId: bigint | null; details?: Parameters<typeof journalVoucherSourceDetails>[0]['details'] },
+  releases: T[],
+): T[] => {
+  const sourceNumbers = new Set(
+    journalVoucherSourceDetails(voucher)
+      .filter((detail) => detail.source === 'CV' || detail.source === 'DV')
+      .map((detail) => `${detail.source}:${detail.voucherNo}`),
+  );
+  return releases.filter(
+    (release) =>
+      (release.type === 'CV' ? voucher.cvId === BigInt(release.documentId) : voucher.dvId === BigInt(release.documentId)) ||
+      Boolean(release.number && sourceNumbers.has(`${release.type}:${release.number}`)),
+  );
+};
 
 @Injectable()
 export class CashAdvanceSettlementService {
@@ -292,7 +315,7 @@ export class CashAdvanceSettlementService {
           status: 'POSTED',
           currencyCode: advance.currencyCode,
           exchangeRate: advance.exchangeRate,
-          OR: releases.map((release) => (release.type === 'CV' ? { cvId: BigInt(release.documentId) } : { dvId: BigInt(release.documentId) })),
+          OR: journalReleaseFilters(releases),
         },
         include: { details: { orderBy: { lineNumber: 'asc' } } },
         orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
@@ -301,9 +324,9 @@ export class CashAdvanceSettlementService {
       let clearedTotal = zero();
       let payableTotal = zero();
       for (const voucher of vouchers) {
-        const release = releases.find((document) => `${document.type}:${document.documentId}` === (voucher.cvId ? `CV:${voucher.cvId}` : `DV:${voucher.dvId}`));
-        // A combined voucher cannot attribute a JV adjustment to one CA reliably.
-        if (!release || (release.journal && !money(release.journal.totalDebit).eq(release.amount))) continue;
+        const linkedReleases = journalLinkedReleases(voucher, releases);
+        // A payment voucher combining multiple advances cannot attribute its posting to this CA reliably.
+        if (!linkedReleases.length || linkedReleases.some((release) => release.journal && !money(release.journal.totalDebit).eq(release.amount))) continue;
         const journal = await tx.journalEntryHeader.findFirst({
           where: { companyId: advance.companyId, referenceType: 'JV', referenceId: voucher.id, status: 'Posted' },
           include: { details: true },
@@ -314,6 +337,15 @@ export class CashAdvanceSettlementService {
         const advanceCleared = employeeLines
           .filter((line) => line.accountId === advanceAccountId)
           .reduce((sum, line) => sum.plus(line.credit).minus(line.debit), zero());
+        const clearedByRelease = linkedReleases.map((release) => ({
+          release,
+          amount: employeeLines
+            .filter((line) => line.accountId === advanceAccountId && line.refNo === `${release.type}:${release.number}`)
+            .reduce((sum, line) => sum.plus(line.credit).minus(line.debit), zero()),
+        }));
+        if (linkedReleases.length === 1 && clearedByRelease[0].amount.eq(0)) clearedByRelease[0].amount = advanceCleared;
+        if (clearedByRelease.some(({ amount }) => amount.lt(0)) || !clearedByRelease.reduce((sum, item) => sum.plus(item.amount), zero()).eq(advanceCleared))
+          continue;
         const payable = employeeLines
           .filter((line) => line.accountId === payableAccountId)
           .reduce((sum, line) => sum.plus(line.credit).minus(line.debit), zero());
@@ -333,14 +365,14 @@ export class CashAdvanceSettlementService {
         const expenseAmount = advanceCleared.plus(payable);
         grossLiquidated = grossLiquidated.plus(usesGrossExpenses ? grossExpenses : expenseAmount);
         liquidationWithholding = liquidationWithholding.plus(usesGrossExpenses ? grossExpenses.minus(expenseAmount) : zero());
-        const releaseKey = `${release.type}:${release.documentId}`;
-        const previousExpense = liquidatedByRelease.get(releaseKey) ?? zero();
-        const cumulativeExpense = previousExpense.plus(expenseAmount);
-        liquidatedByRelease.set(releaseKey, cumulativeExpense);
+        for (const { release, amount } of clearedByRelease) {
+          const releaseKey = `${release.type}:${release.documentId}`;
+          liquidatedByRelease.set(releaseKey, (liquidatedByRelease.get(releaseKey) ?? zero()).plus(amount));
+          completed.add(releaseKey);
+        }
         liquidated = liquidated.plus(expenseAmount);
         clearedTotal = clearedTotal.plus(advanceCleared);
         payableTotal = payableTotal.plus(payable);
-        completed.add(voucher.cvId ? `CV:${voucher.cvId}` : `DV:${voucher.dvId}`);
       }
       finalPosted =
         clearedTotal.lte(released) &&
@@ -381,7 +413,7 @@ export class CashAdvanceSettlementService {
               companyId: advance.companyId,
               branchUnitId: advance.branchUnitId!,
               status: { in: ['DRAFT', 'FOR_APPROVAL'] },
-              OR: releases.map((release) => (release.type === 'CV' ? { cvId: BigInt(release.documentId) } : { dvId: BigInt(release.documentId) })),
+              OR: journalReleaseFilters(releases),
             },
             select: { id: true },
           }),
@@ -437,6 +469,10 @@ export class CashAdvanceSettlementService {
     return (await this.getLiquidationSourceAvailability(tx, companyId, type, sourceId, lock))?.availableAmount ?? zero();
   }
 
+  async getJournalVoucherReleaseMode(companyId: number, branchUnitId: number, tx: Prisma.TransactionClient) {
+    return (await this.moduleSettings.getCashAdvanceSettings(companyId, branchUnitId, tx)).journalVoucherReleaseMode;
+  }
+
   private findReleaseAdvances(tx: Tx, companyId: number, type: 'CV' | 'DV', sourceId: bigint) {
     return tx.cashAdvance.findMany({
       where: {
@@ -470,7 +506,7 @@ export class CashAdvanceSettlementService {
     const advance = advances[0];
     if (lock) await this.lockAdvanceForSettlement(tx, advance.id);
     if (
-      advance.status !== CashAdvanceStatus.POSTED ||
+      (advance.status !== CashAdvanceStatus.POSTED && advance.status !== CashAdvanceStatus.CLOSED) ||
       !advance.partyId ||
       !advance.party?.partyTypes.includes(PartyType.EMPLOYEE) ||
       advance.details.length !== 1 ||
@@ -481,15 +517,21 @@ export class CashAdvanceSettlementService {
     const release = state.documents.find(
       (document) => document.type === type && document.documentId === sourceId.toString() && document.purpose === Purpose.ADVANCE_RELEASE && document.effective,
     );
-    if (
-      !release ||
-      state.documents.some((document) => document.purpose === Purpose.REFUND && !document.effective && !['CANCELLED', 'DISAPPROVED'].includes(document.status))
-    )
-      return null;
+    if (!release) return null;
+    const hasPendingRefund = state.documents.some(
+      (document) => document.purpose === Purpose.REFUND && !document.effective && !['CANCELLED', 'DISAPPROVED'].includes(document.status),
+    );
     const sourceBalance = release.amount.minus(state.liquidatedByRelease.get(`${type}:${sourceId}`) ?? zero());
     return {
+      cashAdvanceId: advance.id.toString(),
       cashAdvanceNo: advance.transactionNo,
-      availableAmount: Prisma.Decimal.max(zero(), Prisma.Decimal.min(sourceBalance, state.advanceBalance)),
+      cashAdvanceStatus: advance.status,
+      releasedAmount: release.amount,
+      cashAdvanceBalance: Prisma.Decimal.max(zero(), state.advanceBalance),
+      availableAmount:
+        hasPendingRefund || advance.status === CashAdvanceStatus.CLOSED
+          ? zero()
+          : Prisma.Decimal.max(zero(), Prisma.Decimal.min(sourceBalance, state.advanceBalance)),
     };
   }
 
@@ -845,10 +887,11 @@ export class CashAdvanceSettlementService {
     const pendingReleaseDocuments = state.pendingReleaseDocuments.filter(
       ({ type, voucher }) => !paymentDocuments.some((document) => document.type === type && document.documentId === voucher.id.toString()),
     );
-    const journalSources = [
-      ...paymentDocuments.map((document) => (document.type === 'CV' ? { cvId: BigInt(document.documentId) } : { dvId: BigInt(document.documentId) })),
-      ...pendingReleaseDocuments.map(({ type, voucher }) => (type === 'CV' ? { cvId: voucher.id } : { dvId: voucher.id })),
+    const journalReleaseDocuments = [
+      ...paymentDocuments,
+      ...pendingReleaseDocuments.map(({ type, voucher }) => ({ type, documentId: voucher.id.toString(), number: voucher.transactionNo })),
     ];
+    const journalSources = journalReleaseFilters(journalReleaseDocuments);
     const journalVouchers = journalSources.length
       ? await this.prisma.journalVoucher.findMany({
           where: {
@@ -856,7 +899,7 @@ export class CashAdvanceSettlementService {
             ...(advance.branchUnitId ? { branchUnitId: advance.branchUnitId } : {}),
             OR: journalSources,
           },
-          select: { id: true, transactionNo: true, documentDate: true, status: true, cvId: true, dvId: true, draftLines: true },
+          include: { details: { orderBy: { lineNumber: 'asc' } } },
           orderBy: [{ documentDate: 'asc' }, { id: 'asc' }],
         })
       : [];
@@ -977,6 +1020,7 @@ export class CashAdvanceSettlementService {
         releaseCancelled: money(advance.cancelledReleaseAmount).toFixed(2),
       },
       canClose: state.canClose,
+      canManuallyClose: !settings.autoCloseEnabled && state.canClose && advance.status === CashAdvanceStatus.POSTED && can(PermissionAction.UPDATE),
       permissions: {
         canCreate: can(PermissionAction.CREATE),
         canUpdate: can(PermissionAction.UPDATE),
@@ -1020,6 +1064,7 @@ export class CashAdvanceSettlementService {
             : null),
         sourceType: voucher.cvId ? 'CV' : 'DV',
         sourceDocumentId: (voucher.cvId ?? voucher.dvId)!.toString(),
+        sources: journalLinkedReleases(voucher, journalReleaseDocuments).map((release) => ({ type: release.type, documentId: release.documentId })),
       })),
     };
   }

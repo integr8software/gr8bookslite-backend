@@ -20,6 +20,7 @@ describe('ModuleSettingsService cash advance settings', () => {
     const settings = {
       approvalAmountEnabled: true,
       autoCloseEnabled: false,
+      journalVoucherReleaseMode: 'SEPARATE',
       dueOffset: 3,
       dueOffsetUnit: 'DAYS',
       defaultLimit: 5000,
@@ -72,6 +73,7 @@ describe('ModuleSettingsService cash advance settings', () => {
       allowLiquidationTermOverride: false,
       approvalAmountEnabled: false,
       autoCloseEnabled: true,
+      journalVoucherReleaseMode: 'COMBINED',
       defaultLimit: null,
       allowPartyLimitOverride: true,
       allowConcurrentRequests: false,
@@ -88,6 +90,21 @@ describe('ModuleSettingsService cash advance settings', () => {
   it('inherits company Auto Close when older branch settings omit it', async () => {
     findFirst.mockResolvedValueOnce({ settings: { dueOffset: 2 } }).mockResolvedValueOnce({ settings: { autoCloseEnabled: false } });
     await expect(service.getCashAdvanceSettings(12, 4)).resolves.toMatchObject({ dueOffset: 2, autoCloseEnabled: false });
+  });
+
+  it('inherits the company JV release mode for older branch settings', async () => {
+    findFirst.mockResolvedValueOnce({ settings: { autoCloseEnabled: true } }).mockResolvedValueOnce({ settings: { journalVoucherReleaseMode: 'SEPARATE' } });
+    await expect(service.getCashAdvanceSettings(12, 4)).resolves.toMatchObject({ journalVoucherReleaseMode: 'SEPARATE' });
+  });
+
+  it('defaults invalid JV release modes to combined', async () => {
+    findFirst.mockResolvedValueOnce({ settings: { journalVoucherReleaseMode: 'UNKNOWN' } });
+    await expect(service.getCashAdvanceSettings(12)).resolves.toMatchObject({ journalVoucherReleaseMode: 'COMBINED' });
+  });
+
+  it('rejects an invalid JV release mode in the settings API', async () => {
+    const dto = Object.assign(new SaveCashAdvanceSettingsDto(), DefaultCashAdvanceSettings, { journalVoucherReleaseMode: 'UNKNOWN' });
+    expect((await validate(dto)).some((error) => error.property === 'journalVoucherReleaseMode')).toBe(true);
   });
 
   it.each([[], ['INVALID'], null].map((allowedRefundDocumentTypes) => ({ allowedRefundDocumentTypes })))(
@@ -125,7 +142,7 @@ describe('ModuleSettingsService cash advance settings', () => {
           moduleSetting: {
             findFirst: jest
               .fn()
-              .mockResolvedValueOnce({ settings: { allowedRefundDocumentTypes: ['OR'], autoCloseEnabled: false } })
+              .mockResolvedValueOnce({ settings: { allowedRefundDocumentTypes: ['OR'], autoCloseEnabled: false, journalVoucherReleaseMode: 'SEPARATE' } })
               .mockResolvedValueOnce(null),
             create,
           },
@@ -134,10 +151,16 @@ describe('ModuleSettingsService cash advance settings', () => {
       { assertCompanyAccess: jest.fn() } as unknown as CoreLookupService,
       {} as EntitlementService,
     );
-    const legacySettings = { ...DefaultCashAdvanceSettings, allowedRefundDocumentTypes: undefined, autoCloseEnabled: undefined };
+    const legacySettings = {
+      ...DefaultCashAdvanceSettings,
+      allowedRefundDocumentTypes: undefined,
+      autoCloseEnabled: undefined,
+      journalVoucherReleaseMode: undefined,
+    };
     const saved = await settingsService.saveCashAdvanceSettings({ id: 9, companyId: 12, permissions: ['MS:update'] } as AuthUser, legacySettings);
     expect(saved.cashAdvance.allowedRefundDocumentTypes).toEqual(['OR']);
     expect(saved.cashAdvance.autoCloseEnabled).toBe(false);
+    expect(saved.cashAdvance.journalVoucherReleaseMode).toBe('SEPARATE');
   });
 
   it.each([[], ['AR', 'AR'], ['CV'], null, 'AR'].map((allowedRefundDocumentTypes) => ({ allowedRefundDocumentTypes })))(
@@ -160,6 +183,21 @@ describe('ModuleSettingsService cash advance settings', () => {
       cashAdvance: settings,
     });
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ companyId: 12, settings }) }));
+  });
+
+  it('persists Separate JV release handling', async () => {
+    const create = jest.fn();
+    const settingsService = new ModuleSettingsService(
+      { persistence: { moduleSetting: { findFirst: jest.fn().mockResolvedValue(null), create } } } as unknown as BooksPrismaService,
+      { assertCompanyAccess: jest.fn() } as unknown as CoreLookupService,
+      {} as EntitlementService,
+    );
+    const settings = { ...DefaultCashAdvanceSettings, journalVoucherReleaseMode: 'SEPARATE' as const };
+    expect(await validate(Object.assign(new SaveCashAdvanceSettingsDto(), settings))).toEqual([]);
+    await expect(settingsService.saveCashAdvanceSettings({ id: 9, companyId: 12, permissions: ['MS:update'] } as AuthUser, settings)).resolves.toEqual({
+      cashAdvance: settings,
+    });
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ settings }) }));
   });
 });
 

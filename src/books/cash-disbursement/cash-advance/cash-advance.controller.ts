@@ -116,6 +116,7 @@ export class CashAdvanceController {
             displayStatus: summary.displayStatus,
             liquidationProgress: summary.liquidationProgress,
             settlementStatus: summary.settlementStatus,
+            canManuallyClose: summary.canManuallyClose,
             settlementOutstanding:
               summary.outcome === 'For Refund'
                 ? summary.amounts.advanceOutstanding

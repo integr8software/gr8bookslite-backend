@@ -1,5 +1,10 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { CashAdvanceRefundDocumentTypes, type CashAdvanceRefundDocumentType } from './save-cash-advance-settings.dto';
+import {
+  CashAdvanceJvReleaseModes,
+  CashAdvanceRefundDocumentTypes,
+  type CashAdvanceJvReleaseMode,
+  type CashAdvanceRefundDocumentType,
+} from './save-cash-advance-settings.dto';
 
 export class ModuleSettingsModuleResponseDto {
   @ApiProperty()
@@ -29,6 +34,9 @@ export class CashAdvanceSettingsResponseDto {
 
   @ApiProperty({ default: true })
   autoCloseEnabled!: boolean;
+
+  @ApiProperty({ enum: CashAdvanceJvReleaseModes, default: 'COMBINED' })
+  journalVoucherReleaseMode!: CashAdvanceJvReleaseMode;
 
   @ApiProperty()
   dueOffset!: number;

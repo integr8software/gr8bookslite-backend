@@ -12,7 +12,7 @@ The Books Prisma schema at `prisma/books/models/accounting.prisma` defines the f
 | `CashAdvanceDetail` | Multiple employee/account rows, unique by header and line number. Holds party, disbursement type/account, responsibility center, amount, approved amount, and particulars. Stable row IDs identify allocations and approval rows. |
 | `CashVoucherSourceAllocation` and `DisbursementVoucherSourceAllocation` | Links voucher details to CA details with amounts applied. The same source row is unique per destination detail. A combined voucher can have allocations from multiple requests. |
 | `CashAdvanceSettlementDocument` | Explicit links for `ADVANCE_RELEASE`, `REFUND`, and `REIMBURSEMENT`. Unique document type and ID, with typed voucher/receipt foreign keys and a CA/purpose index. |
-| `JournalVoucher` and journal entries | A liquidation JV references one CV or DV through `cvId` or `dvId`. Settlement locates posted journal evidence through the document reference type and ID. |
+| `JournalVoucher` and journal entries | A liquidation JV references one or more CV/DV releases from the same CA. Its source details preserve every release; `cvId` and `dvId` retain the first source of each type for legacy callers. Settlement locates posted journal evidence through the document reference type and ID. |
 
 JWT-protected version 1 API under `/cash-disbursement/cash-advance`. Paths below are relative to that controller. The backend owner is `src/books/cash-disbursement/cash-advance/`.
 
@@ -31,6 +31,8 @@ Settlement access checks the active company, CA module action, and branch member
 
 1. Create a draft with a temporary number. Submission requires a default account, a complete nonzero employee row, and policy checks. Final numbering and the write share a transaction, so a failed write rolls back allocation. Keep record IDs separate from transaction numbers, including custom prefixes and legacy detail references.
 2. With an active approval workflow, submission enters `FOR_APPROVAL` and uses Approval Management. Without one it can become `POSTED` directly, displayed as approved/saved in the request flow. The persisted states are `DRAFT`, `FOR_APPROVAL`, `POSTED`, `DISAPPROVED`, `CANCELLED`, and `CLOSED`. The status table and extra workflow/usage guards live in `cash-advance.service.ts`. Draft deletion, return for correction, cancellation, and restoration have distinct conditions.
+
+The CA list and detail response expose `hasActiveVoucherUsage` using the same active CV/DV source-reference conditions as the status-change guard. Draft, for-approval, and posted source vouchers block CA status changes and draft deletion; cancelled, disapproved, or deleted vouchers do not. The frontend hides blocked status actions, while the write endpoint still checks the current state because voucher use can change after a page loads.
 3. When amount approval is enabled, `approval-management.service.ts` validates the row IDs, bounds each approval by the amount requested, and requires a positive approved total. Preserve requested values for history. Downstream release uses approved amounts when present. An approved CA can release in installments.
 4. Finish effective release, liquidation, and any refund or reimbursement. Auto Close is enabled by default and closes a reconciled request after the last required posting or settlement change. With Auto Close off, use the manual settlement close action. Closed CAs leave the active employee limit calculation. A closed CA whose effective balances later fail to reconcile can reopen through the settlement endpoint.
 
@@ -64,6 +66,10 @@ The settlement service identifies Employee Advance by the request detail's disbu
 Final settlement requires the release commitment to be fulfilled by releases plus any cancelled remainder, qualifying posted liquidation for each effective release, and reconciled employee advance and payable lines. A pending liquidation blocks new settlement. Closing also requires zero settlement balances, no pending release or settlement documents, and no unresolved historical release evidence. Keep status layers separate. `POSTED` is a stored CA status. `Over Liquidated`, `Under Liquidation`, and `Liquidated` are derived display statuses. `For Reimbursement`, `Partially Reimbursed`, and `Settled` describe the settlement state.
 
 The backend checks Auto Close after a linked JV, refund, or reimbursement posts, a posted settlement document is linked, or the remaining release commitment is cancelled. Final approvals use the same check. It updates the request in the triggering Books transaction and records an automatic closure in the existing audit trail. Branch settings that omit Auto Close inherit the company value or the enabled default. Existing reconciled requests can still be closed manually.
+
+Cash Advance Module Settings also stores `journalVoucherReleaseMode` per company or branch. `COMBINED` is the default and lets the JV Cash Advance picker copy all eligible releases into one JV. `SEPARATE` prompts for one release and rejects multi-release JV saves. Older branch settings that omit this field inherit the company value. Existing posted journals are not rewritten when the setting changes.
+
+For each list row, `canManuallyClose` is true only when Auto Close is off for that request's branch, the posted request passes the settlement close checks, and the current user has CA Update permission. The list uses this flag for its Close Cash Advance action; the close endpoint rechecks eligibility when invoked.
 
 ## Amounts and accounting boundaries
 

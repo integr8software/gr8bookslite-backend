@@ -2,6 +2,7 @@ export const AiModuleTools = {
   EXPLAIN: 'module.explain',
   OPEN: 'module.open',
   PURCHASE_REQUEST_PREPARE: 'purchase-request.prepare',
+  TRANSACTION_PREPARE: 'transaction.prepare',
   TERMS_FILTER: 'terms.filter',
   TERMS_PREPARE: 'terms.prepare',
   TERMS_SEARCH: 'terms.search',
