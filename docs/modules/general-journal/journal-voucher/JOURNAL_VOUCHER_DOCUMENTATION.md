@@ -2,6 +2,8 @@
 
 Journal Voucher (`JV`) stores journal transactions and exposes eligible posted lines to downstream modules. Cash Advance liquidation uses a JV linked to a posted Employee Advance release.
 
+Posted CV/DV releases from a Cash Advance with multiple employee rows are eligible for JV copying. Availability still requires an effective release and positive unliquidated balance. Settlement totals match advance clearing by each CA employee's party code and advance account, then aggregate the posted credits for the linked release. Refund and reimbursement settlement retain their separate single-employee restriction.
+
 ## Backend, persistence, and API
 
 The live NestJS module is `src/books/general-journal/journal-voucher/` in the backend. `journal-voucher.service.ts` owns lifecycle, numbering, source linkage, approval-aware status, audit, and journal persistence. `services/journal-voucher-accounting.service.ts` owns balance validation. `services/journal-voucher-lookup.service.ts` supplies branch, tax, party, account, responsibility center, currency, and maintenance options. `copy-from/journal-voucher-copy-source.service.ts` exposes eligible posted JV details to downstream modules.
