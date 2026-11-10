@@ -96,7 +96,7 @@ export class CashAdvanceSettlementService {
             partyTypes: true,
           },
         },
-        details: { select: { partyId: true, disbursementAccountId: true } },
+        details: { select: { partyId: true, partyCodeSnapshot: true, disbursementAccountId: true } },
       },
     });
   }
@@ -205,6 +205,12 @@ export class CashAdvanceSettlementService {
 
   private async state(tx: Tx, advance: Awaited<ReturnType<CashAdvanceSettlementService['advance']>>) {
     const documents = await this.documents(tx, advance.id, advance.companyId);
+    const employeeAccounts = advance.details.map((detail) => ({
+      partyCode: detail.partyCodeSnapshot || advance.partyCodeSnapshot,
+      accountId: detail.disbursementAccountId ?? advance.party?.employeeAdvanceAccountId,
+    }));
+    const isEmployeeAdvanceLine = (line: { partyCodeSnapshot: string | null; accountId: bigint | null }) =>
+      employeeAccounts.some((employee) => employee.accountId === line.accountId && employee.partyCode === line.partyCodeSnapshot);
     const sourceDetails = await tx.cashAdvanceDetail.findMany({ where: { cashAdvanceId: advance.id, companyId: advance.companyId }, select: { id: true } });
     const sourceWhere = {
       companyId: advance.companyId,
@@ -263,9 +269,10 @@ export class CashAdvanceSettlementService {
         where: { companyId: advance.companyId, referenceType: type, referenceId: voucher.id },
         include: { details: true },
       });
-      const advanceAccountId = advance.details[0]?.disbursementAccountId ?? advance.party?.employeeAdvanceAccountId;
       const advanceDebit =
-        journal?.details.filter((line) => line.accountId === advanceAccountId).reduce((sum, line) => sum.plus(line.debit).minus(line.credit), zero()) ?? zero();
+        journal?.details
+          .filter((line) => employeeAccounts.some((employee) => employee.accountId === line.accountId))
+          .reduce((sum, line) => sum.plus(line.debit).minus(line.credit), zero()) ?? zero();
       if (
         !amount.gt(0) ||
         !journal ||
@@ -332,15 +339,14 @@ export class CashAdvanceSettlementService {
           include: { details: true },
         });
         if (!journal || journal.status !== 'Posted' || !money(journal.totalDebit).gt(0) || !money(journal.totalDebit).eq(journal.totalCredit)) continue;
-        const employeeLines = journal.details.filter((line) => line.partyCodeSnapshot === advance.partyCodeSnapshot);
-        const advanceAccountId = advance.details[0]?.disbursementAccountId ?? advance.party?.employeeAdvanceAccountId;
-        const advanceCleared = employeeLines
-          .filter((line) => line.accountId === advanceAccountId)
+        const employeeLines = journal.details.filter((line) => employeeAccounts.some((employee) => employee.partyCode === line.partyCodeSnapshot));
+        const advanceCleared = journal.details
+          .filter(isEmployeeAdvanceLine)
           .reduce((sum, line) => sum.plus(line.credit).minus(line.debit), zero());
         const clearedByRelease = linkedReleases.map((release) => ({
           release,
-          amount: employeeLines
-            .filter((line) => line.accountId === advanceAccountId && line.refNo === `${release.type}:${release.number}`)
+          amount: journal.details
+            .filter((line) => isEmployeeAdvanceLine(line) && line.refNo === `${release.type}:${release.number}`)
             .reduce((sum, line) => sum.plus(line.credit).minus(line.debit), zero()),
         }));
         if (linkedReleases.length === 1 && clearedByRelease[0].amount.eq(0)) clearedByRelease[0].amount = advanceCleared;
@@ -494,7 +500,7 @@ export class CashAdvanceSettlementService {
             partyTypes: true,
           },
         },
-        details: { select: { partyId: true, disbursementAccountId: true } },
+        details: { select: { partyId: true, partyCodeSnapshot: true, disbursementAccountId: true } },
       },
       take: 2,
     });
@@ -509,8 +515,7 @@ export class CashAdvanceSettlementService {
       (advance.status !== CashAdvanceStatus.POSTED && advance.status !== CashAdvanceStatus.CLOSED) ||
       !advance.partyId ||
       !advance.party?.partyTypes.includes(PartyType.EMPLOYEE) ||
-      advance.details.length !== 1 ||
-      advance.details[0].partyId !== advance.partyId
+      advance.details.length === 0
     )
       return null;
     const state = await this.state(tx, advance);

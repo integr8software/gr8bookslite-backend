@@ -69,6 +69,43 @@ describe('CashAdvanceCopySourceService', () => {
     assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
   } as unknown as CoreLookupService;
 
+  it.each(['cash-voucher', 'disbursement-voucher'] as const)('returns each CA row disbursement type for %s copy', async (target) => {
+    const prisma = createPrismaMock();
+    const [first] = await prisma.cashAdvanceDetail.findMany();
+    prisma.cashAdvanceDetail.findMany.mockResolvedValue([
+      { ...first, disbursementTypeId: 14n, disbursementType: { name: 'Advances To Employees' } },
+      { ...first, id: 11n, lineNumber: 2, disbursementTypeId: 15n, disbursementType: { name: 'Travel Advance' } },
+    ] as never);
+    const service = new CashAdvanceCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, coreMock);
+
+    const result = await service.findCandidates(authUser, { target });
+
+    expect(result.records.map((record) => record.details[0])).toMatchObject([
+      { disbursementTypeId: '14', disbursementType: 'Advances To Employees' },
+      { disbursementTypeId: '15', disbursementType: 'Travel Advance' },
+    ]);
+  });
+
+  it.each(['cash-voucher', 'disbursement-voucher'] as const)('uses the CA type for a legacy second row without its own type in %s', async (target) => {
+    const prisma = createPrismaMock();
+    const [first] = await prisma.cashAdvanceDetail.findMany();
+    prisma.cashAdvanceDetail.findMany.mockResolvedValue([
+      { ...first, disbursementTypeId: 14n, disbursementType: { name: 'Advances To Employees' } },
+      { ...first, id: 11n, lineNumber: 2, disbursementAccount: null, accountCodeSnapshot: '', accountTitleSnapshot: null,
+        disbursementTypeId: null, disbursementType: null, disbursementTypeSnapshot: null },
+    ] as never);
+    const service = new CashAdvanceCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, coreMock);
+
+    const result = await service.findCandidates(authUser, { target });
+
+    expect(result.records[1].details[0]).toMatchObject({
+      accountCode: '1130',
+      accountTitle: 'Advances to Employees',
+      disbursementTypeId: '14',
+      disbursementType: 'Advances To Employees',
+    });
+  });
+
   it.each(['cash-voucher', 'disbursement-voucher'] as const)('uses the reduced approved amount for %s availability', async (target) => {
     const prisma = createPrismaMock();
     const [row] = await prisma.cashAdvanceDetail.findMany();

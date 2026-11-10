@@ -89,7 +89,7 @@ export class CashAdvanceCopySourceService {
 
     const allDetails = await this.prisma.cashAdvanceDetail.findMany({
       where,
-      include: { cashAdvance: true, disbursementAccount: true },
+      include: { cashAdvance: true, disbursementAccount: true, disbursementType: true },
       orderBy: [{ cashAdvance: { documentDate: 'desc' } }, { id: 'desc' }],
     });
     const groups = new Map<string, typeof allDetails>();
@@ -134,6 +134,9 @@ export class CashAdvanceCopySourceService {
         const amount = roundMoney(Number(record.approvedAmount ?? record.amount));
         const availableAmount = roundMoney(amount - consumedAmount);
         const header = record.cashAdvance;
+        const firstDetail = groups.get(header.transactionNo)?.find((detail) => detail.lineNumber === 1);
+        const sourceDetail = record.disbursementTypeId || record.disbursementTypeSnapshot || record.disbursementAccountId || record.accountCodeSnapshot
+          ? record : firstDetail ?? record;
         const referencePrefix = CashAdvanceModuleCode;
         const sourceReference = formatCashAdvanceReference(header.transactionNo);
 
@@ -147,8 +150,10 @@ export class CashAdvanceCopySourceService {
           currency: header.currencyCode,
           details: [
             {
-              accountCode: record.accountCodeSnapshot || record.disbursementAccount?.accountCode || null,
-              accountTitle: record.accountTitleSnapshot || record.disbursementAccount?.accountTitle || null,
+              accountCode: record.accountCodeSnapshot || record.disbursementAccount?.accountCode || sourceDetail.accountCodeSnapshot || sourceDetail.disbursementAccount?.accountCode || null,
+              accountTitle: record.accountTitleSnapshot || record.disbursementAccount?.accountTitle || sourceDetail.accountTitleSnapshot || sourceDetail.disbursementAccount?.accountTitle || null,
+              disbursementTypeId: sourceDetail.disbursementTypeId?.toString() ?? null,
+              disbursementType: sourceDetail.disbursementType?.name ?? sourceDetail.disbursementTypeSnapshot ?? null,
               amount,
               consumptionAmount: availableAmount,
               grossAmount: availableAmount,

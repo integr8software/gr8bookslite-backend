@@ -457,6 +457,35 @@ describe('CashAdvanceService', () => {
     });
   });
 
+  it('persists the header disbursement type on every CA row without an explicit type', async () => {
+    const disbursementType = { id: 6n, name: 'Employee Advances', expenseCoa: { id: 8n, accountCode: '1130', accountTitle: 'Employee Advances' } };
+    const tx = {
+      defaultAccount: { findFirst: jest.fn().mockResolvedValue(disbursementType) },
+      cashAdvance: { create: jest.fn().mockResolvedValue({ id: 91n }) },
+      cashAdvanceDetail: { createMany: jest.fn().mockResolvedValue({ count: 2 }) },
+    };
+    const service = new CashAdvanceService(
+      { persistence: { party: { findFirst: jest.fn().mockResolvedValue(null) } } } as unknown as BooksPrismaService,
+      dummyCore,
+      dummyModuleSettings,
+    ) as unknown as { createRows: (...args: unknown[]) => Promise<void> };
+
+    await service.createRows({ id: 7 }, 1, 2, 'CA-000001', {
+      documentDate: '2026-10-28',
+      status: CashAdvanceStatus.DRAFT,
+      disbursementTypeId: '6',
+      items: [
+        { partyCode: 'EMP-1', partyName: 'First', amount: '100.00' },
+        { partyCode: 'EMP-2', partyName: 'Second', amount: '200.00' },
+      ],
+    }, tx);
+
+    expect(tx.cashAdvanceDetail.createMany.mock.calls[0][0].data).toEqual([
+      expect.objectContaining({ disbursementTypeId: 6n, disbursementAccountId: 8n, accountCodeSnapshot: '1130' }),
+      expect.objectContaining({ disbursementTypeId: 6n, disbursementAccountId: 8n, accountCodeSnapshot: '1130' }),
+    ]);
+  });
+
   it('loads approval history and audit trail for a cash advance', async () => {
     const now = new Date('2026-10-01T08:00:00.000Z');
     const ca = {

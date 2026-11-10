@@ -14,6 +14,12 @@ export class CashAdvanceCopyFromCandidateDetailDto {
   @ApiPropertyOptional({ example: 'Cash Advance - Employees' })
   accountTitle?: string | null;
 
+  @ApiPropertyOptional({ example: '14' })
+  disbursementTypeId?: string | null;
+
+  @ApiPropertyOptional({ example: 'Advances To Employees' })
+  disbursementType?: string | null;
+
   @ApiProperty({ example: 2500 })
   amount: number;
 
