@@ -91,8 +91,17 @@ describe('CashAdvanceCopySourceService', () => {
     const [first] = await prisma.cashAdvanceDetail.findMany();
     prisma.cashAdvanceDetail.findMany.mockResolvedValue([
       { ...first, disbursementTypeId: 14n, disbursementType: { name: 'Advances To Employees' } },
-      { ...first, id: 11n, lineNumber: 2, disbursementAccount: null, accountCodeSnapshot: '', accountTitleSnapshot: null,
-        disbursementTypeId: null, disbursementType: null, disbursementTypeSnapshot: null },
+      {
+        ...first,
+        id: 11n,
+        lineNumber: 2,
+        disbursementAccount: null,
+        accountCodeSnapshot: '',
+        accountTitleSnapshot: null,
+        disbursementTypeId: null,
+        disbursementType: null,
+        disbursementTypeSnapshot: null,
+      },
     ] as never);
     const service = new CashAdvanceCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, coreMock);
 

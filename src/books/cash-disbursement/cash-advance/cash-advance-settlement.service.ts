@@ -340,9 +340,7 @@ export class CashAdvanceSettlementService {
         });
         if (!journal || journal.status !== 'Posted' || !money(journal.totalDebit).gt(0) || !money(journal.totalDebit).eq(journal.totalCredit)) continue;
         const employeeLines = journal.details.filter((line) => employeeAccounts.some((employee) => employee.partyCode === line.partyCodeSnapshot));
-        const advanceCleared = journal.details
-          .filter(isEmployeeAdvanceLine)
-          .reduce((sum, line) => sum.plus(line.credit).minus(line.debit), zero());
+        const advanceCleared = journal.details.filter(isEmployeeAdvanceLine).reduce((sum, line) => sum.plus(line.credit).minus(line.debit), zero());
         const clearedByRelease = linkedReleases.map((release) => ({
           release,
           amount: journal.details

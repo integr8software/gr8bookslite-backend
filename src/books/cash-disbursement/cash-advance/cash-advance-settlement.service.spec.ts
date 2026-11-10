@@ -140,21 +140,37 @@ describe('CashAdvanceSettlementService guards', () => {
     tx.cashAdvance.findFirst.mockResolvedValue(multiAdvance);
     tx.cashAdvance.findMany.mockResolvedValue([multiAdvance] as never);
     jest.spyOn(service as never, 'documents').mockResolvedValue([
-      { id: '1', type: 'DV', documentId: '31', number: 'DV-31', purpose: 'ADVANCE_RELEASE',
-        effective: true, amount: new Prisma.Decimal(10000), status: 'POSTED' },
+      {
+        id: '1',
+        type: 'DV',
+        documentId: '31',
+        number: 'DV-31',
+        purpose: 'ADVANCE_RELEASE',
+        effective: true,
+        amount: new Prisma.Decimal(10000),
+        status: 'POSTED',
+      },
     ] as never);
 
     expect((await service.getLiquidationSourceAvailability(tx as never, 7, 'DV', 31n))?.availableAmount.toFixed(2)).toBe('10000.00');
 
-    tx.journalVoucher.findMany.mockResolvedValue([{
-      id: 71n, transactionNo: 'JV-71', documentDate: new Date('2026-11-10'), status: 'POSTED',
-      dvId: 31n, details: detailRows([
-        { source: 'DV', voucherNo: 'DV-31', grossAmount: 10000 },
-        { source: 'JV', grossAmount: 10000 },
-      ]),
-    }] as never);
+    tx.journalVoucher.findMany.mockResolvedValue([
+      {
+        id: 71n,
+        transactionNo: 'JV-71',
+        documentDate: new Date('2026-11-10'),
+        status: 'POSTED',
+        dvId: 31n,
+        details: detailRows([
+          { source: 'DV', voucherNo: 'DV-31', grossAmount: 10000 },
+          { source: 'JV', grossAmount: 10000 },
+        ]),
+      },
+    ] as never);
     tx.journalEntryHeader.findFirst.mockResolvedValue({
-      status: 'Posted', totalDebit: new Prisma.Decimal(10000), totalCredit: new Prisma.Decimal(10000),
+      status: 'Posted',
+      totalDebit: new Prisma.Decimal(10000),
+      totalCredit: new Prisma.Decimal(10000),
       details: [
         { accountId: 20n, partyCodeSnapshot: 'SUPPLIER', debit: new Prisma.Decimal(10000), credit: new Prisma.Decimal(0) },
         { accountId: 12n, partyCodeSnapshot: 'EMP9', refNo: 'DV:DV-31', debit: new Prisma.Decimal(0), credit: new Prisma.Decimal(5000) },

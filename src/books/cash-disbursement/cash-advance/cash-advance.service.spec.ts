@@ -470,15 +470,22 @@ describe('CashAdvanceService', () => {
       dummyModuleSettings,
     ) as unknown as { createRows: (...args: unknown[]) => Promise<void> };
 
-    await service.createRows({ id: 7 }, 1, 2, 'CA-000001', {
-      documentDate: '2026-10-28',
-      status: CashAdvanceStatus.DRAFT,
-      disbursementTypeId: '6',
-      items: [
-        { partyCode: 'EMP-1', partyName: 'First', amount: '100.00' },
-        { partyCode: 'EMP-2', partyName: 'Second', amount: '200.00' },
-      ],
-    }, tx);
+    await service.createRows(
+      { id: 7 },
+      1,
+      2,
+      'CA-000001',
+      {
+        documentDate: '2026-10-28',
+        status: CashAdvanceStatus.DRAFT,
+        disbursementTypeId: '6',
+        items: [
+          { partyCode: 'EMP-1', partyName: 'First', amount: '100.00' },
+          { partyCode: 'EMP-2', partyName: 'Second', amount: '200.00' },
+        ],
+      },
+      tx,
+    );
 
     expect(tx.cashAdvanceDetail.createMany.mock.calls[0][0].data).toEqual([
       expect.objectContaining({ disbursementTypeId: 6n, disbursementAccountId: 8n, accountCodeSnapshot: '1130' }),

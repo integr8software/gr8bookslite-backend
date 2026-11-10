@@ -135,8 +135,10 @@ export class CashAdvanceCopySourceService {
         const availableAmount = roundMoney(amount - consumedAmount);
         const header = record.cashAdvance;
         const firstDetail = groups.get(header.transactionNo)?.find((detail) => detail.lineNumber === 1);
-        const sourceDetail = record.disbursementTypeId || record.disbursementTypeSnapshot || record.disbursementAccountId || record.accountCodeSnapshot
-          ? record : firstDetail ?? record;
+        const sourceDetail =
+          record.disbursementTypeId || record.disbursementTypeSnapshot || record.disbursementAccountId || record.accountCodeSnapshot
+            ? record
+            : (firstDetail ?? record);
         const referencePrefix = CashAdvanceModuleCode;
         const sourceReference = formatCashAdvanceReference(header.transactionNo);
 
@@ -150,8 +152,18 @@ export class CashAdvanceCopySourceService {
           currency: header.currencyCode,
           details: [
             {
-              accountCode: record.accountCodeSnapshot || record.disbursementAccount?.accountCode || sourceDetail.accountCodeSnapshot || sourceDetail.disbursementAccount?.accountCode || null,
-              accountTitle: record.accountTitleSnapshot || record.disbursementAccount?.accountTitle || sourceDetail.accountTitleSnapshot || sourceDetail.disbursementAccount?.accountTitle || null,
+              accountCode:
+                record.accountCodeSnapshot ||
+                record.disbursementAccount?.accountCode ||
+                sourceDetail.accountCodeSnapshot ||
+                sourceDetail.disbursementAccount?.accountCode ||
+                null,
+              accountTitle:
+                record.accountTitleSnapshot ||
+                record.disbursementAccount?.accountTitle ||
+                sourceDetail.accountTitleSnapshot ||
+                sourceDetail.disbursementAccount?.accountTitle ||
+                null,
               disbursementTypeId: sourceDetail.disbursementTypeId?.toString() ?? null,
               disbursementType: sourceDetail.disbursementType?.name ?? sourceDetail.disbursementTypeSnapshot ?? null,
               amount,
