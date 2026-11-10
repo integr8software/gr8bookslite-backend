@@ -53,6 +53,83 @@ describe('AiAssistantService', () => {
     });
   });
 
+  it('prepares a linked cash voucher without calling the model', async () => {
+    const fetchSpy = jest.spyOn(globalThis, 'fetch');
+    const response = await createService('configured-key').chat(
+      {
+        ...user,
+        enabledModules: ['CV'],
+        permissions: ['CV:view', 'CV:create'],
+      },
+      { message: 'Prepare Cash Voucher for office supplies PHP 500 from Petty Cash Replenishment PCR00042' },
+    );
+
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(response.action).toMatchObject({
+      type: 'open_form',
+      target: 'transaction',
+      moduleCode: 'CV',
+      route: '/books/cash-disbursement/cash-voucher/add?assistant=1',
+      prefill: { amount: 500, purpose: 'office supplies', sourceModuleCode: 'PCR', sourceReferenceNo: 'PCR00042' },
+    });
+  });
+
+  it.each([
+    ['Petty Cash Voucher', 'PCV'],
+    ['Petty Cash Replenishment', 'PCR'],
+    ['Revolving Fund', 'RF'],
+    ['Revolving Fund Replenishment', 'RFR'],
+    ['Cash Advance', 'CA'],
+    ['Disbursement Voucher', 'DV'],
+    ['Journal Voucher', 'JV'],
+    ['Official Receipt', 'OR'],
+    ['Collection Receipt', 'CR'],
+    ['Acknowledgement Receipt', 'AR'],
+  ])('prepares a %s draft locally', async (name, moduleCode) => {
+    const response = await createService().chat(
+      { ...user, enabledModules: [moduleCode], permissions: [`${moduleCode}:create`] },
+      { message: `Prepare ${name} for office expenses amount 250` },
+    );
+    expect(response.action).toMatchObject({
+      type: 'open_form',
+      target: 'transaction',
+      moduleCode,
+      prefill: { amount: 250, purpose: 'office expenses' },
+    });
+  });
+
+  it('does not prepare a transaction when create access is missing', async () => {
+    const response = await createService().chat(
+      {
+        ...user,
+        enabledModules: ['PCR'],
+        permissions: ['PCR:view'],
+      },
+      { message: 'Prepare Petty Cash Replenishment from PCV00012' },
+    );
+    expect(response.action).toBeNull();
+  });
+
+  it('does not link an unsupported source pair', async () => {
+    const response = await createService().chat(
+      {
+        ...user,
+        enabledModules: ['PCR'],
+        permissions: ['PCR:view', 'PCR:create'],
+      },
+      { message: 'Prepare Petty Cash Replenishment from Cash Advance CA00012' },
+    );
+    expect(response.action).toBeNull();
+    expect(response.message).toContain('cannot link');
+  });
+
+  it('uses the existing Purchase Request prefill locally and opens the real route', async () => {
+    const fetchSpy = jest.spyOn(globalThis, 'fetch');
+    const response = await createService('configured-key').chat(user, { message: 'Prepare Purchase Request for 2 chairs at PHP 500' });
+    expect(fetchSpy).not.toHaveBeenCalled();
+    expect(response.action).toMatchObject({ route: '/books/purchasing/purchase-request/add?assistant=1' });
+  });
+
   it('groups the accessible module list by business area', async () => {
     const response = await createService().chat(user, { message: 'what modules do you know?' });
 

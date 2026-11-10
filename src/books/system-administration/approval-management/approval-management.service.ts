@@ -533,6 +533,13 @@ export class ApprovalManagementService {
         const settlementType = context.header.referenceType;
         if (settlementType === 'CV' || settlementType === 'DV' || settlementType === 'AR' || settlementType === 'CR' || settlementType === 'OR')
           await this.cashAdvanceSettlement.validateLinkedSettlement(tx, user, settlementType, context.header.referenceId);
+        if (settlementType === 'JV') {
+          const voucher = await tx.journalVoucher.findFirst({
+            where: { id: context.header.referenceId, companyId },
+            select: { branchUnitId: true, cvId: true, dvId: true },
+          });
+          if (voucher?.cvId || voucher?.dvId) await this.cashAdvanceSettlement.autoCloseAfterLiquidation(tx, user, voucher);
+        }
       }
       await this.core.createAuditLog({
         data: {

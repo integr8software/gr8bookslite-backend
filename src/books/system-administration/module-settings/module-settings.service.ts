@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
+import type { Prisma } from '#gr8neo/prisma/books';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
@@ -6,10 +7,17 @@ import { ensureModuleAction } from '../../../common/utils/module-permissions.uti
 import { EntitlementService } from '../../../common/access/entitlements/entitlement.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
-import { CashAdvanceRefundDocumentTypes, SaveCashAdvanceSettingsDto, type CashAdvanceRefundDocumentType } from './save-cash-advance-settings.dto';
+import {
+  CashAdvanceRefundDocumentTypes,
+  SaveCashAdvanceSettingsDto,
+  type CashAdvanceJvReleaseMode,
+  type CashAdvanceRefundDocumentType,
+} from './save-cash-advance-settings.dto';
 
 export const DefaultCashAdvanceSettings = {
   approvalAmountEnabled: false,
+  autoCloseEnabled: true,
+  journalVoucherReleaseMode: 'COMBINED' as const,
   dueOffset: 24,
   dueOffsetUnit: 'HOURS' as const,
   defaultLiquidationDueDays: 7,
@@ -23,6 +31,8 @@ export const DefaultCashAdvanceSettings = {
 
 export type CashAdvanceSettings = {
   approvalAmountEnabled: boolean;
+  autoCloseEnabled: boolean;
+  journalVoucherReleaseMode: CashAdvanceJvReleaseMode;
   dueOffset: number;
   dueOffsetUnit: 'HOURS' | 'DAYS';
   defaultLiquidationDueDays: number;
@@ -69,14 +79,29 @@ export class ModuleSettingsService {
     return { modules, branches, cashAdvance: await this.getCashAdvanceSettings(companyId, branchUnitId) };
   }
 
-  async getCashAdvanceSettings(companyId: number, branchUnitId?: number | null): Promise<CashAdvanceSettings> {
-    const row =
-      (branchUnitId ? await this.companySettings.findFirst({ where: { companyId, branchUnitId, moduleCode: 'CA' } }) : null) ??
-      (await this.companySettings.findFirst({ where: { companyId, branchUnitId: null, moduleCode: 'CA' } }));
-    if (!row || !row.settings || typeof row.settings !== 'object' || Array.isArray(row.settings)) return { ...DefaultCashAdvanceSettings };
-    const settings = row.settings as Record<string, unknown>;
+  async getCashAdvanceSettings(
+    companyId: number,
+    branchUnitId?: number | null,
+    { moduleSetting }: Pick<Prisma.TransactionClient, 'moduleSetting'> = this.books.persistence,
+  ): Promise<CashAdvanceSettings> {
+    const companyWhere = { companyId, branchUnitId: null, moduleCode: 'CA' };
+    const branch = branchUnitId ? await moduleSetting.findFirst({ where: { ...companyWhere, branchUnitId } }) : null;
+    const settings = settingValues((branch ?? (await moduleSetting.findFirst({ where: companyWhere })))?.settings);
+    const companyFallback =
+      branch &&
+      (typeof settings.autoCloseEnabled !== 'boolean' ||
+        (settings.journalVoucherReleaseMode !== 'COMBINED' && settings.journalVoucherReleaseMode !== 'SEPARATE'))
+        ? settingValues((await moduleSetting.findFirst({ where: companyWhere }))?.settings)
+        : {};
+    const autoClose = branch && typeof settings.autoCloseEnabled !== 'boolean' ? companyFallback.autoCloseEnabled : settings.autoCloseEnabled;
+    const journalVoucherReleaseMode =
+      branch && settings.journalVoucherReleaseMode !== 'COMBINED' && settings.journalVoucherReleaseMode !== 'SEPARATE'
+        ? companyFallback.journalVoucherReleaseMode
+        : settings.journalVoucherReleaseMode;
     return {
       approvalAmountEnabled: settings.approvalAmountEnabled === true,
+      autoCloseEnabled: typeof autoClose === 'boolean' ? autoClose : DefaultCashAdvanceSettings.autoCloseEnabled,
+      journalVoucherReleaseMode: journalVoucherReleaseMode === 'SEPARATE' ? 'SEPARATE' : 'COMBINED',
       dueOffset:
         typeof settings.dueOffset === 'number' && Number.isInteger(settings.dueOffset) && settings.dueOffset > 0 && settings.dueOffset <= 8760
           ? settings.dueOffset
@@ -102,7 +127,7 @@ export class ModuleSettingsService {
       allowedRefundDocumentTypes:
         Array.isArray(settings.allowedRefundDocumentTypes) &&
         settings.allowedRefundDocumentTypes.length > 0 &&
-        settings.allowedRefundDocumentTypes.every((type) => CashAdvanceRefundDocumentTypes.includes(type))
+        settings.allowedRefundDocumentTypes.every((type) => CashAdvanceRefundDocumentTypes.some((allowed) => allowed === type))
           ? [...new Set(settings.allowedRefundDocumentTypes as CashAdvanceRefundDocumentType[])]
           : [...DefaultCashAdvanceSettings.allowedRefundDocumentTypes],
     };
@@ -114,8 +139,14 @@ export class ModuleSettingsService {
     ensureModuleAction(user, companyId, 'MS', PermissionAction.UPDATE, 'You do not have permission to update Module Settings.');
     const branchUnitId = dto.branchUnitId ?? null;
     if (branchUnitId !== null) await this.assertBranch(companyId, branchUnitId);
+    const current =
+      dto.autoCloseEnabled === undefined || dto.allowedRefundDocumentTypes === undefined || dto.journalVoucherReleaseMode === undefined
+        ? await this.getCashAdvanceSettings(companyId, branchUnitId)
+        : null;
     const settings: CashAdvanceSettings = {
       approvalAmountEnabled: dto.approvalAmountEnabled ?? false,
+      autoCloseEnabled: dto.autoCloseEnabled ?? current?.autoCloseEnabled ?? DefaultCashAdvanceSettings.autoCloseEnabled,
+      journalVoucherReleaseMode: dto.journalVoucherReleaseMode ?? current?.journalVoucherReleaseMode ?? DefaultCashAdvanceSettings.journalVoucherReleaseMode,
       dueOffset: dto.dueOffset,
       dueOffsetUnit: dto.dueOffsetUnit,
       defaultLiquidationDueDays: dto.defaultLiquidationDueDays ?? DefaultCashAdvanceSettings.defaultLiquidationDueDays,
@@ -124,7 +155,8 @@ export class ModuleSettingsService {
       allowPartyLimitOverride: dto.allowPartyLimitOverride,
       allowConcurrentRequests: dto.allowConcurrentRequests,
       allowMultipleRefundDestinations: dto.allowMultipleRefundDestinations ?? false,
-      allowedRefundDocumentTypes: dto.allowedRefundDocumentTypes ?? (await this.getCashAdvanceSettings(companyId, branchUnitId)).allowedRefundDocumentTypes,
+      allowedRefundDocumentTypes:
+        dto.allowedRefundDocumentTypes ?? current?.allowedRefundDocumentTypes ?? DefaultCashAdvanceSettings.allowedRefundDocumentTypes,
     };
     const existing = await this.companySettings.findFirst({ where: { companyId, branchUnitId, moduleCode: 'CA' }, select: { id: true } });
     if (existing) {
@@ -153,4 +185,8 @@ export class ModuleSettingsService {
     if (!user.companyId) throw new BadRequestException('Select an active company first.');
     return user.companyId;
   }
+}
+
+function settingValues(settings?: Prisma.JsonValue) {
+  return settings && typeof settings === 'object' && !Array.isArray(settings) ? settings : {};
 }

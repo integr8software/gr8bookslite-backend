@@ -114,3 +114,9 @@ Toggles active/inactive state while preserving historical linkage for previously
 
 - Keep lookup options lightweight; avoid joining heavy transaction counts in `/options`.
 - Seeding defaults requires the Chart of Accounts to be seeded first.
+
+## Receipt Collection Type selector
+
+The four receipt forms request `GET /maintenance/financial-management/collection-types/options?includeReceiptTypes=true`. This opt-in lookup includes active Collection Types, Disbursement Types (using their expense/advance posting account), and Sale of Service records (using their revenue posting account). Service option IDs are prefixed with `service:` to avoid collisions with Default Account IDs. Company access, status, soft deletion, and search filters apply to each source. Ordinary collection selectors retain their collection-only default. Receipt rows keep the selected business name and account code/title; the receipt controls the credit direction.
+
+Regression: `src/books/maintenance/collection-type/lookups/collection-type-lookup.service.spec.ts` covers the opt-in sources, account mappings, filters, and unchanged default.

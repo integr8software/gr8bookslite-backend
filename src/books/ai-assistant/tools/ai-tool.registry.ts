@@ -7,6 +7,7 @@ const AiToolDefinitions: readonly AiToolDefinition[] = [
   { name: AiModuleTools.EXPLAIN, permissionAction: PermissionAction.VIEW },
   { name: AiModuleTools.OPEN, permissionAction: PermissionAction.VIEW },
   { name: AiModuleTools.PURCHASE_REQUEST_PREPARE, permissionAction: PermissionAction.CREATE },
+  { name: AiModuleTools.TRANSACTION_PREPARE, permissionAction: PermissionAction.CREATE },
   { name: AiModuleTools.TERMS_FILTER, permissionAction: PermissionAction.VIEW },
   { name: AiModuleTools.TERMS_PREPARE, permissionAction: PermissionAction.CREATE },
   { name: AiModuleTools.TERMS_SEARCH, permissionAction: PermissionAction.VIEW },

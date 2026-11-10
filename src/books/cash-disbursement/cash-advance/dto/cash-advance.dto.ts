@@ -473,6 +473,9 @@ export class CashAdvanceRecordResponseDto {
   @ApiProperty({ enum: CashAdvanceStatus, example: CashAdvanceStatus.DRAFT })
   status: CashAdvanceStatus;
 
+  @ApiPropertyOptional({ description: 'An active Cash Voucher or Disbursement Voucher uses this Cash Advance.' })
+  hasActiveVoucherUsage?: boolean;
+
   @ApiPropertyOptional({ description: 'Derived status shown on the Cash Advance list.' })
   displayStatus?: string;
 
@@ -481,6 +484,9 @@ export class CashAdvanceRecordResponseDto {
 
   @ApiPropertyOptional({ description: 'Derived settlement status.' })
   settlementStatus?: string;
+
+  @ApiPropertyOptional({ description: 'Whether this request is eligible for manual closure by the current user.' })
+  canManuallyClose?: boolean;
 
   @ApiPropertyOptional({ description: 'Remaining refund or reimbursement amount in transaction currency.' })
   settlementOutstanding?: string | null;

@@ -12,6 +12,10 @@ This document defines a simple architecture that can grow with Neo AI without cr
 
 Neo AI currently supports chat, navigation, voice transcription, Purchase Request draft preparation, and Terms Maintenance commands.
 
+### Cash process draft preparation (implemented 10 November 2026)
+
+Named requests to prepare PCV, PCR, RF, RFR, CA, CV, DV, JV, OR, CR, or AR are parsed locally before the Gemini chat call. The assistant returns only an unsaved Add form action with limited purpose, party, amount, and optional exact source reference data. Create permission is checked for the target module. Only supported source pairs are accepted: PCV→PCR, RF→RFR, PCR/RFR/CA→CV or DV, CV/DV→JV, and CA→OR/CR/AR. The frontend resolves the reference through the existing branch and company scoped Copy From candidate flow; an unavailable reference is not linked. Posting, approval, and save remain in the owning module.
+
 The backend module catalog contains 82 entries, while the assistant currently knows only a small hard-coded subset. The central assistant service also contains prompting, response parsing, fallback behavior, permissions, module descriptions, and transcription coordination.
 
 Relevant files:
