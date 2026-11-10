@@ -119,3 +119,5 @@ These unit tests use mocked persistence. A real database and browser cycle must 
 The CA attachment UI has no attachment persistence contract in the inspected write API and schema. This is independent of settlement computation.
 
 Refund candidates include Remarks from the qualifying posted liquidation JV. AR, CR and OR use those Remarks in their Cash Advance Refund picker and copied receipt header/Particulars, with generated fallback wording only when the JV Remarks are blank. The CA remains the refund settlement reference. The settlement service's refund candidate regression covers all three receipt document types.
+
+Refund candidates also carry the CA detail's Disbursement Type ID and current name (falling back to its saved name). AR/CR/OR Copy From uses that name as Collection Type while preserving the resolved employee advance account, amount, party, reference, and JV particulars. Refund eligibility and posting rules are unchanged. The settlement candidate regression checks these fields for all three receipt types.

@@ -96,7 +96,16 @@ export class CashAdvanceSettlementService {
             partyTypes: true,
           },
         },
-        details: { select: { partyId: true, partyCodeSnapshot: true, disbursementAccountId: true } },
+        details: {
+          select: {
+            partyId: true,
+            partyCodeSnapshot: true,
+            disbursementAccountId: true,
+            disbursementTypeId: true,
+            disbursementTypeSnapshot: true,
+            disbursementType: { select: { name: true } },
+          },
+        },
       },
     });
   }
@@ -498,7 +507,16 @@ export class CashAdvanceSettlementService {
             partyTypes: true,
           },
         },
-        details: { select: { partyId: true, partyCodeSnapshot: true, disbursementAccountId: true } },
+        details: {
+          select: {
+            partyId: true,
+            partyCodeSnapshot: true,
+            disbursementAccountId: true,
+            disbursementTypeId: true,
+            disbursementTypeSnapshot: true,
+            disbursementType: { select: { name: true } },
+          },
+        },
       },
       take: 2,
     });
@@ -693,6 +711,12 @@ export class CashAdvanceSettlementService {
         accountCode: account.accountCode,
         accountTitle: account.accountTitle,
         remarks: state.reimbursementJournal?.remarks ?? null,
+        ...(query.purpose === 'REFUND'
+          ? {
+              disbursementTypeId: advance.details[0]?.disbursementTypeId?.toString(),
+              disbursementTypeName: advance.details[0]?.disbursementType?.name ?? advance.details[0]?.disbursementTypeSnapshot ?? undefined,
+            }
+          : {}),
         ...(checkSource
           ? {
               journalVoucherNo: checkSource.number,

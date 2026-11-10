@@ -301,7 +301,19 @@ describe('CashAdvanceSettlementService guards', () => {
   it.each(['OR', 'CR', 'AR'] as const)('keeps %s refunds available only for the outstanding balance without a pending JV', async (documentType) => {
     const { service, tx } = setup();
     tx.cashAdvance.findMany.mockResolvedValue([{ id: advance.id }] as never);
-    tx.cashAdvance.findFirst.mockResolvedValue({ ...advance, documentDate: new Date('2026-11-04') });
+    tx.cashAdvance.findFirst.mockResolvedValue({
+      ...advance,
+      documentDate: new Date('2026-11-04'),
+      details: [
+        {
+          partyId: 9n,
+          disbursementAccountId: 12n,
+          disbursementTypeId: 15n,
+          disbursementTypeSnapshot: 'Old Employee Advance',
+          disbursementType: { name: 'Employee Advance' },
+        },
+      ],
+    });
     const state = {
       finalPosted: true,
       pendingLiquidation: false,
@@ -314,6 +326,9 @@ describe('CashAdvanceSettlementService guards', () => {
     const query = { purpose: 'REFUND' as const, documentType };
     expect((await service.findSettlementCandidates(user, query)).records[0]).toMatchObject({
       availableAmount: 1500,
+      disbursementTypeId: '15',
+      disbursementTypeName: 'Employee Advance',
+      accountCode: '1010103004',
       transactionNo: advance.transactionNo,
       remarks: 'Cash Advance for field work\nUnused funds returned',
     });

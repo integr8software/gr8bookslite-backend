@@ -148,8 +148,8 @@ export class CollectionTypeOptionResponseDto {
   @ApiProperty()
   id!: string;
 
-  @ApiProperty({ enum: DefaultAccountTemplateType })
-  type!: DefaultAccountTemplateType;
+  @ApiProperty({ enum: [...Object.values(DefaultAccountTemplateType), 'SERVICE'] })
+  type!: DefaultAccountTemplateType | 'SERVICE';
 
   @ApiProperty()
   defaultAccountName!: string;
