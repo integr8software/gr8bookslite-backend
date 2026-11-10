@@ -1,6 +1,6 @@
 import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import { Injectable } from '@nestjs/common';
-import { AccountNature, ChartAccountStatus, DefaultAccountTemplateType } from '#gr8neo/prisma/books';
+import { AccountNature, ChartAccountStatus, DefaultAccountTemplateType, ServiceMaintenanceType } from '#gr8neo/prisma/books';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
@@ -32,8 +32,47 @@ export class CollectionTypeLookupService {
   async findCollectionOptionsForCompanyUser(user: AuthUser, query: CollectionTypeOptionQueryDto) {
     const companyId = await this.ensureOptionAccess(user);
 
+    const options = await this.findDefaultAccountOptions(companyId, query, query.includeReceiptTypes ? undefined : DefaultAccountTemplateType.COLLECTION);
+    if (!query.includeReceiptTypes) return { options };
+
+    const search = query.search?.trim();
+    const services = await this.prisma.serviceMaintenance.findMany({
+      where: {
+        companyId,
+        deletedAt: null,
+        status: query.status ?? ChartAccountStatus.ACTIVE,
+        serviceType: ServiceMaintenanceType.SALES,
+        ...(search
+          ? {
+              OR: [
+                { serviceName: { contains: search, mode: 'insensitive' } },
+                { description: { contains: search, mode: 'insensitive' } },
+                { revenueCoa: { accountCode: { contains: search, mode: 'insensitive' } } },
+                { revenueCoa: { accountTitle: { contains: search, mode: 'insensitive' } } },
+              ],
+            }
+          : {}),
+      },
+      include: { revenueCoa: true },
+      orderBy: [{ serviceName: 'asc' }, { id: 'asc' }],
+    });
+
     return {
-      options: await this.findDefaultAccountOptions(companyId, query, DefaultAccountTemplateType.COLLECTION),
+      options: [
+        ...options,
+        ...services.map((service) => ({
+          id: `service:${service.id}`,
+          type: 'SERVICE' as const,
+          defaultAccountName: service.serviceName,
+          description: service.description ?? '',
+          status: service.status,
+          chartAccountId: service.revenueCoa.id.toString(),
+          accountCode: service.revenueCoa.accountCode,
+          accountTitle: service.revenueCoa.accountTitle,
+          accountType: service.revenueCoa.accountType,
+          accountNature: service.revenueCoa.accountNature,
+        })),
+      ],
     };
   }
 

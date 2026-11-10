@@ -2,6 +2,8 @@
 
 Journal Voucher (`JV`) stores journal transactions and exposes eligible posted lines to downstream modules. Cash Advance liquidation uses a JV linked to a posted Employee Advance release.
 
+Posted CV/DV releases from a Cash Advance with multiple employee rows are eligible for JV copying. Availability still requires an effective release and positive unliquidated balance. Settlement totals match advance clearing by each CA employee's party code and advance account, then aggregate the posted credits for the linked release. Refund and reimbursement settlement retain their separate single-employee restriction.
+
 ## Backend, persistence, and API
 
 The live NestJS module is `src/books/general-journal/journal-voucher/` in the backend. `journal-voucher.service.ts` owns lifecycle, numbering, source linkage, approval-aware status, audit, and journal persistence. `services/journal-voucher-accounting.service.ts` owns balance validation. `services/journal-voucher-lookup.service.ts` supplies branch, tax, party, account, responsibility center, currency, and maintenance options. `copy-from/journal-voucher-copy-source.service.ts` exposes eligible posted JV details to downstream modules.
@@ -31,7 +33,9 @@ Active company and module permissions gate access. Lists resolve a branch. Sourc
 
 With an active approval workflow, submission targets `FOR_APPROVAL`. Otherwise a for-approval request resolves to `POSTED`. The server updates status and journal evidence transactionally and applies the configured numbering and audit fields. Use the server's state and authorization decisions in callers.
 
-One JV can reference one posted CV or DV. For an **Employee Advance** release, the service serializes reservation on the source, blocks another active draft or for-approval JV, and checks that the copied amount matches current availability. A later JV may use the remaining eligible source after partial liquidation. Prefer persisted `cvId`/`dvId` relationships for linkage. Source-number lookup uses related detail rows.
+One JV can reference multiple posted CV/DV releases from the same Cash Advance when the CA setting `journalVoucherReleaseMode` is `COMBINED` (the default). In `SEPARATE` mode, the backend requires one release per JV. Other payment-voucher copying remains limited to one source. For an **Employee Advance** release, the service serializes reservation on each source, blocks another active draft or for-approval JV, and checks each copied amount plus the combined CA-wide remaining balance. A later JV may use remaining eligible amounts after partial liquidation. The existing `cvId`/`dvId` fields retain the first source of each type for legacy callers; relational source-detail rows retain every copied voucher number and are included in source queries. Submitted multi-release accounting must credit the advance account with separate CV/DV references, no more than each source's copied amount.
+
+The **Cash Advance Disbursement** picker groups posted release sources by the persisted Cash Advance ID returned from `GET /payment-voucher-usage`. Each source carries its attributable released amount, current eligible balance, the CA's remaining balance, and its release date. The frontend shows one CA row with the sum of distinct effective releases, latest release date, and eligible balance capped at the CA's remaining balance before filtering or pagination. In `COMBINED` mode, applying that row rechecks each source and allocates the CA's remaining balance across its eligible releases in one JV. In `SEPARATE` mode, applying the row prompts for one eligible CV/DV release. Posted settlement reads the distinct CV/DV references on that JV and credits each release once. A source with a pending refund has zero eligible balance without losing its historical released amount.
 
 The frontend derives expense or income entries from detail rows and applies configured VAT and withholding accounts. In the employee advance copy flow, `reconcileJournalVoucherAdvance` proposes advance-clearing and Employee Payable lines from net entries. The backend validates and posts the journal, while CA settlement uses the same net employee funding and displays qualifying gross expense separately. See the PHP 5,500 gross regression case in `docs/modules/cash-disbursement/cash-advance/CASH_ADVANCE_DOCUMENTATION.md` for the settlement example and payment guard.
 
@@ -39,7 +43,7 @@ The frontend derives expense or income entries from detail rows and applies conf
 
 - The stable module code is `JV`. Its catalog entries live in `prisma/core/seeds/moduleCatalog.ts` and `prisma/core/seeds/moduleSystemCatalog.ts`.
 - Preserve `Inclusive`, `Gross Up`, and `None` as the WHT treatment values and keep the `atc*` API fields compatible. The DTO suite rejects obsolete spellings.
-- Preserve source reservation by persisted release ID and relational source references. Keep posted accounting lines independent of the net CA settlement balance.
+- Preserve source reservation by persisted release ID and relational source references. Keep posted accounting lines independent of the net CA settlement balance. Multi-release posting depends on source-specific advance-credit `refNo` values; do not collapse these to one CA-level line.
 
 ## Verification and open coverage
 

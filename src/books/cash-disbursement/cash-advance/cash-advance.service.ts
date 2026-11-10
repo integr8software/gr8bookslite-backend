@@ -21,6 +21,14 @@ import { ModuleSettingsService, type CashAdvanceSettings } from '../../system-ad
 
 const BatchTransNoPattern = /^(CA-(?:\d{4}-)?\d{6})/;
 const CashAdvanceModuleCode = 'CA';
+const ActiveCashVoucherStatuses = [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.POSTED];
+const ActiveDisbursementVoucherStatuses = [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.POSTED];
+
+function cashAdvanceUsageReferences(rows: Array<{ id: bigint; transactionNo: string; legacyId?: string | null }>) {
+  return rows
+    .flatMap((row) => [row.id.toString(), row.transactionNo, row.legacyId, formatCashAdvanceReference(row.transactionNo)])
+    .filter((reference): reference is string => Boolean(reference));
+}
 
 export const CashAdvanceInclude = {
   details: { orderBy: { lineNumber: 'asc' as const }, include: { disbursementAccount: true, disbursementType: true } },
@@ -462,9 +470,7 @@ export class CashAdvanceService {
     rows: Array<{ id: bigint; transactionNo: string; legacyId?: string | null }>,
     targetStatus: CashAdvanceStatus,
   ) {
-    const references = rows
-      .flatMap((row) => [row.id.toString(), row.transactionNo, row.legacyId, formatCashAdvanceReference(row.transactionNo)])
-      .filter(Boolean) as string[];
+    const references = cashAdvanceUsageReferences(rows);
 
     const [cashUsage, disbursementUsage] = await Promise.all([
       this.prisma.cashVoucherDetail.findFirst({
@@ -474,7 +480,7 @@ export class CashAdvanceService {
           voucher: {
             deletedAt: null,
             referenceModule: CashAdvanceCopySourceLabel,
-            status: { in: [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.POSTED] },
+            status: { in: ActiveCashVoucherStatuses },
           },
         },
         select: { id: true, voucher: { select: { transactionNo: true } } },
@@ -486,7 +492,7 @@ export class CashAdvanceService {
           voucher: {
             deletedAt: null,
             referenceModule: CashAdvanceCopySourceLabel,
-            status: { in: [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.POSTED] },
+            status: { in: ActiveDisbursementVoucherStatuses },
           },
         },
         select: { id: true, voucher: { select: { transactionNo: true } } },
@@ -632,11 +638,11 @@ export class CashAdvanceService {
         partyId: party?.id ?? null,
         partyCodeSnapshot: partyCode,
         partyNameSnapshot: partyName,
-        disbursementAccountId: itemDisbursementType?.expenseCoa?.id ?? (index === 0 ? disbursementAccount?.id : null),
-        accountCodeSnapshot: itemDisbursementType?.expenseCoa?.accountCode ?? (index === 0 ? accountCode : ''),
-        accountTitleSnapshot: itemDisbursementType?.expenseCoa?.accountTitle ?? (index === 0 ? disbursementAccount?.accountTitle : null),
-        disbursementTypeId: itemDisbursementType?.id ?? (index === 0 ? (disbursementType?.id ?? null) : null),
-        disbursementTypeSnapshot: itemDisbursementType?.name ?? (index === 0 ? (disbursementType?.name ?? null) : null),
+        disbursementAccountId: itemDisbursementType?.expenseCoa?.id ?? disbursementAccount?.id ?? null,
+        accountCodeSnapshot: itemDisbursementType?.expenseCoa?.accountCode ?? accountCode,
+        accountTitleSnapshot: itemDisbursementType?.expenseCoa?.accountTitle ?? disbursementAccount?.accountTitle ?? null,
+        disbursementTypeId: itemDisbursementType?.id ?? disbursementType?.id ?? null,
+        disbursementTypeSnapshot: itemDisbursementType?.name ?? disbursementType?.name ?? null,
         responsibilityCenterId: responsibilityCenter?.id ?? null,
         responsibilityCenterSnapshot: responsibilityCenter?.name ?? null,
         responsibilityCenterCodeSnapshot: responsibilityCenter?.code ?? null,
@@ -771,6 +777,29 @@ export class CashAdvanceService {
       groups.set(batchNo, [...(groups.get(batchNo) ?? []), row]);
     }
 
+    const references = [...new Set(cashAdvanceUsageReferences(rows))];
+    const [cashUsage, disbursementUsage] = references.length
+      ? await Promise.all([
+          this.prisma.cashVoucherDetail.findMany({
+            where: {
+              companyId: rows[0].companyId,
+              referenceId: { in: references },
+              voucher: { deletedAt: null, referenceModule: CashAdvanceCopySourceLabel, status: { in: ActiveCashVoucherStatuses } },
+            },
+            select: { referenceId: true },
+          }),
+          this.prisma.disbursementVoucherDetail.findMany({
+            where: {
+              companyId: rows[0].companyId,
+              referenceId: { in: references },
+              voucher: { deletedAt: null, referenceModule: CashAdvanceCopySourceLabel, status: { in: ActiveDisbursementVoucherStatuses } },
+            },
+            select: { referenceId: true },
+          }),
+        ])
+      : [[], []];
+    const usedReferences = new Set([...cashUsage, ...disbursementUsage].map((usage) => usage.referenceId));
+
     const userIds = new Set<number>();
     for (const row of rows) {
       if (row.createdByUserId) userIds.add(row.createdByUserId);
@@ -859,6 +888,7 @@ export class CashAdvanceService {
           toAccountNo: first.toAccountNo ?? '',
           remarks: first.remarks ?? '',
           status: first.status,
+          hasActiveVoucherUsage: cashAdvanceUsageReferences(batchRows).some((reference) => usedReferences.has(reference)),
           formValues: {
             disbursementTypeId: first.details[0]?.disbursementTypeId?.toString() ?? undefined,
             disbursementType: first.details[0]?.disbursementType?.name ?? first.details[0]?.disbursementTypeSnapshot ?? undefined,

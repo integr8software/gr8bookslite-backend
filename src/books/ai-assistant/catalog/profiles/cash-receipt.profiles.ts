@@ -1,8 +1,12 @@
+import { AiModuleTools } from '../ai-module-profile.types';
 import { defineAiModuleProfiles } from './profile.helpers';
+
+const draftTools = [AiModuleTools.EXPLAIN, AiModuleTools.OPEN, AiModuleTools.TRANSACTION_PREPARE] as const;
 
 export const CashReceiptProfiles = defineAiModuleProfiles([
   {
     moduleCode: 'OR',
+    tools: draftTools,
     name: 'Official Receipt',
     area: 'Cash Receipt',
     aliases: ['official receipts', 'customer official receipt'],
@@ -10,6 +14,7 @@ export const CashReceiptProfiles = defineAiModuleProfiles([
   },
   {
     moduleCode: 'CR',
+    tools: draftTools,
     name: 'Collection Receipt',
     area: 'Cash Receipt',
     aliases: ['collection receipts', 'customer collection'],
@@ -17,6 +22,7 @@ export const CashReceiptProfiles = defineAiModuleProfiles([
   },
   {
     moduleCode: 'AR',
+    tools: draftTools,
     name: 'Acknowledgement Receipt',
     area: 'Cash Receipt',
     aliases: ['acknowledgment receipt', 'acknowledgement receipts'],
