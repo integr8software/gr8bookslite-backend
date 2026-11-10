@@ -30,6 +30,7 @@ import { JournalVoucherCopySourceService } from '../../general-journal/journal-v
 import { resolveReceiptNo } from '../shared/receipt-number.util';
 import {
   findTransactionNumberForCompanyBranch,
+  lockNumberSequence,
   generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
@@ -201,7 +202,22 @@ export class OfficialReceiptService {
         });
         const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
           tx,
-          { branchUnitId, companyId, moduleCode: OfficialReceiptModuleCode },
+          {
+            branchUnitId,
+            companyId,
+            moduleCode: OfficialReceiptModuleCode,
+            isUsed: (number, context) =>
+              tx.officialReceipt
+                .findFirst({
+                  where: {
+                    companyId,
+                    ...(context.scope === 'branch' ? { branchUnitId } : {}),
+                    OR: [{ temporaryId: { equals: number, mode: 'insensitive' } }, { transactionNo: { equals: number, mode: 'insensitive' } }],
+                  },
+                  select: { id: true },
+                })
+                .then(Boolean),
+          },
           this.core.numberingReferences(),
         );
         const numbering = await findTransactionNumberForCompanyBranch(
@@ -442,6 +458,12 @@ export class OfficialReceiptService {
     }
 
     const receipt = await this.prisma.$transaction(async (tx) => {
+      await lockNumberSequence(tx, companyId, OfficialReceiptModuleCode);
+      const latest = await tx.officialReceipt.findUniqueOrThrow({ where: { id: officialReceiptId }, include: OfficialReceiptInclude });
+      if (latest.status === targetStatus) return latest;
+      if (latest.status !== current.status || latest.transactionNo !== current.transactionNo) {
+        throw new ConflictException('Official receipt changed while updating its status. Refresh and try again.');
+      }
       const transactionNo =
         targetStatus === OfficialReceiptStatus.POSTED && current.temporaryId && current.transactionNo === current.temporaryId
           ? await this.resolveTransactionNumberForCreate(tx, { branchUnitId: current.branchUnitId, companyId, requestedTransactionNo: null })
@@ -849,6 +871,8 @@ export class OfficialReceiptService {
       return currentTransactionNo;
     }
 
+    await lockNumberSequence(tx, companyId, OfficialReceiptModuleCode);
+
     const sequence = await findTransactionNumberForCompanyBranch(
       tx,
       {
@@ -1017,9 +1041,8 @@ export class OfficialReceiptService {
       where: {
         ...(scope === 'branch' ? { branchUnitId } : {}),
         companyId,
-        deletedAt: null,
         id: excludedReceiptId ? { not: excludedReceiptId } : undefined,
-        transactionNo: { equals: transactionNo, mode: 'insensitive' },
+        OR: [{ transactionNo: { equals: transactionNo, mode: 'insensitive' } }, { temporaryId: { equals: transactionNo, mode: 'insensitive' } }],
       },
       select: { id: true },
     });
@@ -1035,7 +1058,7 @@ export class OfficialReceiptService {
         where: {
           ...(scope === 'branch' ? { branchUnitId } : {}),
           companyId,
-          transactionNo: { equals: transactionNo, mode: 'insensitive' },
+          OR: [{ transactionNo: { equals: transactionNo, mode: 'insensitive' } }, { temporaryId: { equals: transactionNo, mode: 'insensitive' } }],
         },
         select: { id: true },
       })

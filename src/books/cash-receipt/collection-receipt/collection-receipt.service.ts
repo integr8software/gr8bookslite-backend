@@ -30,6 +30,7 @@ import { resolveReceiptNo } from '../shared/receipt-number.util';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
   findTransactionNumberForCompanyBranch,
+  lockNumberSequence,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
@@ -195,6 +196,17 @@ export class CollectionReceiptService {
             branchUnitId,
             companyId,
             moduleCode: CollectionReceiptModuleCode,
+            isUsed: (number, context) =>
+              tx.collectionReceipt
+                .findFirst({
+                  where: {
+                    companyId,
+                    ...(context.scope === 'branch' ? { branchUnitId } : {}),
+                    OR: [{ temporaryId: { equals: number, mode: 'insensitive' } }, { transactionNo: { equals: number, mode: 'insensitive' } }],
+                  },
+                  select: { id: true },
+                })
+                .then(Boolean),
           },
           this.core.numberingReferences(),
         );
@@ -437,6 +449,12 @@ export class CollectionReceiptService {
     }
 
     const receipt = await this.prisma.$transaction(async (tx) => {
+      await lockNumberSequence(tx, companyId, CollectionReceiptModuleCode);
+      const latest = await tx.collectionReceipt.findUniqueOrThrow({ where: { id: collectionReceiptId }, include: CollectionReceiptInclude });
+      if (latest.status === targetStatus) return latest;
+      if (latest.status !== current.status || latest.transactionNo !== current.transactionNo) {
+        throw new ConflictException('Collection receipt changed while updating its status. Refresh and try again.');
+      }
       const transactionNo =
         targetStatus === CollectionReceiptStatus.POSTED && current.temporaryId && current.transactionNo === current.temporaryId
           ? await resolveTransactionNumberForCompanyBranch(
@@ -834,6 +852,8 @@ export class CollectionReceiptService {
       return currentTransactionNo;
     }
 
+    await lockNumberSequence(tx, companyId, CollectionReceiptModuleCode);
+
     const sequence = await findTransactionNumberForCompanyBranch(
       tx,
       {
@@ -1002,9 +1022,8 @@ export class CollectionReceiptService {
       where: {
         ...(scope === 'branch' ? { branchUnitId } : {}),
         companyId,
-        deletedAt: null,
         id: excludedReceiptId ? { not: excludedReceiptId } : undefined,
-        transactionNo: { equals: transactionNo, mode: 'insensitive' },
+        OR: [{ transactionNo: { equals: transactionNo, mode: 'insensitive' } }, { temporaryId: { equals: transactionNo, mode: 'insensitive' } }],
       },
       select: { id: true },
     });
@@ -1020,7 +1039,7 @@ export class CollectionReceiptService {
         where: {
           ...(scope === 'branch' ? { branchUnitId } : {}),
           companyId,
-          transactionNo: { equals: transactionNo, mode: 'insensitive' },
+          OR: [{ transactionNo: { equals: transactionNo, mode: 'insensitive' } }, { temporaryId: { equals: transactionNo, mode: 'insensitive' } }],
         },
         select: { id: true },
       })

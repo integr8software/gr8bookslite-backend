@@ -9,7 +9,7 @@ import { RegistryModuleTypeWhere, TransactionNumberBranchUnitTypes } from './con
 import { UpdateTransactionNumberSequenceDto } from './dto/update-transaction-number-sequence.dto';
 import { mapModuleTransactionNumberSetup } from './mappers/transaction-number-sequence.mapper';
 import { groupSequencesByModuleId, mapTransactionNumberInputMode, mapTransactionNumberStatus } from './utils/transaction-number-sequence-group.util';
-import { generateTransactionNumberForCompanyBranch } from './transaction-number-sequence.helper';
+import { generateTransactionNumberForCompanyBranch, suggestTemporaryTransactionNumberForCompanyBranch } from './transaction-number-sequence.helper';
 
 type SequenceWriteClient = Prisma.TransactionClient;
 
@@ -82,6 +82,25 @@ export class TransactionNumberSequencesService {
     };
   }
 
+  async previewTemporary(user: AuthUser, moduleId: number, branchUnitId: number) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.ensureCompanyAccess(user, companyId);
+    const module = await this.core.findFirstModule({
+      where: { OR: RegistryModuleTypeWhere, id: moduleId, isActive: true },
+      select: { code: true },
+    });
+    if (!module) throw new NotFoundException('Transaction module not found.');
+
+    const temporaryId = await this.prisma.$transaction((tx) =>
+      suggestTemporaryTransactionNumberForCompanyBranch(
+        tx,
+        { branchUnitId, companyId, createDefaultIfMissing: true, moduleCode: module.code },
+        this.core.numberingReferences(),
+      ),
+    );
+    return { temporaryId };
+  }
+
   async update(user: AuthUser, moduleId: number, dto: UpdateTransactionNumberSequenceDto) {
     const companyId = this.getActiveCompanyId(user);
     await this.ensureCompanyAdminAccess(user, companyId);
@@ -113,56 +132,36 @@ export class TransactionNumberSequencesService {
 
     await this.ensureStartingNumberAvailable(companyId, module.code, branchUnitIds, dto);
 
-    const existingSequences = await this.prisma.transactionNumberSequence.findMany({
-      where: {
-        moduleId,
-        branchUnitId: {
-          in: branchUnitIds,
-        },
-      },
-      select: {
-        currentNumber: true,
-      },
-    });
-    const currentNumber = Math.max(dto.currentNumber, dto.startingNumber, ...existingSequences.map((sequence) => sequence.currentNumber));
-    const data = {
-      currentNumber,
-      inputMode: mapTransactionNumberInputMode(dto.inputMode),
-      padding: dto.padding,
-      prefix: dto.prefix.trim(),
-      startingNumber: dto.startingNumber,
-      status: mapTransactionNumberStatus(dto.status),
-      suffix: dto.suffix?.trim() ?? '',
-      temporaryCurrentNumber: dto.startingNumber,
-    } satisfies Omit<Prisma.TransactionNumberSequenceUncheckedCreateInput, 'branchUnitId' | 'moduleId'>;
-
-    await this.prisma.$transaction([
-      this.prisma.transactionNumberSequence.deleteMany({
-        where: {
-          moduleId,
-          AND: [{ branchUnitId: { in: (await this.core.units(companyId)).map((unit) => unit.id) } }],
-          branchUnitId: {
-            notIn: branchUnitIds,
-          },
-        },
-      }),
-      ...branchUnitIds.map((branchUnitId) =>
-        this.prisma.transactionNumberSequence.upsert({
-          where: {
-            moduleId_branchUnitId: {
-              branchUnitId,
-              moduleId,
-            },
-          },
-          create: {
-            ...data,
-            branchUnitId,
-            moduleId,
-          },
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(7062::int, hashtext(${`transaction-number:${companyId}:${module.code}`}))`);
+      const existingSequences = await tx.transactionNumberSequence.findMany({
+        where: { moduleId, branchUnitId: { in: branchUnitIds } },
+        select: { currentNumber: true, temporaryCurrentNumber: true },
+      });
+      const currentNumber = Math.max(dto.currentNumber, dto.startingNumber, ...existingSequences.map((sequence) => sequence.currentNumber));
+      const temporaryCurrentNumber = Math.max(dto.startingNumber, ...existingSequences.map((sequence) => sequence.temporaryCurrentNumber));
+      const data = {
+        currentNumber,
+        inputMode: mapTransactionNumberInputMode(dto.inputMode),
+        padding: dto.padding,
+        prefix: dto.prefix.trim(),
+        startingNumber: dto.startingNumber,
+        status: mapTransactionNumberStatus(dto.status),
+        suffix: dto.suffix?.trim() ?? '',
+        temporaryCurrentNumber,
+      } satisfies Omit<Prisma.TransactionNumberSequenceUncheckedCreateInput, 'branchUnitId' | 'moduleId'>;
+      const companyBranchIds = (await this.core.units(companyId)).map((unit) => unit.id);
+      await tx.transactionNumberSequence.deleteMany({
+        where: { moduleId, AND: [{ branchUnitId: { in: companyBranchIds } }], branchUnitId: { notIn: branchUnitIds } },
+      });
+      for (const branchUnitId of branchUnitIds) {
+        await tx.transactionNumberSequence.upsert({
+          where: { moduleId_branchUnitId: { branchUnitId, moduleId } },
+          create: { ...data, branchUnitId, moduleId },
           update: data,
-        }),
-      ),
-    ]);
+        });
+      }
+    });
 
     const updatedSequences = await this.prisma.transactionNumberSequence.findMany({
       where: {
@@ -236,6 +235,7 @@ export class TransactionNumberSequencesService {
     }
 
     const result = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(7062::int, hashtext(${`transaction-number:${companyId}:${module.code}`}))`);
       const sequences = await tx.transactionNumberSequence.findMany({
         where: {
           moduleId,
@@ -243,10 +243,12 @@ export class TransactionNumberSequencesService {
         },
         select: {
           branchUnitId: true,
+          currentNumber: true,
           padding: true,
           prefix: true,
           startingNumber: true,
           suffix: true,
+          temporaryCurrentNumber: true,
         },
         orderBy: {
           branchUnitId: 'asc',
@@ -258,6 +260,9 @@ export class TransactionNumberSequencesService {
       }
 
       const resetNumber = Math.max(startingNumber, 0);
+      if (sequences.some((sequence) => resetNumber < sequence.currentNumber || resetNumber < sequence.temporaryCurrentNumber)) {
+        throw new ConflictException('Cannot reset numbering below an already allocated transaction or temporary number.');
+      }
       for (const sequence of sequences) {
         const candidate = `${sequence.prefix}${String(resetNumber).padStart(sequence.padding, '0')}${sequence.suffix}`;
         const recordCount = await this.countIssuedNumber(tx, companyId, module.code, [sequence.branchUnitId], candidate);

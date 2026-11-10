@@ -104,8 +104,9 @@ describe('OfficialReceiptService approval journal sync', () => {
     };
     const updateMany = jest.fn().mockResolvedValue({ count: 1 });
     const tx = {
+      $executeRaw: jest.fn().mockResolvedValue(0),
       cashAdvanceSettlementDocument: { findUnique: jest.fn().mockResolvedValue(null) },
-      officialReceipt: { update: jest.fn().mockResolvedValue({ ...current, status: target }) },
+      officialReceipt: { findUniqueOrThrow: jest.fn().mockResolvedValue(current), update: jest.fn().mockResolvedValue({ ...current, status: target }) },
       journalEntryHeader: { updateMany },
     };
     const service = new OfficialReceiptService(
@@ -132,6 +133,45 @@ describe('OfficialReceiptService approval journal sync', () => {
   });
 });
 
+describe('OfficialReceiptService concurrent posting', () => {
+  it('does not allocate another actual number when the receipt was already posted', async () => {
+    const current = {
+      id: 8n,
+      branchUnitId: 4,
+      status: OfficialReceiptStatus.FOR_APPROVAL,
+      temporaryId: 'ORTMP-000001',
+      transactionNo: 'ORTMP-000001',
+      partyCodeSnapshot: 'EMP-8',
+      currencyCode: 'PHP',
+      exchangeRate: 1,
+      grossAmount: 500,
+      details: [],
+      journalEntries: [],
+    };
+    const posted = { ...current, status: OfficialReceiptStatus.POSTED, transactionNo: 'OR000001' };
+    const update = jest.fn();
+    const tx = {
+      $executeRaw: jest.fn().mockResolvedValue(0),
+      officialReceipt: { findUniqueOrThrow: jest.fn().mockResolvedValue(posted), update },
+    };
+    const service = new OfficialReceiptService(
+      { persistence: { $transaction: (callback: (client: typeof tx) => Promise<unknown>) => callback(tx) } } as unknown as BooksPrismaService,
+      dummyCore,
+      { validatePersistedPayload: jest.fn() } as unknown as OfficialReceiptAccountingService,
+      {} as JournalVoucherCopySourceService,
+      {} as CashAdvanceSettlementService,
+    );
+    jest.spyOn(service as never, 'findReceiptOrThrow').mockResolvedValue(current as never);
+    jest.spyOn(service as never, 'resolveSubmissionStatus').mockResolvedValue(OfficialReceiptStatus.POSTED as never);
+    jest.spyOn(service as never, 'attachJournalEntries').mockResolvedValue([posted] as never);
+    jest.spyOn(service as never, 'mapReceiptsWithAuditUsers').mockResolvedValue([posted] as never);
+
+    await service.updateStatus({ id: 2, companyId: 12, permissions: ['OR:update'] } as AuthUser, '8', { status: OfficialReceiptStatus.POSTED });
+    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    expect(update).not.toHaveBeenCalled();
+  });
+});
+
 describe('OfficialReceiptService save submission and audit', () => {
   it.each([true, false])('submits with approval workflow = %s and synchronizes the journal and audit', async (hasWorkflow) => {
     const target = hasWorkflow ? OfficialReceiptStatus.FOR_APPROVAL : OfficialReceiptStatus.POSTED;
@@ -154,8 +194,9 @@ describe('OfficialReceiptService save submission and audit', () => {
     const createAuditLog = jest.fn().mockResolvedValue({});
     const reserveCopiedSettlement = jest.fn().mockResolvedValue(undefined);
     const tx = {
+      $executeRaw: jest.fn().mockResolvedValue(0),
       approvalRule: { findFirst: jest.fn().mockResolvedValue(hasWorkflow ? { id: 1 } : null) },
-      officialReceipt: { update },
+      officialReceipt: { findUniqueOrThrow: jest.fn().mockResolvedValue(current), update },
       journalEntryHeader: { updateMany },
       cashAdvanceSettlementDocument: { findUnique: jest.fn().mockResolvedValue({ cashAdvanceId: 9n, purpose: 'REFUND' }) },
     };

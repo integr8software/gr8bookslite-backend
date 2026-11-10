@@ -105,7 +105,11 @@ describe('CollectionReceiptService approval journal sync', () => {
     };
     const updateMany = jest.fn().mockResolvedValue({ count: 1 });
     const tx = {
-      collectionReceipt: { update: jest.fn().mockResolvedValue({ ...current, status: CollectionReceiptStatus.FOR_APPROVAL }) },
+      $executeRaw: jest.fn().mockResolvedValue(0),
+      collectionReceipt: {
+        findUniqueOrThrow: jest.fn().mockResolvedValue(current),
+        update: jest.fn().mockResolvedValue({ ...current, status: CollectionReceiptStatus.FOR_APPROVAL }),
+      },
       journalEntryHeader: { updateMany },
     };
     const service = new CollectionReceiptService(
@@ -287,8 +291,9 @@ describe('CollectionReceiptService save submission and audit', () => {
     const createAuditLog = jest.fn().mockResolvedValue({});
     const reserveCopiedSettlement = jest.fn().mockResolvedValue(undefined);
     const tx = {
+      $executeRaw: jest.fn().mockResolvedValue(0),
       approvalRule: { findFirst: jest.fn().mockResolvedValue(hasWorkflow ? { id: 1 } : null) },
-      collectionReceipt: { update },
+      collectionReceipt: { findUniqueOrThrow: jest.fn().mockResolvedValue(current), update },
       journalEntryHeader: { updateMany },
       cashAdvanceSettlementDocument: { findUnique: jest.fn().mockResolvedValue({ cashAdvanceId: 9n, purpose: 'REFUND' }) },
     };
