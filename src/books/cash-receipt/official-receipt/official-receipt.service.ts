@@ -24,6 +24,7 @@ import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../c
 import { writeAuditEvent } from '../../../common/utils/audit-trail.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { assertBankCheckNumbersAvailable } from '../../maintenance/bank-masterfile/bank-masterfile.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
 import { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
@@ -192,6 +193,13 @@ export class OfficialReceiptService {
       const receipt = await this.prisma.$transaction(async (tx) => {
         const references = await this.resolveReceiptReferences(tx, companyId, dto);
         const fromBank = await this.resolveFromBank(tx, companyId, dto.fromBank);
+        if (fromBank)
+          await assertBankCheckNumbersAvailable(tx, {
+            companyId,
+            bankId: fromBank.id,
+            checkNumbers: dto.details.map((detail) => detail.checkNo ?? ''),
+            document: 'OR',
+          });
         await this.journalVoucherCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
           companyId,
@@ -325,6 +333,14 @@ export class OfficialReceiptService {
       const receipt = await this.prisma.$transaction(async (tx) => {
         const references = await this.resolveReceiptReferences(tx, companyId, fullDto);
         const fromBank = await this.resolveFromBank(tx, companyId, fullDto.fromBank);
+        if (fromBank)
+          await assertBankCheckNumbersAvailable(tx, {
+            companyId,
+            bankId: fromBank.id,
+            checkNumbers: fullDto.details.map((detail) => detail.checkNo ?? ''),
+            document: 'OR',
+            documentId: officialReceiptId,
+          });
         await this.journalVoucherCopySourceService.validateCopiedDetails(tx, {
           branchUnitId: current.branchUnitId,
           companyId,

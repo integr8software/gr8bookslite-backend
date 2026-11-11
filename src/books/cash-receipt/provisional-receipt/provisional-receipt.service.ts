@@ -21,6 +21,7 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { assertBankCheckNumbersAvailable } from '../../maintenance/bank-masterfile/bank-masterfile.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { resolveReceiptNo } from '../shared/receipt-number.util';
 import {
@@ -185,6 +186,13 @@ export class ProvisionalReceiptService {
       const receipt = await this.prisma.$transaction(async (tx) => {
         const references = await this.resolveReceiptReferences(tx, companyId, dto);
         const fromBank = await this.resolveFromBank(tx, companyId, dto.fromBank);
+        if (fromBank)
+          await assertBankCheckNumbersAvailable(tx, {
+            companyId,
+            bankId: fromBank.id,
+            checkNumbers: dto.details.map((detail) => detail.checkNo ?? ''),
+            document: 'PVR',
+          });
         const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
           tx,
           {
@@ -296,6 +304,14 @@ export class ProvisionalReceiptService {
       const receipt = await this.prisma.$transaction(async (tx) => {
         const references = await this.resolveReceiptReferences(tx, companyId, fullDto);
         const fromBank = await this.resolveFromBank(tx, companyId, fullDto.fromBank);
+        if (fromBank)
+          await assertBankCheckNumbersAvailable(tx, {
+            companyId,
+            bankId: fromBank.id,
+            checkNumbers: fullDto.details.map((detail) => detail.checkNo ?? ''),
+            document: 'PVR',
+            documentId: provisionalReceiptId,
+          });
         const transactionNo = await this.resolveTransactionNumberForUpdate(tx, {
           branchUnitId: current.branchUnitId,
           companyId,
