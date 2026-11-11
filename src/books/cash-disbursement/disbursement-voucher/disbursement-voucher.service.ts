@@ -25,6 +25,7 @@ import { toJsonInput } from '../../../common/utils/prisma-json.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { assertVoucherBankCheckNumbersAvailable } from '../../maintenance/bank-masterfile/bank-masterfile.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { resolveTaxId } from '../../../common/utils/tax.util';
 import {
@@ -252,6 +253,12 @@ export class DisbursementVoucherService {
       const voucher = await this.prisma.$transaction(async (tx) => {
         const references = await this.resolveVoucherReferences(tx, companyId, effectiveDto, {
           requireDetailAccounts: this.requiresSubmissionValidation(targetStatus),
+        });
+        await assertVoucherBankCheckNumbersAvailable(tx, {
+          companyId,
+          paymentDetails: effectiveDto.paymentDetails,
+          details: effectiveDto.details ?? [],
+          document: 'DV',
         });
         const transactionNo =
           temporaryTransactionNo ??
@@ -502,6 +509,13 @@ export class DisbursementVoucherService {
       const voucher = await this.prisma.$transaction(async (tx) => {
         const references = await this.resolveVoucherReferences(tx, companyId, effectiveDto, {
           requireDetailAccounts: this.requiresSubmissionValidation(targetStatus),
+        });
+        await assertVoucherBankCheckNumbersAvailable(tx, {
+          companyId,
+          paymentDetails: dto.paymentDetails ?? current.paymentDetails,
+          details: dto.details ?? current.details,
+          document: 'DV',
+          documentId: voucherId,
         });
         const transactionNo =
           temporaryTransactionNo ??

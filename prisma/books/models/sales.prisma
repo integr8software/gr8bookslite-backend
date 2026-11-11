@@ -146,6 +146,7 @@ model OfficialReceipt {
   details             OfficialReceiptDetails[]
 
   @@unique([companyId, branchUnitId, transactionNo], map: "official_receipts_company_branch_transaction_no_key")
+  @@unique([companyId, branchUnitId, temporaryId], map: "official_receipts_company_branch_temporary_id_key")
   @@index([companyId, branchUnitId, status], map: "official_receipts_company_branch_status_idx")
   @@index([companyId, documentDate], map: "official_receipts_company_document_date_idx")
   @@index([partyId], map: "official_receipts_party_id_idx")
@@ -242,6 +243,7 @@ model CollectionReceipt {
   details             CollectionReceiptDetails[]
 
   @@unique([companyId, branchUnitId, transactionNo], map: "collection_receipts_company_branch_transaction_no_key")
+  @@unique([companyId, branchUnitId, temporaryId], map: "collection_receipts_company_branch_temporary_id_key")
   @@index([companyId, branchUnitId, status], map: "collection_receipts_company_branch_status_idx")
   @@index([companyId, temporaryId], map: "collection_receipts_company_temporary_id_idx")
   @@index([companyId, documentDate], map: "collection_receipts_company_document_date_idx")
@@ -337,6 +339,7 @@ model AcknowledgementReceipt {
   details             AcknowledgementReceiptDetails[]
 
   @@unique([companyId, branchUnitId, transactionNo], map: "acknowledgement_receipts_company_branch_transaction_no_key")
+  @@unique([companyId, branchUnitId, temporaryId], map: "acknowledgement_receipts_company_branch_temporary_id_key")
   @@index([companyId, branchUnitId, status], map: "acknowledgement_receipts_company_branch_status_idx")
   @@index([companyId, documentDate], map: "acknowledgement_receipts_company_document_date_idx")
   @@index([partyId], map: "acknowledgement_receipts_party_id_idx")
@@ -430,6 +433,7 @@ model ProvisionalReceipt {
   details             ProvisionalReceiptDetails[]
 
   @@unique([companyId, branchUnitId, transactionNo], map: "provisional_receipts_company_branch_transaction_no_key")
+  @@unique([companyId, branchUnitId, temporaryId], map: "provisional_receipts_company_branch_temporary_id_key")
   @@index([companyId, branchUnitId, status], map: "provisional_receipts_company_branch_status_idx")
   @@index([companyId, documentDate], map: "provisional_receipts_company_document_date_idx")
   @@index([partyId], map: "provisional_receipts_party_id_idx")

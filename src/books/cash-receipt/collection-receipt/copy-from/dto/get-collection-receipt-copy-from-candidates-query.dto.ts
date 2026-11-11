@@ -36,6 +36,12 @@ export class GetCollectionReceiptCopyFromCandidatesQueryDto {
   @MaxLength(120)
   search?: string;
 
+  @ApiPropertyOptional({ example: '125', description: 'Sales Invoice ID for the workflow link', maxLength: 40 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  sourceId?: string;
+
   @ApiPropertyOptional({ example: 1, minimum: 1 })
   @IsOptional()
   @Transform(({ value }) => toOptionalInt(value))

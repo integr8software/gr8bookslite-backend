@@ -6,6 +6,7 @@ const calculate = (released: string, liquidated: string, refunded = '0', reimbur
   calculateCashAdvanceSettlement({
     released: D(released),
     liquidated: D(liquidated),
+    employeePayable: Prisma.Decimal.max(D(liquidated).minus(D(released)), D('0')),
     refunded: D(refunded),
     reimbursed: D(reimbursed),
     finalPosted,
@@ -47,6 +48,20 @@ describe('Cash Advance settlement balances', () => {
     const result = calculate('5000', '3000', '0', '0', false);
     expect(result.status).toBe('Not Ready');
     expect(result.advanceOutstanding.toFixed(2)).toBe('2000.00');
+  });
+
+  it('keeps a reimbursed employee payable separate from a later unused release', () => {
+    const result = calculateCashAdvanceSettlement({
+      released: D('2000'),
+      liquidated: D('1700'),
+      employeePayable: D('200'),
+      refunded: D('0'),
+      reimbursed: D('200'),
+      finalPosted: true,
+    });
+    expect(result.advanceOutstanding.toFixed(2)).toBe('500.00');
+    expect(result.reimbursementOutstanding.toFixed(2)).toBe('0.00');
+    expect(result.status).toBe('For Refund');
   });
 
   it('does not settle over-refund or over-reimbursement after a reversal', () => {

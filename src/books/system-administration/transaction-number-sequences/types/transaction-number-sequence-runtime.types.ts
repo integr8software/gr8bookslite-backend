@@ -4,6 +4,7 @@ import type { Prisma, TransactionNumberSequence } from '#gr8neo/prisma/books';
 // exposing Core relations through the independent Books client.
 type SequenceWhere = { id?: { in: number[] }; branchUnitId?: number | { in: number[] }; moduleId?: number; status?: TransactionNumberSequence['status'] };
 export interface TransactionNumberWriteClient {
+  $executeRaw(query: Prisma.Sql): Promise<number>;
   transactionNumberSequence: {
     findFirst(args: { where: SequenceWhere }): PromiseLike<TransactionNumberSequence | null>;
     findMany(args: { where: SequenceWhere }): PromiseLike<TransactionNumberSequence[]>;
@@ -27,6 +28,10 @@ export type TransactionNumberContext = {
   branchUnitId: number;
   companyId: number;
   moduleCode: string;
+};
+
+export type GenerateTemporaryTransactionNumberOptions = TransactionNumberContext & {
+  isUsed?: TransactionNumberIssueCheck;
 };
 
 export type TransactionNumberFallbackOptions = {

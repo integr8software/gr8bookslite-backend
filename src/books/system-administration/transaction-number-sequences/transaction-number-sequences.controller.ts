@@ -1,10 +1,14 @@
-import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, ParseIntPipe, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { Throttle } from '@nestjs/throttler';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
-import { SaveTransactionNumberSequenceResponseDto, TransactionNumberSequenceBootstrapResponseDto } from './dto/transaction-number-sequence-response.dto';
+import {
+  SaveTransactionNumberSequenceResponseDto,
+  TemporaryTransactionNumberPreviewResponseDto,
+  TransactionNumberSequenceBootstrapResponseDto,
+} from './dto/transaction-number-sequence-response.dto';
 import { UpdateTransactionNumberSequenceDto } from './dto/update-transaction-number-sequence.dto';
 import { ResetTransactionNumberSequenceDto } from './dto/reset-transaction-number-sequence.dto';
 import { GenerateTransactionNumberDto } from './dto/generate-transaction-number.dto';
@@ -31,6 +35,17 @@ export class TransactionNumberSequencesController {
   @ApiOkResponse({ type: TransactionNumberSequenceBootstrapResponseDto })
   findBootstrap(@CurrentUser() user: AuthUser) {
     return this.transactionNumberSequencesService.findBootstrap(user);
+  }
+
+  @Get(':moduleId/temporary-preview')
+  @ApiOperation({ summary: 'Preview the next temporary transaction number without reserving it' })
+  @ApiOkResponse({ type: TemporaryTransactionNumberPreviewResponseDto })
+  previewTemporary(
+    @CurrentUser() user: AuthUser,
+    @Param('moduleId', ParseIntPipe) moduleId: number,
+    @Query('branchUnitId', ParseIntPipe) branchUnitId: number,
+  ) {
+    return this.transactionNumberSequencesService.previewTemporary(user, moduleId, branchUnitId);
   }
 
   @Patch(':moduleId')

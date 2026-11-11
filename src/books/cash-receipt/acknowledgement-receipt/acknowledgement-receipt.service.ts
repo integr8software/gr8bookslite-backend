@@ -24,12 +24,14 @@ import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../c
 import { writeAuditEvent } from '../../../common/utils/audit-trail.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { assertBankCheckNumbersAvailable } from '../../maintenance/bank-masterfile/bank-masterfile.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
 import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
 import { resolveReceiptNo } from '../shared/receipt-number.util';
 import {
   findTransactionNumberForCompanyBranch,
+  lockNumberSequence,
   generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
@@ -191,6 +193,13 @@ export class AcknowledgementReceiptService {
       const receipt = await this.prisma.$transaction(async (tx) => {
         const references = await this.resolveReceiptReferences(tx, companyId, dto);
         const fromBank = await this.resolveFromBank(tx, companyId, dto.fromBank);
+        if (fromBank)
+          await assertBankCheckNumbersAvailable(tx, {
+            companyId,
+            bankId: fromBank.id,
+            checkNumbers: dto.details.map((detail) => detail.checkNo ?? ''),
+            document: 'AR',
+          });
         await this.journalVoucherCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
           companyId,
@@ -201,7 +210,22 @@ export class AcknowledgementReceiptService {
         });
         const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
           tx,
-          { branchUnitId, companyId, moduleCode: AcknowledgementReceiptModuleCode },
+          {
+            branchUnitId,
+            companyId,
+            moduleCode: AcknowledgementReceiptModuleCode,
+            isUsed: (number, context) =>
+              tx.acknowledgementReceipt
+                .findFirst({
+                  where: {
+                    companyId,
+                    ...(context.scope === 'branch' ? { branchUnitId } : {}),
+                    OR: [{ temporaryId: { equals: number, mode: 'insensitive' } }, { transactionNo: { equals: number, mode: 'insensitive' } }],
+                  },
+                  select: { id: true },
+                })
+                .then(Boolean),
+          },
           this.core.numberingReferences(),
         );
         const numbering = await findTransactionNumberForCompanyBranch(
@@ -316,6 +340,14 @@ export class AcknowledgementReceiptService {
       const receipt = await this.prisma.$transaction(async (tx) => {
         const references = await this.resolveReceiptReferences(tx, companyId, fullDto);
         const fromBank = await this.resolveFromBank(tx, companyId, fullDto.fromBank);
+        if (fromBank)
+          await assertBankCheckNumbersAvailable(tx, {
+            companyId,
+            bankId: fromBank.id,
+            checkNumbers: fullDto.details.map((detail) => detail.checkNo ?? ''),
+            document: 'AR',
+            documentId: acknowledgementReceiptId,
+          });
         await this.journalVoucherCopySourceService.validateCopiedDetails(tx, {
           branchUnitId: current.branchUnitId,
           companyId,
@@ -446,6 +478,12 @@ export class AcknowledgementReceiptService {
     }
 
     const receipt = await this.prisma.$transaction(async (tx) => {
+      await lockNumberSequence(tx, companyId, AcknowledgementReceiptModuleCode);
+      const latest = await tx.acknowledgementReceipt.findUniqueOrThrow({ where: { id: acknowledgementReceiptId }, include: AcknowledgementReceiptInclude });
+      if (latest.status === targetStatus) return latest;
+      if (latest.status !== current.status || latest.transactionNo !== current.transactionNo) {
+        throw new ConflictException('Acknowledgement receipt changed while updating its status. Refresh and try again.');
+      }
       const transactionNo =
         targetStatus === AcknowledgementReceiptStatus.POSTED && current.temporaryId && current.transactionNo === current.temporaryId
           ? await this.resolveTransactionNumberForCreate(tx, { branchUnitId: current.branchUnitId, companyId, requestedTransactionNo: null })
@@ -852,6 +890,8 @@ export class AcknowledgementReceiptService {
       return currentTransactionNo;
     }
 
+    await lockNumberSequence(tx, companyId, AcknowledgementReceiptModuleCode);
+
     const sequence = await findTransactionNumberForCompanyBranch(
       tx,
       {
@@ -1020,9 +1060,8 @@ export class AcknowledgementReceiptService {
       where: {
         ...(scope === 'branch' ? { branchUnitId } : {}),
         companyId,
-        deletedAt: null,
         id: excludedReceiptId ? { not: excludedReceiptId } : undefined,
-        transactionNo: { equals: transactionNo, mode: 'insensitive' },
+        OR: [{ transactionNo: { equals: transactionNo, mode: 'insensitive' } }, { temporaryId: { equals: transactionNo, mode: 'insensitive' } }],
       },
       select: { id: true },
     });
@@ -1038,7 +1077,7 @@ export class AcknowledgementReceiptService {
         where: {
           ...(scope === 'branch' ? { branchUnitId } : {}),
           companyId,
-          transactionNo: { equals: transactionNo, mode: 'insensitive' },
+          OR: [{ transactionNo: { equals: transactionNo, mode: 'insensitive' } }, { temporaryId: { equals: transactionNo, mode: 'insensitive' } }],
         },
         select: { id: true },
       })

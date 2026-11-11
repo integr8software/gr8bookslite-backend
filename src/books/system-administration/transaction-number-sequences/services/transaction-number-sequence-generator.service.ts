@@ -1,5 +1,5 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { TransactionNumberInputMode, TransactionNumberStatus } from '#gr8neo/prisma/books';
+import { Prisma, TransactionNumberInputMode, TransactionNumberStatus } from '#gr8neo/prisma/books';
 import { TransactionNumberBranchUnitTypes } from '../constants/transaction-number-sequence.constants';
 import type {
   ResolveTransactionNumberOptions,
@@ -8,6 +8,7 @@ import type {
   TransactionNumberFallbackOptions,
   TransactionNumberIssueCheck,
   TransactionNumberIssueContext,
+  GenerateTemporaryTransactionNumberOptions,
   TransactionNumberSequenceWithModule,
   TransactionNumberWriteClient,
   TransactionNumberReferences,
@@ -51,6 +52,7 @@ export async function generateTransactionNumberForCompanyBranch(
   { branchUnitId, companyId, createDefaultIfMissing = false, isIssued, moduleCode }: SuggestTransactionNumberOptions,
   core?: TransactionNumberReferences,
 ) {
+  await lockNumberSequence(tx, companyId, moduleCode);
   const sequence = await resolveTransactionNumberSequenceForCompanyBranch(
     tx,
     {
@@ -137,6 +139,7 @@ export async function resolveTransactionNumberForCompanyBranch(
   { branchUnitId, companyId, createDefaultIfMissing = true, isIssued, moduleCode, requestedTransactionNumber }: ResolveTransactionNumberOptions,
   core?: TransactionNumberReferences,
 ) {
+  await lockNumberSequence(tx, companyId, moduleCode);
   const sequence = await resolveTransactionNumberSequenceForCompanyBranch(
     tx,
     {
@@ -189,9 +192,10 @@ export async function resolveTransactionNumberForCompanyBranch(
 
 export async function generateTemporaryTransactionNumberForCompanyBranch(
   tx: TransactionNumberWriteClient,
-  { branchUnitId, companyId, moduleCode }: TransactionNumberContext,
+  { branchUnitId, companyId, isUsed, moduleCode }: GenerateTemporaryTransactionNumberOptions,
   core?: TransactionNumberReferences,
 ) {
+  await lockNumberSequence(tx, companyId, moduleCode);
   const sequence = await resolveTransactionNumberSequenceForCompanyBranch(
     tx,
     {
@@ -203,8 +207,12 @@ export async function generateTemporaryTransactionNumberForCompanyBranch(
     core,
   );
   const sequenceScope = await resolveTransactionNumberSequenceScope(tx, { branchUnitId, companyId, moduleCode }, sequence, core);
-  const temporaryNumber = sequenceScope.sequence.temporaryCurrentNumber;
-  const transactionNumber = `${sequence.prefix}TMP-${String(temporaryNumber).padStart(sequence.padding, '0')}${sequence.suffix}`;
+  let temporaryNumber = sequenceScope.sequence.temporaryCurrentNumber;
+  let transactionNumber = `${sequence.prefix}TMP-${String(temporaryNumber).padStart(sequence.padding, '0')}${sequence.suffix}`;
+  while (isUsed && (await isUsed(transactionNumber, { branchUnitId, companyId, moduleCode, scope: sequenceScope.scope }))) {
+    temporaryNumber += 1;
+    transactionNumber = `${sequence.prefix}TMP-${String(temporaryNumber).padStart(sequence.padding, '0')}${sequence.suffix}`;
+  }
 
   await tx.transactionNumberSequence.updateMany({
     where: { id: { in: sequenceScope.sequenceIds } },
@@ -214,16 +222,25 @@ export async function generateTemporaryTransactionNumberForCompanyBranch(
   return transactionNumber;
 }
 
+export async function lockNumberSequence(tx: TransactionNumberWriteClient, companyId: number, moduleCode: string) {
+  const lockKey = `transaction-number:${companyId}:${moduleCode}`;
+  await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(7062::int, hashtext(${lockKey}))`);
+}
+
 export async function suggestTemporaryTransactionNumberForCompanyBranch(
   tx: TransactionNumberWriteClient,
-  { branchUnitId, companyId, moduleCode }: TransactionNumberContext,
+  { branchUnitId, companyId, createDefaultIfMissing = false, moduleCode }: TransactionNumberContext & TransactionNumberFallbackOptions,
   core?: TransactionNumberReferences,
 ) {
+  if (createDefaultIfMissing) {
+    await lockNumberSequence(tx, companyId, moduleCode);
+  }
   const sequence = await resolveTransactionNumberSequenceForCompanyBranch(
     tx,
     {
       branchUnitId,
       companyId,
+      createDefaultIfMissing,
       moduleCode,
     },
     core,
