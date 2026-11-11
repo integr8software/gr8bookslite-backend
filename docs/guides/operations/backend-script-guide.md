@@ -216,6 +216,44 @@ This script writes a backup under:
 tmp/backups/
 ```
 
+## Company Subscription Renewal & Extension
+
+Purpose:
+
+Extend or renew expired company subscriptions, reactivate company access, and advance billing/period end dates.
+
+Detailed guide: [renew-company-subscription-guide.md](renew-company-subscription-guide.md)
+
+Dry run:
+
+```bash
+pnpm run db:renew-company-subscription:local -- --company-id <id>
+```
+
+Apply renewal (default 1 month):
+
+```bash
+pnpm run db:renew-company-subscription:local -- --company-id <id> --apply
+```
+
+Apply extension for N months (e.g., 6 months):
+
+```bash
+pnpm run db:renew-company-subscription:local -- --company-id <id> --months 6 --apply
+```
+
+Renew all expired companies:
+
+```bash
+pnpm run db:renew-company-subscription:local -- --expired --all --apply
+```
+
+This script writes a backup under:
+
+```text
+tmp/backups/
+```
+
 ## Company Bootstrap Repair
 
 Purpose:
