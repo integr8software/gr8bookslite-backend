@@ -17,6 +17,11 @@ JWT-protected version 1 API under `/workspace/billing-subscriptions`:
 | Endpoint | Contract and owner |
 | --- | --- |
 | `GET /` | `workspace-billing-subscriptions.service.ts` and `workspace-billing-subscription-response.dto.ts`. Returns `summary`, `companies`, and deduplicated `paymentMethods`. `SUPER_ADMIN` receives all companies; other users receive companies where they hold a non-`REMOVED` membership. |
+| `PATCH /:companyId/payment-method` | Updates a company subscription's `billingMode` (`AUTO` or `MANUAL`), upserts/sets the default `BillingPaymentMethod` when `AUTO`, and returns the updated `WorkspaceBillingCompanySubscriptionItemResponseDto`. |
+| `DELETE /:companyId/payment-method` | Unlinks the default payment method from the company subscription and switches `billingMode` to `MANUAL`. |
+| `POST /:companyId/renew` | Renews an `AUTO` company subscription using its attached payment method, advancing `currentPeriodStartAt`, `nextBillingAt`, and `endsAt`. |
+| `POST /:companyId/cancel` | Schedules subscription cancellation at period end (`cancelAtPeriodEnd = true`) and switches `billingMode` to `MANUAL`. |
+| `POST /:companyId/reactivate` | Clears `cancelAtPeriodEnd` on a company subscription scheduled for cancellation. |
 
 ## Business Rules
 

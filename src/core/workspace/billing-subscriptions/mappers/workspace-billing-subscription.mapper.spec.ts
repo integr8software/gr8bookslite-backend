@@ -83,6 +83,8 @@ describe('workspace-billing-subscription.mapper', () => {
     expect(mapped.companyId).toBe(10);
     expect(mapped.subscriptionId).toBe(42);
     expect(mapped.status).toBe(SubscriptionStatus.ACTIVE);
+    expect(mapped.subscriptionStartDate).toBe('2025-06-01');
+    expect(mapped.subscriptionEndDate).toBe('2026-06-30');
     expect(mapped.branchCount).toBe(4);
     expect(mapped.userCount).toBe(6);
     expect(mapped.pricing.baseAmountInCents).toBe(59900);

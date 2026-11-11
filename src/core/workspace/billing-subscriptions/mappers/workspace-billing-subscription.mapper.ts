@@ -112,6 +112,9 @@ export function mapWorkspaceBillingCompanySubscription(
   const outstandingInCents = (subscription?.invoices ?? []).reduce((sum, invoice) => sum + (invoice.amountDueInCents ?? invoice.totalAmountInCents ?? 0), 0);
 
   const issuedDate = toIsoDateString(subscription?.startsAt ?? company.createdAt) ?? company.createdAt.toISOString().slice(0, 10);
+  const subscriptionStartDate =
+    toIsoDateString(subscription?.currentPeriodStartAt ?? subscription?.startsAt ?? company.createdAt) ?? company.createdAt.toISOString().slice(0, 10);
+  const subscriptionEndDate = toIsoDateString(subscription?.endsAt ?? subscription?.nextBillingAt ?? subscription?.trialEndsAt) ?? renewalState.renewalDate;
 
   return {
     companyId: company.id,
@@ -121,6 +124,8 @@ export function mapWorkspaceBillingCompanySubscription(
     billingCycle,
     billingMode,
     issuedDate,
+    subscriptionStartDate,
+    subscriptionEndDate,
     branchCount,
     userCount,
     plan: {

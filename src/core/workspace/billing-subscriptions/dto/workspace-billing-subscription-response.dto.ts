@@ -160,6 +160,12 @@ export class WorkspaceBillingCompanySubscriptionItemResponseDto {
   issuedDate!: string;
 
   @ApiProperty()
+  subscriptionStartDate!: string;
+
+  @ApiProperty({ nullable: true })
+  subscriptionEndDate!: string | null;
+
+  @ApiProperty()
   branchCount!: number;
 
   @ApiProperty()

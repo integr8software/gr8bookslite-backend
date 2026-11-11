@@ -1229,6 +1229,194 @@
         ]
       }
     },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/payment-method": {
+      "patch": {
+        "operationId": "WorkspaceBillingSubscriptionsController_updatePaymentMethod_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkspaceBillingPaymentMethodDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update company subscription billing mode and payment method",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      },
+      "delete": {
+        "operationId": "WorkspaceBillingSubscriptionsController_unlinkPaymentMethod_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Unlink payment method from company subscription and switch to manual billing",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/renew": {
+      "post": {
+        "operationId": "WorkspaceBillingSubscriptionsController_renewSubscription_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Renew company subscription using attached auto-renewal payment method",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/cancel": {
+      "post": {
+        "operationId": "WorkspaceBillingSubscriptionsController_cancelSubscription_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Schedule company subscription cancellation at period end",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/reactivate": {
+      "post": {
+        "operationId": "WorkspaceBillingSubscriptionsController_reactivateSubscription_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reactivate a company subscription scheduled for cancellation",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
     "/api/v1/workspace/users": {
       "get": {
         "operationId": "WorkspaceUsersController_findAll_v1",
@@ -30206,6 +30394,13 @@
           "issuedDate": {
             "type": "string"
           },
+          "subscriptionStartDate": {
+            "type": "string"
+          },
+          "subscriptionEndDate": {
+            "type": "string",
+            "nullable": true
+          },
           "branchCount": {
             "type": "number"
           },
@@ -30248,6 +30443,8 @@
           "billingCycle",
           "billingMode",
           "issuedDate",
+          "subscriptionStartDate",
+          "subscriptionEndDate",
           "branchCount",
           "userCount",
           "plan",
@@ -30281,6 +30478,39 @@
           "summary",
           "companies",
           "paymentMethods"
+        ]
+      },
+      "UpdateWorkspaceBillingPaymentMethodDto": {
+        "type": "object",
+        "properties": {
+          "billingMode": {
+            "enum": [
+              "MANUAL",
+              "AUTO"
+            ],
+            "type": "string"
+          },
+          "paymentMethodId": {
+            "type": "string"
+          },
+          "brand": {
+            "type": "string"
+          },
+          "last4": {
+            "type": "string"
+          },
+          "expMonth": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 12
+          },
+          "expYear": {
+            "type": "number",
+            "minimum": 2000
+          }
+        },
+        "required": [
+          "billingMode"
         ]
       },
       "WorkspaceAvailableEmployeePartyResponseDto": {
