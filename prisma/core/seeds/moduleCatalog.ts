@@ -14,6 +14,7 @@ const Maintenance = ['maintenance'];
 const MaintenanceRegistry = ['maintenance', 'registry'];
 const TransactionRegistry = ['transaction', 'registry'];
 const ReportModule = ['report'];
+const CrmModule = ['crm'];
 
 export const ModuleCatalog: ModuleCatalogEntry[] = [
   {
@@ -553,10 +554,32 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
   { code: 'BP', name: 'Bank Payments', icon: 'bank', type: Maintenance, system: 'PAYROLL' },
   { code: 'SIG', name: 'Signatories', icon: 'fileSignature', type: Maintenance, system: 'PAYROLL' },
   // CRM Modules
-  { code: 'CRMD', name: 'CRM Dashboard', icon: 'dashboard', type: Dashboard, system: 'CRM' },
-  { code: 'LEAD', name: 'Leads', icon: 'userPlus', type: TransactionRegistry, system: 'CRM' },
-  { code: 'CONT', name: 'Contacts & Accounts', icon: 'users', type: MaintenanceRegistry, system: 'CRM' },
-  { code: 'DEAL', name: 'Deals & Pipeline', icon: 'target', type: TransactionRegistry, system: 'CRM' },
-  { code: 'ACT', name: 'Activities & Tasks', icon: 'calendar', type: ['transaction'], system: 'CRM' },
-  { code: 'CREP', name: 'CRM Reports', icon: 'fileCheck', type: ReportModule, system: 'CRM' },
+  {
+    code: 'CRM_DASHBOARD',
+    name: 'CRM Dashboard',
+    icon: 'dashboard',
+    type: Dashboard,
+    system: 'CRM',
+  },
+  {
+    code: 'CRM_LEADS',
+    name: 'Leads',
+    icon: 'sales',
+    type: CrmModule,
+    system: 'CRM',
+  },
+  {
+    code: 'CRM_OPPORTUNITIES',
+    name: 'Opportunities',
+    icon: 'sales',
+    type: CrmModule,
+    system: 'CRM',
+  },
+  {
+    code: 'CRM_PIPELINE',
+    name: 'Sales Pipeline',
+    icon: 'pipeline',
+    type: CrmModule,
+    system: 'CRM',
+  },
 ];

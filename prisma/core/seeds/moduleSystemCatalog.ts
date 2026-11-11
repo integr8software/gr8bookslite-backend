@@ -312,25 +312,25 @@ export const PayrollSidebarTemplate = [
 ] as const satisfies readonly ModuleSystemSidebarSeedItem[];
 
 export const CrmSidebarTemplate = [
-  link('crm-dashboard', 'CRMD', 'dashboard', 'Dashboard'),
+  link('crm-dashboard', 'CRM_DASHBOARD', 'dashboard', 'CRM Dashboard'),
   {
     itemType: 'SECTION',
-    key: 'crm-sales',
-    label: 'Sales & Pipeline',
-    iconName: 'target',
+    key: 'commercial',
+    label: 'Commercial',
+    iconName: 'sales',
     children: [
-      link('crm-leads', 'LEAD', 'userPlus', 'Leads'),
-      link('crm-deals', 'DEAL', 'target', 'Deals & Pipeline'),
-      link('crm-contacts', 'CONT', 'users', 'Contacts & Accounts'),
-      link('crm-activities', 'ACT', 'calendar', 'Activities & Tasks'),
+      link('commercial-leads', 'CRM_LEADS', 'sales', 'Leads'),
+      link('commercial-opportunities', 'CRM_OPPORTUNITIES', 'sales', 'Opportunities'),
     ],
   },
   {
     itemType: 'SECTION',
-    key: 'crm-reports',
-    label: 'CRM Reports',
-    iconName: 'fileCheck',
-    children: [link('crm-reports-overview', 'CREP', 'fileCheck', 'CRM Reports')],
+    key: 'pipeline',
+    label: 'Pipeline',
+    iconName: 'pipeline',
+    children: [
+      link('pipeline-overview', 'CRM_PIPELINE', 'pipeline', 'Sales Pipeline'),
+    ],
   },
 ] as const satisfies readonly ModuleSystemSidebarSeedItem[];
 
