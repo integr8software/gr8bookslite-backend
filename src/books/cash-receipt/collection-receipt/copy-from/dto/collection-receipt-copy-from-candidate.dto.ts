@@ -96,6 +96,12 @@ export class CollectionReceiptCopyFromCandidateDto {
   @ApiProperty({ example: 10000 })
   grossAmount: number;
 
+  @ApiPropertyOptional({ example: '1010201000' })
+  accountCode?: string;
+
+  @ApiPropertyOptional({ example: 'Accounts Receivable - Trade' })
+  accountTitle?: string;
+
   @ApiPropertyOptional({ example: 'Payment for September services' })
   remarks?: string | null;
 

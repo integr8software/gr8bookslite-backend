@@ -43,7 +43,7 @@ describe('CollectionReceiptCopySourceService', () => {
     );
   });
 
-  it('includes approved sales invoices as collection receipt copy candidates', async () => {
+  it('includes approved and posted sales invoices as collection receipt copy candidates', async () => {
     const findMany = jest.fn().mockResolvedValue([]);
     const prisma = {
       salesInvoice: { count: jest.fn().mockResolvedValue(0), findMany },
@@ -62,9 +62,48 @@ describe('CollectionReceiptCopySourceService', () => {
 
     expect(findMany).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ status: 'Approved' }),
+        where: expect.objectContaining({ status: { in: ['Approved', 'Posted'] } }),
       }),
     );
+  });
+
+  it('copies the selected invoice posting account and amount for both the list and workflow link', async () => {
+    const where = { companyId: 1, branchUnitId: 7, deletedAt: null, status: { in: ['Approved', 'Posted'] } };
+    const findMany = jest.fn().mockResolvedValue([
+      {
+        branchUnitId: 7,
+        customerName: 'Tokyo Manji Gang',
+        formValues: {
+          accountEntries: [
+            { id: 'legacy', accountCode: '1010201000', accountTitle: 'Accounts Receivable - Trade', debit: '100.00' },
+            { id: 'accounts-receivable', accountCode: '2010001001', accountTitle: 'Accounts Payable - Trade', debit: '196,016.80' },
+            { id: 'output-tax', accountCode: '2010002005', accountTitle: 'Output VAT', credit: '21,001.80' },
+          ],
+          resCenter: 'CORP',
+        },
+        grossAmount: 200000,
+        id: 40n,
+        invoiceDate: new Date('2026-10-12T00:00:00.000Z'),
+        transactionNo: 'SI000001',
+      },
+    ]);
+    const prisma = { salesInvoice: { count: jest.fn().mockResolvedValue(1), findMany } };
+    const service = new CollectionReceiptCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, createMockCore());
+    const user = { companyId: 1, id: 1, role: AppRole.SUPER_ADMIN, permissions: [] } as unknown as AuthUser;
+
+    const list = await service.findCandidates(user, { source: 'sales-invoice', branchUnitId: 7 });
+    const linked = await service.findCandidates(user, { source: 'sales-invoice', branchUnitId: 7, sourceId: '40' });
+
+    expect(findMany).toHaveBeenNthCalledWith(1, expect.objectContaining({ where }));
+    expect(findMany).toHaveBeenNthCalledWith(2, expect.objectContaining({ where: { ...where, id: 40n } }));
+    expect(linked.records).toEqual(list.records);
+    expect(linked.records[0]).toMatchObject({
+      accountCode: '2010001001',
+      accountTitle: 'Accounts Payable - Trade',
+      amount: 196016.8,
+      responsibilityCenter: 'CORP',
+      details: [],
+    });
   });
 
   it('includes the prior SQ, SO, and DR identifiers when copying from a Sales Invoice', async () => {
@@ -109,6 +148,8 @@ describe('CollectionReceiptCopySourceService', () => {
 
     const result = await service.findCandidates(user, { source: 'sales-invoice' });
 
+    expect(result.records[0]?.accountTitle).toBeUndefined();
+    expect(result.records[0]?.accountCode).toBeUndefined();
     expect(result.records[0]?.sourceReferences).toEqual([
       expect.objectContaining({ moduleCode: 'SQ', moduleRefNo: 'SQ-00001', sourceRecordId: '10' }),
       expect.objectContaining({ moduleCode: 'SO', moduleRefNo: 'SO-00001', sourceRecordId: '20' }),
