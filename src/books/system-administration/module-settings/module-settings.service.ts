@@ -26,7 +26,7 @@ export const DefaultCashAdvanceSettings = {
   allowPartyLimitOverride: true,
   allowConcurrentRequests: false,
   allowMultipleRefundDestinations: false,
-  allowedRefundDocumentTypes: [...CashAdvanceRefundDocumentTypes],
+  allowedRefundDocumentTypes: ['AR'] as CashAdvanceRefundDocumentType[],
 };
 
 export type CashAdvanceSettings = {

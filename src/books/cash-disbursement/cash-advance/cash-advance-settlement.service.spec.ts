@@ -66,7 +66,10 @@ function setup() {
     membership: { findUnique: jest.fn().mockResolvedValue({ status: MembershipStatus.ACTIVE }) },
     $transaction: jest.fn((callback: (client: typeof tx) => Promise<unknown>) => callback(tx)),
   };
-  const settings = { getCashAdvanceSettings: jest.fn().mockResolvedValue(DefaultCashAdvanceSettings) } as unknown as ModuleSettingsService;
+  // These integration cases explicitly enable every supported receipt module.
+  const settings = {
+    getCashAdvanceSettings: jest.fn().mockResolvedValue({ ...DefaultCashAdvanceSettings, allowedRefundDocumentTypes: ['AR', 'CR', 'OR'] }),
+  } as unknown as ModuleSettingsService;
   return { service: new CashAdvanceSettlementService({ persistence: prisma } as unknown as BooksPrismaService, dummyCore, settings), tx, prisma, settings };
 }
 
@@ -739,6 +742,21 @@ describe('CashAdvanceSettlementService guards', () => {
     expect((await service.summary(user, '19')).allowedRefundDocumentTypes).toEqual(['AR', 'OR']);
   });
 
+  it.each(['CR', 'OR'] as const)('disables %s returns when settings use the AR-only default', async (documentType) => {
+    const { service, tx, settings } = setup();
+    jest.mocked(settings.getCashAdvanceSettings).mockResolvedValue(DefaultCashAdvanceSettings);
+    jest.spyOn(service as never, 'state').mockResolvedValue({
+      finalPosted: true,
+      advanceBalance: new Prisma.Decimal(500),
+      payableBalance: new Prisma.Decimal(0),
+      documents: [],
+    } as never);
+    await expect(service.reserveCopiedSettlement(tx as never, user, { advanceId: 19n, documentType, documentId: 77n, purpose: 'REFUND' })).rejects.toThrow(
+      `${documentType} is not enabled for Cash Advance returns in Module Settings.`,
+    );
+    expect(tx.cashAdvanceSettlementDocument.create).not.toHaveBeenCalled();
+  });
+
   it.each([
     { status: 'DRAFT', canClose: true, updated: 0 },
     { status: 'POSTED', canClose: false, updated: 0 },
@@ -776,7 +794,11 @@ describe('CashAdvanceSettlementService guards', () => {
 
   it.each([false, true])('enforces the refund destination setting (%s)', async (allowMultipleRefundDestinations) => {
     const { service, tx, settings } = setup();
-    jest.mocked(settings.getCashAdvanceSettings).mockResolvedValue({ ...DefaultCashAdvanceSettings, allowMultipleRefundDestinations });
+    jest.mocked(settings.getCashAdvanceSettings).mockResolvedValue({
+      ...DefaultCashAdvanceSettings,
+      allowedRefundDocumentTypes: ['AR', 'CR', 'OR'],
+      allowMultipleRefundDestinations,
+    });
     jest.spyOn(service as never, 'state').mockResolvedValue({
       finalPosted: true,
       advanceBalance: new Prisma.Decimal(1000),

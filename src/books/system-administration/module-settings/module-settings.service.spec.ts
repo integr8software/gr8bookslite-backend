@@ -78,7 +78,7 @@ describe('ModuleSettingsService cash advance settings', () => {
       allowPartyLimitOverride: true,
       allowConcurrentRequests: false,
       allowMultipleRefundDestinations: false,
-      allowedRefundDocumentTypes: ['AR', 'CR', 'OR'],
+      allowedRefundDocumentTypes: ['AR'],
     });
   });
 
@@ -111,7 +111,7 @@ describe('ModuleSettingsService cash advance settings', () => {
     'defaults invalid stored return modules ($allowedRefundDocumentTypes)',
     async ({ allowedRefundDocumentTypes }) => {
       findFirst.mockResolvedValueOnce({ settings: { allowedRefundDocumentTypes } });
-      expect((await service.getCashAdvanceSettings(12)).allowedRefundDocumentTypes).toEqual(['AR', 'CR', 'OR']);
+      expect((await service.getCashAdvanceSettings(12)).allowedRefundDocumentTypes).toEqual(['AR']);
     },
   );
 
