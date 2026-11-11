@@ -19,6 +19,7 @@ import { AiAssistantChatDto } from './dto/ai-assistant-chat.dto';
 import {
   AiAssistantActionDto,
   AiAssistantChatResponseDto,
+  AiAssistantTransactionPrefillDto,
   AiAssistantTranscriptionJobResponseDto,
   AiAssistantTranscriptionResponseDto,
 } from './dto/ai-assistant-response.dto';
@@ -30,7 +31,30 @@ import type { UploadedAiAssistantAudioFile } from './types/uploaded-ai-assistant
 const GEMINI_MODEL = 'gemini-2.5-flash';
 const PRODUCT_NAME = 'Gr8Books Neo';
 const SHORT_PRODUCT_NAME_PATTERN = /\bGr8Books\b(?!\s+Neo)/gi;
-const PURCHASE_REQUEST_ADD_ROUTE = '/purchasing/purchase-request/add?assistant=1';
+const PURCHASE_REQUEST_ADD_ROUTE = '/books/purchasing/purchase-request/add?assistant=1';
+const TRANSACTION_ADD_ROUTES: Record<string, string> = {
+  PCV: '/books/cash-disbursement/petty-cash-voucher/add',
+  PCR: '/books/cash-disbursement/petty-cash-replenishment/add',
+  RF: '/books/cash-disbursement/revolving-fund/add',
+  RFR: '/books/cash-disbursement/revolving-fund-replenishment/add',
+  CA: '/books/cash-disbursement/cash-advance/add',
+  CV: '/books/cash-disbursement/cash-voucher/add',
+  DV: '/books/cash-disbursement/disbursement-voucher/add',
+  JV: '/books/general-journal/journal-voucher/add',
+  OR: '/books/cash-receipt/official-receipt/add',
+  CR: '/books/cash-receipt/collection-receipt/add',
+  AR: '/books/cash-receipt/acknowledgement-receipt/add',
+};
+const TRANSACTION_SOURCES: Record<string, readonly string[]> = {
+  PCR: ['PCV'],
+  RFR: ['RF'],
+  CV: ['PCR', 'RFR', 'CA'],
+  DV: ['PCR', 'RFR', 'CA'],
+  JV: ['CV', 'DV'],
+  OR: ['CA'],
+  CR: ['CA'],
+  AR: ['CA'],
+};
 export const MAX_TRANSCRIPTION_AUDIO_SIZE_BYTES = 4 * 1024 * 1024;
 const GEMINI_TRANSCRIPTION_TIMEOUT_MS = 90_000;
 const MAX_CONCURRENT_TRANSCRIPTIONS = 4;
@@ -129,6 +153,8 @@ export class AiAssistantService implements OnModuleInit, OnModuleDestroy {
   }
 
   async chat(user: AuthUser, dto: AiAssistantChatDto): Promise<AiAssistantChatResponseDto> {
+    const transactionDraft = this.createTransactionDraftResponse(user, dto.message);
+    if (transactionDraft) return transactionDraft;
     const requestedModule = findAiModuleProfile(dto.message);
 
     if (requestedModule) {
@@ -144,6 +170,10 @@ export class AiAssistantService implements OnModuleInit, OnModuleDestroy {
 
     if (this.isModuleListIntent(dto.message)) {
       return this.createModuleListResponse(user, this.findRequestedModuleListArea(dto.message));
+    }
+
+    if (this.isCreateIntent(dto.message) && this.createPurchaseRequestPrefill(dto.message)) {
+      return this.createLocalDemoResponse(user, dto.message);
     }
 
     const apiKey = this.configService.get<string>('GEMINI_API_KEY')?.trim();
@@ -364,7 +394,7 @@ export class AiAssistantService implements OnModuleInit, OnModuleDestroy {
       'For now, focus on explaining modules, opening approved module pages, preparing Purchase Request drafts, and preparing Terms Maintenance previews for user review. Never submit, approve, delete, or save records.',
       `If the user asks you to introduce yourself, say: "Hi there! I'm Neo AI, your in-app assistant for ${PRODUCT_NAME}. I can help you understand different modules and open specific pages for you to review."`,
       'Return only JSON matching this TypeScript shape:',
-      '{ "message": string, "action": null | { "type": "module_command", "moduleCode": string, "command": "open", "label"?: string } | { "type": "open_form", "target": "purchase_request", "route": "/purchasing/purchase-request/add?assistant=1", "label"?: string, "prefill"?: { "purchaseType"?: string, "supplierName"?: string, "department"?: string, "remarks"?: string, "items"?: [{ "description"?: string, "quantity"?: number, "uom"?: string, "cost"?: number }] } } | { "type": "terms_maintenance", "moduleCode": "TM", "command": "search" | "filter_status" | "prepare_add" | "preview_edit", "label"?: string, "query"?: string, "status"?: "Active" | "Inactive", "prefill"?: { "name"?: string, "description"?: string, "datemode"?: "Day" | "Month" | "Year", "period"?: string, "status"?: "Active" | "Inactive" }, "targetTermName"?: string } }',
+      '{ "message": string, "action": null | { "type": "module_command", "moduleCode": string, "command": "open", "label"?: string } | { "type": "open_form", "target": "purchase_request", "route": "/books/purchasing/purchase-request/add?assistant=1", "label"?: string, "prefill"?: { "purchaseType"?: string, "supplierName"?: string, "department"?: string, "remarks"?: string, "items"?: [{ "description"?: string, "quantity"?: number, "uom"?: string, "cost"?: number }] } } | { "type": "terms_maintenance", "moduleCode": "TM", "command": "search" | "filter_status" | "prepare_add" | "preview_edit", "label"?: string, "query"?: string, "status"?: "Active" | "Inactive", "prefill"?: { "name"?: string, "description"?: string, "datemode"?: "Day" | "Month" | "Year", "period"?: string, "status"?: "Active" | "Inactive" }, "targetTermName"?: string } }',
       'Use module_command with the exact moduleCode to open any approved module. Never create or return a frontend route for module navigation.',
       'Use only the following modules and capabilities, which are already filtered for the current user:',
       JSON.stringify(getAiModulePromptProfiles(accessibleModuleCodes)),
@@ -507,6 +537,16 @@ export class AiAssistantService implements OnModuleInit, OnModuleDestroy {
       };
     }
 
+    if (candidate.type === 'open_form' && candidate.target === 'transaction' && candidate.moduleCode) {
+      const moduleCode = candidate.moduleCode.toUpperCase();
+      const route = TRANSACTION_ADD_ROUTES[moduleCode];
+      if (!route) return { action: null };
+      const authorization = this.toolAuthorizer.authorize(user, moduleCode, PermissionAction.CREATE);
+      if (!authorization.allowed) return { action: null, denialMessage: authorization.denialMessage };
+      const prefill = this.normalizeTransactionPrefill(moduleCode, candidate.prefill);
+      return { action: { type: 'open_form', target: 'transaction', moduleCode, route: `${route}?assistant=1`, label: candidate.label, prefill } };
+    }
+
     if (candidate.type === 'terms_maintenance' && candidate.moduleCode === 'TM' && this.isAllowedTermsMaintenanceCommand(candidate.command)) {
       const permissionDenialMessage = this.getTermsMaintenancePermissionDenialMessage(user, candidate.command);
 
@@ -536,6 +576,8 @@ export class AiAssistantService implements OnModuleInit, OnModuleDestroy {
 
   private createLocalDemoResponse(user: AuthUser, message: string): AiAssistantChatResponseDto {
     const normalized = message.toLowerCase();
+    const transactionDraft = this.createTransactionDraftResponse(user, message);
+    if (transactionDraft) return transactionDraft;
     const purchaseRequestPrefill = this.createPurchaseRequestPrefill(message);
 
     if (purchaseRequestPrefill && this.isCreateIntent(normalized)) {
@@ -733,6 +775,71 @@ export class AiAssistantService implements OnModuleInit, OnModuleDestroy {
 
   private isCreateIntent(message: string) {
     return /\b(create|prepare|make|draft|prefill|fill)\b/i.test(message);
+  }
+
+  private createTransactionDraftResponse(user: AuthUser, message: string): AiAssistantChatResponseDto | null {
+    if (!this.isCreateIntent(message)) return null;
+    const targetPhrase = message.split(/\b(?:for|from|using|based on|amount)\b/i, 1)[0];
+    const profile = findAiModuleProfile(targetPhrase);
+    if (!profile || !TRANSACTION_ADD_ROUTES[profile.moduleCode]) return null;
+
+    const authorization = this.toolAuthorizer.authorize(user, profile.moduleCode, PermissionAction.CREATE);
+    if (!authorization.allowed) return { message: authorization.denialMessage ?? `You cannot create ${profile.name}.`, action: null };
+
+    const amountMatch = message.match(/(?:₱|\bPHP\s*|\bamount\s*(?:of|:)?\s*)(\d+(?:\.\d{1,2})?)/i);
+    const amount = amountMatch ? Number(amountMatch[1]) : undefined;
+    const purposeMatch = message.match(/\b(?:for|purpose:?)\s+(.+?)(?=\s+\b(?:from|using|based on|amount)\b|\s*(?:₱|PHP\s*\d)|$)/i);
+    const sourceMatch = message.match(
+      /\b(?:from|using|based on)\s+(?:(petty cash voucher|petty cash replenishment|revolving fund replenishment|revolving fund|cash advance|cash voucher|disbursement voucher)\s+)?([A-Z][A-Z0-9-]{2,})\b/i,
+    );
+    const sourceNames: Record<string, string> = {
+      'petty cash voucher': 'PCV',
+      'petty cash replenishment': 'PCR',
+      'revolving fund': 'RF',
+      'revolving fund replenishment': 'RFR',
+      'cash advance': 'CA',
+      'cash voucher': 'CV',
+      'disbursement voucher': 'DV',
+    };
+    const inferredSource = sourceMatch?.[1]
+      ? sourceNames[sourceMatch[1].toLowerCase()]
+      : sourceMatch?.[2]?.match(/^(PCV|PCR|RFR|RF|CA|CV|DV)/i)?.[1]?.toUpperCase();
+    const prefill = this.normalizeTransactionPrefill(profile.moduleCode, {
+      amount: amount && amount > 0 ? amount : undefined,
+      purpose: purposeMatch?.[1]?.trim(),
+      sourceModuleCode: inferredSource,
+      sourceReferenceNo: sourceMatch?.[2],
+    });
+    if (sourceMatch && !prefill.sourceReferenceNo) {
+      return { message: `I cannot link that source to ${profile.name}. Use a source supported by the form and give its exact reference number.`, action: null };
+    }
+
+    return {
+      message: `I prepared a ${profile.name} draft${prefill.sourceReferenceNo ? ` from ${prefill.sourceReferenceNo}` : ''}. Review the fields and source before saving.`,
+      action: {
+        type: 'open_form',
+        target: 'transaction',
+        moduleCode: profile.moduleCode,
+        route: `${TRANSACTION_ADD_ROUTES[profile.moduleCode]}?assistant=1`,
+        label: profile.name,
+        prefill,
+      },
+    };
+  }
+
+  private normalizeTransactionPrefill(moduleCode: string, value: unknown): AiAssistantTransactionPrefillDto {
+    const candidate = value && typeof value === 'object' ? (value as Record<string, unknown>) : {};
+    const amount = typeof candidate.amount === 'number' && Number.isFinite(candidate.amount) && candidate.amount > 0 ? candidate.amount : undefined;
+    const sourceModuleCode = typeof candidate.sourceModuleCode === 'string' ? candidate.sourceModuleCode.toUpperCase() : undefined;
+    const sourceReferenceNo = typeof candidate.sourceReferenceNo === 'string' ? candidate.sourceReferenceNo.trim().slice(0, 80) : undefined;
+    const sourceAllowed = sourceModuleCode && TRANSACTION_SOURCES[moduleCode]?.includes(sourceModuleCode);
+    return {
+      partyName: typeof candidate.partyName === 'string' ? candidate.partyName.trim().slice(0, 160) : undefined,
+      purpose: typeof candidate.purpose === 'string' ? candidate.purpose.trim().slice(0, 500) : undefined,
+      amount,
+      sourceModuleCode: sourceAllowed ? sourceModuleCode : undefined,
+      sourceReferenceNo: sourceAllowed ? sourceReferenceNo : undefined,
+    };
   }
 
   private isIntroIntent(message: string) {

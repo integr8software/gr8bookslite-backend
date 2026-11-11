@@ -41,6 +41,29 @@ const positive = (value: string) => {
 };
 
 type Tx = BooksPrismaService['persistence'] | Prisma.TransactionClient;
+type ReleaseReference = { type: string; documentId: string; number: string | null };
+
+const journalReleaseFilters = (releases: ReleaseReference[]): Prisma.JournalVoucherWhereInput[] =>
+  releases.flatMap((release) => [
+    release.type === 'CV' ? { cvId: BigInt(release.documentId) } : { dvId: BigInt(release.documentId) },
+    ...(release.number ? [{ details: { some: { source: release.type, voucherNo: release.number } } }] : []),
+  ]);
+
+const journalLinkedReleases = <T extends ReleaseReference>(
+  voucher: { cvId: bigint | null; dvId: bigint | null; details?: Parameters<typeof journalVoucherSourceDetails>[0]['details'] },
+  releases: T[],
+): T[] => {
+  const sourceNumbers = new Set(
+    journalVoucherSourceDetails(voucher)
+      .filter((detail) => detail.source === 'CV' || detail.source === 'DV')
+      .map((detail) => `${detail.source}:${detail.voucherNo}`),
+  );
+  return releases.filter(
+    (release) =>
+      (release.type === 'CV' ? voucher.cvId === BigInt(release.documentId) : voucher.dvId === BigInt(release.documentId)) ||
+      Boolean(release.number && sourceNumbers.has(`${release.type}:${release.number}`)),
+  );
+};
 
 @Injectable()
 export class CashAdvanceSettlementService {
@@ -61,9 +84,9 @@ export class CashAdvanceSettlementService {
     return companyId;
   }
 
-  private async advance(tx: Tx, companyId: number, id: string, user: AuthUser) {
-    const advance = await tx.cashAdvance.findFirst({
-      where: { companyId, id: parsePositiveBigIntId(id), deletedAt: null },
+  private findAdvance(tx: Tx, companyId: number, id: bigint) {
+    return tx.cashAdvance.findFirst({
+      where: { companyId, id, deletedAt: null },
       include: {
         party: {
           select: {
@@ -73,9 +96,22 @@ export class CashAdvanceSettlementService {
             partyTypes: true,
           },
         },
-        details: { select: { partyId: true, disbursementAccountId: true } },
+        details: {
+          select: {
+            partyId: true,
+            partyCodeSnapshot: true,
+            disbursementAccountId: true,
+            disbursementTypeId: true,
+            disbursementTypeSnapshot: true,
+            disbursementType: { select: { name: true } },
+          },
+        },
       },
     });
+  }
+
+  private async advance(tx: Tx, companyId: number, id: string, user: AuthUser) {
+    const advance = await this.findAdvance(tx, companyId, parsePositiveBigIntId(id));
     if (!advance) throw new NotFoundException('Cash Advance not found.');
     if (
       !hasReservedRoleAccess(user, companyId) &&
@@ -178,6 +214,12 @@ export class CashAdvanceSettlementService {
 
   private async state(tx: Tx, advance: Awaited<ReturnType<CashAdvanceSettlementService['advance']>>) {
     const documents = await this.documents(tx, advance.id, advance.companyId);
+    const employeeAccounts = advance.details.map((detail) => ({
+      partyCode: detail.partyCodeSnapshot || advance.partyCodeSnapshot,
+      accountId: detail.disbursementAccountId ?? advance.party?.employeeAdvanceAccountId,
+    }));
+    const isEmployeeAdvanceLine = (line: { partyCodeSnapshot: string | null; accountId: bigint | null }) =>
+      employeeAccounts.some((employee) => employee.accountId === line.accountId && employee.partyCode === line.partyCodeSnapshot);
     const sourceDetails = await tx.cashAdvanceDetail.findMany({ where: { cashAdvanceId: advance.id, companyId: advance.companyId }, select: { id: true } });
     const sourceWhere = {
       companyId: advance.companyId,
@@ -236,9 +278,10 @@ export class CashAdvanceSettlementService {
         where: { companyId: advance.companyId, referenceType: type, referenceId: voucher.id },
         include: { details: true },
       });
-      const advanceAccountId = advance.details[0]?.disbursementAccountId ?? advance.party?.employeeAdvanceAccountId;
       const advanceDebit =
-        journal?.details.filter((line) => line.accountId === advanceAccountId).reduce((sum, line) => sum.plus(line.debit).minus(line.credit), zero()) ?? zero();
+        journal?.details
+          .filter((line) => employeeAccounts.some((employee) => employee.accountId === line.accountId))
+          .reduce((sum, line) => sum.plus(line.debit).minus(line.credit), zero()) ?? zero();
       if (
         !amount.gt(0) ||
         !journal ||
@@ -288,7 +331,7 @@ export class CashAdvanceSettlementService {
           status: 'POSTED',
           currencyCode: advance.currencyCode,
           exchangeRate: advance.exchangeRate,
-          OR: releases.map((release) => (release.type === 'CV' ? { cvId: BigInt(release.documentId) } : { dvId: BigInt(release.documentId) })),
+          OR: journalReleaseFilters(releases),
         },
         include: { details: { orderBy: { lineNumber: 'asc' } } },
         orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
@@ -297,19 +340,25 @@ export class CashAdvanceSettlementService {
       let clearedTotal = zero();
       let payableTotal = zero();
       for (const voucher of vouchers) {
-        const release = releases.find((document) => `${document.type}:${document.documentId}` === (voucher.cvId ? `CV:${voucher.cvId}` : `DV:${voucher.dvId}`));
-        // A combined voucher cannot attribute a JV adjustment to one CA reliably.
-        if (!release || (release.journal && !money(release.journal.totalDebit).eq(release.amount))) continue;
+        const linkedReleases = journalLinkedReleases(voucher, releases);
+        // A payment voucher combining multiple advances cannot attribute its posting to this CA reliably.
+        if (!linkedReleases.length || linkedReleases.some((release) => release.journal && !money(release.journal.totalDebit).eq(release.amount))) continue;
         const journal = await tx.journalEntryHeader.findFirst({
           where: { companyId: advance.companyId, referenceType: 'JV', referenceId: voucher.id, status: 'Posted' },
           include: { details: true },
         });
         if (!journal || journal.status !== 'Posted' || !money(journal.totalDebit).gt(0) || !money(journal.totalDebit).eq(journal.totalCredit)) continue;
-        const employeeLines = journal.details.filter((line) => line.partyCodeSnapshot === advance.partyCodeSnapshot);
-        const advanceAccountId = advance.details[0]?.disbursementAccountId ?? advance.party?.employeeAdvanceAccountId;
-        const advanceCleared = employeeLines
-          .filter((line) => line.accountId === advanceAccountId)
-          .reduce((sum, line) => sum.plus(line.credit).minus(line.debit), zero());
+        const employeeLines = journal.details.filter((line) => employeeAccounts.some((employee) => employee.partyCode === line.partyCodeSnapshot));
+        const advanceCleared = journal.details.filter(isEmployeeAdvanceLine).reduce((sum, line) => sum.plus(line.credit).minus(line.debit), zero());
+        const clearedByRelease = linkedReleases.map((release) => ({
+          release,
+          amount: journal.details
+            .filter((line) => isEmployeeAdvanceLine(line) && line.refNo === `${release.type}:${release.number}`)
+            .reduce((sum, line) => sum.plus(line.credit).minus(line.debit), zero()),
+        }));
+        if (linkedReleases.length === 1 && clearedByRelease[0].amount.eq(0)) clearedByRelease[0].amount = advanceCleared;
+        if (clearedByRelease.some(({ amount }) => amount.lt(0)) || !clearedByRelease.reduce((sum, item) => sum.plus(item.amount), zero()).eq(advanceCleared))
+          continue;
         const payable = employeeLines
           .filter((line) => line.accountId === payableAccountId)
           .reduce((sum, line) => sum.plus(line.credit).minus(line.debit), zero());
@@ -329,14 +378,14 @@ export class CashAdvanceSettlementService {
         const expenseAmount = advanceCleared.plus(payable);
         grossLiquidated = grossLiquidated.plus(usesGrossExpenses ? grossExpenses : expenseAmount);
         liquidationWithholding = liquidationWithholding.plus(usesGrossExpenses ? grossExpenses.minus(expenseAmount) : zero());
-        const releaseKey = `${release.type}:${release.documentId}`;
-        const previousExpense = liquidatedByRelease.get(releaseKey) ?? zero();
-        const cumulativeExpense = previousExpense.plus(expenseAmount);
-        liquidatedByRelease.set(releaseKey, cumulativeExpense);
+        for (const { release, amount } of clearedByRelease) {
+          const releaseKey = `${release.type}:${release.documentId}`;
+          liquidatedByRelease.set(releaseKey, (liquidatedByRelease.get(releaseKey) ?? zero()).plus(amount));
+          completed.add(releaseKey);
+        }
         liquidated = liquidated.plus(expenseAmount);
         clearedTotal = clearedTotal.plus(advanceCleared);
         payableTotal = payableTotal.plus(payable);
-        completed.add(voucher.cvId ? `CV:${voucher.cvId}` : `DV:${voucher.dvId}`);
       }
       finalPosted =
         clearedTotal.lte(released) &&
@@ -377,7 +426,7 @@ export class CashAdvanceSettlementService {
               companyId: advance.companyId,
               branchUnitId: advance.branchUnitId!,
               status: { in: ['DRAFT', 'FOR_APPROVAL'] },
-              OR: releases.map((release) => (release.type === 'CV' ? { cvId: BigInt(release.documentId) } : { dvId: BigInt(release.documentId) })),
+              OR: journalReleaseFilters(releases),
             },
             select: { id: true },
           }),
@@ -430,7 +479,15 @@ export class CashAdvanceSettlementService {
   }
 
   async getLiquidationSourceBalance(tx: Tx, companyId: number, type: 'CV' | 'DV', sourceId: bigint, lock = false) {
-    const advances = await tx.cashAdvance.findMany({
+    return (await this.getLiquidationSourceAvailability(tx, companyId, type, sourceId, lock))?.availableAmount ?? zero();
+  }
+
+  async getJournalVoucherReleaseMode(companyId: number, branchUnitId: number, tx: Prisma.TransactionClient) {
+    return (await this.moduleSettings.getCashAdvanceSettings(companyId, branchUnitId, tx)).journalVoucherReleaseMode;
+  }
+
+  private findReleaseAdvances(tx: Tx, companyId: number, type: 'CV' | 'DV', sourceId: bigint) {
+    return tx.cashAdvance.findMany({
       where: {
         companyId,
         deletedAt: null,
@@ -450,32 +507,84 @@ export class CashAdvanceSettlementService {
             partyTypes: true,
           },
         },
-        details: { select: { partyId: true, disbursementAccountId: true } },
+        details: {
+          select: {
+            partyId: true,
+            partyCodeSnapshot: true,
+            disbursementAccountId: true,
+            disbursementTypeId: true,
+            disbursementTypeSnapshot: true,
+            disbursementType: { select: { name: true } },
+          },
+        },
       },
       take: 2,
     });
-    if (advances.length !== 1) return zero();
+  }
+
+  async getLiquidationSourceAvailability(tx: Tx, companyId: number, type: 'CV' | 'DV', sourceId: bigint, lock = false) {
+    const advances = await this.findReleaseAdvances(tx, companyId, type, sourceId);
+    if (advances.length !== 1) return null;
     const advance = advances[0];
     if (lock) await this.lockAdvanceForSettlement(tx, advance.id);
     if (
-      advance.status !== CashAdvanceStatus.POSTED ||
+      (advance.status !== CashAdvanceStatus.POSTED && advance.status !== CashAdvanceStatus.CLOSED) ||
       !advance.partyId ||
       !advance.party?.partyTypes.includes(PartyType.EMPLOYEE) ||
-      advance.details.length !== 1 ||
-      advance.details[0].partyId !== advance.partyId
+      advance.details.length === 0
     )
-      return zero();
+      return null;
     const state = await this.state(tx, advance);
     const release = state.documents.find(
       (document) => document.type === type && document.documentId === sourceId.toString() && document.purpose === Purpose.ADVANCE_RELEASE && document.effective,
     );
-    if (
-      !release ||
-      state.documents.some((document) => document.purpose === Purpose.REFUND && !document.effective && !['CANCELLED', 'DISAPPROVED'].includes(document.status))
-    )
-      return zero();
+    if (!release) return null;
+    const hasPendingRefund = state.documents.some(
+      (document) => document.purpose === Purpose.REFUND && !document.effective && !['CANCELLED', 'DISAPPROVED'].includes(document.status),
+    );
     const sourceBalance = release.amount.minus(state.liquidatedByRelease.get(`${type}:${sourceId}`) ?? zero());
-    return Prisma.Decimal.max(zero(), Prisma.Decimal.min(sourceBalance, state.advanceBalance));
+    return {
+      cashAdvanceId: advance.id.toString(),
+      cashAdvanceNo: advance.transactionNo,
+      cashAdvanceStatus: advance.status,
+      releasedAmount: release.amount,
+      cashAdvanceBalance: Prisma.Decimal.max(zero(), state.advanceBalance),
+      availableAmount:
+        hasPendingRefund || advance.status === CashAdvanceStatus.CLOSED
+          ? zero()
+          : Prisma.Decimal.max(zero(), Prisma.Decimal.min(sourceBalance, state.advanceBalance)),
+    };
+  }
+
+  async autoCloseAfterLiquidation(tx: Prisma.TransactionClient, user: AuthUser, voucher: { branchUnitId: number; cvId: bigint | null; dvId: bigint | null }) {
+    const sourceId = voucher.cvId ?? voucher.dvId;
+    if (!sourceId) return;
+    const companyId = getActiveCompanyId(user);
+    const advances = await this.findReleaseAdvances(tx, companyId, voucher.cvId ? 'CV' : 'DV', sourceId);
+    if (advances.length !== 1 || advances[0].branchUnitId !== voucher.branchUnitId || advances[0].status !== CashAdvanceStatus.POSTED) return;
+
+    await this.lockAdvanceForSettlement(tx, advances[0].id);
+    const advance = await this.findAdvance(tx, companyId, advances[0].id);
+    if (advance?.branchUnitId === voucher.branchUnitId) await this.autoCloseIfReconciled(tx, user, advance);
+  }
+
+  private async autoCloseIfReconciled(
+    tx: Tx,
+    user: AuthUser,
+    advance: Awaited<ReturnType<CashAdvanceSettlementService['advance']>>,
+    currentState?: Awaited<ReturnType<CashAdvanceSettlementService['state']>>,
+  ) {
+    if (advance.status !== CashAdvanceStatus.POSTED) return;
+    const settings = await this.moduleSettings.getCashAdvanceSettings(advance.companyId, advance.branchUnitId, tx);
+    if (!settings.autoCloseEnabled) return;
+
+    const state = currentState ?? (await this.state(tx, advance));
+    if (!state.canClose) return;
+    const result = await tx.cashAdvance.updateMany({
+      where: { id: advance.id, companyId: advance.companyId, status: CashAdvanceStatus.POSTED, deletedAt: null },
+      data: { status: CashAdvanceStatus.CLOSED },
+    });
+    if (result.count) await this.audit(tx, user, advance.id, advance.companyId, 'CLOSED', { automatic: true, settlementStatus: state.settlementStatus });
   }
 
   async findReceiptSource(user: AuthUser, documentType: 'AR' | 'CR' | 'OR', documentId: string) {
@@ -602,6 +711,12 @@ export class CashAdvanceSettlementService {
         accountCode: account.accountCode,
         accountTitle: account.accountTitle,
         remarks: state.reimbursementJournal?.remarks ?? null,
+        ...(query.purpose === 'REFUND'
+          ? {
+              disbursementTypeId: advance.details[0]?.disbursementTypeId?.toString(),
+              disbursementTypeName: advance.details[0]?.disbursementType?.name ?? advance.details[0]?.disbursementTypeSnapshot ?? undefined,
+            }
+          : {}),
         ...(checkSource
           ? {
               journalVoucherNo: checkSource.number,
@@ -769,6 +884,7 @@ export class CashAdvanceSettlementService {
         },
       });
     }
+    if (document.status === 'POSTED') await this.autoCloseIfReconciled(tx, user, advance, existing ? state : undefined);
   }
 
   async validateLinkedSettlement(
@@ -798,10 +914,11 @@ export class CashAdvanceSettlementService {
     const pendingReleaseDocuments = state.pendingReleaseDocuments.filter(
       ({ type, voucher }) => !paymentDocuments.some((document) => document.type === type && document.documentId === voucher.id.toString()),
     );
-    const journalSources = [
-      ...paymentDocuments.map((document) => (document.type === 'CV' ? { cvId: BigInt(document.documentId) } : { dvId: BigInt(document.documentId) })),
-      ...pendingReleaseDocuments.map(({ type, voucher }) => (type === 'CV' ? { cvId: voucher.id } : { dvId: voucher.id })),
+    const journalReleaseDocuments = [
+      ...paymentDocuments,
+      ...pendingReleaseDocuments.map(({ type, voucher }) => ({ type, documentId: voucher.id.toString(), number: voucher.transactionNo })),
     ];
+    const journalSources = journalReleaseFilters(journalReleaseDocuments);
     const journalVouchers = journalSources.length
       ? await this.prisma.journalVoucher.findMany({
           where: {
@@ -809,7 +926,7 @@ export class CashAdvanceSettlementService {
             ...(advance.branchUnitId ? { branchUnitId: advance.branchUnitId } : {}),
             OR: journalSources,
           },
-          select: { id: true, transactionNo: true, documentDate: true, status: true, cvId: true, dvId: true, draftLines: true },
+          include: { details: { orderBy: { lineNumber: 'asc' } } },
           orderBy: [{ documentDate: 'asc' }, { id: 'asc' }],
         })
       : [];
@@ -930,6 +1047,7 @@ export class CashAdvanceSettlementService {
         releaseCancelled: money(advance.cancelledReleaseAmount).toFixed(2),
       },
       canClose: state.canClose,
+      canManuallyClose: !settings.autoCloseEnabled && state.canClose && advance.status === CashAdvanceStatus.POSTED && can(PermissionAction.UPDATE),
       permissions: {
         canCreate: can(PermissionAction.CREATE),
         canUpdate: can(PermissionAction.UPDATE),
@@ -973,6 +1091,7 @@ export class CashAdvanceSettlementService {
             : null),
         sourceType: voucher.cvId ? 'CV' : 'DV',
         sourceDocumentId: (voucher.cvId ?? voucher.dvId)!.toString(),
+        sources: journalLinkedReleases(voucher, journalReleaseDocuments).map((release) => ({ type: release.type, documentId: release.documentId })),
       })),
     };
   }
@@ -1097,6 +1216,7 @@ export class CashAdvanceSettlementService {
         documentId: documentId.toString(),
         purpose: dto.purpose,
       });
+      await this.autoCloseIfReconciled(tx, user, advance);
       return { documentType: dto.documentType, documentId: documentId.toString(), purpose: dto.purpose };
     });
   }
@@ -1118,7 +1238,9 @@ export class CashAdvanceSettlementService {
         throw new BadRequestException('Cancelled amount exceeds unreleased commitment.');
       await tx.cashAdvance.update({ where: { id: advance.id }, data: { cancelledReleaseAmount: { increment: amount } } });
       await this.audit(tx, user, advance.id, companyId, 'RELEASE_REMAINDER_CANCELLED', { amount: amount.toFixed(2) });
-      return { cancelledReleaseAmount: money(advance.cancelledReleaseAmount).plus(amount).toFixed(2) };
+      const cancelledReleaseAmount = money(advance.cancelledReleaseAmount).plus(amount);
+      await this.autoCloseIfReconciled(tx, user, { ...advance, cancelledReleaseAmount });
+      return { cancelledReleaseAmount: cancelledReleaseAmount.toFixed(2) };
     });
   }
 

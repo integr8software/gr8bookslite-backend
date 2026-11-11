@@ -34069,6 +34069,18 @@
           "costPrice": {
             "type": "number"
           },
+          "wholesalePrice": {
+            "type": "number"
+          },
+          "wholesaleQuantity": {
+            "type": "number"
+          },
+          "promoPrice": {
+            "type": "number"
+          },
+          "discount": {
+            "type": "number"
+          },
           "sellingPrice": {
             "type": "number"
           },
@@ -34170,6 +34182,18 @@
           "costPrice": {
             "type": "number"
           },
+          "wholesalePrice": {
+            "type": "number"
+          },
+          "wholesaleQuantity": {
+            "type": "number"
+          },
+          "promoPrice": {
+            "type": "number"
+          },
+          "discount": {
+            "type": "number"
+          },
           "sellingPrice": {
             "type": "number"
           },
@@ -34209,6 +34233,53 @@
           "items"
         ]
       },
+      "UpsertItemPricingDto": {
+        "type": "object",
+        "properties": {
+          "cost": {
+            "type": "number",
+            "minimum": 0,
+            "default": 0
+          },
+          "wholesalePrice": {
+            "type": "number",
+            "minimum": 0,
+            "default": 0
+          },
+          "wholesaleQuantity": {
+            "type": "number",
+            "minimum": 1,
+            "default": 1
+          },
+          "promoPrice": {
+            "type": "number",
+            "minimum": 0,
+            "default": 0
+          },
+          "discount": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 0,
+            "description": "Discount percentage."
+          },
+          "sellingPrice": {
+            "type": "number",
+            "minimum": 0,
+            "default": 0
+          },
+          "suggestedPrice": {
+            "type": "number",
+            "minimum": 0,
+            "default": 0
+          },
+          "taxTreatment": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          }
+        }
+      },
       "ItemSupplierDto": {
         "type": "object",
         "properties": {
@@ -34245,6 +34316,14 @@
       "CreateItemBasicInfoDto": {
         "type": "object",
         "properties": {
+          "pricing": {
+            "description": "Initial item pricing. Omit to use zero-value defaults.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UpsertItemPricingDto"
+              }
+            ]
+          },
           "branchUnitId": {
             "type": "number",
             "minimum": 1,
@@ -34375,17 +34454,30 @@
             "type": "number",
             "minimum": 0
           },
-          "suggestedPrice": {
+          "wholesalePrice": {
             "type": "number",
             "minimum": 0
           },
-          "sellingPrice": {
+          "wholesaleQuantity": {
+            "type": "number",
+            "minimum": 1
+          },
+          "promoPrice": {
+            "type": "number",
+            "minimum": 0
+          },
+          "discount": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "description": "Discount percentage."
+          },
+          "suggestedPrice": {
             "type": "number",
             "minimum": 0
           },
           "taxTreatment": {
             "type": "string",
-            "nullable": true,
             "maxLength": 100
           }
         },
@@ -34395,8 +34487,12 @@
           "categoryId",
           "unitOfMeasurementId",
           "cost",
+          "wholesalePrice",
+          "wholesaleQuantity",
+          "promoPrice",
+          "discount",
           "suggestedPrice",
-          "sellingPrice"
+          "taxTreatment"
         ]
       },
       "CreateItemsQuickEntryDto": {
@@ -34422,6 +34518,14 @@
       "ImportItemRowDto": {
         "type": "object",
         "properties": {
+          "pricing": {
+            "description": "Initial item pricing. Omit to use zero-value defaults.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/UpsertItemPricingDto"
+              }
+            ]
+          },
           "suppliers": {
             "maxItems": 100,
             "description": "Replace all supplier rows. Nonempty lists require exactly one default.",
@@ -34671,6 +34775,19 @@
           "cost": {
             "type": "number"
           },
+          "wholesalePrice": {
+            "type": "number"
+          },
+          "wholesaleQuantity": {
+            "type": "number"
+          },
+          "promoPrice": {
+            "type": "number"
+          },
+          "discount": {
+            "type": "number",
+            "description": "Discount percentage."
+          },
           "sellingPrice": {
             "type": "number"
           },
@@ -34693,31 +34810,6 @@
           "sellingPrice",
           "suggestedPrice"
         ]
-      },
-      "UpsertItemPricingDto": {
-        "type": "object",
-        "properties": {
-          "cost": {
-            "type": "number",
-            "minimum": 0,
-            "default": 0
-          },
-          "sellingPrice": {
-            "type": "number",
-            "minimum": 0,
-            "default": 0
-          },
-          "suggestedPrice": {
-            "type": "number",
-            "minimum": 0,
-            "default": 0
-          },
-          "taxTreatment": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 100
-          }
-        }
       },
       "FormSignatoryUnitResponseDto": {
         "type": "object",
@@ -37190,6 +37282,68 @@
           "permissions"
         ]
       },
+      "ItemCategoryAccountEntryResponseDto": {
+        "type": "object",
+        "properties": {
+          "accountCode": {
+            "type": "string"
+          },
+          "accountTitle": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "accountCode",
+          "accountTitle"
+        ]
+      },
+      "ItemCategoryEffectiveAccountEntriesResponseDto": {
+        "type": "object",
+        "properties": {
+          "inventoryAccount": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ItemCategoryAccountEntryResponseDto"
+              }
+            ]
+          },
+          "salesAccount": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ItemCategoryAccountEntryResponseDto"
+              }
+            ]
+          },
+          "costOfSalesAccount": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ItemCategoryAccountEntryResponseDto"
+              }
+            ]
+          },
+          "expenseAccount": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/ItemCategoryAccountEntryResponseDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "inventoryAccount",
+          "salesAccount",
+          "costOfSalesAccount",
+          "expenseAccount"
+        ]
+      },
       "ItemCategoryOptionResponseDto": {
         "type": "object",
         "properties": {
@@ -37219,6 +37373,9 @@
           "allowSubCategory": {
             "type": "boolean"
           },
+          "effectiveAccountEntries": {
+            "$ref": "#/components/schemas/ItemCategoryEffectiveAccountEntriesResponseDto"
+          },
           "status": {
             "enum": [
               "ACTIVE",
@@ -37235,6 +37392,7 @@
           "parentId",
           "behaviors",
           "allowSubCategory",
+          "effectiveAccountEntries",
           "status"
         ]
       },
@@ -45620,6 +45778,18 @@
             "type": "boolean",
             "default": false
           },
+          "autoCloseEnabled": {
+            "type": "boolean",
+            "default": true
+          },
+          "journalVoucherReleaseMode": {
+            "enum": [
+              "COMBINED",
+              "SEPARATE"
+            ],
+            "type": "string",
+            "default": "COMBINED"
+          },
           "dueOffset": {
             "type": "number"
           },
@@ -45667,6 +45837,8 @@
         },
         "required": [
           "approvalAmountEnabled",
+          "autoCloseEnabled",
+          "journalVoucherReleaseMode",
           "dueOffset",
           "dueOffsetUnit",
           "defaultLiquidationDueDays",
@@ -45710,6 +45882,20 @@
             "type": "boolean",
             "default": false,
             "description": "Enable approval of amounts per Cash Advance employee row."
+          },
+          "autoCloseEnabled": {
+            "type": "boolean",
+            "default": true,
+            "description": "Automatically close reconciled Cash Advances after final settlement."
+          },
+          "journalVoucherReleaseMode": {
+            "enum": [
+              "COMBINED",
+              "SEPARATE"
+            ],
+            "type": "string",
+            "default": "COMBINED",
+            "description": "How Cash Advance releases are copied into a Journal Voucher."
           },
           "branchUnitId": {
             "type": "number",
@@ -46794,6 +46980,48 @@
           "route"
         ]
       },
+      "AiAssistantOpenFormActionDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "enum": [
+              "open_form"
+            ]
+          },
+          "target": {
+            "enum": [
+              "purchase_request",
+              "transaction"
+            ],
+            "type": "string"
+          },
+          "moduleCode": {
+            "type": "string"
+          },
+          "route": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "prefill": {
+            "oneOf": [
+              {
+                "$ref": "#/components/schemas/AiAssistantPurchaseRequestPrefillDto"
+              },
+              {
+                "$ref": "#/components/schemas/AiAssistantTransactionPrefillDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "type",
+          "target",
+          "route"
+        ]
+      },
       "AiAssistantPurchaseRequestItemPrefillDto": {
         "type": "object",
         "properties": {
@@ -46834,36 +47062,25 @@
           }
         }
       },
-      "AiAssistantOpenFormActionDto": {
+      "AiAssistantTransactionPrefillDto": {
         "type": "object",
         "properties": {
-          "type": {
-            "type": "string",
-            "enum": [
-              "open_form"
-            ]
-          },
-          "target": {
-            "type": "string",
-            "enum": [
-              "purchase_request"
-            ]
-          },
-          "route": {
+          "partyName": {
             "type": "string"
           },
-          "label": {
+          "purpose": {
             "type": "string"
           },
-          "prefill": {
-            "$ref": "#/components/schemas/AiAssistantPurchaseRequestPrefillDto"
+          "amount": {
+            "type": "number"
+          },
+          "sourceModuleCode": {
+            "type": "string"
+          },
+          "sourceReferenceNo": {
+            "type": "string"
           }
-        },
-        "required": [
-          "type",
-          "target",
-          "route"
-        ]
+        }
       },
       "AiAssistantTermsMaintenancePrefillDto": {
         "type": "object",
@@ -47540,6 +47757,10 @@
             "type": "string",
             "example": "DRAFT"
           },
+          "hasActiveVoucherUsage": {
+            "type": "boolean",
+            "description": "An active Cash Voucher or Disbursement Voucher uses this Cash Advance."
+          },
           "displayStatus": {
             "type": "string",
             "description": "Derived status shown on the Cash Advance list."
@@ -47551,6 +47772,10 @@
           "settlementStatus": {
             "type": "string",
             "description": "Derived settlement status."
+          },
+          "canManuallyClose": {
+            "type": "boolean",
+            "description": "Whether this request is eligible for manual closure by the current user."
           },
           "settlementOutstanding": {
             "type": "string",

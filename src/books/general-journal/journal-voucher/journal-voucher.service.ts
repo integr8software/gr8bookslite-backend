@@ -161,46 +161,63 @@ export class JournalVoucherService {
     });
     const sourceWhere = { companyId, branchUnitId, referenceModule: 'Employee Advance', deletedAt: null };
     const [cashVouchers, disbursementVouchers] = await Promise.all([
-      this.prisma.cashVoucher.findMany({ where: { ...sourceWhere, status: CashVoucherStatus.POSTED }, select: { id: true, transactionNo: true } }),
+      this.prisma.cashVoucher.findMany({
+        where: { ...sourceWhere, status: CashVoucherStatus.POSTED },
+        select: { id: true, transactionNo: true, documentDate: true },
+      }),
       this.prisma.disbursementVoucher.findMany({
         where: { ...sourceWhere, status: DisbursementVoucherStatus.POSTED },
-        select: { id: true, transactionNo: true },
+        select: { id: true, transactionNo: true, documentDate: true },
       }),
     ]);
     const sourceBalances = await Promise.all(
       [
         ...cashVouchers.map((voucher) => ({ ...voucher, source: 'CV' as const })),
         ...disbursementVouchers.map((voucher) => ({ ...voucher, source: 'DV' as const })),
-      ].map(async (voucher) => ({
-        id: `source:${voucher.source}:${voucher.id}`,
-        status: 'POSTED',
-        cvId: voucher.source === 'CV' ? voucher.id.toString() : null,
-        dvId: voucher.source === 'DV' ? voucher.id.toString() : null,
-        availableAmount: Number(await this.cashAdvanceSettlement.getLiquidationSourceBalance(this.prisma, companyId, voucher.source, voucher.id)),
-        sources: [{ source: voucher.source, voucherNo: voucher.transactionNo }],
-      })),
+      ].map(async (voucher) => {
+        const availability = await this.cashAdvanceSettlement.getLiquidationSourceAvailability(this.prisma, companyId, voucher.source, voucher.id);
+        return {
+          id: `source:${voucher.source}:${voucher.id}`,
+          status: 'POSTED',
+          cvId: voucher.source === 'CV' ? voucher.id.toString() : null,
+          dvId: voucher.source === 'DV' ? voucher.id.toString() : null,
+          availableAmount: Number(availability?.availableAmount ?? 0),
+          releasedAmount: Number(availability?.releasedAmount ?? 0),
+          cashAdvanceBalance: Number(availability?.cashAdvanceBalance ?? 0),
+          releaseDate: voucher.documentDate?.toISOString().slice(0, 10),
+          cashAdvanceId: canAccessModuleAction(user, companyId, voucher.source, PermissionAction.VIEW) ? availability?.cashAdvanceId : undefined,
+          cashAdvanceNo: canAccessModuleAction(user, companyId, voucher.source, PermissionAction.VIEW) ? availability?.cashAdvanceNo : undefined,
+          cashAdvanceStatus: availability?.cashAdvanceStatus,
+          sources: [{ source: voucher.source, voucherNo: voucher.transactionNo }],
+        };
+      }),
     );
     return [
       ...sourceBalances,
-      ...vouchers.map((voucher) => ({
-        id: voucher.id.toString(),
-        status: voucher.status,
-        cvId: voucher.cvId?.toString() ?? null,
-        dvId: voucher.dvId?.toString() ?? null,
-        availableAmount:
-          sourceBalances.find((balance) =>
-            voucher.cvId ? balance.cvId === voucher.cvId.toString() : voucher.dvId ? balance.dvId === voucher.dvId.toString() : false,
-          )?.availableAmount ?? 0,
-        sources: journalVoucherSourceDetails(voucher).flatMap((detail) =>
-          detail &&
-          typeof detail === 'object' &&
-          !Array.isArray(detail) &&
-          (detail.source === 'CV' || detail.source === 'DV') &&
-          typeof detail.voucherNo === 'string'
-            ? [{ source: detail.source, voucherNo: detail.voucherNo }]
-            : [],
-        ),
-      })),
+      ...vouchers.flatMap((voucher) => {
+        const references = [
+          ...new Map(
+            journalVoucherSourceDetails(voucher)
+              .filter((detail) => (detail.source === 'CV' || detail.source === 'DV') && detail.voucherNo)
+              .map((detail) => [`${detail.source}:${detail.voucherNo}`, { source: detail.source, voucherNo: detail.voucherNo }] as const),
+          ).values(),
+        ];
+        return (references.length ? references : [null]).map((reference) => {
+          const balance = sourceBalances.find((candidate) =>
+            reference
+              ? candidate.sources[0].source === reference.source && candidate.sources[0].voucherNo === reference.voucherNo
+              : candidate.cvId === voucher.cvId?.toString() || candidate.dvId === voucher.dvId?.toString(),
+          );
+          return {
+            id: voucher.id.toString(),
+            status: voucher.status,
+            cvId: balance?.cvId ?? (reference?.source === 'CV' ? (voucher.cvId?.toString() ?? null) : null),
+            dvId: balance?.dvId ?? (reference?.source === 'DV' ? (voucher.dvId?.toString() ?? null) : null),
+            availableAmount: balance?.availableAmount ?? 0,
+            sources: reference ? [reference] : [],
+          };
+        });
+      }),
     ];
   }
 
@@ -260,6 +277,7 @@ export class JournalVoucherService {
     try {
       return await this.prisma.$transaction(async (tx) => {
         const sourceLink = await this.resolveSourceVoucherLink(tx, companyId, branchUnitId, dto.sourceDetails);
+        if (saveStatus !== JournalVoucherStatus.DRAFT) this.validateMultiReleaseAccounting(dto.sourceDetails, dto.lines);
         const lines = saveStatus === JournalVoucherStatus.DRAFT ? [] : await this.resolveJournalVoucherLines(tx, companyId, dto.lines);
         const temporaryId =
           saveStatus === JournalVoucherStatus.POSTED
@@ -327,6 +345,8 @@ export class JournalVoucherService {
           where: { id: created.id },
         });
 
+        if (saved.status === JournalVoucherStatus.POSTED && (saved.cvId || saved.dvId))
+          await this.cashAdvanceSettlement.autoCloseAfterLiquidation(tx, user, saved);
         await this.recordFinancialAudit(tx, user, companyId, saved, 'CREATE');
         const voucher = (await this.attachJournalEntries([saved], tx))[0];
         return {
@@ -383,6 +403,8 @@ export class JournalVoucherService {
           dto.sourceDetails ?? journalVoucherSourceDetails(current),
           current.id,
         );
+        if (saveStatus !== JournalVoucherStatus.DRAFT)
+          this.validateMultiReleaseAccounting(dto.sourceDetails ?? journalVoucherSourceDetails(current), dto.lines);
         const lines = saveStatus === JournalVoucherStatus.DRAFT ? [] : await this.resolveJournalVoucherLines(tx, companyId, dto.lines);
         const transactionNo =
           saveStatus === JournalVoucherStatus.POSTED && current.temporaryId && current.transactionNo === current.temporaryId
@@ -438,6 +460,8 @@ export class JournalVoucherService {
           where: { id: voucherId },
         });
 
+        if (saved.status === JournalVoucherStatus.POSTED && (saved.cvId || saved.dvId))
+          await this.cashAdvanceSettlement.autoCloseAfterLiquidation(tx, user, saved);
         await this.recordFinancialAudit(tx, user, companyId, saved, 'UPDATE');
         return (await this.attachJournalEntries([saved], tx))[0];
       });
@@ -503,6 +527,15 @@ export class JournalVoucherService {
 
       if (targetStatus === JournalVoucherStatus.POSTED) {
         this.accountingService.validatePersistedPayload(withEntries.journalEntries);
+        this.validateMultiReleaseAccounting(
+          journalVoucherSourceDetails(currentInTransaction),
+          withEntries.journalEntries.map((line) => ({
+            accountCode: line.accountCodeSnapshot,
+            refNo: line.refNo,
+            debit: line.debit,
+            credit: line.credit,
+          })),
+        );
       }
 
       const transactionNo =
@@ -535,6 +568,8 @@ export class JournalVoucherService {
         data: { referenceNo: transactionNo, status: this.getJournalEntryStatus(targetStatus) },
       });
 
+      if (updated.status === JournalVoucherStatus.POSTED && (updated.cvId || updated.dvId))
+        await this.cashAdvanceSettlement.autoCloseAfterLiquidation(tx, user, updated);
       await this.recordFinancialAudit(tx, user, companyId, updated, 'STATUS_CHANGE');
       return (await this.attachJournalEntries([updated], tx))[0];
     });
@@ -740,18 +775,25 @@ export class JournalVoucherService {
       throw new BadRequestException('Amount from cannot be greater than amount to.');
     }
 
+    let sourceWhere: Prisma.JournalVoucherWhereInput = {};
+    if (query.sourceVoucherKind && query.sourceVoucherId) {
+      const sourceId = parsePositiveBigIntId(query.sourceVoucherId);
+      const primary = query.sourceVoucherKind === 'CV' ? { cvId: sourceId } : { dvId: sourceId };
+      const sourceVoucher =
+        query.sourceVoucherKind === 'CV'
+          ? await this.prisma.cashVoucher.findFirst({ where: { id: sourceId, companyId, branchUnitId }, select: { transactionNo: true } })
+          : await this.prisma.disbursementVoucher.findFirst({ where: { id: sourceId, companyId, branchUnitId }, select: { transactionNo: true } });
+      sourceWhere = sourceVoucher
+        ? { AND: [{ OR: [primary, { details: { some: { source: query.sourceVoucherKind, voucherNo: sourceVoucher.transactionNo } } }] }] }
+        : primary;
+    } else if (query.sourceVoucherKind && query.sourceVoucherNo?.trim()) {
+      sourceWhere = { details: { some: { source: query.sourceVoucherKind, voucherNo: query.sourceVoucherNo.trim() } } };
+    }
+
     const baseWhere: Prisma.JournalVoucherWhereInput = {
       branchUnitId,
       companyId,
-      ...(query.sourceVoucherKind && query.sourceVoucherId
-        ? query.sourceVoucherKind === 'CV'
-          ? { cvId: parsePositiveBigIntId(query.sourceVoucherId) }
-          : { dvId: parsePositiveBigIntId(query.sourceVoucherId) }
-        : query.sourceVoucherKind && query.sourceVoucherNo?.trim()
-          ? {
-              details: { some: { source: query.sourceVoucherKind, voucherNo: query.sourceVoucherNo.trim() } },
-            }
-          : {}),
+      ...sourceWhere,
       ...(query.status ? { status: this.normalizeStatus(query.status) } : {}),
       ...(documentDateFrom || documentDateTo
         ? {
@@ -872,52 +914,63 @@ export class JournalVoucherService {
       ...new Map(
         (details ?? [])
           .filter((detail) => detail.source === 'CV' || detail.source === 'DV')
-          .map((detail) => [`${detail.source}:${detail.voucherNo}`, detail] as const),
+          .map((detail) => [`${detail.source}:${detail.voucherNo.trim().toLowerCase()}`, detail] as const),
       ).values(),
     ];
     if (references.length === 0) return { cvId: null, dvId: null };
-    if (references.length !== 1 || !references[0].voucherNo.trim()) {
-      throw new BadRequestException('A Journal Voucher can reference only one Cash Voucher or Disbursement Voucher.');
+    if (references.some((reference) => !reference.voucherNo.trim())) {
+      throw new BadRequestException('A copied Cash Voucher or Disbursement Voucher must have a voucher number.');
     }
-    const reference = references[0];
-    if (reference.source === 'CV') {
-      const voucher = await tx.cashVoucher.findFirst({
-        where: { companyId, branchUnitId, transactionNo: reference.voucherNo.trim(), status: CashVoucherStatus.POSTED, deletedAt: null },
-        select: { id: true, referenceModule: true },
-      });
-      if (!voucher) throw new BadRequestException('Referenced Cash Voucher was not found or is not posted.');
-      if (voucher.referenceModule === 'Employee Advance') {
-        const available = await this.ensureCashAdvanceSourceAvailable(
-          tx,
-          companyId,
-          branchUnitId,
-          'CV',
-          voucher.id,
-          reference.voucherNo.trim(),
-          excludedVoucherId,
-        );
-        this.ensureCopiedAdvanceAmount(details, available);
+    const resolved = await Promise.all(
+      references.map(async (reference) => {
+        const source = reference.source as 'CV' | 'DV';
+        const voucher =
+          source === 'CV'
+            ? await tx.cashVoucher.findFirst({
+                where: { companyId, branchUnitId, transactionNo: reference.voucherNo.trim(), status: CashVoucherStatus.POSTED, deletedAt: null },
+                select: { id: true, referenceModule: true },
+              })
+            : await tx.disbursementVoucher.findFirst({
+                where: { companyId, branchUnitId, transactionNo: reference.voucherNo.trim(), status: DisbursementVoucherStatus.POSTED, deletedAt: null },
+                select: { id: true, referenceModule: true },
+              });
+        if (!voucher) throw new BadRequestException(`Referenced ${source === 'CV' ? 'Cash Voucher' : 'Disbursement Voucher'} was not found or is not posted.`);
+        return { source, voucher, voucherNo: reference.voucherNo.trim() };
+      }),
+    );
+    if (resolved.length > 1 && resolved.some(({ voucher }) => voucher.referenceModule !== 'Employee Advance')) {
+      throw new BadRequestException('Multiple payment vouchers can be copied only from one Cash Advance.');
+    }
+    if (resolved.length > 1 && (await this.cashAdvanceSettlement.getJournalVoucherReleaseMode(companyId, branchUnitId, tx)) === 'SEPARATE') {
+      throw new BadRequestException('Cash Advance settings require one release per Journal Voucher.');
+    }
+    const advanceIds = new Set<string>();
+    let advanceBalance: Prisma.Decimal | null = null;
+    let copiedTotal = new Prisma.Decimal(0);
+    // Use the same lock order for concurrent JVs that select overlapping releases.
+    for (const { source, voucher, voucherNo } of resolved.sort(
+      (a, b) => a.source.localeCompare(b.source) || (a.voucher.id < b.voucher.id ? -1 : a.voucher.id > b.voucher.id ? 1 : 0),
+    )) {
+      if (voucher.referenceModule !== 'Employee Advance') continue;
+      const available = await this.ensureCashAdvanceSourceAvailable(tx, companyId, branchUnitId, source, voucher.id, voucherNo, excludedVoucherId);
+      const sourceDetails = (details ?? []).filter((detail) => detail.source === source && detail.voucherNo.trim().toLowerCase() === voucherNo.toLowerCase());
+      this.ensureCopiedAdvanceAmount(sourceDetails, available);
+      copiedTotal = copiedTotal.plus(sourceDetails.reduce((sum, detail) => sum.plus(detail.debit ?? 0), new Prisma.Decimal(0)));
+      if (resolved.length > 1) {
+        const availability = await this.cashAdvanceSettlement.getLiquidationSourceAvailability(tx, companyId, source, voucher.id);
+        if (!availability?.cashAdvanceId) throw new BadRequestException('The copied release is not linked to an available Cash Advance.');
+        advanceIds.add(availability.cashAdvanceId);
+        advanceBalance = advanceBalance === null ? availability.cashAdvanceBalance : Prisma.Decimal.min(advanceBalance, availability.cashAdvanceBalance);
       }
-      return { cvId: voucher.id, dvId: null };
     }
-    const voucher = await tx.disbursementVoucher.findFirst({
-      where: { companyId, branchUnitId, transactionNo: reference.voucherNo.trim(), status: DisbursementVoucherStatus.POSTED, deletedAt: null },
-      select: { id: true, referenceModule: true },
-    });
-    if (!voucher) throw new BadRequestException('Referenced Disbursement Voucher was not found or is not posted.');
-    if (voucher.referenceModule === 'Employee Advance') {
-      const available = await this.ensureCashAdvanceSourceAvailable(
-        tx,
-        companyId,
-        branchUnitId,
-        'DV',
-        voucher.id,
-        reference.voucherNo.trim(),
-        excludedVoucherId,
-      );
-      this.ensureCopiedAdvanceAmount(details, available);
+    if (advanceIds.size > 1) throw new BadRequestException('All copied releases must belong to the same Cash Advance.');
+    if (advanceBalance && copiedTotal.gt(advanceBalance)) {
+      throw new BadRequestException(`The Cash Advance has only ${advanceBalance.toFixed(2)} remaining across its releases.`);
     }
-    return { cvId: null, dvId: voucher.id };
+    return {
+      cvId: resolved.find(({ source }) => source === 'CV')?.voucher.id ?? null,
+      dvId: resolved.find(({ source }) => source === 'DV')?.voucher.id ?? null,
+    };
   }
 
   private async ensureCashAdvanceSourceAvailable(
@@ -958,6 +1011,41 @@ export class JournalVoucherService {
       throw new BadRequestException(
         `The Cash Advance has only ${available.toFixed(2)} remaining. Clear the copied entries and copy the available balance again.`,
       );
+  }
+
+  private validateMultiReleaseAccounting(
+    details: CreateJournalVoucherDto['sourceDetails'],
+    lines: Array<{ accountCode: string; refNo?: string | null; debit: Prisma.Decimal.Value; credit: Prisma.Decimal.Value }>,
+  ) {
+    const sourceAmounts = new Map<string, Prisma.Decimal>();
+    const releaseKeys = new Set<string>();
+    let missingAdvanceAccount = false;
+    for (const detail of details ?? []) {
+      if ((detail.source !== 'CV' && detail.source !== 'DV') || !detail.voucherNo) continue;
+      releaseKeys.add(`${detail.source}:${detail.voucherNo}`);
+      if (!detail.accountCode) {
+        missingAdvanceAccount ||= Number(detail.debit ?? 0) > 0;
+        continue;
+      }
+      const key = `${detail.source}:${detail.voucherNo}:${detail.accountCode}`;
+      sourceAmounts.set(key, (sourceAmounts.get(key) ?? new Prisma.Decimal(0)).plus(detail.debit ?? 0));
+    }
+    if (releaseKeys.size <= 1) return;
+    if (missingAdvanceAccount) throw new BadRequestException('Copied Cash Advance release details need an advance account.');
+    const advanceAccounts = new Set([...sourceAmounts.keys()].map((key) => key.slice(key.lastIndexOf(':') + 1)));
+    const clearedAmounts = new Map<string, Prisma.Decimal>();
+    for (const line of lines) {
+      if (!advanceAccounts.has(line.accountCode)) continue;
+      const cleared = new Prisma.Decimal(line.credit).minus(line.debit);
+      if (cleared.eq(0)) continue;
+      const key = `${line.refNo ?? ''}:${line.accountCode}`;
+      if (!sourceAmounts.has(key) || cleared.lt(0))
+        throw new BadRequestException('Each Cash Advance clearing entry must identify its copied CV or DV release.');
+      clearedAmounts.set(key, (clearedAmounts.get(key) ?? new Prisma.Decimal(0)).plus(cleared));
+    }
+    if (!clearedAmounts.size || [...clearedAmounts].some(([key, amount]) => amount.gt(sourceAmounts.get(key)!))) {
+      throw new BadRequestException('Cash Advance clearing entries exceed their copied release amounts.');
+    }
   }
 
   private async normalizeVoucherInput(companyId: number, dto: CreateJournalVoucherDto) {
