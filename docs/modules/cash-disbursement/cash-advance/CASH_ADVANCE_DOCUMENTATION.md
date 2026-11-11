@@ -36,7 +36,7 @@ The CA list and detail response expose `hasActiveVoucherUsage` using the same ac
 3. When amount approval is enabled, `approval-management.service.ts` validates the row IDs, bounds each approval by the amount requested, and requires a positive approved total. Preserve requested values for history. Downstream release uses approved amounts when present. An approved CA can release in installments.
 4. Finish effective release, liquidation, and any refund or reimbursement. Auto Close is enabled by default and closes a reconciled request after the last required posting or settlement change. With Auto Close off, use the manual settlement close action. Closed CAs leave the active employee limit calculation. A closed CA whose effective balances later fail to reconcile can reopen through the settlement endpoint.
 
-`src/books/system-administration/module-settings/module-settings.service.ts` supplies company/branch settings. Defaults are amount approval off, Date Needed limit 24 hours, liquidation due fallback seven days, term override off, unlimited default CA limit, party limit override on, concurrent requests off, multiple refund destinations off, and AR/CR/OR enabled. Date Needed is bounded by the document date and offset. The server uses a uniquely matched requestor's liquidation term or the first employee's term, an active selected term when override is allowed, and the due date or day fallback when no term applies. The request policy checks active `FOR_APPROVAL` and `POSTED` rows by employee within the company. Employee-specific validation identifies Party Name. Internal lookups retain party IDs and codes.
+`src/books/system-administration/module-settings/module-settings.service.ts` supplies company/branch settings. Defaults are amount approval off, Date Needed limit 24 hours, liquidation due fallback seven days, term override off, unlimited default CA limit, party limit override on, concurrent requests off, multiple refund destinations off, and only AR enabled. Saved return module selections (including CR/OR) take precedence; missing, empty or invalid persisted selections fall back to AR. Date Needed is bounded by the document date and offset. The server uses a uniquely matched requestor's liquidation term or the first employee's term, an active selected term when override is allowed, and the due date or day fallback when no term applies. The request policy checks active `FOR_APPROVAL` and `POSTED` rows by employee within the company. Employee-specific validation identifies Party Name. Internal lookups retain party IDs and codes.
 
 ## Effective documents
 
@@ -47,7 +47,7 @@ flowchart LR
     C --> D{Net employee payments compared with release}
     D -->|Equal| G[Close when reconciled]
     D -->|Lower| E[Posted refund AR, CR or OR]
-    D -->|Higher| F[Posted reimbursement Check Voucher from liquidation JV]
+    D -->|Higher| F[Posted reimbursement CV or DV from liquidation JV]
     E --> G
     F --> G
 ```
@@ -57,13 +57,15 @@ flowchart LR
 | Release | Copy **Employee Advance** into a Cash Voucher (CV) or Disbursement Voucher (DV). Post a debit to Employee Advance and credit cash or bank. Use the persisted source allocation or explicit settlement link. Combined vouchers count only the supported allocated release for each CA. |
 | Liquidate | Copy the posted release into a JV with matching company, branch, currency, and rate. The JV must have a posted, balanced journal and usable employee advance/payable lines. Copied release details identify funding. Manual `JV` expense details record spending. A combined release whose journal totals cannot be attributed to one CA is excluded from automatic JV attribution. |
 | Refund | For underspending, copy the CA into an enabled Acknowledgement, Collection, or Official Receipt (AR, CR, OR). The posted receipt debits cash or bank and credits Employee Advance. Module Settings controls enabled types and whether multiple receipt types can be used on one CA. |
-| Reimburse | For overspending, open the posted liquidation JV and create a reimbursement Check Voucher (DV with Check payment method). The posted reimbursement settles the Cash Advance. Its payment never increases Released. |
+| Reimburse | For overspending, open the posted liquidation JV and create a reimbursement Cash Voucher (CV) or Disbursement Voucher (DV), according to the payment method. The posted reimbursement pays the employee payable; the Cash Advance closes when the remaining release commitment and balances reconcile. Its payment never increases Released. |
+
+When an employee liquidates more than a partial release, the excess is Employee Payable. A posted liquidation JV with a matching Employee Payable credit permits reimbursement of that excess before the remaining release commitment is fulfilled. A later release remains available for its full unliquidated amount; the earlier payable does not consume that release. Reimbursement Copy From identifies the posted liquidation JV that credited Employee Payable, even when a newer liquidation JV exists.
 
 Release and settlement amounts count only once. Draft and for-approval documents can reserve a source and appear in references. Effective amounts require a posted voucher and a posted journal with matching totals. Matching reference text alone is insufficient for release attribution. Settlement requires one matching employee detail even though the request supports multiple employee rows.
 
 The settlement service identifies Employee Advance by the request detail's disbursement account or the employee's configured advance account. It identifies Employee Payable through the employee's payable disbursement type and its expense chart account. It checks the employee party snapshot when attributing posted JV lines. Settlement documents must match company, branch, employee, currency, and exchange rate. Keep the release, refund, and reimbursement purposes distinct when copying, posting, or linking a document.
 
-Final settlement requires the release commitment to be fulfilled by releases plus any cancelled remainder, qualifying posted liquidation for each effective release, and reconciled employee advance and payable lines. A pending liquidation blocks new settlement. Closing also requires zero settlement balances, no pending release or settlement documents, and no unresolved historical release evidence. Keep status layers separate. `POSTED` is a stored CA status. `Over Liquidated`, `Under Liquidation`, and `Liquidated` are derived display statuses. `For Reimbursement`, `Partially Reimbursed`, and `Settled` describe the settlement state.
+Final settlement requires the release commitment to be fulfilled by releases plus any cancelled remainder, qualifying posted liquidation for each effective release, and reconciled employee advance and payable lines. Reimbursement can precede final settlement when a posted JV supports the payable; refund and closing still require final settlement. A pending liquidation blocks new settlement. Closing also requires zero settlement balances, no pending release or settlement documents, and no unresolved historical release evidence. Keep status layers separate. `POSTED` is a stored CA status. `Over Liquidated`, `Under Liquidation`, and `Liquidated` are derived display statuses. `For Reimbursement`, `Partially Reimbursed`, and `Settled` describe the settlement state.
 
 The backend checks Auto Close after a linked JV, refund, or reimbursement posts, a posted settlement document is linked, or the remaining release commitment is cancelled. Final approvals use the same check. It updates the request in the triggering Books transaction and records an automatic closure in the existing audit trail. Branch settings that omit Auto Close inherit the company value or the enabled default. Existing reconciled requests can still be closed manually.
 
@@ -80,12 +82,12 @@ Settlement follows the actual employee funding recorded by balanced, posted liqu
 | Release commitment | Approved row amounts when amount approval is enabled, otherwise requested row amounts |
 | Remaining release | Commitment less effective releases and cancelled unreleased commitment |
 | Net liquidation | Posted employee advance clearance plus posted employee payable credits |
-| Refund outstanding | max(0, released - net liquidation) less effective refunds |
-| Reimbursement outstanding | max(0, net liquidation - released) less effective reimbursements |
+| Refund outstanding | Released less posted Employee Advance clearance and effective refunds |
+| Reimbursement outstanding | Posted Employee Payable credits less effective reimbursements |
 | Posted payable remaining | Posted employee payable credits less actual employee payable debits on effective reimbursements |
 | Source amount still available to liquidate | The smaller of the source release remaining after its net liquidations and the CA advance outstanding, floored at zero |
 
-Use decimal cents. Negative balances indicate an inconsistent historical settlement and block new settlement and closure. Pending liquidations block settlement. Pending refunds reserve the advance against further liquidation. Pending CV/DV or receipt documents reserve settlement without counting as paid. Reimbursement is excluded from the release total. Closing requires fulfilled release commitment, final posted liquidation, zero advance and payable balances, and no pending or unlinked documents.
+Use decimal cents. Keep Employee Advance and Employee Payable as separate balances across multiple releases: after a PHP 1,000 release, PHP 1,200 liquidation, and PHP 200 reimbursement, a second PHP 1,000 release with PHP 500 liquidation leaves PHP 500 of Employee Advance to refund. The earlier reimbursement does not reduce that refund. Negative balances indicate an inconsistent historical settlement and block new settlement and closure. Pending liquidations block settlement. Pending refunds reserve the advance against further liquidation. Pending CV/DV or receipt documents reserve settlement without counting as paid. Reimbursement is excluded from the release total. Closing requires fulfilled release commitment, final posted liquidation, zero advance and payable balances, and no pending or unlinked documents.
 
 ### VAT and withholding
 

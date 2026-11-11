@@ -1,7 +1,7 @@
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { ChartAccountStatus } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
-import { BankMasterfileService } from './bank-masterfile.service';
+import { assertBankCheckNumbersAvailable, assertVoucherBankCheckNumbersAvailable, BankMasterfileService } from './bank-masterfile.service';
 
 describe('BankMasterfileService bank options', () => {
   function createService() {
@@ -54,6 +54,90 @@ describe('BankMasterfileService bank options', () => {
         },
       ],
     });
+  });
+});
+
+describe('bank check number availability', () => {
+  function createTransaction() {
+    return {
+      bankAccount: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        findFirst: jest.fn().mockResolvedValue({ coa: { id: 10n, accountCode: '1010000001' } }),
+      },
+      collectionReceipt: { findMany: jest.fn().mockResolvedValue([]) },
+      acknowledgementReceipt: { findMany: jest.fn().mockResolvedValue([]) },
+      officialReceipt: { findMany: jest.fn().mockResolvedValue([]) },
+      provisionalReceipt: { findMany: jest.fn().mockResolvedValue([]) },
+      cashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
+      disbursementVoucher: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+  }
+
+  it('rejects a number already used by a different receipt for the same bank', async () => {
+    const tx = createTransaction();
+    tx.officialReceipt.findMany.mockResolvedValue([{ transactionNo: 'OR-100', details: [{ checkNo: '000123' }] }]);
+    await expect(
+      assertBankCheckNumbersAvailable(tx as never, {
+        companyId: 11,
+        bankId: 5n,
+        checkNumbers: ['123'],
+        document: 'CR',
+      }),
+    ).rejects.toThrow('Check No. 123 is already used for this bank in OR OR-100.');
+    expect(tx.bankAccount.updateMany).toHaveBeenCalledWith({
+      where: { id: 5n, companyId: 11 },
+      data: { seriesDigits: { increment: 0 } },
+    });
+  });
+
+  it('checks voucher header numbers and excludes the current draft on update', async () => {
+    const tx = createTransaction();
+    tx.disbursementVoucher.findMany.mockResolvedValue([{ transactionNo: 'DV-200', paymentDetails: { checkNo: '000124' }, details: [] }]);
+    await expect(
+      assertBankCheckNumbersAvailable(tx as never, {
+        companyId: 11,
+        bankId: 5n,
+        checkNumbers: ['124'],
+        document: 'CR',
+      }),
+    ).rejects.toThrow('DV DV-200');
+    await assertBankCheckNumbersAvailable(tx as never, {
+      companyId: 11,
+      bankId: 5n,
+      checkNumbers: ['125'],
+      document: 'DV',
+      documentId: 99n,
+    });
+    expect(tx.disbursementVoucher.findMany).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ id: { not: 99n } }),
+      }),
+    );
+  });
+
+  it('rejects repeated numbers within a submitted transaction', async () => {
+    const tx = createTransaction();
+    await expect(
+      assertBankCheckNumbersAvailable(tx as never, {
+        companyId: 11,
+        bankId: 5n,
+        checkNumbers: ['000126', '126'],
+        document: 'DV',
+      }),
+    ).rejects.toThrow('Check No. 126 is repeated in this transaction.');
+    expect(tx.bankAccount.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('allows a voucher header to repeat its own detail check number', async () => {
+    const tx = createTransaction();
+    tx.bankAccount.findFirst.mockResolvedValue({ id: 5n, coa: { id: 10n, accountCode: '1010000001' } });
+    await assertVoucherBankCheckNumbersAvailable(tx as never, {
+      companyId: 11,
+      paymentDetails: { bankAccountCode: '1010000001', checkNo: '000127' },
+      details: [{ checkNo: '127' }],
+      document: 'DV',
+    });
+    expect(tx.bankAccount.updateMany).toHaveBeenCalledTimes(1);
   });
 });
 

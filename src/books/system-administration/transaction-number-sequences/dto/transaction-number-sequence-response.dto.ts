@@ -31,6 +31,11 @@ export class TransactionNumberSequenceBootstrapResponseDto {
   sequences!: TransactionNumberSequenceResponseDto[];
 }
 
+export class TemporaryTransactionNumberPreviewResponseDto {
+  @ApiProperty({ description: 'Suggested temporary ID. This preview is not reserved.' })
+  temporaryId!: string;
+}
+
 export class SaveTransactionNumberSequenceResponseDto {
   message!: string;
   sequence!: TransactionNumberSequenceResponseDto;

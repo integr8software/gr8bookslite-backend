@@ -1,6 +1,6 @@
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
-import { BadRequestException, Injectable } from '@nestjs/common';
-import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType } from '#gr8neo/prisma/books';
+import { BadRequestException, ConflictException, Injectable } from '@nestjs/common';
+import { AccountNature, ChartAccountLevel, ChartAccountStatus, ChartAccountType, Prisma } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { MaintenanceTransactionOptions } from '../../../common/constants/transaction.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
@@ -470,4 +470,125 @@ export class BankMasterfileService {
 
     return `${'*'.repeat(Math.max(0, trimmed.length - 4))}${trimmed.slice(-4)}`;
   }
+}
+
+type BankCheckDocument = 'CR' | 'AR' | 'OR' | 'PVR' | 'CV' | 'DV';
+
+function bankCheckNumberKey(checkNo: string): string {
+  const value = checkNo.trim();
+  return /^\d+$/.test(value) ? String(BigInt(value)) : value.toLowerCase();
+}
+
+export async function assertBankCheckNumbersAvailable(
+  tx: Prisma.TransactionClient,
+  input: { companyId: number; bankId: bigint; checkNumbers: string[]; document: BankCheckDocument; documentId?: bigint },
+) {
+  const requested = new Map<string, string>();
+  for (const number of input.checkNumbers) {
+    if (!number.trim()) continue;
+    const key = bankCheckNumberKey(number);
+    if (requested.has(key)) throw new ConflictException(`Check No. ${number.trim()} is repeated in this transaction.`);
+    requested.set(key, number.trim());
+  }
+  if (!requested.size) return;
+
+  // Serialize check-number validation for this bank until the surrounding transaction commits.
+  // Adding zero locks the bank row without changing its series or audit fields.
+  const locked = await tx.bankAccount.updateMany({
+    where: { id: input.bankId, companyId: input.companyId },
+    data: { seriesDigits: { increment: 0 } },
+  });
+  if (!locked.count) throw new BadRequestException('Selected bank account was not found.');
+  const bank = await tx.bankAccount.findFirst({
+    where: { id: input.bankId, companyId: input.companyId },
+    select: { coa: { select: { id: true, accountCode: true } } },
+  });
+  if (!bank) throw new BadRequestException('Selected bank account was not found.');
+
+  const exclude = (document: BankCheckDocument) => (document === input.document && input.documentId ? { id: { not: input.documentId } } : {});
+  const [collection, acknowledgement, official, provisional, cashVouchers, disbursementVouchers] = await Promise.all([
+    tx.collectionReceipt.findMany({
+      where: { companyId: input.companyId, fromBankId: input.bankId, ...exclude('CR') },
+      select: { transactionNo: true, details: { select: { checkNo: true } } },
+    }),
+    tx.acknowledgementReceipt.findMany({
+      where: { companyId: input.companyId, fromBankId: input.bankId, ...exclude('AR') },
+      select: { transactionNo: true, details: { select: { checkNo: true } } },
+    }),
+    tx.officialReceipt.findMany({
+      where: { companyId: input.companyId, fromBankId: input.bankId, ...exclude('OR') },
+      select: { transactionNo: true, details: { select: { checkNo: true } } },
+    }),
+    tx.provisionalReceipt.findMany({
+      where: { companyId: input.companyId, fromBankId: input.bankId, ...exclude('PVR') },
+      select: { transactionNo: true, details: { select: { checkNo: true } } },
+    }),
+    tx.cashVoucher.findMany({
+      where: { companyId: input.companyId, creditAccountId: bank.coa.id, ...exclude('CV') },
+      select: { transactionNo: true, details: { select: { checkNo: true } } },
+    }),
+    tx.disbursementVoucher.findMany({
+      where: { companyId: input.companyId, paymentDetails: { path: ['bankAccountCode'], equals: bank.coa.accountCode }, ...exclude('DV') },
+      select: { transactionNo: true, paymentDetails: true, details: { select: { checkNo: true } } },
+    }),
+  ]);
+
+  const assertAvailable = (checkNo: string | null | undefined, document: BankCheckDocument, transactionNo: string) => {
+    if (checkNo && requested.has(bankCheckNumberKey(checkNo))) {
+      throw new ConflictException(`Check No. ${requested.get(bankCheckNumberKey(checkNo))} is already used for this bank in ${document} ${transactionNo}.`);
+    }
+  };
+  for (const [document, records] of [
+    ['CR', collection],
+    ['AR', acknowledgement],
+    ['OR', official],
+    ['PVR', provisional],
+  ] as const) {
+    for (const record of records) {
+      for (const detail of record.details) assertAvailable(detail.checkNo, document, record.transactionNo);
+    }
+  }
+  for (const record of cashVouchers) {
+    for (const detail of record.details) assertAvailable(detail.checkNo, 'CV', record.transactionNo);
+  }
+  for (const [document, records] of [['DV', disbursementVouchers]] as const) {
+    for (const record of records) {
+      const paymentDetails = record.paymentDetails;
+      const headerCheckNo = paymentDetails && typeof paymentDetails === 'object' && !Array.isArray(paymentDetails) ? paymentDetails.checkNo : undefined;
+      if (typeof headerCheckNo === 'string') assertAvailable(headerCheckNo, document, record.transactionNo);
+      for (const detail of record.details) assertAvailable(detail.checkNo, document, record.transactionNo);
+    }
+  }
+}
+
+export async function assertVoucherBankCheckNumbersAvailable(
+  tx: Prisma.TransactionClient,
+  input: { companyId: number; paymentDetails: unknown; details: Array<{ checkNo?: string | null }>; document: 'DV'; documentId?: bigint },
+) {
+  const payment =
+    input.paymentDetails && typeof input.paymentDetails === 'object' && !Array.isArray(input.paymentDetails)
+      ? (input.paymentDetails as Record<string, unknown>)
+      : {};
+  const detailCheckNumbers = input.details
+    .map((detail) => detail.checkNo)
+    .filter((value): value is string => typeof value === 'string' && Boolean(value.trim()));
+  const headerCheckNo = typeof payment.checkNo === 'string' ? payment.checkNo.trim() : '';
+  const checkNumbers = [
+    ...detailCheckNumbers,
+    ...(headerCheckNo && !detailCheckNumbers.some((number) => bankCheckNumberKey(number) === bankCheckNumberKey(headerCheckNo)) ? [headerCheckNo] : []),
+  ];
+  const bankAccountCode = typeof payment.bankAccountCode === 'string' ? payment.bankAccountCode.trim() : '';
+  if (!checkNumbers.length || !bankAccountCode) return;
+  const bank = await tx.bankAccount.findFirst({
+    where: { companyId: input.companyId, coa: { accountCode: bankAccountCode } },
+    select: { id: true },
+  });
+  if (!bank) throw new BadRequestException('Selected bank account was not found.');
+  await assertBankCheckNumbersAvailable(tx, {
+    companyId: input.companyId,
+    bankId: bank.id,
+    checkNumbers,
+    document: input.document,
+    documentId: input.documentId,
+  });
 }

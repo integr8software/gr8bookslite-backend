@@ -215,8 +215,9 @@ describe('AcknowledgementReceiptService save submission and audit', () => {
     const createAuditLog = jest.fn().mockResolvedValue({});
     const reserveCopiedSettlement = jest.fn().mockResolvedValue(undefined);
     const tx = {
+      $executeRaw: jest.fn().mockResolvedValue(0),
       approvalRule: { findFirst: jest.fn().mockResolvedValue(hasWorkflow ? { id: 1 } : null) },
-      acknowledgementReceipt: { update },
+      acknowledgementReceipt: { findUniqueOrThrow: jest.fn().mockResolvedValue(current), update },
       journalEntryHeader: { updateMany },
       cashAdvanceSettlementDocument: { findUnique: jest.fn().mockResolvedValue({ cashAdvanceId: 9n, purpose: 'REFUND' }) },
     };

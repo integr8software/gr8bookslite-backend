@@ -5,11 +5,11 @@ export function calculateCashAdvanceSettlement(input: {
   liquidated: Prisma.Decimal;
   refunded: Prisma.Decimal;
   reimbursed: Prisma.Decimal;
+  employeePayable: Prisma.Decimal;
   finalPosted: boolean;
 }) {
-  const zero = new Prisma.Decimal(0);
-  const advanceOutstanding = input.released.minus(Prisma.Decimal.min(input.liquidated, input.released)).minus(input.refunded);
-  const reimbursementOutstanding = Prisma.Decimal.max(input.liquidated.minus(input.released), zero).minus(input.reimbursed);
+  const advanceOutstanding = input.released.minus(input.liquidated.minus(input.employeePayable)).minus(input.refunded);
+  const reimbursementOutstanding = input.employeePayable.minus(input.reimbursed);
   const status =
     !input.finalPosted || advanceOutstanding.lt(0) || reimbursementOutstanding.lt(0)
       ? 'Not Ready'
