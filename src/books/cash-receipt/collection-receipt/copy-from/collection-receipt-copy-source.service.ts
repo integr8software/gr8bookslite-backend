@@ -4,6 +4,7 @@ import { DefaultLimit, DefaultPage } from '../../../../common/constants/paginati
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { toDateValue } from '../../../../common/utils/date.util';
+import { normalizeNumberStringInput } from '../../../../common/utils/dto-transform.util';
 import { parsePositiveBigIntId } from '../../../../common/utils/id.util';
 import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
 import { canAccessModuleAction } from '../../../../common/utils/module-permissions.util';
@@ -140,7 +141,8 @@ export class CollectionReceiptCopySourceService {
         companyId,
         branchUnitId,
         deletedAt: null,
-        status: 'Approved',
+        status: { in: ['Approved', 'Posted'] },
+        ...(query.sourceId ? { id: parsePositiveBigIntId(query.sourceId, 'sourceId') } : {}),
         ...(search ? { OR: [{ transactionNo: { contains: search, mode: 'insensitive' } }, { customerName: { contains: search, mode: 'insensitive' } }] } : {}),
       };
       const [records, total] = await Promise.all([
@@ -156,7 +158,26 @@ export class CollectionReceiptCopySourceService {
               : {};
           const partyCode = typeof values.vceCode === 'string' ? values.vceCode : '';
           const remarks = typeof values.remarks === 'string' ? values.remarks : null;
-          const responsibilityCenter = typeof values.responsibilityCenter === 'string' ? values.responsibilityCenter : null;
+          const responsibilityCenter = this.getJsonText(record.formValues, 'resCenter') || this.getJsonText(record.formValues, 'responsibilityCenter') || null;
+          const accountEntries = (Array.isArray(values.accountEntries) ? values.accountEntries : []).filter(
+            (entry): entry is Record<string, unknown> => typeof entry === 'object' && entry !== null && !Array.isArray(entry),
+          );
+          const postingAccounts = accountEntries
+            .map((entry) => {
+              const debit = Number(normalizeNumberStringInput(entry.debit));
+              const credit = Number(normalizeNumberStringInput(entry.credit));
+              return {
+                id: entry.id,
+                code: typeof entry.accountCode === 'string' ? entry.accountCode.trim() : '',
+                title: typeof entry.accountTitle === 'string' ? entry.accountTitle.trim() : '',
+                amount: Number.isFinite(debit) && debit > 0 ? debit : credit,
+              };
+            })
+            .filter((entry) => Number.isFinite(entry.amount) && entry.amount > 0);
+          const receivable =
+            postingAccounts.find((entry) => entry.id === 'accounts-receivable') ??
+            postingAccounts.find((entry) => /^accounts (?:receivable|payable)\b/i.test(entry.title));
+          const receivableAmount = receivable?.amount ?? Number(record.grossAmount);
           return {
             id: record.id.toString(),
             source: BillingSourceLabels[query.source],
@@ -168,11 +189,13 @@ export class CollectionReceiptCopySourceService {
             partyId: null,
             partyCode,
             partyName: record.customerName,
-            currency: typeof values.currency === 'string' ? values.currency : 'PHP',
-            exchangeRate: Number(values.exchangeRate) || 1,
+            currency: record.currencyCode || this.getJsonText(record.formValues, 'currency') || 'PHP',
+            exchangeRate: Number(record.exchangeRate ?? values.exchangeRate) || 1,
             responsibilityCenter,
-            amount: Number(record.grossAmount),
-            grossAmount: Number(record.grossAmount),
+            amount: receivableAmount,
+            grossAmount: receivableAmount,
+            accountCode: receivable?.code || undefined,
+            accountTitle: receivable?.title || undefined,
             remarks,
             sourceReferences: sourceReferencesByInvoiceId.get(record.id.toString()) ?? [],
             details: [],

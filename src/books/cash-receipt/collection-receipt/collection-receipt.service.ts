@@ -334,7 +334,10 @@ export class CollectionReceiptService {
         });
 
         await tx.collectionReceipt.update({
-          where: { id: collectionReceiptId },
+          where: {
+            id: collectionReceiptId,
+            ...(dto.expectedUpdatedAt ? { status: CollectionReceiptStatus.DRAFT, updatedAt: new Date(dto.expectedUpdatedAt) } : {}),
+          },
           data: {
             billToNameSnapshot: cleanOptional(fullDto.billToName),
             currencyCode: normalized.currencyCode,
@@ -409,6 +412,9 @@ export class CollectionReceiptService {
         permissions: this.getPermissions(user, companyId),
       };
     } catch (error) {
+      if (dto.expectedUpdatedAt && error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
+        throw new ConflictException('The collection receipt changed. Reopen it to load the latest version.');
+      }
       this.throwFriendlyPrismaError(error);
       throw error;
     }
