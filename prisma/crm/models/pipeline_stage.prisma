@@ -1,0 +1,19 @@
+model CrmPipelineStage {
+  id                  BigInt   @id @default(autoincrement())
+  companyId           Int      @map("company_id")
+  code                String   @db.VarChar(50)
+  name                String   @db.VarChar(100)
+  description         String?  @db.Text
+  defaultProbability  Int      @default(10) @map("default_probability")
+  sortOrder           Int      @default(0) @map("sort_order")
+  color               String?  @db.VarChar(50)
+  isWon               Boolean  @default(false) @map("is_won")
+  isLost              Boolean  @default(false) @map("is_lost")
+  isActive            Boolean  @default(true) @map("is_active")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+
+  @@unique([companyId, code])
+  @@index([companyId, sortOrder])
+  @@map("crm_pipeline_stages")
+}

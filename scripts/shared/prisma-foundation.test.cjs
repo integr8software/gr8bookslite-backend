@@ -33,10 +33,16 @@ test('domain schemas contain all required model and enum definitions without cro
   assert.equal(coreModels.length, 37);
   assert.equal(coreEnums.length, 27);
   assert.equal(booksModels.length, 99);
-  assert.equal(booksEnums.length, 74);
+  assert.equal(booksEnums.length, 73);
   assert.equal(core.get('AuditLog')?.kind, 'model');
 
-  for (const domain of ['payroll', 'crm']) {
+  const crm = declarations(path.join(projectRoot, 'prisma/crm/models'));
+  const crmModels = [...crm.values()].filter((v) => v.kind === 'model');
+  const crmEnums = [...crm.values()].filter((v) => v.kind === 'enum');
+  assert.equal(crmModels.length, 3);
+  assert.equal(crmEnums.length, 4);
+
+  for (const domain of ['payroll']) {
     assert.equal(declarations(path.join(projectRoot, 'prisma', domain)).size, 0);
   }
 });
@@ -54,6 +60,12 @@ test('domain migrations have verified baselines for core and books', () => {
 
   assert.equal(coreHasBaseline, true);
   assert.equal(booksHasBaseline, true);
+
+  const crmMigrations = path.join(projectRoot, 'prisma/crm/migrations');
+  const crmHasBaseline = fs
+    .readdirSync(crmMigrations, { withFileTypes: true })
+    .some((entry) => entry.isDirectory() && fs.existsSync(path.join(crmMigrations, entry.name, 'migration.sql')));
+  assert.equal(crmHasBaseline, true);
 });
 
 test('domain guard rejects a mismatched target and retains legacy host policies', () => {

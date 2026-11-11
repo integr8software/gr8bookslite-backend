@@ -1,0 +1,64 @@
+enum LeadStatus {
+  NEW
+  CONTACTED
+  QUALIFIED
+  PROPOSAL
+  NEGOTIATION
+  CONVERTED
+  UNQUALIFIED
+}
+
+enum LeadSource {
+  WEBSITE
+  FACEBOOK
+  REFERRAL
+  EMAIL_CAMPAIGN
+  COLD_CALL
+  EVENT
+  OTHER
+}
+
+model CrmLead {
+  id                     BigInt      @id @default(autoincrement())
+  companyId              Int         @map("company_id")
+  branchUnitId           Int?        @map("branch_unit_id")
+
+  // Document Identification
+  leadNo                 String      @map("lead_no") @db.VarChar(50)
+  companyName            String      @map("company_name") @db.VarChar(255)
+  contactPerson          String      @map("contact_person") @db.VarChar(255)
+  position               String?     @db.VarChar(150)
+  email                  String?     @db.VarChar(255)
+  contactNo              String?     @map("contact_no") @db.VarChar(50)
+  address                String?     @db.VarChar(500)
+
+  // Classification & Assignment
+  status                 LeadStatus  @default(NEW)
+  source                 LeadSource  @default(OTHER)
+  customSource           String?     @map("custom_source") @db.VarChar(100)
+  estimatedValue         Decimal?    @default(0) @map("estimated_value") @db.Decimal(18, 2)
+  assignedToUserId       Int?        @map("assigned_to_user_id")
+  assignedToName         String?     @map("assigned_to_name") @db.VarChar(255)
+
+  // Qualification & Conversion
+  qualificationNotes     String?     @map("qualification_notes") @db.Text
+  disqualificationReason String?     @map("disqualification_reason") @db.VarChar(255)
+  convertedAt            DateTime?   @map("converted_at")
+  convertedAccountId     BigInt?     @map("converted_account_id")
+  convertedContactId     BigInt?     @map("converted_contact_id")
+  convertedOpportunityId BigInt?     @map("converted_opportunity_id")
+
+  // Notes & Audit
+  notes                  String?     @db.Text
+  createdByUserId        Int?        @map("created_by_user_id")
+  updatedByUserId        Int?        @map("updated_by_user_id")
+  deletedAt              DateTime?   @map("deleted_at")
+  createdAt              DateTime    @default(now()) @map("created_at")
+  updatedAt              DateTime    @updatedAt @map("updated_at")
+
+  @@unique([companyId, leadNo])
+  @@index([companyId, status])
+  @@index([companyId, source])
+  @@index([companyId, assignedToUserId])
+  @@map("crm_leads")
+}
