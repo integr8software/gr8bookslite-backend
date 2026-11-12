@@ -1,4 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { PermissionAction } from '../../../common/enums/permission-action.enum';
+import { canAccessModuleAction } from '../../../common/utils/module-permissions.util';
 import { isDeepStrictEqual } from 'node:util';
 import { Prisma } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -33,7 +35,11 @@ export class SalesOrderService {
       include: salesOrderInclude,
       orderBy: [{ orderDate: 'desc' }, { id: 'desc' }],
     });
-    return { orders: orders.map((order) => this.map(order)) };
+    return {
+      orders: orders.map((order) => this.map(order)),
+      canCreateDiscount: canAccessModuleAction(user, companyId, 'SO', PermissionAction.CREATE),
+      canEditDiscount: canAccessModuleAction(user, companyId, 'SO', PermissionAction.UPDATE),
+    };
   }
 
   async findOne(user: AuthUser, id: string) {
