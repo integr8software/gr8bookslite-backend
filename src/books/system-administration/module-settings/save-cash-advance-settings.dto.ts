@@ -1,12 +1,65 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, Max, Min, ValidateIf } from 'class-validator';
+export const CashAdvanceDueDateBases = ['CASH_RELEASE', 'ACTUAL_ARRIVAL', 'ACTIVITY_COMPLETION'] as const;
 
 export const CashAdvanceRefundDocumentTypes = ['AR', 'CR', 'OR'] as const;
 export type CashAdvanceRefundDocumentType = (typeof CashAdvanceRefundDocumentTypes)[number];
 export const CashAdvanceJvReleaseModes = ['COMBINED', 'SEPARATE'] as const;
 export type CashAdvanceJvReleaseMode = (typeof CashAdvanceJvReleaseModes)[number];
+export const CashAdvanceRequestPolicies = ['BLOCK_ANY', 'BLOCK_OVERDUE', 'SPECIAL_APPROVAL', 'WITHIN_LIMIT'] as const;
+export type CashAdvanceRequestPolicy = (typeof CashAdvanceRequestPolicies)[number];
 
 export class SaveCashAdvanceSettingsDto {
+  @ApiPropertyOptional({ enum: CashAdvanceDueDateBases, default: 'CASH_RELEASE' })
+  @IsOptional()
+  @IsIn(CashAdvanceDueDateBases)
+  defaultDueDateBasis?: (typeof CashAdvanceDueDateBases)[number];
+  @ApiPropertyOptional({ enum: CashAdvanceRequestPolicies, default: 'WITHIN_LIMIT' })
+  @IsOptional()
+  @IsIn(CashAdvanceRequestPolicies)
+  requestPolicy?: CashAdvanceRequestPolicy;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  allowPartialReturns?: boolean;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  allowExcessReimbursement?: boolean;
+
+  @ApiPropertyOptional({ default: true })
+  @IsOptional()
+  @IsBoolean()
+  allowMultipleLiquidationJvs?: boolean;
+
+  @ApiPropertyOptional({ default: false, description: 'Stored for future payroll integration.' })
+  @IsOptional()
+  @IsBoolean()
+  autoSalaryDeduction?: boolean;
+
+  @ApiPropertyOptional({ default: false, description: 'Stored for future notification delivery.' })
+  @IsOptional()
+  @IsBoolean()
+  reminderEnabled?: boolean;
+
+  @ApiPropertyOptional({ default: 2 })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(365)
+  reminderDaysBefore?: number;
+
+  @ApiPropertyOptional({ default: false, description: 'Stored for future notification delivery.' })
+  @IsOptional()
+  @IsBoolean()
+  overdueAlertsEnabled?: boolean;
+
+  @ApiPropertyOptional({ default: false, description: 'Stored for future work-calendar integration.' })
+  @IsOptional()
+  @IsBoolean()
+  useBusinessHours?: boolean;
   @ApiPropertyOptional({ default: false, description: 'Enable approval of amounts per Cash Advance employee row.' })
   @IsOptional()
   @IsBoolean()

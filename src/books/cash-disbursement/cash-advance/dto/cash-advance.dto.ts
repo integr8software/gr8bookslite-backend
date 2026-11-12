@@ -162,6 +162,16 @@ export class CreateCashAdvanceDto {
   @IsNotEmpty()
   documentDate: string;
 
+  @ApiPropertyOptional({ description: 'Company Cash Advance Type ID. Required when submitting a new Cash Advance.' })
+  @IsOptional()
+  @IsString()
+  cashAdvanceTypeId?: string;
+
+  @ApiPropertyOptional({ description: 'Expected arrival or activity completion date for event-based types.' })
+  @IsOptional()
+  @IsDateString()
+  expectedEventDate?: string;
+
   @ApiPropertyOptional({ description: 'Liquidation Term ID selected for this Cash Advance.' })
   @IsOptional()
   @IsString()
@@ -295,6 +305,12 @@ export class CreateCashAdvanceDto {
 
 export class UpdateCashAdvanceDto extends CreateCashAdvanceDto {}
 
+export class UpdateCashAdvanceEventDateDto {
+  @ApiProperty({ description: 'Actual arrival or activity completion date.' })
+  @IsDateString()
+  eventDate!: string;
+}
+
 export class UpdateCashAdvanceStatusDto {
   @ApiProperty({ enum: CashAdvanceStatus, example: CashAdvanceStatus.FOR_APPROVAL })
   @IsEnum(CashAdvanceStatus)
@@ -374,6 +390,10 @@ export class CashAdvancePaginationMetaDto {
 }
 
 export class CashAdvanceRecordResponseDto {
+  @ApiPropertyOptional() cashAdvanceTypeId?: string | null;
+  @ApiPropertyOptional() cashAdvanceTypeName?: string;
+  @ApiPropertyOptional() expectedEventDate?: string;
+  @ApiPropertyOptional() actualEventDate?: string;
   @ApiProperty({ example: 'CA-2026-000001' })
   id: string;
 

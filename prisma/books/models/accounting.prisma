@@ -290,6 +290,11 @@ model CashAdvance {
   id           BigInt @id @default(autoincrement())
   companyId    Int    @map("company_id")
   branchUnitId Int?   @map("branch_unit_id")
+  cashAdvanceTypeId BigInt? @map("cash_advance_type_id")
+  cashAdvanceType CashAdvanceType? @relation(fields: [cashAdvanceTypeId], references: [id], onDelete: SetNull)
+  cashAdvanceTypeSnapshot Json? @map("cash_advance_type_snapshot")
+  expectedEventDate DateTime? @map("expected_event_date") @db.Date
+  actualEventDate DateTime? @map("actual_event_date") @db.Date
 
   transactionNo          String   @map("transaction_no") @db.VarChar(80)
   temporaryTransactionNo String?  @map("temporary_transaction_no") @db.VarChar(120)
@@ -355,6 +360,7 @@ model CashAdvance {
 
   @@unique([companyId, transactionNo], map: "cash_advances_company_transaction_no_key")
   @@index([branchUnitId])
+  @@index([cashAdvanceTypeId])
   @@index([liquidationTermId])
   @@index([responsibilityCenterId])
   @@index([projectId])

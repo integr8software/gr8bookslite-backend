@@ -15,34 +15,151 @@ type CashAdvanceServiceInternals = {
 
 describe('CashAdvanceService', () => {
   it.each([
-    [true, true, 1000, null],
-    [true, false, 1000, 'Jeshua Mark Bay exceeds the Cash Advance limit of 1000.00.'],
-    [false, true, 5000, 'Jeshua Mark Bay already has a Cash Advance in progress.'],
-  ])(
-    'enforces concurrent=%s and party override=%s with company limit %s',
-    async (allowConcurrentRequests, allowPartyLimitOverride, defaultLimit, expectedError) => {
-      const settings = {
-        getCashAdvanceSettings: jest.fn().mockResolvedValue({ ...DefaultCashAdvanceSettings, allowConcurrentRequests, allowPartyLimitOverride, defaultLimit }),
-      };
-      const prisma = {
-        party: {
-          findMany: jest.fn().mockResolvedValue([{ id: 9n, partyCodeNo: 'EMP-1', partyName: 'Jeshua Mark Bay', cashAdvanceLimit: new Prisma.Decimal(5000) }]),
-        },
-        cashAdvanceDetail: { findMany: jest.fn().mockResolvedValue([{ amount: new Prisma.Decimal(500) }]) },
-      };
-      const policy = new CashAdvanceService(
-        { persistence: prisma } as unknown as BooksPrismaService,
-        {} as CoreLookupService,
-        settings as unknown as ModuleSettingsService,
-      ) as unknown as {
-        assertRequestPolicy: (companyId: number, branchId: number, items: { partyCode: string; amount: string }[]) => Promise<void>;
-      };
-      const result = policy.assertRequestPolicy(1, 2, [{ partyCode: 'EMP-1', amount: '600' }]);
-      if (expectedError) await expect(result).rejects.toThrow(expectedError);
-      else await expect(result).resolves.toBeUndefined();
-      expect(settings.getCashAdvanceSettings).toHaveBeenCalledWith(1, 2);
-    },
-  );
+    [new Prisma.Decimal(1000), 600, 'Jeshua Mark Bay exceeds the Cash Advance limit of 1000.00.'],
+    [new Prisma.Decimal(1000), 400, null],
+    [null, 600, null],
+  ])('uses the CA Type limit first and released unsettled balance for a %s type limit', async (typeLimit, request, expectedError) => {
+    const settings = { getCashAdvanceSettings: jest.fn().mockResolvedValue({ ...DefaultCashAdvanceSettings, defaultLimit: 1000 }) };
+    const prisma = {
+      cashAdvanceType: { findFirst: jest.fn().mockResolvedValue({ id: 4n, limit: typeLimit }) },
+      party: {
+        findMany: jest.fn().mockResolvedValue([{ id: 9n, partyCodeNo: 'EMP-1', partyName: 'Jeshua Mark Bay', cashAdvanceLimit: new Prisma.Decimal(5000) }]),
+      },
+      cashAdvanceDetail: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            amount: new Prisma.Decimal(500),
+            approvedAmount: null,
+            cashAdvance: { id: 8n, status: CashAdvanceStatus.POSTED, liquidationDueDate: null, amount: new Prisma.Decimal(500), approvedAmount: null },
+          },
+        ]),
+      },
+    };
+    const settlement = { getLimitUsage: jest.fn().mockResolvedValue(new Prisma.Decimal(500)) };
+    const policy = new CashAdvanceService(
+      { persistence: prisma } as unknown as BooksPrismaService,
+      {} as CoreLookupService,
+      settings as unknown as ModuleSettingsService,
+      settlement as never,
+    ) as unknown as {
+      assertRequestPolicy: (
+        companyId: number,
+        branchId: number,
+        items: { partyCode: string; amount: string }[],
+        excludeId?: bigint,
+        typeId?: string,
+      ) => Promise<void>;
+    };
+    const result = policy.assertRequestPolicy(1, 2, [{ partyCode: 'EMP-1', amount: String(request) }], undefined, '4');
+    if (expectedError) await expect(result).rejects.toThrow(expectedError);
+    else await expect(result).resolves.toBeUndefined();
+    expect(settlement.getLimitUsage).toHaveBeenCalledWith(1, 8n);
+  });
+
+  it.each([
+    ['BLOCK_ANY', 'outstanding Cash Advance'],
+    ['BLOCK_OVERDUE', 'outstanding Cash Advance'],
+    ['SPECIAL_APPROVAL', 'active Cash Advance approval rule'],
+    ['WITHIN_LIMIT', null],
+  ] as const)('applies %s when an employee has an overdue unsettled advance', async (requestPolicy, expectedError) => {
+    const prisma = {
+      cashAdvanceType: { findFirst: jest.fn().mockResolvedValue({ id: 4n, limit: new Prisma.Decimal(5000) }) },
+      party: { findMany: jest.fn().mockResolvedValue([{ id: 9n, partyCodeNo: 'EMP-1', partyName: 'Jeshua Mark Bay', cashAdvanceLimit: null }]) },
+      approvalRule: { findFirst: jest.fn().mockResolvedValue(null) },
+      cashAdvanceDetail: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            amount: new Prisma.Decimal(500),
+            approvedAmount: null,
+            cashAdvance: {
+              id: 8n,
+              status: CashAdvanceStatus.POSTED,
+              liquidationDueDate: new Date('2026-01-01'),
+              amount: new Prisma.Decimal(500),
+              approvedAmount: null,
+            },
+          },
+        ]),
+      },
+    };
+    const settings = { getCashAdvanceSettings: jest.fn().mockResolvedValue({ ...DefaultCashAdvanceSettings, requestPolicy }) };
+    const settlement = { getLimitUsage: jest.fn().mockResolvedValue(new Prisma.Decimal(300)) };
+    const policy = new CashAdvanceService(
+      { persistence: prisma } as unknown as BooksPrismaService,
+      {} as CoreLookupService,
+      settings as unknown as ModuleSettingsService,
+      settlement as never,
+    ) as unknown as {
+      assertRequestPolicy: (
+        companyId: number,
+        branchId: number,
+        items: { partyCode: string; amount: string }[],
+        excludeId?: bigint,
+        typeId?: string,
+      ) => Promise<void>;
+    };
+    const result = policy.assertRequestPolicy(1, 2, [{ partyCode: 'EMP-1', amount: '400' }], undefined, '4');
+    if (expectedError) await expect(result).rejects.toThrow(expectedError);
+    else await expect(result).resolves.toBeUndefined();
+  });
+
+  it('requires a limit before a concurrent request without a type, Party, or company limit', async () => {
+    const prisma = {
+      cashAdvanceType: { findFirst: jest.fn().mockResolvedValue({ id: 4n, limit: null }) },
+      party: { findMany: jest.fn().mockResolvedValue([{ id: 9n, partyCodeNo: 'EMP-1', partyName: 'Jeshua Mark Bay', cashAdvanceLimit: null }]) },
+      cashAdvanceDetail: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            amount: new Prisma.Decimal(500),
+            approvedAmount: null,
+            cashAdvance: { id: 8n, status: CashAdvanceStatus.FOR_APPROVAL, liquidationDueDate: null, amount: new Prisma.Decimal(500), approvedAmount: null },
+          },
+        ]),
+      },
+    };
+    const policy = new CashAdvanceService(
+      { persistence: prisma } as unknown as BooksPrismaService,
+      {} as CoreLookupService,
+      { getCashAdvanceSettings: jest.fn().mockResolvedValue(DefaultCashAdvanceSettings) } as never,
+    ) as unknown as {
+      assertRequestPolicy: (
+        companyId: number,
+        branchId: number,
+        items: { partyCode: string; amount: string }[],
+        excludeId?: bigint,
+        typeId?: string,
+      ) => Promise<void>;
+    };
+    await expect(policy.assertRequestPolicy(1, 2, [{ partyCode: 'EMP-1', amount: '100' }], undefined, '4')).rejects.toThrow(
+      'Jeshua Mark Bay needs a Cash Advance limit',
+    );
+  });
+  it('keeps the saved type limit when the type is edited or deactivated before approval', async () => {
+    const prisma = {
+      cashAdvance: { findFirst: jest.fn().mockResolvedValue({ cashAdvanceTypeSnapshot: { limit: '1000' } }) },
+      cashAdvanceType: { findFirst: jest.fn().mockResolvedValue({ id: 4n, limit: new Prisma.Decimal(5000), status: 'INACTIVE' }) },
+      party: { findMany: jest.fn().mockResolvedValue([{ id: 9n, partyCodeNo: 'EMP-1', partyName: 'Jeshua Mark Bay', cashAdvanceLimit: null }]) },
+      cashAdvanceDetail: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const policy = new CashAdvanceService(
+      { persistence: prisma } as unknown as BooksPrismaService,
+      {} as CoreLookupService,
+      { getCashAdvanceSettings: jest.fn().mockResolvedValue(DefaultCashAdvanceSettings) } as never,
+    ) as unknown as {
+      assertRequestPolicy: (
+        companyId: number,
+        branchId: number,
+        items: { partyCode: string; amount: string }[],
+        excludeId?: bigint,
+        typeId?: string,
+      ) => Promise<void>;
+    };
+
+    await expect(policy.assertRequestPolicy(1, 2, [{ partyCode: 'EMP-1', amount: '1200' }], 7n, '4')).rejects.toThrow(
+      'Jeshua Mark Bay exceeds the Cash Advance limit of 1000.00.',
+    );
+    expect(prisma.cashAdvanceType.findFirst).toHaveBeenCalledWith({ where: { id: 4n, companyId: 1 } });
+  });
   it.each([
     ['2026-11-03', 7, 'DAY', '2026-11-10'],
     ['2026-01-31', 1, 'MONTH', '2026-02-28'],
@@ -80,6 +197,7 @@ describe('CashAdvanceService', () => {
       const updateHeader = jest.fn().mockResolvedValue({ count: 1 });
       function client(state: typeof sequence) {
         return {
+          $executeRaw: jest.fn().mockResolvedValue(1),
           transactionNumberSequence: {
             findFirst: jest.fn(async () => ({ ...state })),
             findMany: jest.fn(async () => [{ ...state }]),
@@ -349,15 +467,14 @@ describe('CashAdvanceService', () => {
   });
 
   it('writes one header and separate detail rows for a multi-item advance', async () => {
-    const requestorTerm = { id: 30n, name: '30 Days', period: 30, dateMode: 'DAY' };
     const tx = {
-      party: { findMany: jest.fn().mockResolvedValue([{ id: 10n, partyName: 'Requestor', liquidationTermId: 30n, liquidationTerm: requestorTerm }]) },
+      party: { findMany: jest.fn().mockResolvedValue([{ id: 10n, partyName: 'Requestor' }]) },
       cashAdvance: { create: jest.fn().mockResolvedValue({ id: 91n }) },
       cashAdvanceDetail: { createMany: jest.fn().mockResolvedValue({ count: 2 }) },
     };
     const prisma = {
       party: {
-        findFirst: jest.fn().mockResolvedValue({ id: 9n, liquidationTermId: 7n, liquidationTerm: { id: 7n, name: '7 Days', period: 7, dateMode: 'DAY' } }),
+        findFirst: jest.fn().mockResolvedValue({ id: 9n }),
       },
     };
     const persistenceService = new CashAdvanceService({ persistence: prisma } as unknown as BooksPrismaService, dummyCore, dummyModuleSettings) as unknown as {
@@ -390,8 +507,8 @@ describe('CashAdvanceService', () => {
         amount: expect.objectContaining({}),
         partyNameSnapshot: 'Requestor',
         remarks: 'Field visit',
-        liquidationTermId: 30n,
-        liquidationDueDate: new Date('2026-10-01'),
+        liquidationTermId: null,
+        liquidationDueDate: new Date('2026-09-08'),
       }),
     );
     expect(String(tx.cashAdvance.create.mock.calls[0][0].data.amount)).toBe('300');

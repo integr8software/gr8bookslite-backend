@@ -33,9 +33,22 @@ describe('ModuleSettingsService cash advance settings', () => {
     };
     findFirst.mockResolvedValueOnce({ settings });
 
-    await expect(service.getCashAdvanceSettings(12, 4)).resolves.toEqual(settings);
-    expect(findFirst).toHaveBeenCalledTimes(1);
+    await expect(service.getCashAdvanceSettings(12, 4)).resolves.toMatchObject(settings);
+    expect(findFirst).toHaveBeenCalledTimes(2);
     expect(findFirst).toHaveBeenCalledWith({ where: { companyId: 12, branchUnitId: 4, moduleCode: 'CA' } });
+  });
+
+  it('inherits company settings that a branch has not overridden', async () => {
+    findFirst
+      .mockResolvedValueOnce({ settings: { dueOffset: 3, dueOffsetUnit: 'DAYS' } })
+      .mockResolvedValueOnce({ settings: { requestPolicy: 'BLOCK_OVERDUE', reminderEnabled: true, dueOffset: 24 } });
+
+    await expect(service.getCashAdvanceSettings(12, 4)).resolves.toMatchObject({
+      requestPolicy: 'BLOCK_OVERDUE',
+      reminderEnabled: true,
+      dueOffset: 3,
+      dueOffsetUnit: 'DAYS',
+    });
   });
 
   it('falls back to the company default when no branch override exists', async () => {
@@ -66,7 +79,7 @@ describe('ModuleSettingsService cash advance settings', () => {
   it('returns defaults when no company settings are saved', async () => {
     findFirst.mockResolvedValueOnce(null);
 
-    await expect(service.getCashAdvanceSettings(12)).resolves.toEqual({
+    await expect(service.getCashAdvanceSettings(12)).resolves.toMatchObject({
       dueOffset: 24,
       dueOffsetUnit: 'HOURS',
       defaultLiquidationDueDays: 7,

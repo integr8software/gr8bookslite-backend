@@ -18,6 +18,7 @@ import {
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateCashAdvanceDto, GetCashAdvanceListQueryDto, UpdateCashAdvanceDto, UpdateCashAdvanceStatusDto } from './dto/cash-advance.dto';
 import { ModuleSettingsService, type CashAdvanceSettings } from '../../system-administration/module-settings/module-settings.service';
+import { CashAdvanceSettlementService } from './cash-advance-settlement.service';
 
 const BatchTransNoPattern = /^(CA-(?:\d{4}-)?\d{6})/;
 const CashAdvanceModuleCode = 'CA';
@@ -56,6 +57,7 @@ export class CashAdvanceService {
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
     private readonly moduleSettings: ModuleSettingsService,
+    private readonly settlement?: CashAdvanceSettlementService,
   ) {}
 
   async findAll(user: AuthUser, query: GetCashAdvanceListQueryDto) {
@@ -202,7 +204,7 @@ export class CashAdvanceService {
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? CashAdvanceStatus.DRAFT);
     if (this.isSubmittedStatus(targetStatus)) {
       this.assertCashAdvanceDtoReady(dto);
-      await this.assertRequestPolicy(companyId, branchUnitId, dto.items ?? []);
+      await this.assertRequestPolicy(companyId, branchUnitId, dto.items ?? [], undefined, dto.cashAdvanceTypeId);
     }
 
     const transactionNo = await this.prisma.$transaction(async (tx) => {
@@ -277,7 +279,7 @@ export class CashAdvanceService {
     const targetStatus = dto.status !== undefined ? await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status) : rows[0].status;
     if (this.isSubmittedStatus(targetStatus)) {
       this.assertCashAdvanceDtoReady(dto);
-      await this.assertRequestPolicy(companyId, branchUnitId, dto.items ?? [], rows[0].id);
+      await this.assertRequestPolicy(companyId, branchUnitId, dto.items ?? [], rows[0].id, dto.cashAdvanceTypeId);
     }
 
     let resultingBatchNo = batchNo;
@@ -323,6 +325,30 @@ export class CashAdvanceService {
     return this.findOne(user, resultingBatchNo);
   }
 
+  async updateEventDate(user: AuthUser, id: string, eventDate: string) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.core.assertCompanyAccess(user, companyId);
+    ensureModuleAction(user, companyId, CashAdvanceModuleCode, PermissionAction.UPDATE, 'You do not have permission to update this Cash Advance.');
+    const rows = await this.findBatchRows(companyId, id);
+    if (!rows.length) throw new NotFoundException('Cash Advance record not found.');
+    if (rows[0].status !== CashAdvanceStatus.POSTED) throw new BadRequestException('Record the actual event date after the Cash Advance is approved.');
+    const snapshot = rows[0].cashAdvanceTypeSnapshot;
+    if (!snapshot || typeof snapshot !== 'object' || Array.isArray(snapshot) || snapshot.dueDateBasis === 'CASH_RELEASE')
+      throw new BadRequestException('This Cash Advance does not use an event-based due date.');
+    const parsed = new Date(eventDate);
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(eventDate) || Number.isNaN(parsed.getTime())) throw new BadRequestException('Enter a valid event date.');
+    const term =
+      typeof snapshot.term === 'number'
+        ? snapshot.term
+        : (await this.moduleSettings.getCashAdvanceSettings(companyId, rows[0].branchUnitId)).defaultLiquidationDueDays;
+    const dueDate =
+      snapshot.termUnit === 'HOURS'
+        ? new Date(parsed.getTime() + term * 3600000)
+        : calculateCashAdvanceLiquidationDueDate(eventDate, term, snapshot.termUnit === 'MONTH' || snapshot.termUnit === 'YEAR' ? snapshot.termUnit : 'DAY');
+    await this.prisma.cashAdvance.update({ where: { id: rows[0].id }, data: { actualEventDate: parsed, liquidationDueDate: dueDate } });
+    return this.findOne(user, id);
+  }
+
   async updateStatus(user: AuthUser, id: string, dto: UpdateCashAdvanceStatusDto) {
     if (dto.status === CashAdvanceStatus.CLOSED) {
       throw new BadRequestException('Close Cash Advance through settlement reconciliation.');
@@ -365,6 +391,7 @@ export class CashAdvanceService {
         rows[0].branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
         rows[0].details.map((item) => ({ partyCode: item.partyCodeSnapshot, amount: item.amount.toString() })),
         rows[0].id,
+        rows[0].cashAdvanceTypeId?.toString(),
       );
     }
 
@@ -528,6 +555,20 @@ export class CashAdvanceService {
   ) {
     const settings = await this.moduleSettings.getCashAdvanceSettings(companyId, branchUnitId);
     const status = dto.status ?? CashAdvanceStatus.DRAFT;
+    const cashAdvanceType = dto.cashAdvanceTypeId
+      ? await tx.cashAdvanceType.findFirst({
+          where: { id: parsePositiveBigIntId(dto.cashAdvanceTypeId, 'Cash Advance Type ID'), companyId, status: 'ACTIVE' },
+          include: { liquidationTerm: true },
+        })
+      : null;
+    if (dto.cashAdvanceTypeId && !cashAdvanceType) throw new BadRequestException('Select an active Cash Advance Type.');
+    if (status !== CashAdvanceStatus.DRAFT && !cashAdvanceType) throw new BadRequestException('Select a Cash Advance Type before submitting.');
+    const effectiveDueDateBasis = settings.defaultDueDateBasis;
+    const effectiveTerm = cashAdvanceType?.liquidationTerm?.period ?? settings.defaultLiquidationDueDays;
+    const effectiveTermUnit = cashAdvanceType?.liquidationTerm?.dateMode ?? 'DAY';
+    if (cashAdvanceType && effectiveDueDateBasis !== 'CASH_RELEASE' && !dto.expectedEventDate && status !== CashAdvanceStatus.DRAFT) {
+      throw new BadRequestException('Enter the expected arrival or activity completion date.');
+    }
     const sourceItems =
       status === CashAdvanceStatus.DRAFT
         ? ((dto.items ?? []).filter((item) => item.partyCode?.trim() || item.partyName?.trim() || item.amount?.trim()) ?? [])
@@ -651,30 +692,25 @@ export class CashAdvanceService {
       });
     }
     const first = details[0];
-    const requestorName = cleanOptional(dto.partyName);
-    const requestorMatches = requestorName
-      ? await tx.party.findMany({ where: { companyId, partyName: requestorName, deletedAt: null }, include: { liquidationTerm: true }, take: 2 })
-      : [];
-    const requestor = requestorMatches.length === 1 ? requestorMatches[0] : null;
-    const employee = first.partyId ? await this.prisma.party.findFirst({ where: { id: first.partyId, companyId }, include: { liquidationTerm: true } }) : null;
-    const defaultTermParty = requestor ?? employee;
-    let selectedTerm = defaultTermParty?.liquidationTerm ?? null;
+    let selectedTerm = null as Awaited<ReturnType<typeof tx.term.findFirst>>;
     if (settings.allowLiquidationTermOverride && dto.liquidationTermId !== undefined) {
       selectedTerm = dto.liquidationTermId
-        ? dto.liquidationTermId === defaultTermParty?.liquidationTermId?.toString()
-          ? defaultTermParty.liquidationTerm
-          : await tx.term.findFirst({
-              where: { id: parsePositiveBigIntId(dto.liquidationTermId, 'Liquidation Term ID'), companyId, deletedAt: null, status: 'ACTIVE' },
-            })
+        ? await tx.term.findFirst({
+            where: { id: parsePositiveBigIntId(dto.liquidationTermId, 'Liquidation Term ID'), companyId, deletedAt: null, status: 'ACTIVE' },
+          })
         : null;
     }
     if (settings.allowLiquidationTermOverride && dto.liquidationTermId && !selectedTerm) {
       throw new BadRequestException('Liquidation Term does not belong to this company or is inactive.');
     }
     let liquidationDueDate = calculateCashAdvanceLiquidationDueDate(dto.documentDate, settings.defaultLiquidationDueDays, 'DAY');
-    if (selectedTerm) {
+    if (cashAdvanceType) {
+      const basisDate = effectiveDueDateBasis === 'CASH_RELEASE' ? dto.documentDate : dto.expectedEventDate;
+      if (basisDate) liquidationDueDate = calculateCashAdvanceLiquidationDueDate(basisDate, effectiveTerm, effectiveTermUnit);
+    }
+    if (selectedTerm && !cashAdvanceType) {
       liquidationDueDate = calculateCashAdvanceLiquidationDueDate(dto.documentDate, selectedTerm.period, selectedTerm.dateMode);
-    } else if (dto.liquidationDueDate) {
+    } else if (dto.liquidationDueDate && !cashAdvanceType) {
       liquidationDueDate = new Date(dto.liquidationDueDate);
     }
     const amount = validItems.reduce(
@@ -689,6 +725,23 @@ export class CashAdvanceService {
     const headerData = {
       companyId,
       branchUnitId,
+      cashAdvanceTypeId: cashAdvanceType?.id ?? null,
+      cashAdvanceTypeSnapshot: cashAdvanceType
+        ? {
+            name: cashAdvanceType.name,
+            liquidationRequired: true,
+            dueDateBasis: effectiveDueDateBasis,
+            liquidationTermId: cashAdvanceType.liquidationTermId?.toString() ?? null,
+            liquidationTermName: cashAdvanceType.liquidationTerm?.name ?? null,
+            term: effectiveTerm,
+            termUnit: effectiveTermUnit,
+            limit: cashAdvanceType.limit?.toString() ?? null,
+            allowPartialReturns: settings.allowPartialReturns,
+            allowExcessReimbursement: settings.allowExcessReimbursement,
+            allowMultipleLiquidationJvs: settings.allowMultipleLiquidationJvs,
+          }
+        : undefined,
+      expectedEventDate: dto.expectedEventDate ? new Date(dto.expectedEventDate) : null,
       partyId: first.partyId,
       transactionNo: batchNo,
       temporaryTransactionNo: temporaryTransactionNo ?? null,
@@ -863,6 +916,16 @@ export class CashAdvanceService {
           transactionNo: batchNo,
           temporaryTransactionNo: first.temporaryTransactionNo,
           approvalAmountEnabled: settings.approvalAmountEnabled,
+          cashAdvanceTypeId: first.cashAdvanceTypeId?.toString() ?? null,
+          cashAdvanceTypeName:
+            typeof first.cashAdvanceTypeSnapshot === 'object' &&
+            first.cashAdvanceTypeSnapshot &&
+            !Array.isArray(first.cashAdvanceTypeSnapshot) &&
+            typeof first.cashAdvanceTypeSnapshot.name === 'string'
+              ? first.cashAdvanceTypeSnapshot.name
+              : '',
+          expectedEventDate: first.expectedEventDate?.toISOString().slice(0, 10) ?? '',
+          actualEventDate: first.actualEventDate?.toISOString().slice(0, 10) ?? '',
           documentDate: first.documentDate.toISOString().slice(0, 10),
           liquidationDueDate: first.liquidationDueDate?.toISOString().slice(0, 10) ?? '',
           liquidationTermId: first.liquidationTermId?.toString() ?? null,
@@ -890,6 +953,9 @@ export class CashAdvanceService {
           status: first.status,
           hasActiveVoucherUsage: cashAdvanceUsageReferences(batchRows).some((reference) => usedReferences.has(reference)),
           formValues: {
+            cashAdvanceTypeId: first.cashAdvanceTypeId?.toString() ?? '',
+            expectedEventDate: first.expectedEventDate?.toISOString().slice(0, 10) ?? '',
+            actualEventDate: first.actualEventDate?.toISOString().slice(0, 10) ?? '',
             disbursementTypeId: first.details[0]?.disbursementTypeId?.toString() ?? undefined,
             disbursementType: first.details[0]?.disbursementType?.name ?? first.details[0]?.disbursementTypeSnapshot ?? undefined,
             disbursementAccountId: first.details[0]?.disbursementAccountId?.toString() ?? undefined,
@@ -989,8 +1055,24 @@ export class CashAdvanceService {
     branchUnitId: number,
     items: { partyCode?: string; amount?: string }[],
     excludeId?: bigint,
+    cashAdvanceTypeId?: string,
   ): Promise<void> {
     const settings = await this.moduleSettings.getCashAdvanceSettings(companyId, branchUnitId);
+    const existingSnapshot = excludeId
+      ? (await this.prisma.cashAdvance.findFirst({ where: { id: excludeId, companyId }, select: { cashAdvanceTypeSnapshot: true } }))?.cashAdvanceTypeSnapshot
+      : null;
+    const selectedType = cashAdvanceTypeId
+      ? await this.prisma.cashAdvanceType.findFirst({
+          where: { id: parsePositiveBigIntId(cashAdvanceTypeId, 'Cash Advance Type ID'), companyId, ...(excludeId ? {} : { status: 'ACTIVE' }) },
+        })
+      : null;
+    if (!selectedType) throw new BadRequestException('Select an active Cash Advance Type.');
+    const hasSnapshot = existingSnapshot && typeof existingSnapshot === 'object' && !Array.isArray(existingSnapshot);
+    const snapshotLimit =
+      hasSnapshot && (typeof existingSnapshot.limit === 'string' || typeof existingSnapshot.limit === 'number')
+        ? new Prisma.Decimal(existingSnapshot.limit)
+        : null;
+    const typeLimit = hasSnapshot ? snapshotLimit : selectedType.limit;
     const requested = new Map<string, Prisma.Decimal>();
     for (const item of items) {
       const code = item.partyCode?.trim();
@@ -1016,21 +1098,51 @@ export class CashAdvanceService {
             ...(excludeId ? { id: { not: excludeId } } : {}),
           },
         },
-        select: { amount: true, approvedAmount: true },
+        select: {
+          amount: true,
+          approvedAmount: true,
+          cashAdvance: { select: { id: true, status: true, liquidationDueDate: true, amount: true, approvedAmount: true } },
+        },
       });
-      if (!settings.allowConcurrentRequests && active.length) {
-        throw new BadRequestException(
-          `${partyName} already has a Cash Advance in progress. Complete its liquidation and settlement, then close it before creating another request.`,
-        );
+      const usages = await Promise.all(
+        active.map(async (row) => {
+          if (row.cashAdvance.status !== CashAdvanceStatus.POSTED) return new Prisma.Decimal(row.approvedAmount ?? row.amount);
+          const total = new Prisma.Decimal(row.cashAdvance.approvedAmount ?? row.cashAdvance.amount);
+          return total.isZero()
+            ? new Prisma.Decimal(0)
+            : (await this.settlement!.getLimitUsage(companyId, row.cashAdvance.id)).mul(row.approvedAmount ?? row.amount).div(total);
+        }),
+      );
+      const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(new Date());
+      const overdue = active.some(
+        (row, index) =>
+          row.cashAdvance.status === CashAdvanceStatus.POSTED &&
+          row.cashAdvance.liquidationDueDate &&
+          row.cashAdvance.liquidationDueDate.toISOString().slice(0, 10) < today &&
+          usages[index].gt(0),
+      );
+      const openReleased = active.some((row, index) => row.cashAdvance.status === CashAdvanceStatus.POSTED && usages[index].gt(0));
+      if ((settings.requestPolicy === 'BLOCK_ANY' && openReleased) || (settings.requestPolicy === 'BLOCK_OVERDUE' && overdue)) {
+        throw new BadRequestException(`${partyName} has an outstanding Cash Advance that blocks another request under the selected policy.`);
+      }
+      if (settings.requestPolicy === 'SPECIAL_APPROVAL' && active.length) {
+        const approvalRule = await this.prisma.approvalRule.findFirst({
+          where: { companyId, moduleScope: CashAdvanceModuleCode, status: 'Active', approverSetup: { status: 'Active', approvers: { some: {} } } },
+          select: { id: true },
+        });
+        if (!approvalRule) throw new BadRequestException(`${partyName} needs an active Cash Advance approval rule for another request.`);
       }
       const limit =
-        settings.allowPartyLimitOverride && party.cashAdvanceLimit !== null
-          ? party.cashAdvanceLimit
-          : settings.defaultLimit === null
-            ? null
-            : new Prisma.Decimal(settings.defaultLimit);
+        typeLimit !== null
+          ? typeLimit
+          : settings.allowPartyLimitOverride && party.cashAdvanceLimit !== null
+            ? party.cashAdvanceLimit
+            : settings.defaultLimit === null
+              ? null
+              : new Prisma.Decimal(settings.defaultLimit);
+      if (limit === null && active.length) throw new BadRequestException(`${partyName} needs a Cash Advance limit before requesting another advance.`);
       if (limit !== null) {
-        const outstanding = active.reduce((sum, row) => sum.plus(row.approvedAmount ?? row.amount), new Prisma.Decimal(0));
+        const outstanding = usages.reduce((sum, usage) => sum.plus(usage), new Prisma.Decimal(0));
         if (outstanding.plus(requested.get(party.partyCodeNo)!).greaterThan(limit)) {
           throw new BadRequestException(`${partyName} exceeds the Cash Advance limit of ${limit.toFixed(2)}.`);
         }

@@ -12,7 +12,6 @@ export const PartyInclude = {
   employeePayableDisbursementType: { include: { expenseCoa: true } },
   partyEntityType: true,
   term: true,
-  liquidationTerm: true,
   defaultResponsibilityCenter: true,
   defaultPaymentType: true,
   defaultBankAccount: true,

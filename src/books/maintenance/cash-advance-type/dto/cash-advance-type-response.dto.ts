@@ -1,0 +1,25 @@
+import { ApiProperty } from '@nestjs/swagger';
+
+export class CashAdvanceTypeResponseDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() name!: string;
+  @ApiProperty({ nullable: true, type: String }) description!: string | null;
+  @ApiProperty({ nullable: true, type: String }) liquidationTermId!: string | null;
+  @ApiProperty({ nullable: true, type: String }) liquidationTermName!: string | null;
+  @ApiProperty({ nullable: true, type: Number }) limit!: number | null;
+  @ApiProperty({ enum: ['ACTIVE', 'INACTIVE'] }) status!: 'ACTIVE' | 'INACTIVE';
+  @ApiProperty({ nullable: true, type: Number }) term!: number | null;
+  @ApiProperty({ nullable: true, type: String }) termUnit!: string | null;
+  @ApiProperty({ nullable: true, type: Number }) createdByUserId!: number | null;
+  @ApiProperty({ nullable: true, type: Number }) updatedByUserId!: number | null;
+  @ApiProperty() createdAt!: Date;
+  @ApiProperty() updatedAt!: Date;
+}
+
+export class CashAdvanceTypeListResponseDto {
+  @ApiProperty({ type: () => CashAdvanceTypeResponseDto, isArray: true }) records!: CashAdvanceTypeResponseDto[];
+}
+
+export class SaveCashAdvanceTypeResponseDto {
+  @ApiProperty({ type: () => CashAdvanceTypeResponseDto }) record!: CashAdvanceTypeResponseDto;
+}

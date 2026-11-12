@@ -405,6 +405,11 @@ export class CashAdvanceSettlementService {
         released.plus(advance.cancelledReleaseAmount).eq(advance.approvedAmount ?? advance.amount) &&
         releases.every((release) => completed.has(`${release.type}:${release.documentId}`));
     }
+    const typeSnapshot = advance.cashAdvanceTypeSnapshot;
+    const liquidationOptional = typeSnapshot && typeof typeSnapshot === 'object' && !Array.isArray(typeSnapshot) && typeSnapshot.liquidationRequired === false;
+    if (liquidationOptional && released.plus(advance.cancelledReleaseAmount).eq(advance.approvedAmount ?? advance.amount)) {
+      finalPosted = true;
+    }
     const calculated = calculateCashAdvanceSettlement({ released, liquidated, refunded, reimbursed, employeePayable, finalPosted });
     const advanceBalance = calculated.advanceOutstanding;
     const payableBalance = calculated.reimbursementOutstanding;
@@ -550,6 +555,10 @@ export class CashAdvanceSettlementService {
     const unsettledReleaseBalance = state.released
       .minus([...state.liquidatedByRelease.values()].reduce((sum, amount) => sum.plus(amount), zero()))
       .minus(state.refunded);
+    const typeSnapshot = advance.cashAdvanceTypeSnapshot;
+    const singleLiquidationJv =
+      typeSnapshot && typeof typeSnapshot === 'object' && !Array.isArray(typeSnapshot) && typeSnapshot.allowMultipleLiquidationJvs === false;
+    const liquidationOptional = typeSnapshot && typeof typeSnapshot === 'object' && !Array.isArray(typeSnapshot) && typeSnapshot.liquidationRequired === false;
     return {
       cashAdvanceId: advance.id.toString(),
       cashAdvanceNo: advance.transactionNo,
@@ -557,7 +566,7 @@ export class CashAdvanceSettlementService {
       releasedAmount: release.amount,
       cashAdvanceBalance: Prisma.Decimal.max(zero(), state.advanceBalance),
       availableAmount:
-        hasPendingRefund || advance.status === CashAdvanceStatus.CLOSED
+        hasPendingRefund || advance.status === CashAdvanceStatus.CLOSED || liquidationOptional || (singleLiquidationJv && state.liquidated.gt(0))
           ? zero()
           : Prisma.Decimal.max(zero(), Prisma.Decimal.min(sourceBalance, unsettledReleaseBalance)),
     };
@@ -824,6 +833,20 @@ export class CashAdvanceSettlementService {
     if (!amount.gt(0)) throw new BadRequestException('Settlement amount must be positive.');
     const alreadyCounted = state.documents.some((row) => row.type === input.documentType && row.documentId === input.documentId.toString() && row.effective);
     const outstanding = input.purpose === Purpose.REFUND ? state.advanceBalance : state.payableBalance;
+    const settlementSettings = await this.moduleSettings.getCashAdvanceSettings(companyId, advance.branchUnitId);
+    const policySnapshot = advance.cashAdvanceTypeSnapshot;
+    const allowPartialReturns =
+      policySnapshot && typeof policySnapshot === 'object' && !Array.isArray(policySnapshot) && typeof policySnapshot.allowPartialReturns === 'boolean'
+        ? policySnapshot.allowPartialReturns
+        : settlementSettings.allowPartialReturns;
+    const allowExcessReimbursement =
+      policySnapshot && typeof policySnapshot === 'object' && !Array.isArray(policySnapshot) && typeof policySnapshot.allowExcessReimbursement === 'boolean'
+        ? policySnapshot.allowExcessReimbursement
+        : settlementSettings.allowExcessReimbursement;
+    if (input.purpose === Purpose.REFUND && !allowPartialReturns && !alreadyCounted && !amount.eq(outstanding))
+      throw new BadRequestException('Partial Cash Advance returns are disabled in Module Settings.');
+    if (input.purpose === Purpose.REIMBURSEMENT && !allowExcessReimbursement)
+      throw new BadRequestException('Cash Advance reimbursements are disabled in Module Settings.');
     if (!alreadyCounted && amount.gt(outstanding)) throw new BadRequestException('Settlement document exceeds the remaining Cash Advance balance.');
     const draftCheck = directJournalNo && document.status === 'DRAFT';
     if (draftCheck && !state.canDraftReimbursementCheck) throw new BadRequestException(reimbursementPostingMessage(advance.partyNameSnapshot));
@@ -912,6 +935,15 @@ export class CashAdvanceSettlementService {
 
   async lockAdvanceForSettlement(tx: Prisma.TransactionClient, advanceId: bigint) {
     await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(7095::int, ${advanceId}::int)`);
+  }
+
+  async getLimitUsage(companyId: number, advanceId: bigint): Promise<Prisma.Decimal> {
+    const advance = await this.findAdvance(this.prisma, companyId, advanceId);
+    if (!advance) return new Prisma.Decimal(0);
+    const state = await this.state(this.prisma, advance);
+    const approved = new Prisma.Decimal(advance.approvedAmount ?? advance.amount);
+    const unreleased = Prisma.Decimal.max(new Prisma.Decimal(0), approved.minus(state.released).minus(advance.cancelledReleaseAmount));
+    return unreleased.plus(state.advanceBalance);
   }
 
   async summary(user: AuthUser, id: string) {
@@ -1207,6 +1239,21 @@ export class CashAdvanceSettlementService {
             ? Prisma.Decimal.max(zero(), state.advanceBalance)
             : Prisma.Decimal.max(zero(), state.payableBalance);
       if (amount.gt(limit)) throw new BadRequestException('Document exceeds the remaining Cash Advance balance.');
+      const settlementSettings =
+        dto.purpose === Purpose.ADVANCE_RELEASE ? null : await this.moduleSettings.getCashAdvanceSettings(companyId, advance.branchUnitId);
+      const policySnapshot = advance.cashAdvanceTypeSnapshot;
+      const allowPartialReturns =
+        policySnapshot && typeof policySnapshot === 'object' && !Array.isArray(policySnapshot) && typeof policySnapshot.allowPartialReturns === 'boolean'
+          ? policySnapshot.allowPartialReturns
+          : settlementSettings?.allowPartialReturns;
+      const allowExcessReimbursement =
+        policySnapshot && typeof policySnapshot === 'object' && !Array.isArray(policySnapshot) && typeof policySnapshot.allowExcessReimbursement === 'boolean'
+          ? policySnapshot.allowExcessReimbursement
+          : settlementSettings?.allowExcessReimbursement;
+      if (dto.purpose === Purpose.REFUND && !allowPartialReturns && !amount.eq(limit))
+        throw new BadRequestException('Partial Cash Advance returns are disabled in Module Settings.');
+      if (dto.purpose === Purpose.REIMBURSEMENT && !allowExcessReimbursement)
+        throw new BadRequestException('Cash Advance reimbursements are disabled in Module Settings.');
       if (dto.purpose === Purpose.REIMBURSEMENT && amount.gt(state.postedPayableBalance))
         throw new BadRequestException(reimbursementPostingMessage(advance.partyNameSnapshot));
       if (dto.purpose !== Purpose.ADVANCE_RELEASE && state.pendingLiquidation)
@@ -1231,6 +1278,32 @@ export class CashAdvanceSettlementService {
           ...settlementDocumentForeignKey(dto.documentType, documentId),
         },
       });
+      if (
+        dto.purpose === Purpose.ADVANCE_RELEASE &&
+        !state.documents.some((row) => row.purpose === Purpose.ADVANCE_RELEASE && row.effective && row.documentId !== documentId.toString())
+      ) {
+        const snapshot = advance.cashAdvanceTypeSnapshot;
+        if (
+          snapshot &&
+          typeof snapshot === 'object' &&
+          !Array.isArray(snapshot) &&
+          snapshot.dueDateBasis === 'CASH_RELEASE' &&
+          typeof snapshot.term === 'number'
+        ) {
+          const dueDate = new Date(doc.documentDate);
+          if (snapshot.termUnit === 'MONTH' || snapshot.termUnit === 'YEAR') {
+            const startDay = dueDate.getUTCDate();
+            const targetMonth = dueDate.getUTCMonth() + snapshot.term * (snapshot.termUnit === 'YEAR' ? 12 : 1);
+            const lastDay = new Date(Date.UTC(dueDate.getUTCFullYear(), targetMonth + 1, 0)).getUTCDate();
+            dueDate.setUTCDate(1);
+            dueDate.setUTCMonth(targetMonth);
+            dueDate.setUTCDate(Math.min(startDay, lastDay));
+          } else {
+            dueDate.setTime(dueDate.getTime() + snapshot.term * (snapshot.termUnit === 'HOURS' ? 3600000 : 86400000));
+          }
+          await tx.cashAdvance.update({ where: { id: advance.id }, data: { liquidationDueDate: dueDate } });
+        }
+      }
       await this.audit(tx, user, advance.id, companyId, 'SETTLEMENT_DOCUMENT_LINKED', {
         documentType: dto.documentType,
         documentId: documentId.toString(),

@@ -22,6 +22,7 @@ import {
   CreateCashAdvanceDto,
   GetCashAdvanceListQueryDto,
   UpdateCashAdvanceDto,
+  UpdateCashAdvanceEventDateDto,
   UpdateCashAdvanceStatusDto,
 } from './dto/cash-advance.dto';
 
@@ -38,6 +39,13 @@ export class CashAdvanceController {
     private readonly cashAdvanceCopySourceService: CashAdvanceCopySourceService,
     private readonly settlementService: CashAdvanceSettlementService,
   ) {}
+
+  @Put(':id/event-date')
+  @ApiOperation({ summary: 'Record the actual event date for an event-based Cash Advance Type' })
+  @ApiOkResponse({ type: CashAdvanceSingleResponseDto })
+  updateEventDate(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateCashAdvanceEventDateDto) {
+    return this.cashAdvanceService.updateEventDate(user, id, dto.eventDate);
+  }
 
   @Get('settlement/voucher-source')
   @ApiOperation({ summary: 'Resolve the Cash Advance from voucher foreign keys and source allocations' })

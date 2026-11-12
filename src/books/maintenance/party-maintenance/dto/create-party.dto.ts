@@ -188,11 +188,6 @@ export class CreatePartyDto {
   @ApiPropertyOptional({ nullable: true })
   @IsOptional()
   @IsString()
-  liquidationTermId?: string | null;
-
-  @ApiPropertyOptional({ nullable: true })
-  @IsOptional()
-  @IsString()
   defaultResponsibilityCenterId?: string | null;
 
   @ApiPropertyOptional({ nullable: true })

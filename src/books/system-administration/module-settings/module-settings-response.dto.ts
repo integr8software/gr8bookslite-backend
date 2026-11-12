@@ -4,7 +4,10 @@ import {
   CashAdvanceRefundDocumentTypes,
   type CashAdvanceJvReleaseMode,
   type CashAdvanceRefundDocumentType,
+  CashAdvanceRequestPolicies,
+  type CashAdvanceRequestPolicy,
 } from './save-cash-advance-settings.dto';
+import { CashAdvanceDueDateBases } from './save-cash-advance-settings.dto';
 
 export class ModuleSettingsModuleResponseDto {
   @ApiProperty()
@@ -29,6 +32,16 @@ export class ModuleSettingsBranchResponseDto {
 }
 
 export class CashAdvanceSettingsResponseDto {
+  @ApiProperty({ enum: CashAdvanceDueDateBases }) defaultDueDateBasis!: (typeof CashAdvanceDueDateBases)[number];
+  @ApiProperty({ enum: CashAdvanceRequestPolicies }) requestPolicy!: CashAdvanceRequestPolicy;
+  @ApiProperty() allowPartialReturns!: boolean;
+  @ApiProperty() allowExcessReimbursement!: boolean;
+  @ApiProperty() allowMultipleLiquidationJvs!: boolean;
+  @ApiProperty() autoSalaryDeduction!: boolean;
+  @ApiProperty() reminderEnabled!: boolean;
+  @ApiProperty() reminderDaysBefore!: number;
+  @ApiProperty() overdueAlertsEnabled!: boolean;
+  @ApiProperty() useBusinessHours!: boolean;
   @ApiProperty({ default: false })
   approvalAmountEnabled!: boolean;
 

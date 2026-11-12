@@ -407,6 +407,7 @@ model ServiceMaintenance {
 
 model Term {
   cashAdvances            CashAdvance[]            @relation("CashAdvanceLiquidationTerm")
+  cashAdvanceTypes        CashAdvanceType[]
   id                      BigInt                   @id @default(autoincrement())
   companyId               Int                      @map("company_id")
   name                    String                   @db.VarChar(150)
@@ -423,7 +424,6 @@ model Term {
   createdAt               DateTime                 @default(now()) @map("created_at")
   updatedAt               DateTime?                @map("updated_at")
   parties                 Party[]
-  liquidationParties      Party[]                  @relation("PartyLiquidationTerm")
   accountsPayableVouchers AccountsPayableVoucher[]
   serviceInvoices         ServiceInvoice[]
   billingInvoices         BillingInvoice[]
@@ -643,7 +643,6 @@ model Party {
   userId                                     Int?                               @map("user_id")
   pendingUserVerification                    Boolean                            @default(false) @map("pending_user_verification")
   termId                                     BigInt?                            @map("term_id")
-  liquidationTermId                          BigInt?                            @map("liquidation_term_id")
   partyEntityTypeId                          BigInt?                            @map("party_entity_type_id")
   defaultResponsibilityCenterId              BigInt?                            @map("default_responsibility_center_id")
   defaultPaymentTypeId                       BigInt?                            @map("default_payment_type_id")
@@ -694,7 +693,6 @@ model Party {
   createdAt                                  DateTime                           @default(now()) @map("created_at")
   updatedAt                                  DateTime?                          @map("updated_at")
   partyEntityType                            PartyEntityType?                   @relation(fields: [partyEntityTypeId], references: [id], onDelete: Restrict)
-  liquidationTerm                            Term?                              @relation("PartyLiquidationTerm", fields: [liquidationTermId], references: [id], onDelete: SetNull)
   term                                       Term?                              @relation(fields: [termId], references: [id], onDelete: SetNull)
   defaultResponsibilityCenter                ResponsibilityCenter?              @relation("PartyDefaultResponsibilityCenter", fields: [defaultResponsibilityCenterId], references: [id], onDelete: SetNull)
   defaultPaymentType                         PaymentType?                       @relation("PartyDefaultPaymentType", fields: [defaultPaymentTypeId], references: [id], onDelete: SetNull)
@@ -750,7 +748,6 @@ model Party {
   @@index([companyId, classification], map: "parties_company_classification_idx")
   @@index([partyEntityTypeId], map: "parties_party_entity_type_id_idx")
   @@index([termId], map: "parties_term_id_idx")
-  @@index([liquidationTermId], map: "parties_liquidation_term_id_idx")
   @@index([defaultResponsibilityCenterId], map: "parties_default_responsibility_center_id_idx")
   @@index([defaultPaymentTypeId], map: "parties_default_payment_type_id_idx")
   @@index([defaultBankAccountId], map: "parties_default_bank_account_id_idx")
@@ -896,6 +893,27 @@ model ModuleSetting {
 
   @@unique([companyId, branchUnitId, moduleCode], map: "module_settings_company_branch_module_key")
   @@map("module_settings")
+}
+
+model CashAdvanceType {
+  id                  BigInt   @id @default(autoincrement())
+  companyId           Int      @map("company_id")
+  name                String   @db.VarChar(150)
+  description         String?  @db.VarChar(500)
+  liquidationTermId   BigInt?  @map("liquidation_term_id")
+  liquidationTerm     Term?    @relation(fields: [liquidationTermId], references: [id], onDelete: SetNull)
+  limit               Decimal? @db.Decimal(18, 2)
+  status              String   @default("ACTIVE") @db.VarChar(10)
+  createdByUserId     Int?     @map("created_by_user_id")
+  updatedByUserId     Int?     @map("updated_by_user_id")
+  createdAt           DateTime @default(now()) @map("created_at")
+  updatedAt           DateTime @updatedAt @map("updated_at")
+  cashAdvances        CashAdvance[]
+
+  @@unique([companyId, name])
+  @@index([companyId, status])
+  @@index([liquidationTermId])
+  @@map("cash_advance_types")
 }
 
 enum TransactionNumberInputMode {

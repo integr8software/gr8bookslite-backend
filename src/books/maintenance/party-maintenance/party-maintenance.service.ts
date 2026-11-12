@@ -419,8 +419,6 @@ export class PartyMaintenanceService {
   ): Promise<NormalizedPartyDto> {
     const partyTypes = this.normalizePartyTypes(dto.partyTypes);
     const termId = this.normalizeOptionalString(dto.termId);
-    const liquidationTermId = partyTypes.includes(PartyType.EMPLOYEE) ? this.normalizeOptionalString(dto.liquidationTermId) : null;
-    if (liquidationTermId) await this.ensureTermBelongsToCompany(companyId, parsePositiveBigIntId(liquidationTermId));
     const defaultResponsibilityCenterId = this.normalizeOptionalString(dto.defaultResponsibilityCenterId);
     const defaultPaymentTypeId = this.normalizeOptionalString(dto.defaultPaymentTypeId);
     const defaultBankAccountId = this.normalizeOptionalString(dto.defaultBankAccountId);
@@ -471,7 +469,6 @@ export class PartyMaintenanceService {
       employeePayableAccount: this.normalizeOptionalString(dto.employeePayableAccount),
       cashAdvanceLimit: partyTypes.includes(PartyType.EMPLOYEE) ? (dto.cashAdvanceLimit ?? null) : null,
       termId,
-      liquidationTermId,
       defaultResponsibilityCenterId,
       defaultPaymentTypeId,
       defaultBankAccountId,
@@ -558,7 +555,6 @@ export class PartyMaintenanceService {
       employeeAdvanceAccount: dto.employeeAdvanceAccount ?? current.employeeAdvanceDisbursementTypeId?.toString() ?? '',
       employeePayableAccount: dto.employeePayableAccount ?? current.employeePayableDisbursementTypeId?.toString() ?? '',
       cashAdvanceLimit: dto.cashAdvanceLimit ?? current.cashAdvanceLimit?.toNumber() ?? null,
-      liquidationTermId: dto.liquidationTermId !== undefined ? (dto.liquidationTermId ?? '') : (current.liquidationTermId?.toString() ?? ''),
       termId: dto.termId ?? current.termId?.toString() ?? '',
       defaultResponsibilityCenterId: dto.defaultResponsibilityCenterId ?? current.defaultResponsibilityCenterId?.toString() ?? '',
       defaultPaymentTypeId: dto.defaultPaymentTypeId ?? current.defaultPaymentTypeId?.toString() ?? '',
@@ -1032,7 +1028,6 @@ export class PartyMaintenanceService {
 
   private toPartyData(dto: NormalizedPartyDto) {
     return {
-      liquidationTermId: dto.liquidationTermId ? parsePositiveBigIntId(dto.liquidationTermId) : null,
       termId: dto.termId ? parsePositiveBigIntId(dto.termId) : null,
       defaultResponsibilityCenterId: dto.defaultResponsibilityCenterId ? parsePositiveBigIntId(dto.defaultResponsibilityCenterId) : null,
       defaultPaymentTypeId: dto.defaultPaymentTypeId ? parsePositiveBigIntId(dto.defaultPaymentTypeId) : null,
