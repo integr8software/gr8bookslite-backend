@@ -273,7 +273,7 @@ jobs:
 
             const actionSection = [
               "### 🛠 Fix findings here",
-              "1. Read the finding IDs in **Copy all findings**.",
+              "1. Read the finding IDs in the expanded findings above.",
               "2. Fix the code in this PR branch, or document a confirmed false positive.",
               "3. Reply here with `/qa-approve-batch` and one reviewed JSON batch:",
               "",
