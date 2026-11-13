@@ -1,0 +1,121 @@
+name: QA Assisted Fix
+
+on:
+  issue_comment:
+    types: [created]
+
+permissions:
+  actions: read
+  contents: write
+  issues: write
+  pull-requests: write
+
+concurrency:
+  group: qa-assisted-fix-${{ github.event.issue.number }}
+  cancel-in-progress: false
+
+jobs:
+  apply-approved-batch:
+    if: github.event.issue.pull_request && startsWith(github.event.comment.body, '/qa-approve-batch')
+    runs-on: windows-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Validate approval and extract manifest
+        id: context
+        uses: actions/github-script@v8
+        env:
+          COMMENT_BODY: ${{ github.event.comment.body }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const body = process.env.COMMENT_BODY || '';
+            const permission = await github.rest.repos.getCollaboratorPermissionLevel({ owner: context.repo.owner, repo: context.repo.repo, username: context.payload.comment.user.login });
+            if (!permission.data.user.permissions?.push && !permission.data.user.permissions?.maintain && !permission.data.user.permissions?.admin) {
+              core.setFailed('Only repository maintainers may approve a QA fix batch.');
+              return;
+            }
+            const pr = await github.rest.pulls.get({ owner: context.repo.owner, repo: context.repo.repo, pull_number: context.issue.number });
+            if (!pr.data.head.repo || pr.data.head.repo.full_name !== `${context.repo.owner}/${context.repo.repo}`) {
+              core.setFailed('Automatic pushes are disabled for fork-based pull requests.');
+              return;
+            }
+            const match = body.match(/```json\s*([\s\S]*?)\s*```/i);
+            if (!match) { core.setFailed('Add the approved JSON manifest inside a ```json code block.'); return; }
+            const dir = process.env.RUNNER_TEMP + '/qa-assisted-fix';
+            fs.mkdirSync(dir, { recursive: true });
+            fs.writeFileSync(`${dir}/manifest.json`, JSON.stringify(JSON.parse(match[1]), null, 2));
+            core.setOutput('head_ref', pr.data.head.ref);
+            core.setOutput('head_sha', pr.data.head.sha);
+            core.setOutput('manifest', `${dir}/manifest.json`);
+
+      - name: Checkout PR branch
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ steps.context.outputs.head_ref }}
+          fetch-depth: 0
+          persist-credentials: true
+
+      - name: Checkout QA automation
+        uses: actions/checkout@v5
+        with:
+          repository: qa-integr8/gr8booksneo-automation
+          ref: develop
+          path: qa-automation
+          token: ${{ secrets.QA_AUTOMATION_TOKEN }}
+          fetch-depth: 1
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: '24'
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install backend dependencies
+        run: pnpm install --frozen-lockfile --prod=false
+
+      - name: Apply and validate approved batch
+        shell: pwsh
+        env:
+          MANIFEST_PATH: ${{ steps.context.outputs.manifest }}
+          HEAD_SHA: ${{ steps.context.outputs.head_sha }}
+        run: |
+          node .\qa-automation\scripts\assisted-fix\apply-batch.mjs $env:MANIFEST_PATH $env:GITHUB_WORKSPACE $env:HEAD_SHA
+          $changed = @(git diff --name-only --diff-filter=ACMR | Where-Object { $_ -match '\.(ts|tsx|js|jsx|mjs|cjs)$' })
+          if ($changed.Count -gt 0) {
+            pnpm exec eslint --max-warnings 0 -- $changed
+            if ($LASTEXITCODE -ne 0) { throw 'Backend preflight ESLint failed; no commit was created.' }
+          }
+
+      - name: Commit and push one approved batch
+        id: commit
+        shell: pwsh
+        run: |
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          $hasChanges = -not (git diff --quiet)
+          "pushed=$($hasChanges.ToString().ToLowerInvariant())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          if ($hasChanges) {
+            git add --all
+            git commit -m "fix: apply approved QA batch"
+            git push origin "HEAD:${{ steps.context.outputs.head_ref }}"
+          }
+
+      - name: Report result
+        if: always()
+        uses: actions/github-script@v8
+        with:
+          script: |
+            const pushed = '${{ steps.commit.outputs.pushed }}' === 'true';
+            const status = '${{ job.status }}';
+            const detail = pushed
+              ? 'One approved commit was pushed; the normal backend quality gate should run once for the new head.'
+              : 'No code changes were pushed. Resolve-only actions do not trigger a quality-gate rerun.';
+            await github.rest.issues.createComment({ owner: context.repo.owner, repo: context.repo.repo, issue_number: context.issue.number, body: `QA-assisted batch processing finished with **${status}**. ${detail} Findings are not auto-resolved until that run reports a passing result.` });
+
