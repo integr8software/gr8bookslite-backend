@@ -35,6 +35,15 @@ import { ModuleSettingsService } from '../module-settings/module-settings.servic
 import { UpsertApprovalWorkflowDto } from './dto/upsert-approval-workflow.dto';
 import { ApprovalRuleInclude, ApprovalRulePayload, mapApprovalRulesToWorkflows } from './mappers/approval-workflow.mapper';
 import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
+import { assertReceiptStockAvailable } from '../../inventory/warehouse-stock/warehouse-stock-balance';
+import { assertSalesInvoiceReceiptBalance } from '../../sales/sales-invoice/sales-invoice-receipt-balance';
+import { assertCollectionReceiptInvoiceBalance } from '../../cash-receipt/collection-receipt/collection-receipt-invoice-balance';
+import {
+  assertFirstQuotationForOrder,
+  assertFirstOrderForReceipt,
+  assertFirstReceiptForInvoice,
+  assertFirstInvoiceForCollection,
+} from '../../sales/sales-flow-fifo';
 
 @Injectable()
 export class ApprovalManagementService {
@@ -2285,7 +2294,8 @@ export class ApprovalManagementService {
           select: { id: true },
         });
         if (numberOwner && numberOwner.id !== header.referenceId) {
-          throw new BadRequestException(`Delivery Receipt ${linkedDeliveryReceiptNumber} is already assigned to another Sales Order.`);
+          // A later receipt for the same order needs its own DR sequence number.
+          linkedDeliveryReceiptNumber = undefined;
         }
       }
       const officialNumber =
@@ -2348,6 +2358,21 @@ export class ApprovalManagementService {
       };
     }
 
+    if (header.referenceType === 'DR') {
+      await assertReceiptStockAvailable(client as Prisma.TransactionClient, header.companyId, header.referenceId);
+      await assertFirstOrderForReceipt(client as Prisma.TransactionClient, header.companyId, header.referenceId);
+    }
+    if (header.referenceType === 'SALE') {
+      await assertSalesInvoiceReceiptBalance(client as Prisma.TransactionClient, header.companyId, header.referenceId);
+      await assertFirstReceiptForInvoice(client as Prisma.TransactionClient, header.companyId, header.referenceId);
+    }
+    if (header.referenceType === 'CR') {
+      await assertCollectionReceiptInvoiceBalance(client as Prisma.TransactionClient, header.companyId, header.referenceId);
+      await assertFirstInvoiceForCollection(client as Prisma.TransactionClient, header.companyId, header.referenceId);
+    }
+    if (header.referenceType === SalesOrderReferenceType) {
+      await assertFirstQuotationForOrder(client as Prisma.TransactionClient, header.companyId, header.referenceId);
+    }
     const result = await updateSourceTransaction(db, header, data);
 
     if (temporaryPurchaseOrderNumber && approvedPurchaseOrderNumber) {
@@ -3093,6 +3118,7 @@ function getApprovedSourceTransactionData(referenceType: string, userId: number,
   if (referenceType === SalesQuotationReferenceType) {
     return {
       status: 'Approved',
+      approvedAt: now,
       updatedByUserId: userId,
     };
   }
@@ -3100,6 +3126,7 @@ function getApprovedSourceTransactionData(referenceType: string, userId: number,
   if (referenceType === SalesOrderReferenceType) {
     return {
       status: 'Approved',
+      approvedAt: now,
       updatedByUserId: userId,
     };
   }
@@ -3107,6 +3134,7 @@ function getApprovedSourceTransactionData(referenceType: string, userId: number,
   if (referenceType === 'SALE') {
     return {
       status: 'Approved',
+      approvedAt: now,
       updatedByUserId: userId,
     };
   }
@@ -3114,6 +3142,7 @@ function getApprovedSourceTransactionData(referenceType: string, userId: number,
   if (referenceType === 'DR') {
     return {
       status: 'Posted',
+      postedAt: now,
       updatedByUserId: userId,
     };
   }

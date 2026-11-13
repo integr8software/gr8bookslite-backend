@@ -1,4 +1,4 @@
-import { BillingInvoiceStatus, BillingStatus, BillingStatementStatus } from '#gr8neo/prisma/books';
+import { BillingInvoiceStatus, BillingStatus, BillingStatementStatus, CollectionReceiptStatus, Prisma } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import type { BooksPrismaService } from '../../../../prisma/books-prisma.service';
@@ -95,7 +95,7 @@ describe('CollectionReceiptCopySourceService', () => {
     const linked = await service.findCandidates(user, { source: 'sales-invoice', branchUnitId: 7, sourceId: '40' });
 
     expect(findMany).toHaveBeenNthCalledWith(1, expect.objectContaining({ where }));
-    expect(findMany).toHaveBeenNthCalledWith(2, expect.objectContaining({ where: { ...where, id: 40n } }));
+    expect(findMany).toHaveBeenNthCalledWith(2, expect.objectContaining({ where }));
     expect(linked.records).toEqual(list.records);
     expect(linked.records[0]).toMatchObject({
       accountCode: '2010001001',
@@ -104,6 +104,64 @@ describe('CollectionReceiptCopySourceService', () => {
       responsibilityCenter: 'CORP',
       details: [],
     });
+  });
+
+  it('offers only the unpaid Sales Invoice amount after a posted Collection Receipt', async () => {
+    const invoice = {
+      branchUnitId: 7,
+      customerName: 'Acme',
+      formValues: {},
+      grossAmount: 100,
+      id: 40n,
+      invoiceDate: new Date('2026-10-12T00:00:00.000Z'),
+      transactionNo: 'SI-40',
+    };
+    const collectionReceiptFindMany = jest.fn().mockResolvedValue([{ details: [{ referenceNo: 'SI-40', grossAmount: new Prisma.Decimal(60) }] }]);
+    const prisma = {
+      salesInvoice: { findMany: jest.fn().mockResolvedValue([invoice]) },
+      collectionReceipt: { findMany: collectionReceiptFindMany },
+    };
+    const service = new CollectionReceiptCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, createMockCore());
+    const user = { companyId: 1, id: 1, role: AppRole.SUPER_ADMIN, permissions: [] } as unknown as AuthUser;
+
+    const partial = await service.findCandidates(user, { source: 'sales-invoice', branchUnitId: 7 });
+    expect(partial.records[0]).toMatchObject({ sourceNo: 'SI-40', amount: 40, grossAmount: 40 });
+    expect(collectionReceiptFindMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ status: CollectionReceiptStatus.POSTED }),
+      }),
+    );
+    collectionReceiptFindMany.mockResolvedValueOnce([{ details: [{ referenceNo: 'SI-40', grossAmount: new Prisma.Decimal(100) }] }]);
+    const settled = await service.findCandidates(user, { source: 'sales-invoice', branchUnitId: 7 });
+    expect(settled.records).toEqual([]);
+  });
+
+  it('shows the first approved unpaid invoice for the same customer', async () => {
+    const invoice = (id: bigint, approvedAt: Date) => ({
+      branchUnitId: 7,
+      customerName: 'Acme',
+      formValues: {},
+      grossAmount: 100,
+      id,
+      approvedAt,
+      updatedAt: approvedAt,
+      invoiceDate: new Date('2026-10-12T00:00:00.000Z'),
+      transactionNo: `SI-${id}`,
+    });
+    const findCollections = jest.fn().mockResolvedValue([]);
+    const prisma = {
+      salesInvoice: { findMany: jest.fn().mockResolvedValue([invoice(2n, new Date('2026-10-12T10:00:00Z')), invoice(1n, new Date('2026-10-12T09:00:00Z'))]) },
+      collectionReceipt: { findMany: findCollections },
+    };
+    const service = new CollectionReceiptCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, createMockCore());
+    const user = { companyId: 1, id: 1, role: AppRole.SUPER_ADMIN, permissions: [] } as unknown as AuthUser;
+    const first = await service.findCandidates(user, { source: 'sales-invoice', branchUnitId: 7 });
+    expect(first.records.map((record) => record.sourceNo)).toEqual(['SI-1']);
+    const skipped = await service.findCandidates(user, { source: 'sales-invoice', branchUnitId: 7, sourceId: '2' });
+    expect(skipped.records).toEqual([]);
+    findCollections.mockResolvedValueOnce([{ details: [{ referenceNo: 'SI-1', grossAmount: new Prisma.Decimal(100) }] }]);
+    const next = await service.findCandidates(user, { source: 'sales-invoice', branchUnitId: 7 });
+    expect(next.records.map((record) => record.sourceNo)).toEqual(['SI-2']);
   });
 
   it('includes the prior SQ, SO, and DR identifiers when copying from a Sales Invoice', async () => {

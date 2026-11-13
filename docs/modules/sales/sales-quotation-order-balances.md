@@ -8,4 +8,8 @@ Linked SO entry tables show the source SQ quantity, this SO quantity, delivered 
 
 SQ and SO gross amounts are calculated from submitted line quantities and prices. Line discounts are applied before 12% VAT. VAT inclusive lines extract VAT from the discounted amount, and VAT exclusive lines add VAT to it. CWT uses the amount net of VAT. Submitted gross and VAT figures do not determine persisted totals.
 
-SO discount changes require SO create permission while creating an order or SO update permission while editing one. Approved SO and SQ discounts are locked. Existing approval rules continue to determine which submitted documents enter approval. Posted Delivery Receipt lines provide delivered quantities on SO read responses. A delivered SO line cannot be removed or reduced below delivered quantity.
+SO discount changes require SO create permission while creating an order or SO update permission while editing one. Approved SO and SQ discounts are locked. Existing approval rules continue to determine which submitted documents enter approval. Posted Delivery Receipt lines provide delivered quantities on SO read responses. Order lines are locked after a Delivery Receipt posts; header-only edits preserve the original line IDs.
+
+## Copying remaining lines downstream
+
+Copy From uses the quantities on source lines after downstream allocations are counted. Removing a copied line before approval leaves that source line available for a later copy. SQ→SO reserves active SO quantities; SO→DR counts posted deliveries; DR→SI counts approved or posted invoices. The copied documents retain the source line reference. A later DR for the same SO receives its own number. Posting a DR checks the sum of its lines and earlier posted DR lines against each SO line, while posting an SI checks the sum of its lines and earlier approved or posted SIs against each DR line. Cancelled documents do not consume a source balance.
