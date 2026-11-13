@@ -562,6 +562,7 @@ model SalesInvoice {
   dueDate                DateTime                      @map("due_date") @db.Date
   grossAmount            Decimal                       @default(0) @map("gross_amount") @db.Decimal(18, 2)
   status                 String                        @default("Draft") @db.VarChar(40)
+  approvedAt             DateTime?                     @map("approved_at")
   formValues             Json                          @map("form_values")
   attachments            Json                          @default("[]")
   createdByUserId        Int?                          @map("created_by_user_id")
@@ -608,6 +609,7 @@ model SalesQuotation {
   quotationDate   DateTime              @map("quotation_date") @db.Date
   grossAmount     Decimal               @default(0) @map("gross_amount") @db.Decimal(18, 2)
   status          String                @default("Open") @db.VarChar(40)
+  approvedAt      DateTime?             @map("approved_at")
   formValues      Json                  @map("form_values")
   createdByUserId Int?                  @map("created_by_user_id")
   updatedByUserId Int?                  @map("updated_by_user_id")
@@ -674,6 +676,7 @@ model SalesOrder {
   orderDate        DateTime          @map("order_date") @db.Date
   grossAmount      Decimal           @default(0) @map("gross_amount") @db.Decimal(18, 2)
   status           String            @default("Open") @db.VarChar(40)
+  approvedAt       DateTime?         @map("approved_at")
   formValues       Json              @map("form_values")
   createdByUserId  Int?              @map("created_by_user_id")
   updatedByUserId  Int?              @map("updated_by_user_id")
@@ -768,6 +771,7 @@ model DeliveryReceipt {
   responsibilityCenterSnapshot     String?                       @map("responsibility_center_snapshot") @db.VarChar(150)
   totalQuantity                    Decimal                       @default(0) @map("total_quantity") @db.Decimal(18, 4)
   status                           String                        @default("Draft") @db.VarChar(40)
+  postedAt                         DateTime?                     @map("posted_at")
   formValues                       Json                          @map("form_values")
   createdByUserId                  Int?                          @map("created_by_user_id")
   updatedByUserId                  Int?                          @map("updated_by_user_id")
