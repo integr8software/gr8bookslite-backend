@@ -31,7 +31,7 @@ jobs:
             const fs = require('node:fs');
             const body = process.env.COMMENT_BODY || '';
             const permission = await github.rest.repos.getCollaboratorPermissionLevel({ owner: context.repo.owner, repo: context.repo.repo, username: context.payload.comment.user.login });
-            if (!permission.data.user.permissions?.push && !permission.data.user.permissions?.maintain && !permission.data.user.permissions?.admin) {
+            if (!['admin', 'maintain', 'push'].includes(permission.data.permission)) {
               core.setFailed('Only repository maintainers may approve a QA fix batch.');
               return;
             }
@@ -86,6 +86,10 @@ jobs:
           MANIFEST_PATH: ${{ steps.context.outputs.manifest }}
           HEAD_SHA: ${{ steps.context.outputs.head_sha }}
         run: |
+          $checkedOutSha = (git rev-parse HEAD).Trim()
+          if ($checkedOutSha -ne $env:HEAD_SHA) {
+            throw "The PR changed while the batch was being prepared. Refresh the report and approve a new batch."
+          }
           node .\qa-automation\scripts\assisted-fix\apply-batch.mjs $env:MANIFEST_PATH $env:GITHUB_WORKSPACE $env:HEAD_SHA
           $changed = @(git diff --name-only --diff-filter=ACMR | Where-Object { $_ -match '\.(ts|tsx|js|jsx|mjs|cjs)$' })
           if ($changed.Count -gt 0) {
