@@ -280,10 +280,24 @@ jobs:
             }
 
             const actionSection = [
-              "### Developer-approved fix batch",
-              "Review all findings first, then prepare one approved manifest and post /qa-approve-batch with the JSON block.",
-              "The bot validates the exact PR head, runs changed-file preflight, and pushes at most one commit. It never auto-resolves uncertain findings.",
-              "[Open batch format and safety rules](https://github.com/qa-integr8/gr8booksneo-automation/blob/develop/docs/qa-assisted-fix-comment-template.md)"
+              "### 🛠 Fix findings here",
+              "1. Read the finding IDs in **Copy all findings**.",
+              "2. Fix the code in this PR branch, or document a confirmed false positive.",
+              "3. Reply here with `/qa-approve-batch` and one reviewed JSON batch:",
+              "",
+              "```json",
+              "{",
+              "  \"version\": 1,",
+              "  \"headSha\": \"<current PR head SHA>\",",
+              "  \"findings\": [",
+              "    { \"id\": \"<finding-id>\", \"action\": \"fix\", \"files\": [\"path/to/file.ts\"], \"patch\": \"<unified git diff>\" },",
+              "    { \"id\": \"<finding-id>\", \"action\": \"resolve\", \"reason\": \"Confirmed false positive: explain why\" }",
+              "  ]",
+              "}",
+              "```",
+              "",
+              "The bot checks the exact PR head, rejects unsafe or stale batches, runs changed-file ESLint, and pushes at most one commit.",
+              "A `resolve` action documents a confirmed false positive; it does not hide an unresolved code problem. The full quality gate must pass before closing review threads."
             ].join("\n");
 
             const body = `${marker}
