@@ -232,9 +232,6 @@ jobs:
             const repo = context.repo.repo;
             const issueNumber = context.issue.number;
             const maintainerStatusMarker = "<!-- gr8books-maintainer-runner-status -->";
-            const runUrl =
-              `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
-
             const passed = process.env.ANALYSIS_RESULT === "success";
 
             let copySection = "";
@@ -258,7 +255,7 @@ jobs:
             }
 
             let dashboardSection = `
-            > The dashboard image was not generated. Review the quality-gate status above.
+            > The dashboard image was not generated. The quality-gate status is shown in this comment.
             `;
 
             if (process.env.DASHBOARD_AVAILABLE === "true") {
@@ -301,7 +298,6 @@ jobs:
 
             ${actionSection}
 
-            [Open the complete workflow run](${runUrl})
 
             _This comment is automatically updated after every push to this PR._
             `;
