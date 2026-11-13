@@ -248,20 +248,17 @@ jobs:
                 const fence = "````";
                 const safeText = clipped.replace(/````/g, "``` `");
                 copySection = [
-                  "<details>",
-                  "<summary><strong>📋 Copy all findings</strong></summary>",
+                  "### 📋 Quality-gate findings",
                   "",
-                  `${fence}text`,
+                  fence + "text",
                   safeText,
-                  fence,
-                  "",
-                  "</details>"
+                  fence
                 ].join("\n");
               }
             }
 
             let dashboardSection = `
-            > The dashboard image was not generated. Open the workflow run for details.
+            > The dashboard image was not generated. Review the quality-gate status above.
             `;
 
             if (process.env.DASHBOARD_AVAILABLE === "true") {
@@ -270,12 +267,7 @@ jobs:
                 `pr-${issueNumber}/QA-Report.png?raw=1&run=${context.runId}`;
 
               dashboardSection = `
-            <details>
-            <summary><strong>📊 View QA Dashboard</strong></summary>
-
             ![Backend PR Quality Dashboard](${imageUrl})
-
-            </details>
               `;
             }
 
