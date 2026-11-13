@@ -279,14 +279,14 @@ jobs:
               `;
             }
 
-                        const actionSection = [
+            const actionSection = [
               "### Developer-approved fix batch",
-              "Review all findings first, then prepare one approved manifest and post \`/qa-approve-batch\` with the JSON block.",
+              "Review all findings first, then prepare one approved manifest and post /qa-approve-batch with the JSON block.",
               "The bot validates the exact PR head, runs changed-file preflight, and pushes at most one commit. It never auto-resolves uncertain findings.",
               "[Open batch format and safety rules](https://github.com/qa-integr8/gr8booksneo-automation/blob/develop/docs/qa-assisted-fix-comment-template.md)"
-            ].join("\\n");
+            ].join("\n");
 
-const body = `${marker}
+            const body = `${marker}
             ## ${passed ? "✅ Ready for Review" : "❌ QA Review Required"}
 
             ${copySection}
