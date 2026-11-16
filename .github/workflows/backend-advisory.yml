@@ -217,6 +217,96 @@ jobs:
             git push origin qa-reports
           fi
 
+      - name: Create or update QA review conversations
+        if: always() && github.event_name == 'pull_request'
+        uses: actions/github-script@v8
+        env:
+          REPORTS_ROOT: ${{ runner.temp }}/backend-pr-quality/reports
+          PR_HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+        with:
+          script: |
+            const fs = require('node:fs');
+            const path = require('node:path');
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const pullNumber = context.issue.number;
+            const headSha = process.env.PR_HEAD_SHA || context.payload.pull_request?.head?.sha;
+            const root = process.env.REPORTS_ROOT;
+            const markerPrefix = '<!-- gr8books-qa-finding:';
+            const isSameRepository = context.payload.pull_request?.head?.repo?.full_name === owner + '/' + repo;
+            if (!isSameRepository || !headSha || !fs.existsSync(root)) {
+              core.info('Skipping inline QA review comments for a fork, missing head SHA, or missing reports.');
+              return;
+            }
+            const normalizePath = value => String(value || '').replaceAll('\\', '/').replace(/^\.\//, '');
+            const files = [];
+            const walk = directory => {
+              for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
+                const fullPath = path.join(directory, entry.name);
+                if (entry.isDirectory()) walk(fullPath);
+                else if (entry.isFile() && entry.name.endsWith('-result.json')) files.push(fullPath);
+              }
+            };
+            walk(root);
+            const findings = [];
+            for (const filePath of files) {
+              let result;
+              try { result = JSON.parse(fs.readFileSync(filePath, 'utf8')); }
+              catch (error) { core.warning('Could not read QA result ' + filePath + ': ' + error.message); continue; }
+              const status = String(result?.status || '').toUpperCase();
+              const details = Array.isArray(result?.details) ? result.details : [];
+              details.forEach((detail, index) => {
+                const severity = String(detail?.severity || result?.severity || '').toLowerCase();
+                const blocking = result?.blocking === true || status === 'FAILED' || status === 'ERROR' || ['blocker', 'critical', 'high'].includes(severity);
+                const reviewable = blocking || ['warning', 'medium'].includes(severity);
+                if (!reviewable) return;
+                const findingId = String(detail?.id || result?.category || 'finding') + '-' + String(index + 1);
+                const file = normalizePath(detail?.file || detail?.path);
+                const line = Number(detail?.line);
+                if (!file || file.startsWith('/') || file.startsWith('../') || !Number.isInteger(line) || line < 1) return;
+                const suggestedReplacement = typeof detail?.suggestion === 'string' ? detail.suggestion.trim() : (typeof detail?.suggestedReplacement === 'string' ? detail.suggestedReplacement.trim() : '');
+                findings.push({
+                  id: findingId, file, line, severity, blocking,
+                  rule: String(detail?.ruleId || detail?.rule || result?.category || 'QA finding'),
+                  message: String(detail?.message || detail?.finding || result?.summary || 'Finding detected'),
+                  recommendation: String(detail?.recommendation || 'Review and fix this finding before merging.'),
+                  suggestion: suggestedReplacement
+                });
+              });
+            }
+            const comments = await github.paginate(github.rest.pulls.listReviewComments, { owner, repo, pull_number: pullNumber, per_page: 100 });
+            const existing = new Map();
+            for (const comment of comments) {
+              const body = String(comment.body || '');
+              if (comment.user?.type === 'Bot' && body.startsWith(markerPrefix)) {
+                const id = body.split('-->')[0].slice(markerPrefix.length).trim();
+                existing.set(id, comment);
+              }
+            }
+            const activeIds = new Set();
+            for (const finding of findings) {
+              const marker = markerPrefix + finding.id + ' -->';
+              activeIds.add(finding.id);
+              const title = finding.blocking ? '🚫 QA blocker' : '⚠️ QA warning';
+              let body = marker + '\n\n### ' + title + '\n\n**Rule:** `' + finding.rule + '`\n\n**Problem:** ' + finding.message + '\n\n**Recommendation:** ' + finding.recommendation + '\n\nFix the code or document a confirmed false positive, then push. Use **Resolve conversation** only after review; the required quality gate still has to pass.';
+              if (finding.suggestion) body += '\n\n```suggestion\n' + finding.suggestion + '\n```\n\nGitHub can commit this suggestion directly to the PR branch. The quality gate will rerun after the commit.';
+              else body += '\n\nNo automatic patch is attached because this finding does not provide a deterministic safe replacement.';
+              const old = existing.get(finding.id);
+              try {
+                if (old) await github.rest.pulls.updateReviewComment({ owner, repo, comment_id: old.id, body });
+                else await github.rest.pulls.createReviewComment({ owner, repo, pull_number: pullNumber, body, commit_id: headSha, path: finding.file, line: finding.line, side: 'RIGHT' });
+              } catch (error) {
+                core.warning('Could not publish inline QA comment for ' + finding.id + ' at ' + finding.file + ':' + finding.line + ': ' + error.message);
+              }
+            }
+            for (const [id, old] of existing) {
+              if (activeIds.has(id)) continue;
+              try {
+                await github.rest.pulls.updateReviewComment({ owner, repo, comment_id: old.id, body: markerPrefix + id + ' -->\n\n### ✅ No longer reported\n\nThis finding is not present in the latest quality-gate result. Re-review the latest scan before merging.' });
+              } catch (error) { core.warning('Could not update stale QA comment ' + id + ': ' + error.message); }
+            }
+            core.info('Published or updated ' + findings.length + ' inline QA review conversation(s).');
+
       - name: Create or update PR dashboard comment
         if: always()
         uses: actions/github-script@v8
@@ -224,6 +314,7 @@ jobs:
           DASHBOARD_AVAILABLE: ${{ steps.dashboard.outputs.available }}
           ANALYSIS_RESULT: ${{ needs.backend-pr-quality.result }}
           COPY_TEXT_PATH: ${{ runner.temp }}/backend-pr-quality/QA-Report.txt
+          CHANGED_FILES_PATH: ${{ runner.temp }}/backend-pr-quality/reports/raw/changed-files.json
         with:
           script: |
             const fs = require("node:fs");
@@ -289,12 +380,46 @@ jobs:
               "A `resolve` action documents a confirmed false positive; it does not hide an unresolved code problem. The full quality gate must pass before closing review threads."
             ].join("\n");
 
+            const changedFilesPath = process.env.CHANGED_FILES_PATH;
+            let changedFiles = [];
+            if (changedFilesPath && fs.existsSync(changedFilesPath)) {
+              try {
+                const document = JSON.parse(fs.readFileSync(changedFilesPath, 'utf8'));
+                changedFiles = Array.isArray(document) ? document : (Array.isArray(document.files) ? document.files : []);
+              } catch (error) {
+                core.warning('Unable to read changed-files payload for staging impact: ' + error.message);
+              }
+            }
+            const normalizedFiles = changedFiles.map(value => typeof value === 'string' ? value : (value?.path || value?.file || '')).filter(Boolean).map(value => String(value).replaceAll('\\', '/'));
+            const highRiskPattern = /(^|\/)(\.github\/workflows|dockerfile|docker-compose|web\.config|nginx|iis|k8s|helm|terraform|prisma\/migrations|prisma\/schema\.prisma|package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|next\.config|middleware\.)|(^|\/)(.*(?:controller|route|routing|proxy|auth|guard|migration|env).*)$/i;
+            const mediumRiskPattern = /(^|\/)(src|app|packages|api|server|config|scripts)\//i;
+            const highRiskFiles = normalizedFiles.filter(file => highRiskPattern.test(file));
+            const mediumRiskFiles = normalizedFiles.filter(file => !highRiskFiles.includes(file) && mediumRiskPattern.test(file));
+            const stagingRisk = highRiskFiles.length > 0 ? 'HIGH' : (mediumRiskFiles.length > 0 ? 'MEDIUM' : 'LOW');
+            const riskFiles = (highRiskFiles.length > 0 ? highRiskFiles : mediumRiskFiles).slice(0, 20);
+            const riskReason = stagingRisk === 'HIGH'
+              ? 'Review deployment, reverse-proxy, API, authentication, migration, dependency, or environment impact before merging.'
+              : (stagingRisk === 'MEDIUM' ? 'Run targeted staging smoke checks for the affected application paths.' : 'No common high-risk deployment paths were detected in the changed-file list.');
+            const stagingSection = [
+              '### 🚦 Staging/deployment impact',
+              '',
+              '**Risk screen:** ' + stagingRisk,
+              riskReason,
+              riskFiles.length ? '' : 'No application/configuration files were classified as staging-sensitive.',
+              riskFiles.length ? '**Files requiring review:**\n' + riskFiles.map(file => '- `' + file + '`').join('\n') : '',
+              '',
+              '_This is a deterministic pre-deployment screen, not proof that staging is healthy. The required build, tests, security checks, and staging smoke/health checks remain authoritative._'
+            ].filter(Boolean).join('\n');
+
             const body = `${marker}
             ## ${passed ? "✅ Ready for Review" : "❌ QA Review Required"}
 
             ${copySection}
 
             ${dashboardSection}
+
+            ${stagingSection}
+
 
             ${actionSection}
 
