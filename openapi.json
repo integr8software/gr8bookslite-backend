@@ -13745,6 +13745,54 @@
         ]
       }
     },
+    "/api/v1/inventory/warehouse-stock": {
+      "get": {
+        "operationId": "WarehouseStockController_findAll_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Warehouse Stock"
+        ]
+      }
+    },
+    "/api/v1/inventory/warehouse-stock/opening": {
+      "put": {
+        "operationId": "WarehouseStockController_saveOpening_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveWarehouseStockOpeningDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Warehouse Stock"
+        ]
+      }
+    },
     "/api/v1/ai-assistant/chat": {
       "post": {
         "operationId": "AiAssistantController_chat_v1",
@@ -30350,6 +30398,160 @@
           "isDefault"
         ]
       },
+      "WorkspaceBillingInvoiceLineItemResponseDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "amountInCents": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "amountInCents"
+        ]
+      },
+      "WorkspaceBillingInvoiceItemResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "invoiceNo": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "billingMode": {
+            "enum": [
+              "MANUAL",
+              "AUTO"
+            ],
+            "type": "string"
+          },
+          "billingPeriodStart": {
+            "type": "string"
+          },
+          "billingPeriodEnd": {
+            "type": "string"
+          },
+          "issuedDate": {
+            "type": "string"
+          },
+          "paidDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string"
+          },
+          "amountInCents": {
+            "type": "number"
+          },
+          "currencyCode": {
+            "type": "string"
+          },
+          "paymentMethodDisplay": {
+            "type": "string",
+            "nullable": true
+          },
+          "provider": {
+            "type": "string",
+            "nullable": true
+          },
+          "providerReference": {
+            "type": "string",
+            "nullable": true
+          },
+          "lineItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingInvoiceLineItemResponseDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "invoiceNo",
+          "category",
+          "description",
+          "billingMode",
+          "billingPeriodStart",
+          "billingPeriodEnd",
+          "issuedDate",
+          "paidDate",
+          "status",
+          "amountInCents",
+          "currencyCode",
+          "paymentMethodDisplay",
+          "provider",
+          "providerReference",
+          "lineItems"
+        ]
+      },
+      "WorkspaceBillingPaymentItemResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "date": {
+            "type": "string"
+          },
+          "paymentReference": {
+            "type": "string"
+          },
+          "invoiceNo": {
+            "type": "string"
+          },
+          "paymentMethodDisplay": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "amountInCents": {
+            "type": "number"
+          },
+          "currencyCode": {
+            "type": "string"
+          },
+          "billingMode": {
+            "enum": [
+              "MANUAL",
+              "AUTO"
+            ],
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "nullable": true
+          },
+          "providerReference": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "date",
+          "paymentReference",
+          "invoiceNo",
+          "paymentMethodDisplay",
+          "status",
+          "amountInCents",
+          "currencyCode",
+          "billingMode",
+          "provider",
+          "providerReference"
+        ]
+      },
       "WorkspaceBillingCompanySubscriptionItemResponseDto": {
         "type": "object",
         "properties": {
@@ -30431,8 +30633,24 @@
               }
             ]
           },
+          "lastPaymentMethodDisplay": {
+            "type": "string",
+            "nullable": true
+          },
           "outstandingInCents": {
             "type": "number"
+          },
+          "invoices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingInvoiceItemResponseDto"
+            }
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingPaymentItemResponseDto"
+            }
           }
         },
         "required": [
@@ -30452,7 +30670,10 @@
           "addOns",
           "renewal",
           "paymentMethod",
-          "outstandingInCents"
+          "lastPaymentMethodDisplay",
+          "outstandingInCents",
+          "invoices",
+          "payments"
         ]
       },
       "WorkspaceBillingSubscriptionsResponseDto": {
@@ -47524,6 +47745,28 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "SaveWarehouseStockOpeningDto": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "pattern": "^\\d+$"
+          },
+          "itemId": {
+            "type": "string",
+            "pattern": "^\\d+$"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^\\d{1,12}(\\.\\d{1,6})?$"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "itemId",
+          "quantity"
         ]
       },
       "AiAssistantQueuedTranscriptionResponseDto": {

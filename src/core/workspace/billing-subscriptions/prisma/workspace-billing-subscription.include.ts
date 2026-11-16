@@ -1,4 +1,4 @@
-import { CompanyUnitType, MembershipStatus, Prisma, SubscriptionInvoiceStatus } from '#gr8neo/prisma/core';
+import { CompanyUnitType, MembershipStatus, Prisma } from '#gr8neo/prisma/core';
 
 export const WorkspaceBillingSubscriptionCompanyInclude = {
   _count: {
@@ -28,10 +28,7 @@ export const WorkspaceBillingSubscriptionCompanyInclude = {
     },
   },
   subscriptions: {
-    take: 1,
-    orderBy: {
-      createdAt: 'desc',
-    },
+    orderBy: [{ startsAt: 'desc' }, { createdAt: 'desc' }],
     include: {
       plan: {
         include: {
@@ -60,20 +57,23 @@ export const WorkspaceBillingSubscriptionCompanyInclude = {
         orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
       },
       invoices: {
-        where: {
-          status: SubscriptionInvoiceStatus.OPEN,
-        },
-        select: {
-          id: true,
-          amountDueInCents: true,
-          totalAmountInCents: true,
-          status: true,
+        orderBy: [{ issuedAt: 'desc' }, { createdAt: 'desc' }],
+        include: {
+          paymentAttempts: {
+            orderBy: [{ createdAt: 'desc' }],
+          },
         },
       },
     },
   },
   billingPaymentMethods: {
     orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
+  },
+  billingPaymentAttempts: {
+    orderBy: [{ createdAt: 'desc' }],
+    include: {
+      subscriptionInvoice: true,
+    },
   },
 } satisfies Prisma.CompanyInclude;
 

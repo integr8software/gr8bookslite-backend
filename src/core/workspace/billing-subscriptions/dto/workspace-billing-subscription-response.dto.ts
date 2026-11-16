@@ -137,6 +137,99 @@ export class WorkspaceBillingPaymentMethodItemResponseDto {
   isDefault!: boolean;
 }
 
+export class WorkspaceBillingInvoiceLineItemResponseDto {
+  @ApiProperty()
+  label!: string;
+
+  @ApiProperty()
+  amountInCents!: number;
+}
+
+export class WorkspaceBillingInvoiceItemResponseDto {
+  @ApiProperty()
+  id!: number;
+
+  @ApiProperty()
+  invoiceNo!: string;
+
+  @ApiProperty()
+  category!: string;
+
+  @ApiProperty()
+  description!: string;
+
+  @ApiProperty({ enum: BillingMode })
+  billingMode!: BillingMode;
+
+  @ApiProperty()
+  billingPeriodStart!: string;
+
+  @ApiProperty()
+  billingPeriodEnd!: string;
+
+  @ApiProperty()
+  issuedDate!: string;
+
+  @ApiProperty({ nullable: true })
+  paidDate!: string | null;
+
+  @ApiProperty()
+  status!: string;
+
+  @ApiProperty()
+  amountInCents!: number;
+
+  @ApiProperty()
+  currencyCode!: string;
+
+  @ApiProperty({ nullable: true })
+  paymentMethodDisplay!: string | null;
+
+  @ApiProperty({ nullable: true })
+  provider!: string | null;
+
+  @ApiProperty({ nullable: true })
+  providerReference!: string | null;
+
+  @ApiProperty({ type: () => [WorkspaceBillingInvoiceLineItemResponseDto] })
+  lineItems!: WorkspaceBillingInvoiceLineItemResponseDto[];
+}
+
+export class WorkspaceBillingPaymentItemResponseDto {
+  @ApiProperty()
+  id!: number;
+
+  @ApiProperty()
+  date!: string;
+
+  @ApiProperty()
+  paymentReference!: string;
+
+  @ApiProperty()
+  invoiceNo!: string;
+
+  @ApiProperty()
+  paymentMethodDisplay!: string;
+
+  @ApiProperty()
+  status!: string;
+
+  @ApiProperty()
+  amountInCents!: number;
+
+  @ApiProperty()
+  currencyCode!: string;
+
+  @ApiProperty({ enum: BillingMode })
+  billingMode!: BillingMode;
+
+  @ApiProperty({ nullable: true })
+  provider!: string | null;
+
+  @ApiProperty({ nullable: true })
+  providerReference!: string | null;
+}
+
 export class WorkspaceBillingCompanySubscriptionItemResponseDto {
   @ApiProperty()
   companyId!: number;
@@ -186,8 +279,17 @@ export class WorkspaceBillingCompanySubscriptionItemResponseDto {
   @ApiProperty({ type: () => WorkspaceBillingPaymentMethodItemResponseDto, nullable: true })
   paymentMethod!: WorkspaceBillingPaymentMethodItemResponseDto | null;
 
+  @ApiProperty({ nullable: true })
+  lastPaymentMethodDisplay!: string | null;
+
   @ApiProperty()
   outstandingInCents!: number;
+
+  @ApiProperty({ type: () => [WorkspaceBillingInvoiceItemResponseDto] })
+  invoices!: WorkspaceBillingInvoiceItemResponseDto[];
+
+  @ApiProperty({ type: () => [WorkspaceBillingPaymentItemResponseDto] })
+  payments!: WorkspaceBillingPaymentItemResponseDto[];
 }
 
 export class WorkspaceBillingSubscriptionSummaryResponseDto {

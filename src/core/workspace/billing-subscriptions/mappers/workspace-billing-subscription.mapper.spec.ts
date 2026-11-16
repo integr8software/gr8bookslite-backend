@@ -1,4 +1,15 @@
-import { BillingCycle, BillingMode, CompanyStatus, Prisma, SubscriptionInvoiceStatus, SubscriptionStatus, SubscriptionUsageMetric } from '#gr8neo/prisma/core';
+import {
+  BillingCycle,
+  BillingMode,
+  BillingPaymentAttemptStatus,
+  BillingPaymentPurpose,
+  BillingProvider,
+  CompanyStatus,
+  Prisma,
+  SubscriptionInvoiceStatus,
+  SubscriptionStatus,
+  SubscriptionUsageMetric,
+} from '#gr8neo/prisma/core';
 import { buildWorkspaceBillingSubscriptionSummary, mapWorkspaceBillingCompanySubscription } from './workspace-billing-subscription.mapper';
 
 describe('workspace-billing-subscription.mapper', () => {
@@ -19,6 +30,7 @@ describe('workspace-billing-subscription.mapper', () => {
         },
         createdByUser: { id: 1, name: 'Admin', email: 'admin@example.com' },
         billingPaymentMethods: [],
+        billingPaymentAttempts: [],
         subscriptions: [
           {
             id: 42,
@@ -69,9 +81,29 @@ describe('workspace-billing-subscription.mapper', () => {
             invoices: [
               {
                 id: 100,
+                invoiceNumber: 'GBN-INV-100',
+                externalInvoiceId: null,
+                externalPaymentIntentId: null,
+                billingProvider: BillingProvider.PAYMONGO,
+                purpose: BillingPaymentPurpose.RENEWAL,
+                billingMode: BillingMode.AUTO,
+                billingReason: 'renewal',
+                planCode: 'ACCOUNTING_AND_INVENTORY',
+                planName: 'Accounting and Inventory',
+                billingCycle: BillingCycle.MONTHLY,
+                description: 'Monthly renewal',
+                currency: 'PHP',
                 amountDueInCents: 18000,
+                amountPaidInCents: 0,
                 totalAmountInCents: 18000,
+                issuedAt: new Date('2026-06-01T00:00:00.000Z'),
+                dueAt: new Date('2026-06-01T00:00:00.000Z'),
+                paidAt: null,
+                periodStartAt: new Date('2026-06-01T00:00:00.000Z'),
+                periodEndAt: new Date('2026-06-30T00:00:00.000Z'),
+                rawProviderPayload: null,
                 status: SubscriptionInvoiceStatus.OPEN,
+                paymentAttempts: [],
               },
             ],
           },
@@ -90,13 +122,152 @@ describe('workspace-billing-subscription.mapper', () => {
     expect(mapped.pricing.baseAmountInCents).toBe(59900);
     expect(mapped.pricing.baseListAmountInCents).toBe(79800);
     expect(mapped.pricing.baseDiscountAmountInCents).toBe(19900);
-    // Branches: 1 free, units 2 & 3 at 6000 = 12000, unit 4 at 4800 = 16800. Users: 3 free, 3 extra at 5000 = 15000.
     expect(mapped.pricing.addOnTotalInCents).toBe(31800);
     expect(mapped.pricing.totalDueInCents).toBe(91700);
     expect(mapped.renewal.state).toBe('OVERDUE');
     expect(mapped.renewal.daysUntil).toBe(-4);
     expect(mapped.paymentMethod?.last4).toBe('4242');
     expect(mapped.outstandingInCents).toBe(18000);
+    expect(mapped.invoices).toHaveLength(1);
+    expect(mapped.invoices[0]?.invoiceNo).toBe('GBN-INV-100');
+  });
+
+  it('maps paid manual renewal invoices and payment attempts with GCash provider details and updated 1-year period', () => {
+    const rawWebhookPayload = {
+      data: {
+        id: 'evt_95hxZJTa7AKN8hsq1V3SzMDk',
+        type: 'event',
+        attributes: {
+          data: {
+            id: 'cs_1b1976dcbf4c5a5a00e5c7dd',
+            type: 'checkout_session',
+            attributes: {
+              payment_method_used: 'gcash',
+              reference_number: 'GBN-1',
+              payments: [
+                {
+                  id: 'pay_uafkxuwFBFS53vS4J5igritS',
+                  type: 'payment',
+                  attributes: {
+                    amount: 499900,
+                    status: 'paid',
+                    payment_intent_id: 'pi_3mg1ThgdCuNKAaU2HAvzNLXo',
+                    source: {
+                      id: 'src_Pua8nFEQzDoWuP5xessMKaDB',
+                      type: 'gcash',
+                    },
+                  },
+                },
+              ],
+            },
+          },
+        },
+      },
+    };
+
+    const mapped = mapWorkspaceBillingCompanySubscription(
+      {
+        id: 1,
+        name: 'Jisun Corporation',
+        baseCurrencyCode: 'PHP',
+        isActive: true,
+        status: CompanyStatus.ACTIVE,
+        createdAt: new Date('2026-10-31T00:00:00.000Z'),
+        _count: { units: 0, memberships: 2 },
+        createdByUser: null,
+        billingPaymentMethods: [],
+        billingPaymentAttempts: [
+          {
+            id: 1,
+            subscriptionInvoiceId: 1,
+            companyId: 1,
+            billingMode: BillingMode.MANUAL,
+            billingProvider: BillingProvider.PAYMONGO,
+            status: BillingPaymentAttemptStatus.PAID,
+            amountInCents: 499900,
+            currency: 'PHP',
+            externalCheckoutSessionId: 'cs_1b1976dcbf4c5a5a00e5c7dd',
+            externalPaymentIntentId: 'pi_3mg1ThgdCuNKAaU2HAvzNLXo',
+            externalPaymentId: 'pay_uafkxuwFBFS53vS4J5igritS',
+            paymentMethodType: null,
+            confirmedAt: new Date('2026-11-16T01:20:02.034Z'),
+            createdAt: new Date('2026-11-11T07:38:50.966Z'),
+            rawProviderPayload: rawWebhookPayload,
+            subscriptionInvoice: null,
+          },
+        ],
+        subscriptions: [
+          {
+            id: 1,
+            status: SubscriptionStatus.ACTIVE,
+            billingCycle: BillingCycle.YEARLY,
+            billingMode: BillingMode.MANUAL,
+            externalPaymentMethodId: null,
+            cancelAtPeriodEnd: false,
+            startsAt: new Date('2026-10-31T00:00:00.000Z'),
+            currentPeriodStartAt: new Date('2026-11-11T07:38:50.964Z'),
+            nextBillingAt: new Date('2027-11-11T07:38:50.964Z'),
+            endsAt: new Date('2027-11-11T07:38:50.964Z'),
+            trialEndsAt: null,
+            plan: {
+              id: 2,
+              code: 'ACCOUNT_AND_INVENTORY_TRIAL',
+              name: 'Accounting and Inventory (Free Trial)',
+              currency: 'PHP',
+              prices: [{ billingCycle: BillingCycle.YEARLY, priceInCents: 499900, compareAtInCents: null }],
+              usageRules: [],
+              discountTiers: [],
+            },
+            planPrice: { billingCycle: BillingCycle.YEARLY, priceInCents: 499900, compareAtInCents: null },
+            paymentMethods: [],
+            invoices: [
+              {
+                id: 1,
+                invoiceNumber: 'GBN-INV-1',
+                externalInvoiceId: null,
+                externalPaymentIntentId: 'pi_3mg1ThgdCuNKAaU2HAvzNLXo',
+                billingProvider: BillingProvider.PAYMONGO,
+                status: SubscriptionInvoiceStatus.PAID,
+                purpose: BillingPaymentPurpose.RENEWAL,
+                billingMode: BillingMode.MANUAL,
+                billingReason: 'renewal',
+                planCode: 'ACCOUNT_AND_INVENTORY_TRIAL',
+                planName: 'Accounting and Inventory (Free Trial)',
+                billingCycle: BillingCycle.YEARLY,
+                description: 'Accounting and Inventory (Free Trial) Yearly manual payment',
+                totalAmountInCents: 499900,
+                amountDueInCents: 499900,
+                amountPaidInCents: 499900,
+                currency: 'PHP',
+                issuedAt: new Date('2026-11-11T07:38:50.966Z'),
+                dueAt: new Date('2026-11-11T07:38:50.964Z'),
+                paidAt: new Date('2026-11-16T01:20:02.034Z'),
+                periodStartAt: new Date('2026-11-11T07:38:50.964Z'),
+                periodEndAt: new Date('2027-11-11T07:38:50.964Z'),
+                rawProviderPayload: rawWebhookPayload,
+                paymentAttempts: [],
+              },
+            ],
+          },
+        ],
+      } as never,
+      new Date('2026-11-16T02:00:00.000Z'),
+    );
+
+    expect(mapped.subscriptionStartDate).toBe('2026-11-16');
+    expect(mapped.subscriptionEndDate).toBe('2027-11-16');
+    expect(mapped.outstandingInCents).toBe(0);
+    expect(mapped.lastPaymentMethodDisplay).toBe('GCash (Hosted checkout)');
+    expect(mapped.invoices).toHaveLength(1);
+    expect(mapped.invoices[0]?.invoiceNo).toBe('GBN-INV-1');
+    expect(mapped.invoices[0]?.status).toBe('PAID');
+    expect(mapped.invoices[0]?.billingPeriodStart).toBe('2026-11-16');
+    expect(mapped.invoices[0]?.billingPeriodEnd).toBe('2027-11-16');
+    expect(mapped.invoices[0]?.paymentMethodDisplay).toBe('GCash (Hosted checkout)');
+    expect(mapped.payments).toHaveLength(1);
+    expect(mapped.payments[0]?.paymentReference).toBe('pay_uafkxuwFBFS53vS4J5igritS');
+    expect(mapped.payments[0]?.paymentMethodDisplay).toBe('GCash (Hosted checkout)');
+    expect(mapped.payments[0]?.status).toBe('PAID');
   });
 
   it('computes summary upcomingBillingInCents only for OVERDUE, DUE_TODAY, and DUE_SOON companies', () => {
@@ -111,6 +282,7 @@ describe('workspace-billing-subscription.mapper', () => {
         _count: { units: 0, memberships: 1 },
         createdByUser: null,
         billingPaymentMethods: [],
+        billingPaymentAttempts: [],
         subscriptions: [
           {
             id: 11,
@@ -134,7 +306,34 @@ describe('workspace-billing-subscription.mapper', () => {
             },
             planPrice: null,
             paymentMethods: [],
-            invoices: [{ id: 1, amountDueInCents: 39900, totalAmountInCents: 39900, status: SubscriptionInvoiceStatus.OPEN }],
+            invoices: [
+              {
+                id: 1,
+                invoiceNumber: 'GBN-INV-1',
+                externalInvoiceId: null,
+                externalPaymentIntentId: null,
+                billingProvider: BillingProvider.PAYMONGO,
+                purpose: BillingPaymentPurpose.RENEWAL,
+                billingMode: BillingMode.MANUAL,
+                billingReason: 'renewal',
+                planCode: 'ACC',
+                planName: 'Accounting',
+                billingCycle: BillingCycle.MONTHLY,
+                description: null,
+                currency: 'PHP',
+                amountDueInCents: 39900,
+                amountPaidInCents: 0,
+                totalAmountInCents: 39900,
+                issuedAt: fixedNow,
+                dueAt: fixedNow,
+                paidAt: null,
+                periodStartAt: fixedNow,
+                periodEndAt: fixedNow,
+                rawProviderPayload: null,
+                status: SubscriptionInvoiceStatus.OPEN,
+                paymentAttempts: [],
+              },
+            ],
           },
         ],
       } as never,
@@ -152,6 +351,7 @@ describe('workspace-billing-subscription.mapper', () => {
         _count: { units: 0, memberships: 1 },
         createdByUser: null,
         billingPaymentMethods: [],
+        billingPaymentAttempts: [],
         subscriptions: [
           {
             id: 12,

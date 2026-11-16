@@ -9,7 +9,8 @@ Reads from the Core Prisma schema (`prisma/core/models/billing.prisma` and `pris
 - `Company` — Company profile, status, active branch/satellite unit counts (`BRANCH` + `SATELLITE`), and active membership counts (non-`REMOVED`).
 - `CompanySubscription` — Latest company subscription (`billingCycle`, `billingMode`, `status`, `startsAt`, `nextBillingAt`, `endsAt`, `trialEndsAt`, `cancelAtPeriodEnd`, `externalPaymentMethodId`).
 - `SubscriptionPlan`, `SubscriptionPlanPrice`, `SubscriptionPlanUsageRule`, `SubscriptionPlanDiscountTier` — Base pricing, included free unit counts, per-unit add-on rates, and progressive volume reduction tiers.
-- `SubscriptionInvoice` — Open invoices (`SubscriptionInvoiceStatus.OPEN`) used to compute outstanding balances per company.
+- `SubscriptionInvoice` — All subscription invoices (`OPEN`, `PAID`, `VOID`, `EXPIRED`, `UNCOLLECTIBLE`) used to compute outstanding balances and populate the company Invoices tab.
+- `BillingPaymentAttempt` — Manual and automatic payment attempts used to populate the company Payments tab and resolve the latest payment method display (e.g., `GCash (Hosted checkout)`).
 - `BillingPaymentMethod` — Saved payment methods attached to the subscription or company.
 
 JWT-protected version 1 API under `/workspace/billing-subscriptions`:

@@ -102,16 +102,34 @@ export class BillingPaymentApplicationService {
           throw new Error('Subscription invoice is no longer paid.');
         }
 
-        const periodStart = lockedAttempt.subscriptionInvoice.periodStartAt ?? new Date();
+        const explicitPaidAt = lockedAttempt.confirmedAt ?? lockedAttempt.subscriptionInvoice.paidAt ?? null;
+        const invoicePeriodStart = lockedAttempt.subscriptionInvoice.periodStartAt;
+        const hasLaterPaidTimestamp = Boolean(explicitPaidAt && invoicePeriodStart && explicitPaidAt.getTime() > invoicePeriodStart.getTime());
+        const periodStart = hasLaterPaidTimestamp && explicitPaidAt ? explicitPaidAt : (invoicePeriodStart ?? explicitPaidAt ?? new Date());
+        const fallbackIntervalUnit = lockedAttempt.subscriptionInvoice.billingCycle === 'YEARLY' ? 'YEAR' : 'MONTH';
+        const fallbackIntervalCount = lockedAttempt.subscriptionInvoice.billingCycle === 'QUARTERLY' ? 3 : 1;
         const periodEnd =
-          lockedAttempt.subscriptionInvoice.periodEndAt ??
-          this.addBillingInterval(periodStart, {
-            intervalCount: lockedAttempt.subscriptionPlanPrice?.intervalCount ?? 1,
-            intervalUnit: lockedAttempt.subscriptionPlanPrice?.intervalUnit ?? 'MONTH',
+          !hasLaterPaidTimestamp && lockedAttempt.subscriptionInvoice.periodEndAt
+            ? lockedAttempt.subscriptionInvoice.periodEndAt
+            : this.addBillingInterval(periodStart, {
+                intervalCount: lockedAttempt.subscriptionPlanPrice?.intervalCount ?? fallbackIntervalCount,
+                intervalUnit: lockedAttempt.subscriptionPlanPrice?.intervalUnit ?? fallbackIntervalUnit,
+              });
+
+        if (tx.subscriptionInvoice?.update && lockedAttempt.subscriptionInvoiceId) {
+          await tx.subscriptionInvoice.update({
+            where: { id: lockedAttempt.subscriptionInvoiceId },
+            data: {
+              amountDueInCents: 0,
+              periodStartAt: periodStart,
+              periodEndAt: periodEnd,
+            },
           });
+        }
 
         const isTrialPayment =
           lockedAttempt.purpose === BillingPaymentPurpose.ONBOARDING && Boolean(lockedAttempt.subscriptionInvoice.description?.toLowerCase().includes('trial'));
+        const nextBillingCycle = lockedAttempt.subscriptionInvoice.billingCycle ?? lockedAttempt.subscriptionPlanPrice?.billingCycle;
 
         if (lockedAttempt.companySubscriptionId) {
           await tx.companySubscription.update({
@@ -120,6 +138,9 @@ export class BillingPaymentApplicationService {
             },
             data: {
               status: isTrialPayment ? SubscriptionStatus.TRIALING : SubscriptionStatus.ACTIVE,
+              ...(lockedAttempt.subscriptionPlanId ? { subscriptionPlanId: lockedAttempt.subscriptionPlanId } : {}),
+              ...(lockedAttempt.subscriptionPlanPriceId ? { subscriptionPlanPriceId: lockedAttempt.subscriptionPlanPriceId } : {}),
+              ...(nextBillingCycle ? { billingCycle: nextBillingCycle } : {}),
               billingMode: BillingMode.MANUAL,
               autoRenew: false,
               currentPeriodStartAt: periodStart,

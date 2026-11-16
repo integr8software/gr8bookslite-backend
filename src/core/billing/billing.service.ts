@@ -402,11 +402,19 @@ export class BillingService {
           readProviderString(readProviderObject(checkoutAttributes.payment_intent)?.id) ?? readProviderString(paymentAttributes?.payment_intent_id);
         const providerPaymentId = readProviderString(payments?.id);
 
+        const paymentSource = readProviderObject(paymentAttributes?.source);
+        const resolvedPaymentMethodType =
+          readProviderString(checkoutAttributes.payment_method_used) ??
+          readProviderString(paymentSource?.type) ??
+          readProviderString(checkoutAttributes.payment_method_type) ??
+          readProviderString(paymentAttributes?.payment_method_type);
+
         await this.prisma.$transaction(async (tx) => {
           await tx.subscriptionInvoice.update({
             where: { id: attempt.subscriptionInvoiceId },
             data: {
               status: SubscriptionInvoiceStatus.PAID,
+              amountDueInCents: 0,
               amountPaidInCents: attempt.amountInCents,
               paidAt: now,
               finalizedAt: now,
@@ -423,7 +431,7 @@ export class BillingService {
                 attempt.applicationStatus === BillingApplicationStatus.APPLIED ? BillingApplicationStatus.APPLIED : BillingApplicationStatus.PENDING,
               externalPaymentIntentId: providerPaymentIntentId,
               externalPaymentId: providerPaymentId,
-              paymentMethodType: readProviderString(checkoutAttributes.payment_method_type) ?? readProviderString(paymentAttributes?.payment_method_type),
+              paymentMethodType: resolvedPaymentMethodType,
               confirmedAt: now,
               failedAt: null,
               expiredAt: null,
@@ -873,12 +881,11 @@ export class BillingService {
       SubscriptionStatus.ACTIVE,
       SubscriptionStatus.PAST_DUE,
       SubscriptionStatus.UNPAID,
+      SubscriptionStatus.EXPIRED,
     ];
     const existingSubscription = await this.prisma.companySubscription.findFirst({
       where: {
         companyId: input.companyId,
-        subscriptionPlanId: input.planId,
-        billingCycle: input.billingCycle,
         status: {
           in: reusableStatuses,
         },
@@ -946,7 +953,14 @@ export class BillingService {
     });
 
     if (existingInvoice) {
-      return existingInvoice;
+      return this.prisma.subscriptionInvoice.update({
+        where: { id: existingInvoice.id },
+        data: {
+          dueAt: input.periodStart,
+          periodStartAt: input.periodStart,
+          periodEndAt: input.periodEnd,
+        },
+      });
     }
 
     const invoice = await this.prisma.subscriptionInvoice.create({
