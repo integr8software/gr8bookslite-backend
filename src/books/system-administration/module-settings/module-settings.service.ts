@@ -14,6 +14,7 @@ import {
   type CashAdvanceJvReleaseMode,
   type CashAdvanceRefundDocumentType,
   type CashAdvanceRequestPolicy,
+  type CashAdvanceLimitSource,
 } from './save-cash-advance-settings.dto';
 
 export const DefaultCashAdvanceSettings = {
@@ -35,6 +36,7 @@ export const DefaultCashAdvanceSettings = {
   defaultLiquidationDueDays: 7,
   allowLiquidationTermOverride: false,
   defaultLimit: null as number | null,
+  limitSource: null as CashAdvanceLimitSource | null,
   allowPartyLimitOverride: true,
   allowConcurrentRequests: false,
   allowMultipleRefundDestinations: false,
@@ -60,6 +62,7 @@ export type CashAdvanceSettings = {
   defaultLiquidationDueDays: number;
   allowLiquidationTermOverride: boolean;
   defaultLimit: number | null;
+  limitSource: CashAdvanceLimitSource | null;
   allowPartyLimitOverride: boolean;
   allowConcurrentRequests: boolean;
   allowMultipleRefundDestinations: boolean;
@@ -83,10 +86,10 @@ export class ModuleSettingsService {
     await this.core.assertCompanyAccess(user, companyId);
     const records = await this.books.persistence.party.findMany({
       where: { companyId, deletedAt: null, partyTypes: { has: 'EMPLOYEE' } },
-      select: { id: true, partyName: true, cashAdvanceLimit: true },
+      select: { id: true, partyCodeNo: true, partyName: true, firstName: true, middleName: true, lastName: true, suffixName: true, cashAdvanceLimit: true },
       orderBy: { partyName: 'asc' },
     });
-    return { records: records.map((record) => ({ id: record.id.toString(), name: record.partyName, limit: record.cashAdvanceLimit?.toNumber() ?? null })) };
+    return { records: records.map(employeeLimitResponse).sort((first, second) => first.name.localeCompare(second.name)) };
   }
 
   async saveEmployeeLimit(user: AuthUser, id: string, limit: number | null) {
@@ -101,7 +104,7 @@ export class ModuleSettingsService {
       where: { id: employee.id },
       data: { cashAdvanceLimit: limit === null ? null : new Prisma.Decimal(limit) },
     });
-    return { record: { id: saved.id.toString(), name: saved.partyName, limit: saved.cashAdvanceLimit?.toNumber() ?? null } };
+    return { record: employeeLimitResponse(saved) };
   }
 
   async list(user: AuthUser, requestedBranchUnitId?: string) {
@@ -180,6 +183,7 @@ export class ModuleSettingsService {
           : DefaultCashAdvanceSettings.allowLiquidationTermOverride,
       defaultLimit:
         typeof settings.defaultLimit === 'number' && Number.isFinite(settings.defaultLimit) && settings.defaultLimit >= 0 ? settings.defaultLimit : null,
+      limitSource: settings.limitSource === 'TYPE' || settings.limitSource === 'EMPLOYEE' ? settings.limitSource : null,
       allowPartyLimitOverride: typeof settings.allowPartyLimitOverride === 'boolean' ? settings.allowPartyLimitOverride : true,
       allowConcurrentRequests:
         typeof settings.allowConcurrentRequests === 'boolean' ? settings.allowConcurrentRequests : DefaultCashAdvanceSettings.allowConcurrentRequests,
@@ -219,6 +223,7 @@ export class ModuleSettingsService {
       defaultLiquidationDueDays: dto.defaultLiquidationDueDays ?? DefaultCashAdvanceSettings.defaultLiquidationDueDays,
       allowLiquidationTermOverride: dto.allowLiquidationTermOverride ?? DefaultCashAdvanceSettings.allowLiquidationTermOverride,
       defaultLimit: dto.defaultLimit ?? null,
+      limitSource: dto.limitSource ?? current.limitSource,
       allowPartyLimitOverride: dto.allowPartyLimitOverride,
       allowConcurrentRequests: dto.allowConcurrentRequests,
       allowMultipleRefundDestinations: dto.allowMultipleRefundDestinations ?? false,
@@ -256,4 +261,22 @@ export class ModuleSettingsService {
 
 function settingValues(settings?: Prisma.JsonValue) {
   return settings && typeof settings === 'object' && !Array.isArray(settings) ? settings : {};
+}
+
+function employeeLimitResponse(
+  record: Pick<
+    Prisma.PartyGetPayload<object>,
+    'id' | 'partyCodeNo' | 'partyName' | 'firstName' | 'middleName' | 'lastName' | 'suffixName' | 'cashAdvanceLimit'
+  >,
+) {
+  const fullName = [record.firstName, record.middleName, record.lastName, record.suffixName]
+    .map((part) => part?.trim())
+    .filter(Boolean)
+    .join(' ');
+  return {
+    id: record.id.toString(),
+    code: record.partyCodeNo,
+    name: fullName || record.partyName?.trim() || record.partyCodeNo,
+    limit: record.cashAdvanceLimit?.toNumber() ?? null,
+  };
 }

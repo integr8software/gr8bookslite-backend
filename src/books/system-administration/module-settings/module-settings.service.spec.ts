@@ -4,6 +4,7 @@ import type { EntitlementService } from '../../../common/access/entitlements/ent
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { DefaultCashAdvanceSettings, ModuleSettingsService } from './module-settings.service';
 import { validate } from 'class-validator';
+import { Prisma } from '#gr8neo/prisma/books';
 import { SaveCashAdvanceSettingsDto, type CashAdvanceRefundDocumentType } from './save-cash-advance-settings.dto';
 
 describe('ModuleSettingsService cash advance settings', () => {
@@ -93,6 +94,58 @@ describe('ModuleSettingsService cash advance settings', () => {
       allowMultipleRefundDestinations: false,
       allowedRefundDocumentTypes: ['AR'],
     });
+  });
+
+  it.each(['TYPE', 'EMPLOYEE'] as const)('reads the configured %s limit source', async (limitSource) => {
+    findFirst.mockResolvedValueOnce({ settings: { limitSource } });
+    expect((await service.getCashAdvanceSettings(12)).limitSource).toBe(limitSource);
+  });
+
+  it('preserves existing limit rules for missing or invalid stored sources', async () => {
+    findFirst.mockResolvedValueOnce({ settings: { limitSource: 'OTHER' } });
+    expect((await service.getCashAdvanceSettings(12)).limitSource).toBeNull();
+  });
+
+  it.each(['TYPE', 'EMPLOYEE'] as const)('validates and persists the %s limit source', async (limitSource) => {
+    const create = jest.fn();
+    const settingsService = new ModuleSettingsService(
+      { persistence: { moduleSetting: { findFirst: jest.fn().mockResolvedValue(null), create } } } as unknown as BooksPrismaService,
+      { assertCompanyAccess: jest.fn() } as unknown as CoreLookupService,
+      {} as EntitlementService,
+    );
+    const settings = { ...DefaultCashAdvanceSettings, limitSource };
+    expect(await validate(Object.assign(new SaveCashAdvanceSettingsDto(), settings))).toEqual([]);
+    expect(
+      (await settingsService.saveCashAdvanceSettings({ id: 9, companyId: 12, permissions: ['MS:update'] } as AuthUser, settings)).cashAdvance.limitSource,
+    ).toBe(limitSource);
+    expect(create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ settings }) }));
+  });
+
+  it('preserves the selected source when an older client omits it', async () => {
+    const settingsService = new ModuleSettingsService(
+      {
+        persistence: {
+          moduleSetting: {
+            findFirst: jest
+              .fn()
+              .mockResolvedValueOnce({ settings: { limitSource: 'EMPLOYEE' } })
+              .mockResolvedValueOnce(null),
+            create: jest.fn(),
+          },
+        },
+      } as unknown as BooksPrismaService,
+      { assertCompanyAccess: jest.fn() } as unknown as CoreLookupService,
+      {} as EntitlementService,
+    );
+    const dto = { ...DefaultCashAdvanceSettings, limitSource: undefined };
+    expect((await settingsService.saveCashAdvanceSettings({ id: 9, companyId: 12, permissions: ['MS:update'] } as AuthUser, dto)).cashAdvance.limitSource).toBe(
+      'EMPLOYEE',
+    );
+  });
+
+  it('rejects an unknown limit source', async () => {
+    const dto = Object.assign(new SaveCashAdvanceSettingsDto(), DefaultCashAdvanceSettings, { limitSource: 'OTHER' });
+    expect((await validate(dto)).some((error) => error.property === 'limitSource')).toBe(true);
   });
 
   it.each([undefined, false, 'true'])('keeps Approval of Amount disabled for a missing or invalid value (%s)', async (approvalAmountEnabled) => {
@@ -211,6 +264,51 @@ describe('ModuleSettingsService cash advance settings', () => {
       cashAdvance: settings,
     });
     expect(create).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ settings }) }));
+  });
+});
+
+describe('ModuleSettingsService employee Cash Advance limits', () => {
+  const employee = {
+    id: 9n,
+    partyCodeNo: 'EMP-9',
+    partyName: '',
+    firstName: ' Jane ',
+    middleName: null,
+    lastName: ' Doe ',
+    suffixName: null,
+    cashAdvanceLimit: new Prisma.Decimal('1250.50'),
+  };
+
+  it('lists named employees with their code and decimal limit', async () => {
+    const findMany = jest
+      .fn()
+      .mockResolvedValue([
+        employee,
+        { ...employee, id: 10n, partyCodeNo: 'EMP-10', firstName: null, lastName: null, partyName: 'Business Employee', cashAdvanceLimit: null },
+      ]);
+    const service = new ModuleSettingsService(
+      { persistence: { party: { findMany } } } as unknown as BooksPrismaService,
+      { assertCompanyAccess: jest.fn() } as unknown as CoreLookupService,
+      {} as EntitlementService,
+    );
+    expect((await service.listEmployeeLimits({ id: 1, companyId: 12 } as AuthUser)).records).toEqual([
+      { id: '10', code: 'EMP-10', name: 'Business Employee', limit: null },
+      { id: '9', code: 'EMP-9', name: 'Jane Doe', limit: 1250.5 },
+    ]);
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { companyId: 12, deletedAt: null, partyTypes: { has: 'EMPLOYEE' } } }));
+  });
+
+  it.each([2500.75, 0, null])('saves the employee limit %s without losing the name', async (limit) => {
+    const update = jest.fn().mockResolvedValue({ ...employee, cashAdvanceLimit: limit === null ? null : new Prisma.Decimal(limit) });
+    const service = new ModuleSettingsService(
+      { persistence: { party: { findFirst: jest.fn().mockResolvedValue(employee), update } } } as unknown as BooksPrismaService,
+      { assertCompanyAccess: jest.fn() } as unknown as CoreLookupService,
+      {} as EntitlementService,
+    );
+    expect(await service.saveEmployeeLimit({ id: 1, companyId: 12, permissions: ['MS:update'] } as AuthUser, '9', limit)).toEqual({
+      record: { id: '9', code: 'EMP-9', name: 'Jane Doe', limit },
+    });
+    expect(update).toHaveBeenCalledWith({ where: { id: 9n }, data: { cashAdvanceLimit: limit === null ? null : new Prisma.Decimal(limit) } });
   });
 });
 

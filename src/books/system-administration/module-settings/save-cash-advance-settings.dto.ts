@@ -8,6 +8,8 @@ export const CashAdvanceJvReleaseModes = ['COMBINED', 'SEPARATE'] as const;
 export type CashAdvanceJvReleaseMode = (typeof CashAdvanceJvReleaseModes)[number];
 export const CashAdvanceRequestPolicies = ['BLOCK_ANY', 'BLOCK_OVERDUE', 'SPECIAL_APPROVAL', 'WITHIN_LIMIT'] as const;
 export type CashAdvanceRequestPolicy = (typeof CashAdvanceRequestPolicies)[number];
+export const CashAdvanceLimitSources = ['TYPE', 'EMPLOYEE'] as const;
+export type CashAdvanceLimitSource = (typeof CashAdvanceLimitSources)[number];
 
 export class SaveCashAdvanceSettingsDto {
   @ApiPropertyOptional({ enum: CashAdvanceDueDateBases, default: 'CASH_RELEASE' })
@@ -108,6 +110,15 @@ export class SaveCashAdvanceSettingsDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   defaultLimit?: number | null;
+
+  @ApiPropertyOptional({
+    enum: CashAdvanceLimitSources,
+    nullable: true,
+    description: 'Use the selected limit source, then the company default. Omit to preserve existing settings.',
+  })
+  @IsOptional()
+  @IsIn(CashAdvanceLimitSources)
+  limitSource?: CashAdvanceLimitSource | null;
 
   @ApiProperty()
   @IsBoolean()

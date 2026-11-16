@@ -6,6 +6,8 @@ import {
   type CashAdvanceRefundDocumentType,
   CashAdvanceRequestPolicies,
   type CashAdvanceRequestPolicy,
+  CashAdvanceLimitSources,
+  type CashAdvanceLimitSource,
 } from './save-cash-advance-settings.dto';
 import { CashAdvanceDueDateBases } from './save-cash-advance-settings.dto';
 
@@ -65,6 +67,9 @@ export class CashAdvanceSettingsResponseDto {
 
   @ApiProperty({ nullable: true, type: Number })
   defaultLimit!: number | null;
+
+  @ApiProperty({ enum: CashAdvanceLimitSources, nullable: true })
+  limitSource!: CashAdvanceLimitSource | null;
 
   @ApiProperty()
   allowPartyLimitOverride!: boolean;

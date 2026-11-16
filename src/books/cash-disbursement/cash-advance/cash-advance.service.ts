@@ -309,6 +309,7 @@ export class CashAdvanceService {
         tx,
         rows[0].id,
         targetStatus === CashAdvanceStatus.DRAFT ? rows[0].temporaryTransactionNo : null,
+        rows[0].cashAdvanceTypeSnapshot,
       );
       await this.writeAuditEvent(
         user,
@@ -552,8 +553,15 @@ export class CashAdvanceService {
     tx: Prisma.TransactionClient,
     existingHeaderId?: bigint,
     temporaryTransactionNo?: string | null,
+    existingTypeSnapshot?: Prisma.JsonValue,
   ) {
     const settings = await this.moduleSettings.getCashAdvanceSettings(companyId, branchUnitId);
+    const hasExistingSnapshot = existingTypeSnapshot && typeof existingTypeSnapshot === 'object' && !Array.isArray(existingTypeSnapshot);
+    const limitSource = hasExistingSnapshot
+      ? existingTypeSnapshot.limitSource === 'TYPE' || existingTypeSnapshot.limitSource === 'EMPLOYEE'
+        ? existingTypeSnapshot.limitSource
+        : null
+      : settings.limitSource;
     const status = dto.status ?? CashAdvanceStatus.DRAFT;
     const cashAdvanceType = dto.cashAdvanceTypeId
       ? await tx.cashAdvanceType.findFirst({
@@ -736,6 +744,7 @@ export class CashAdvanceService {
             term: effectiveTerm,
             termUnit: effectiveTermUnit,
             limit: cashAdvanceType.limit?.toString() ?? null,
+            limitSource,
             allowPartialReturns: settings.allowPartialReturns,
             allowExcessReimbursement: settings.allowExcessReimbursement,
             allowMultipleLiquidationJvs: settings.allowMultipleLiquidationJvs,
@@ -1073,6 +1082,8 @@ export class CashAdvanceService {
         ? new Prisma.Decimal(existingSnapshot.limit)
         : null;
     const typeLimit = hasSnapshot ? snapshotLimit : selectedType.limit;
+    // Older snapshots retain the existing type/employee fallback policy.
+    const limitSource = hasSnapshot ? existingSnapshot.limitSource : settings.limitSource;
     const requested = new Map<string, Prisma.Decimal>();
     for (const item of items) {
       const code = item.partyCode?.trim();
@@ -1132,14 +1143,13 @@ export class CashAdvanceService {
         });
         if (!approvalRule) throw new BadRequestException(`${partyName} needs an active Cash Advance approval rule for another request.`);
       }
-      const limit =
-        typeLimit !== null
-          ? typeLimit
-          : settings.allowPartyLimitOverride && party.cashAdvanceLimit !== null
-            ? party.cashAdvanceLimit
-            : settings.defaultLimit === null
-              ? null
-              : new Prisma.Decimal(settings.defaultLimit);
+      const sourceLimit =
+        limitSource === 'EMPLOYEE'
+          ? party.cashAdvanceLimit
+          : limitSource === 'TYPE'
+            ? typeLimit
+            : (typeLimit ?? (settings.allowPartyLimitOverride ? party.cashAdvanceLimit : null));
+      const limit = sourceLimit ?? (settings.defaultLimit === null ? null : new Prisma.Decimal(settings.defaultLimit));
       if (limit === null && active.length) throw new BadRequestException(`${partyName} needs a Cash Advance limit before requesting another advance.`);
       if (limit !== null) {
         const outstanding = usages.reduce((sum, usage) => sum.plus(usage), new Prisma.Decimal(0));
