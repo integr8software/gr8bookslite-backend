@@ -238,7 +238,7 @@ jobs:
               core.info('Skipping inline QA review comments for a fork, missing head SHA, or missing reports.');
               return;
             }
-            const normalizePath = value => String(value || '').replaceAll('\\\\', '/').replace(/^\.\//, '');
+            const normalizePath = value => String(value || '').replaceAll('\\', '/').replace(/^\.\//, '');
             const files = [];
             const walk = directory => {
               for (const entry of fs.readdirSync(directory, { withFileTypes: true })) {
