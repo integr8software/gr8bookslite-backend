@@ -232,9 +232,6 @@ jobs:
             const repo = context.repo.repo;
             const issueNumber = context.issue.number;
             const maintainerStatusMarker = "<!-- gr8books-maintainer-runner-status -->";
-            const runUrl =
-              `${context.serverUrl}/${owner}/${repo}/actions/runs/${context.runId}`;
-
             const passed = process.env.ANALYSIS_RESULT === "success";
 
             let copySection = "";
@@ -248,20 +245,17 @@ jobs:
                 const fence = "````";
                 const safeText = clipped.replace(/````/g, "``` `");
                 copySection = [
-                  "<details>",
-                  "<summary><strong>📋 Copy all findings</strong></summary>",
+                  "### 📋 Quality-gate findings",
                   "",
-                  `${fence}text`,
+                  fence + "text",
                   safeText,
-                  fence,
-                  "",
-                  "</details>"
+                  fence
                 ].join("\n");
               }
             }
 
             let dashboardSection = `
-            > The dashboard image was not generated. Open the workflow run for details.
+            > The dashboard image was not generated. The quality-gate status is shown in this comment.
             `;
 
             if (process.env.DASHBOARD_AVAILABLE === "true") {
@@ -270,14 +264,30 @@ jobs:
                 `pr-${issueNumber}/QA-Report.png?raw=1&run=${context.runId}`;
 
               dashboardSection = `
-            <details>
-            <summary><strong>📊 View QA Dashboard</strong></summary>
-
             ![Backend PR Quality Dashboard](${imageUrl})
-
-            </details>
               `;
             }
+
+            const actionSection = [
+              "### 🛠 Fix findings here",
+              "1. Read the finding IDs in the expanded findings above.",
+              "2. Fix the code in this PR branch, or document a confirmed false positive.",
+              "3. Reply here with `/qa-approve-batch` and one reviewed JSON batch:",
+              "",
+              "```json",
+              "{",
+              "  \"version\": 1,",
+              "  \"headSha\": \"<current PR head SHA>\",",
+              "  \"findings\": [",
+              "    { \"id\": \"<finding-id>\", \"action\": \"fix\", \"files\": [\"path/to/file.ts\"], \"patch\": \"<unified git diff>\" },",
+              "    { \"id\": \"<finding-id>\", \"action\": \"resolve\", \"reason\": \"Confirmed false positive: explain why\" }",
+              "  ]",
+              "}",
+              "```",
+              "",
+              "The bot checks the exact PR head, rejects unsafe or stale batches, runs changed-file ESLint, and pushes at most one commit.",
+              "A `resolve` action documents a confirmed false positive; it does not hide an unresolved code problem. The full quality gate must pass before closing review threads."
+            ].join("\n");
 
             const body = `${marker}
             ## ${passed ? "✅ Ready for Review" : "❌ QA Review Required"}
@@ -286,7 +296,8 @@ jobs:
 
             ${dashboardSection}
 
-            [Open the complete workflow run](${runUrl})
+            ${actionSection}
+
 
             _This comment is automatically updated after every push to this PR._
             `;

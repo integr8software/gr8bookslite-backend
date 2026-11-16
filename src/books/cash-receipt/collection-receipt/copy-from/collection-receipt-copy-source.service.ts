@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
-import { BillingInvoiceStatus, BillingStatus, BillingStatementStatus, Prisma } from '#gr8neo/prisma/books';
+import { BillingInvoiceStatus, BillingStatus, BillingStatementStatus, CollectionReceiptStatus, Prisma } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
@@ -142,16 +142,81 @@ export class CollectionReceiptCopySourceService {
         branchUnitId,
         deletedAt: null,
         status: { in: ['Approved', 'Posted'] },
-        ...(query.sourceId ? { id: parsePositiveBigIntId(query.sourceId, 'sourceId') } : {}),
-        ...(search ? { OR: [{ transactionNo: { contains: search, mode: 'insensitive' } }, { customerName: { contains: search, mode: 'insensitive' } }] } : {}),
       };
-      const [records, total] = await Promise.all([
-        this.prisma.salesInvoice.findMany({ where, orderBy: [{ invoiceDate: 'desc' }, { id: 'desc' }], skip, take: limit }),
-        this.prisma.salesInvoice.count({ where }),
-      ]);
-      const sourceReferencesByInvoiceId = await this.resolveSalesInvoiceSourceReferences(companyId, branchUnitId, records);
+      const records = await this.prisma.salesInvoice.findMany({ where, orderBy: [{ invoiceDate: 'desc' }, { id: 'desc' }] });
+      const postedCollections =
+        records.length && this.prisma.collectionReceipt?.findMany
+          ? await this.prisma.collectionReceipt.findMany({
+              where: {
+                companyId,
+                branchUnitId,
+                deletedAt: null,
+                status: CollectionReceiptStatus.POSTED,
+                details: { some: { referenceNo: { in: records.map((record) => record.transactionNo) } } },
+              },
+              select: { details: { select: { referenceNo: true, grossAmount: true } } },
+            })
+          : [];
+      const collectedByInvoice = new Map<string, number>();
+      for (const receipt of postedCollections) {
+        for (const detail of receipt.details) {
+          if (!detail.referenceNo) continue;
+          collectedByInvoice.set(detail.referenceNo, (collectedByInvoice.get(detail.referenceNo) ?? 0) + Number(detail.grossAmount));
+        }
+      }
+      const openCandidates = records
+        .map((record) => {
+          const values =
+            record.formValues && typeof record.formValues === 'object' && !Array.isArray(record.formValues)
+              ? (record.formValues as Record<string, unknown>)
+              : {};
+          const accountEntries = (Array.isArray(values.accountEntries) ? values.accountEntries : []).filter(
+            (entry): entry is Record<string, unknown> => typeof entry === 'object' && entry !== null && !Array.isArray(entry),
+          );
+          const receivable =
+            accountEntries.find((entry) => entry.id === 'accounts-receivable') ??
+            accountEntries.find((entry) => /^accounts (?:receivable|payable)\b/i.test(typeof entry.accountTitle === 'string' ? entry.accountTitle : ''));
+          const debit = Number(normalizeNumberStringInput(receivable?.debit));
+          const credit = Number(normalizeNumberStringInput(receivable?.credit));
+          const receivableAmount = Number.isFinite(debit) && debit > 0 ? debit : Number.isFinite(credit) && credit > 0 ? credit : Number(record.grossAmount);
+          return { record, available: Math.max(0, Math.round((receivableAmount - (collectedByInvoice.get(record.transactionNo) ?? 0)) * 100) / 100) };
+        })
+        .filter(({ available }) => available > 0);
+      const invoicePartyCode = (record: (typeof records)[number]) =>
+        this.getJsonText(record.formValues, 'vceCode') || this.getJsonText(record.formValues, 'billToCode');
+      const sameCustomer = (left: (typeof records)[number], right: (typeof records)[number]) => {
+        const leftCode = invoicePartyCode(left).trim().toLowerCase();
+        const rightCode = invoicePartyCode(right).trim().toLowerCase();
+        return leftCode && rightCode ? leftCode === rightCode : left.customerName.trim().toLowerCase() === right.customerName.trim().toLowerCase();
+      };
+      const earlier = (left: (typeof records)[number], right: (typeof records)[number]) => {
+        const leftTime = left.approvedAt ?? left.updatedAt ?? left.invoiceDate;
+        const rightTime = right.approvedAt ?? right.updatedAt ?? right.invoiceDate;
+        return leftTime < rightTime || (leftTime.getTime() === rightTime.getTime() && left.id < right.id);
+      };
+      const sourceId = query.sourceId ? parsePositiveBigIntId(query.sourceId, 'sourceId') : null;
+      const candidates = openCandidates
+        .filter(
+          ({ record }) =>
+            !openCandidates.some(({ record: other }) => other.id !== record.id && sameCustomer(other, record) && earlier(other, record)) &&
+            (!sourceId || record.id === sourceId) &&
+            (!partyId || record.partyId === partyId) &&
+            (!partyCode || invoicePartyCode(record).toLowerCase() === partyCode.toLowerCase()) &&
+            (!search || record.transactionNo.toLowerCase().includes(search.toLowerCase()) || record.customerName.toLowerCase().includes(search.toLowerCase())),
+        )
+        .sort((left, right) => {
+          const leftTime = left.record.approvedAt ?? left.record.updatedAt ?? left.record.invoiceDate;
+          const rightTime = right.record.approvedAt ?? right.record.updatedAt ?? right.record.invoiceDate;
+          return leftTime.getTime() - rightTime.getTime() || Number(left.record.id - right.record.id);
+        });
+      const pageCandidates = candidates.slice(skip, skip + limit);
+      const sourceReferencesByInvoiceId = await this.resolveSalesInvoiceSourceReferences(
+        companyId,
+        branchUnitId,
+        pageCandidates.map(({ record }) => record),
+      );
       return {
-        records: records.map((record) => {
+        records: pageCandidates.map(({ record, available }) => {
           const values =
             record.formValues && typeof record.formValues === 'object' && !Array.isArray(record.formValues)
               ? (record.formValues as Record<string, unknown>)
@@ -177,7 +242,6 @@ export class CollectionReceiptCopySourceService {
           const receivable =
             postingAccounts.find((entry) => entry.id === 'accounts-receivable') ??
             postingAccounts.find((entry) => /^accounts (?:receivable|payable)\b/i.test(entry.title));
-          const receivableAmount = receivable?.amount ?? Number(record.grossAmount);
           return {
             id: record.id.toString(),
             source: BillingSourceLabels[query.source],
@@ -192,8 +256,8 @@ export class CollectionReceiptCopySourceService {
             currency: record.currencyCode || this.getJsonText(record.formValues, 'currency') || 'PHP',
             exchangeRate: Number(record.exchangeRate ?? values.exchangeRate) || 1,
             responsibilityCenter,
-            amount: receivableAmount,
-            grossAmount: receivableAmount,
+            amount: available,
+            grossAmount: available,
             accountCode: receivable?.code || undefined,
             accountTitle: receivable?.title || undefined,
             remarks,
@@ -201,7 +265,7 @@ export class CollectionReceiptCopySourceService {
             details: [],
           };
         }),
-        pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+        pagination: { page, limit, total: candidates.length, totalPages: Math.max(1, Math.ceil(candidates.length / limit)) },
       };
     }
 

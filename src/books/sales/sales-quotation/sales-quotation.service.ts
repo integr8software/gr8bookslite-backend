@@ -254,6 +254,7 @@ export class SalesQuotationService {
       partyName: quotation.customerName,
       prDate: quotation.quotationDate.toISOString().slice(0, 10),
       status: mapSalesQuotationStatus(quotation.status),
+      approvedAt: quotation.approvedAt?.toISOString() ?? null,
       temporaryId: quotation.temporaryId,
       branchUnitId: quotation.branchUnitId,
       items: quotation.entries.length > 0 ? quotation.entries.map(mapSalesQuotationEntry) : Array.isArray(values.items) ? values.items : [],

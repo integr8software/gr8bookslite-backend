@@ -1,4 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { PermissionAction } from '../../../common/enums/permission-action.enum';
+import { canAccessModuleAction } from '../../../common/utils/module-permissions.util';
 import { isDeepStrictEqual } from 'node:util';
 import { Prisma } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -11,7 +13,13 @@ import { ApprovalManagementService } from '../../../books/system-administration/
 import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { SaveSalesOrderDto } from './dto/save-sales-order.dto';
 
-const salesOrderInclude = { entries: { orderBy: { lineNo: 'asc' as const } } } satisfies Prisma.SalesOrderInclude;
+const salesOrderInclude = {
+  entries: { orderBy: { lineNo: 'asc' as const } },
+  deliveryReceipts: {
+    where: { status: 'Posted', deletedAt: null },
+    select: { formValues: true },
+  },
+} satisfies Prisma.SalesOrderInclude;
 type SalesOrderWithEntries = Prisma.SalesOrderGetPayload<{ include: typeof salesOrderInclude }>;
 
 @Injectable()
@@ -33,7 +41,11 @@ export class SalesOrderService {
       include: salesOrderInclude,
       orderBy: [{ orderDate: 'desc' }, { id: 'desc' }],
     });
-    return { orders: orders.map((order) => this.map(order)) };
+    return {
+      orders: orders.map((order) => this.map(order)),
+      canCreateDiscount: canAccessModuleAction(user, companyId, 'SO', PermissionAction.CREATE),
+      canEditDiscount: canAccessModuleAction(user, companyId, 'SO', PermissionAction.UPDATE),
+    };
   }
 
   async findOne(user: AuthUser, id: string) {
@@ -137,6 +149,10 @@ export class SalesOrderService {
     if (!hasSalesOrderChanges(existing, dto, branchUnitId)) {
       return { order: this.map(existing), message: 'Sales order has no changes.' };
     }
+    const entriesChanged = hasSalesOrderEntryChanges(existing, dto);
+    if (entriesChanged && (existing.deliveryReceipts?.length ?? 0) > 0) {
+      throw new BadRequestException('Sales Order lines cannot be changed after a Delivery Receipt is posted.');
+    }
     let order: SalesOrderWithEntries;
     try {
       order = await this.prisma.$transaction(async (tx) => {
@@ -160,7 +176,14 @@ export class SalesOrderService {
         });
         const status = isApproved ? 'Approved' : await this.approvalManagement.resolveSalesOrderSubmissionStatus(tx, updated);
         const saved = status === updated.status ? updated : await tx.salesOrder.update({ where: { id: updated.id }, data: { status } });
-        await this.replaceEntries(tx, companyId, branchUnitId, saved.id, dto.formValues.items);
+        if (entriesChanged) {
+          const postedReceipt = await tx.deliveryReceipt.findFirst({
+            where: { companyId, salesOrderId: orderId, status: 'Posted', deletedAt: null },
+            select: { id: true },
+          });
+          if (postedReceipt) throw new BadRequestException('Sales Order lines cannot be changed after a Delivery Receipt is posted.');
+          await this.replaceEntries(tx, companyId, branchUnitId, saved.id, dto.formValues.items);
+        }
         return tx.salesOrder.findUniqueOrThrow({ where: { id: saved.id }, include: salesOrderInclude });
       });
     } catch (error) {
@@ -230,6 +253,7 @@ export class SalesOrderService {
   private toJson(values: Record<string, unknown>) {
     const headerValues = { ...values };
     delete headerValues.items;
+    delete headerValues.hasPostedDeliveryReceipt;
     return headerValues as Prisma.InputJsonValue;
   }
 
@@ -242,6 +266,7 @@ export class SalesOrderService {
 
   private map(order: SalesOrderWithEntries) {
     const values = order.formValues as Record<string, unknown>;
+    const deliveredQuantities = getDeliveredQuantities(order);
     return {
       ...values,
       id: order.id.toString(),
@@ -249,9 +274,19 @@ export class SalesOrderService {
       partyName: order.customerName,
       prDate: order.orderDate.toISOString().slice(0, 10),
       status: mapSalesOrderStatus(order.status),
+      approvedAt: order.approvedAt?.toISOString() ?? null,
       temporaryId: order.temporaryId,
       branchUnitId: order.branchUnitId,
-      items: order.entries.length > 0 ? order.entries.map(mapSalesOrderEntry) : Array.isArray(values.items) ? values.items : [],
+      hasPostedDeliveryReceipt: (order.deliveryReceipts?.length ?? 0) > 0,
+      items:
+        order.entries.length > 0
+          ? order.entries.map((entry) => ({
+              ...mapSalesOrderEntry(entry),
+              deliveredQuantity: deliveredQuantities.get(entry.id.toString()) ?? 0,
+            }))
+          : Array.isArray(values.items)
+            ? values.items
+            : [],
     };
   }
 
@@ -345,16 +380,50 @@ export class SalesOrderService {
   }
 }
 
+function getDeliveredQuantities(order: SalesOrderWithEntries) {
+  const quantities = new Map<string, number>();
+  for (const receipt of order.deliveryReceipts ?? []) {
+    const values = receipt.formValues;
+    if (!isRecord(values) || !Array.isArray(values.lineEntries)) continue;
+    for (const line of values.lineEntries) {
+      if (!isRecord(line)) continue;
+      const quantity = Number(typeof line.quantity === 'string' ? line.quantity.replace(/,/g, '') : line.quantity);
+      if (!Number.isFinite(quantity) || quantity <= 0) continue;
+      const sourceId = typeof line.sourceSalesOrderEntryId === 'string' ? line.sourceSalesOrderEntryId : '';
+      const byId = order.entries.find((entry) => entry.id.toString() === sourceId);
+      const matching = byId ?? findUniqueSalesOrderEntry(order.entries, line);
+      if (!matching) continue;
+      const key = matching.id.toString();
+      quantities.set(key, (quantities.get(key) ?? 0) + quantity);
+    }
+  }
+  return quantities;
+}
+
+function findUniqueSalesOrderEntry(entries: SalesOrderWithEntries['entries'], line: Record<string, unknown>) {
+  const itemId = typeof line.itemId === 'string' ? line.itemId.trim() : '';
+  const itemCode = typeof line.itemCode === 'string' ? line.itemCode.trim() : '';
+  const uom = typeof line.uom === 'string' ? line.uom.trim() : '';
+  const matches = entries.filter(
+    (entry) => (itemId && entry.itemId ? entry.itemId === itemId : itemCode && entry.itemCode === itemCode) && (entry.uom ?? '') === uom,
+  );
+  return matches.length === 1 ? matches[0] : null;
+}
+
 function hasSalesOrderChanges(existing: SalesOrderWithEntries, dto: SaveSalesOrderDto, branchUnitId: number) {
   if (existing.branchUnitId !== branchUnitId || existing.customerName !== (dto.customerName.trim() || 'Customer')) return true;
   if (existing.orderDate.toISOString().slice(0, 10) !== dto.orderDate.slice(0, 10)) return true;
   if (Number(existing.grossAmount) !== dto.grossAmount) return true;
 
-  const ignoredHeaderKeys = new Set(['items', 'id', 'branchUnitId', 'transNo', 'temporaryId', 'status', 'partyName', 'prDate']);
+  const ignoredHeaderKeys = new Set(['items', 'id', 'branchUnitId', 'transNo', 'temporaryId', 'status', 'partyName', 'prDate', 'hasPostedDeliveryReceipt']);
   const comparableHeader = (values: Record<string, unknown>) =>
     Object.fromEntries(Object.entries(values).filter(([key, value]) => !ignoredHeaderKeys.has(key) && value !== undefined));
   if (!isDeepStrictEqual(comparableHeader(existing.formValues as Record<string, unknown>), comparableHeader(dto.formValues))) return true;
 
+  return hasSalesOrderEntryChanges(existing, dto);
+}
+
+function hasSalesOrderEntryChanges(existing: SalesOrderWithEntries, dto: SaveSalesOrderDto) {
   const submittedItems = Array.isArray(dto.formValues.items) ? dto.formValues.items.filter(isRecord) : [];
   if (existing.entries.length !== submittedItems.length) return true;
   return existing.entries.some(

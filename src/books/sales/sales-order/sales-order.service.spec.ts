@@ -43,9 +43,10 @@ describe('SalesOrderService', () => {
       salesOrder: { update, findUniqueOrThrow: jest.fn().mockResolvedValue(existing) },
       salesOrderEntry: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
     };
+    const findFirst = jest.fn().mockResolvedValue(existing);
     const prisma = {
       persistence: {
-        salesOrder: { findFirst: jest.fn().mockResolvedValue(existing) },
+        salesOrder: { findFirst },
         $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
       },
     } as unknown as BooksPrismaService;
@@ -217,7 +218,7 @@ describe('SalesOrderService', () => {
     });
   });
 
-  function createUpdateService() {
+  function createUpdateService(deliveryReceipts: Array<{ formValues: Record<string, unknown> }> = [], postedInTransaction = false) {
     const itemInput = {
       id: '51',
       itemId: '7',
@@ -273,19 +274,23 @@ describe('SalesOrderService', () => {
       temporaryId: 'SO-TMP-000001',
       transactionNo: 'SO-000001',
       entries: [savedEntry],
+      deliveryReceipts,
     };
     let saved = existing;
     const update = jest.fn().mockImplementation(({ data }) => {
       saved = { ...saved, ...data };
       return Promise.resolve(saved);
     });
+    const deleteMany = jest.fn().mockResolvedValue({ count: 0 });
     const tx = {
       salesOrder: { update, findUniqueOrThrow: jest.fn().mockImplementation(() => Promise.resolve(saved)) },
-      salesOrderEntry: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      salesOrderEntry: { deleteMany, createMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      deliveryReceipt: { findFirst: jest.fn().mockResolvedValue(postedInTransaction ? { id: 71n } : null) },
     };
+    const findFirst = jest.fn().mockResolvedValue(existing);
     const prisma = {
       persistence: {
-        salesOrder: { findFirst: jest.fn().mockResolvedValue(existing) },
+        salesOrder: { findFirst },
         $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
       },
     } as unknown as BooksPrismaService;
@@ -298,7 +303,7 @@ describe('SalesOrderService', () => {
     const approvalManagement = {
       resolveSalesOrderSubmissionStatus: jest.fn().mockResolvedValue('FOR_APPROVAL'),
     } as unknown as ApprovalManagementService;
-    return { service: new SalesOrderService(prisma, core, approvalManagement), update, itemInput };
+    return { service: new SalesOrderService(prisma, core, approvalManagement), update, deleteMany, findFirst, itemInput };
   }
 
   it('keeps the issued SO number and status when saved without changes', async () => {
@@ -318,7 +323,7 @@ describe('SalesOrderService', () => {
   });
 
   it('returns an edited issued SO to its temporary number', async () => {
-    const { service, update, itemInput } = createUpdateService();
+    const { service, update, deleteMany, itemInput } = createUpdateService();
     const result = await service.update(user, '31', {
       branchUnitId: 4,
       customerName: 'Acme Trading',
@@ -331,6 +336,57 @@ describe('SalesOrderService', () => {
     expect(generateTemporaryNumber).not.toHaveBeenCalled();
     expect(result.order.transNo).toBe('SO-TMP-000001');
     expect(result.order.status).toBe('For Approval');
+    expect(deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('shows posted delivered quantity and preserves delivered line IDs on header edits', async () => {
+    const { service, deleteMany, findFirst, itemInput } = createUpdateService([
+      { formValues: { lineEntries: [{ sourceSalesOrderEntryId: '51', itemId: '7', itemCode: 'ITM-7', uom: 'PC', quantity: '0.4' }] } },
+    ]);
+    const result = await service.update(user, '31', {
+      branchUnitId: 4,
+      customerName: 'Acme Trading',
+      orderDate: '2026-10-08',
+      grossAmount: 100,
+      formValues: { partyCode: 'CUS-1', partyName: 'Acme Trading', prDate: '2026-10-08', remarks: 'Revised', items: [itemInput] },
+    });
+    expect(result.order.items).toEqual([expect.objectContaining({ id: '51', deliveredQuantity: 0.4 })]);
+    expect(result.order.hasPostedDeliveryReceipt).toBe(true);
+    expect(deleteMany).not.toHaveBeenCalled();
+    await service.findOne(user, '31');
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        include: expect.objectContaining({ deliveryReceipts: { where: { status: 'Posted', deletedAt: null }, select: { formValues: true } } }),
+      }),
+    );
+  });
+
+  it('rejects line changes after a Delivery Receipt is posted', async () => {
+    const { service, update, itemInput } = createUpdateService([{ formValues: { lineEntries: [{ sourceSalesOrderEntryId: '51', quantity: 1 }] } }]);
+    await expect(
+      service.update(user, '31', {
+        branchUnitId: 4,
+        customerName: 'Acme Trading',
+        orderDate: '2026-10-08',
+        grossAmount: 100,
+        formValues: { partyCode: 'CUS-1', partyName: 'Acme Trading', prDate: '2026-10-08', remarks: '', items: [{ ...itemInput, quantity: 0.5 }] },
+      }),
+    ).rejects.toThrow('Sales Order lines cannot be changed after a Delivery Receipt is posted.');
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('rechecks posted receipts inside the edit transaction', async () => {
+    const { service, deleteMany, itemInput } = createUpdateService([], true);
+    await expect(
+      service.update(user, '31', {
+        branchUnitId: 4,
+        customerName: 'Acme Trading',
+        orderDate: '2026-10-08',
+        grossAmount: 100,
+        formValues: { partyCode: 'CUS-1', partyName: 'Acme Trading', prDate: '2026-10-08', remarks: '', items: [{ ...itemInput, quantity: 2 }] },
+      }),
+    ).rejects.toThrow('Sales Order lines cannot be changed after a Delivery Receipt is posted.');
+    expect(deleteMany).not.toHaveBeenCalled();
   });
 
   it('calculates a manual fixed discount before extracting VAT from an inclusive SO line', async () => {

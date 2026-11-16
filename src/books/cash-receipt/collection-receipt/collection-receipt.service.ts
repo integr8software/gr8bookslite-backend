@@ -40,6 +40,8 @@ import { GetCollectionReceiptListQueryDto } from './dto/get-collection-receipt-l
 import { CollectionReceiptDetailDto } from './dto/collection-receipt-detail.dto';
 import { CollectionReceiptJournalEntryDto } from './dto/collection-receipt-journal-entry.dto';
 import { UpdateCollectionReceiptStatusDto } from './dto/update-collection-receipt-status.dto';
+import { assertCollectionReceiptInvoiceBalance } from './collection-receipt-invoice-balance';
+import { assertFirstInvoiceForCollection } from '../../sales/sales-flow-fifo';
 import { UpdateCollectionReceiptDto } from './dto/update-collection-receipt.dto';
 import { mapCollectionReceipt } from './mappers/collection-receipt.mapper';
 import { CollectionReceiptInclude } from './prisma/collection-receipt.include';
@@ -296,9 +298,9 @@ export class CollectionReceiptService {
         }
 
         const saved = await tx.collectionReceipt.findUniqueOrThrow({ where: { id: created.id }, include: CollectionReceiptInclude });
-        await this.recordReceiptAudit(user, companyId, saved, 'CREATE');
         return (await this.attachJournalEntries([saved], tx))[0];
       }, MaintenanceTransactionOptions);
+      await this.recordReceiptAudit(user, companyId, receipt, 'CREATE');
 
       return {
         receipt: (await this.mapReceiptsWithAuditUsers([receipt]))[0],
@@ -476,6 +478,10 @@ export class CollectionReceiptService {
       if (latest.status === targetStatus) return latest;
       if (latest.status !== current.status || latest.transactionNo !== current.transactionNo) {
         throw new ConflictException('Collection receipt changed while updating its status. Refresh and try again.');
+      }
+      if (targetStatus === CollectionReceiptStatus.POSTED) {
+        await assertCollectionReceiptInvoiceBalance(tx, companyId, collectionReceiptId);
+        await assertFirstInvoiceForCollection(tx, companyId, collectionReceiptId);
       }
       const transactionNo =
         targetStatus === CollectionReceiptStatus.POSTED && current.temporaryId && current.transactionNo === current.temporaryId
