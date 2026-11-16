@@ -314,6 +314,7 @@ jobs:
           DASHBOARD_AVAILABLE: ${{ steps.dashboard.outputs.available }}
           ANALYSIS_RESULT: ${{ needs.backend-pr-quality.result }}
           COPY_TEXT_PATH: ${{ runner.temp }}/backend-pr-quality/QA-Report.txt
+          CHANGED_FILES_PATH: ${{ runner.temp }}/backend-pr-quality/reports/raw/changed-files.json
         with:
           script: |
             const fs = require("node:fs");
@@ -379,12 +380,46 @@ jobs:
               "A `resolve` action documents a confirmed false positive; it does not hide an unresolved code problem. The full quality gate must pass before closing review threads."
             ].join("\n");
 
+            const changedFilesPath = process.env.CHANGED_FILES_PATH;
+            let changedFiles = [];
+            if (changedFilesPath && fs.existsSync(changedFilesPath)) {
+              try {
+                const document = JSON.parse(fs.readFileSync(changedFilesPath, 'utf8'));
+                changedFiles = Array.isArray(document) ? document : (Array.isArray(document.files) ? document.files : []);
+              } catch (error) {
+                core.warning('Unable to read changed-files payload for staging impact: ' + error.message);
+              }
+            }
+            const normalizedFiles = changedFiles.map(value => typeof value === 'string' ? value : (value?.path || value?.file || '')).filter(Boolean).map(value => String(value).replaceAll('\\', '/'));
+            const highRiskPattern = /(^|\/)(\.github\/workflows|dockerfile|docker-compose|web\.config|nginx|iis|k8s|helm|terraform|prisma\/migrations|prisma\/schema\.prisma|package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|next\.config|middleware\.)|(^|\/)(.*(?:controller|route|routing|proxy|auth|guard|migration|env).*)$/i;
+            const mediumRiskPattern = /(^|\/)(src|app|packages|api|server|config|scripts)\//i;
+            const highRiskFiles = normalizedFiles.filter(file => highRiskPattern.test(file));
+            const mediumRiskFiles = normalizedFiles.filter(file => !highRiskFiles.includes(file) && mediumRiskPattern.test(file));
+            const stagingRisk = highRiskFiles.length > 0 ? 'HIGH' : (mediumRiskFiles.length > 0 ? 'MEDIUM' : 'LOW');
+            const riskFiles = (highRiskFiles.length > 0 ? highRiskFiles : mediumRiskFiles).slice(0, 20);
+            const riskReason = stagingRisk === 'HIGH'
+              ? 'Review deployment, reverse-proxy, API, authentication, migration, dependency, or environment impact before merging.'
+              : (stagingRisk === 'MEDIUM' ? 'Run targeted staging smoke checks for the affected application paths.' : 'No common high-risk deployment paths were detected in the changed-file list.');
+            const stagingSection = [
+              '### 🚦 Staging/deployment impact',
+              '',
+              '**Risk screen:** ' + stagingRisk,
+              riskReason,
+              riskFiles.length ? '' : 'No application/configuration files were classified as staging-sensitive.',
+              riskFiles.length ? '**Files requiring review:**\n' + riskFiles.map(file => '- `' + file + '`').join('\n') : '',
+              '',
+              '_This is a deterministic pre-deployment screen, not proof that staging is healthy. The required build, tests, security checks, and staging smoke/health checks remain authoritative._'
+            ].filter(Boolean).join('\n');
+
             const body = `${marker}
             ## ${passed ? "✅ Ready for Review" : "❌ QA Review Required"}
 
             ${copySection}
 
             ${dashboardSection}
+
+            ${stagingSection}
+
 
             ${actionSection}
 
