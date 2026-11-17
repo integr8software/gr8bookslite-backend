@@ -391,7 +391,7 @@ jobs:
               }
             }
             const normalizedFiles = changedFiles.map(value => typeof value === 'string' ? value : (value?.path || value?.file || '')).filter(Boolean).map(value => String(value).replaceAll('\\', '/'));
-            const highRiskPattern = /(^|\/)(\.github\/workflows|dockerfile|docker-compose|web\.config|nginx|iis|k8s|helm|terraform|prisma\/migrations|prisma\/schema\.prisma|package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|next\.config|middleware\.)|(^|\/)(.*(?:controller|route|routing|proxy|auth|guard|migration|env).*)$/i;
+            const highRiskPattern = /(^|\/)(\.github\/workflows|dockerfile|docker-compose|web\.config|nginx|iis|k8s|helm|terraform|package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|next\.config|middleware\.)|(^|\/)prisma\/(?:.*\/)?(?:migrations|models)(?:\/|$)|(^|\/)prisma\/(?:.*\/)?schema\.prisma$|(^|\/)(.*(?:controller|route|routing|proxy|auth|guard|migration|env).*)$/i;
             const mediumRiskPattern = /(^|\/)(src|app|packages|api|server|config|scripts)\//i;
             const highRiskFiles = normalizedFiles.filter(file => highRiskPattern.test(file));
             const mediumRiskFiles = normalizedFiles.filter(file => !highRiskFiles.includes(file) && mediumRiskPattern.test(file));
@@ -400,11 +400,17 @@ jobs:
             const riskReason = stagingRisk === 'HIGH'
               ? 'Review deployment, reverse-proxy, API, authentication, migration, dependency, or environment impact before merging.'
               : (stagingRisk === 'MEDIUM' ? 'Run targeted staging smoke checks for the affected application paths.' : 'No common high-risk deployment paths were detected in the changed-file list.');
+            const riskAction = stagingRisk === 'HIGH'
+              ? 'Before deployment: review the affected deployment/configuration/API paths, verify migration order and rollback expectations, then run the build, tests, security checks, and staging smoke/health checks.'
+              : (stagingRisk === 'MEDIUM'
+                ? 'Before deployment: run targeted staging smoke checks for the affected application paths and confirm the build and tests pass.'
+                : 'Continue the normal build, tests, security checks, and staging smoke/health checks; no deployment-sensitive changed path was detected.');
             const stagingSection = [
               '### 🚦 Staging/deployment impact',
               '',
               '**Risk screen:** ' + stagingRisk,
-              riskReason,
+              '**Why it matters:** ' + riskReason,
+              '**Required next step:** ' + riskAction,
               riskFiles.length ? '' : 'No application/configuration files were classified as staging-sensitive.',
               riskFiles.length ? '**Files requiring review:**\n' + riskFiles.map(file => '- `' + file + '`').join('\n') : '',
               '',
