@@ -1202,6 +1202,221 @@
         ]
       }
     },
+    "/api/v1/workspace/billing-subscriptions": {
+      "get": {
+        "operationId": "WorkspaceBillingSubscriptionsController_findAll_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingSubscriptionsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List workspace company billing subscriptions and summary metrics",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/payment-method": {
+      "patch": {
+        "operationId": "WorkspaceBillingSubscriptionsController_updatePaymentMethod_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkspaceBillingPaymentMethodDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update company subscription billing mode and payment method",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      },
+      "delete": {
+        "operationId": "WorkspaceBillingSubscriptionsController_unlinkPaymentMethod_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Unlink payment method from company subscription and switch to manual billing",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/renew": {
+      "post": {
+        "operationId": "WorkspaceBillingSubscriptionsController_renewSubscription_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Renew company subscription using attached auto-renewal payment method",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/cancel": {
+      "post": {
+        "operationId": "WorkspaceBillingSubscriptionsController_cancelSubscription_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Schedule company subscription cancellation at period end",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/reactivate": {
+      "post": {
+        "operationId": "WorkspaceBillingSubscriptionsController_reactivateSubscription_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reactivate a company subscription scheduled for cancellation",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
     "/api/v1/workspace/users": {
       "get": {
         "operationId": "WorkspaceUsersController_findAll_v1",
@@ -13738,6 +13953,54 @@
         "summary": "Update a delivery receipt status",
         "tags": [
           "Delivery Receipt"
+        ]
+      }
+    },
+    "/api/v1/inventory/warehouse-stock": {
+      "get": {
+        "operationId": "WarehouseStockController_findAll_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Warehouse Stock"
+        ]
+      }
+    },
+    "/api/v1/inventory/warehouse-stock/opening": {
+      "put": {
+        "operationId": "WarehouseStockController_saveOpening_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveWarehouseStockOpeningDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Warehouse Stock"
         ]
       }
     },
@@ -30130,6 +30393,604 @@
           }
         }
       },
+      "WorkspaceBillingSubscriptionSummaryResponseDto": {
+        "type": "object",
+        "properties": {
+          "companyCount": {
+            "type": "number"
+          },
+          "upcomingBillingInCents": {
+            "type": "number"
+          },
+          "outstandingInCents": {
+            "type": "number"
+          },
+          "needsAttentionCount": {
+            "type": "number"
+          },
+          "pastDueCount": {
+            "type": "number"
+          },
+          "planSummaryLabel": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "companyCount",
+          "upcomingBillingInCents",
+          "outstandingInCents",
+          "needsAttentionCount",
+          "pastDueCount",
+          "planSummaryLabel"
+        ]
+      },
+      "WorkspaceBillingCompanyPlanResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "nullable": true
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "currency"
+        ]
+      },
+      "WorkspaceBillingCompanyPricingResponseDto": {
+        "type": "object",
+        "properties": {
+          "baseAmountInCents": {
+            "type": "number"
+          },
+          "baseListAmountInCents": {
+            "type": "number"
+          },
+          "baseDiscountAmountInCents": {
+            "type": "number"
+          },
+          "baseDiscountPercent": {
+            "type": "number"
+          },
+          "addOnTotalInCents": {
+            "type": "number"
+          },
+          "subtotalInCents": {
+            "type": "number"
+          },
+          "totalDueInCents": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "baseAmountInCents",
+          "baseListAmountInCents",
+          "baseDiscountAmountInCents",
+          "baseDiscountPercent",
+          "addOnTotalInCents",
+          "subtotalInCents",
+          "totalDueInCents"
+        ]
+      },
+      "WorkspaceBillingAddOnReductionTierResponseDto": {
+        "type": "object",
+        "properties": {
+          "thresholdCount": {
+            "type": "number"
+          },
+          "discountPercent": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "thresholdCount",
+          "discountPercent"
+        ]
+      },
+      "WorkspaceBillingAddOnQuoteResponseDto": {
+        "type": "object",
+        "properties": {
+          "metric": {
+            "enum": [
+              "COMPANY",
+              "BRANCH",
+              "SATELLITE",
+              "USER"
+            ],
+            "type": "string"
+          },
+          "actualCount": {
+            "type": "number"
+          },
+          "includedCount": {
+            "type": "number"
+          },
+          "extraCount": {
+            "type": "number"
+          },
+          "monthlyUnitPriceInCents": {
+            "type": "number"
+          },
+          "grossMonthlyAmountInCents": {
+            "type": "number"
+          },
+          "netMonthlyAmountInCents": {
+            "type": "number"
+          },
+          "grossBillingAmountInCents": {
+            "type": "number"
+          },
+          "billingAmountInCents": {
+            "type": "number"
+          },
+          "reductionAmountInCents": {
+            "type": "number"
+          },
+          "reductionPercent": {
+            "type": "number"
+          },
+          "reductionTiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingAddOnReductionTierResponseDto"
+            }
+          }
+        },
+        "required": [
+          "metric",
+          "actualCount",
+          "includedCount",
+          "extraCount",
+          "monthlyUnitPriceInCents",
+          "grossMonthlyAmountInCents",
+          "netMonthlyAmountInCents",
+          "grossBillingAmountInCents",
+          "billingAmountInCents",
+          "reductionAmountInCents",
+          "reductionPercent",
+          "reductionTiers"
+        ]
+      },
+      "WorkspaceBillingCompanyRenewalResponseDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "nullable": true
+          },
+          "state": {
+            "enum": [
+              "OVERDUE",
+              "DUE_TODAY",
+              "DUE_SOON",
+              "SCHEDULED"
+            ],
+            "type": "string"
+          },
+          "daysUntil": {
+            "type": "number",
+            "nullable": true
+          },
+          "statusLabel": {
+            "type": "string"
+          },
+          "trialEndsAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "trialDaysRemaining": {
+            "type": "number",
+            "nullable": true
+          },
+          "trialStatusLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancelAtPeriodEnd": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "date",
+          "state",
+          "daysUntil",
+          "statusLabel",
+          "trialEndsAt",
+          "trialDaysRemaining",
+          "trialStatusLabel",
+          "cancelAtPeriodEnd"
+        ]
+      },
+      "WorkspaceBillingPaymentMethodItemResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "externalPaymentMethodId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "brand": {
+            "type": "string",
+            "nullable": true
+          },
+          "last4": {
+            "type": "string",
+            "nullable": true
+          },
+          "expMonth": {
+            "type": "number",
+            "nullable": true
+          },
+          "expYear": {
+            "type": "number",
+            "nullable": true
+          },
+          "isDefault": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "externalPaymentMethodId",
+          "type",
+          "brand",
+          "last4",
+          "expMonth",
+          "expYear",
+          "isDefault"
+        ]
+      },
+      "WorkspaceBillingInvoiceLineItemResponseDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "amountInCents": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "amountInCents"
+        ]
+      },
+      "WorkspaceBillingInvoiceItemResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "invoiceNo": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "billingMode": {
+            "enum": [
+              "MANUAL",
+              "AUTO"
+            ],
+            "type": "string"
+          },
+          "billingPeriodStart": {
+            "type": "string"
+          },
+          "billingPeriodEnd": {
+            "type": "string"
+          },
+          "issuedDate": {
+            "type": "string"
+          },
+          "paidDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string"
+          },
+          "amountInCents": {
+            "type": "number"
+          },
+          "currencyCode": {
+            "type": "string"
+          },
+          "paymentMethodDisplay": {
+            "type": "string",
+            "nullable": true
+          },
+          "provider": {
+            "type": "string",
+            "nullable": true
+          },
+          "providerReference": {
+            "type": "string",
+            "nullable": true
+          },
+          "lineItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingInvoiceLineItemResponseDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "invoiceNo",
+          "category",
+          "description",
+          "billingMode",
+          "billingPeriodStart",
+          "billingPeriodEnd",
+          "issuedDate",
+          "paidDate",
+          "status",
+          "amountInCents",
+          "currencyCode",
+          "paymentMethodDisplay",
+          "provider",
+          "providerReference",
+          "lineItems"
+        ]
+      },
+      "WorkspaceBillingPaymentItemResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "date": {
+            "type": "string"
+          },
+          "paymentReference": {
+            "type": "string"
+          },
+          "invoiceNo": {
+            "type": "string"
+          },
+          "paymentMethodDisplay": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "amountInCents": {
+            "type": "number"
+          },
+          "currencyCode": {
+            "type": "string"
+          },
+          "billingMode": {
+            "enum": [
+              "MANUAL",
+              "AUTO"
+            ],
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "nullable": true
+          },
+          "providerReference": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "date",
+          "paymentReference",
+          "invoiceNo",
+          "paymentMethodDisplay",
+          "status",
+          "amountInCents",
+          "currencyCode",
+          "billingMode",
+          "provider",
+          "providerReference"
+        ]
+      },
+      "WorkspaceBillingCompanySubscriptionItemResponseDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "number"
+          },
+          "companyName": {
+            "type": "string"
+          },
+          "subscriptionId": {
+            "type": "number",
+            "nullable": true
+          },
+          "status": {
+            "enum": [
+              "INCOMPLETE",
+              "TRIALING",
+              "ACTIVE",
+              "PAST_DUE",
+              "UNPAID",
+              "INCOMPLETE_CANCELED",
+              "EXPIRED",
+              "CANCELED"
+            ],
+            "type": "string"
+          },
+          "billingCycle": {
+            "enum": [
+              "MONTHLY",
+              "QUARTERLY",
+              "YEARLY"
+            ],
+            "type": "string"
+          },
+          "billingMode": {
+            "enum": [
+              "MANUAL",
+              "AUTO"
+            ],
+            "type": "string"
+          },
+          "issuedDate": {
+            "type": "string"
+          },
+          "subscriptionStartDate": {
+            "type": "string"
+          },
+          "subscriptionEndDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "branchCount": {
+            "type": "number"
+          },
+          "userCount": {
+            "type": "number"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/WorkspaceBillingCompanyPlanResponseDto"
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/WorkspaceBillingCompanyPricingResponseDto"
+          },
+          "addOns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingAddOnQuoteResponseDto"
+            }
+          },
+          "renewal": {
+            "$ref": "#/components/schemas/WorkspaceBillingCompanyRenewalResponseDto"
+          },
+          "paymentMethod": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceBillingPaymentMethodItemResponseDto"
+              }
+            ]
+          },
+          "lastPaymentMethodDisplay": {
+            "type": "string",
+            "nullable": true
+          },
+          "outstandingInCents": {
+            "type": "number"
+          },
+          "invoices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingInvoiceItemResponseDto"
+            }
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingPaymentItemResponseDto"
+            }
+          }
+        },
+        "required": [
+          "companyId",
+          "companyName",
+          "subscriptionId",
+          "status",
+          "billingCycle",
+          "billingMode",
+          "issuedDate",
+          "subscriptionStartDate",
+          "subscriptionEndDate",
+          "branchCount",
+          "userCount",
+          "plan",
+          "pricing",
+          "addOns",
+          "renewal",
+          "paymentMethod",
+          "lastPaymentMethodDisplay",
+          "outstandingInCents",
+          "invoices",
+          "payments"
+        ]
+      },
+      "WorkspaceBillingSubscriptionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/WorkspaceBillingSubscriptionSummaryResponseDto"
+          },
+          "companies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+            }
+          },
+          "paymentMethods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingPaymentMethodItemResponseDto"
+            }
+          }
+        },
+        "required": [
+          "summary",
+          "companies",
+          "paymentMethods"
+        ]
+      },
+      "UpdateWorkspaceBillingPaymentMethodDto": {
+        "type": "object",
+        "properties": {
+          "billingMode": {
+            "enum": [
+              "MANUAL",
+              "AUTO"
+            ],
+            "type": "string"
+          },
+          "paymentMethodId": {
+            "type": "string"
+          },
+          "brand": {
+            "type": "string"
+          },
+          "last4": {
+            "type": "string"
+          },
+          "expMonth": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 12
+          },
+          "expYear": {
+            "type": "number",
+            "minimum": 2000
+          }
+        },
+        "required": [
+          "billingMode"
+        ]
+      },
       "WorkspaceAvailableEmployeePartyResponseDto": {
         "type": "object",
         "properties": {
@@ -46308,6 +47169,14 @@
             "type": "number",
             "nullable": true
           },
+          "limitSource": {
+            "nullable": true,
+            "enum": [
+              "TYPE",
+              "EMPLOYEE"
+            ],
+            "type": "string"
+          },
           "allowPartyLimitOverride": {
             "type": "boolean"
           },
@@ -46351,6 +47220,7 @@
           "defaultLiquidationDueDays",
           "allowLiquidationTermOverride",
           "defaultLimit",
+          "limitSource",
           "allowPartyLimitOverride",
           "allowConcurrentRequests",
           "allowMultipleRefundDestinations",
@@ -46495,6 +47365,15 @@
             "nullable": true,
             "minimum": 0,
             "example": 5000
+          },
+          "limitSource": {
+            "nullable": true,
+            "enum": [
+              "TYPE",
+              "EMPLOYEE"
+            ],
+            "type": "string",
+            "description": "Use the selected limit source, then the company default. Omit to preserve existing settings."
           },
           "allowPartyLimitOverride": {
             "type": "boolean"
@@ -47381,6 +48260,28 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "SaveWarehouseStockOpeningDto": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "pattern": "^\\d+$"
+          },
+          "itemId": {
+            "type": "string",
+            "pattern": "^\\d+$"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^\\d{1,12}(\\.\\d{1,6})?$"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "itemId",
+          "quantity"
         ]
       },
       "AiAssistantQueuedTranscriptionResponseDto": {

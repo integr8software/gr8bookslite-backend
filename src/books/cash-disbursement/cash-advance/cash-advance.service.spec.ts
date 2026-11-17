@@ -268,7 +268,7 @@ describe('CashAdvanceService', () => {
       const updateHeader = jest.fn().mockResolvedValue({ count: 1 });
       function client(state: typeof sequence) {
         return {
-          $executeRaw: jest.fn().mockResolvedValue(1),
+          $executeRaw: jest.fn().mockResolvedValue(0),
           transactionNumberSequence: {
             findFirst: jest.fn(async () => ({ ...state })),
             findMany: jest.fn(async () => [{ ...state }]),

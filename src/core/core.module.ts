@@ -11,6 +11,7 @@ import { MasterPlanAndPackagesModule } from './master/plan-and-packages/master-p
 import { OnboardingModule } from './onboarding/onboarding.module';
 import { UsersModule } from './users/users.module';
 import { WorkspaceAuditLogsModule } from './workspace/audit-logs/workspace-audit-logs.module';
+import { WorkspaceBillingSubscriptionsModule } from './workspace/billing-subscriptions/workspace-billing-subscriptions.module';
 import { WorkspaceCompaniesModule } from './workspace/companies/workspace-companies.module';
 import { WorkspaceUsersModule } from './workspace/users/workspace-users.module';
 import { AddressModule } from './address/address.module';
@@ -23,6 +24,7 @@ import { TablePreferencesModule } from './table-preferences/table-preferences.mo
     AuthModule,
     UsersModule,
     WorkspaceCompaniesModule,
+    WorkspaceBillingSubscriptionsModule,
     WorkspaceUsersModule,
     WorkspaceAuditLogsModule,
     BranchRolesModule,
