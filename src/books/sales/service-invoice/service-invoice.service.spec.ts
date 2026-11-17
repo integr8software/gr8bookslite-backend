@@ -4,6 +4,12 @@ import { ServiceInvoiceService } from './service-invoice.service';
 import { ServiceInvoiceAccountingService } from './services/service-invoice-accounting.service';
 
 type ServiceInvoiceServiceInternals = {
+  assertApprovedServiceQuotationReference: (
+    tx: Prisma.TransactionClient,
+    companyId: number,
+    branchUnitId: number,
+    referenceNo?: string | null,
+  ) => Promise<void>;
   ensureStatusTransitionAllowed: (currentStatus: ServiceInvoiceStatus, targetStatus: ServiceInvoiceStatus) => void;
   normalizeStatus: (status: string) => ServiceInvoiceStatus;
   resolveNextJournalEntryNo: (tx: Prisma.TransactionClient, companyId: number) => Promise<bigint>;
@@ -50,6 +56,18 @@ describe('ServiceInvoiceService', () => {
     expect(service.normalizeStatus('For-Approval')).toBe(ServiceInvoiceStatus.FOR_APPROVAL);
     expect(service.normalizeStatus('posted')).toBe(ServiceInvoiceStatus.POSTED);
     expect(() => service.normalizeStatus('approved')).toThrow(BadRequestException);
+  });
+
+  it('requires an approved same-branch Service Quotation when the invoice references SQS', async () => {
+    const findFirst = jest.fn().mockResolvedValueOnce({ status: 'Approved' }).mockResolvedValueOnce({ status: 'FOR_APPROVAL' }).mockResolvedValueOnce(null);
+    const transaction = { serviceQuotation: { findFirst } } as unknown as Prisma.TransactionClient;
+
+    await expect(service.assertApprovedServiceQuotationReference(transaction, 1, 7, 'SQS-10')).resolves.toBeUndefined();
+    expect(findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { companyId: 1, branchUnitId: 7, deletedAt: null, transactionNo: 'SQS-10' } }));
+    await expect(service.assertApprovedServiceQuotationReference(transaction, 1, 7, 'SQS-11')).rejects.toThrow(BadRequestException);
+    await expect(service.assertApprovedServiceQuotationReference(transaction, 1, 7, 'SQS-12')).rejects.toThrow(BadRequestException);
+    await expect(service.assertApprovedServiceQuotationReference(transaction, 1, 7, 'PO-20')).resolves.toBeUndefined();
+    expect(findFirst).toHaveBeenCalledTimes(3);
   });
 
   it('stores an empty draft without creating detail or journal rows', async () => {

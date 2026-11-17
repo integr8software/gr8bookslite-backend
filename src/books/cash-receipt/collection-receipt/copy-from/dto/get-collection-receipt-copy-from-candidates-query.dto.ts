@@ -3,7 +3,7 @@ import { Transform } from 'class-transformer';
 import { IsIn, IsInt, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { toOptionalInt } from '../../../../../common/utils/dto-transform.util';
 
-const BillingSourceValues = ['billing', 'billing-invoice', 'billing-statement', 'sales-invoice'] as const;
+const BillingSourceValues = ['billing', 'billing-invoice', 'billing-statement', 'sales-invoice', 'service-invoice'] as const;
 export type CollectionReceiptBillingSource = (typeof BillingSourceValues)[number];
 
 export class GetCollectionReceiptCopyFromCandidatesQueryDto {

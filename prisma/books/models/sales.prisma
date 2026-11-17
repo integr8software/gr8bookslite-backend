@@ -625,6 +625,30 @@ model SalesQuotation {
   @@map("sales_quotations")
 }
 
+model ServiceQuotation {
+  id              BigInt    @id @default(autoincrement())
+  companyId       Int       @map("company_id")
+  branchUnitId    Int       @map("branch_unit_id")
+  transactionNo   String    @map("transaction_no") @db.VarChar(80)
+  temporaryId     String?   @map("temporary_id") @db.VarChar(100)
+  customerName    String    @map("customer_name") @db.VarChar(255)
+  quotationDate   DateTime  @map("quotation_date") @db.Date
+  grossAmount     Decimal   @default(0) @map("gross_amount") @db.Decimal(18, 2)
+  status          String    @default("DRAFT") @db.VarChar(40)
+  approvedAt      DateTime? @map("approved_at")
+  formValues      Json      @map("form_values")
+  createdByUserId Int?      @map("created_by_user_id")
+  updatedByUserId Int?      @map("updated_by_user_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  deletedAt       DateTime? @map("deleted_at")
+
+  @@unique([companyId, branchUnitId, transactionNo], map: "service_quotations_company_branch_transaction_no_key")
+  @@index([companyId, branchUnitId, status], map: "service_quotations_company_branch_status_idx")
+  @@index([companyId, branchUnitId, quotationDate], map: "service_quotations_company_branch_quotation_date_idx")
+  @@map("service_quotations")
+}
+
 model SalesQuotationEntry {
   id                    BigInt         @id @default(autoincrement())
   salesQuotationId      BigInt         @map("sales_quotation_id")

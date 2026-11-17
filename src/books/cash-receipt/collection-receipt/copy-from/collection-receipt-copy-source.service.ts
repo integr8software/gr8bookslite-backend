@@ -1,5 +1,5 @@
 import { BadRequestException, ForbiddenException, Injectable } from '@nestjs/common';
-import { BillingInvoiceStatus, BillingStatus, BillingStatementStatus, CollectionReceiptStatus, Prisma } from '#gr8neo/prisma/books';
+import { BillingInvoiceStatus, BillingStatus, BillingStatementStatus, CollectionReceiptStatus, Prisma, ServiceInvoiceStatus } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
@@ -21,12 +21,14 @@ const BillingSourceModuleCodes: Record<CollectionReceiptBillingSource, string> =
   'billing-invoice': 'BI',
   'billing-statement': 'BS',
   'sales-invoice': 'SI',
+  'service-invoice': 'SVI',
 };
 const BillingSourceLabels: Record<CollectionReceiptBillingSource, string> = {
   billing: 'Billing',
   'billing-invoice': 'Billing Invoice',
   'billing-statement': 'Billing Statement',
   'sales-invoice': 'Sales Invoice',
+  'service-invoice': 'Service Invoice',
 };
 
 type CopyCandidateDetail = {
@@ -60,10 +62,10 @@ type CopyCandidateRecord = {
 };
 
 type CollectionReceiptSourceReference = {
-  moduleCode: 'SQ' | 'SO' | 'DR';
+  moduleCode: 'SQ' | 'SO' | 'DR' | 'SQS';
   moduleRefNo: string;
   referenceDate?: string;
-  sourceModule: 'Sales Quotation' | 'Sales Order' | 'Delivery Receipt';
+  sourceModule: 'Sales Quotation' | 'Sales Order' | 'Delivery Receipt' | 'Service Quotation';
   sourceRecordId?: string;
 };
 
@@ -134,6 +136,112 @@ export class CollectionReceiptCopySourceService {
         this.prisma.billingInvoice.count({ where }),
       ]);
       return this.mapCandidates(query.source, records, total, page, limit);
+    }
+
+    if (query.source === 'service-invoice') {
+      const sourceId = query.sourceId ? parsePositiveBigIntId(query.sourceId, 'sourceId') : null;
+      const where: Prisma.ServiceInvoiceWhereInput = {
+        companyId,
+        branchUnitId,
+        deletedAt: null,
+        status: ServiceInvoiceStatus.POSTED,
+        ...(sourceId ? { id: sourceId } : {}),
+        ...(partyId ? { partyId } : partyCode ? { partyCodeSnapshot: { equals: partyCode, mode: 'insensitive' } } : {}),
+        ...(search ? { OR: this.getSearchFilters(search) } : {}),
+      };
+      const invoices = await this.prisma.serviceInvoice.findMany({
+        where,
+        include: { details: { orderBy: { lineNumber: 'asc' } }, receivableAccount: true },
+        orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
+      });
+      const invoiceNos = invoices.map((invoice) => invoice.transactionNo);
+      const [postedReceipts, quotations] = await Promise.all([
+        invoiceNos.length
+          ? this.prisma.collectionReceipt.findMany({
+              where: {
+                companyId,
+                branchUnitId,
+                deletedAt: null,
+                status: CollectionReceiptStatus.POSTED,
+                details: { some: { referenceNo: { in: invoiceNos } } },
+              },
+              select: { details: { select: { referenceNo: true, grossAmount: true } } },
+            })
+          : [],
+        invoices.length
+          ? this.prisma.serviceQuotation.findMany({
+              where: {
+                companyId,
+                branchUnitId,
+                deletedAt: null,
+                transactionNo: { in: invoices.map((invoice) => invoice.referenceNo).filter((no): no is string => Boolean(no)) },
+              },
+              select: { id: true, transactionNo: true, quotationDate: true },
+            })
+          : [],
+      ]);
+      const collected = new Map<string, number>();
+      for (const receipt of postedReceipts)
+        for (const detail of receipt.details) {
+          if (detail.referenceNo) collected.set(detail.referenceNo, (collected.get(detail.referenceNo) ?? 0) + Number(detail.grossAmount));
+        }
+      const quotationByNo = new Map<string, { id: bigint; transactionNo: string; quotationDate: Date }>(
+        quotations.map((quotation) => [quotation.transactionNo, quotation] as [string, { id: bigint; transactionNo: string; quotationDate: Date }]),
+      );
+      const openInvoices = invoices
+        .map((invoice) => ({
+          invoice,
+          available: Math.max(0, Math.round((Number(invoice.grossAmount) - (collected.get(invoice.transactionNo) ?? 0)) * 100) / 100),
+        }))
+        .filter(({ available }) => available > 0);
+      return {
+        records: openInvoices.slice(skip, skip + limit).map(({ invoice, available }) => {
+          const quotation = invoice.referenceNo ? quotationByNo.get(invoice.referenceNo) : undefined;
+          return {
+            id: invoice.id.toString(),
+            source: 'Service Invoice',
+            sourceNo: invoice.transactionNo,
+            transactionNo: invoice.transactionNo,
+            invoiceNo: invoice.invoiceNo,
+            documentDate: toDateValue(invoice.documentDate),
+            branchUnitId: invoice.branchUnitId,
+            partyId: invoice.partyId?.toString() ?? null,
+            partyCode: invoice.partyCodeSnapshot,
+            partyName: invoice.partyNameSnapshot,
+            currency: invoice.currencyCode,
+            exchangeRate: Number(invoice.exchangeRate),
+            amount: available,
+            grossAmount: available,
+            accountCode: invoice.receivableAccount?.accountCode ?? '',
+            accountTitle: invoice.receivableAccount?.accountTitle ?? '',
+            remarks: invoice.remarks,
+            sourceReferences: quotation
+              ? [
+                  {
+                    moduleCode: 'SQS',
+                    moduleRefNo: quotation.transactionNo,
+                    referenceDate: toDateValue(quotation.quotationDate),
+                    sourceModule: 'Service Quotation',
+                    sourceRecordId: quotation.id.toString(),
+                  },
+                ]
+              : [],
+            details: invoice.details.map((detail) => ({
+              id: detail.id.toString(),
+              lineNumber: detail.lineNumber,
+              description: detail.description,
+              particulars: detail.particulars,
+              amount: Number(detail.amount),
+              grossAmount: Number(detail.grossAmount),
+              netAmount: Number(detail.netAmount),
+              vatAmount: Number(detail.vatAmount),
+              ewtAmount: Number(detail.ewtAmount),
+              responsibilityCenter: detail.responsibilityCenterSnapshot,
+            })),
+          };
+        }),
+        pagination: { page, limit, total: openInvoices.length, totalPages: Math.max(1, Math.ceil(openInvoices.length / limit)) },
+      };
     }
 
     if (query.source === 'sales-invoice') {
