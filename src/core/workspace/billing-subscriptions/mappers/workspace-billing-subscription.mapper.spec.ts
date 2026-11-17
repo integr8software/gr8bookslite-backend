@@ -270,6 +270,84 @@ describe('workspace-billing-subscription.mapper', () => {
     expect(mapped.payments[0]?.status).toBe('PAID');
   });
 
+  it('lists a paid add-on without moving the subscription period', () => {
+    const mapped = mapWorkspaceBillingCompanySubscription(
+      {
+        id: 1,
+        name: 'Jisun Corporation',
+        baseCurrencyCode: 'PHP',
+        isActive: true,
+        status: CompanyStatus.ACTIVE,
+        createdAt: new Date('2026-10-01T00:00:00.000Z'),
+        _count: { units: 0, memberships: 1 },
+        createdByUser: null,
+        billingPaymentMethods: [],
+        billingPaymentAttempts: [],
+        subscriptions: [
+          {
+            id: 1,
+            status: SubscriptionStatus.ACTIVE,
+            billingCycle: BillingCycle.MONTHLY,
+            billingMode: BillingMode.MANUAL,
+            externalPaymentMethodId: null,
+            cancelAtPeriodEnd: false,
+            startsAt: new Date('2026-10-25T00:00:00.000Z'),
+            currentPeriodStartAt: new Date('2026-10-25T00:00:00.000Z'),
+            nextBillingAt: new Date('2026-11-25T00:00:00.000Z'),
+            endsAt: new Date('2026-11-25T00:00:00.000Z'),
+            trialEndsAt: null,
+            plan: {
+              id: 2,
+              code: 'PLAN',
+              name: 'Plan',
+              currency: 'PHP',
+              prices: [{ billingCycle: BillingCycle.MONTHLY, priceInCents: 100000, compareAtInCents: null }],
+              usageRules: [],
+              discountTiers: [],
+            },
+            planPrice: { billingCycle: BillingCycle.MONTHLY, priceInCents: 100000, compareAtInCents: null },
+            paymentMethods: [],
+            invoices: [
+              {
+                id: 9,
+                invoiceNumber: 'GBN-INV-9',
+                externalInvoiceId: null,
+                externalPaymentIntentId: null,
+                billingProvider: BillingProvider.PAYMONGO,
+                status: SubscriptionInvoiceStatus.PAID,
+                purpose: BillingPaymentPurpose.ADDITIONAL_USER,
+                billingMode: BillingMode.MANUAL,
+                billingReason: 'additional_user',
+                planCode: 'PLAN',
+                planName: 'Plan',
+                billingCycle: BillingCycle.MONTHLY,
+                description: 'Additional user (prorated Nov 17 – Nov 25)',
+                totalAmountInCents: 2600,
+                amountDueInCents: 2600,
+                amountPaidInCents: 2600,
+                currency: 'PHP',
+                issuedAt: new Date('2026-11-17T00:00:00.000Z'),
+                dueAt: new Date('2026-11-17T00:00:00.000Z'),
+                paidAt: new Date('2026-11-17T00:05:00.000Z'),
+                periodStartAt: new Date('2026-11-17T00:00:00.000Z'),
+                periodEndAt: new Date('2026-11-25T00:00:00.000Z'),
+                rawProviderPayload: null,
+                paymentAttempts: [],
+              },
+            ],
+          },
+        ],
+      } as never,
+      new Date('2026-11-17T01:00:00.000Z'),
+    );
+
+    expect(mapped.subscriptionEndDate).toBe('2026-11-25');
+    expect(mapped.invoices[0]?.category).toBe('ADDITIONAL_USER');
+    expect(mapped.invoices[0]?.billingPeriodStart).toBe('2026-11-17');
+    expect(mapped.invoices[0]?.billingPeriodEnd).toBe('2026-11-25');
+    expect(mapped.payments[0]?.status).toBe('PAID');
+  });
+
   it('computes summary upcomingBillingInCents only for OVERDUE, DUE_TODAY, and DUE_SOON companies', () => {
     const overdueItem = mapWorkspaceBillingCompanySubscription(
       {

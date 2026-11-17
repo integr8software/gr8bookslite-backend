@@ -115,3 +115,48 @@ export function calculateMetricAddOnQuote(input: {
     reductionTiers,
   };
 }
+
+// shortcut: assumes PayMongo's ₱20 minimum checkout amount; verify against PayMongo and adjust if it differs.
+export const MinimumAddOnChargeInCents = 2000;
+
+export type ProratedAddOnCharge = {
+  requiresPayment: boolean;
+  amountInCents: number;
+  fullCycleAmountInCents: number;
+  daysRemaining: number;
+  daysInPeriod: number;
+};
+
+const MillisecondsPerDay = 24 * 60 * 60 * 1000;
+
+/**
+ * Charge for adding ONE more unit (user/branch) to a company that already has `currentCount`,
+ * prorated from `now` to the end of the current billing period. Every add is paid for the rest of
+ * the period, even inside the plan's free count; only a plan with no unit price makes it free.
+ */
+export function calculateProratedAddOnCharge(input: {
+  metric: SubscriptionUsageMetric;
+  currentCount: number;
+  billingCycle: BillingCycle;
+  usageRules: UsageRuleLike[];
+  discountTiers: DiscountTierLike[];
+  periodStart: Date;
+  periodEnd: Date;
+  now: Date;
+}): ProratedAddOnCharge {
+  const unitPriceInCents = Math.max(0, input.usageRules.find((rule) => rule.metric === input.metric)?.unitPriceInCents ?? 0);
+  const discountPercent = getDiscountPercentForUnitCount({ count: input.currentCount + 1, metric: input.metric, discountTiers: input.discountTiers });
+  const fullCycleAmountInCents = Math.round(unitPriceInCents * (1 - discountPercent / 100) * getBillingCycleMonthMultiplier(input.billingCycle));
+  const periodMs = input.periodEnd.getTime() - input.periodStart.getTime();
+  const remainingMs = Math.min(periodMs, Math.max(0, input.periodEnd.getTime() - input.now.getTime()));
+  const fraction = periodMs > 0 ? remainingMs / periodMs : 0;
+  const prorated = Math.round(fullCycleAmountInCents * fraction);
+
+  return {
+    requiresPayment: prorated > 0,
+    amountInCents: prorated > 0 ? Math.max(prorated, MinimumAddOnChargeInCents) : 0,
+    fullCycleAmountInCents,
+    daysRemaining: Math.ceil(remainingMs / MillisecondsPerDay),
+    daysInPeriod: Math.round(periodMs / MillisecondsPerDay),
+  };
+}

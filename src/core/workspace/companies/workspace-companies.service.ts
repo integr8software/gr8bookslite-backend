@@ -511,25 +511,40 @@ export class WorkspaceCompaniesService {
 
     const code = await this.createAvailableUnitCode(companyId, dto.code?.trim() || createUnitCode(dto.name));
 
-    const unit = await this.prisma.companyUnit.create({
-      data: {
-        companyId,
-        parentUnitId: parentUnit?.id ?? null,
-        type,
-        code,
-        name: dto.name.trim(),
-        tin,
-        address: dto.address?.trim() || null,
-        contactNumber: dto.contactNumber?.trim() || null,
-        email: dto.email?.trim().toLowerCase() || null,
-        isActive: true,
-        inheritsCompanyProfile: type === CompanyUnitType.SATELLITE,
-        canTransactSales: true,
-        canHoldInventory: true,
-      },
+    // The prorated add-on payment (if any) is consumed together with the create, so a failed create keeps the payment usable.
+    const addOnPaymentAttemptId = await this.billingService.requireAddOnPayment(user, {
+      companyId,
+      purpose: BillingPaymentPurpose.ADDITIONAL_BRANCH,
+      paymentAttemptId: dto.paymentAttemptId,
     });
 
-    await seedUnitDefaultRoles(this.prisma, companyId, unit.id);
+    const unit = await this.prisma.$transaction(async (tx) => {
+      if (addOnPaymentAttemptId) {
+        await this.billingService.claimAddOnPaymentAttempt(tx, addOnPaymentAttemptId);
+      }
+
+      const createdUnit = await tx.companyUnit.create({
+        data: {
+          companyId,
+          parentUnitId: parentUnit?.id ?? null,
+          type,
+          code,
+          name: dto.name.trim(),
+          tin,
+          address: dto.address?.trim() || null,
+          contactNumber: dto.contactNumber?.trim() || null,
+          email: dto.email?.trim().toLowerCase() || null,
+          isActive: true,
+          inheritsCompanyProfile: type === CompanyUnitType.SATELLITE,
+          canTransactSales: true,
+          canHoldInventory: true,
+        },
+      });
+
+      await seedUnitDefaultRoles(tx, companyId, createdUnit.id);
+
+      return createdUnit;
+    });
 
     await this.auditLogsService.record({
       actorUserId: user.id,

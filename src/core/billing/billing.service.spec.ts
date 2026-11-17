@@ -1,11 +1,18 @@
-import { BadRequestException, ForbiddenException } from '@nestjs/common';
-import { BillingCycle, BillingPaymentPurpose, SubscriptionPlanScope } from '#gr8neo/prisma/core';
+import { BadRequestException, ConflictException, ForbiddenException, HttpException } from '@nestjs/common';
+import {
+  BillingApplicationStatus,
+  BillingCycle,
+  BillingPaymentAttemptStatus,
+  BillingPaymentPurpose,
+  SubscriptionPlanScope,
+  SubscriptionStatus,
+} from '#gr8neo/prisma/core';
 import { AppRole } from '../../common/enums/app-role.enum';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { BillingService } from './billing.service';
 
 describe('BillingService', () => {
-  function createService(prismaOverrides: Record<string, unknown> = {}) {
+  function createService(prismaOverrides: Record<string, unknown> = {}, paymongo: Record<string, unknown> = {}, applier: Record<string, unknown> = {}) {
     const prisma = {
       subscriptionPlan: {
         findMany: jest.fn().mockResolvedValue([]),
@@ -15,7 +22,13 @@ describe('BillingService', () => {
     const cacheManager = {
       wrap: jest.fn(async (_key: string, factory: () => Promise<unknown>) => factory()),
     };
-    const service = new BillingService({ persistence: prisma as never } as never, {} as never, {} as never, {} as never, cacheManager as never);
+    const service = new BillingService(
+      { persistence: prisma as never } as never,
+      paymongo as never,
+      applier as never,
+      { get: jest.fn() } as never,
+      cacheManager as never,
+    );
 
     return { cacheManager, prisma, service };
   }
@@ -81,5 +94,195 @@ describe('BillingService', () => {
     expect(() => assertPurposeMatchesScope(BillingPaymentPurpose.ONBOARDING, SubscriptionPlanScope.ONBOARDING)).not.toThrow();
     expect(() => assertPurposeMatchesScope(BillingPaymentPurpose.ONBOARDING, SubscriptionPlanScope.ALL)).not.toThrow();
     expect(() => assertPurposeMatchesScope(BillingPaymentPurpose.ADDITIONAL_COMPANY, SubscriptionPlanScope.ALL)).not.toThrow();
+  });
+  describe('add-on payments', () => {
+    const now = new Date('2026-11-17T00:00:00Z');
+    const subscription = (overrides: Record<string, unknown> = {}) => ({
+      id: 9,
+      status: SubscriptionStatus.ACTIVE,
+      billingCycle: BillingCycle.MONTHLY,
+      startsAt: new Date('2026-01-25T00:00:00Z'),
+      currentPeriodStartAt: new Date('2026-10-25T00:00:00Z'),
+      nextBillingAt: new Date('2026-11-25T00:00:00Z'),
+      endsAt: new Date('2026-11-25T00:00:00Z'),
+      plan: {
+        currency: 'PHP',
+        prices: [],
+        usageRules: [{ metric: 'USER', freeCount: 3, unitPriceInCents: 31000 }],
+        discountTiers: [],
+      },
+      ...overrides,
+    });
+    const addOnPrisma = (sub: unknown, memberCount: number) => ({
+      companySubscription: { findFirst: jest.fn().mockResolvedValue(sub) },
+      membership: { count: jest.fn().mockResolvedValue(memberCount) },
+      companyUnit: { count: jest.fn().mockResolvedValue(0) },
+      billingPaymentAttempt: { findUnique: jest.fn() },
+      billingPaymentMethod: { findUnique: jest.fn().mockResolvedValue({ brand: 'visa', last4: '4242' }) },
+    });
+
+    it('quotes the prorated seat price up to the next billing date', async () => {
+      const { service } = createService(addOnPrisma(subscription(), 3));
+
+      const { quote } = await service.resolveAddOnQuote(20, BillingPaymentPurpose.ADDITIONAL_USER, now);
+
+      expect(quote).toMatchObject({ requiresPayment: true, amountInCents: 8000, daysRemaining: 8, daysInPeriod: 31, billingCycle: BillingCycle.MONTHLY });
+    });
+
+    it('charges within the plan free count too, and reports the saved card for AUTO companies', async () => {
+      const { service } = createService(addOnPrisma(subscription({ billingMode: 'AUTO', externalPaymentMethodId: 'pm_1' }), 2));
+
+      const { quote, payment } = await service.resolveAddOnQuote(20, BillingPaymentPurpose.ADDITIONAL_USER, now);
+
+      expect(quote).toMatchObject({ requiresPayment: true, amountInCents: 8000 });
+      expect(payment).toEqual({ billingMode: 'AUTO', paymentMethod: { brand: 'visa', last4: '4242' } });
+    });
+
+    it('does not charge without a usable subscription', async () => {
+      const expired = createService(addOnPrisma(subscription({ status: SubscriptionStatus.EXPIRED }), 9));
+      const none = createService(addOnPrisma(null, 9));
+
+      for (const { service } of [expired, none]) {
+        const { quote } = await service.resolveAddOnQuote(20, BillingPaymentPurpose.ADDITIONAL_USER, now);
+        expect(quote.requiresPayment).toBe(false);
+      }
+    });
+
+    it('offers an earlier unused payment instead of charging again, and says why nothing is charged', async () => {
+      const prisma = {
+        ...addOnPrisma(
+          subscription({ startsAt: new Date('2026-01-01'), currentPeriodStartAt: new Date('2026-01-01'), nextBillingAt: new Date('2099-01-01') }),
+          3,
+        ),
+        billingPaymentAttempt: {
+          findUnique: jest.fn(),
+          findMany: jest.fn().mockResolvedValue([
+            { id: 8, metadata: { addon_purpose: 'ADDITIONAL_USER', addon_consumed_at: '2026-11-16T00:00:00Z' } },
+            { id: 7, metadata: { addon_purpose: 'ADDITIONAL_USER' } },
+          ]),
+        },
+      };
+      const { service } = createService(prisma);
+      jest.spyOn(service as never, 'assertCanManageCompanyBilling').mockResolvedValue(undefined as never);
+      const dto = { companyId: 20, purpose: BillingPaymentPurpose.ADDITIONAL_USER };
+
+      await expect(service.getAddOnQuote({ id: 7 } as AuthUser, dto)).resolves.toMatchObject({
+        requiresPayment: true,
+        noChargeReason: null,
+        unusedPaymentAttemptId: 7,
+      });
+
+      const none = createService(addOnPrisma(null, 3));
+      jest.spyOn(none.service as never, 'assertCanManageCompanyBilling').mockResolvedValue(undefined as never);
+      await expect(none.service.getAddOnQuote({ id: 7 } as AuthUser, dto)).resolves.toMatchObject({
+        requiresPayment: false,
+        noChargeReason: 'NO_ACTIVE_SUBSCRIPTION',
+        unusedPaymentAttemptId: null,
+      });
+    });
+
+    it('returns 402 when a charge is due and no payment attempt is supplied', async () => {
+      const { service } = createService(addOnPrisma(subscription({ nextBillingAt: new Date('2099-01-01') }), 3));
+
+      await expect(
+        service.requireAddOnPayment({ id: 7 } as AuthUser, { companyId: 20, purpose: BillingPaymentPurpose.ADDITIONAL_USER }),
+      ).rejects.toBeInstanceOf(HttpException);
+    });
+
+    it('accepts a paid attempt for the same company and purpose, and rejects a used or foreign one', async () => {
+      const paid = {
+        ownerUserId: 7,
+        companyId: 20,
+        purpose: BillingPaymentPurpose.ADDITIONAL_USER,
+        status: BillingPaymentAttemptStatus.PAID,
+        applicationStatus: BillingApplicationStatus.APPLIED,
+        metadata: {},
+      };
+      const prisma = addOnPrisma(subscription({ nextBillingAt: new Date('2099-01-01') }), 3);
+      const { service } = createService(prisma);
+      const input = { companyId: 20, purpose: BillingPaymentPurpose.ADDITIONAL_USER, paymentAttemptId: 5 };
+
+      prisma.billingPaymentAttempt.findUnique.mockResolvedValue(paid);
+      await expect(service.requireAddOnPayment({ id: 7 } as AuthUser, input)).resolves.toBe(5);
+
+      prisma.billingPaymentAttempt.findUnique.mockResolvedValue({ ...paid, metadata: { addon_consumed_at: '2026-11-17T00:00:00Z' } });
+      await expect(service.requireAddOnPayment({ id: 7 } as AuthUser, input)).rejects.toBeInstanceOf(ConflictException);
+
+      prisma.billingPaymentAttempt.findUnique.mockResolvedValue({ ...paid, companyId: 21 });
+      await expect(service.requireAddOnPayment({ id: 7 } as AuthUser, input)).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    describe('saved-card charge', () => {
+      const periodEnd = new Date('2026-11-25T00:00:00Z');
+      const setup = (attachResult: unknown | Error) => {
+        const prisma = {
+          ...addOnPrisma(null, 0),
+          billingPaymentAttempt: {
+            update: jest.fn().mockResolvedValue({}),
+            findUniqueOrThrow: jest.fn().mockResolvedValue({ id: 5, subscriptionInvoiceId: 1, amountInCents: 8000 }),
+          },
+          $transaction: jest.fn(async (fn: (tx: unknown) => unknown) =>
+            fn({ subscriptionInvoice: { update: jest.fn() }, billingPaymentAttempt: { update: jest.fn() } }),
+          ),
+        };
+        const paymongo = {
+          createPaymentIntent: jest.fn().mockResolvedValue({ data: { id: 'pi_1' } }),
+          attachPaymentIntent: jest.fn(),
+        };
+        if (attachResult instanceof Error) paymongo.attachPaymentIntent.mockRejectedValue(attachResult);
+        else paymongo.attachPaymentIntent.mockResolvedValue(attachResult);
+        const applier = { applyPaidAttempt: jest.fn().mockResolvedValue({ applied: true }) };
+        const { service } = createService(prisma, paymongo, applier);
+        const internals = service as unknown as Record<string, jest.Mock>;
+        internals.resolveAddOnCheckoutContext = jest.fn().mockResolvedValue({
+          company: { id: 20 },
+          plan: { id: 1, code: 'P', name: 'Plan', currency: 'PHP' },
+          planPrice: { id: 2 },
+          subscription: { id: 9, billingMode: 'AUTO', externalPaymentMethodId: 'pm_1' },
+          billingCycle: BillingCycle.MONTHLY,
+          quote: { amountInCents: 8000, periodEnd },
+        });
+        internals.ensureManualSubscriptionInvoice = jest.fn().mockResolvedValue({ id: 1, currency: 'PHP' });
+        internals.createManualPaymentAttempt = jest.fn().mockResolvedValue({ id: 5, amountInCents: 8000, currency: 'PHP' });
+        const charge = () =>
+          service.chargeAddOnWithSavedCard({ id: 7 } as AuthUser, {
+            companyId: 20,
+            purpose: BillingPaymentPurpose.ADDITIONAL_USER,
+            returnUrl: 'http://localhost:3001/billing/payment/success',
+          });
+
+        return { charge, paymongo, applier, prisma };
+      };
+
+      it('returns PAID and applies the attempt when the card succeeds', async () => {
+        const { charge, paymongo, applier } = setup({ data: { attributes: { status: 'succeeded', payments: [{ id: 'pay_1' }] } } });
+
+        await expect(charge()).resolves.toEqual({ status: 'PAID', paymentAttemptId: 5 });
+        expect(paymongo.attachPaymentIntent).toHaveBeenCalledWith('pi_1', 'pm_1', expect.stringContaining('paymentAttemptId=5'));
+        expect(applier.applyPaidAttempt).toHaveBeenCalledWith(5);
+      });
+
+      it('returns the 3-D Secure redirect URL', async () => {
+        const { charge } = setup({ data: { attributes: { status: 'awaiting_next_action', next_action: { redirect: { url: 'https://3ds.example' } } } } });
+
+        await expect(charge()).resolves.toEqual({ status: 'REDIRECT', paymentAttemptId: 5, redirectUrl: 'https://3ds.example' });
+      });
+
+      it('returns FAILED and marks the attempt failed when the charge is rejected', async () => {
+        const { charge, prisma } = setup(new Error('declined'));
+
+        await expect(charge()).resolves.toMatchObject({ status: 'FAILED', paymentAttemptId: 5 });
+        expect(prisma.billingPaymentAttempt.update).toHaveBeenLastCalledWith(
+          expect.objectContaining({ data: expect.objectContaining({ status: BillingPaymentAttemptStatus.FAILED }) }),
+        );
+      });
+    });
+
+    it('refuses to claim an attempt that was already consumed', async () => {
+      const { service } = createService();
+
+      await expect(service.claimAddOnPaymentAttempt({ $executeRaw: jest.fn().mockResolvedValue(0) } as never, 5)).rejects.toBeInstanceOf(ConflictException);
+      await expect(service.claimAddOnPaymentAttempt({ $executeRaw: jest.fn().mockResolvedValue(1) } as never, 5)).resolves.toBeUndefined();
+    });
   });
 });

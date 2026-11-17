@@ -307,6 +307,24 @@ describe('BillingPaymentApplicationService', () => {
     });
   });
 
+  describe('Add-on payments', () => {
+    it.each([BillingPaymentPurpose.ADDITIONAL_USER, BillingPaymentPurpose.ADDITIONAL_BRANCH])(
+      'applies %s without moving the subscription period or reactivating the company',
+      async (purpose) => {
+        const addOnAttempt = { ...defaultAttempt, purpose };
+        const { service, tx } = createService({ attempt: addOnAttempt, txAttempt: addOnAttempt });
+
+        await expect(service.applyPaidAttempt(1)).resolves.toEqual({ applied: true, reason: 'applied' });
+
+        expect(tx.companySubscription.update).not.toHaveBeenCalled();
+        expect(tx.company.update).not.toHaveBeenCalled();
+        expect(tx.billingPaymentAttempt.update).toHaveBeenCalledWith(
+          expect.objectContaining({ data: expect.objectContaining({ applicationStatus: BillingApplicationStatus.APPLIED }) }),
+        );
+      },
+    );
+  });
+
   describe('Billing period calculation fallbacks', () => {
     it('computes periodEnd using addBillingInterval when invoice periodEndAt is null', async () => {
       const startAt = new Date('2026-01-01T00:00:00.000Z');

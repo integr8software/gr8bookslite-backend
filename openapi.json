@@ -2296,6 +2296,80 @@
         ]
       }
     },
+    "/api/v1/billing/add-on-quote": {
+      "post": {
+        "operationId": "BillingController_getAddOnQuote_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddOnQuoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddOnQuoteResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Quote the prorated charge for adding a user or branch to a company",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/v1/billing/add-on-charge": {
+      "post": {
+        "operationId": "BillingController_chargeAddOn_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddOnChargeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddOnChargeResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Charge the company's saved card for a prorated user or branch add-on",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
     "/api/v1/billing/payment-attempts/{paymentAttemptId}": {
       "get": {
         "operationId": "BillingController_getManualPaymentAttempt_v1",
@@ -30097,6 +30171,9 @@
           },
           "parentUnitId": {
             "type": "number"
+          },
+          "paymentAttemptId": {
+            "type": "number"
           }
         },
         "required": [
@@ -30805,6 +30882,23 @@
           "companyId"
         ]
       },
+      "WorkspaceUserAddOnPaymentDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "paymentAttemptId": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "companyId",
+          "paymentAttemptId"
+        ]
+      },
       "WorkspaceUserUnitAssignmentDto": {
         "type": "object",
         "properties": {
@@ -30868,6 +30962,13 @@
               "$ref": "#/components/schemas/WorkspaceUserPartyAssignmentDto"
             }
           },
+          "addOnPayments": {
+            "description": "Paid prorated add-on checkouts, one per company that charges for an extra user.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceUserAddOnPaymentDto"
+            }
+          },
           "name": {
             "type": "string",
             "minLength": 2
@@ -30926,6 +31027,13 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/WorkspaceUserPartyAssignmentDto"
+            }
+          },
+          "addOnPayments": {
+            "description": "Paid prorated add-on checkouts, one per company that charges for an extra user.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceUserAddOnPaymentDto"
             }
           },
           "name": {
@@ -32538,8 +32646,6 @@
         },
         "required": [
           "purpose",
-          "planCode",
-          "billingCycle",
           "successUrl",
           "cancelUrl"
         ]
@@ -32577,6 +32683,172 @@
           "checkoutSessionId",
           "checkoutUrl",
           "status"
+        ]
+      },
+      "AddOnQuoteDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "purpose": {
+            "enum": [
+              "ADDITIONAL_USER",
+              "ADDITIONAL_BRANCH"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "companyId",
+          "purpose"
+        ]
+      },
+      "AddOnQuotePaymentMethodDto": {
+        "type": "object",
+        "properties": {
+          "brand": {
+            "type": "string",
+            "nullable": true
+          },
+          "last4": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "brand",
+          "last4"
+        ]
+      },
+      "AddOnQuoteResponseDto": {
+        "type": "object",
+        "properties": {
+          "billingMode": {
+            "enum": [
+              "AUTO",
+              "MANUAL"
+            ],
+            "type": "string"
+          },
+          "paymentMethod": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AddOnQuotePaymentMethodDto"
+              }
+            ]
+          },
+          "requiresPayment": {
+            "type": "boolean"
+          },
+          "noChargeReason": {
+            "nullable": true,
+            "enum": [
+              "NO_ACTIVE_SUBSCRIPTION",
+              "NO_ADD_ON_PRICE"
+            ],
+            "type": "string"
+          },
+          "unusedPaymentAttemptId": {
+            "type": "number",
+            "nullable": true
+          },
+          "amountInCents": {
+            "type": "number"
+          },
+          "fullCycleAmountInCents": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "billingCycle": {
+            "type": "string",
+            "nullable": true
+          },
+          "periodStartAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "periodEndAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "daysRemaining": {
+            "type": "number"
+          },
+          "daysInPeriod": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "billingMode",
+          "paymentMethod",
+          "requiresPayment",
+          "noChargeReason",
+          "unusedPaymentAttemptId",
+          "amountInCents",
+          "fullCycleAmountInCents",
+          "currency",
+          "billingCycle",
+          "periodStartAt",
+          "periodEndAt",
+          "daysRemaining",
+          "daysInPeriod"
+        ]
+      },
+      "AddOnChargeDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "purpose": {
+            "enum": [
+              "ADDITIONAL_USER",
+              "ADDITIONAL_BRANCH"
+            ],
+            "type": "string"
+          },
+          "returnUrl": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "companyId",
+          "purpose",
+          "returnUrl"
+        ]
+      },
+      "AddOnChargeResponseDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "FAILED",
+              "PAID",
+              "REDIRECT"
+            ],
+            "type": "string"
+          },
+          "paymentAttemptId": {
+            "type": "number"
+          },
+          "redirectUrl": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "paymentAttemptId"
         ]
       },
       "BillingPaymentAttemptResponseDto": {
@@ -40841,7 +41113,7 @@
           "tin": {
             "type": "string",
             "nullable": true,
-            "pattern": "^(?:\\d{9}|\\d{12,15}|\\d{3}-\\d{3}-\\d{3}(?:-\\d{3,6})?)$"
+            "pattern": "^\\d{3}-\\d{3}-\\d{3}(?:-\\d{3}(?:\\d{2})?)?$"
           },
           "atcCode": {
             "type": "string",
@@ -41179,7 +41451,7 @@
           "tin": {
             "type": "string",
             "nullable": true,
-            "pattern": "^(?:\\d{9}|\\d{12,15}|\\d{3}-\\d{3}-\\d{3}(?:-\\d{3,6})?)$"
+            "pattern": "^\\d{3}-\\d{3}-\\d{3}(?:-\\d{3}(?:\\d{2})?)?$"
           },
           "atcCode": {
             "type": "string",

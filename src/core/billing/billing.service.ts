@@ -1,4 +1,14 @@
-import { BadRequestException, ForbiddenException, Inject, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  HttpException,
+  HttpStatus,
+  Inject,
+  Injectable,
+  Logger,
+  NotFoundException,
+} from '@nestjs/common';
 import { CACHE_MANAGER } from '@nestjs/cache-manager';
 import { ConfigService } from '@nestjs/config';
 import {
@@ -9,11 +19,14 @@ import {
   BillingCycle,
   BillingProvider,
   CompanyStatus,
+  CompanyUnitType,
   MembershipRole,
+  MembershipStatus,
   Prisma,
   SubscriptionInvoiceStatus,
   SubscriptionPlanScope,
   SubscriptionStatus,
+  SubscriptionUsageMetric,
 } from '#gr8neo/prisma/core';
 import type { Cache } from 'cache-manager';
 import { AppRole } from '../../common/enums/app-role.enum';
@@ -24,7 +37,9 @@ import { mapBillingPlan } from './mappers/BillingPlan.mapper';
 import { mapCompanySubscription } from './mappers/CompanySubscription.mapper';
 import { AttachCompanySubscriptionPaymentMethodDto } from './dto/attach-company-subscription-payment-method.dto';
 import { CancelCompanySubscriptionDto } from './dto/cancel-company-subscription.dto';
+import { AddOnChargeDto, AddOnChargeResponseDto, AddOnPurpose, AddOnPurposes, AddOnQuoteDto } from './dto/add-on-quote.dto';
 import { CreateManualCheckoutSessionDto } from './dto/create-manual-checkout-session.dto';
+import { calculateProratedAddOnCharge, getBillingCycleMonthMultiplier } from '../workspace/billing-subscriptions/utils/billing-quote.util';
 import { SubscribeCompanyDto } from './dto/subscribe-company.dto';
 import { PaymongoRequestException, PaymongoService } from './services/paymongo.service';
 import { BillingPaymentApplicationService } from './services/billing-payment-application.service';
@@ -213,30 +228,37 @@ export class BillingService {
   }
 
   async createManualCheckoutSession(user: AuthUser, dto: CreateManualCheckoutSessionDto) {
-    const context = await this.resolveManualCheckoutContext(user, dto);
+    const addOn = this.isAddOnPurpose(dto.purpose) ? await this.resolveAddOnCheckoutContext(user, dto.purpose, dto.companyId) : null;
+    const context = addOn ?? (await this.resolveManualCheckoutContext(user, dto));
     const { company, plan, planPrice } = context;
+    const billingCycle = addOn ? addOn.billingCycle : (dto.billingCycle as BillingCycle);
     const shouldDeferAdditionalCompanySubscription = dto.purpose === BillingPaymentPurpose.ADDITIONAL_COMPANY;
-    const subscription = shouldDeferAdditionalCompanySubscription
-      ? null
-      : await this.ensureManualCompanySubscription({
-          companyId: company.id,
-          ownerUserId: user.id,
-          planId: plan.id,
-          planPriceId: planPrice.id,
-          billingCycle: dto.billingCycle,
-        });
+    // Add-ons bill against the existing subscription; never create or reset one for them.
+    const subscription: { id: number } | null = addOn
+      ? addOn.subscription
+      : shouldDeferAdditionalCompanySubscription
+        ? null
+        : await this.ensureManualCompanySubscription({
+            companyId: company.id,
+            ownerUserId: user.id,
+            planId: plan.id,
+            planPriceId: planPrice.id,
+            billingCycle,
+          });
     const isPaidTrialOnboarding = dto.purpose === BillingPaymentPurpose.ONBOARDING && (plan.trialDays ?? 0) > 0 && (plan.trialPriceInCents ?? 0) > 0;
 
     const periodStart = new Date();
-    const periodEnd = isPaidTrialOnboarding
-      ? this.addBillingInterval(periodStart, {
-          intervalCount: plan.trialDays,
-          intervalUnit: 'DAY',
-        })
-      : this.addBillingInterval(periodStart, {
-          intervalCount: planPrice.intervalCount,
-          intervalUnit: planPrice.intervalUnit,
-        });
+    const periodEnd = addOn
+      ? addOn.quote.periodEnd
+      : isPaidTrialOnboarding
+        ? this.addBillingInterval(periodStart, {
+            intervalCount: plan.trialDays,
+            intervalUnit: 'DAY',
+          })
+        : this.addBillingInterval(periodStart, {
+            intervalCount: planPrice.intervalCount,
+            intervalUnit: planPrice.intervalUnit,
+          });
     const invoice = await this.ensureManualSubscriptionInvoice({
       companyId: company.id,
       ownerUserId: user.id,
@@ -244,13 +266,15 @@ export class BillingService {
       subscriptionPlanId: plan.id,
       subscriptionPlanPriceId: planPrice.id,
       purpose: dto.purpose,
-      billingCycle: dto.billingCycle,
+      billingCycle,
       planCode: plan.code,
       planName: plan.name,
-      description: isPaidTrialOnboarding
-        ? `${plan.name} ${plan.trialDays}-day trial manual payment`
-        : `${plan.name} ${this.getBillingCycleLabel(dto.billingCycle)} manual payment`,
-      amountInCents: isPaidTrialOnboarding ? plan.trialPriceInCents : planPrice.priceInCents,
+      description: addOn
+        ? this.describeAddOnCharge(dto.purpose, periodStart, addOn.quote.periodEnd)
+        : isPaidTrialOnboarding
+          ? `${plan.name} ${plan.trialDays}-day trial manual payment`
+          : `${plan.name} ${this.getBillingCycleLabel(billingCycle)} manual payment`,
+      amountInCents: addOn ? addOn.quote.amountInCents : isPaidTrialOnboarding ? plan.trialPriceInCents : planPrice.priceInCents,
       currency: plan.currency,
       periodStart,
       periodEnd,
@@ -284,7 +308,7 @@ export class BillingService {
       currency: invoice.currency,
       successUrl: dto.successUrl,
       cancelUrl: dto.cancelUrl,
-      billingCycle: dto.billingCycle,
+      billingCycle,
       planCode: plan.code,
     });
     const successUrl = this.withQueryParams(dto.successUrl, {
@@ -306,8 +330,15 @@ export class BillingService {
       subscription_plan_id: plan.id,
       subscription_plan_code: plan.code,
       subscription_plan_price_id: planPrice.id,
-      billing_cycle: dto.billingCycle,
+      billing_cycle: billingCycle,
       company_subscription_id: subscription?.id ?? null,
+      ...(addOn
+        ? {
+            addon_purpose: dto.purpose,
+            proration_period_start: periodStart.toISOString(),
+            proration_period_end: addOn.quote.periodEnd.toISOString(),
+          }
+        : {}),
       local_payment_attempt_id: paymentAttempt.id,
       local_payment_request_id: paymentAttempt.id,
       local_invoice_id: invoice.id,
@@ -320,7 +351,7 @@ export class BillingService {
         amountInCents: paymentAttempt.amountInCents,
         currency: paymentAttempt.currency,
         description: invoice.description ?? `${plan.name} manual payment`,
-        lineItemName: `${plan.name} (${this.getBillingCycleLabel(dto.billingCycle)})`,
+        lineItemName: addOn ? (invoice.description ?? 'Prorated add-on') : `${plan.name} (${this.getBillingCycleLabel(billingCycle)})`,
         metadata,
         referenceNumber: `GBN-${paymentAttempt.id}`,
         successUrl,
@@ -378,12 +409,12 @@ export class BillingService {
       },
     });
 
-    if (!attempt || !attempt.externalCheckoutSessionId) {
+    if (!attempt || attempt.status === BillingPaymentAttemptStatus.PAID) {
       return attempt;
     }
 
-    if (attempt.status === BillingPaymentAttemptStatus.PAID) {
-      return attempt;
+    if (!attempt.externalCheckoutSessionId) {
+      return attempt.externalPaymentIntentId ? this.syncPaymentIntentAttempt(attempt) : attempt;
     }
 
     try {
@@ -459,6 +490,62 @@ export class BillingService {
     return attempt;
   }
 
+  /** Saved-card add-on attempts have a payment intent and no checkout session. */
+  private async syncPaymentIntentAttempt(attempt: { id: number; externalPaymentIntentId: string | null }) {
+    try {
+      const intent = await this.paymongoService.retrievePaymentIntent(attempt.externalPaymentIntentId ?? '');
+      await this.settlePaymentIntentAttempt(attempt.id, intent);
+    } catch (error) {
+      this.logger.warn(`Failed to sync payment intent attempt ${attempt.id}: ${error instanceof Error ? error.message : 'Unknown provider error'}`);
+    }
+
+    return this.prisma.billingPaymentAttempt.findUnique({ where: { id: attempt.id }, include: { subscriptionInvoice: true } });
+  }
+
+  /** Records a PayMongo payment intent result on the attempt and applies it when paid. Returns the intent status. */
+  private async settlePaymentIntentAttempt(attemptId: number, intent: unknown) {
+    const attributes = readProviderResponseAttributes(readProviderResponseData(intent as Record<string, unknown>));
+    const status = readProviderString(attributes.status);
+
+    if (status === 'succeeded') {
+      const now = new Date();
+      const payment = readFirstProviderArrayObject(attributes.payments);
+      const attempt = await this.prisma.billingPaymentAttempt.findUniqueOrThrow({ where: { id: attemptId } });
+
+      await this.prisma.$transaction(async (tx) => {
+        await tx.subscriptionInvoice.update({
+          where: { id: attempt.subscriptionInvoiceId },
+          data: {
+            status: SubscriptionInvoiceStatus.PAID,
+            amountDueInCents: 0,
+            amountPaidInCents: attempt.amountInCents,
+            paidAt: now,
+            finalizedAt: now,
+            rawProviderPayload: intent as Prisma.InputJsonValue,
+          },
+        });
+        await tx.billingPaymentAttempt.update({
+          where: { id: attempt.id },
+          data: {
+            status: BillingPaymentAttemptStatus.PAID,
+            externalPaymentId: readProviderString(payment?.id),
+            paymentMethodType: 'card',
+            confirmedAt: now,
+            rawProviderPayload: intent as Prisma.InputJsonValue,
+          },
+        });
+      });
+      await this.paymentApplicationService.applyPaidAttempt(attempt.id);
+    } else if (status === 'awaiting_payment_method') {
+      await this.prisma.billingPaymentAttempt.update({
+        where: { id: attemptId },
+        data: { status: BillingPaymentAttemptStatus.FAILED, failedAt: new Date(), rawProviderPayload: intent as Prisma.InputJsonValue },
+      });
+    }
+
+    return { status, attributes };
+  }
+
   async getManualPaymentAttempt(user: AuthUser, paymentAttemptId: number) {
     let paymentAttempt = await this.prisma.billingPaymentAttempt.findUnique({
       where: {
@@ -476,7 +563,7 @@ export class BillingService {
       throw new NotFoundException('Payment attempt not found.');
     }
 
-    if (paymentAttempt.status !== BillingPaymentAttemptStatus.PAID && paymentAttempt.externalCheckoutSessionId) {
+    if (paymentAttempt.status !== BillingPaymentAttemptStatus.PAID && (paymentAttempt.externalCheckoutSessionId || paymentAttempt.externalPaymentIntentId)) {
       const syncedAttempt = await this.syncManualPaymentAttemptWithProvider(paymentAttempt.id);
       if (syncedAttempt && syncedAttempt.status === BillingPaymentAttemptStatus.PAID) {
         paymentAttempt =
@@ -760,7 +847,352 @@ export class BillingService {
     };
   }
 
+  private isAddOnPurpose(purpose: BillingPaymentPurpose): purpose is AddOnPurpose {
+    return (AddOnPurposes as readonly BillingPaymentPurpose[]).includes(purpose);
+  }
+
+  async getAddOnQuote(user: AuthUser, dto: AddOnQuoteDto) {
+    await this.assertCanManageCompanyBilling(user, dto.companyId);
+    const { subscription, quote, payment } = await this.resolveAddOnQuote(dto.companyId, dto.purpose);
+
+    return {
+      billingMode: payment.billingMode,
+      paymentMethod: payment.paymentMethod,
+      requiresPayment: quote.requiresPayment,
+      noChargeReason: quote.requiresPayment ? null : subscription ? ('NO_ADD_ON_PRICE' as const) : ('NO_ACTIVE_SUBSCRIPTION' as const),
+      unusedPaymentAttemptId: quote.requiresPayment ? await this.findUnusedAddOnPayment(user.id, dto.companyId, dto.purpose) : null,
+      amountInCents: quote.amountInCents,
+      fullCycleAmountInCents: quote.fullCycleAmountInCents,
+      currency: quote.currency,
+      billingCycle: quote.billingCycle,
+      periodStartAt: quote.periodStart?.toISOString() ?? null,
+      periodEndAt: quote.periodEnd?.toISOString() ?? null,
+      daysRemaining: quote.daysRemaining,
+      daysInPeriod: quote.daysInPeriod,
+    };
+  }
+
+  /** Newest PAID add-on attempt of this user that was never used to create anything (the save failed after paying). */
+  private async findUnusedAddOnPayment(userId: number, companyId: number, purpose: AddOnPurpose) {
+    const attempts = await this.prisma.billingPaymentAttempt.findMany({
+      where: {
+        ownerUserId: userId,
+        companyId,
+        purpose,
+        status: BillingPaymentAttemptStatus.PAID,
+        applicationStatus: { not: BillingApplicationStatus.FAILED },
+        createdAt: { gte: new Date(Date.now() - 24 * 60 * 60 * 1000) },
+      },
+      orderBy: [{ createdAt: 'desc' }],
+      take: 5,
+      select: { id: true, metadata: true },
+    });
+    const unused = attempts.find((attempt) => {
+      const metadata = attempt.metadata;
+
+      return !!metadata && typeof metadata === 'object' && !Array.isArray(metadata) && 'addon_purpose' in metadata && !('addon_consumed_at' in metadata);
+    });
+
+    return unused?.id ?? null;
+  }
+
+  /**
+   * Prorated charge for adding one user/branch to `companyId`. Callers must authorize the user first.
+   * Only ACTIVE/TRIALING subscriptions are charged; other states keep their existing validation.
+   */
+  async resolveAddOnQuote(companyId: number, purpose: AddOnPurpose, now = new Date()) {
+    const subscription = await this.prisma.companySubscription.findFirst({
+      where: { companyId },
+      orderBy: [{ startsAt: 'desc' }, { createdAt: 'desc' }],
+      include: {
+        plan: {
+          include: {
+            prices: { where: { isActive: true } },
+            usageRules: { where: { isActive: true } },
+            discountTiers: { where: { isActive: true } },
+          },
+        },
+      },
+    });
+    const none = { requiresPayment: false, amountInCents: 0, fullCycleAmountInCents: 0, daysRemaining: 0, daysInPeriod: 0 };
+    const savedCard =
+      subscription?.billingMode === BillingMode.AUTO && subscription.externalPaymentMethodId
+        ? await this.prisma.billingPaymentMethod.findUnique({
+            where: { externalPaymentMethodId: subscription.externalPaymentMethodId },
+            select: { brand: true, last4: true },
+          })
+        : null;
+    // Auto billing without a stored card falls back to checkout like MANUAL.
+    const payment = {
+      billingMode: savedCard ? BillingMode.AUTO : BillingMode.MANUAL,
+      paymentMethod: savedCard ? { brand: savedCard.brand, last4: savedCard.last4 } : null,
+    };
+    const periodEnd = subscription?.nextBillingAt ?? subscription?.endsAt ?? null;
+
+    if (!subscription || !periodEnd || (subscription.status !== SubscriptionStatus.ACTIVE && subscription.status !== SubscriptionStatus.TRIALING)) {
+      return {
+        subscription: null,
+        payment,
+        quote: {
+          ...none,
+          currency: subscription?.plan.currency ?? 'PHP',
+          billingCycle: subscription?.billingCycle ?? null,
+          periodStart: null,
+          periodEnd: null,
+        },
+      };
+    }
+
+    const metric = purpose === BillingPaymentPurpose.ADDITIONAL_USER ? SubscriptionUsageMetric.USER : SubscriptionUsageMetric.BRANCH;
+    const currentCount =
+      metric === SubscriptionUsageMetric.USER
+        ? await this.prisma.membership.count({ where: { companyId, status: { not: MembershipStatus.REMOVED } } })
+        : await this.prisma.companyUnit.count({
+            where: { companyId, isActive: true, type: { in: [CompanyUnitType.BRANCH, CompanyUnitType.SATELLITE] } },
+          });
+    let periodStart = subscription.currentPeriodStartAt ?? subscription.startsAt;
+
+    if (periodStart.getTime() >= periodEnd.getTime()) {
+      periodStart = new Date(periodEnd);
+      periodStart.setMonth(periodStart.getMonth() - getBillingCycleMonthMultiplier(subscription.billingCycle));
+    }
+
+    const charge = calculateProratedAddOnCharge({
+      metric,
+      currentCount,
+      billingCycle: subscription.billingCycle,
+      usageRules: subscription.plan.usageRules,
+      discountTiers: subscription.plan.discountTiers,
+      periodStart,
+      periodEnd,
+      now,
+    });
+
+    return {
+      subscription,
+      payment,
+      quote: { ...charge, currency: subscription.plan.currency, billingCycle: subscription.billingCycle, periodStart, periodEnd },
+    };
+  }
+
+  private async resolveAddOnCheckoutContext(user: AuthUser, purpose: AddOnPurpose, companyId?: number) {
+    if (!companyId) {
+      throw new BadRequestException('companyId is required for add-on checkout.');
+    }
+
+    await this.assertCanManageCompanyBilling(user, companyId);
+    const company = await this.prisma.company.findUnique({ where: { id: companyId } });
+
+    if (!company) {
+      throw new NotFoundException('Company not found.');
+    }
+
+    const { subscription, quote } = await this.resolveAddOnQuote(companyId, purpose);
+
+    if (!subscription || !quote.requiresPayment || !quote.periodEnd || !quote.billingCycle) {
+      throw new BadRequestException('No payment is required to add this item.');
+    }
+
+    const planPrice = subscription.plan.prices.find((price) => price.billingCycle === subscription.billingCycle);
+
+    if (!planPrice) {
+      throw new BadRequestException('The company subscription has no price for its billing cycle.');
+    }
+
+    return {
+      company,
+      plan: subscription.plan,
+      planPrice,
+      subscription,
+      billingCycle: subscription.billingCycle,
+      quote: { ...quote, periodEnd: quote.periodEnd },
+    };
+  }
+
+  /**
+   * Charges the company's saved card for an add-on (AUTO billing). Falls through to FAILED so the
+   * caller can offer the normal checkout instead.
+   */
+  async chargeAddOnWithSavedCard(user: AuthUser, dto: AddOnChargeDto): Promise<AddOnChargeResponseDto> {
+    const addOn = await this.resolveAddOnCheckoutContext(user, dto.purpose, dto.companyId);
+    const { company, plan, planPrice, subscription, billingCycle, quote } = addOn;
+    const paymentMethodId = subscription.billingMode === BillingMode.AUTO ? subscription.externalPaymentMethodId : null;
+
+    if (!paymentMethodId) {
+      throw new BadRequestException('This company has no saved card; use checkout instead.');
+    }
+
+    const periodStart = new Date();
+    const description = this.describeAddOnCharge(dto.purpose, periodStart, quote.periodEnd);
+    // shortcut: the invoice/attempt rows are tagged MANUAL like checkout add-ons; add a CARD mode if reporting needs to tell them apart.
+    const invoice = await this.ensureManualSubscriptionInvoice({
+      companyId: company.id,
+      ownerUserId: user.id,
+      companySubscriptionId: subscription.id,
+      subscriptionPlanId: plan.id,
+      subscriptionPlanPriceId: planPrice.id,
+      purpose: dto.purpose,
+      billingCycle,
+      planCode: plan.code,
+      planName: plan.name,
+      description,
+      amountInCents: quote.amountInCents,
+      currency: plan.currency,
+      periodStart,
+      periodEnd: quote.periodEnd,
+    });
+    const attempt = await this.createManualPaymentAttempt({
+      invoiceId: invoice.id,
+      companyId: company.id,
+      ownerUserId: user.id,
+      companySubscriptionId: subscription.id,
+      subscriptionPlanId: plan.id,
+      subscriptionPlanPriceId: planPrice.id,
+      purpose: dto.purpose,
+      amountInCents: quote.amountInCents,
+      currency: invoice.currency,
+      successUrl: dto.returnUrl,
+      cancelUrl: dto.returnUrl,
+      billingCycle,
+      planCode: plan.code,
+    });
+    const metadata = {
+      payment_purpose: dto.purpose,
+      company_id: company.id,
+      owner_user_id: user.id,
+      local_payment_attempt_id: attempt.id,
+      local_invoice_id: invoice.id,
+      addon_purpose: dto.purpose,
+      proration_period_start: periodStart.toISOString(),
+      proration_period_end: quote.periodEnd.toISOString(),
+    };
+    const fail = async (message: string) => {
+      await this.prisma.billingPaymentAttempt.update({
+        where: { id: attempt.id },
+        data: { status: BillingPaymentAttemptStatus.FAILED, failedAt: new Date(), applicationError: message },
+      });
+
+      return { status: 'FAILED' as const, paymentAttemptId: attempt.id, message };
+    };
+
+    try {
+      const intent = await this.paymongoService.createPaymentIntent({
+        amountInCents: attempt.amountInCents,
+        currency: attempt.currency,
+        description,
+        metadata,
+      });
+      const intentId = readProviderString(readProviderResponseData(intent).id);
+
+      if (!intentId) {
+        return fail('PayMongo did not return a payment intent.');
+      }
+
+      await this.prisma.billingPaymentAttempt.update({
+        where: { id: attempt.id },
+        data: { externalPaymentIntentId: intentId, status: BillingPaymentAttemptStatus.AWAITING_PAYMENT, metadata: { ...metadata, billing_mode: 'CARD' } },
+      });
+      const returnUrl = this.withQueryParams(dto.returnUrl, {
+        paymentAttemptId: String(attempt.id),
+        paymentRequestId: String(attempt.id),
+        status: 'success',
+      });
+      const attached = await this.paymongoService.attachPaymentIntent(intentId, paymentMethodId, returnUrl);
+      const { status, attributes } = await this.settlePaymentIntentAttempt(attempt.id, attached);
+
+      if (status === 'succeeded') {
+        return { status: 'PAID', paymentAttemptId: attempt.id };
+      }
+
+      const redirectUrl = readProviderString(readProviderObject(readProviderObject(attributes.next_action)?.redirect)?.url);
+
+      if (status === 'awaiting_next_action' && redirectUrl) {
+        return { status: 'REDIRECT', paymentAttemptId: attempt.id, redirectUrl };
+      }
+
+      return fail('The saved card could not be charged.');
+    } catch (error) {
+      this.logger.warn(`Saved-card add-on charge failed for attempt ${attempt.id}: ${error instanceof Error ? error.message : 'Unknown provider error'}`);
+
+      return fail('The saved card could not be charged.');
+    }
+  }
+
+  private describeAddOnCharge(purpose: BillingPaymentPurpose, from: Date, to: Date) {
+    const format = (date: Date) => date.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', timeZone: 'Asia/Manila' });
+
+    return `${purpose === BillingPaymentPurpose.ADDITIONAL_USER ? 'Additional user' : 'Additional branch'} (prorated ${format(from)} – ${format(to)})`;
+  }
+
+  /**
+   * Returns the paid attempt id to consume, or null when adding this item costs nothing.
+   * Throws 402 when a charge is due and no valid, unused attempt was supplied.
+   */
+  async requireAddOnPayment(user: AuthUser, input: { companyId: number; purpose: AddOnPurpose; paymentAttemptId?: number }) {
+    const { quote } = await this.resolveAddOnQuote(input.companyId, input.purpose);
+
+    if (!quote.requiresPayment) {
+      return null;
+    }
+
+    if (!input.paymentAttemptId) {
+      throw new HttpException(
+        {
+          statusCode: HttpStatus.PAYMENT_REQUIRED,
+          code: 'ADDON_PAYMENT_REQUIRED',
+          message: 'Payment is required before adding this item.',
+          companyId: input.companyId,
+          amountInCents: quote.amountInCents,
+        },
+        HttpStatus.PAYMENT_REQUIRED,
+      );
+    }
+
+    const select = { ownerUserId: true, companyId: true, purpose: true, status: true, applicationStatus: true, metadata: true } as const;
+    let attempt = await this.prisma.billingPaymentAttempt.findUnique({ where: { id: input.paymentAttemptId }, select });
+
+    if (attempt && attempt.status !== BillingPaymentAttemptStatus.PAID) {
+      await this.syncManualPaymentAttemptWithProvider(input.paymentAttemptId);
+      attempt = await this.prisma.billingPaymentAttempt.findUnique({ where: { id: input.paymentAttemptId }, select });
+    }
+
+    const metadata = attempt?.metadata && typeof attempt.metadata === 'object' && !Array.isArray(attempt.metadata) ? attempt.metadata : null;
+
+    if (
+      !attempt ||
+      attempt.ownerUserId !== user.id ||
+      attempt.companyId !== input.companyId ||
+      attempt.purpose !== input.purpose ||
+      attempt.status !== BillingPaymentAttemptStatus.PAID ||
+      attempt.applicationStatus === BillingApplicationStatus.FAILED
+    ) {
+      throw new BadRequestException('A confirmed payment for this company is required before adding this item.');
+    }
+
+    if (metadata && 'addon_consumed_at' in metadata) {
+      throw new ConflictException('This payment has already been used.');
+    }
+
+    return input.paymentAttemptId;
+  }
+
+  /** Atomically marks a paid add-on attempt as used. Run inside the same transaction that creates the user/branch. */
+  async claimAddOnPaymentAttempt(tx: Prisma.TransactionClient, paymentAttemptId: number) {
+    const claimed = await tx.$executeRaw`
+      UPDATE billing_payment_attempts
+      SET metadata = COALESCE(metadata, '{}'::jsonb) || jsonb_build_object('addon_consumed_at', to_char(now() at time zone 'utc', 'YYYY-MM-DD"T"HH24:MI:SS"Z"'))
+      WHERE id = ${paymentAttemptId} AND (metadata ->> 'addon_consumed_at') IS NULL`;
+
+    if (claimed !== 1) {
+      throw new ConflictException('This payment has already been used.');
+    }
+  }
+
   private async resolveManualCheckoutContext(user: AuthUser, dto: CreateManualCheckoutSessionDto) {
+    if (!dto.planCode || !dto.billingCycle) {
+      throw new BadRequestException('planCode and billingCycle are required for this checkout.');
+    }
+
     const plan = await this.prisma.subscriptionPlan.findUnique({
       where: {
         code: dto.planCode.trim().toUpperCase(),

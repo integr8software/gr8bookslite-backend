@@ -189,9 +189,11 @@ function resolveInvoiceEffectivePeriod(invoice: {
   periodEndAt: Date | null;
   billingCycle: BillingCycle | null;
   fallbackCycle: BillingCycle;
+  isAddOn?: boolean;
 }): { start: Date; end: Date } {
   const cycle = invoice.billingCycle ?? invoice.fallbackCycle;
-  if (invoice.status === SubscriptionInvoiceStatus.PAID && invoice.paidAt) {
+  // Add-ons are prorated inside the current period; they never start a new one.
+  if (!invoice.isAddOn && invoice.status === SubscriptionInvoiceStatus.PAID && invoice.paidAt) {
     if (!invoice.periodStartAt || invoice.paidAt.getTime() > invoice.periodStartAt.getTime()) {
       const start = invoice.paidAt;
       const end = advanceDateByBillingCycle(start, cycle);
@@ -202,6 +204,10 @@ function resolveInvoiceEffectivePeriod(invoice: {
   const start = invoice.periodStartAt ?? invoice.issuedAt;
   const end = invoice.periodEndAt ?? invoice.dueAt ?? advanceDateByBillingCycle(start, cycle);
   return { start, end };
+}
+
+function isAddOnPurpose(purpose: BillingPaymentPurpose | null | undefined): boolean {
+  return purpose === BillingPaymentPurpose.ADDITIONAL_USER || purpose === BillingPaymentPurpose.ADDITIONAL_BRANCH;
 }
 
 function mapInvoiceCategory(purpose: BillingPaymentPurpose | null | undefined, billingReason: string | null | undefined): string {
@@ -301,7 +307,8 @@ export function mapWorkspaceBillingCompanySubscription(
     return bTime - aTime || b.id - a.id;
   });
 
-  const latestPaidInvoice = allInvoices.find((inv) => inv.status === SubscriptionInvoiceStatus.PAID) ?? null;
+  // Add-on invoices are one-off prorated charges, not renewals, so they never define the subscription period.
+  const latestPaidInvoice = allInvoices.find((inv) => inv.status === SubscriptionInvoiceStatus.PAID && !isAddOnPurpose(inv.purpose)) ?? null;
 
   const billingCycle = latestPaidInvoice?.billingCycle ?? subscription?.billingCycle ?? BillingCycle.MONTHLY;
   const billingMode = subscription?.billingMode ?? latestPaidInvoice?.billingMode ?? BillingMode.MANUAL;
@@ -414,6 +421,7 @@ export function mapWorkspaceBillingCompanySubscription(
       periodEndAt: invoice.periodEndAt ?? null,
       billingCycle: invoice.billingCycle ?? null,
       fallbackCycle: invoiceCycle,
+      isAddOn: isAddOnPurpose(invoice.purpose),
     });
     const paidAttempt = (invoice.paymentAttempts ?? []).find((att) => att.status === BillingPaymentAttemptStatus.PAID) ?? invoice.paymentAttempts?.[0];
     const providerDetails = extractProviderPaymentDetails(invoice.rawProviderPayload ?? paidAttempt?.rawProviderPayload);
