@@ -287,20 +287,22 @@ model DisbursementVoucherSourceAllocation {
 }
 
 model CashAdvance {
-  id           BigInt @id @default(autoincrement())
-  companyId    Int    @map("company_id")
-  branchUnitId Int?   @map("branch_unit_id")
-  cashAdvanceTypeId BigInt? @map("cash_advance_type_id")
-  cashAdvanceType CashAdvanceType? @relation(fields: [cashAdvanceTypeId], references: [id], onDelete: SetNull)
-  cashAdvanceTypeSnapshot Json? @map("cash_advance_type_snapshot")
-  expectedEventDate DateTime? @map("expected_event_date") @db.Date
-  actualEventDate DateTime? @map("actual_event_date") @db.Date
+  id                      BigInt           @id @default(autoincrement())
+  companyId               Int              @map("company_id")
+  branchUnitId            Int?             @map("branch_unit_id")
+  cashAdvanceTypeId       BigInt?          @map("cash_advance_type_id")
+  cashAdvanceType         CashAdvanceType? @relation(fields: [cashAdvanceTypeId], references: [id], onDelete: SetNull)
+  cashAdvanceTypeSnapshot Json?            @map("cash_advance_type_snapshot")
+  expectedEventDate       DateTime?        @map("expected_event_date") @db.Date
+  actualEventDate         DateTime?        @map("actual_event_date") @db.Date
 
   transactionNo          String   @map("transaction_no") @db.VarChar(80)
   temporaryTransactionNo String?  @map("temporary_transaction_no") @db.VarChar(120)
   documentDate           DateTime @map("document_date") @db.Date
 
   liquidationDueDate            DateTime?     @map("liquidation_due_date") @db.Date
+  liquidationDueAt              DateTime?     @map("liquidation_due_at") @db.Timestamptz(3)
+  releasedAt                    DateTime?     @map("released_at") @db.Timestamptz(3)
   liquidationTermId             BigInt?       @map("liquidation_term_id")
   liquidationTermNameSnapshot   String?       @map("liquidation_term_snapshot") @db.VarChar(150)
   liquidationTermPeriodSnapshot Int?          @map("liquidation_term_period_snapshot")
@@ -350,13 +352,14 @@ model CashAdvance {
   postedAt            DateTime? @map("posted_at")
   deletedAt           DateTime? @map("deleted_at")
 
-  party                  Party?                          @relation(fields: [partyId], references: [id], onDelete: SetNull)
-  responsibilityCenter   ResponsibilityCenter?           @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
-  project                ProjectMaintenance?             @relation("CashAdvanceProject", fields: [projectId], references: [id], onDelete: SetNull)
-  liquidationTerm        Term?                           @relation("CashAdvanceLiquidationTerm", fields: [liquidationTermId], references: [id], onDelete: SetNull)
+  party                  Party?                           @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  responsibilityCenter   ResponsibilityCenter?            @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
+  project                ProjectMaintenance?              @relation("CashAdvanceProject", fields: [projectId], references: [id], onDelete: SetNull)
+  liquidationTerm        Term?                            @relation("CashAdvanceLiquidationTerm", fields: [liquidationTermId], references: [id], onDelete: SetNull)
   details                CashAdvanceDetail[]
   settlementDocuments    CashAdvanceSettlementDocument[]
-  cancelledReleaseAmount Decimal                         @default(0) @map("cancelled_release_amount") @db.Decimal(18, 2)
+  releaseConfirmations   CashAdvanceReleaseConfirmation[]
+  cancelledReleaseAmount Decimal                          @default(0) @map("cancelled_release_amount") @db.Decimal(18, 2)
 
   @@unique([companyId, transactionNo], map: "cash_advances_company_transaction_no_key")
   @@index([branchUnitId])
@@ -369,6 +372,23 @@ model CashAdvance {
   @@index([partyId], map: "cash_advances_party_id_idx")
   @@index([companyId, temporaryTransactionNo], map: "cash_advances_company_temporary_transaction_no_idx")
   @@map("cash_advances")
+}
+
+model CashAdvanceReleaseConfirmation {
+  id                BigInt      @id @default(autoincrement())
+  companyId         Int         @map("company_id")
+  cashAdvanceId     BigInt      @map("cash_advance_id")
+  documentType      String      @map("document_type") @db.VarChar(2)
+  documentId        BigInt      @map("document_id")
+  reason            String      @db.VarChar(500)
+  existingDocuments Json        @map("existing_documents")
+  confirmedByUserId Int?        @map("confirmed_by_user_id")
+  confirmedAt       DateTime    @default(now()) @map("confirmed_at")
+  cashAdvance       CashAdvance @relation(fields: [cashAdvanceId], references: [id], onDelete: Cascade)
+
+  @@unique([documentType, documentId, cashAdvanceId])
+  @@index([companyId, cashAdvanceId])
+  @@map("cash_advance_release_confirmations")
 }
 
 enum CashAdvanceSettlementDocumentPurpose {

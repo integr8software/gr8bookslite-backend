@@ -577,6 +577,7 @@ describe('CashAdvanceService', () => {
 
   it('writes one header and separate detail rows for a multi-item advance', async () => {
     const tx = {
+      cashAdvanceType: { findFirst: jest.fn().mockResolvedValue({ id: 4n, name: 'Travel', limit: null, liquidationTerm: null, dueDateBasis: 'CASH_RELEASE' }) },
       party: { findMany: jest.fn().mockResolvedValue([{ id: 10n, partyName: 'Requestor' }]) },
       cashAdvance: { create: jest.fn().mockResolvedValue({ id: 91n }) },
       cashAdvanceDetail: { createMany: jest.fn().mockResolvedValue({ count: 2 }) },
@@ -597,6 +598,7 @@ describe('CashAdvanceService', () => {
       'CA-000001',
       {
         documentDate: '2026-09-01',
+        cashAdvanceTypeId: '4',
         partyName: 'Requestor',
         status: CashAdvanceStatus.DRAFT,
         remarks: '  Field visit  ',
@@ -617,7 +619,10 @@ describe('CashAdvanceService', () => {
         partyNameSnapshot: 'Requestor',
         remarks: 'Field visit',
         liquidationTermId: null,
-        liquidationDueDate: new Date('2026-09-08'),
+        // Fund-release basis: the 48-hour clock starts when the release CV/DV posts, not at the CA Date.
+        liquidationDueDate: null,
+        liquidationDueAt: null,
+        cashAdvanceTypeSnapshot: expect.objectContaining({ dueDateBasis: 'CASH_RELEASE', term: 48, termUnit: 'HOUR' }),
       }),
     );
     expect(String(tx.cashAdvance.create.mock.calls[0][0].data.amount)).toBe('300');
@@ -635,6 +640,7 @@ describe('CashAdvanceService', () => {
   it('persists the selected employee disbursement type and optional bank transfer details', async () => {
     const disbursementType = { id: 6n, name: 'Employee Advances', expenseCoa: { id: 8n, accountCode: '1130', accountTitle: 'Employee Advances' } };
     const tx = {
+      cashAdvanceType: { findFirst: jest.fn().mockResolvedValue({ id: 4n, name: 'Travel', limit: null, liquidationTerm: null, dueDateBasis: 'CASH_RELEASE' }) },
       defaultAccount: { findFirst: jest.fn().mockResolvedValue(disbursementType) },
       bankAccount: { findFirst: jest.fn().mockResolvedValue({ id: 12n, accountNumber: '1234567890' }) },
       cashAdvance: { create: jest.fn().mockResolvedValue({ id: 91n }) },
@@ -653,6 +659,7 @@ describe('CashAdvanceService', () => {
       'CA-000001',
       {
         documentDate: '2026-10-28',
+        cashAdvanceTypeId: '4',
         status: CashAdvanceStatus.DRAFT,
         fromBankId: '12',
         toBank: 'Receiving Bank',
@@ -686,6 +693,7 @@ describe('CashAdvanceService', () => {
   it('persists the header disbursement type on every CA row without an explicit type', async () => {
     const disbursementType = { id: 6n, name: 'Employee Advances', expenseCoa: { id: 8n, accountCode: '1130', accountTitle: 'Employee Advances' } };
     const tx = {
+      cashAdvanceType: { findFirst: jest.fn().mockResolvedValue({ id: 4n, name: 'Travel', limit: null, liquidationTerm: null, dueDateBasis: 'CASH_RELEASE' }) },
       defaultAccount: { findFirst: jest.fn().mockResolvedValue(disbursementType) },
       cashAdvance: { create: jest.fn().mockResolvedValue({ id: 91n }) },
       cashAdvanceDetail: { createMany: jest.fn().mockResolvedValue({ count: 2 }) },
@@ -703,6 +711,7 @@ describe('CashAdvanceService', () => {
       'CA-000001',
       {
         documentDate: '2026-10-28',
+        cashAdvanceTypeId: '4',
         status: CashAdvanceStatus.DRAFT,
         disbursementTypeId: '6',
         items: [

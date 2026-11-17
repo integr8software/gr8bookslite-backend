@@ -61,6 +61,9 @@ function createPrismaMock() {
     },
     cashVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
     disbursementVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
+    cashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
+    disbursementVoucher: { findMany: jest.fn().mockResolvedValue([]) },
+    cashAdvanceReleaseConfirmation: { findMany: jest.fn().mockResolvedValue([]) },
   };
 }
 
@@ -144,6 +147,9 @@ describe('CashAdvanceCopySourceService', () => {
       disbursementVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
       cashVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
       disbursementVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
+      cashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
+      disbursementVoucher: { findMany: jest.fn().mockResolvedValue([]) },
+      cashAdvanceReleaseConfirmation: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const service = new CashAdvanceCopySourceService({ persistence: tx } as unknown as BooksPrismaService, coreMock);
     const input = {
@@ -156,7 +162,7 @@ describe('CashAdvanceCopySourceService', () => {
       details: [{ referenceId: 'CA-DETAIL:10', debit: 3000.01 }],
     };
     await expect(service.validateCopiedDetails(tx as never, input)).rejects.toThrow('3000.00');
-    await expect(service.validateCopiedDetails(tx as never, { ...input, details: [{ referenceId: 'CA-DETAIL:10', debit: 3000 }] })).resolves.toBeUndefined();
+    await expect(service.validateCopiedDetails(tx as never, { ...input, details: [{ referenceId: 'CA-DETAIL:10', debit: 3000 }] })).resolves.toEqual([]);
   });
 
   it('returns a line-level source from the separate detail table', async () => {
@@ -323,12 +329,16 @@ describe('CashAdvanceCopySourceService', () => {
         findMany: jest
           .fn()
           .mockResolvedValueOnce(sourceRows.map(({ id }) => ({ id })))
+          .mockResolvedValueOnce(sourceRows)
           .mockResolvedValueOnce(sourceRows),
       },
       cashVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
       disbursementVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
       cashVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
       disbursementVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
+      cashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
+      disbursementVoucher: { findMany: jest.fn().mockResolvedValue([]) },
+      cashAdvanceReleaseConfirmation: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const service = new CashAdvanceCopySourceService({ persistence: {} } as BooksPrismaService, coreMock);
 
@@ -345,6 +355,139 @@ describe('CashAdvanceCopySourceService', () => {
         referenceModule: 'Employee Advance',
         target: 'cash-voucher',
       }),
-    ).resolves.toBeUndefined();
+    ).resolves.toEqual([]);
+  });
+
+  describe('duplicate fund release guard', () => {
+    const row = {
+      id: 10n,
+      amount: 5000,
+      approvedAmount: null,
+      branchUnitId: 2,
+      partyCodeSnapshot: 'EMP1',
+      partyId: 100n,
+      cashAdvance: { id: 7n, status: CashAdvanceStatus.POSTED, currencyCode: 'PHP', transactionNo: 'CA-000001', partyId: 100n, partyCodeSnapshot: 'EMP1' },
+    };
+    const existingCv = {
+      id: 120n,
+      transactionNo: 'CV-000120',
+      status: 'DRAFT',
+      documentDate: new Date('2026-11-17T00:00:00.000Z'),
+      createdAt: new Date(),
+      referenceModule: 'Employee Advance',
+      details: [
+        {
+          id: 1n,
+          referenceId: 'CA-DETAIL:10',
+          accountTitleSnapshot: 'Advances to Employees',
+          debit: 2000,
+          credit: 0,
+          grossAmount: 2000,
+          netPayableAmount: 2000,
+          sourceAllocations: [{ cashAdvanceDetailId: 10n, amountApplied: 2000 }],
+        },
+      ],
+    };
+    const createTx = (existing: unknown[] = [existingCv], confirmed: unknown[] = []) => ({
+      $executeRaw: jest.fn(),
+      cashAdvanceDetail: { findMany: jest.fn().mockResolvedValue([row]) },
+      cashVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
+      disbursementVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
+      cashVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([{ cashAdvanceDetailId: 10n, cashVoucherDetailId: 1n, amountApplied: 2000 }]) },
+      disbursementVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
+      cashVoucher: { findMany: jest.fn().mockResolvedValue(existing) },
+      disbursementVoucher: { findMany: jest.fn().mockResolvedValue([]) },
+      cashAdvanceReleaseConfirmation: { findMany: jest.fn().mockResolvedValue(confirmed) },
+    });
+    const input = {
+      companyId: 1,
+      branchUnitId: 2,
+      currencyCode: 'PHP',
+      partyCode: 'EMP1',
+      referenceModule: 'Employee Advance',
+      target: 'cash-voucher' as const,
+      details: [{ referenceId: 'CA-DETAIL:10', debit: 2000 }],
+    };
+    const service = () => new CashAdvanceCopySourceService({ persistence: {} } as BooksPrismaService, coreMock);
+
+    it('allows the first release without confirmation', async () => {
+      await expect(service().validateCopiedDetails(createTx([]) as never, input)).resolves.toEqual([]);
+    });
+
+    it('blocks a second release and flags a same-amount unposted release as a likely duplicate', async () => {
+      const error = await service()
+        .validateCopiedDetails(createTx() as never, input)
+        .catch((caught: unknown) => caught);
+      expect(error).toMatchObject({ status: 409 });
+      const body = (error as { getResponse: () => Record<string, unknown> }).getResponse();
+      expect(body).toMatchObject({
+        code: 'CA_DUPLICATE_RELEASE',
+        cashAdvances: [
+          {
+            transactionNo: 'CA-000001',
+            requestedAmount: 2000,
+            likelyDuplicate: true,
+            existing: [{ type: 'CV', key: 'CV:120', transactionNo: 'CV-000120', status: 'DRAFT', amount: 2000 }],
+          },
+        ],
+      });
+    });
+
+    it('asks again when the acknowledged releases are stale or the reason is too short', async () => {
+      await expect(
+        service().validateCopiedDetails(createTx() as never, {
+          ...input,
+          releaseConfirmation: { reason: 'Second tranche for hotel', acknowledgedDocumentIds: ['CV:99'] },
+        }),
+      ).rejects.toMatchObject({ status: 409 });
+      await expect(
+        service().validateCopiedDetails(createTx() as never, { ...input, releaseConfirmation: { reason: 'short', acknowledgedDocumentIds: ['CV:120'] } }),
+      ).rejects.toMatchObject({ status: 409 });
+    });
+
+    it('accepts an intentional installment with a reason and returns it for recording', async () => {
+      const result = await service().validateCopiedDetails(createTx() as never, {
+        ...input,
+        releaseConfirmation: { reason: 'Second tranche for hotel booking', acknowledgedDocumentIds: ['cv:120'] },
+      });
+      expect(result).toEqual([
+        expect.objectContaining({
+          cashAdvanceId: 7n,
+          transactionNo: 'CA-000001',
+          reason: 'Second tranche for hotel booking',
+          existing: [expect.objectContaining({ key: 'CV:120' })],
+        }),
+      ]);
+    });
+
+    it('does not ask again when editing a voucher already confirmed as an installment', async () => {
+      const tx = createTx([existingCv], [{ cashAdvance: { transactionNo: 'CA-000001' } }]);
+      await expect(service().validateCopiedDetails(tx as never, { ...input, currentTargetId: 121n })).resolves.toEqual([]);
+      expect(tx.cashVoucher.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ id: { not: 121n } }) }));
+    });
+
+    it('records the confirmation and a Cash Advance audit event', async () => {
+      const tx = {
+        cashAdvanceReleaseConfirmation: { upsert: jest.fn() },
+        createAuditLog: jest.fn(),
+      };
+      await service().recordReleaseConfirmations(
+        tx as never,
+        authUser,
+        [{ companyId: 1, cashAdvanceId: 7n, transactionNo: 'CA-000001', reason: 'Second tranche for hotel', existing: [] }],
+        'CV',
+        121n,
+        'CV-000121',
+      );
+      expect(tx.cashAdvanceReleaseConfirmation.upsert).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: { documentType_documentId_cashAdvanceId: { documentType: 'CV', documentId: 121n, cashAdvanceId: 7n } },
+          create: expect.objectContaining({ reason: 'Second tranche for hotel', confirmedByUserId: 1 }),
+        }),
+      );
+      expect(tx.createAuditLog).toHaveBeenCalledWith({
+        data: expect.objectContaining({ action: 'INSTALLMENT_RELEASE_CONFIRMED', entityType: 'CashAdvance', entityId: '7' }),
+      });
+    });
   });
 });

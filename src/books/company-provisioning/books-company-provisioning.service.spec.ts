@@ -1,5 +1,6 @@
 import { BooksCompanyProvisioningService } from './books-company-provisioning.service';
 import * as bankSeeds from '../maintenance/bank-masterfile/seed/bank-masterfile.seed';
+import * as cashAdvanceTypeSeeds from '../maintenance/cash-advance-type/seed/cash-advance-type.seed';
 import * as chartSeeds from '../maintenance/chart-of-accounts/seed/chart-of-accounts.seed';
 import * as collectionSeeds from '../maintenance/collection-type/seed/collection-types.seed';
 import * as creditDebitSeeds from '../maintenance/credit-debit-maintenance/seed/credit-debit-maintenance.seed';
@@ -35,6 +36,7 @@ describe('BooksCompanyProvisioningService', () => {
   const operations = [
     [companyPartySeed, 'syncCompanyParty', 'company-party'],
     [termsSeeds, 'seedCompanyTermsMaintenanceDefaults', 'terms'],
+    [cashAdvanceTypeSeeds, 'seedCompanyCashAdvanceTypeDefaults', 'cash-advance-types'],
     [variationSeeds, 'seedCompanyItemVariationDefaults', 'item-variations'],
     [unitSeeds, 'seedCompanyUnitOfMeasurementDefaults', 'units'],
     [paymentSeeds, 'seedCompanyPaymentTypeMaintenanceDefaults', 'payment-types'],
@@ -101,7 +103,7 @@ describe('BooksCompanyProvisioningService', () => {
     const result = await service.initializeCompany(tx, { company, userId: 7, headOfficeId: 43 });
 
     expect(result).toEqual({ success: false, error: failure });
-    expect(calls).toEqual(['company-party', 'terms', 'item-variations', 'units', 'payment-types']);
+    expect(calls).toEqual(['company-party', 'terms', 'cash-advance-types', 'item-variations', 'units', 'payment-types']);
   });
 
   it('allows explicit re-entry through the same initialization sequence', async () => {

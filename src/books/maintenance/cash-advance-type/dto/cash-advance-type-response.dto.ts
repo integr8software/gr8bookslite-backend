@@ -2,11 +2,15 @@ import { ApiProperty } from '@nestjs/swagger';
 
 export class CashAdvanceTypeResponseDto {
   @ApiProperty() id!: string;
+  @ApiProperty() code!: string;
   @ApiProperty() name!: string;
   @ApiProperty({ nullable: true, type: String }) description!: string | null;
   @ApiProperty({ nullable: true, type: String }) liquidationTermId!: string | null;
   @ApiProperty({ nullable: true, type: String }) liquidationTermName!: string | null;
   @ApiProperty({ nullable: true, type: Number }) limit!: number | null;
+  @ApiProperty({ nullable: true, enum: ['CASH_RELEASE', 'ACTUAL_ARRIVAL'] }) dueDateBasis!: 'CASH_RELEASE' | 'ACTUAL_ARRIVAL' | null;
+  @ApiProperty({ nullable: true, type: String }) defaultPaymentTypeId!: string | null;
+  @ApiProperty({ nullable: true, type: String }) defaultPaymentTypeName!: string | null;
   @ApiProperty({ enum: ['ACTIVE', 'INACTIVE'] }) status!: 'ACTIVE' | 'INACTIVE';
   @ApiProperty({ nullable: true, type: Number }) term!: number | null;
   @ApiProperty({ nullable: true, type: String }) termUnit!: string | null;

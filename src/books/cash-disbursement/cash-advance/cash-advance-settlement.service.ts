@@ -24,6 +24,7 @@ import { CashAdvanceCopySourceLabel, CashAdvanceReimbursementCopySourceLabel } f
 import { GetCashAdvanceSettlementCandidatesQueryDto } from './dto/cash-advance-settlement-candidates.dto';
 import { getJournalVoucherTotals } from '../../general-journal/journal-voucher/utils/journal-voucher-totals.util';
 import { ModuleSettingsService } from '../../system-administration/module-settings/module-settings.service';
+import { calculateCashAdvanceDueAt, normalizeCashAdvanceTermUnit, toDueDateOnly } from './cash-advance-due-date.util';
 
 const money = (value: Prisma.Decimal.Value) => new Prisma.Decimal(value).toDecimalPlaces(2);
 const zero = () => money(0);
@@ -931,6 +932,57 @@ export class CashAdvanceSettlementService {
     } else if (referenceModule === CashAdvanceReimbursementCopySourceLabel) {
       throw new BadRequestException('Cash Advance reimbursement link is missing.');
     }
+    // Reimbursement and refund vouchers are not fund releases.
+    const isSettlementPayment = link?.purpose === Purpose.REIMBURSEMENT || link?.purpose === Purpose.REFUND;
+    if ((documentType === 'CV' || documentType === 'DV') && !isSettlementPayment) await this.stampReleaseDueDates(tx, documentType, documentId);
+  }
+
+  /**
+   * Records the first effective fund release on each Cash Advance sourced by a posted CV/DV and,
+   * for a fund-release due basis, starts the liquidation clock from that posting time.
+   * Idempotent: later installment releases never move the due time.
+   */
+  async stampReleaseDueDates(tx: Prisma.TransactionClient, documentType: 'CV' | 'DV', documentId: bigint) {
+    const voucher =
+      documentType === 'CV'
+        ? await tx.cashVoucher.findUnique({ where: { id: documentId }, select: { status: true, postedAt: true, updatedAt: true } })
+        : await tx.disbursementVoucher.findUnique({ where: { id: documentId }, select: { status: true, postedAt: true, updatedAt: true } });
+    if (!voucher || voucher.status !== 'POSTED') return;
+    const allocations =
+      documentType === 'CV'
+        ? await tx.cashVoucherSourceAllocation.findMany({
+            where: { cashAdvanceDetailId: { not: null }, cashVoucherDetail: { cvId: documentId } },
+            select: { cashAdvanceDetail: { select: { cashAdvanceId: true } } },
+          })
+        : await tx.disbursementVoucherSourceAllocation.findMany({
+            where: { cashAdvanceDetailId: { not: null }, disbursementVoucherDetail: { dvId: documentId } },
+            select: { cashAdvanceDetail: { select: { cashAdvanceId: true } } },
+          });
+    const advanceIds = [...new Set(allocations.flatMap((allocation) => (allocation.cashAdvanceDetail ? [allocation.cashAdvanceDetail.cashAdvanceId] : [])))];
+    const releasedAt = voucher.postedAt ?? voucher.updatedAt ?? new Date();
+    for (const advanceId of advanceIds) {
+      const advance = await tx.cashAdvance.findFirst({
+        where: { id: advanceId, releasedAt: null },
+        select: { id: true, companyId: true, branchUnitId: true, cashAdvanceTypeSnapshot: true },
+      });
+      if (!advance) continue;
+      const snapshot =
+        advance.cashAdvanceTypeSnapshot && typeof advance.cashAdvanceTypeSnapshot === 'object' && !Array.isArray(advance.cashAdvanceTypeSnapshot)
+          ? advance.cashAdvanceTypeSnapshot
+          : null;
+      let dueAt: Date | null = null;
+      if (snapshot?.dueDateBasis === 'CASH_RELEASE') {
+        const hasTerm = typeof snapshot.term === 'number';
+        const term = hasTerm
+          ? (snapshot.term as number)
+          : (await this.moduleSettings.getCashAdvanceSettings(advance.companyId, advance.branchUnitId, tx)).defaultLiquidationHours;
+        dueAt = calculateCashAdvanceDueAt(releasedAt, term, hasTerm ? normalizeCashAdvanceTermUnit(snapshot.termUnit) : 'HOUR');
+      }
+      await tx.cashAdvance.updateMany({
+        where: { id: advance.id, releasedAt: null },
+        data: { releasedAt, ...(dueAt ? { liquidationDueAt: dueAt, liquidationDueDate: toDueDateOnly(dueAt) } : {}) },
+      });
+    }
   }
 
   async lockAdvanceForSettlement(tx: Prisma.TransactionClient, advanceId: bigint) {
@@ -1020,9 +1072,22 @@ export class CashAdvanceSettlementService {
     const settings = await this.moduleSettings.getCashAdvanceSettings(companyId, advance.branchUnitId);
     const refundDocumentType =
       state.documents.find((document) => document.purpose === Purpose.REFUND && !['CANCELLED', 'DISAPPROVED'].includes(document.status))?.type ?? null;
+    const releaseConfirmations = await this.prisma.cashAdvanceReleaseConfirmation.findMany({
+      where: { companyId, cashAdvanceId: advance.id },
+      orderBy: { confirmedAt: 'asc' },
+    });
+    const confirmerIds = [...new Set(releaseConfirmations.flatMap((confirmation) => (confirmation.confirmedByUserId ? [confirmation.confirmedByUserId] : [])))];
+    const confirmerNames = confirmerIds.length ? await this.core.auditUserNames(confirmerIds) : new Map<number, string>();
     return {
       id: advance.id.toString(),
       transactionNo: advance.transactionNo,
+      releaseConfirmations: releaseConfirmations.map((confirmation) => ({
+        documentType: confirmation.documentType,
+        documentId: confirmation.documentId.toString(),
+        reason: confirmation.reason,
+        confirmedBy: confirmation.confirmedByUserId ? (confirmerNames.get(confirmation.confirmedByUserId) ?? null) : null,
+        confirmedAt: confirmation.confirmedAt.toISOString(),
+      })),
       documentDate: advance.documentDate?.toISOString().slice(0, 10) ?? null,
       currencyCode: advance.currencyCode,
       allowMultipleRefundDestinations: settings.allowMultipleRefundDestinations,

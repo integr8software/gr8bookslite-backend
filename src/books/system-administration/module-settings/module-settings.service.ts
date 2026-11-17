@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import { Prisma } from '#gr8neo/prisma/books';
+import { PartyStatus, Prisma } from '#gr8neo/prisma/books';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
@@ -34,6 +34,7 @@ export const DefaultCashAdvanceSettings = {
   dueOffset: 24,
   dueOffsetUnit: 'HOURS' as const,
   defaultLiquidationDueDays: 7,
+  defaultLiquidationHours: 48,
   allowLiquidationTermOverride: false,
   defaultLimit: null as number | null,
   limitSource: null as CashAdvanceLimitSource | null,
@@ -60,6 +61,8 @@ export type CashAdvanceSettings = {
   dueOffset: number;
   dueOffsetUnit: 'HOURS' | 'DAYS';
   defaultLiquidationDueDays: number;
+  // Elapsed hours used when the Cash Advance Type has no Liquidation Term.
+  defaultLiquidationHours: number;
   allowLiquidationTermOverride: boolean;
   defaultLimit: number | null;
   limitSource: CashAdvanceLimitSource | null;
@@ -85,7 +88,7 @@ export class ModuleSettingsService {
     const companyId = this.getCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
     const records = await this.books.persistence.party.findMany({
-      where: { companyId, deletedAt: null, partyTypes: { has: 'EMPLOYEE' } },
+      where: { companyId, deletedAt: null, status: PartyStatus.ACTIVE, partyTypes: { has: 'EMPLOYEE' } },
       select: { id: true, partyCodeNo: true, partyName: true, firstName: true, middleName: true, lastName: true, suffixName: true, cashAdvanceLimit: true },
       orderBy: { partyName: 'asc' },
     });
@@ -177,6 +180,7 @@ export class ModuleSettingsService {
         settings.defaultLiquidationDueDays <= 3650
           ? settings.defaultLiquidationDueDays
           : DefaultCashAdvanceSettings.defaultLiquidationDueDays,
+      defaultLiquidationHours: resolveDefaultLiquidationHours(settings),
       allowLiquidationTermOverride:
         typeof settings.allowLiquidationTermOverride === 'boolean'
           ? settings.allowLiquidationTermOverride
@@ -221,6 +225,8 @@ export class ModuleSettingsService {
       dueOffset: dto.dueOffset,
       dueOffsetUnit: dto.dueOffsetUnit,
       defaultLiquidationDueDays: dto.defaultLiquidationDueDays ?? DefaultCashAdvanceSettings.defaultLiquidationDueDays,
+      defaultLiquidationHours:
+        dto.defaultLiquidationHours ?? (dto.defaultLiquidationDueDays != null ? dto.defaultLiquidationDueDays * 24 : current.defaultLiquidationHours),
       allowLiquidationTermOverride: dto.allowLiquidationTermOverride ?? DefaultCashAdvanceSettings.allowLiquidationTermOverride,
       defaultLimit: dto.defaultLimit ?? null,
       limitSource: dto.limitSource ?? current.limitSource,
@@ -279,4 +285,13 @@ function employeeLimitResponse(
     name: fullName || record.partyName?.trim() || record.partyCodeNo,
     limit: record.cashAdvanceLimit?.toNumber() ?? null,
   };
+}
+
+// Settings saved before hour-based liquidation only stored calendar days; keep their behavior as elapsed hours.
+function resolveDefaultLiquidationHours(settings: Record<string, unknown>): number {
+  const hours = settings.defaultLiquidationHours;
+  if (typeof hours === 'number' && Number.isInteger(hours) && hours >= 1 && hours <= 8760) return hours;
+  const days = settings.defaultLiquidationDueDays;
+  if (typeof days === 'number' && Number.isInteger(days) && days >= 1 && days <= 365) return days * 24;
+  return DefaultCashAdvanceSettings.defaultLiquidationHours;
 }

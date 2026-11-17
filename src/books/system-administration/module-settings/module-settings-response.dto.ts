@@ -62,6 +62,9 @@ export class CashAdvanceSettingsResponseDto {
   @ApiProperty({ example: 7 })
   defaultLiquidationDueDays!: number;
 
+  @ApiProperty({ example: 48, description: 'Elapsed hours to liquidate when the Cash Advance Type has no Liquidation Term.' })
+  defaultLiquidationHours!: number;
+
   @ApiProperty()
   allowLiquidationTermOverride!: boolean;
 

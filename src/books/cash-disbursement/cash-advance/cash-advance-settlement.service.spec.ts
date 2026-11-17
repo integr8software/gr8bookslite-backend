@@ -44,6 +44,7 @@ function setup() {
       updateMany: jest.fn().mockResolvedValue({ count: 1 }),
     },
     cashAdvanceSettlementDocument: { findUnique: jest.fn(), findMany: jest.fn().mockResolvedValue([]), create: jest.fn() },
+    cashAdvanceReleaseConfirmation: { findMany: jest.fn().mockResolvedValue([]) },
     cashAdvanceDetail: { findMany: jest.fn().mockResolvedValue([]) },
     cashVoucher: { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) },
     disbursementVoucher: { findFirst: jest.fn().mockResolvedValue(null), findMany: jest.fn().mockResolvedValue([]) },

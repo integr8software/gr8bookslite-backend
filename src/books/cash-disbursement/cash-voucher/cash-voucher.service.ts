@@ -363,7 +363,7 @@ export class CashVoucherService {
           referenceModule: effectiveDto.referenceModule,
           target: 'cash-voucher',
         });
-        await this.cashAdvanceCopySourceService.validateCopiedDetails(tx, {
+        const cashAdvanceReleaseConfirmations = await this.cashAdvanceCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
           companyId,
           currencyCode: normalized.currencyCode,
@@ -372,6 +372,7 @@ export class CashVoucherService {
           partyId: references.party?.id ?? null,
           referenceModule: effectiveDto.referenceModule,
           target: 'cash-voucher',
+          releaseConfirmation: dto.cashAdvanceReleaseConfirmation,
         });
         await this.journalVoucherCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
@@ -479,6 +480,8 @@ export class CashVoucherService {
           where: { id: created.id },
           include: CashVoucherInclude,
         });
+        await this.cashAdvanceCopySourceService.recordReleaseConfirmations(tx, user, cashAdvanceReleaseConfirmations, 'CV', saved.id, saved.transactionNo);
+        await this.cashAdvanceSettlementService.stampReleaseDueDates(tx, 'CV', created.id);
 
         await this.writeAuditEvent(
           user,
@@ -624,7 +627,7 @@ export class CashVoucherService {
           referenceModule,
           target: 'cash-voucher',
         });
-        await this.cashAdvanceCopySourceService.validateCopiedDetails(tx, {
+        const cashAdvanceReleaseConfirmations = await this.cashAdvanceCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
           companyId,
           currencyCode: normalized.currencyCode,
@@ -634,6 +637,7 @@ export class CashVoucherService {
           partyId: references.party?.id ?? current.partyId,
           referenceModule,
           target: 'cash-voucher',
+          releaseConfirmation: dto.cashAdvanceReleaseConfirmation,
         });
         await this.journalVoucherCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
@@ -759,6 +763,7 @@ export class CashVoucherService {
           where: { id: voucherId },
           include: CashVoucherInclude,
         });
+        await this.cashAdvanceCopySourceService.recordReleaseConfirmations(tx, user, cashAdvanceReleaseConfirmations, 'CV', saved.id, saved.transactionNo);
 
         await this.cashAdvanceSettlementService.validateLinkedSettlement(tx, user, 'CV', voucherId, saved.referenceModule);
 

@@ -306,7 +306,7 @@ export class CreateCashAdvanceDto {
 export class UpdateCashAdvanceDto extends CreateCashAdvanceDto {}
 
 export class UpdateCashAdvanceEventDateDto {
-  @ApiProperty({ description: 'Actual arrival or activity completion date.' })
+  @ApiProperty({ description: 'Actual arrival or activity completion date (YYYY-MM-DD) or exact ISO date-time.' })
   @IsDateString()
   eventDate!: string;
 }
@@ -411,6 +411,18 @@ export class CashAdvanceRecordResponseDto {
 
   @ApiPropertyOptional({ description: 'Liquidation deadline.' })
   liquidationDueDate?: string;
+
+  @ApiPropertyOptional({ description: 'Exact liquidation due instant (ISO). Empty until the fund release posts for a fund-release basis.' })
+  liquidationDueAt?: string;
+
+  @ApiPropertyOptional({ description: 'Posting time of the first effective fund release (ISO).' })
+  releasedAt?: string;
+
+  @ApiPropertyOptional({
+    enum: ['CASH_RELEASE', 'ACTUAL_ARRIVAL', 'ACTIVITY_COMPLETION', ''],
+    description: 'Due date basis snapshotted from the Cash Advance Type.',
+  })
+  dueDateBasis?: string;
 
   @ApiPropertyOptional({ description: 'Requested Date Needed.' })
   dateNeededAt?: string;
@@ -538,4 +550,40 @@ export class CashAdvanceListResponseDto {
 export class CashAdvanceSingleResponseDto {
   @ApiProperty({ type: () => CashAdvanceRecordResponseDto })
   data: CashAdvanceRecordResponseDto;
+}
+
+export class GetCashAdvanceEmployeeBalancesQueryDto {
+  @ApiProperty({ description: 'Comma-separated employee Party codes.', example: 'EMP-001,EMP-002' })
+  @IsString()
+  partyCodes!: string;
+
+  @ApiPropertyOptional({ description: 'Selected Cash Advance Type ID; required for TYPE-sourced limits.' })
+  @IsOptional()
+  @IsString()
+  cashAdvanceTypeId?: string;
+
+  @ApiPropertyOptional({ description: 'Branch unit used to resolve Module Settings.' })
+  @IsOptional()
+  @IsString()
+  branchUnitId?: string;
+
+  @ApiPropertyOptional({ description: 'Cash Advance being edited; excluded from outstanding usage.' })
+  @IsOptional()
+  @IsString()
+  excludeId?: string;
+}
+
+export class CashAdvanceEmployeeBalanceDto {
+  @ApiProperty() partyId!: string;
+  @ApiProperty() partyCode!: string;
+  @ApiProperty() partyName!: string;
+  @ApiProperty({ nullable: true, type: String, description: 'Applicable Cash Advance limit, or null when none applies.' }) limit!: string | null;
+  @ApiProperty({ description: 'Outstanding advances counted against the limit.' }) outstanding!: string;
+  @ApiProperty({ nullable: true, type: String, description: 'Cash Advance Balance: limit less outstanding, floored at zero.' }) balance!: string | null;
+  @ApiProperty({ nullable: true, enum: ['TYPE', 'EMPLOYEE'] }) limitSource!: 'TYPE' | 'EMPLOYEE' | null;
+  @ApiProperty() hasActiveAdvance!: boolean;
+}
+
+export class CashAdvanceEmployeeBalancesResponseDto {
+  @ApiProperty({ type: () => CashAdvanceEmployeeBalanceDto, isArray: true }) records!: CashAdvanceEmployeeBalanceDto[];
 }

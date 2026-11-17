@@ -494,6 +494,7 @@ model PaymentType {
   provisionalReceipts     ProvisionalReceipt[]
   acknowledgementReceipts AcknowledgementReceipt[]
   parties                 Party[]                   @relation("PartyDefaultPaymentType")
+  cashAdvanceTypes        CashAdvanceType[]         @relation("CashAdvanceTypeDefaultPaymentType")
 
   @@unique([companyId, name], map: "payment_types_company_name_key")
   @@index([companyId], map: "payment_types_company_id_idx")
@@ -896,23 +897,29 @@ model ModuleSetting {
 }
 
 model CashAdvanceType {
-  id                  BigInt   @id @default(autoincrement())
-  companyId           Int      @map("company_id")
-  name                String   @db.VarChar(150)
-  description         String?  @db.VarChar(500)
-  liquidationTermId   BigInt?  @map("liquidation_term_id")
-  liquidationTerm     Term?    @relation(fields: [liquidationTermId], references: [id], onDelete: SetNull)
-  limit               Decimal? @db.Decimal(18, 2)
-  status              String   @default("ACTIVE") @db.VarChar(10)
-  createdByUserId     Int?     @map("created_by_user_id")
-  updatedByUserId     Int?     @map("updated_by_user_id")
-  createdAt           DateTime @default(now()) @map("created_at")
-  updatedAt           DateTime @updatedAt @map("updated_at")
-  cashAdvances        CashAdvance[]
+  id                   BigInt        @id @default(autoincrement())
+  companyId            Int           @map("company_id")
+  code                 String        @db.VarChar(120)
+  name                 String        @db.VarChar(150)
+  description          String?       @db.VarChar(500)
+  liquidationTermId    BigInt?       @map("liquidation_term_id")
+  liquidationTerm      Term?         @relation(fields: [liquidationTermId], references: [id], onDelete: SetNull)
+  limit                Decimal?      @db.Decimal(18, 2)
+  dueDateBasis         String?       @map("due_date_basis") @db.VarChar(30)
+  defaultPaymentTypeId BigInt?       @map("default_payment_type_id")
+  defaultPaymentType   PaymentType?  @relation("CashAdvanceTypeDefaultPaymentType", fields: [defaultPaymentTypeId], references: [id], onDelete: SetNull)
+  status               String        @default("ACTIVE") @db.VarChar(10)
+  createdByUserId      Int?          @map("created_by_user_id")
+  updatedByUserId      Int?          @map("updated_by_user_id")
+  createdAt            DateTime      @default(now()) @map("created_at")
+  updatedAt            DateTime      @updatedAt @map("updated_at")
+  cashAdvances         CashAdvance[]
 
   @@unique([companyId, name])
+  @@unique([companyId, code])
   @@index([companyId, status])
   @@index([liquidationTermId])
+  @@index([defaultPaymentTypeId])
   @@map("cash_advance_types")
 }
 
@@ -982,6 +989,7 @@ enum TermDateMode {
   DAY
   MONTH
   YEAR
+  HOUR
 }
 
 enum TermStatus {

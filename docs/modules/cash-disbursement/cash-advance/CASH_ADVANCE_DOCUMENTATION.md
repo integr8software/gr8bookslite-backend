@@ -1,5 +1,7 @@
 # Cash Advance Backend Documentation
 
+Cash Advance Type codes, default types, and CATM access are documented in `docs/modules/maintenance/cash-advance-type/CASH_ADVANCE_TYPE_DOCUMENTATION.md`.
+
 Cash Advance (`CA`) records and approves employee funding requests. Linked payment and settlement documents provide the cash movement and posted journal evidence. The controller, request service, settlement service, and Copy From source service live in `src/books/cash-disbursement/cash-advance/`.
 
 ## Persistence and API
@@ -38,9 +40,45 @@ The CA list and detail response expose `hasActiveVoucherUsage` using the same ac
 
 `src/books/system-administration/module-settings/module-settings.service.ts` supplies company/branch settings and employee limits. `src/books/maintenance/cash-advance-type/cash-advance-type.service.ts` owns company-wide Cash Advance Type maintenance. New submitted Cash Advances require an active type. The optional `limitSource` setting selects `TYPE` or `EMPLOYEE`: use only the selected source, then the company default when it is unset, without trying the other source. A configured zero is a real limit. Existing settings with a null source retain type → permitted employee → company fallback; omitted fields from older clients preserve a previously selected source. The source is recorded in `cashAdvanceTypeSnapshot`; older snapshots retain the earlier policy. No schema migration is needed because settings and snapshots are JSON. For an active posted Cash Advance, the request limit counts unreleased commitment plus unsettled released balance; pending requests count their requested or approved amount. Default request policy allows multiple advances within remaining capacity and requires a configured limit for concurrent requests. Other policies block an open released Cash Advance, block an overdue Cash Advance, or require an active Cash Advance approval rule. Employee-specific validation identifies Party Name. Internal lookups retain party IDs and codes.
 
-The employee-limit list/save responses include employee code and a complete name assembled from individual name fields, falling back to the stored party name or code. Employee limits remain company-wide Party records. The service tests cover name rendering and decimal/zero/null saves. Settings tests cover source validation, persistence and older-client compatibility; Cash Advance service tests cover selected-source-only calculation, direct company fallback, zero limits and snapshot preservation. These are mocked service tests rather than database or browser end-to-end coverage.
+The employee-limit list returns only active employee Party records. List/save responses include employee code and a complete name assembled from individual name fields, falling back to the stored party name or code. Employee limits remain company-wide Party records. The service tests cover the active list filter, name rendering and decimal/zero/null saves. Settings tests cover source validation, persistence and older-client compatibility; Cash Advance service tests cover selected-source-only calculation, direct company fallback, zero limits and snapshot preservation. These are mocked service tests rather than database or browser end-to-end coverage.
 
-CA Types reference a company Term record for their Liquidation Term. Its period and date mode are read from that relation and snapshotted on each transaction, so later Term edits do not change existing CA due dates. The selected term supersedes the module default; the due date basis comes from Module Settings. CA Type creation, updates, and status changes record the acting user ID. The Party liquidation term is removed from Party Maintenance and the database; historical CA snapshots remain. Existing event-based and optional-liquidation type rules remain in historical snapshots. Salary deduction, email/app reminders and alerts, and business-hours calculation are persisted settings without active workflows.
+CA Types reference a company Term record for their Liquidation Term. Its period and date mode are read from that relation and snapshotted on each transaction, so later Term edits do not change existing CA due dates. CA Type creation, updates, and status changes record the acting user ID.
+
+### Required type, hour-based liquidation, and due basis
+
+- **Type is required.** Every Cash Advance save, including a draft, requires an active Cash Advance Type. Existing typeless drafts still load but must pick a type before they can be saved again.
+- **Hour terms.** `TermDateMode.HOUR` is for Cash Advance liquidation only. HOUR terms count elapsed hours, not business hours. Credit-term consumers (AP, PO, DR, billing, BI, BS, SI, service invoice, Party default term) exclude HOUR terms, and the terms lookup omits them unless `includeHours=true` or `dateMode=HOUR`. The `20261117090100` migration seeds an active "48 Hours" term for each company that has terms.
+- **Default.** A type without a term uses Module Settings `defaultLiquidationHours`, which defaults to 48. Older settings that stored only `defaultLiquidationDueDays` resolve to days × 24.
+- **Due basis.** `CashAdvanceType.dueDateBasis` is `CASH_RELEASE` (labelled Fund Release) or `ACTUAL_ARRIVAL` (Travel Arrival). Null inherits Module Settings `defaultDueDateBasis`. The basis is snapshotted.
+  - **Fund Release:** `liquidationDueAt` stays null ("Awaiting release") until the first release CV/DV posts. `CashAdvanceSettlementService.stampReleaseDueDates` then sets `releasedAt` to the voucher posting time and `liquidationDueAt` to `releasedAt` plus the term. It runs on CV/DV direct-post create, on DV draft updates, through `validateLinkedSettlement` on status changes and final approval, and skips reimbursement and refund vouchers. It runs only while `releasedAt` is null, so later installments never move the due time.
+  - **Travel Arrival:** the due time is provisional from `expectedEventDate`. `PUT /:id/event-date` accepts a date or an ISO date-time and recomputes the due time from the actual arrival.
+- **Due columns.** `liquidationDueAt` (timestamptz) is the exact due instant. `liquidationDueDate` keeps its Manila calendar date for legacy readers and reports. The BLOCK_OVERDUE policy compares against `liquidationDueAt` when it is present.
+
+### Default Payment Method
+
+`CashAdvanceType.defaultPaymentTypeId` must be an active company Payment Type. It is snapshotted as `defaultPaymentTypeId`. The CA form prefills Payment Method from the type first, then from the employee's default payment type, and users can still change it. Clients that omit `dueDateBasis` or `defaultPaymentTypeId` keep the stored values.
+
+### Cash Advance Balance
+
+`GET /cash-disbursement/cash-advance/employee-balances?partyCodes=&cashAdvanceTypeId=&branchUnitId=&excludeId=` returns `limit`, `outstanding`, and `balance` per employee.
+
+- `balance` = limit − outstanding, floored at zero, or null when no limit applies.
+- It uses the same resolver as the submit policy check (`resolveEmployeeBalances`). The applicable limit comes from the selected `limitSource`, and outstanding counts pending requests at their requested or approved amount and posted requests at their settlement limit usage (unreleased commitment plus unsettled released balance).
+- The CA form shows this value as "Cash Advance Balance". The older party-lookup `availableCashAdvance` deducts full posted amounts and ignores type limits, so the CA form no longer uses it.
+
+### Duplicate fund release guard
+
+Over-release beyond the approved amount was already rejected. Now, any Employee Advance Copy From save of a CV/DV (draft included) checks the other active release documents for the same CA header: draft, for-approval, or posted CV/DV, matched by source allocation or by legacy reference row.
+
+- **Conflict.** If any exist and this voucher has no stored confirmation, the save fails with HTTP 409 `code: CA_DUPLICATE_RELEASE`. The response lists the existing releases. `likelyDuplicate` is set when an existing release has the same amount and is unposted or was created today.
+- **Confirming.** The client resends with `cashAdvanceReleaseConfirmation: { reason (10–500 chars), acknowledgedDocumentIds: ['CV:<id>', ...] }`. The acknowledged set must equal the current set of releases; otherwise the user is asked again.
+- **Recording.** A confirmed save upserts `cash_advance_release_confirmations` (unique per document and CA) and writes an `INSTALLMENT_RELEASE_CONFIRMED` CA audit event. The settlement summary returns these as `releaseConfirmations`.
+- **Editing.** Editing an already-confirmed voucher does not prompt again.
+- **Copy From count.** Copy From candidates include `existingReleaseCount`.
+
+Tests: `cash-advance-hour-liquidation.spec.ts` (hour math, basis, type required, release stamp, balance endpoint), the duplicate-release guard block in `copy-from/cash-advance-copy-source.service.spec.ts`, `cash-advance-type.service.spec.ts`, and the module-settings hours default. These are mocked unit tests; a database and browser cycle has not been run.
+
+### Other inherited rules The Party liquidation term is removed from Party Maintenance and the database; historical CA snapshots remain. Existing event-based and optional-liquidation type rules remain in historical snapshots. Salary deduction, email/app reminders and alerts, and business-hours calculation are persisted settings without active workflows.
 
 ## Effective documents
 

@@ -5385,7 +5385,8 @@
               "enum": [
                 "DAY",
                 "MONTH",
-                "YEAR"
+                "YEAR",
+                "HOUR"
               ]
             }
           },
@@ -5561,7 +5562,21 @@
               "enum": [
                 "DAY",
                 "MONTH",
-                "YEAR"
+                "YEAR",
+                "HOUR"
+              ]
+            }
+          },
+          {
+            "name": "includeHours",
+            "required": false,
+            "in": "query",
+            "description": "Include hour-based terms. Hour terms are only valid for Cash Advance liquidation, so credit-term pickers omit them by default.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
               ]
             }
           }
@@ -14131,6 +14146,71 @@
         "summary": "Get AI assistant audio transcription job status",
         "tags": [
           "AI Assistant"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/employee-balances": {
+      "get": {
+        "operationId": "CashAdvanceController_employeeBalances_v1",
+        "parameters": [
+          {
+            "name": "partyCodes",
+            "required": true,
+            "in": "query",
+            "description": "Comma-separated employee Party codes.",
+            "schema": {
+              "example": "EMP-001,EMP-002",
+              "type": "string"
+            }
+          },
+          {
+            "name": "cashAdvanceTypeId",
+            "required": false,
+            "in": "query",
+            "description": "Selected Cash Advance Type ID; required for TYPE-sourced limits.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "description": "Branch unit used to resolve Module Settings.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "excludeId",
+            "required": false,
+            "in": "query",
+            "description": "Cash Advance being edited; excluded from outstanding usage.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashAdvanceEmployeeBalancesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cash Advance Balance per employee: applicable limit less outstanding advances",
+        "tags": [
+          "Cash Advances"
         ]
       }
     },
@@ -37130,7 +37210,8 @@
             "enum": [
               "DAY",
               "MONTH",
-              "YEAR"
+              "YEAR",
+              "HOUR"
             ],
             "type": "string"
           },
@@ -37328,7 +37409,8 @@
             "enum": [
               "DAY",
               "MONTH",
-              "YEAR"
+              "YEAR",
+              "HOUR"
             ],
             "type": "string"
           },
@@ -37415,7 +37497,8 @@
             "enum": [
               "DAY",
               "MONTH",
-              "YEAR"
+              "YEAR",
+              "HOUR"
             ],
             "type": "string"
           },
@@ -37522,7 +37605,8 @@
             "enum": [
               "DAY",
               "MONTH",
-              "YEAR"
+              "YEAR",
+              "HOUR"
             ],
             "type": "string"
           },
@@ -42016,6 +42100,9 @@
           "id": {
             "type": "string"
           },
+          "code": {
+            "type": "string"
+          },
           "name": {
             "type": "string"
           },
@@ -42033,6 +42120,22 @@
           },
           "limit": {
             "type": "number",
+            "nullable": true
+          },
+          "dueDateBasis": {
+            "nullable": true,
+            "enum": [
+              "CASH_RELEASE",
+              "ACTUAL_ARRIVAL"
+            ],
+            "type": "string"
+          },
+          "defaultPaymentTypeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "defaultPaymentTypeName": {
+            "type": "string",
             "nullable": true
           },
           "status": {
@@ -42069,11 +42172,15 @@
         },
         "required": [
           "id",
+          "code",
           "name",
           "description",
           "liquidationTermId",
           "liquidationTermName",
           "limit",
+          "dueDateBasis",
+          "defaultPaymentTypeId",
+          "defaultPaymentTypeName",
           "status",
           "term",
           "termUnit",
@@ -42100,6 +42207,11 @@
       "SaveCashAdvanceTypeDto": {
         "type": "object",
         "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Required when Cash Advance Type Maintenance numbering is Manual; generated when Auto."
+          },
           "name": {
             "type": "string",
             "maxLength": 150
@@ -42116,6 +42228,20 @@
             "type": "number",
             "nullable": true,
             "minimum": 0
+          },
+          "dueDateBasis": {
+            "nullable": true,
+            "enum": [
+              "CASH_RELEASE",
+              "ACTUAL_ARRIVAL"
+            ],
+            "type": "string",
+            "description": "Liquidation clock start. CASH_RELEASE starts at the first posted fund release; ACTUAL_ARRIVAL starts at the recorded travel arrival. Null inherits Module Settings."
+          },
+          "defaultPaymentTypeId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Default Payment Method (Payment Type ID) prefilled on new Cash Advances of this type."
           }
         },
         "required": [
@@ -46756,6 +46882,10 @@
       "TransactionNumberSequenceResponseDto": {
         "type": "object",
         "properties": {
+          "branchScoped": {
+            "type": "boolean",
+            "description": "Whether numbering can be configured for selected branches."
+          },
           "temporaryCurrentNumber": {
             "type": "number",
             "description": "Current counter used to generate temporary transaction numbers."
@@ -46820,6 +46950,7 @@
           }
         },
         "required": [
+          "branchScoped",
           "temporaryCurrentNumber",
           "id",
           "moduleId",
@@ -47162,6 +47293,11 @@
             "type": "number",
             "example": 7
           },
+          "defaultLiquidationHours": {
+            "type": "number",
+            "example": 48,
+            "description": "Elapsed hours to liquidate when the Cash Advance Type has no Liquidation Term."
+          },
           "allowLiquidationTermOverride": {
             "type": "boolean"
           },
@@ -47218,6 +47354,7 @@
           "dueOffset",
           "dueOffsetUnit",
           "defaultLiquidationDueDays",
+          "defaultLiquidationHours",
           "allowLiquidationTermOverride",
           "defaultLimit",
           "limitSource",
@@ -47355,6 +47492,14 @@
             "maximum": 3650,
             "example": 7,
             "description": "Default number of calendar days from the CA Date when the employee has no Liquidation Term."
+          },
+          "defaultLiquidationHours": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 8760,
+            "example": 48,
+            "default": 48,
+            "description": "Default elapsed hours to liquidate when the Cash Advance Type has no Liquidation Term. Counted from the due date basis (fund release or travel arrival)."
           },
           "allowLiquidationTermOverride": {
             "type": "boolean",
@@ -48678,12 +48823,75 @@
           "audio"
         ]
       },
+      "CashAdvanceEmployeeBalanceDto": {
+        "type": "object",
+        "properties": {
+          "partyId": {
+            "type": "string"
+          },
+          "partyCode": {
+            "type": "string"
+          },
+          "partyName": {
+            "type": "string"
+          },
+          "limit": {
+            "type": "string",
+            "nullable": true,
+            "description": "Applicable Cash Advance limit, or null when none applies."
+          },
+          "outstanding": {
+            "type": "string",
+            "description": "Outstanding advances counted against the limit."
+          },
+          "balance": {
+            "type": "string",
+            "nullable": true,
+            "description": "Cash Advance Balance: limit less outstanding, floored at zero."
+          },
+          "limitSource": {
+            "nullable": true,
+            "enum": [
+              "TYPE",
+              "EMPLOYEE"
+            ],
+            "type": "string"
+          },
+          "hasActiveAdvance": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "partyId",
+          "partyCode",
+          "partyName",
+          "limit",
+          "outstanding",
+          "balance",
+          "limitSource",
+          "hasActiveAdvance"
+        ]
+      },
+      "CashAdvanceEmployeeBalancesResponseDto": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashAdvanceEmployeeBalanceDto"
+            }
+          }
+        },
+        "required": [
+          "records"
+        ]
+      },
       "UpdateCashAdvanceEventDateDto": {
         "type": "object",
         "properties": {
           "eventDate": {
             "type": "string",
-            "description": "Actual arrival or activity completion date."
+            "description": "Actual arrival or activity completion date (YYYY-MM-DD) or exact ISO date-time."
           }
         },
         "required": [
@@ -48998,6 +49206,24 @@
           "liquidationDueDate": {
             "type": "string",
             "description": "Liquidation deadline."
+          },
+          "liquidationDueAt": {
+            "type": "string",
+            "description": "Exact liquidation due instant (ISO). Empty until the fund release posts for a fund-release basis."
+          },
+          "releasedAt": {
+            "type": "string",
+            "description": "Posting time of the first effective fund release (ISO)."
+          },
+          "dueDateBasis": {
+            "type": "string",
+            "enum": [
+              "CASH_RELEASE",
+              "ACTUAL_ARRIVAL",
+              "ACTIVITY_COMPLETION",
+              ""
+            ],
+            "description": "Due date basis snapshotted from the Cash Advance Type."
           },
           "dateNeededAt": {
             "type": "string",
@@ -49504,6 +49730,11 @@
             "type": "number",
             "example": 3000
           },
+          "existingReleaseCount": {
+            "type": "number",
+            "example": 1,
+            "description": "Active CV/DV releases already prepared for this Cash Advance; another release needs installment confirmation."
+          },
           "grossAmount": {
             "type": "number",
             "example": 5000
@@ -49578,6 +49809,7 @@
           "amount",
           "consumedAmount",
           "availableAmount",
+          "existingReleaseCount",
           "grossAmount",
           "consumedGrossAmount",
           "availableGrossAmount",
@@ -62731,6 +62963,33 @@
           "lineNumber"
         ]
       },
+      "CashAdvanceReleaseConfirmationDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 500,
+            "description": "Why this additional release is intentional (installment reason)."
+          },
+          "acknowledgedDocumentIds": {
+            "maxItems": 100,
+            "example": [
+              "CV:120",
+              "DV:44"
+            ],
+            "description": "Existing release documents the user reviewed, as TYPE:ID. Must match the current set or the user is asked again.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "reason",
+          "acknowledgedDocumentIds"
+        ]
+      },
       "CreateCashVoucherDto": {
         "type": "object",
         "properties": {
@@ -62984,6 +63243,14 @@
             "items": {
               "$ref": "#/components/schemas/JournalEntryDto"
             }
+          },
+          "cashAdvanceReleaseConfirmation": {
+            "description": "Required when an Employee Advance already has another active release; confirms this is an intentional installment.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashAdvanceReleaseConfirmationDto"
+              }
+            ]
           }
         }
       },
@@ -63240,6 +63507,14 @@
             "items": {
               "$ref": "#/components/schemas/JournalEntryDto"
             }
+          },
+          "cashAdvanceReleaseConfirmation": {
+            "description": "Required when an Employee Advance already has another active release; confirms this is an intentional installment.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashAdvanceReleaseConfirmationDto"
+              }
+            ]
           }
         }
       },
@@ -64304,6 +64579,14 @@
             "items": {
               "$ref": "#/components/schemas/JournalEntryDto"
             }
+          },
+          "cashAdvanceReleaseConfirmation": {
+            "description": "Required when an Employee Advance already has another active release; confirms this is an intentional installment.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashAdvanceReleaseConfirmationDto"
+              }
+            ]
           }
         }
       },
@@ -64573,6 +64856,14 @@
             "items": {
               "$ref": "#/components/schemas/JournalEntryDto"
             }
+          },
+          "cashAdvanceReleaseConfirmation": {
+            "description": "Required when an Employee Advance already has another active release; confirms this is an intentional installment.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashAdvanceReleaseConfirmationDto"
+              }
+            ]
           }
         }
       },

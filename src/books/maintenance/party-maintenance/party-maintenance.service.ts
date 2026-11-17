@@ -942,7 +942,7 @@ export class PartyMaintenanceService {
 
   private async ensureTermBelongsToCompany(companyId: number, termId: bigint) {
     const term = await this.prisma.term.findFirst({
-      where: { id: termId, companyId, deletedAt: null },
+      where: { id: termId, companyId, deletedAt: null, dateMode: { not: 'HOUR' } },
       select: { id: true },
     });
 

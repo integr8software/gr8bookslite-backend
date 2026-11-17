@@ -17,9 +17,11 @@ import {
   GetCashAdvanceVoucherSourceQueryDto,
 } from './dto/cash-advance-settlement-candidates.dto';
 import {
+  CashAdvanceEmployeeBalancesResponseDto,
   CashAdvanceListResponseDto,
   CashAdvanceSingleResponseDto,
   CreateCashAdvanceDto,
+  GetCashAdvanceEmployeeBalancesQueryDto,
   GetCashAdvanceListQueryDto,
   UpdateCashAdvanceDto,
   UpdateCashAdvanceEventDateDto,
@@ -39,6 +41,18 @@ export class CashAdvanceController {
     private readonly cashAdvanceCopySourceService: CashAdvanceCopySourceService,
     private readonly settlementService: CashAdvanceSettlementService,
   ) {}
+
+  @Get('employee-balances')
+  @ApiOperation({ summary: 'Cash Advance Balance per employee: applicable limit less outstanding advances' })
+  @ApiOkResponse({ type: CashAdvanceEmployeeBalancesResponseDto })
+  employeeBalances(@CurrentUser() user: AuthUser, @Query() query: GetCashAdvanceEmployeeBalancesQueryDto) {
+    return this.cashAdvanceService.getEmployeeBalances(user, {
+      partyCodes: query.partyCodes.split(','),
+      cashAdvanceTypeId: query.cashAdvanceTypeId,
+      branchUnitId: query.branchUnitId,
+      excludeId: query.excludeId,
+    });
+  }
 
   @Put(':id/event-date')
   @ApiOperation({ summary: 'Record the actual event date for an event-based Cash Advance Type' })

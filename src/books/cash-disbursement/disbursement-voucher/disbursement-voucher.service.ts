@@ -287,7 +287,7 @@ export class DisbursementVoucherService {
           referenceModule: effectiveDto.referenceModule,
           target: 'disbursement-voucher',
         });
-        await this.cashAdvanceCopySourceService.validateCopiedDetails(tx, {
+        const cashAdvanceReleaseConfirmations = await this.cashAdvanceCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
           companyId,
           currencyCode: normalized.currencyCode,
@@ -296,6 +296,7 @@ export class DisbursementVoucherService {
           partyId: references.party?.id ?? null,
           referenceModule: effectiveDto.referenceModule,
           target: 'disbursement-voucher',
+          releaseConfirmation: dto.cashAdvanceReleaseConfirmation,
         });
         await this.journalVoucherCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
@@ -405,6 +406,8 @@ export class DisbursementVoucherService {
           where: { id: created.id },
           include: DisbursementVoucherInclude,
         });
+        await this.cashAdvanceCopySourceService.recordReleaseConfirmations(tx, user, cashAdvanceReleaseConfirmations, 'DV', saved.id, saved.transactionNo);
+        await this.cashAdvanceSettlementService.stampReleaseDueDates(tx, 'DV', created.id);
 
         await this.writeAuditEvent(
           user,
@@ -548,7 +551,7 @@ export class DisbursementVoucherService {
           referenceModule,
           target: 'disbursement-voucher',
         });
-        await this.cashAdvanceCopySourceService.validateCopiedDetails(tx, {
+        const cashAdvanceReleaseConfirmations = await this.cashAdvanceCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
           companyId,
           currencyCode: normalized.currencyCode,
@@ -558,6 +561,7 @@ export class DisbursementVoucherService {
           partyId: references.party?.id ?? current.partyId,
           referenceModule,
           target: 'disbursement-voucher',
+          releaseConfirmation: dto.cashAdvanceReleaseConfirmation,
         });
         await this.journalVoucherCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
@@ -689,6 +693,8 @@ export class DisbursementVoucherService {
           where: { id: voucherId },
           include: DisbursementVoucherInclude,
         });
+        await this.cashAdvanceCopySourceService.recordReleaseConfirmations(tx, user, cashAdvanceReleaseConfirmations, 'DV', saved.id, saved.transactionNo);
+        await this.cashAdvanceSettlementService.stampReleaseDueDates(tx, 'DV', voucherId);
 
         await this.writeAuditEvent(
           user,

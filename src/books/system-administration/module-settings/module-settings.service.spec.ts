@@ -96,6 +96,17 @@ describe('ModuleSettingsService cash advance settings', () => {
     });
   });
 
+  it('defaults liquidation to 48 elapsed hours and keeps older day-based settings as hours', async () => {
+    findFirst.mockResolvedValueOnce(null);
+    expect((await service.getCashAdvanceSettings(12)).defaultLiquidationHours).toBe(48);
+    findFirst.mockResolvedValueOnce({ settings: { defaultLiquidationDueDays: 3 } });
+    expect((await service.getCashAdvanceSettings(12)).defaultLiquidationHours).toBe(72);
+    findFirst.mockResolvedValueOnce({ settings: { defaultLiquidationDueDays: 3, defaultLiquidationHours: 36 } });
+    expect((await service.getCashAdvanceSettings(12)).defaultLiquidationHours).toBe(36);
+    findFirst.mockResolvedValueOnce({ settings: { defaultLiquidationHours: 0 } });
+    expect((await service.getCashAdvanceSettings(12)).defaultLiquidationHours).toBe(48);
+  });
+
   it.each(['TYPE', 'EMPLOYEE'] as const)('reads the configured %s limit source', async (limitSource) => {
     findFirst.mockResolvedValueOnce({ settings: { limitSource } });
     expect((await service.getCashAdvanceSettings(12)).limitSource).toBe(limitSource);
@@ -279,7 +290,7 @@ describe('ModuleSettingsService employee Cash Advance limits', () => {
     cashAdvanceLimit: new Prisma.Decimal('1250.50'),
   };
 
-  it('lists named employees with their code and decimal limit', async () => {
+  it('lists active employees with their code and decimal limit', async () => {
     const findMany = jest
       .fn()
       .mockResolvedValue([
@@ -295,7 +306,9 @@ describe('ModuleSettingsService employee Cash Advance limits', () => {
       { id: '10', code: 'EMP-10', name: 'Business Employee', limit: null },
       { id: '9', code: 'EMP-9', name: 'Jane Doe', limit: 1250.5 },
     ]);
-    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { companyId: 12, deletedAt: null, partyTypes: { has: 'EMPLOYEE' } } }));
+    expect(findMany).toHaveBeenCalledWith(
+      expect.objectContaining({ where: { companyId: 12, deletedAt: null, status: 'ACTIVE', partyTypes: { has: 'EMPLOYEE' } } }),
+    );
   });
 
   it.each([2500.75, 0, null])('saves the employee limit %s without losing the name', async (limit) => {

@@ -6,6 +6,7 @@ import { syncCompanyParty } from '../maintenance/party-maintenance/seed/company-
 import { ensureUserParty } from '../maintenance/party-maintenance/seed/user-party.seed';
 import { findPartyAccountingAccountOptions } from '../maintenance/party-maintenance/utils/party-accounting-account.util';
 import { seedCompanyBankAccountDefaults } from '../maintenance/bank-masterfile/seed/bank-masterfile.seed';
+import { seedCompanyCashAdvanceTypeDefaults } from '../maintenance/cash-advance-type/seed/cash-advance-type.seed';
 import { seedCompanyChartAccountDefaults } from '../maintenance/chart-of-accounts/seed/chart-of-accounts.seed';
 import { seedCompanyCollectionTypes } from '../maintenance/collection-type/seed/collection-types.seed';
 import { seedCompanyCreditDebitMaintenanceDefaults } from '../maintenance/credit-debit-maintenance/seed/credit-debit-maintenance.seed';
@@ -98,6 +99,7 @@ export class BooksCompanyProvisioningService {
 
       // Keep the established company initialization order. Some defaults depend on earlier catalogs.
       await seedCompanyTermsMaintenanceDefaults(db, input.company.id);
+      await seedCompanyCashAdvanceTypeDefaults(db, input.company.id);
       await seedCompanyItemVariationDefaults(db, input.company.id);
       await seedCompanyUnitOfMeasurementDefaults(db, input.company.id);
       await seedCompanyPaymentTypeMaintenanceDefaults(db, input.company.id);

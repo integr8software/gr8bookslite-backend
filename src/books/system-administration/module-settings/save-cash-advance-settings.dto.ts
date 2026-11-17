@@ -100,6 +100,18 @@ export class SaveCashAdvanceSettingsDto {
   @Max(3650)
   defaultLiquidationDueDays?: number;
 
+  @ApiPropertyOptional({
+    example: 48,
+    default: 48,
+    description:
+      'Default elapsed hours to liquidate when the Cash Advance Type has no Liquidation Term. Counted from the due date basis (fund release or travel arrival).',
+  })
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(8760)
+  defaultLiquidationHours?: number;
+
   @ApiPropertyOptional({ description: 'Allow selecting a different Liquidation Term from the employee default on a Cash Advance.' })
   @IsOptional()
   @IsBoolean()

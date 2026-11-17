@@ -1,4 +1,5 @@
 import { seedCompanyBankAccountDefaults } from '../../src/books/maintenance/bank-masterfile/seed/bank-masterfile.seed';
+import { seedCompanyCashAdvanceTypeDefaults } from '../../src/books/maintenance/cash-advance-type/seed/cash-advance-type.seed';
 import { seedCompanyChartAccountDefaults } from '../../src/books/maintenance/chart-of-accounts/seed/chart-of-accounts.seed';
 import { seedCompanyCollectionTypes } from '../../src/books/maintenance/collection-type/seed/collection-types.seed';
 import { seedCompanyDisbursementTypes } from '../../src/books/maintenance/disbursement-type/seed/disbursement-types.seed';
@@ -30,6 +31,7 @@ export async function seedAllCompanyMaintenanceDefaults() {
 
     await booksPrisma.$transaction(async (tx) => {
       await seedCompanyChartAccountDefaults(tx, company.id);
+      await seedCompanyCashAdvanceTypeDefaults(tx, company.id);
       await seedCompanyBankAccountDefaults(tx, company.id);
       await seedCompanyCollectionTypes(tx, company.id);
       await seedCompanyDisbursementTypes(tx, company.id);
