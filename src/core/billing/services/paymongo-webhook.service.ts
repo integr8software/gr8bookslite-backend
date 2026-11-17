@@ -372,12 +372,20 @@ export class PaymongoWebhookService {
         }
       }
 
+      const paymentSource = readProviderObject(paymentAttributes?.source);
+      const resolvedPaymentMethodType =
+        readProviderString(attributes.payment_method_used) ??
+        readProviderString(paymentSource?.type) ??
+        readProviderString(attributes.payment_method_type) ??
+        readProviderString(paymentAttributes?.payment_method_type);
+
       await tx.subscriptionInvoice.update({
         where: {
           id: paymentAttempt.subscriptionInvoiceId,
         },
         data: {
           status: SubscriptionInvoiceStatus.PAID,
+          amountDueInCents: 0,
           amountPaidInCents: paymentAttempt.amountInCents,
           paidAt: now,
           finalizedAt: now,
@@ -396,7 +404,7 @@ export class PaymongoWebhookService {
             paymentAttempt.applicationStatus === BillingApplicationStatus.APPLIED ? BillingApplicationStatus.APPLIED : BillingApplicationStatus.PENDING,
           externalPaymentIntentId: providerPaymentIntentId,
           externalPaymentId: providerPaymentId,
-          paymentMethodType: readProviderString(attributes.payment_method_type) ?? readProviderString(paymentAttributes?.payment_method_type),
+          paymentMethodType: resolvedPaymentMethodType,
           confirmedAt: now,
           failedAt: null,
           expiredAt: null,
