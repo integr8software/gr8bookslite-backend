@@ -391,7 +391,7 @@ jobs:
               }
             }
             const normalizedFiles = changedFiles.map(value => typeof value === 'string' ? value : (value?.path || value?.file || '')).filter(Boolean).map(value => String(value).replaceAll('\\', '/'));
-            const highRiskPattern = /(^|\/)(\.github\/workflows|dockerfile|docker-compose|web\.config|nginx|iis|k8s|helm|terraform|prisma\/migrations|prisma\/schema\.prisma|package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|next\.config|middleware\.)|(^|\/)(.*(?:controller|route|routing|proxy|auth|guard|migration|env).*)$/i;
+            const highRiskPattern = /(^|\/)(\.github\/workflows|dockerfile|docker-compose|web\.config|nginx|iis|k8s|helm|terraform|package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|next\.config|middleware\.)|(^|\/)prisma\/(?:.*\/)?(?:migrations|models)(?:\/|$)|(^|\/)prisma\/(?:.*\/)?schema\.prisma$|(^|\/)(.*(?:controller|route|routing|proxy|auth|guard|migration|env).*)$/i;
             const mediumRiskPattern = /(^|\/)(src|app|packages|api|server|config|scripts)\//i;
             const highRiskFiles = normalizedFiles.filter(file => highRiskPattern.test(file));
             const mediumRiskFiles = normalizedFiles.filter(file => !highRiskFiles.includes(file) && mediumRiskPattern.test(file));
