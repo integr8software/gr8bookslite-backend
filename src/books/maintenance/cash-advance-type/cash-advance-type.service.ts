@@ -7,9 +7,11 @@ import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { SaveCashAdvanceTypeDto } from './dto/save-cash-advance-type.dto';
+import { SystemGeneratedAuditLabel } from '../../../common/utils/audit-user.util';
 import { resolveTransactionNumberForCompanyBranch } from '../../system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 
 const CashAdvanceTypeInclude = { liquidationTerm: true, defaultPaymentType: true } satisfies Prisma.CashAdvanceTypeInclude;
+type CashAdvanceTypeRecord = Prisma.CashAdvanceTypeGetPayload<{ include: typeof CashAdvanceTypeInclude }>;
 
 @Injectable()
 export class CashAdvanceTypeService {
@@ -29,7 +31,7 @@ export class CashAdvanceTypeService {
       include: CashAdvanceTypeInclude,
       orderBy: [{ code: 'asc' }, { id: 'asc' }],
     });
-    return { records: records.map((record) => this.response(record)) };
+    return { records: await this.responses(records) };
   }
 
   async save(user: AuthUser, dto: SaveCashAdvanceTypeDto, id?: string) {
@@ -93,7 +95,8 @@ export class CashAdvanceTypeService {
           );
           return tx.cashAdvanceType.create({ data: { companyId, ...data, code, createdByUserId: user.id }, include: CashAdvanceTypeInclude });
         });
-    return { record: this.response(record) };
+    const [response] = await this.responses([record]);
+    return { record: response };
   }
 
   async setStatus(user: AuthUser, id: string, status: 'ACTIVE' | 'INACTIVE') {
@@ -107,10 +110,17 @@ export class CashAdvanceTypeService {
       data: { status, updatedByUserId: user.id },
       include: CashAdvanceTypeInclude,
     });
-    return { record: this.response(record) };
+    const [response] = await this.responses([record]);
+    return { record: response };
   }
 
-  private response(record: Prisma.CashAdvanceTypeGetPayload<{ include: typeof CashAdvanceTypeInclude }>) {
+  /** Maps records for the API, resolving audit user ids to display names in one lookup. */
+  private async responses(records: CashAdvanceTypeRecord[]) {
+    const userNames = await this.core.auditUserNames(records.flatMap((record) => [record.createdByUserId, record.updatedByUserId]));
+    return records.map((record) => this.response(record, userNames));
+  }
+
+  private response(record: CashAdvanceTypeRecord, userNames: Map<number, string>) {
     return {
       ...record,
       liquidationTerm: undefined,
@@ -124,6 +134,8 @@ export class CashAdvanceTypeService {
       dueDateBasis: record.dueDateBasis === 'CASH_RELEASE' || record.dueDateBasis === 'ACTUAL_ARRIVAL' ? record.dueDateBasis : null,
       defaultPaymentTypeId: record.defaultPaymentTypeId?.toString() ?? null,
       defaultPaymentTypeName: record.defaultPaymentType?.name ?? null,
+      createdBy: record.createdByUserId === null ? SystemGeneratedAuditLabel : (userNames.get(record.createdByUserId) ?? null),
+      updatedBy: (record.updatedByUserId && userNames.get(record.updatedByUserId)) ?? null,
     };
   }
 

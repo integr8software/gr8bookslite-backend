@@ -42161,6 +42161,14 @@
             "type": "number",
             "nullable": true
           },
+          "createdBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedBy": {
+            "type": "string",
+            "nullable": true
+          },
           "createdAt": {
             "format": "date-time",
             "type": "string"
@@ -42186,6 +42194,8 @@
           "termUnit",
           "createdByUserId",
           "updatedByUserId",
+          "createdBy",
+          "updatedBy",
           "createdAt",
           "updatedAt"
         ]

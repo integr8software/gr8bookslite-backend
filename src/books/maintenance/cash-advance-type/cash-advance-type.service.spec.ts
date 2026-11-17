@@ -22,7 +22,11 @@ describe('Cash Advance Type maintenance', () => {
         paymentType: { findFirst: paymentTypeFindFirst },
       },
     } as never,
-    { assertCompanyAccess: jest.fn(), numberingReferences: () => references } as never,
+    {
+      assertCompanyAccess: jest.fn(),
+      auditUserNames: jest.fn().mockResolvedValue(new Map([[7, 'Jane Admin']])),
+      numberingReferences: () => references,
+    } as never,
   );
 
   beforeEach(() => {
@@ -68,6 +72,8 @@ describe('Cash Advance Type maintenance', () => {
       liquidationTermId: '8',
       liquidationTermName: 'Seven days',
       limit: 2000,
+      createdBy: 'Jane Admin',
+      updatedBy: 'Jane Admin',
     });
     expect(numbering.resolveTransactionNumberForCompanyBranch).toHaveBeenCalledWith(
       expect.anything(),

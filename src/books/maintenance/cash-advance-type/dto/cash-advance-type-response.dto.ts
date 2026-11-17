@@ -16,6 +16,8 @@ export class CashAdvanceTypeResponseDto {
   @ApiProperty({ nullable: true, type: String }) termUnit!: string | null;
   @ApiProperty({ nullable: true, type: Number }) createdByUserId!: number | null;
   @ApiProperty({ nullable: true, type: Number }) updatedByUserId!: number | null;
+  @ApiProperty({ nullable: true, type: String }) createdBy!: string | null;
+  @ApiProperty({ nullable: true, type: String }) updatedBy!: string | null;
   @ApiProperty() createdAt!: Date;
   @ApiProperty() updatedAt!: Date;
 }
