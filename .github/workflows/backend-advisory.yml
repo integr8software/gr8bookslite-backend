@@ -400,11 +400,17 @@ jobs:
             const riskReason = stagingRisk === 'HIGH'
               ? 'Review deployment, reverse-proxy, API, authentication, migration, dependency, or environment impact before merging.'
               : (stagingRisk === 'MEDIUM' ? 'Run targeted staging smoke checks for the affected application paths.' : 'No common high-risk deployment paths were detected in the changed-file list.');
+            const riskAction = stagingRisk === 'HIGH'
+              ? 'Before deployment: review the affected deployment/configuration/API paths, verify migration order and rollback expectations, then run the build, tests, security checks, and staging smoke/health checks.'
+              : (stagingRisk === 'MEDIUM'
+                ? 'Before deployment: run targeted staging smoke checks for the affected application paths and confirm the build and tests pass.'
+                : 'Continue the normal build, tests, security checks, and staging smoke/health checks; no deployment-sensitive changed path was detected.');
             const stagingSection = [
               '### 🚦 Staging/deployment impact',
               '',
               '**Risk screen:** ' + stagingRisk,
-              riskReason,
+              '**Why it matters:** ' + riskReason,
+              '**Required next step:** ' + riskAction,
               riskFiles.length ? '' : 'No application/configuration files were classified as staging-sensitive.',
               riskFiles.length ? '**Files requiring review:**\n' + riskFiles.map(file => '- `' + file + '`').join('\n') : '',
               '',
