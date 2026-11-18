@@ -1,0 +1,2 @@
+-- RenameIndex
+ALTER INDEX "cash_advance_release_confirmations_company_id_cash_advance_id_i" RENAME TO "cash_advance_release_confirmations_company_id_cash_advance__idx";
