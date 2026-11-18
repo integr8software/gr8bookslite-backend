@@ -17,6 +17,13 @@ export const FinancialMaintenanceProfiles = defineAiModuleProfiles([
     summary: 'Maintains reusable disbursement type account templates used by disbursement workflows.',
   },
   {
+    moduleCode: 'CATM',
+    name: 'Cash Advance Type Maintenance',
+    area: 'Financial Maintenance',
+    aliases: ['cash advance type', 'cash advance types', 'cash advance type setup'],
+    summary: 'Maintains company cash advance types and their advance account and default settings.',
+  },
+  {
     moduleCode: 'CTM',
     name: 'Collection Type Maintenance',
     area: 'Financial Maintenance',

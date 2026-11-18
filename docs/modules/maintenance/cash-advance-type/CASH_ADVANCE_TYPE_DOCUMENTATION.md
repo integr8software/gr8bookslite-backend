@@ -1,5 +1,7 @@
 # Cash Advance Type Maintenance
 
+Neo AI registers `CATM` under Financial Maintenance with the standard explain and open tools. Cash Advance Type aliases resolve to `CATM` separately from Cash Advance (`CA`). Catalog coverage and alias precedence are verified by `src/books/ai-assistant/catalog/ai-module-profile.registry.spec.ts`.
+
 `CATM` is the Cash Advance Type Maintenance module. Its permission controls the maintenance page and writes; Cash Advance users may read the type catalog to select a type for a request. The company-wide type catalog stores a unique, immutable `code` separately from `name`.
 
 New codes use the Transaction Number Setup sequence for `CATM`. The default is automatic `CATM` plus six digits, starting at 1. Administrators can change the format or use manual input. The sequence must cover all branches because types belong to the company, not a branch. Existing records are assigned codes in creation order by the database migration; the numbering helper skips already issued codes.
