@@ -262,7 +262,7 @@ export class DeliveryReceiptService {
       : null;
     const term = termName
       ? await this.prisma.term.findFirst({
-          where: { companyId, name: termName, deletedAt: null },
+          where: { companyId, name: termName, deletedAt: null, dateMode: { not: 'HOUR' } },
           orderBy: { id: 'asc' },
           select: { id: true, name: true },
         })

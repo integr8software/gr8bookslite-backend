@@ -76,7 +76,7 @@ describe('DisbursementVoucherService', () => {
       }),
     );
     expect(allocationCreateMany).toHaveBeenCalledWith({
-      data: [expect.objectContaining({ disbursementVoucherDetailId: 50n, cashAdvanceDetailId: 10n, amountApplied: new Prisma.Decimal(100) })],
+      data: [expect.objectContaining({ disbursementVoucherDetailId: 50n, cashAdvanceId: 10n, amountApplied: new Prisma.Decimal(100) })],
     });
   });
 

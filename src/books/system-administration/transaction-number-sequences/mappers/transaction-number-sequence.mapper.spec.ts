@@ -4,11 +4,12 @@ describe('mapModuleTransactionNumberSetup', () => {
   const module = { id: 4, code: 'PO', name: 'Purchase Order' };
 
   it('returns module defaults when no branch sequences are configured', () => {
-    expect(mapModuleTransactionNumberSetup({ activeBranchIds: [10, 20], module, sequences: [] })).toEqual({
+    expect(mapModuleTransactionNumberSetup({ activeBranchIds: [10, 20], branchScoped: true, module, sequences: [] })).toEqual({
       id: 4,
       moduleId: 4,
       moduleCode: 'PO',
       moduleName: 'Purchase Order',
+      branchScoped: true,
       inputMode: 'Auto',
       prefix: 'PO',
       suffix: '',
@@ -23,9 +24,22 @@ describe('mapModuleTransactionNumberSetup', () => {
     });
   });
 
+  it('reports when a module cannot use branch-specific numbering', () => {
+    const result = mapModuleTransactionNumberSetup({
+      activeBranchIds: [10, 20],
+      branchScoped: false,
+      module: { id: 5, code: 'CATM', name: 'Cash Advance Type Maintenance' },
+      sequences: [],
+    });
+
+    expect(result.branchScoped).toBe(false);
+    expect(result.scope).toBe('all');
+  });
+
   it('limits branch scope to configured active branches and preserves the temporary counter', () => {
     const result = mapModuleTransactionNumberSetup({
       activeBranchIds: [10, 20],
+      branchScoped: true,
       module,
       sequences: [
         {
@@ -57,6 +71,7 @@ describe('mapModuleTransactionNumberSetup', () => {
   it('reports all-branch scope when each active branch is configured', () => {
     const result = mapModuleTransactionNumberSetup({
       activeBranchIds: [10, 20],
+      branchScoped: true,
       module,
       sequences: [10, 20].map((branchUnitId) => ({
         id: branchUnitId,

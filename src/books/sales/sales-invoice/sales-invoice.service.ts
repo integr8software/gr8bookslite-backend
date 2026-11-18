@@ -360,7 +360,9 @@ export class SalesInvoiceService {
         : null;
 
     const termName = this.getText(formValues, 'terms');
-    const term = termName ? await tx.term.findFirst({ where: { companyId, name: termName, deletedAt: null }, select: { id: true } }) : null;
+    const term = termName
+      ? await tx.term.findFirst({ where: { companyId, name: termName, deletedAt: null, dateMode: { not: 'HOUR' } }, select: { id: true } })
+      : null;
 
     const responsibilityCenterCode = this.getText(formValues, 'resCenter');
     const responsibilityCenter = responsibilityCenterCode

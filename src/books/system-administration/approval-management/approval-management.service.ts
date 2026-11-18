@@ -457,9 +457,9 @@ export class ApprovalManagementService {
         if (!settings.approvalAmountEnabled && dto.cashAdvanceRows !== undefined) {
           throw new BadRequestException('Approval of Amount is disabled in Cash Advance Module Settings. Refresh the Cash Advance.');
         }
-        const details = await tx.cashAdvanceDetail.findMany({
-          where: { cashAdvanceId: context.header.referenceId, companyId },
-          orderBy: { lineNumber: 'asc' },
+        // One Advance Recipient per Cash Advance: the approved-amount row is the Cash Advance itself.
+        const details = await tx.cashAdvance.findMany({
+          where: { id: context.header.referenceId, companyId, deletedAt: null },
           select: { id: true, amount: true, partyNameSnapshot: true },
         });
         const requestedTotal = details.reduce((sum, detail) => sum.plus(detail.amount), new Prisma.Decimal(0));
@@ -508,9 +508,6 @@ export class ApprovalManagementService {
           data: { approvedAmount },
         });
         if (updated.count !== 1) throw new BadRequestException('Cash Advance changed. Refresh the request before approving.');
-        for (const [index, detail] of details.entries()) {
-          await tx.cashAdvanceDetail.update({ where: { id: detail.id }, data: { approvedAmount: allocations[index] } });
-        }
       }
 
       if (!isCashAdvance)

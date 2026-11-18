@@ -11,6 +11,8 @@ export class TransactionNumberSequenceResponseDto {
   moduleId!: number;
   moduleCode!: string;
   moduleName!: string;
+  @ApiProperty({ description: 'Whether numbering can be configured for selected branches.' })
+  branchScoped!: boolean;
   inputMode!: 'Auto' | 'Manual';
   prefix!: string;
   suffix!: string;

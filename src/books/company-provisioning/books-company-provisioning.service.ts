@@ -6,6 +6,7 @@ import { syncCompanyParty } from '../maintenance/party-maintenance/seed/company-
 import { ensureUserParty } from '../maintenance/party-maintenance/seed/user-party.seed';
 import { findPartyAccountingAccountOptions } from '../maintenance/party-maintenance/utils/party-accounting-account.util';
 import { seedCompanyBankAccountDefaults } from '../maintenance/bank-masterfile/seed/bank-masterfile.seed';
+import { seedCompanyCashAdvanceTypeDefaults } from '../maintenance/cash-advance-type/seed/cash-advance-type.seed';
 import { seedCompanyChartAccountDefaults } from '../maintenance/chart-of-accounts/seed/chart-of-accounts.seed';
 import { seedCompanyCollectionTypes } from '../maintenance/collection-type/seed/collection-types.seed';
 import { seedCompanyCreditDebitMaintenanceDefaults } from '../maintenance/credit-debit-maintenance/seed/credit-debit-maintenance.seed';
@@ -96,7 +97,7 @@ export class BooksCompanyProvisioningService {
     return this.runProvisioning(async () => {
       await syncCompanyParty(db, input.company, input.headOfficeId, references);
 
-      // Keep the established company initialization order. Some defaults depend on earlier catalogs.
+      // Create posting accounts and Disbursement Types before Cash Advance Types.
       await seedCompanyTermsMaintenanceDefaults(db, input.company.id);
       await seedCompanyItemVariationDefaults(db, input.company.id);
       await seedCompanyUnitOfMeasurementDefaults(db, input.company.id);
@@ -105,6 +106,7 @@ export class BooksCompanyProvisioningService {
       await seedCompanyServicesMaintenanceDefaults(db, input.company.id);
       await seedCompanyCreditDebitMaintenanceDefaults(db, input.company.id);
       await seedCompanyDisbursementTypes(db, input.company.id);
+      await seedCompanyCashAdvanceTypeDefaults(db, input.company.id);
       await ensureUserParty(db, input.company.id, input.userId, input.headOfficeId, userProfile ?? undefined, references);
       await seedCompanyCollectionTypes(db, input.company.id);
       await seedCompanyItemCategoryDefaults(db, input.company.id);
@@ -148,7 +150,6 @@ export class BooksCompanyProvisioningService {
         const linked = await db.party.findFirst({ where: { companyId, userId: input.userId, deletedAt: null } });
         const selectedId = requested.get(companyId)?.partyId;
         const { defaultAccounts } = await findPartyAccountingAccountOptions(db, companyId);
-        const employeeAdvanceDisbursementTypeId = defaultAccounts.employeeAdvanceAccount ? BigInt(defaultAccounts.employeeAdvanceAccount) : null;
         const employeePayableDisbursementTypeId = defaultAccounts.employeePayableAccount ? BigInt(defaultAccounts.employeePayableAccount) : null;
 
         if (selectedId) {
@@ -176,7 +177,6 @@ export class BooksCompanyProvisioningService {
             data: {
               userId: input.userId,
               partyTypes: [...new Set([...selected.partyTypes, PartyType.EMPLOYEE])],
-              employeeAdvanceDisbursementTypeId: selected.employeeAdvanceDisbursementTypeId ?? employeeAdvanceDisbursementTypeId,
               employeePayableDisbursementTypeId: selected.employeePayableDisbursementTypeId ?? employeePayableDisbursementTypeId,
             },
           });
@@ -201,14 +201,10 @@ export class BooksCompanyProvisioningService {
               },
             });
           }
-          if (
-            (!linked.employeeAdvanceDisbursementTypeId && employeeAdvanceDisbursementTypeId) ||
-            (!linked.employeePayableDisbursementTypeId && employeePayableDisbursementTypeId)
-          ) {
+          if (!linked.employeePayableDisbursementTypeId && employeePayableDisbursementTypeId) {
             await db.party.update({
               where: { id: linked.id },
               data: {
-                employeeAdvanceDisbursementTypeId: linked.employeeAdvanceDisbursementTypeId ?? employeeAdvanceDisbursementTypeId,
                 employeePayableDisbursementTypeId: linked.employeePayableDisbursementTypeId ?? employeePayableDisbursementTypeId,
               },
             });
@@ -244,7 +240,6 @@ export class BooksCompanyProvisioningService {
             partyCodeNo,
             classification: PartyClassification.INDIVIDUAL,
             partyTypes: [PartyType.EMPLOYEE],
-            employeeAdvanceDisbursementTypeId,
             employeePayableDisbursementTypeId,
             status: input.pendingVerification ? PartyStatus.INACTIVE : PartyStatus.ACTIVE,
             pendingUserVerification: input.pendingVerification ?? false,
@@ -305,6 +300,7 @@ export class BooksCompanyProvisioningService {
           await tx.itemAttributeValue?.deleteMany?.({ where: { itemAttribute: { companyId } } });
           await tx.itemAttribute?.deleteMany?.({ where: { companyId } });
           await tx.term?.deleteMany?.({ where: { companyId } });
+          await tx.cashAdvanceType?.deleteMany?.({ where: { companyId } });
           await tx.defaultAccount?.deleteMany?.({ where: { companyId } });
           await tx.chartAccount?.updateMany?.({ where: { companyId }, data: { parentAccountId: null } });
           await tx.chartAccount?.deleteMany?.({ where: { companyId } });
