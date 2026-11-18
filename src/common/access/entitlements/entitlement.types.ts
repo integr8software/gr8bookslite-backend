@@ -17,6 +17,7 @@ export type EntitledModuleRecord = {
 export type PlanModuleEntitlementSource<TEnabledModule extends EntitledModuleRecord = EntitledModuleRecord> = {
   company: {
     subscriptions?: Array<{
+      addOns?: Array<{ addOn: { modules?: TEnabledModule[] } }>;
       plan: {
         systems: Array<{
           system: {

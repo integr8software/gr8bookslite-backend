@@ -7,6 +7,7 @@ import { AuthModule } from './auth/auth.module';
 import { BillingModule } from './billing/billing.module';
 import { MasterDefaultRolesModule } from './master/default-roles/master-default-roles.module';
 import { ModuleSystemsModule } from './master/module-systems/module-systems.module';
+import { MasterAddOnsModule } from './master/add-ons/master-add-ons.module';
 import { MasterPlanAndPackagesModule } from './master/plan-and-packages/master-plan-and-packages.module';
 import { OnboardingModule } from './onboarding/onboarding.module';
 import { UsersModule } from './users/users.module';
@@ -33,6 +34,7 @@ import { TablePreferencesModule } from './table-preferences/table-preferences.mo
     OnboardingModule,
     ModuleSystemsModule,
     MasterPlanAndPackagesModule,
+    MasterAddOnsModule,
     MasterDefaultRolesModule,
     DashboardModule,
     AddressModule,

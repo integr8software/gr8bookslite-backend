@@ -5,11 +5,14 @@ export class CreateManualCheckoutSessionDto {
   @IsEnum(BillingPaymentPurpose)
   purpose!: BillingPaymentPurpose;
 
+  // Required for ONBOARDING / RENEWAL / ADDITIONAL_COMPANY. Add-on purposes use the company's current subscription.
+  @IsOptional()
   @IsString()
-  planCode!: string;
+  planCode?: string;
 
+  @IsOptional()
   @IsEnum(BillingCycle)
-  billingCycle!: BillingCycle;
+  billingCycle?: BillingCycle;
 
   @IsOptional()
   @IsInt()

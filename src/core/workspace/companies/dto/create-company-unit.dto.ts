@@ -37,4 +37,9 @@ export class CreateCompanyUnitDto {
   @IsOptional()
   @IsInt()
   parentUnitId?: number;
+
+  /** Paid prorated add-on checkout, required when the plan charges for an extra branch. */
+  @IsOptional()
+  @IsInt()
+  paymentAttemptId?: number;
 }

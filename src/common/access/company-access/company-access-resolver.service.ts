@@ -11,6 +11,7 @@ import {
 import { JwtPayload } from '../../interfaces/jwt-payload.interface';
 import { getSubscriptionAccessDenialReason } from '../../utils/subscription-access.util';
 import { CorePrismaService } from '../../../prisma/core-prisma.service';
+import { ActiveCompanyAddOnsInclude } from '../entitlements/entitlement.service';
 import type { ActiveUserRecord, CompanyAccessContext, MembershipAccessRecord } from './company-access-resolver.types';
 
 @Injectable()
@@ -100,6 +101,7 @@ export class CompanyAccessResolver {
                 },
               },
               include: {
+                addOns: ActiveCompanyAddOnsInclude,
                 plan: {
                   include: {
                     systems: {

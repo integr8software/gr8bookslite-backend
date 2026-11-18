@@ -1,4 +1,4 @@
-import { CompanyUnitType, MembershipStatus, Prisma } from '#gr8neo/prisma/core';
+import { CompanySubscriptionAddOnStatus, CompanyUnitType, MembershipStatus, Prisma } from '#gr8neo/prisma/core';
 
 export const WorkspaceBillingSubscriptionCompanyInclude = {
   _count: {
@@ -19,6 +19,10 @@ export const WorkspaceBillingSubscriptionCompanyInclude = {
         },
       },
     },
+  },
+  units: {
+    where: { isActive: true, type: CompanyUnitType.SATELLITE },
+    select: { id: true },
   },
   createdByUser: {
     select: {
@@ -53,6 +57,11 @@ export const WorkspaceBillingSubscriptionCompanyInclude = {
         },
       },
       planPrice: true,
+      addOns: {
+        where: { status: CompanySubscriptionAddOnStatus.ACTIVE },
+        include: { addOn: { include: { prices: { where: { isActive: true } } } } },
+        orderBy: [{ id: 'asc' }],
+      },
       paymentMethods: {
         orderBy: [{ isDefault: 'desc' }, { createdAt: 'desc' }],
       },
