@@ -15,7 +15,7 @@ describe('mapCashAdvance', () => {
         partyCodeSnapshot: '',
         partyNameSnapshot: '',
         party: { partyCodeNo: 'EMP-001', partyName: 'Juan Dela Cruz' },
-        details: [{ disbursementAccount: { accountCode: '1300', accountTitle: 'Employee Advances' }, disbursementType: { id: 101n, name: 'Cash Advance' } }],
+        disbursementAccount: { accountCode: '1300', accountTitle: 'Employee Advances' },
         disbursementType: { id: 101n, name: 'Cash Advance' },
         accountCodeSnapshot: '',
         accountTitleSnapshot: '',

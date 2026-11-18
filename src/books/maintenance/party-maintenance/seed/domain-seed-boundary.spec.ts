@@ -11,9 +11,7 @@ describe('Books seed inputs across the Core boundary', () => {
   it('initializes an employee from the supplied Core profile without querying a Core User', async () => {
     const tx = { booksAuditOutbox: {}, party: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn().mockResolvedValue({}) } };
     jest.spyOn(numbering, 'resolveSeedPartyCode').mockResolvedValue('PTY-1');
-    jest
-      .spyOn(accountingOptions, 'findPartyAccountingAccountOptions')
-      .mockResolvedValue({ defaultAccounts: { employeeAdvanceAccount: '901', employeePayableAccount: '82' } } as never);
+    jest.spyOn(accountingOptions, 'findPartyAccountingAccountOptions').mockResolvedValue({ defaultAccounts: { employeePayableAccount: '82' } } as never);
     await ensureUserParty(tx as never, 11, 7, 22, { name: 'Jane Smith', email: 'jane@example.test', contactNumber: null });
     expect(tx.party.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
@@ -22,7 +20,6 @@ describe('Books seed inputs across the Core boundary', () => {
         firstName: 'Jane',
         lastName: 'Smith',
         partyCodeNo: 'PTY-1',
-        employeeAdvanceDisbursementTypeId: 901n,
         employeePayableDisbursementTypeId: 82n,
       }),
     });
@@ -38,12 +35,10 @@ describe('Books seed inputs across the Core boundary', () => {
 
   it('does not create an Employee party when required defaults are unavailable', async () => {
     const tx = { party: { findFirst: jest.fn().mockResolvedValue(null), create: jest.fn() } };
-    jest
-      .spyOn(accountingOptions, 'findPartyAccountingAccountOptions')
-      .mockResolvedValue({ defaultAccounts: { employeeAdvanceAccount: '', employeePayableAccount: '' } } as never);
+    jest.spyOn(accountingOptions, 'findPartyAccountingAccountOptions').mockResolvedValue({ defaultAccounts: { employeePayableAccount: '' } } as never);
 
     await expect(ensureUserParty(tx as never, 11, 7, 22, { name: 'Jane Smith', email: 'jane@example.test', contactNumber: null })).rejects.toThrow(
-      'Configure the default Employee advance disbursement type and payable account',
+      'Configure the default Employee payable account',
     );
     expect(tx.party.create).not.toHaveBeenCalled();
   });

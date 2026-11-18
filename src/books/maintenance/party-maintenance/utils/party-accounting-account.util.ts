@@ -23,7 +23,6 @@ export const PartyAccountingAccountFields = [
   'customerAdvanceAccount',
   'defaultPayableAccount',
   'vendorAdvanceAccount',
-  'employeeAdvanceAccount',
   'employeePayableAccount',
 ] as const satisfies readonly PartyAccountingAccountField[];
 
@@ -44,10 +43,6 @@ export const PartyAccountingAccountConfig = {
     defaultRole: 'VENDOR_ADVANCE_ACCOUNT',
     selectionGroupRole: 'ACCOUNTS_RECEIVABLE_GROUP',
   },
-  employeeAdvanceAccount: {
-    defaultRole: 'EMPLOYEE_ADVANCE_ACCOUNT',
-    selectionGroupRole: 'ACCOUNTS_RECEIVABLE_GROUP',
-  },
   employeePayableAccount: {
     defaultRole: 'EMPLOYEE_PAYABLE_ACCOUNT',
     selectionGroupRole: 'OTHER_CURRENT_LIABILITIES_GROUP',
@@ -66,7 +61,6 @@ const PartyAccountingAccountRoleTags = {
   CUSTOMER_ADVANCE_ACCOUNT: SystemAccountGroupTags.partyCustomerAdvanceAccount,
   DEFAULT_PAYABLE_ACCOUNT: SystemAccountGroupTags.partyDefaultPayableAccount,
   DEFAULT_RECEIVABLE_ACCOUNT: SystemAccountGroupTags.partyDefaultReceivableAccount,
-  EMPLOYEE_ADVANCE_ACCOUNT: SystemAccountGroupTags.partyEmployeeAdvanceAccount,
   EMPLOYEE_PAYABLE_ACCOUNT: SystemAccountGroupTags.partyEmployeePayableAccount,
   OTHER_CURRENT_LIABILITIES_GROUP: SystemAccountGroupTags.partyOtherCurrentLiabilitiesGroup,
   VENDOR_ADVANCE_ACCOUNT: SystemAccountGroupTags.partyVendorAdvanceAccount,
@@ -96,7 +90,6 @@ export function buildPartyAccountingAccountOptions(
   ) as PartyAccountingAccountOptions;
 
   const employeeTypes = employeeDisbursementTypes.filter((type) => type.expenseCoa?.isPostingAccount);
-  defaultAccounts.employeeAdvanceAccount = employeeTypes.find((type) => type.name === 'Advances To Employees')?.id.toString() ?? '';
   const payableDefault =
     employeeTypes.find((type) => type.name === EmployeeReimbursementPayableDisbursementTypeName) ??
     employeeTypes.find((type) => type.expenseCoa?.id.toString() === defaultAccounts.employeePayableAccount);
@@ -113,7 +106,6 @@ export function buildPartyAccountingAccountOptions(
         ]
       : [],
   );
-  accountOptions.employeeAdvanceAccount = employeeOptions;
   accountOptions.employeePayableAccount = employeeOptions;
 
   return {

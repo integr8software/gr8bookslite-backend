@@ -135,7 +135,6 @@ describe('WorkspaceUsersService', () => {
       data: {
         userId: 50,
         partyTypes: [PartyType.CUSTOMER, PartyType.EMPLOYEE],
-        employeeAdvanceDisbursementTypeId: null,
         employeePayableDisbursementTypeId: null,
       },
     });
@@ -165,7 +164,6 @@ describe('WorkspaceUsersService', () => {
 
     expect(tx.party.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        employeeAdvanceDisbursementTypeId: 901n,
         employeePayableDisbursementTypeId: 903n,
       }),
     });
@@ -199,7 +197,6 @@ describe('WorkspaceUsersService', () => {
       companyId: 20,
       userId: null,
       partyTypes: [PartyType.CUSTOMER],
-      employeeAdvanceDisbursementTypeId: 902n,
       employeePayableDisbursementTypeId: null,
     });
 
@@ -207,7 +204,7 @@ describe('WorkspaceUsersService', () => {
 
     expect(tx.party.updateMany).toHaveBeenCalledWith({
       where: expect.anything(),
-      data: expect.objectContaining({ employeeAdvanceDisbursementTypeId: 902n, employeePayableDisbursementTypeId: 903n }),
+      data: expect.objectContaining({ employeePayableDisbursementTypeId: 903n }),
     });
   });
 
