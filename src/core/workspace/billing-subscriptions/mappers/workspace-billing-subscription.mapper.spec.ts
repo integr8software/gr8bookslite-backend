@@ -132,6 +132,62 @@ describe('workspace-billing-subscription.mapper', () => {
     expect(mapped.invoices[0]?.invoiceNo).toBe('GBN-INV-100');
   });
 
+  it('adds granted module add-ons on top of the plan price and lists them', () => {
+    const mapped = mapWorkspaceBillingCompanySubscription(
+      {
+        id: 10,
+        name: 'Gr8Books HQ',
+        baseCurrencyCode: 'PHP',
+        isActive: true,
+        status: CompanyStatus.ACTIVE,
+        createdAt: new Date('2025-06-01T00:00:00.000Z'),
+        _count: { units: 0, memberships: 0 },
+        createdByUser: null,
+        billingPaymentMethods: [],
+        billingPaymentAttempts: [],
+        subscriptions: [
+          {
+            id: 42,
+            status: SubscriptionStatus.ACTIVE,
+            billingCycle: BillingCycle.YEARLY,
+            billingMode: BillingMode.MANUAL,
+            externalPaymentMethodId: null,
+            cancelAtPeriodEnd: false,
+            startsAt: new Date('2026-01-01T00:00:00.000Z'),
+            nextBillingAt: new Date('2027-01-01T00:00:00.000Z'),
+            endsAt: new Date('2027-01-01T00:00:00.000Z'),
+            trialEndsAt: null,
+            plan: {
+              id: 3,
+              code: 'PLAN',
+              name: 'Plan',
+              currency: 'PHP',
+              prices: [{ billingCycle: BillingCycle.YEARLY, priceInCents: 600000, compareAtInCents: null }],
+              usageRules: [],
+              discountTiers: [],
+            },
+            planPrice: null,
+            addOns: [
+              {
+                addOnId: 7,
+                billingCycle: BillingCycle.YEARLY,
+                priceInCents: 1000000,
+                addOn: { name: 'Advanced Reporting', prices: [] },
+              },
+            ],
+            paymentMethods: [],
+            invoices: [],
+          },
+        ],
+      } as never,
+      fixedNow,
+    );
+
+    expect(mapped.moduleAddOns).toEqual([{ addOnId: 7, name: 'Advanced Reporting', billingAmountInCents: 1000000 }]);
+    expect(mapped.pricing.addOnTotalInCents).toBe(1000000);
+    expect(mapped.pricing.totalDueInCents).toBe(1600000);
+  });
+
   it('maps paid manual renewal invoices and payment attempts with GCash provider details and updated 1-year period', () => {
     const rawWebhookPayload = {
       data: {

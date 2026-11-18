@@ -4,9 +4,9 @@
 
 Gr8Books Neo now uses a strict SaaS plan-based entitlement model.
 
-Company module access is not customized per company. A company receives modules only through its active subscription plan.
+Company module access is not stored per company. A company receives modules through its active subscription plan, plus any **module add-ons** granted to that subscription (see `docs/modules/system-administration/MASTER_ADD_ONS_DOCUMENTATION.md`).
 
-If a customer needs a different module mix, the correct solution is to create or assign a different plan. The platform does not support one-off company module exceptions.
+An add-on is a Super Admin managed bundle of modules with its own monthly and yearly price, billed on top of the plan. For a different base module mix, create or assign a different plan. The platform does not support ad hoc per-company module rows outside plans and granted add-ons.
 
 ## Entitlement Flow
 
@@ -18,9 +18,15 @@ Company
   -> ModuleSystem
   -> ModuleSystemModule
   -> Module
+
+CompanySubscription
+  -> CompanySubscriptionAddOn (ACTIVE)
+  -> AddOn
+  -> AddOnModule
+  -> Module
 ```
 
-This is the only runtime source of company module access.
+These two paths are the only runtime sources of company module access. `EntitlementService` merges both and de-duplicates by module id.
 
 ## Core Rules
 
@@ -30,7 +36,7 @@ This is the only runtime source of company module access.
 - A module system contains the actual modules.
 - Runtime access is resolved by `EntitlementService`.
 - Feature services must not query plan/module-system tables directly for entitlement decisions.
-- Feature services must not store or infer company-specific module overrides.
+- Feature services must not store or infer company-specific module overrides; add-on grants are resolved only by `EntitlementService`.
 - `/auth/me` still returns `enabledModules` for frontend compatibility, but the values are plan-derived.
 
 ## Removed Legacy Model

@@ -1,7 +1,11 @@
 import { BillingPaymentPurpose } from '#gr8neo/prisma/core';
 import { IsIn, IsInt, IsString, IsUrl, Min } from 'class-validator';
 
-export const AddOnPurposes = [BillingPaymentPurpose.ADDITIONAL_USER, BillingPaymentPurpose.ADDITIONAL_BRANCH] as const;
+export const AddOnPurposes = [
+  BillingPaymentPurpose.ADDITIONAL_USER,
+  BillingPaymentPurpose.ADDITIONAL_BRANCH,
+  BillingPaymentPurpose.ADDITIONAL_SATELLITE,
+] as const;
 export type AddOnPurpose = (typeof AddOnPurposes)[number];
 
 export class AddOnQuoteDto {

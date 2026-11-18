@@ -19,6 +19,7 @@ import {
   BillingCycle,
   BillingProvider,
   CompanyStatus,
+  CompanySubscriptionAddOnStatus,
   CompanyUnitType,
   MembershipRole,
   MembershipStatus,
@@ -39,7 +40,14 @@ import { AttachCompanySubscriptionPaymentMethodDto } from './dto/attach-company-
 import { CancelCompanySubscriptionDto } from './dto/cancel-company-subscription.dto';
 import { AddOnChargeDto, AddOnChargeResponseDto, AddOnPurpose, AddOnPurposes, AddOnQuoteDto } from './dto/add-on-quote.dto';
 import { CreateManualCheckoutSessionDto } from './dto/create-manual-checkout-session.dto';
-import { calculateProratedAddOnCharge, getBillingCycleMonthMultiplier } from '../workspace/billing-subscriptions/utils/billing-quote.util';
+import {
+  calculateMetricAddOnQuote,
+  calculateModuleAddOns,
+  calculateProratedAddOnCharge,
+  getBillingCycleMonthMultiplier,
+  isSatelliteBilledSeparately,
+  UsageAddOnPriceQuery,
+} from '../workspace/billing-subscriptions/utils/billing-quote.util';
 import { SubscribeCompanyDto } from './dto/subscribe-company.dto';
 import { PaymongoRequestException, PaymongoService } from './services/paymongo.service';
 import { BillingPaymentApplicationService } from './services/billing-payment-application.service';
@@ -228,24 +236,35 @@ export class BillingService {
   }
 
   async createManualCheckoutSession(user: AuthUser, dto: CreateManualCheckoutSessionDto) {
-    const addOn = this.isAddOnPurpose(dto.purpose) ? await this.resolveAddOnCheckoutContext(user, dto.purpose, dto.companyId) : null;
-    const context = addOn ?? (await this.resolveManualCheckoutContext(user, dto));
+    // Pays the company's open renewal add-on invoice (AUTO renewals cannot charge the extras off-session).
+    const openRenewalAddOn =
+      dto.purpose === BillingPaymentPurpose.RENEWAL_ADDON ? await this.resolveOpenRenewalAddOnCheckoutContext(user, dto.companyId) : null;
+    const addOn = !openRenewalAddOn && this.isAddOnPurpose(dto.purpose) ? await this.resolveAddOnCheckoutContext(user, dto.purpose, dto.companyId) : null;
+    const context = openRenewalAddOn ?? addOn ?? (await this.resolveManualCheckoutContext(user, dto));
     const { company, plan, planPrice } = context;
-    const billingCycle = addOn ? addOn.billingCycle : (dto.billingCycle as BillingCycle);
+    const billingCycle = openRenewalAddOn ? openRenewalAddOn.billingCycle : addOn ? addOn.billingCycle : (dto.billingCycle as BillingCycle);
     const shouldDeferAdditionalCompanySubscription = dto.purpose === BillingPaymentPurpose.ADDITIONAL_COMPANY;
     // Add-ons bill against the existing subscription; never create or reset one for them.
-    const subscription: { id: number } | null = addOn
-      ? addOn.subscription
-      : shouldDeferAdditionalCompanySubscription
-        ? null
-        : await this.ensureManualCompanySubscription({
-            companyId: company.id,
-            ownerUserId: user.id,
-            planId: plan.id,
-            planPriceId: planPrice.id,
-            billingCycle,
-          });
+    const subscription: { id: number } | null = openRenewalAddOn
+      ? openRenewalAddOn.subscription
+      : addOn
+        ? addOn.subscription
+        : shouldDeferAdditionalCompanySubscription
+          ? null
+          : await this.ensureManualCompanySubscription({
+              companyId: company.id,
+              ownerUserId: user.id,
+              planId: plan.id,
+              planPriceId: planPrice.id,
+              billingCycle,
+            });
     const isPaidTrialOnboarding = dto.purpose === BillingPaymentPurpose.ONBOARDING && (plan.trialDays ?? 0) > 0 && (plan.trialPriceInCents ?? 0) > 0;
+
+    // A renewal bills the plan plus the company's usage and module add-ons, matching the Billing page total.
+    const renewalAddOnsInCents =
+      !addOn && subscription && dto.purpose === BillingPaymentPurpose.RENEWAL
+        ? await this.calculateRenewalAddOnsInCents({ companyId: company.id, subscriptionId: subscription.id, planId: plan.id, billingCycle })
+        : 0;
 
     const periodStart = new Date();
     const periodEnd = addOn
@@ -259,26 +278,28 @@ export class BillingService {
             intervalCount: planPrice.intervalCount,
             intervalUnit: planPrice.intervalUnit,
           });
-    const invoice = await this.ensureManualSubscriptionInvoice({
-      companyId: company.id,
-      ownerUserId: user.id,
-      companySubscriptionId: subscription?.id ?? null,
-      subscriptionPlanId: plan.id,
-      subscriptionPlanPriceId: planPrice.id,
-      purpose: dto.purpose,
-      billingCycle,
-      planCode: plan.code,
-      planName: plan.name,
-      description: addOn
-        ? this.describeAddOnCharge(dto.purpose, periodStart, addOn.quote.periodEnd)
-        : isPaidTrialOnboarding
-          ? `${plan.name} ${plan.trialDays}-day trial manual payment`
-          : `${plan.name} ${this.getBillingCycleLabel(billingCycle)} manual payment`,
-      amountInCents: addOn ? addOn.quote.amountInCents : isPaidTrialOnboarding ? plan.trialPriceInCents : planPrice.priceInCents,
-      currency: plan.currency,
-      periodStart,
-      periodEnd,
-    });
+    const invoice = openRenewalAddOn
+      ? openRenewalAddOn.invoice
+      : await this.ensureManualSubscriptionInvoice({
+          companyId: company.id,
+          ownerUserId: user.id,
+          companySubscriptionId: subscription?.id ?? null,
+          subscriptionPlanId: plan.id,
+          subscriptionPlanPriceId: planPrice.id,
+          purpose: dto.purpose,
+          billingCycle,
+          planCode: plan.code,
+          planName: plan.name,
+          description: addOn
+            ? this.describeAddOnCharge(dto.purpose, periodStart, addOn.quote.periodEnd)
+            : isPaidTrialOnboarding
+              ? `${plan.name} ${plan.trialDays}-day trial manual payment`
+              : `${plan.name} ${this.getBillingCycleLabel(billingCycle)} manual payment${renewalAddOnsInCents > 0 ? ' including add-ons' : ''}`,
+          amountInCents: addOn ? addOn.quote.amountInCents : isPaidTrialOnboarding ? plan.trialPriceInCents : planPrice.priceInCents + renewalAddOnsInCents,
+          currency: plan.currency,
+          periodStart,
+          periodEnd,
+        });
     const reusableAttempt = await this.findReusableManualCheckoutAttempt(invoice.id);
 
     if (reusableAttempt?.externalCheckoutSessionId) {
@@ -351,7 +372,7 @@ export class BillingService {
         amountInCents: paymentAttempt.amountInCents,
         currency: paymentAttempt.currency,
         description: invoice.description ?? `${plan.name} manual payment`,
-        lineItemName: addOn ? (invoice.description ?? 'Prorated add-on') : `${plan.name} (${this.getBillingCycleLabel(billingCycle)})`,
+        lineItemName: addOn || openRenewalAddOn ? (invoice.description ?? 'Add-ons') : `${plan.name} (${this.getBillingCycleLabel(billingCycle)})`,
         metadata,
         referenceNumber: `GBN-${paymentAttempt.id}`,
         successUrl,
@@ -943,13 +964,16 @@ export class BillingService {
       };
     }
 
-    const metric = purpose === BillingPaymentPurpose.ADDITIONAL_USER ? SubscriptionUsageMetric.USER : SubscriptionUsageMetric.BRANCH;
+    const usageAddOns = await this.loadUsageAddOns();
+    const usage = await this.countBillableUsage(companyId, usageAddOns);
+    const metric =
+      purpose === BillingPaymentPurpose.ADDITIONAL_USER
+        ? SubscriptionUsageMetric.USER
+        : purpose === BillingPaymentPurpose.ADDITIONAL_SATELLITE && usage.satellitesSeparate
+          ? SubscriptionUsageMetric.SATELLITE
+          : SubscriptionUsageMetric.BRANCH;
     const currentCount =
-      metric === SubscriptionUsageMetric.USER
-        ? await this.prisma.membership.count({ where: { companyId, status: { not: MembershipStatus.REMOVED } } })
-        : await this.prisma.companyUnit.count({
-            where: { companyId, isActive: true, type: { in: [CompanyUnitType.BRANCH, CompanyUnitType.SATELLITE] } },
-          });
+      metric === SubscriptionUsageMetric.USER ? usage.users : metric === SubscriptionUsageMetric.SATELLITE ? usage.satellites : usage.branches;
     let periodStart = subscription.currentPeriodStartAt ?? subscription.startsAt;
 
     if (periodStart.getTime() >= periodEnd.getTime()) {
@@ -963,6 +987,7 @@ export class BillingService {
       billingCycle: subscription.billingCycle,
       usageRules: subscription.plan.usageRules,
       discountTiers: subscription.plan.discountTiers,
+      usageAddOns,
       periodStart,
       periodEnd,
       now,
@@ -1121,7 +1146,14 @@ export class BillingService {
   private describeAddOnCharge(purpose: BillingPaymentPurpose, from: Date, to: Date) {
     const format = (date: Date) => date.toLocaleDateString('en-PH', { month: 'short', day: 'numeric', timeZone: 'Asia/Manila' });
 
-    return `${purpose === BillingPaymentPurpose.ADDITIONAL_USER ? 'Additional user' : 'Additional branch'} (prorated ${format(from)} – ${format(to)})`;
+    const label =
+      purpose === BillingPaymentPurpose.ADDITIONAL_USER
+        ? 'Additional user'
+        : purpose === BillingPaymentPurpose.ADDITIONAL_SATELLITE
+          ? 'Additional satellite'
+          : 'Additional branch';
+
+    return `${label} (prorated ${format(from)} – ${format(to)})`;
   }
 
   /**
@@ -1186,6 +1218,190 @@ export class BillingService {
     if (claimed !== 1) {
       throw new ConflictException('This payment has already been used.');
     }
+  }
+
+  private async calculateRenewalAddOnsInCents(input: { companyId: number; subscriptionId: number; planId: number; billingCycle: BillingCycle }) {
+    const usageAddOns = await this.loadUsageAddOns();
+    const [plan, usage, grants] = await Promise.all([
+      this.prisma.subscriptionPlan.findUnique({
+        where: { id: input.planId },
+        select: { usageRules: { where: { isActive: true } }, discountTiers: { where: { isActive: true } } },
+      }),
+      this.countBillableUsage(input.companyId, usageAddOns),
+      this.prisma.companySubscriptionAddOn.findMany({
+        where: { companySubscriptionId: input.subscriptionId, status: CompanySubscriptionAddOnStatus.ACTIVE },
+        include: { addOn: { include: { prices: { where: { isActive: true } } } } },
+      }),
+    ]);
+    const pricing = { billingCycle: input.billingCycle, usageRules: plan?.usageRules ?? [], discountTiers: plan?.discountTiers ?? [], usageAddOns };
+    const usageTotal =
+      calculateMetricAddOnQuote({ ...pricing, metric: SubscriptionUsageMetric.BRANCH, actualCount: usage.branches }).billingAmountInCents +
+      calculateMetricAddOnQuote({ ...pricing, metric: SubscriptionUsageMetric.SATELLITE, actualCount: usage.satellites }).billingAmountInCents +
+      calculateMetricAddOnQuote({ ...pricing, metric: SubscriptionUsageMetric.USER, actualCount: usage.users }).billingAmountInCents;
+
+    return usageTotal + calculateModuleAddOns(grants, input.billingCycle).reduce((sum, item) => sum + item.billingAmountInCents, 0);
+  }
+
+  /**
+   * AUTO billing: PayMongo bills only the plan amount, so after a paid PayMongo renewal invoice the
+   * company's usage extras and module add-ons are charged to the saved card as a separate RENEWAL_ADDON
+   * invoice. One charge per renewal period; a failed or 3-D Secure charge leaves the invoice OPEN.
+   */
+  async chargeRenewalAddOns(companySubscriptionId: number, renewal: { periodStartAt: Date | null; periodEndAt: Date | null }) {
+    const subscription = await this.prisma.companySubscription.findUnique({
+      where: { id: companySubscriptionId },
+      include: { company: { select: { id: true, createdByUserId: true } }, plan: { include: { prices: { where: { isActive: true } } } } },
+    });
+    const paymentMethodId = subscription?.billingMode === BillingMode.AUTO ? subscription.externalPaymentMethodId : null;
+    const planPrice = subscription?.plan.prices.find((price) => price.billingCycle === subscription.billingCycle);
+
+    if (!subscription || !paymentMethodId || !planPrice) {
+      return { status: 'SKIPPED' as const };
+    }
+
+    const periodStart = renewal.periodStartAt ?? new Date();
+    const alreadyBilled = await this.prisma.subscriptionInvoice.findFirst({
+      where: { companySubscriptionId, purpose: BillingPaymentPurpose.RENEWAL_ADDON, periodStartAt: periodStart },
+      select: { id: true },
+    });
+
+    if (alreadyBilled) {
+      return { status: 'SKIPPED' as const };
+    }
+
+    const amountInCents = await this.calculateRenewalAddOnsInCents({
+      companyId: subscription.companyId,
+      subscriptionId: subscription.id,
+      planId: subscription.subscriptionPlanId,
+      billingCycle: subscription.billingCycle,
+    });
+
+    if (amountInCents <= 0) {
+      return { status: 'SKIPPED' as const };
+    }
+
+    const ownerUserId = subscription.company.createdByUserId;
+    const description = `${subscription.plan.name} ${this.getBillingCycleLabel(subscription.billingCycle)} add-ons`;
+    const invoice = await this.ensureManualSubscriptionInvoice({
+      companyId: subscription.companyId,
+      ownerUserId,
+      companySubscriptionId: subscription.id,
+      subscriptionPlanId: subscription.plan.id,
+      subscriptionPlanPriceId: planPrice.id,
+      purpose: BillingPaymentPurpose.RENEWAL_ADDON,
+      billingCycle: subscription.billingCycle,
+      planCode: subscription.plan.code,
+      planName: subscription.plan.name,
+      description,
+      amountInCents,
+      currency: subscription.plan.currency,
+      periodStart,
+      periodEnd: renewal.periodEndAt ?? subscription.nextBillingAt ?? periodStart,
+      reuseOpenInvoice: false,
+    });
+    const frontendUrl = this.configService.get<string>('FRONTEND_URL') ?? '';
+    const attempt = await this.createManualPaymentAttempt({
+      invoiceId: invoice.id,
+      companyId: subscription.companyId,
+      ownerUserId,
+      companySubscriptionId: subscription.id,
+      subscriptionPlanId: subscription.plan.id,
+      subscriptionPlanPriceId: planPrice.id,
+      purpose: BillingPaymentPurpose.RENEWAL_ADDON,
+      amountInCents,
+      currency: invoice.currency,
+      successUrl: frontendUrl,
+      cancelUrl: frontendUrl,
+      billingCycle: subscription.billingCycle,
+      planCode: subscription.plan.code,
+    });
+    const fail = async (message: string) => {
+      await this.prisma.billingPaymentAttempt.update({
+        where: { id: attempt.id },
+        data: { status: BillingPaymentAttemptStatus.FAILED, failedAt: new Date(), applicationError: message },
+      });
+      this.logger.warn(`Renewal add-on charge ${attempt.id} for company ${subscription.companyId} not collected: ${message}`);
+
+      return { status: 'FAILED' as const, paymentAttemptId: attempt.id };
+    };
+
+    try {
+      const intent = await this.paymongoService.createPaymentIntent({
+        amountInCents,
+        currency: invoice.currency,
+        description,
+        metadata: {
+          payment_purpose: BillingPaymentPurpose.RENEWAL_ADDON,
+          company_id: subscription.companyId,
+          local_payment_attempt_id: attempt.id,
+          local_invoice_id: invoice.id,
+        },
+      });
+      const intentId = readProviderString(readProviderResponseData(intent).id);
+
+      if (!intentId) {
+        return fail('PayMongo did not return a payment intent.');
+      }
+
+      await this.prisma.billingPaymentAttempt.update({
+        where: { id: attempt.id },
+        data: { externalPaymentIntentId: intentId, status: BillingPaymentAttemptStatus.AWAITING_PAYMENT },
+      });
+      // Off-session: no return URL, so a card that needs 3-D Secure fails here and the invoice stays OPEN.
+      const attached = await this.paymongoService.attachPaymentIntent(intentId, paymentMethodId);
+      const { status } = await this.settlePaymentIntentAttempt(attempt.id, attached);
+
+      return status === 'succeeded' ? { status: 'PAID' as const, paymentAttemptId: attempt.id } : fail('The saved card could not be charged.');
+    } catch (error) {
+      return fail(error instanceof Error ? error.message : 'Unknown provider error');
+    }
+  }
+
+  /** Built-in Branch/Satellite/User add-ons maintained in Super Admin Add-Ons. */
+  loadUsageAddOns() {
+    return this.prisma.addOn.findMany(UsageAddOnPriceQuery);
+  }
+
+  /** Billable unit counts; satellites count as branches until the Satellite add-on price is active. */
+  private async countBillableUsage(companyId: number, usageAddOns: Awaited<ReturnType<BillingService['loadUsageAddOns']>>) {
+    const [branches, satellites, users] = await Promise.all([
+      this.prisma.companyUnit.count({ where: { companyId, isActive: true, type: CompanyUnitType.BRANCH } }),
+      this.prisma.companyUnit.count({ where: { companyId, isActive: true, type: CompanyUnitType.SATELLITE } }),
+      this.prisma.membership.count({ where: { companyId, status: { not: MembershipStatus.REMOVED } } }),
+    ]);
+    const satellitesSeparate = isSatelliteBilledSeparately(usageAddOns);
+
+    return {
+      satellitesSeparate,
+      branches: satellitesSeparate ? branches : branches + satellites,
+      satellites: satellitesSeparate ? satellites : 0,
+      users,
+    };
+  }
+
+  private async resolveOpenRenewalAddOnCheckoutContext(user: AuthUser, companyId?: number | null) {
+    if (!companyId) {
+      throw new BadRequestException('companyId is required to pay add-ons.');
+    }
+
+    await this.assertCanManageCompanyBilling(user, companyId);
+    const invoice = await this.prisma.subscriptionInvoice.findFirst({
+      where: { companyId, purpose: BillingPaymentPurpose.RENEWAL_ADDON, status: SubscriptionInvoiceStatus.OPEN },
+      orderBy: [{ createdAt: 'desc' }],
+    });
+    const [company, plan, planPrice] = invoice
+      ? await Promise.all([
+          this.prisma.company.findUnique({ where: { id: companyId } }),
+          invoice.subscriptionPlanId ? this.prisma.subscriptionPlan.findUnique({ where: { id: invoice.subscriptionPlanId } }) : null,
+          invoice.subscriptionPlanPriceId ? this.prisma.subscriptionPlanPrice.findUnique({ where: { id: invoice.subscriptionPlanPriceId } }) : null,
+        ])
+      : [null, null, null];
+
+    if (!invoice || !company || !plan || !planPrice || !invoice.companySubscriptionId || !invoice.billingCycle) {
+      throw new BadRequestException('There are no unpaid add-on charges for this company.');
+    }
+
+    return { company, plan, planPrice, subscription: { id: invoice.companySubscriptionId }, billingCycle: invoice.billingCycle, invoice };
   }
 
   private async resolveManualCheckoutContext(user: AuthUser, dto: CreateManualCheckoutSessionDto) {
@@ -1353,7 +1569,7 @@ export class BillingService {
 
   private async ensureManualSubscriptionInvoice(input: {
     companyId: number;
-    ownerUserId: number;
+    ownerUserId: number | null;
     companySubscriptionId: number | null;
     subscriptionPlanId: number;
     subscriptionPlanPriceId: number;
@@ -1366,23 +1582,28 @@ export class BillingService {
     currency: string;
     periodStart: Date;
     periodEnd: Date;
+    /** Renewal add-on invoices belong to one period each, so an earlier unpaid one is never reused. */
+    reuseOpenInvoice?: boolean;
   }) {
-    const existingInvoice = await this.prisma.subscriptionInvoice.findFirst({
-      where: {
-        companyId: input.companyId,
-        ownerUserId: input.ownerUserId,
-        companySubscriptionId: input.companySubscriptionId,
-        subscriptionPlanId: input.subscriptionPlanId,
-        subscriptionPlanPriceId: input.subscriptionPlanPriceId,
-        purpose: input.purpose,
-        billingMode: BillingMode.MANUAL,
-        billingCycle: input.billingCycle,
-        totalAmountInCents: input.amountInCents,
-        currency: input.currency,
-        status: SubscriptionInvoiceStatus.OPEN,
-      },
-      orderBy: [{ createdAt: 'desc' }],
-    });
+    const existingInvoice =
+      input.reuseOpenInvoice === false
+        ? null
+        : await this.prisma.subscriptionInvoice.findFirst({
+            where: {
+              companyId: input.companyId,
+              ownerUserId: input.ownerUserId,
+              companySubscriptionId: input.companySubscriptionId,
+              subscriptionPlanId: input.subscriptionPlanId,
+              subscriptionPlanPriceId: input.subscriptionPlanPriceId,
+              purpose: input.purpose,
+              billingMode: BillingMode.MANUAL,
+              billingCycle: input.billingCycle,
+              totalAmountInCents: input.amountInCents,
+              currency: input.currency,
+              status: SubscriptionInvoiceStatus.OPEN,
+            },
+            orderBy: [{ createdAt: 'desc' }],
+          });
 
     if (existingInvoice) {
       return this.prisma.subscriptionInvoice.update({
@@ -1487,7 +1708,7 @@ export class BillingService {
   private async createManualPaymentAttempt(input: {
     invoiceId: number;
     companyId: number;
-    ownerUserId: number;
+    ownerUserId: number | null;
     companySubscriptionId: number | null;
     subscriptionPlanId: number;
     subscriptionPlanPriceId: number;

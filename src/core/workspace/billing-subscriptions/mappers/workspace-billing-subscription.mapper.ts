@@ -19,7 +19,7 @@ import type {
   WorkspaceBillingSubscriptionSummaryResponseDto,
 } from '../dto/workspace-billing-subscription-response.dto';
 import type { WorkspaceBillingSubscriptionCompanyRecord } from '../prisma/workspace-billing-subscription.include';
-import { calculateMetricAddOnQuote } from '../utils/billing-quote.util';
+import { calculateMetricAddOnQuote, calculateModuleAddOns, isSatelliteBilledSeparately, type UsageAddOnPriceLike } from '../utils/billing-quote.util';
 import { calculateRenewalAndTrialState, isUpcomingOrAttentionRenewalState, toIsoDateString } from '../utils/renewal-state.util';
 
 export function mapWorkspaceBillingPaymentMethod(method: {
@@ -207,10 +207,18 @@ function resolveInvoiceEffectivePeriod(invoice: {
 }
 
 function isAddOnPurpose(purpose: BillingPaymentPurpose | null | undefined): boolean {
-  return purpose === BillingPaymentPurpose.ADDITIONAL_USER || purpose === BillingPaymentPurpose.ADDITIONAL_BRANCH;
+  return (
+    purpose === BillingPaymentPurpose.ADDITIONAL_USER ||
+    purpose === BillingPaymentPurpose.ADDITIONAL_BRANCH ||
+    purpose === BillingPaymentPurpose.ADDITIONAL_SATELLITE ||
+    purpose === BillingPaymentPurpose.RENEWAL_ADDON
+  );
 }
 
 function mapInvoiceCategory(purpose: BillingPaymentPurpose | null | undefined, billingReason: string | null | undefined): string {
+  if (purpose === BillingPaymentPurpose.RENEWAL_ADDON) {
+    return 'ADD_ON';
+  }
   if (purpose === BillingPaymentPurpose.RENEWAL || billingReason?.toLowerCase().includes('renewal')) {
     return 'RENEWAL';
   }
@@ -220,7 +228,7 @@ function mapInvoiceCategory(purpose: BillingPaymentPurpose | null | undefined, b
   if (purpose === BillingPaymentPurpose.ADDITIONAL_USER) {
     return 'ADDITIONAL_USER';
   }
-  if (purpose === BillingPaymentPurpose.ADDITIONAL_BRANCH) {
+  if (purpose === BillingPaymentPurpose.ADDITIONAL_BRANCH || purpose === BillingPaymentPurpose.ADDITIONAL_SATELLITE) {
     return 'ADD_ON';
   }
   return 'SUBSCRIPTION';
@@ -279,6 +287,7 @@ function resolveCompanyEffectiveStatus(company: WorkspaceBillingSubscriptionComp
 export function mapWorkspaceBillingCompanySubscription(
   company: WorkspaceBillingSubscriptionCompanyRecord,
   now = new Date(),
+  usageAddOns: UsageAddOnPriceLike[] = [],
 ): WorkspaceBillingCompanySubscriptionItemResponseDto {
   const subscription = company.subscriptions[0] ?? null;
 
@@ -313,7 +322,10 @@ export function mapWorkspaceBillingCompanySubscription(
   const billingCycle = latestPaidInvoice?.billingCycle ?? subscription?.billingCycle ?? BillingCycle.MONTHLY;
   const billingMode = subscription?.billingMode ?? latestPaidInvoice?.billingMode ?? BillingMode.MANUAL;
   const branchCount = company._count?.units ?? 0;
+  const satelliteCount = company.units?.length ?? 0;
   const userCount = company._count?.memberships ?? 0;
+  // Satellites get their own add-on line once the Satellite price is active in Super Admin Add-Ons.
+  const satellitesSeparate = isSatelliteBilledSeparately(usageAddOns);
 
   const prices = subscription?.plan.prices ?? [];
   const selectedPrice = getSubscriptionPlanPriceByCycle(prices, billingCycle) ?? subscription?.planPrice ?? prices[0] ?? null;
@@ -326,23 +338,22 @@ export function mapWorkspaceBillingCompanySubscription(
   const usageRules = subscription?.plan.usageRules ?? [];
   const discountTiers = subscription?.plan.discountTiers ?? [];
 
+  const pricing = { billingCycle, usageRules, discountTiers, usageAddOns };
   const branchAddOn = calculateMetricAddOnQuote({
+    ...pricing,
     metric: SubscriptionUsageMetric.BRANCH,
-    actualCount: branchCount,
-    billingCycle,
-    usageRules,
-    discountTiers,
+    actualCount: satellitesSeparate ? branchCount - satelliteCount : branchCount,
   });
-  const userAddOn = calculateMetricAddOnQuote({
-    metric: SubscriptionUsageMetric.USER,
-    actualCount: userCount,
-    billingCycle,
-    usageRules,
-    discountTiers,
-  });
+  const satelliteAddOn = satellitesSeparate
+    ? calculateMetricAddOnQuote({ ...pricing, metric: SubscriptionUsageMetric.SATELLITE, actualCount: satelliteCount })
+    : null;
+  const userAddOn = calculateMetricAddOnQuote({ ...pricing, metric: SubscriptionUsageMetric.USER, actualCount: userCount });
 
-  const addOns = [branchAddOn, userAddOn];
-  const addOnTotalInCents = branchAddOn.billingAmountInCents + userAddOn.billingAmountInCents;
+  const moduleAddOns = calculateModuleAddOns(subscription?.addOns ?? [], billingCycle);
+
+  const addOns = satelliteAddOn ? [branchAddOn, satelliteAddOn, userAddOn] : [branchAddOn, userAddOn];
+  const addOnTotalInCents =
+    addOns.reduce((sum, item) => sum + item.billingAmountInCents, 0) + moduleAddOns.reduce((sum, item) => sum + item.billingAmountInCents, 0);
   const subtotalInCents = baseAmountInCents + addOnTotalInCents;
   const totalDueInCents = subtotalInCents;
 
@@ -398,6 +409,10 @@ export function mapWorkspaceBillingCompanySubscription(
 
   const openInvoices = allInvoices.filter((invoice) => invoice.status === SubscriptionInvoiceStatus.OPEN);
   const outstandingInCents = openInvoices.reduce((sum, invoice) => sum + (invoice.amountDueInCents ?? invoice.totalAmountInCents ?? 0), 0);
+  // AUTO renewals bill the extras as a separate invoice; this is what the "Pay add-ons" checkout collects.
+  const openAddOnDueInCents = openInvoices
+    .filter((invoice) => invoice.purpose === BillingPaymentPurpose.RENEWAL_ADDON)
+    .reduce((sum, invoice) => sum + (invoice.amountDueInCents ?? invoice.totalAmountInCents ?? 0), 0);
 
   const issuedDate = toIsoDateString(subscription?.startsAt ?? company.createdAt) ?? company.createdAt.toISOString().slice(0, 10);
   const subscriptionStartDate = toIsoDateString(effectiveStartDate) ?? issuedDate;
@@ -567,6 +582,7 @@ export function mapWorkspaceBillingCompanySubscription(
     subscriptionStartDate,
     subscriptionEndDate,
     branchCount,
+    satelliteCount,
     userCount,
     plan: {
       id: subscription?.plan.id ?? null,
@@ -584,6 +600,7 @@ export function mapWorkspaceBillingCompanySubscription(
       totalDueInCents,
     },
     addOns,
+    moduleAddOns,
     renewal: {
       date: renewalState.renewalDate,
       state: renewalState.state,
@@ -597,6 +614,7 @@ export function mapWorkspaceBillingCompanySubscription(
     paymentMethod: matchedPaymentMethod ? mapWorkspaceBillingPaymentMethod(matchedPaymentMethod) : null,
     lastPaymentMethodDisplay,
     outstandingInCents,
+    openAddOnDueInCents,
     invoices: mappedInvoices,
     payments: mappedPayments,
   };

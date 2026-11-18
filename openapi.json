@@ -3219,6 +3219,204 @@
         ]
       }
     },
+    "/api/v1/master/add-ons": {
+      "get": {
+        "operationId": "MasterAddOnsController_listAddOns_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Master add-ons retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List module add-ons and the built-in usage add-ons",
+        "tags": [
+          "Master Add-Ons"
+        ]
+      },
+      "post": {
+        "operationId": "MasterAddOnsController_createAddOn_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMasterAddOnDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Master add-on created."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a module add-on",
+        "tags": [
+          "Master Add-Ons"
+        ]
+      }
+    },
+    "/api/v1/master/add-ons/{addOnId}": {
+      "patch": {
+        "operationId": "MasterAddOnsController_updateAddOn_v1",
+        "parameters": [
+          {
+            "name": "addOnId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMasterAddOnDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Master add-on updated."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a module add-on",
+        "tags": [
+          "Master Add-Ons"
+        ]
+      }
+    },
+    "/api/v1/master/add-ons/{addOnId}/status": {
+      "patch": {
+        "operationId": "MasterAddOnsController_updateStatus_v1",
+        "parameters": [
+          {
+            "name": "addOnId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMasterAddOnStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Master add-on status updated."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a module add-on status",
+        "tags": [
+          "Master Add-Ons"
+        ]
+      }
+    },
+    "/api/v1/master/add-ons/{addOnId}/companies/{companyId}": {
+      "post": {
+        "operationId": "MasterAddOnsController_grantToCompany_v1",
+        "parameters": [
+          {
+            "name": "addOnId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Add-on granted to the company."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Grant a module add-on to a company subscription",
+        "tags": [
+          "Master Add-Ons"
+        ]
+      },
+      "delete": {
+        "operationId": "MasterAddOnsController_revokeFromCompany_v1",
+        "parameters": [
+          {
+            "name": "addOnId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Add-on revoked from the company."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revoke a module add-on from a company subscription",
+        "tags": [
+          "Master Add-Ons"
+        ]
+      }
+    },
     "/api/v1/master/default-roles": {
       "get": {
         "operationId": "MasterDefaultRolesController_listDefaultRoles_v1",
@@ -30382,6 +30580,25 @@
           "reductionTiers"
         ]
       },
+      "WorkspaceBillingModuleAddOnResponseDto": {
+        "type": "object",
+        "properties": {
+          "addOnId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "billingAmountInCents": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "addOnId",
+          "name",
+          "billingAmountInCents"
+        ]
+      },
       "WorkspaceBillingCompanyRenewalResponseDto": {
         "type": "object",
         "properties": {
@@ -30681,7 +30898,12 @@
             "nullable": true
           },
           "branchCount": {
-            "type": "number"
+            "type": "number",
+            "description": "Active branches and satellites."
+          },
+          "satelliteCount": {
+            "type": "number",
+            "description": "Active satellites (included in branchCount)."
           },
           "userCount": {
             "type": "number"
@@ -30696,6 +30918,12 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/WorkspaceBillingAddOnQuoteResponseDto"
+            }
+          },
+          "moduleAddOns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingModuleAddOnResponseDto"
             }
           },
           "renewal": {
@@ -30716,6 +30944,10 @@
           },
           "outstandingInCents": {
             "type": "number"
+          },
+          "openAddOnDueInCents": {
+            "type": "number",
+            "description": "Unpaid renewal add-on charges (branches, satellites, users, module add-ons) payable via a RENEWAL_ADDON checkout."
           },
           "invoices": {
             "type": "array",
@@ -30741,14 +30973,17 @@
           "subscriptionStartDate",
           "subscriptionEndDate",
           "branchCount",
+          "satelliteCount",
           "userCount",
           "plan",
           "pricing",
           "addOns",
+          "moduleAddOns",
           "renewal",
           "paymentMethod",
           "lastPaymentMethodDisplay",
           "outstandingInCents",
+          "openAddOnDueInCents",
           "invoices",
           "payments"
         ]
@@ -32616,7 +32851,9 @@
               "ADDITIONAL_COMPANY",
               "RENEWAL",
               "ADDITIONAL_USER",
-              "ADDITIONAL_BRANCH"
+              "ADDITIONAL_BRANCH",
+              "RENEWAL_ADDON",
+              "ADDITIONAL_SATELLITE"
             ],
             "type": "string"
           },
@@ -32695,7 +32932,8 @@
           "purpose": {
             "enum": [
               "ADDITIONAL_USER",
-              "ADDITIONAL_BRANCH"
+              "ADDITIONAL_BRANCH",
+              "ADDITIONAL_SATELLITE"
             ],
             "type": "string"
           }
@@ -32810,7 +33048,8 @@
           "purpose": {
             "enum": [
               "ADDITIONAL_USER",
-              "ADDITIONAL_BRANCH"
+              "ADDITIONAL_BRANCH",
+              "ADDITIONAL_SATELLITE"
             ],
             "type": "string"
           },
@@ -32869,7 +33108,9 @@
               "RENEWAL",
               "ADDITIONAL_COMPANY",
               "ADDITIONAL_USER",
-              "ADDITIONAL_BRANCH"
+              "ADDITIONAL_BRANCH",
+              "RENEWAL_ADDON",
+              "ADDITIONAL_SATELLITE"
             ],
             "type": "string"
           },
@@ -34586,6 +34827,113 @@
         }
       },
       "UpdateMasterPlanAndPackageStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "DRAFT",
+              "INACTIVE"
+            ],
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        }
+      },
+      "CreateMasterAddOnDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "DRAFT",
+              "INACTIVE"
+            ],
+            "type": "string"
+          },
+          "monthlyPriceInCents": {
+            "type": "number",
+            "minimum": 0
+          },
+          "yearlyPriceInCents": {
+            "type": "number",
+            "minimum": 0
+          },
+          "moduleCodes": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "monthlyPriceInCents",
+          "yearlyPriceInCents",
+          "moduleCodes"
+        ]
+      },
+      "UpdateMasterAddOnDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "DRAFT",
+              "INACTIVE"
+            ],
+            "type": "string"
+          },
+          "monthlyPriceInCents": {
+            "type": "number",
+            "minimum": 0
+          },
+          "yearlyPriceInCents": {
+            "type": "number",
+            "minimum": 0
+          },
+          "moduleCodes": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "UpdateMasterAddOnStatusDto": {
         "type": "object",
         "properties": {
           "status": {
@@ -49953,7 +50301,8 @@
           },
           "vatPercent": {
             "type": "number",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 100
           },
           "vatAmount": {
             "type": "number"
@@ -49973,7 +50322,8 @@
           },
           "atcPercent": {
             "type": "number",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 100
           },
           "atcAmount": {
             "type": "number"

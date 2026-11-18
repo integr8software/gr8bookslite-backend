@@ -117,6 +117,7 @@ describe('BillingService', () => {
       companySubscription: { findFirst: jest.fn().mockResolvedValue(sub) },
       membership: { count: jest.fn().mockResolvedValue(memberCount) },
       companyUnit: { count: jest.fn().mockResolvedValue(0) },
+      addOn: { findMany: jest.fn().mockResolvedValue([]) },
       billingPaymentAttempt: { findUnique: jest.fn() },
       billingPaymentMethod: { findUnique: jest.fn().mockResolvedValue({ brand: 'visa', last4: '4242' }) },
     });
@@ -136,6 +137,26 @@ describe('BillingService', () => {
 
       expect(quote).toMatchObject({ requiresPayment: true, amountInCents: 8000 });
       expect(payment).toEqual({ billingMode: 'AUTO', paymentMethod: { brand: 'visa', last4: '4242' } });
+    });
+
+    it('prices a satellite with the active Satellite add-on, and as a branch while it is inactive', async () => {
+      const satelliteAddOn = (isActive: boolean) => ({
+        usageMetric: 'SATELLITE',
+        isActive,
+        prices: [{ billingCycle: BillingCycle.MONTHLY, priceInCents: 15500 }],
+      });
+      const sub = subscription({
+        plan: { currency: 'PHP', prices: [], usageRules: [{ metric: 'BRANCH', freeCount: 1, unitPriceInCents: 62000 }], discountTiers: [] },
+      });
+      const priced = { ...addOnPrisma(sub, 0), addOn: { findMany: jest.fn().mockResolvedValue([satelliteAddOn(true)]) } };
+      const fallback = { ...addOnPrisma(sub, 0), addOn: { findMany: jest.fn().mockResolvedValue([satelliteAddOn(false)]) } };
+
+      const separate = await createService(priced).service.resolveAddOnQuote(20, BillingPaymentPurpose.ADDITIONAL_SATELLITE, now);
+      const asBranch = await createService(fallback).service.resolveAddOnQuote(20, BillingPaymentPurpose.ADDITIONAL_SATELLITE, now);
+
+      // 8 of 31 days remain.
+      expect(separate.quote).toMatchObject({ requiresPayment: true, fullCycleAmountInCents: 15500, amountInCents: 4000 });
+      expect(asBranch.quote).toMatchObject({ requiresPayment: true, fullCycleAmountInCents: 62000, amountInCents: 16000 });
     });
 
     it('does not charge without a usable subscription', async () => {
@@ -210,6 +231,125 @@ describe('BillingService', () => {
 
       prisma.billingPaymentAttempt.findUnique.mockResolvedValue({ ...paid, companyId: 21 });
       await expect(service.requireAddOnPayment({ id: 7 } as AuthUser, input)).rejects.toBeInstanceOf(BadRequestException);
+    });
+
+    describe('AUTO renewal add-ons', () => {
+      const periodStartAt = new Date('2026-12-01T00:00:00Z');
+      const setup = (options: { billingMode?: string; alreadyBilled?: boolean; extrasInCents?: number; attach?: unknown } = {}) => {
+        const prisma = {
+          companySubscription: {
+            findUnique: jest.fn().mockResolvedValue({
+              id: 9,
+              companyId: 20,
+              subscriptionPlanId: 1,
+              billingCycle: BillingCycle.YEARLY,
+              billingMode: options.billingMode ?? 'AUTO',
+              externalPaymentMethodId: 'pm_1',
+              nextBillingAt: null,
+              company: { id: 20, createdByUserId: 7 },
+              plan: { id: 1, code: 'P', name: 'Plan', currency: 'PHP', prices: [{ id: 2, billingCycle: BillingCycle.YEARLY }] },
+            }),
+          },
+          subscriptionInvoice: { findFirst: jest.fn().mockResolvedValue(options.alreadyBilled ? { id: 3 } : null) },
+          billingPaymentAttempt: {
+            update: jest.fn().mockResolvedValue({}),
+            findUniqueOrThrow: jest.fn().mockResolvedValue({ id: 5, subscriptionInvoiceId: 1, amountInCents: 120000 }),
+          },
+          $transaction: jest.fn(async (fn: (tx: unknown) => unknown) =>
+            fn({ subscriptionInvoice: { update: jest.fn() }, billingPaymentAttempt: { update: jest.fn() } }),
+          ),
+        };
+        const paymongo = {
+          createPaymentIntent: jest.fn().mockResolvedValue({ data: { id: 'pi_1' } }),
+          attachPaymentIntent: jest.fn().mockResolvedValue(options.attach ?? { data: { attributes: { status: 'succeeded', payments: [] } } }),
+        };
+        const applier = { applyPaidAttempt: jest.fn().mockResolvedValue({ applied: true }) };
+        const { service } = createService(prisma, paymongo, applier);
+        const internals = service as unknown as Record<string, jest.Mock>;
+        internals.calculateRenewalAddOnsInCents = jest.fn().mockResolvedValue(options.extrasInCents ?? 120000);
+        internals.ensureManualSubscriptionInvoice = jest.fn().mockResolvedValue({ id: 1, currency: 'PHP' });
+        internals.createManualPaymentAttempt = jest.fn().mockResolvedValue({ id: 5 });
+
+        return { service, paymongo, applier, internals };
+      };
+
+      it('charges the saved card for the extras once per renewal period', async () => {
+        const { service, paymongo, applier, internals } = setup();
+
+        await expect(service.chargeRenewalAddOns(9, { periodStartAt, periodEndAt: null })).resolves.toEqual({ status: 'PAID', paymentAttemptId: 5 });
+        expect(paymongo.createPaymentIntent).toHaveBeenCalledWith(expect.objectContaining({ amountInCents: 120000 }));
+        expect(paymongo.attachPaymentIntent).toHaveBeenCalledWith('pi_1', 'pm_1');
+        expect(internals.ensureManualSubscriptionInvoice).toHaveBeenCalledWith(
+          expect.objectContaining({
+            purpose: BillingPaymentPurpose.RENEWAL_ADDON,
+            periodStart: periodStartAt,
+            amountInCents: 120000,
+            reuseOpenInvoice: false,
+          }),
+        );
+        expect(applier.applyPaidAttempt).toHaveBeenCalledWith(5);
+      });
+
+      it.each([
+        ['MANUAL billing', { billingMode: 'MANUAL' }],
+        ['an already billed period', { alreadyBilled: true }],
+        ['no extras', { extrasInCents: 0 }],
+      ])('skips %s', async (_label, options) => {
+        const { service, paymongo } = setup(options);
+
+        await expect(service.chargeRenewalAddOns(9, { periodStartAt, periodEndAt: null })).resolves.toEqual({ status: 'SKIPPED' });
+        expect(paymongo.createPaymentIntent).not.toHaveBeenCalled();
+      });
+
+      it('marks the attempt FAILED when the card needs 3-D Secure off-session', async () => {
+        const { service } = setup({ attach: { data: { attributes: { status: 'awaiting_next_action' } } } });
+
+        await expect(service.chargeRenewalAddOns(9, { periodStartAt, periodEndAt: null })).resolves.toEqual({ status: 'FAILED', paymentAttemptId: 5 });
+      });
+    });
+
+    it('pays the open renewal add-on invoice through checkout without creating a new invoice', async () => {
+      const openInvoice = {
+        id: 31,
+        companySubscriptionId: 9,
+        subscriptionPlanId: 1,
+        subscriptionPlanPriceId: 2,
+        billingCycle: BillingCycle.YEARLY,
+        currency: 'PHP',
+        totalAmountInCents: 200000,
+        description: 'Plan Yearly add-ons',
+      };
+      const prisma = {
+        subscriptionInvoice: { findFirst: jest.fn().mockResolvedValue(openInvoice) },
+        company: { findUnique: jest.fn().mockResolvedValue({ id: 20 }) },
+        subscriptionPlan: { findUnique: jest.fn().mockResolvedValue({ id: 1, code: 'P', name: 'Plan', currency: 'PHP' }) },
+        subscriptionPlanPrice: { findUnique: jest.fn().mockResolvedValue({ id: 2, intervalCount: 1, intervalUnit: 'YEAR' }) },
+        billingPaymentAttempt: { update: jest.fn().mockResolvedValue({}) },
+      };
+      const paymongo = {
+        createCheckoutSession: jest.fn().mockResolvedValue({ data: { id: 'cs_1', attributes: { checkout_url: 'https://checkout.example' } } }),
+      };
+      const { service } = createService(prisma, paymongo);
+      const internals = service as unknown as Record<string, jest.Mock>;
+      internals.assertCanManageCompanyBilling = jest.fn().mockResolvedValue(undefined);
+      internals.ensureManualSubscriptionInvoice = jest.fn();
+      internals.ensureManualCompanySubscription = jest.fn();
+      internals.findReusableManualCheckoutAttempt = jest.fn().mockResolvedValue(null);
+      internals.createManualPaymentAttempt = jest.fn().mockResolvedValue({ id: 5, amountInCents: 200000, currency: 'PHP' });
+
+      await expect(
+        service.createManualCheckoutSession({ id: 7 } as AuthUser, {
+          companyId: 20,
+          purpose: BillingPaymentPurpose.RENEWAL_ADDON,
+          successUrl: 'http://localhost:3001/ok',
+          cancelUrl: 'http://localhost:3001/cancel',
+        }),
+      ).resolves.toMatchObject({ checkoutUrl: 'https://checkout.example' });
+      expect(internals.ensureManualSubscriptionInvoice).not.toHaveBeenCalled();
+      expect(internals.ensureManualCompanySubscription).not.toHaveBeenCalled();
+      expect(internals.createManualPaymentAttempt).toHaveBeenCalledWith(
+        expect.objectContaining({ invoiceId: 31, amountInCents: 200000, purpose: BillingPaymentPurpose.RENEWAL_ADDON }),
+      );
     });
 
     describe('saved-card charge', () => {

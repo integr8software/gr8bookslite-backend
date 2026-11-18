@@ -23,6 +23,13 @@ export class PaymongoRequestException extends BadGatewayException {
 
 type PaymongoMetadata = Record<string, string | number | boolean | null>;
 
+/** Payment intents reject non-string metadata values ("metadata attributes cannot be nested"), so send strings and drop nulls. */
+export function toPaymentIntentMetadata(metadata?: PaymongoMetadata): Record<string, string> | undefined {
+  if (!metadata) return undefined;
+
+  return Object.fromEntries(Object.entries(metadata).flatMap(([key, value]) => (value === null ? [] : [[key, String(value)]])));
+}
+
 type PaymongoRequestBody = {
   data: {
     attributes: Record<string, unknown>;
@@ -195,7 +202,7 @@ export class PaymongoService {
           description: input.description,
           payment_method_allowed: ['card'],
           capture_type: 'automatic',
-          metadata: input.metadata,
+          metadata: toPaymentIntentMetadata(input.metadata),
         },
       },
     });

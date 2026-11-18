@@ -1,5 +1,13 @@
 import { BillingCycle, Prisma, SubscriptionUsageMetric } from '#gr8neo/prisma/core';
-import { calculateMetricAddOnQuote, calculateProratedAddOnCharge, getBillingCycleMonthMultiplier, getDiscountPercentForUnitCount } from './billing-quote.util';
+import {
+  calculateMetricAddOnQuote,
+  calculateModuleAddOns,
+  calculateProratedAddOnCharge,
+  getBillingCycleMonthMultiplier,
+  getDiscountPercentForUnitCount,
+  resolveAddOnPriceForCycle,
+  resolveUsageUnitCyclePriceInCents,
+} from './billing-quote.util';
 
 describe('billing-quote.util', () => {
   describe('getBillingCycleMonthMultiplier', () => {
@@ -9,6 +17,72 @@ describe('billing-quote.util', () => {
       [BillingCycle.YEARLY, 12],
     ])('returns %i for %s', (cycle, expected) => {
       expect(getBillingCycleMonthMultiplier(cycle)).toBe(expected);
+    });
+  });
+
+  describe('module add-ons', () => {
+    const prices = [
+      { billingCycle: BillingCycle.MONTHLY, priceInCents: 100000 },
+      { billingCycle: BillingCycle.YEARLY, priceInCents: 1000000 },
+    ];
+
+    it('uses the exact cycle price and scales monthly for cycles without a catalog price', () => {
+      expect(resolveAddOnPriceForCycle(prices, BillingCycle.YEARLY)).toBe(1000000);
+      expect(resolveAddOnPriceForCycle(prices, BillingCycle.QUARTERLY)).toBe(300000);
+      expect(resolveAddOnPriceForCycle([], BillingCycle.MONTHLY)).toBe(0);
+    });
+
+    it('keeps the granted snapshot while the cycle is unchanged and re-prices when the cycle changes', () => {
+      const grant = { addOnId: 1, billingCycle: BillingCycle.MONTHLY, priceInCents: 90000, addOn: { name: 'Reports', prices } };
+
+      expect(calculateModuleAddOns([grant], BillingCycle.MONTHLY)).toEqual([{ addOnId: 1, name: 'Reports', billingAmountInCents: 90000 }]);
+      expect(calculateModuleAddOns([grant], BillingCycle.YEARLY)[0].billingAmountInCents).toBe(1000000);
+    });
+  });
+
+  describe('usage add-on prices from Super Admin Add-Ons', () => {
+    const usageRules = [{ metric: SubscriptionUsageMetric.USER, freeCount: 2, unitPriceInCents: 5000 }];
+    const userAddOn = {
+      usageMetric: SubscriptionUsageMetric.USER,
+      isActive: true,
+      prices: [
+        { billingCycle: BillingCycle.MONTHLY, priceInCents: 8000 },
+        { billingCycle: BillingCycle.YEARLY, priceInCents: 80000 },
+      ],
+    };
+
+    it('uses the active add-on cycle price, else the plan monthly price x cycle', () => {
+      const input = { metric: SubscriptionUsageMetric.USER, usageRules };
+      expect(resolveUsageUnitCyclePriceInCents({ ...input, billingCycle: BillingCycle.YEARLY, usageAddOns: [userAddOn] })).toBe(80000);
+      expect(resolveUsageUnitCyclePriceInCents({ ...input, billingCycle: BillingCycle.YEARLY, usageAddOns: [{ ...userAddOn, isActive: false }] })).toBe(60000);
+      expect(resolveUsageUnitCyclePriceInCents({ ...input, billingCycle: BillingCycle.MONTHLY })).toBe(5000);
+    });
+
+    it('prices renewal extras and the prorated charge with the yearly add-on price', () => {
+      const quote = calculateMetricAddOnQuote({
+        metric: SubscriptionUsageMetric.USER,
+        actualCount: 4,
+        billingCycle: BillingCycle.YEARLY,
+        usageRules,
+        discountTiers: [],
+        usageAddOns: [userAddOn],
+      });
+      expect(quote.billingAmountInCents).toBe(160000);
+
+      const charge = calculateProratedAddOnCharge({
+        metric: SubscriptionUsageMetric.USER,
+        currentCount: 4,
+        billingCycle: BillingCycle.YEARLY,
+        usageRules,
+        discountTiers: [],
+        usageAddOns: [userAddOn],
+        periodStart: new Date('2026-01-01T00:00:00.000Z'),
+        periodEnd: new Date('2027-01-01T00:00:00.000Z'),
+        now: new Date('2026-07-02T12:00:00.000Z'),
+      });
+      expect(charge.fullCycleAmountInCents).toBe(80000);
+      // 182.5 of 365 days remain.
+      expect(charge.amountInCents).toBe(40000);
     });
   });
 

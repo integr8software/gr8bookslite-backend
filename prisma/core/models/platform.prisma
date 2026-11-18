@@ -12,6 +12,7 @@ model Module {
   updatedAt             DateTime                 @updatedAt @map("updated_at")
   permissions           Permission[]
   subscriptionPlanLinks SubscriptionPlanModule[]
+  addOnLinks            AddOnModule[]
   systemLinks           ModuleSystemModule[]
   systemSidebar         ModuleSystemSidebar[]
 

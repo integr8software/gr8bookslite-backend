@@ -118,7 +118,10 @@ export class BillingPaymentApplicationService {
 
         // Add-ons are prorated against the existing period, so they must not move any period dates.
         const isAddOnPayment =
-          lockedAttempt.purpose === BillingPaymentPurpose.ADDITIONAL_USER || lockedAttempt.purpose === BillingPaymentPurpose.ADDITIONAL_BRANCH;
+          lockedAttempt.purpose === BillingPaymentPurpose.ADDITIONAL_USER ||
+          lockedAttempt.purpose === BillingPaymentPurpose.ADDITIONAL_BRANCH ||
+          lockedAttempt.purpose === BillingPaymentPurpose.ADDITIONAL_SATELLITE ||
+          lockedAttempt.purpose === BillingPaymentPurpose.RENEWAL_ADDON;
 
         if (tx.subscriptionInvoice?.update && lockedAttempt.subscriptionInvoiceId) {
           await tx.subscriptionInvoice.update({

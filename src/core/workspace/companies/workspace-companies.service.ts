@@ -514,7 +514,7 @@ export class WorkspaceCompaniesService {
     // The prorated add-on payment (if any) is consumed together with the create, so a failed create keeps the payment usable.
     const addOnPaymentAttemptId = await this.billingService.requireAddOnPayment(user, {
       companyId,
-      purpose: BillingPaymentPurpose.ADDITIONAL_BRANCH,
+      purpose: type === CompanyUnitType.SATELLITE ? BillingPaymentPurpose.ADDITIONAL_SATELLITE : BillingPaymentPurpose.ADDITIONAL_BRANCH,
       paymentAttemptId: dto.paymentAttemptId,
     });
 
