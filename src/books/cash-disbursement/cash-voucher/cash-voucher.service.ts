@@ -1197,7 +1197,7 @@ export class CashVoucherService {
               ? [
                   {
                     cashVoucherDetailId,
-                    cashAdvanceDetailId: BigInt(line.sourceDetailId!),
+                    cashAdvanceId: BigInt(line.sourceDetailId!),
                     amountApplied: new Prisma.Decimal(String(roundCurrency(line.amountApplied))),
                   },
                 ]
