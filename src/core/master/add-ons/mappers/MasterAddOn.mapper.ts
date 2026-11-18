@@ -1,4 +1,5 @@
 import { BillingCycle, CompanySubscriptionAddOnStatus, Prisma } from '#gr8neo/prisma/core';
+import type { MasterAddOnResponseDto } from '../dto/master-add-on-response.dto';
 
 export const masterAddOnInclude = Prisma.validator<Prisma.AddOnInclude>()({
   prices: { orderBy: [{ billingCycle: 'asc' }] },
@@ -8,7 +9,7 @@ export const masterAddOnInclude = Prisma.validator<Prisma.AddOnInclude>()({
 
 export type MasterAddOnRecord = Prisma.AddOnGetPayload<{ include: typeof masterAddOnInclude }>;
 
-export function mapMasterAddOn(addOn: MasterAddOnRecord) {
+export function mapMasterAddOn(addOn: MasterAddOnRecord): MasterAddOnResponseDto {
   const priceFor = (cycle: BillingCycle) => addOn.prices.find((price) => price.billingCycle === cycle)?.priceInCents ?? 0;
 
   return {
@@ -19,7 +20,6 @@ export function mapMasterAddOn(addOn: MasterAddOnRecord) {
     currency: addOn.currency,
     status: addOn.status,
     isActive: addOn.isActive,
-    /** BRANCH, SATELLITE or USER for the built-in usage add-ons; null for module add-ons. */
     usageMetric: addOn.usageMetric,
     monthlyPriceInCents: priceFor(BillingCycle.MONTHLY),
     yearlyPriceInCents: priceFor(BillingCycle.YEARLY),

@@ -3225,7 +3225,14 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": "Master add-ons retrieved."
+            "description": "Master add-ons retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterAddOnsResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3253,7 +3260,14 @@
         },
         "responses": {
           "201": {
-            "description": "Master add-on created."
+            "description": "Master add-on created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterAddOnMutationResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3292,7 +3306,14 @@
         },
         "responses": {
           "200": {
-            "description": "Master add-on updated."
+            "description": "Master add-on updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterAddOnMutationResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3331,7 +3352,14 @@
         },
         "responses": {
           "200": {
-            "description": "Master add-on status updated."
+            "description": "Master add-on status updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterAddOnMutationResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3368,7 +3396,14 @@
         ],
         "responses": {
           "201": {
-            "description": "Add-on granted to the company."
+            "description": "Add-on granted to the company.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterAddOnCompanyGrantResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3403,7 +3438,14 @@
         ],
         "responses": {
           "200": {
-            "description": "Add-on revoked from the company."
+            "description": "Add-on revoked from the company.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterAddOnCompanyGrantResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -8673,6 +8715,7 @@
     },
     "/api/v1/maintenance/cash-advance-type/advance-accounts": {
       "get": {
+        "description": "Returns active expense Disbursement Types whose account is an active posting account. Requires Cash Advance Type or Cash Advance view permission.",
         "operationId": "CashAdvanceTypeController_advanceAccounts_v1",
         "parameters": [],
         "responses": {
@@ -8692,6 +8735,7 @@
             "bearer": []
           }
         ],
+        "summary": "List Cash Advance account options",
         "tags": [
           "Cash Advance Type"
         ]
@@ -13618,11 +13662,19 @@
     },
     "/api/v1/system-administration/module-settings/cash-advance/employee-limits": {
       "get": {
+        "description": "Returns active company employees with their Cash Advance limit, sorted by name.",
         "operationId": "ModuleSettingsController_listEmployeeLimits_v1",
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "Employee Cash Advance limits retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeCashAdvanceLimitListResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -13630,6 +13682,7 @@
             "bearer": []
           }
         ],
+        "summary": "List employee Cash Advance limits",
         "tags": [
           "Module Settings"
         ]
@@ -13637,12 +13690,14 @@
     },
     "/api/v1/system-administration/module-settings/cash-advance/employee-limits/{id}": {
       "put": {
+        "description": "Sets or clears (null) the Cash Advance limit of a company employee. Requires Module Settings update permission.",
         "operationId": "ModuleSettingsController_saveEmployeeLimit_v1",
         "parameters": [
           {
             "name": "id",
             "required": true,
             "in": "path",
+            "description": "Employee party ID.",
             "schema": {
               "type": "string"
             }
@@ -13660,7 +13715,14 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "Employee Cash Advance limit saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveEmployeeCashAdvanceLimitResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -13668,6 +13730,7 @@
             "bearer": []
           }
         ],
+        "summary": "Save an employee Cash Advance limit",
         "tags": [
           "Module Settings"
         ]
@@ -35331,6 +35394,131 @@
           }
         }
       },
+      "MasterAddOnModuleResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "system": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "system"
+        ]
+      },
+      "MasterAddOnResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "DRAFT",
+              "INACTIVE"
+            ],
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "usageMetric": {
+            "nullable": true,
+            "enum": [
+              "COMPANY",
+              "BRANCH",
+              "SATELLITE",
+              "USER"
+            ],
+            "type": "string",
+            "description": "BRANCH, SATELLITE or USER for the built-in usage add-ons; null for module add-ons."
+          },
+          "monthlyPriceInCents": {
+            "type": "number"
+          },
+          "yearlyPriceInCents": {
+            "type": "number"
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MasterAddOnModuleResponseDto"
+            }
+          },
+          "subscribedCompanyCount": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "description",
+          "currency",
+          "status",
+          "isActive",
+          "usageMetric",
+          "monthlyPriceInCents",
+          "yearlyPriceInCents",
+          "modules",
+          "subscribedCompanyCount",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "MasterAddOnsResponseDto": {
+        "type": "object",
+        "properties": {
+          "usageAddOns": {
+            "description": "Built-in Branch, Satellite and User add-ons.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MasterAddOnResponseDto"
+            }
+          },
+          "addOns": {
+            "description": "Module add-ons.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MasterAddOnResponseDto"
+            }
+          }
+        },
+        "required": [
+          "usageAddOns",
+          "addOns"
+        ]
+      },
       "CreateMasterAddOnDto": {
         "type": "object",
         "properties": {
@@ -35378,6 +35566,21 @@
           "monthlyPriceInCents",
           "yearlyPriceInCents",
           "moduleCodes"
+        ]
+      },
+      "MasterAddOnMutationResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "addOn": {
+            "$ref": "#/components/schemas/MasterAddOnResponseDto"
+          }
+        },
+        "required": [
+          "message",
+          "addOn"
         ]
       },
       "UpdateMasterAddOnDto": {
@@ -35437,6 +35640,25 @@
             "type": "boolean"
           }
         }
+      },
+      "MasterAddOnCompanyGrantResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "companyId": {
+            "type": "number"
+          },
+          "addOnId": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "message",
+          "companyId",
+          "addOnId"
+        ]
       },
       "MasterDefaultRoleModuleItemDto": {
         "type": "object",
@@ -48365,6 +48587,48 @@
           "cashAdvance"
         ]
       },
+      "EmployeeCashAdvanceLimitResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Employee party ID."
+          },
+          "code": {
+            "type": "string",
+            "description": "Employee party code."
+          },
+          "name": {
+            "type": "string",
+            "description": "Employee full name, falling back to the party name or code."
+          },
+          "limit": {
+            "type": "number",
+            "nullable": true,
+            "description": "Employee Cash Advance limit, or null when none is set."
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "limit"
+        ]
+      },
+      "EmployeeCashAdvanceLimitListResponseDto": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmployeeCashAdvanceLimitResponseDto"
+            }
+          }
+        },
+        "required": [
+          "records"
+        ]
+      },
       "SaveEmployeeCashAdvanceLimitDto": {
         "type": "object",
         "properties": {
@@ -48374,6 +48638,17 @@
             "minimum": 0
           }
         }
+      },
+      "SaveEmployeeCashAdvanceLimitResponseDto": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "$ref": "#/components/schemas/EmployeeCashAdvanceLimitResponseDto"
+          }
+        },
+        "required": [
+          "record"
+        ]
       },
       "OcrFieldRuleDto": {
         "type": "object",
