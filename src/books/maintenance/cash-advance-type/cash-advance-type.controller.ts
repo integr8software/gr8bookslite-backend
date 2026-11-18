@@ -4,7 +4,7 @@ import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { CashAdvanceTypeService } from './cash-advance-type.service';
-import { CashAdvanceTypeListResponseDto, SaveCashAdvanceTypeResponseDto } from './dto/cash-advance-type-response.dto';
+import { CashAdvanceTypeAccountOptionsDto, CashAdvanceTypeListResponseDto, SaveCashAdvanceTypeResponseDto } from './dto/cash-advance-type-response.dto';
 import { SaveCashAdvanceTypeDto, SetCashAdvanceTypeStatusDto } from './dto/save-cash-advance-type.dto';
 
 @UseGuards(JwtAuthGuard)
@@ -13,6 +13,12 @@ import { SaveCashAdvanceTypeDto, SetCashAdvanceTypeStatusDto } from './dto/save-
 @Controller({ path: 'maintenance/cash-advance-type', version: '1' })
 export class CashAdvanceTypeController {
   constructor(private readonly service: CashAdvanceTypeService) {}
+
+  @Get('advance-accounts')
+  @ApiOkResponse({ type: CashAdvanceTypeAccountOptionsDto })
+  advanceAccounts(@CurrentUser() user: AuthUser) {
+    return this.service.advanceAccounts(user);
+  }
 
   @Get()
   @ApiOperation({ summary: 'List company Cash Advance Types' })

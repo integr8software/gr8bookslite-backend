@@ -243,7 +243,6 @@ model ChartAccount {
   partyCustomerAdvanceAccounts             Party[]                            @relation("PartyCustomerAdvanceAccount")
   partyDefaultPayableAccounts              Party[]                            @relation("PartyDefaultPayableAccount")
   partyVendorAdvanceAccounts               Party[]                            @relation("PartyVendorAdvanceAccount")
-  partyEmployeeAdvanceAccounts             Party[]                            @relation("PartyEmployeeAdvanceAccount")
   defaultExpenseAccounts                   DefaultAccount[]                   @relation("DefaultAccountExpenseCoa")
   defaultRevenueAccounts                   DefaultAccount[]                   @relation("DefaultAccountRevenueCoa")
   defaultAssetAccounts                     DefaultAccount[]                   @relation("DefaultAccountAssetCoa")
@@ -266,7 +265,7 @@ model ChartAccount {
   journalEntryDetails                      JournalEntryDetail[]
   acknowledgementReceipts                  AcknowledgementReceipt[]
   provisionalReceipts                      ProvisionalReceipt[]
-  cashAdvanceDetails                       CashAdvanceDetail[]                @relation("CashAdvanceDetailDisbursementAccount")
+  cashAdvances                             CashAdvance[]                      @relation("CashAdvanceDisbursementAccount")
   advancesToSuppliers                      AdvancesToSupplier[]               @relation("AdvanceToSupplierDisbursementAccount")
   cashVouchers                             CashVoucher[]
   cashVoucherDetails                       CashVoucherDetail[]
@@ -329,9 +328,9 @@ model DefaultAccount {
   revolvingFundDetails              RevolvingFundDetail[]              @relation("RevolvingFundDetailDisbursementType")
   pettyCashReplenishmentDetails     PettyCashReplenishmentDetail[]     @relation("PettyCashReplenishmentDetailDisbursementType")
   revolvingFundReplenishmentDetails RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentDetailDisbursementType")
-  cashAdvanceDetails                CashAdvanceDetail[]                @relation("CashAdvanceDetailDisbursementType")
+  cashAdvanceTypes                  CashAdvanceType[]
+  cashAdvances                      CashAdvance[]                      @relation("CashAdvanceDisbursementType")
   advancesToSuppliers               AdvancesToSupplier[]               @relation("AdvanceToSupplierDisbursementType")
-  employeeAdvanceParties            Party[]                            @relation("PartyEmployeeAdvanceDisbursementType")
   employeePayableParties            Party[]                            @relation("PartyEmployeePayableDisbursementType")
 
   @@unique([companyId, type, name], map: "default_accounts_company_type_name_key")
@@ -575,7 +574,6 @@ model ResponsibilityCenter {
   revolvingFundReplenishments       RevolvingFundReplenishment[]
   revolvingFundReplenishmentDetails RevolvingFundReplenishmentDetail[]
   cashAdvances                      CashAdvance[]
-  cashAdvanceDetails                CashAdvanceDetail[]
   requestsForPayment                RequestForPayment[]
   requestForPaymentDetails          RequestForPaymentDetail[]
   advancesToSuppliers               AdvancesToSupplier[]
@@ -670,8 +668,6 @@ model Party {
   defaultPayableAccountId                    BigInt?                            @map("default_payable_account_id")
   vendorAdvanceAccountId                     BigInt?                            @map("vendor_advance_account_id")
   purchaseType                               Json                               @default("[]") @map("purchase_type") @db.JsonB
-  employeeAdvanceAccountId                   BigInt?                            @map("employee_advance_account_id")
-  employeeAdvanceDisbursementTypeId          BigInt?                            @map("employee_advance_disbursement_type_id")
   employeePayableDisbursementTypeId          BigInt?                            @map("employee_payable_disbursement_type_id")
   cashAdvanceLimit                           Decimal?                           @map("cash_advance_limit") @db.Decimal(18, 2)
   tin                                        String?                            @db.VarChar(20)
@@ -702,14 +698,12 @@ model Party {
   customerAdvanceAccount                     ChartAccount?                      @relation("PartyCustomerAdvanceAccount", fields: [customerAdvanceAccountId], references: [id], onDelete: Restrict)
   defaultPayableAccount                      ChartAccount?                      @relation("PartyDefaultPayableAccount", fields: [defaultPayableAccountId], references: [id], onDelete: Restrict)
   vendorAdvanceAccount                       ChartAccount?                      @relation("PartyVendorAdvanceAccount", fields: [vendorAdvanceAccountId], references: [id], onDelete: Restrict)
-  employeeAdvanceAccount                     ChartAccount?                      @relation("PartyEmployeeAdvanceAccount", fields: [employeeAdvanceAccountId], references: [id], onDelete: Restrict)
-  employeeAdvanceDisbursementType            DefaultAccount?                    @relation("PartyEmployeeAdvanceDisbursementType", fields: [employeeAdvanceDisbursementTypeId], references: [id], onDelete: Restrict)
   employeePayableDisbursementType            DefaultAccount?                    @relation("PartyEmployeePayableDisbursementType", fields: [employeePayableDisbursementTypeId], references: [id], onDelete: Restrict)
   addresses                                  PartyAddress[]
   accountsPayableVouchers                    AccountsPayableVoucher[]
   accountsPayableVoucherDetails              AccountsPayableVoucherDetails[]
-  cashAdvances                               CashAdvance[]
-  cashAdvanceDetails                         CashAdvanceDetail[]
+  cashAdvances                               CashAdvance[]                      @relation("CashAdvanceRecipient")
+  requestedCashAdvances                      CashAdvance[]                      @relation("CashAdvanceRequestor")
   requestsForPayment                         RequestForPayment[]
   advancesToSuppliers                        AdvancesToSupplier[]
   cashVouchers                               CashVoucher[]
@@ -756,8 +750,6 @@ model Party {
   @@index([customerAdvanceAccountId], map: "parties_customer_advance_account_id_idx")
   @@index([defaultPayableAccountId], map: "parties_default_payable_account_id_idx")
   @@index([vendorAdvanceAccountId], map: "parties_vendor_advance_account_id_idx")
-  @@index([employeeAdvanceAccountId], map: "parties_employee_advance_account_id_idx")
-  @@index([employeeAdvanceDisbursementTypeId], map: "parties_employee_advance_disbursement_type_id_idx")
   @@index([employeePayableDisbursementTypeId], map: "parties_employee_payable_disbursement_type_id_idx")
   @@map("parties")
 }
@@ -908,6 +900,8 @@ model CashAdvanceType {
   dueDateBasis         String?       @map("due_date_basis") @db.VarChar(30)
   defaultPaymentTypeId BigInt?       @map("default_payment_type_id")
   defaultPaymentType   PaymentType?  @relation("CashAdvanceTypeDefaultPaymentType", fields: [defaultPaymentTypeId], references: [id], onDelete: SetNull)
+  advanceDisbursementTypeId BigInt? @map("advance_disbursement_type_id")
+  advanceDisbursementType DefaultAccount? @relation(fields: [advanceDisbursementTypeId], references: [id], onDelete: Restrict)
   status               String        @default("ACTIVE") @db.VarChar(10)
   createdByUserId      Int?          @map("created_by_user_id")
   updatedByUserId      Int?          @map("updated_by_user_id")
@@ -920,6 +914,7 @@ model CashAdvanceType {
   @@index([companyId, status])
   @@index([liquidationTermId])
   @@index([defaultPaymentTypeId])
+  @@index([advanceDisbursementTypeId])
   @@map("cash_advance_types")
 }
 

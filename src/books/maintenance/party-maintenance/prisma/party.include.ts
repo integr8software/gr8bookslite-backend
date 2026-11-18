@@ -7,8 +7,6 @@ export const PartyInclude = {
   customerAdvanceAccount: true,
   defaultPayableAccount: true,
   defaultReceivableAccount: true,
-  employeeAdvanceAccount: true,
-  employeeAdvanceDisbursementType: { include: { expenseCoa: true } },
   employeePayableDisbursementType: { include: { expenseCoa: true } },
   partyEntityType: true,
   term: true,

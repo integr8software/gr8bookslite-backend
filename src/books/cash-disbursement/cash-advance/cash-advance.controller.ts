@@ -6,6 +6,7 @@ import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { CashAdvanceService } from './cash-advance.service';
 import { CashAdvanceCopySourceService } from './copy-from/cash-advance-copy-source.service';
 import { CashAdvanceSettlementService } from './cash-advance-settlement.service';
+import { CashAdvanceAccountingEntriesResponseDto } from './dto/cash-advance-accounting-entries.dto';
 import { CancelCashAdvanceReleaseDto, LinkCashAdvanceDocumentDto } from './dto/cash-advance-liquidation.dto';
 import { CashAdvanceCopyFromCandidatesResponseDto } from './copy-from/dto/cash-advance-copy-from-candidate.dto';
 import { GetCashAdvanceCopyFromCandidatesQueryDto } from './copy-from/dto/get-cash-advance-copy-from-candidates-query.dto';
@@ -15,12 +16,16 @@ import {
   GetCashAdvanceSettlementCandidatesQueryDto,
   GetCashAdvanceReceiptSourceQueryDto,
   GetCashAdvanceVoucherSourceQueryDto,
+  GetCashAdvanceProcessSourcesQueryDto,
+  CashAdvanceProcessSourcesResponseDto,
 } from './dto/cash-advance-settlement-candidates.dto';
 import {
   CashAdvanceEmployeeBalancesResponseDto,
   CashAdvanceListResponseDto,
+  CashAdvanceQuickEntryResponseDto,
   CashAdvanceSingleResponseDto,
   CreateCashAdvanceDto,
+  CreateCashAdvanceQuickEntryDto,
   GetCashAdvanceEmployeeBalancesQueryDto,
   GetCashAdvanceListQueryDto,
   UpdateCashAdvanceDto,
@@ -61,6 +66,13 @@ export class CashAdvanceController {
     return this.cashAdvanceService.updateEventDate(user, id, dto.eventDate);
   }
 
+  @Get('settlement/process-sources')
+  @ApiOperation({ summary: 'Get all authorized Cash Advance sources and roles for a process document' })
+  @ApiOkResponse({ type: CashAdvanceProcessSourcesResponseDto })
+  processSources(@CurrentUser() user: AuthUser, @Query() query: GetCashAdvanceProcessSourcesQueryDto) {
+    return this.settlementService.findProcessSources(user, query.documentType, query.documentId);
+  }
+
   @Get('settlement/voucher-source')
   @ApiOperation({ summary: 'Resolve the Cash Advance from voucher foreign keys and source allocations' })
   @ApiOkResponse({
@@ -86,6 +98,13 @@ export class CashAdvanceController {
   @ApiOkResponse({ description: 'Cash advance settlement candidates retrieved.', type: CashAdvanceSettlementCandidatesResponseDto })
   settlementCandidates(@CurrentUser() user: AuthUser, @Query() query: GetCashAdvanceSettlementCandidatesQueryDto) {
     return this.settlementService.findSettlementCandidates(user, query);
+  }
+
+  @Get(':id/accounting-entries')
+  @ApiOperation({ summary: 'Get posted accounting entries from linked Cash Advance documents' })
+  @ApiOkResponse({ type: CashAdvanceAccountingEntriesResponseDto })
+  accountingEntries(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.settlementService.accountingEntries(user, id);
   }
 
   @Get(':id/settlement')
@@ -187,8 +206,15 @@ export class CashAdvanceController {
     return { ...result, data: { ...result.data, displayStatus: (await this.settlementService.summary(user, result.data.id)).displayStatus } };
   }
 
+  @Post('quick-entry')
+  @ApiOperation({ summary: 'Create one draft Cash Advance per entry in a single transaction' })
+  @ApiCreatedResponse({ description: 'Cash advance drafts created.', type: CashAdvanceQuickEntryResponseDto })
+  createQuickEntry(@CurrentUser() user: AuthUser, @Body() dto: CreateCashAdvanceQuickEntryDto) {
+    return this.cashAdvanceService.createQuickEntry(user, dto);
+  }
+
   @Post()
-  @ApiOperation({ summary: 'Create a cash advance batch' })
+  @ApiOperation({ summary: 'Create a cash advance' })
   @ApiCreatedResponse({ description: 'Cash advance created.' })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateCashAdvanceDto) {
     return this.cashAdvanceService.create(user, dto);

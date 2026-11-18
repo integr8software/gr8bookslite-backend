@@ -161,12 +161,6 @@ export class CreatePartyDto {
   @IsIn(PartyPurchaseTypeOptions, { each: true })
   purchaseType?: string[] | null;
 
-  @ApiPropertyOptional({ maxLength: 80, nullable: true, description: 'Employee advance Disbursement Type ID.' })
-  @IsOptional()
-  @IsString()
-  @MaxLength(80)
-  employeeAdvanceAccount?: string | null;
-
   @ApiPropertyOptional({ maxLength: 80, nullable: true, description: 'Employee payable Disbursement Type ID, linked to a posting account.' })
   @IsOptional()
   @IsString()

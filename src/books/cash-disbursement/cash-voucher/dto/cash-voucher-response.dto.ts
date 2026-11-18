@@ -86,7 +86,10 @@ export class CashVoucherDetailResponseDto {
   @ApiPropertyOptional({ description: 'Reference No shown on the voucher detail', example: 'CA:CA000001' })
   referenceId?: string | null;
 
-  @ApiPropertyOptional({ description: 'Cash Advance source detail ID', example: '123' })
+  @ApiPropertyOptional({
+    description: 'Copy From source: the Cash Advance ID (one source per Cash Advance). Name kept for client compatibility.',
+    example: '123',
+  })
   cashAdvanceDetailId?: string | null;
 
   @ApiPropertyOptional({ description: 'Check Date (YYYY-MM-DD)', example: '2026-06-11' })

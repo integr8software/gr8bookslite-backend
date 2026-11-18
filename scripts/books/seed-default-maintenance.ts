@@ -31,10 +31,10 @@ export async function seedAllCompanyMaintenanceDefaults() {
 
     await booksPrisma.$transaction(async (tx) => {
       await seedCompanyChartAccountDefaults(tx, company.id);
-      await seedCompanyCashAdvanceTypeDefaults(tx, company.id);
       await seedCompanyBankAccountDefaults(tx, company.id);
       await seedCompanyCollectionTypes(tx, company.id);
       await seedCompanyDisbursementTypes(tx, company.id);
+      await seedCompanyCashAdvanceTypeDefaults(tx, company.id);
       await seedCompanyDiscountMaintenanceDefaults(tx, company.id);
       await seedCompanyItemCategoryDefaults(tx, company.id);
       await seedCompanyItemVariationDefaults(tx, company.id);

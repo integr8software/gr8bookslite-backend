@@ -27,7 +27,7 @@ describe('buildPartyAccountingAccountOptions', () => {
     ]);
   });
 
-  it('offers the same disbursement types for both employee fields across account types', () => {
+  it('offers posting disbursement types for the employee payable field', () => {
     const accounts = [
       { id: 80n, accountType: 'EXPENSE', isPostingAccount: true },
       { id: 81n, accountType: 'ASSET', isPostingAccount: true },
@@ -41,8 +41,7 @@ describe('buildPartyAccountingAccountOptions', () => {
         { id: 904n, name: 'Unlinked type', description: null, expenseCoa: null },
       ],
     );
-    expect(result.accountOptions.employeeAdvanceAccount.map((option) => option.id)).toEqual(['900', '901', '902']);
-    expect(result.accountOptions.employeePayableAccount).toEqual(result.accountOptions.employeeAdvanceAccount);
+    expect(result.accountOptions.employeePayableAccount.map((option) => option.id)).toEqual(['900', '901', '902']);
   });
 
   it('does not use a chart account ID when the payable Disbursement Type is missing', () => {
@@ -51,8 +50,6 @@ describe('buildPartyAccountingAccountOptions', () => {
     ]);
     expect(result.defaultAccounts.employeePayableAccount).toBe('');
     expect(result.accountOptions.employeePayableAccount).toEqual([]);
-    expect(result.defaultAccounts.employeeAdvanceAccount).toBe('');
-    expect(result.accountOptions.employeeAdvanceAccount).toEqual([]);
   });
 
   it('resolves a custom payable type through the existing company account mapping', () => {
@@ -60,22 +57,9 @@ describe('buildPartyAccountingAccountOptions', () => {
     const result = buildPartyAccountingAccountOptions([account], [{ id: 904n, name: 'Custom Employee Payable', description: null, expenseCoa: account }]);
     expect(result.defaultAccounts.employeePayableAccount).toBe('904');
   });
-  it('uses the disbursement type ID for the employee advance default and options', () => {
-    const account = {
-      id: 81n,
-      accountCode: '1010103004',
-      accountTitle: 'Advances to Employees',
-      accountNature: 'DEBIT',
-      accountType: 'ASSET',
-      isPostingAccount: true,
-      status: 'ACTIVE',
-    } as ChartAccount;
-
-    const result = buildPartyAccountingAccountOptions([account], [{ id: 901n, name: 'Advances To Employees', description: null, expenseCoa: account }]);
-
-    expect(result.defaultAccounts.employeeAdvanceAccount).toBe('901');
-    expect(result.accountOptions.employeeAdvanceAccount).toEqual([
-      expect.objectContaining({ id: '901', accountName: 'Advances To Employees', accountNumber: '1010103004' }),
-    ]);
+  it('does not expose employee advance configuration', () => {
+    const result = buildPartyAccountingAccountOptions([]);
+    expect(result.defaultAccounts).not.toHaveProperty('employeeAdvanceAccount');
+    expect(result.accountOptions).not.toHaveProperty('employeeAdvanceAccount');
   });
 });

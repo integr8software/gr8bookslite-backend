@@ -1,3 +1,4 @@
+import { resolveCashAdvanceReleaseAccount } from '../cash-advance/copy-from/cash-advance-release-account';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import {
@@ -1368,7 +1369,18 @@ export class DisbursementVoucherService {
 
     const details: ResolvedDetailLine[] = [];
     if (dto.details && dto.details.length > 0) {
-      for (const line of dto.details) {
+      for (const originalLine of dto.details) {
+        const savedAdvance = await resolveCashAdvanceReleaseAccount(tx, companyId, dto.referenceModule, originalLine);
+        const line = savedAdvance
+          ? {
+              ...originalLine,
+              accountId: savedAdvance.disbursementAccountId!.toString(),
+              accountCode: savedAdvance.accountCodeSnapshot,
+              accountTitle: savedAdvance.accountTitleSnapshot ?? originalLine.accountTitle,
+              disbursementTypeId: savedAdvance.disbursementTypeId?.toString(),
+              disbursementTypeSnapshot: savedAdvance.disbursementTypeSnapshot ?? originalLine.disbursementTypeSnapshot,
+            }
+          : originalLine;
         const account = await this.resolvePostingAccount(tx, companyId, {
           accountCode: line.accountCode,
           accountId: line.accountId,
@@ -1389,8 +1401,9 @@ export class DisbursementVoucherService {
 
         const disbursementTypeId = parseOptionalPositiveBigIntId(line.disbursementTypeId);
         const disbursementTypeName = cleanOptional(line.disbursementTypeSnapshot);
-        const disbursementType =
-          disbursementTypeId || disbursementTypeName
+        const disbursementType = savedAdvance
+          ? savedAdvance.disbursementType
+          : disbursementTypeId || disbursementTypeName
             ? await tx.defaultAccount.findFirst({
                 where: {
                   companyId,
@@ -1403,12 +1416,12 @@ export class DisbursementVoucherService {
               })
             : null;
         const serviceType =
-          !disbursementType && !disbursementTypeId && disbursementTypeName
+          !savedAdvance && !disbursementType && !disbursementTypeId && disbursementTypeName
             ? await tx.serviceMaintenance.findFirst({
                 where: { companyId, serviceName: disbursementTypeName, deletedAt: null, status: 'ACTIVE', revenueCoa: { accountCode: account?.accountCode } },
               })
             : null;
-        if ((line.disbursementTypeId || disbursementTypeName) && !disbursementType && !serviceType)
+        if (!savedAdvance && (line.disbursementTypeId || disbursementTypeName) && !disbursementType && !serviceType)
           throw new BadRequestException(`Detail line ${line.lineNumber} maintenance type was not found.`);
 
         details.push({

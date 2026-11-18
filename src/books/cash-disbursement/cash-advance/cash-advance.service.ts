@@ -1,3 +1,4 @@
+import { resolveCashAdvanceTypeAccount } from '../../maintenance/cash-advance-type/cash-advance-type-account';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { CashAdvanceStatus, CashVoucherStatus, DisbursementVoucherStatus, Prisma } from '#gr8neo/prisma/books';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
@@ -16,7 +17,14 @@ import {
   generateTemporaryTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
-import { CreateCashAdvanceDto, GetCashAdvanceListQueryDto, UpdateCashAdvanceDto, UpdateCashAdvanceStatusDto } from './dto/cash-advance.dto';
+import {
+  CashAdvanceQuickEntryMaxRows,
+  CreateCashAdvanceDto,
+  CreateCashAdvanceQuickEntryDto,
+  GetCashAdvanceListQueryDto,
+  UpdateCashAdvanceDto,
+  UpdateCashAdvanceStatusDto,
+} from './dto/cash-advance.dto';
 import { ModuleSettingsService, type CashAdvanceSettings } from '../../system-administration/module-settings/module-settings.service';
 import {
   calculateCashAdvanceDueAt,
@@ -40,7 +48,8 @@ function cashAdvanceUsageReferences(rows: Array<{ id: bigint; transactionNo: str
 }
 
 export const CashAdvanceInclude = {
-  details: { orderBy: { lineNumber: 'asc' as const }, include: { disbursementAccount: true, disbursementType: true } },
+  disbursementAccount: true,
+  disbursementType: true,
   party: {
     select: {
       id: true,
@@ -212,61 +221,99 @@ export class CashAdvanceService {
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? CashAdvanceStatus.DRAFT);
     if (this.isSubmittedStatus(targetStatus)) {
       this.assertCashAdvanceDtoReady(dto);
-      await this.assertRequestPolicy(companyId, branchUnitId, dto.items ?? [], undefined, dto.cashAdvanceTypeId);
+      await this.assertRequestPolicy(companyId, branchUnitId, [{ partyCode: dto.partyCode, amount: dto.amount }], undefined, dto.cashAdvanceTypeId);
     }
 
-    const transactionNo = await this.prisma.$transaction(async (tx) => {
-      const temporaryTransactionNo =
-        targetStatus === CashAdvanceStatus.DRAFT
-          ? await generateTemporaryTransactionNumberForCompanyBranch(
-              tx,
-              { branchUnitId, companyId, moduleCode: CashAdvanceModuleCode },
-              this.core.numberingReferences(),
-            )
-          : null;
-      const transactionNo =
-        temporaryTransactionNo ??
-        (await resolveTransactionNumberForCompanyBranch(
-          tx,
-          {
-            branchUnitId,
-            companyId,
-            moduleCode: CashAdvanceModuleCode,
-            requestedTransactionNumber: cleanOptional(dto.transactionNo ?? dto.transNo),
-            isIssued: (value) => this.isBatchNoIssued(companyId, value, tx),
-          },
-          this.core.numberingReferences(),
-        ));
-      const existing = await tx.cashAdvance.findFirst({
-        where: { companyId, transactionNo },
-        select: { id: true },
-      });
-      if (existing) {
-        throw new BadRequestException('Cash Advance transaction number already exists.');
-      }
-      const header = await this.createRows(
-        user,
-        companyId,
-        branchUnitId,
-        transactionNo,
-        { ...dto, status: targetStatus },
-        tx,
-        undefined,
-        temporaryTransactionNo,
-      );
-      await this.writeAuditEvent(
-        user,
-        companyId,
-        header.id,
-        transactionNo,
-        'CREATE',
-        `Cash Advance ${transactionNo} was created${targetStatus === CashAdvanceStatus.DRAFT ? ' as a draft' : ' and submitted'}.`,
-        { status: header.status },
-        tx,
-      );
-      return transactionNo;
-    });
+    const transactionNo = await this.prisma.$transaction((tx) => this.createInTransaction(user, companyId, branchUnitId, dto, targetStatus, tx));
     return this.findOne(user, transactionNo);
+  }
+
+  /** Quick Entry: one draft Cash Advance per entry, all-or-nothing. Errors are prefixed with the 1-based row number. */
+  async createQuickEntry(user: AuthUser, dto: CreateCashAdvanceQuickEntryDto) {
+    const companyId = this.getActiveCompanyId(user);
+    await this.core.assertCompanyAccess(user, companyId);
+    ensureModuleAction(user, companyId, CashAdvanceModuleCode, PermissionAction.CREATE, 'You do not have permission to create Cash Advances.');
+    if (!dto.entries?.length) throw new BadRequestException('Enter at least one Cash Advance.');
+    if (dto.entries.length > CashAdvanceQuickEntryMaxRows) {
+      throw new BadRequestException(`Quick Entry accepts up to ${CashAdvanceQuickEntryMaxRows} Cash Advances at a time.`);
+    }
+    const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
+    dto.entries.forEach((entry, index) => {
+      const row = index + 1;
+      if (!entry.cashAdvanceTypeId?.trim()) throw new BadRequestException(`Row ${row}: Select a Cash Advance Type.`);
+      if (!entry.requestorCode?.trim()) throw new BadRequestException(`Row ${row}: Select a Requestor.`);
+      if (!entry.partyCode?.trim()) throw new BadRequestException(`Row ${row}: Select an Advance Recipient.`);
+      if (!(Number((entry.amount ?? '0').replaceAll(',', '')) > 0)) throw new BadRequestException(`Row ${row}: Enter an amount greater than zero.`);
+    });
+
+    const transactionNos = await this.prisma.$transaction(
+      async (tx) => {
+        const created: string[] = [];
+        for (const [index, entry] of dto.entries.entries()) {
+          try {
+            created.push(await this.createInTransaction(user, companyId, branchUnitId, { ...entry, branchUnitId }, CashAdvanceStatus.DRAFT, tx));
+          } catch (error) {
+            if (error instanceof BadRequestException || error instanceof NotFoundException) {
+              throw new BadRequestException(`Row ${index + 1}: ${error.message}`);
+            }
+            throw error;
+          }
+        }
+        return created;
+      },
+      { timeout: 60_000 },
+    );
+    return { transactionNos };
+  }
+
+  private async createInTransaction(
+    user: AuthUser,
+    companyId: number,
+    branchUnitId: number,
+    dto: CreateCashAdvanceDto,
+    targetStatus: CashAdvanceStatus,
+    tx: Prisma.TransactionClient,
+  ) {
+    const temporaryTransactionNo =
+      targetStatus === CashAdvanceStatus.DRAFT
+        ? await generateTemporaryTransactionNumberForCompanyBranch(
+            tx,
+            { branchUnitId, companyId, moduleCode: CashAdvanceModuleCode },
+            this.core.numberingReferences(),
+          )
+        : null;
+    const transactionNo =
+      temporaryTransactionNo ??
+      (await resolveTransactionNumberForCompanyBranch(
+        tx,
+        {
+          branchUnitId,
+          companyId,
+          moduleCode: CashAdvanceModuleCode,
+          requestedTransactionNumber: cleanOptional(dto.transactionNo ?? dto.transNo),
+          isIssued: (value) => this.isBatchNoIssued(companyId, value, tx),
+        },
+        this.core.numberingReferences(),
+      ));
+    const existing = await tx.cashAdvance.findFirst({
+      where: { companyId, transactionNo },
+      select: { id: true },
+    });
+    if (existing) {
+      throw new BadRequestException('Cash Advance transaction number already exists.');
+    }
+    const header = await this.createRows(user, companyId, branchUnitId, transactionNo, { ...dto, status: targetStatus }, tx, undefined, temporaryTransactionNo);
+    await this.writeAuditEvent(
+      user,
+      companyId,
+      header.id,
+      transactionNo,
+      'CREATE',
+      `Cash Advance ${transactionNo} was created${targetStatus === CashAdvanceStatus.DRAFT ? ' as a draft' : ' and submitted'}.`,
+      { status: header.status },
+      tx,
+    );
+    return transactionNo;
   }
 
   async update(user: AuthUser, id: string, dto: UpdateCashAdvanceDto) {
@@ -287,12 +334,11 @@ export class CashAdvanceService {
     const targetStatus = dto.status !== undefined ? await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status) : rows[0].status;
     if (this.isSubmittedStatus(targetStatus)) {
       this.assertCashAdvanceDtoReady(dto);
-      await this.assertRequestPolicy(companyId, branchUnitId, dto.items ?? [], rows[0].id, dto.cashAdvanceTypeId);
+      await this.assertRequestPolicy(companyId, branchUnitId, [{ partyCode: dto.partyCode, amount: dto.amount }], rows[0].id, dto.cashAdvanceTypeId);
     }
 
     let resultingBatchNo = batchNo;
     await this.prisma.$transaction(async (tx) => {
-      await tx.cashAdvanceDetail.deleteMany({ where: { cashAdvanceId: rows[0].id } });
       const assignedBatchNo =
         targetStatus === CashAdvanceStatus.DRAFT || !rows[0].temporaryTransactionNo
           ? batchNo
@@ -354,7 +400,12 @@ export class CashAdvanceService {
     const dueAt = calculateCashAdvanceDueAt(parsed, term, hasSnapshotTerm ? normalizeCashAdvanceTermUnit(snapshot.termUnit) : 'HOUR');
     await this.prisma.cashAdvance.update({
       where: { id: rows[0].id },
-      data: { actualEventDate: toDueDateOnly(parsed), liquidationDueAt: dueAt, liquidationDueDate: toDueDateOnly(dueAt) },
+      data: {
+        actualEventDate: toDueDateOnly(parsed),
+        actualEventAt: eventDate.includes('T') ? parsed : null,
+        liquidationDueAt: dueAt,
+        liquidationDueDate: toDueDateOnly(dueAt),
+      },
     });
     return this.findOne(user, id);
   }
@@ -399,7 +450,7 @@ export class CashAdvanceService {
       await this.assertRequestPolicy(
         companyId,
         rows[0].branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
-        rows[0].details.map((item) => ({ partyCode: item.partyCodeSnapshot, amount: item.amount.toString() })),
+        [{ partyCode: rows[0].partyCodeSnapshot, amount: rows[0].amount.toString() }],
         rows[0].id,
         rows[0].cashAdvanceTypeId?.toString(),
       );
@@ -423,12 +474,6 @@ export class CashAdvanceService {
               this.core.numberingReferences(),
             )
           : batchNo;
-      if (targetStatus === CashAdvanceStatus.DRAFT || targetStatus === CashAdvanceStatus.FOR_APPROVAL) {
-        await tx.cashAdvanceDetail.updateMany({
-          where: { companyId, cashAdvanceId: { in: rows.map((row) => row.id) } },
-          data: { approvedAmount: null },
-        });
-      }
       await tx.cashAdvance.updateMany({
         where: { companyId, transactionNo: batchNo, deletedAt: null },
         data: {
@@ -584,48 +629,21 @@ export class CashAdvanceService {
     // Without a type term the company default is elapsed hours (48 unless configured).
     const effectiveTerm = cashAdvanceType.liquidationTerm?.period ?? settings.defaultLiquidationHours;
     const effectiveTermUnit: CashAdvanceTermUnit = cashAdvanceType.liquidationTerm?.dateMode ?? 'HOUR';
-    if (cashAdvanceType && effectiveDueDateBasis !== 'CASH_RELEASE' && !dto.expectedEventDate && status !== CashAdvanceStatus.DRAFT) {
+    if (effectiveDueDateBasis === 'ACTUAL_ARRIVAL' && !dto.expectedEventAt && status !== CashAdvanceStatus.DRAFT) {
+      throw new BadRequestException('Enter the expected arrival date and time.');
+    }
+    if (cashAdvanceType && effectiveDueDateBasis !== 'CASH_RELEASE' && !dto.expectedEventAt && !dto.expectedEventDate && status !== CashAdvanceStatus.DRAFT) {
       throw new BadRequestException('Enter the expected arrival or activity completion date.');
     }
-    const sourceItems =
-      status === CashAdvanceStatus.DRAFT
-        ? ((dto.items ?? []).filter((item) => item.partyCode?.trim() || item.partyName?.trim() || item.amount?.trim()) ?? [])
-        : (dto.items ?? []).filter((item) => item.partyCode?.trim() && item.partyName?.trim());
-    const validItems = sourceItems.length > 0 ? sourceItems : status === CashAdvanceStatus.DRAFT ? [{ partyCode: '', partyName: '', amount: '0.00' }] : [];
-
-    if (validItems.length === 0) {
-      throw new BadRequestException('Add at least one cash advance entry.');
+    const recipientCode = dto.partyCode?.trim() ?? '';
+    const recipientName = dto.partyName?.trim() ?? '';
+    if (status !== CashAdvanceStatus.DRAFT && (!recipientCode || !recipientName)) {
+      throw new BadRequestException('Select an Advance Recipient.');
     }
 
-    const selectedDisbursementTypeId =
-      validItems[0]?.disbursementTypeId || dto.disbursementTypeId
-        ? parsePositiveBigIntId((validItems[0]?.disbursementTypeId || dto.disbursementTypeId)!, 'Disbursement Type ID')
-        : null;
-    const disbursementTypeName = cleanOptional(dto.disbursementType);
-    const disbursementType = selectedDisbursementTypeId
-      ? await tx.defaultAccount.findFirst({
-          where: { id: selectedDisbursementTypeId, companyId, type: 'EXPENSE', deletedAt: null },
-          include: { expenseCoa: true },
-        })
-      : disbursementTypeName
-        ? await tx.defaultAccount.findFirst({
-            where: { name: disbursementTypeName, companyId, type: 'EXPENSE', deletedAt: null },
-            include: { expenseCoa: true },
-          })
-        : null;
-
-    const accountCode = dto.accountCode?.trim() || disbursementType?.expenseCoa?.accountCode || '';
-    const disbursementAccount = disbursementType?.expenseCoa
-      ? disbursementType.expenseCoa
-      : dto.disbursementAccountId || dto.creditAccountId
-        ? await tx.chartAccount.findFirst({
-            where: { id: parsePositiveBigIntId((dto.disbursementAccountId || dto.creditAccountId)!, 'Disbursement Account ID'), companyId, deletedAt: null },
-          })
-        : accountCode
-          ? await tx.chartAccount.findFirst({
-              where: { companyId, accountCode, deletedAt: null },
-            })
-          : null;
+    const disbursementType = await resolveCashAdvanceTypeAccount(tx, companyId, cashAdvanceType.advanceDisbursementTypeId);
+    const disbursementAccount = disbursementType.expenseCoa!;
+    const accountCode = disbursementAccount.accountCode;
 
     const projectName = cleanOptional(dto.projectName) ?? cleanOptional(dto.projectRef);
     const project =
@@ -655,61 +673,32 @@ export class CashAdvanceService {
       throw new BadRequestException('From Bank does not belong to this company.');
     }
 
-    const details: Omit<Prisma.CashAdvanceDetailCreateManyInput, 'cashAdvanceId'>[] = [];
-    for (const [index, item] of validItems.entries()) {
-      const partyCode = item.partyCode?.trim() ?? '';
-      const partyName = item.partyName?.trim() ?? '';
-      const party = partyCode
-        ? await this.prisma.party.findFirst({
-            where: { companyId, partyCodeNo: partyCode, deletedAt: null },
-          })
-        : null;
-      const itemDisbursementType = item.disbursementTypeId
-        ? await tx.defaultAccount.findFirst({
-            where: { id: parsePositiveBigIntId(item.disbursementTypeId, 'Disbursement Type ID'), companyId, type: 'EXPENSE', deletedAt: null },
-            include: { expenseCoa: true },
-          })
-        : null;
-      if (item.disbursementTypeId && !itemDisbursementType) {
-        throw new BadRequestException('Disbursement Type does not belong to this company.');
-      }
-      const rcName = cleanOptional(item.responsibilityCenter) || cleanOptional(dto.responsibilityCenter) || cleanOptional(dto.costCenter);
-      const rcCode = item.responsibilityCenter ? null : cleanOptional(dto.responsibilityCenterCode);
-      const rcId = item.responsibilityCenterId || (item.responsibilityCenter ? null : dto.responsibilityCenterId);
-      const responsibilityCenter =
-        rcId || rcCode || rcName
-          ? await tx.responsibilityCenter.findFirst({
-              where: {
-                companyId,
-                deletedAt: null,
-                ...(rcId ? { id: parsePositiveBigIntId(rcId, 'Responsibility center ID') } : rcCode ? { code: rcCode } : { name: rcName! }),
-              },
-            })
-          : null;
-      if ((rcId || rcCode || rcName) && !responsibilityCenter) {
-        throw new BadRequestException('Responsibility center does not belong to this company.');
-      }
+    const findEmployee = async (code: string, label: string) => {
+      if (!code) return null;
+      const party = await tx.party.findFirst({ where: { companyId, partyCodeNo: code, deletedAt: null }, select: { id: true } });
+      if (!party) throw new BadRequestException(`${label} ${code} does not belong to this company.`);
+      return party;
+    };
+    const recipient = await findEmployee(recipientCode, 'Advance Recipient');
+    const requestorCode = dto.requestorCode?.trim() ?? '';
+    const requestor = await findEmployee(requestorCode, 'Requestor');
 
-      details.push({
-        companyId,
-        branchUnitId,
-        lineNumber: index + 1,
-        partyId: party?.id ?? null,
-        partyCodeSnapshot: partyCode,
-        partyNameSnapshot: partyName,
-        disbursementAccountId: itemDisbursementType?.expenseCoa?.id ?? disbursementAccount?.id ?? null,
-        accountCodeSnapshot: itemDisbursementType?.expenseCoa?.accountCode ?? accountCode,
-        accountTitleSnapshot: itemDisbursementType?.expenseCoa?.accountTitle ?? disbursementAccount?.accountTitle ?? null,
-        disbursementTypeId: itemDisbursementType?.id ?? disbursementType?.id ?? null,
-        disbursementTypeSnapshot: itemDisbursementType?.name ?? disbursementType?.name ?? null,
-        responsibilityCenterId: responsibilityCenter?.id ?? null,
-        responsibilityCenterSnapshot: responsibilityCenter?.name ?? null,
-        responsibilityCenterCodeSnapshot: responsibilityCenter?.code ?? null,
-        amount: new Prisma.Decimal((item.amount || '0.00').replaceAll(',', '').trim() || '0.00'),
-        particulars: cleanOptional(item.particulars) || cleanOptional(dto.remarks),
-      });
+    const rcName = cleanOptional(dto.responsibilityCenter) || cleanOptional(dto.costCenter);
+    const rcCode = cleanOptional(dto.responsibilityCenterCode);
+    const rcId = cleanOptional(dto.responsibilityCenterId);
+    const responsibilityCenter =
+      rcId || rcCode || rcName
+        ? await tx.responsibilityCenter.findFirst({
+            where: {
+              companyId,
+              deletedAt: null,
+              ...(rcId ? { id: parsePositiveBigIntId(rcId, 'Responsibility center ID') } : rcCode ? { code: rcCode } : { name: rcName! }),
+            },
+          })
+        : null;
+    if ((rcId || rcCode || rcName) && !responsibilityCenter) {
+      throw new BadRequestException('Responsibility center does not belong to this company.');
     }
-    const first = details[0];
     let selectedTerm = null as Awaited<ReturnType<typeof tx.term.findFirst>>;
     if (settings.allowLiquidationTermOverride && dto.liquidationTermId !== undefined) {
       selectedTerm = dto.liquidationTermId
@@ -724,14 +713,15 @@ export class CashAdvanceService {
     // Fund-release basis: the clock starts when the first release CV/DV posts (see CashAdvanceSettlementService.stampReleaseDueDate).
     // Event basis: provisional from the expected arrival, recomputed when the actual arrival is recorded.
     const liquidationDueAt =
-      effectiveDueDateBasis === 'CASH_RELEASE' || !dto.expectedEventDate
+      effectiveDueDateBasis === 'CASH_RELEASE' || !(dto.expectedEventAt || dto.expectedEventDate)
         ? null
-        : calculateCashAdvanceDueAt(dto.expectedEventDate, effectiveTerm, effectiveTermUnit);
+        : calculateCashAdvanceDueAt(
+            (effectiveTermUnit === 'HOUR' ? dto.expectedEventAt : undefined) || dto.expectedEventDate || toDueDateOnly(new Date(dto.expectedEventAt!)),
+            effectiveTerm,
+            effectiveTermUnit,
+          );
     const liquidationDueDate = liquidationDueAt ? toDueDateOnly(liquidationDueAt) : null;
-    const amount = validItems.reduce(
-      (sum, item) => sum.plus(new Prisma.Decimal((item.amount || '0.00').replaceAll(',', '').trim() || '0.00')),
-      new Prisma.Decimal(0),
-    );
+    const amount = new Prisma.Decimal((dto.amount || '0.00').replaceAll(',', '').trim() || '0.00');
     const latestDateNeeded = this.dateNeededAt(dto.documentDate, settings);
     const requestedDateNeeded = dto.dateNeededAt ? new Date(dto.dateNeededAt) : latestDateNeeded;
     if (requestedDateNeeded < new Date(dto.documentDate) || requestedDateNeeded > latestDateNeeded) {
@@ -758,8 +748,20 @@ export class CashAdvanceService {
             allowMultipleLiquidationJvs: settings.allowMultipleLiquidationJvs,
           }
         : undefined,
-      expectedEventDate: dto.expectedEventDate ? new Date(dto.expectedEventDate) : null,
-      partyId: first.partyId,
+      expectedEventDate: dto.expectedEventAt ? toDueDateOnly(new Date(dto.expectedEventAt)) : dto.expectedEventDate ? new Date(dto.expectedEventDate) : null,
+      expectedEventAt: dto.expectedEventAt ? new Date(dto.expectedEventAt) : null,
+      partyId: recipient?.id ?? null,
+      partyCodeSnapshot: recipientCode,
+      partyNameSnapshot: recipientName,
+      requestorPartyId: requestor?.id ?? null,
+      requestorCodeSnapshot: requestorCode || null,
+      requestorNameSnapshot: cleanOptional(dto.requestorName),
+      disbursementTypeId: disbursementType.id,
+      disbursementTypeSnapshot: disbursementType.name,
+      disbursementAccountId: disbursementAccount.id,
+      accountCodeSnapshot: accountCode,
+      accountTitleSnapshot: disbursementAccount.accountTitle,
+      particulars: cleanOptional(dto.particulars),
       transactionNo: batchNo,
       temporaryTransactionNo: temporaryTransactionNo ?? null,
       documentDate: new Date(dto.documentDate),
@@ -770,11 +772,9 @@ export class CashAdvanceService {
       liquidationTermPeriodSnapshot: selectedTerm?.period ?? null,
       liquidationTermUnitSnapshot: selectedTerm?.dateMode ?? null,
       dateNeededAt: requestedDateNeeded,
-      partyCodeSnapshot: first.partyCodeSnapshot,
-      partyNameSnapshot: cleanOptional(dto.partyName) ?? first.partyNameSnapshot,
-      responsibilityCenterId: first.responsibilityCenterId,
-      responsibilityCenterSnapshot: first.responsibilityCenterSnapshot,
-      responsibilityCenterCodeSnapshot: first.responsibilityCenterCodeSnapshot,
+      responsibilityCenterId: responsibilityCenter?.id ?? null,
+      responsibilityCenterSnapshot: responsibilityCenter?.name ?? null,
+      responsibilityCenterCodeSnapshot: responsibilityCenter?.code ?? null,
       projectId: project?.id ?? null,
       projectNameSnapshot: project?.projectName ?? cleanOptional(dto.projectName) ?? cleanOptional(dto.projectRef),
       projectCodeSnapshot: project?.projectCode ?? cleanOptional(dto.projectCode),
@@ -794,7 +794,6 @@ export class CashAdvanceService {
     const header = existingHeaderId
       ? await tx.cashAdvance.update({ where: { id: existingHeaderId }, data: headerData })
       : await tx.cashAdvance.create({ data: { ...headerData, createdByUserId: user.id, ...this.getPostedAuditData(status, user.id) } });
-    await tx.cashAdvanceDetail.createMany({ data: details.map((detail) => ({ ...detail, cashAdvanceId: header.id })) });
     return header;
   }
 
@@ -813,14 +812,8 @@ export class CashAdvanceService {
         where: { companyId, id: BigInt(trimmedId), deletedAt: null },
         select: { transactionNo: true },
       });
-      const legacyDetail = !single
-        ? await this.prisma.cashAdvanceDetail.findFirst({
-            where: { companyId, id: BigInt(trimmedId), cashAdvance: { deletedAt: null } },
-            select: { cashAdvance: { select: { transactionNo: true } } },
-          })
-        : null;
-      if (single || legacyDetail) {
-        batchNo = getBatchTransNo(single?.transactionNo ?? legacyDetail!.cashAdvance.transactionNo);
+      if (single) {
+        batchNo = getBatchTransNo(single.transactionNo);
         rows = await this.prisma.cashAdvance.findMany({
           where: { companyId, deletedAt: null, transactionNo: batchNo },
           include: CashAdvanceInclude,
@@ -878,22 +871,6 @@ export class CashAdvanceService {
     }
 
     const userNames = await this.core.auditUserNames([...userIds]);
-    const partyIds = [
-      ...new Set(
-        rows
-          .flatMap((row) => row.details)
-          .map((detail) => detail.partyId)
-          .filter((id): id is bigint => id !== null),
-      ),
-    ];
-    const parties =
-      partyIds.length > 0
-        ? await this.prisma.party.findMany({
-            where: { id: { in: partyIds } },
-            select: { id: true, cashAdvanceLimit: true },
-          })
-        : [];
-    const partyLimits = new Map(parties.map((party) => [party.id.toString(), party.cashAdvanceLimit]));
     const settingsByBranch = new Map<string, ReturnType<ModuleSettingsService['getCashAdvanceSettings']>>();
 
     return Promise.all(
@@ -904,30 +881,21 @@ export class CashAdvanceService {
         settingsByBranch.set(settingsKey, settingsPromise);
         const settings = await settingsPromise;
         const amount = Number(first.amount);
-        const items = first.details.map((row) => ({
-          id: row.id.toString(),
-          partyCode: row.partyCodeSnapshot,
-          partyName: row.partyNameSnapshot,
-          disbursementTypeId: row.disbursementTypeId?.toString() ?? '',
-          disbursementType: row.disbursementTypeSnapshot ?? '',
-          cashAdvanceBalance: '',
-          cashAdvanceLimit: row.partyId && partyLimits.get(row.partyId.toString()) != null ? Number(partyLimits.get(row.partyId.toString())).toFixed(2) : '',
-          particulars: row.particulars ?? '',
-          amount: Number(row.amount).toFixed(2),
-          approvedAmount: row.approvedAmount?.toFixed(2) ?? null,
-          responsibilityCenter: row.responsibilityCenterSnapshot ?? '',
-        }));
-        const accountingEntries = items.map((item, index) => ({
-          id: `${batchNo}-accounting-${index + 1}`,
-          accountCode: first.details[index]?.accountCodeSnapshot ?? '',
-          accountTitle: first.details[index]?.accountTitleSnapshot ?? '',
-          debit: item.amount,
-          credit: '',
-          partyCode: item.partyCode,
-          partyName: item.partyName,
-          particulars: item.particulars,
-          responsibilityCenter: item.responsibilityCenter,
-        }));
+        const accountTitle = first.accountTitleSnapshot ?? first.disbursementAccount?.accountTitle ?? '';
+        const disbursementTypeName = first.disbursementType?.name ?? first.disbursementTypeSnapshot ?? null;
+        const accountingEntries = [
+          {
+            id: `${batchNo}-accounting-1`,
+            accountCode: first.accountCodeSnapshot,
+            accountTitle,
+            debit: amount.toFixed(2),
+            credit: '',
+            partyCode: first.partyCodeSnapshot,
+            partyName: first.partyNameSnapshot,
+            particulars: first.particulars ?? '',
+            responsibilityCenter: first.responsibilityCenterSnapshot ?? '',
+          },
+        ];
 
         return {
           id: first.id.toString(),
@@ -944,6 +912,8 @@ export class CashAdvanceService {
               : '',
           expectedEventDate: first.expectedEventDate?.toISOString().slice(0, 10) ?? '',
           actualEventDate: first.actualEventDate?.toISOString().slice(0, 10) ?? '',
+          expectedEventAt: first.expectedEventAt?.toISOString() ?? '',
+          actualEventAt: first.actualEventAt?.toISOString() ?? '',
           documentDate: first.documentDate.toISOString().slice(0, 10),
           liquidationDueDate: first.liquidationDueDate?.toISOString().slice(0, 10) ?? '',
           liquidationDueAt: first.liquidationDueAt?.toISOString() ?? '',
@@ -954,15 +924,19 @@ export class CashAdvanceService {
           dateNeededAt: first.dateNeededAt?.toISOString() ?? '',
           partyCode: first.partyCodeSnapshot,
           partyName: first.partyNameSnapshot,
+          requestorCode: first.requestorCodeSnapshot ?? '',
+          requestorName: first.requestorNameSnapshot ?? '',
+          particulars: first.particulars ?? '',
+          approvedAmount: first.approvedAmount?.toFixed(2) ?? null,
           projectCode: first.projectCodeSnapshot ?? '',
           projectName: first.projectNameSnapshot ?? '',
-          disbursementTypeId: first.details[0]?.disbursementTypeId?.toString() ?? null,
-          disbursementTypeSnapshot: first.details[0]?.disbursementTypeSnapshot ?? null,
-          disbursementType: first.details[0]?.disbursementType?.name ?? first.details[0]?.disbursementTypeSnapshot ?? null,
-          disbursementAccountId: first.details[0]?.disbursementAccountId?.toString() ?? null,
-          creditAccountId: first.details[0]?.disbursementAccountId?.toString() ?? null,
-          accountCode: first.details[0]?.accountCodeSnapshot,
-          accountTitle: first.details[0]?.accountTitleSnapshot ?? first.details[0]?.disbursementAccount?.accountTitle ?? '',
+          disbursementTypeId: first.disbursementTypeId?.toString() ?? null,
+          disbursementTypeSnapshot: first.disbursementTypeSnapshot ?? null,
+          disbursementType: disbursementTypeName,
+          disbursementAccountId: first.disbursementAccountId?.toString() ?? null,
+          creditAccountId: first.disbursementAccountId?.toString() ?? null,
+          accountCode: first.accountCodeSnapshot,
+          accountTitle: accountTitle,
           costCenter: first.responsibilityCenterSnapshot ?? '',
           amount,
           paymentMethod: first.paymentMethod ?? '',
@@ -977,12 +951,14 @@ export class CashAdvanceService {
             cashAdvanceTypeId: first.cashAdvanceTypeId?.toString() ?? '',
             expectedEventDate: first.expectedEventDate?.toISOString().slice(0, 10) ?? '',
             actualEventDate: first.actualEventDate?.toISOString().slice(0, 10) ?? '',
-            disbursementTypeId: first.details[0]?.disbursementTypeId?.toString() ?? undefined,
-            disbursementType: first.details[0]?.disbursementType?.name ?? first.details[0]?.disbursementTypeSnapshot ?? undefined,
-            disbursementAccountId: first.details[0]?.disbursementAccountId?.toString() ?? undefined,
-            creditAccountId: first.details[0]?.disbursementAccountId?.toString() ?? undefined,
-            accountCode: first.details[0]?.accountCodeSnapshot,
-            accountTitle: first.details[0]?.accountTitleSnapshot ?? first.details[0]?.disbursementAccount?.accountTitle ?? '',
+            expectedEventAt: first.expectedEventAt?.toISOString() ?? '',
+            actualEventAt: first.actualEventAt?.toISOString() ?? '',
+            disbursementTypeId: first.disbursementTypeId?.toString() ?? undefined,
+            disbursementType: disbursementTypeName ?? undefined,
+            disbursementAccountId: first.disbursementAccountId?.toString() ?? undefined,
+            creditAccountId: first.disbursementAccountId?.toString() ?? undefined,
+            accountCode: first.accountCodeSnapshot,
+            accountTitle: accountTitle,
             accountingEntries,
             attachments: [],
             contractNo: '',
@@ -995,9 +971,14 @@ export class CashAdvanceService {
             liquidationTermName: first.liquidationTermNameSnapshot ?? '',
             dateNeededAt: first.dateNeededAt?.toISOString() ?? '',
             exchangeRate: Number(first.exchangeRate).toFixed(2),
-            items,
+            amount: amount.toFixed(2),
             partyCode: first.partyCodeSnapshot,
             partyName: first.partyNameSnapshot,
+            requestorCode: first.requestorCodeSnapshot ?? '',
+            requestorName: first.requestorNameSnapshot ?? '',
+            particulars: first.particulars ?? '',
+            responsibilityCenterId: first.responsibilityCenterId?.toString() ?? '',
+            responsibilityCenter: first.responsibilityCenterSnapshot ?? '',
             projectCode: first.projectCodeSnapshot ?? '',
             projectName: first.projectNameSnapshot ?? '',
             projectRef: first.projectNameSnapshot ?? '',
@@ -1034,28 +1015,25 @@ export class CashAdvanceService {
   }
 
   private assertCashAdvanceDtoReady(dto: CreateCashAdvanceDto) {
-    if (!dto.accountCode?.trim()) {
-      throw new BadRequestException('Select a default account before submitting this Cash Advance.');
-    }
-
-    const validItems = (dto.items ?? []).filter(
-      (item) => item.partyCode?.trim() && item.partyName?.trim() && Number((item.amount ?? '0').replaceAll(',', '')) > 0,
-    );
-    if (validItems.length === 0) {
-      throw new BadRequestException('Add at least one cash advance entry with a party and non-zero amount before submitting.');
+    if (!dto.partyCode?.trim() || !dto.partyName?.trim() || !(Number((dto.amount ?? '0').replaceAll(',', '')) > 0)) {
+      throw new BadRequestException('Select an Advance Recipient and enter a non-zero amount before submitting.');
     }
   }
 
   private assertCashAdvanceRowsReady(rows: CashAdvanceBatchRow[]) {
-    if (rows.some((row) => row.details.some((detail) => !detail.accountCodeSnapshot?.trim()))) {
+    if (
+      rows.some(
+        (row) => row.status === CashAdvanceStatus.DRAFT && snapshotDueDateBasis(row.cashAdvanceTypeSnapshot) === 'ACTUAL_ARRIVAL' && !row.expectedEventAt,
+      )
+    ) {
+      throw new BadRequestException('Enter the expected arrival date and time.');
+    }
+    if (rows.some((row) => !row.accountCodeSnapshot?.trim())) {
       throw new BadRequestException('Select a default account before submitting this Cash Advance.');
     }
 
-    const validRows = rows
-      .flatMap((row) => row.details)
-      .filter((row) => row.partyCodeSnapshot?.trim() && row.partyNameSnapshot?.trim() && Number(row.amount) > 0);
-    if (validRows.length === 0) {
-      throw new BadRequestException('Add at least one cash advance entry with a party and non-zero amount before submitting.');
+    if (!rows.some((row) => row.partyCodeSnapshot?.trim() && row.partyNameSnapshot?.trim() && Number(row.amount) > 0)) {
+      throw new BadRequestException('Select an Advance Recipient and enter a non-zero amount before submitting.');
     }
   }
 
@@ -1139,29 +1117,23 @@ export class CashAdvanceService {
       parties.map(async (party) => {
         const fullName = [party.firstName, party.middleName, party.lastName, party.suffixName].filter(Boolean).join(' ').trim();
         const partyName = party.partyName?.trim() || fullName || 'Unnamed employee';
-        const active = await this.prisma.cashAdvanceDetail.findMany({
-          where: {
-            companyId,
-            partyId: party.id,
-            cashAdvance: {
+        const active = (
+          await this.prisma.cashAdvance.findMany({
+            where: {
+              companyId,
+              partyId: party.id,
               deletedAt: null,
               status: { in: [CashAdvanceStatus.FOR_APPROVAL, CashAdvanceStatus.POSTED] },
               ...(excludeId ? { id: { not: excludeId } } : {}),
             },
-          },
-          select: {
-            amount: true,
-            approvedAmount: true,
-            cashAdvance: { select: { id: true, status: true, liquidationDueDate: true, liquidationDueAt: true, amount: true, approvedAmount: true } },
-          },
-        });
+            select: { id: true, status: true, liquidationDueDate: true, liquidationDueAt: true, amount: true, approvedAmount: true },
+          })
+        ).map((cashAdvance) => ({ cashAdvance }));
         const usages = await Promise.all(
-          active.map(async (row) => {
-            if (row.cashAdvance.status !== CashAdvanceStatus.POSTED) return new Prisma.Decimal(row.approvedAmount ?? row.amount);
-            const total = new Prisma.Decimal(row.cashAdvance.approvedAmount ?? row.cashAdvance.amount);
-            return total.isZero()
-              ? new Prisma.Decimal(0)
-              : (await this.settlement!.getLimitUsage(companyId, row.cashAdvance.id)).mul(row.approvedAmount ?? row.amount).div(total);
+          active.map(async ({ cashAdvance }) => {
+            const requested = new Prisma.Decimal(cashAdvance.approvedAmount ?? cashAdvance.amount);
+            if (cashAdvance.status !== CashAdvanceStatus.POSTED) return requested;
+            return requested.isZero() ? new Prisma.Decimal(0) : this.settlement!.getLimitUsage(companyId, cashAdvance.id);
           }),
         );
         const sourceLimit =

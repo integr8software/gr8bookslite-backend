@@ -83,9 +83,6 @@ export class PartyAccountingAccountsResponseDto {
   vendorAdvanceAccount!: PartyAccountingAccountSummaryResponseDto | null;
 
   @ApiProperty({ type: PartyAccountingAccountSummaryResponseDto, nullable: true })
-  employeeAdvanceAccount!: PartyAccountingAccountSummaryResponseDto | null;
-
-  @ApiProperty({ type: PartyAccountingAccountSummaryResponseDto, nullable: true })
   employeePayableAccount!: PartyAccountingAccountSummaryResponseDto | null;
 }
 
@@ -161,9 +158,6 @@ export class PartyResponseDto {
 
   @ApiProperty({ type: [String] })
   purchaseType!: string[];
-
-  @ApiProperty({ description: 'Employee advance Disbursement Type ID.' })
-  employeeAdvanceAccount!: string;
 
   @ApiProperty({ description: 'Employee payable Disbursement Type ID, linked to a posting account.' })
   employeePayableAccount!: string;
@@ -448,9 +442,6 @@ export class PartyOptionResponseDto {
   @ApiPropertyOptional()
   vendorAdvanceAccount?: string;
 
-  @ApiPropertyOptional({ description: 'Employee advance Disbursement Type ID.' })
-  employeeAdvanceAccount?: string;
-
   @ApiPropertyOptional({ description: 'Employee payable Disbursement Type ID, linked to a posting account.' })
   employeePayableAccount?: string;
 
@@ -568,9 +559,6 @@ export class PartyAccountingAccountIdsResponseDto {
   @ApiProperty()
   vendorAdvanceAccount!: string;
 
-  @ApiProperty({ description: 'Default employee advance Disbursement Type ID.' })
-  employeeAdvanceAccount!: string;
-
   @ApiProperty({ description: 'Default employee payable Disbursement Type ID, linked to a posting account.' })
   employeePayableAccount!: string;
 }
@@ -587,9 +575,6 @@ export class PartyAccountingAccountOptionsResponseDto {
 
   @ApiProperty({ type: [PartyAccountingAccountOptionResponseDto] })
   vendorAdvanceAccount!: PartyAccountingAccountOptionResponseDto[];
-
-  @ApiProperty({ type: [PartyAccountingAccountOptionResponseDto] })
-  employeeAdvanceAccount!: PartyAccountingAccountOptionResponseDto[];
 
   @ApiProperty({ type: [PartyAccountingAccountOptionResponseDto] })
   employeePayableAccount!: PartyAccountingAccountOptionResponseDto[];

@@ -5,6 +5,11 @@ export const CashAdvanceTypeDueDateBases = ['CASH_RELEASE', 'ACTUAL_ARRIVAL'] as
 export type CashAdvanceTypeDueDateBasis = (typeof CashAdvanceTypeDueDateBases)[number];
 
 export class SaveCashAdvanceTypeDto {
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Advance Account Disbursement Type ID. Required for active types.' })
+  @ValidateIf((_object, value) => value != null)
+  @IsString()
+  advanceDisbursementTypeId?: string | null;
+
   @ApiPropertyOptional({ maxLength: 120, description: 'Required when Cash Advance Type Maintenance numbering is Manual; generated when Auto.' })
   @IsOptional()
   @IsString()

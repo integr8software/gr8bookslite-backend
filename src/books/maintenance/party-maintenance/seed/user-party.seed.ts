@@ -26,10 +26,9 @@ export async function ensureUserParty(
   }
   if (!user) throw new Error(`User not found for ID ${userId}`);
   const { defaultAccounts } = await findPartyAccountingAccountOptions(tx, companyId);
-  if (!defaultAccounts.employeeAdvanceAccount || !defaultAccounts.employeePayableAccount) {
-    throw new BadRequestException('Configure the default Employee advance disbursement type and payable account before creating an Employee party.');
+  if (!defaultAccounts.employeePayableAccount) {
+    throw new BadRequestException('Configure the default Employee payable account before creating an Employee party.');
   }
-  const employeeAdvanceDisbursementTypeId = BigInt(defaultAccounts.employeeAdvanceAccount);
   const employeePayableDisbursementTypeId = BigInt(defaultAccounts.employeePayableAccount);
   const nameParts = user.name.trim().split(/\s+/);
   const lastName = nameParts.length > 1 ? nameParts.pop()! : null;
@@ -42,7 +41,6 @@ export async function ensureUserParty(
       partyCodeNo,
       classification: PartyClassification.INDIVIDUAL,
       partyTypes: [PartyType.EMPLOYEE],
-      employeeAdvanceDisbursementTypeId,
       employeePayableDisbursementTypeId,
       status: PartyStatus.ACTIVE,
       firstName: nameParts.join(' '),
