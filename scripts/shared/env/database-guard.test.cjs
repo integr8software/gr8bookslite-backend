@@ -131,6 +131,19 @@ test('allows shared-dev and staging migration resolve without extra opt-in', () 
   assert.equal(assertDatabaseEnvironment(stagingEnvironment, command).operation, 'prisma:migrate:resolve');
 });
 
+test('allows a staging reset only with CONFIRM_STAGING_REBUILD=true, and never in production', () => {
+  const guard = { DATABASE_GUARD_HOSTS: 'localhost', DATABASE_GUARD_NAME: 'gr8neo_books' };
+  const stagingEnvironment = environment('staging', 'localhost', 'gr8neo_books', guard);
+  const command = ['prisma', 'migrate', 'reset'];
+
+  assert.throws(() => assertDatabaseEnvironment(stagingEnvironment, command), /CONFIRM_STAGING_REBUILD=true is required/);
+  assert.equal(assertDatabaseEnvironment({ ...stagingEnvironment, CONFIRM_STAGING_REBUILD: 'true' }, command).operation, 'prisma:migrate:reset');
+  assert.throws(
+    () => assertDatabaseEnvironment({ ...environment('production', 'localhost', 'gr8neo_books', guard), CONFIRM_STAGING_REBUILD: 'true' }, command),
+    /forbidden when APP_ENV=production/,
+  );
+});
+
 test('requires explicit production opt-in for migration resolve', () => {
   const productionEnvironment = environment('production', 'ep-production.neon.tech', 'gr8booksneo_production', {
     DATABASE_GUARD_HOSTS: 'ep-production.neon.tech',

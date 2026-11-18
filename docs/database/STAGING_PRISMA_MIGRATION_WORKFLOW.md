@@ -134,6 +134,7 @@ pnpm run db:migrate:staging
 | `pnpm run db:verify-migrations:staging` | Verify Migration History | Computes SHA-256 checksums of local migration files and compares against `_prisma_migrations` in `gr8neo_core` and `gr8neo_books`. |
 | `pnpm run db:migrate:staging` | Full Staging Migration | Verifies history, deploys `core` migrations, deploys `books` migrations, and checks final status in a single command. |
 | `pnpm run db:verify:staging` | Full System Verification | Verifies status, migration history checksums, and permission architecture RBAC configuration. |
+| `pnpm run db:rebuild:staging` | Rebuild Books (destructive) | Requires `CONFIRM_STAGING_REBUILD=true`. Resets `gr8neo_books` (drops all Books data and reapplies every Books migration), restores each company's Books defaults with `db:repair:company-bootstrap:staging -- --apply`, then runs `db:verify:staging`. `gr8neo_core` (users, companies, subscriptions) is kept. Use only when staging Books data is disposable, e.g. after a development-data cutover migration blocks deploy. |
 
 ---
 
@@ -165,7 +166,7 @@ The production migration workflow mirrors staging with additional protections:
    ```bash
    CONFIRM_PRODUCTION_MIGRATION=true pnpm run db:migrate:production
    ```
-3. **No Destructive Operations:** Resets (`prisma:migrate:reset`) and development schema modifications (`prisma:migrate:dev`) are hard-coded as forbidden in `ENVIRONMENT_RULES['production']` and `ENVIRONMENT_RULES['staging']`.
+3. **No Destructive Operations:** Resets (`prisma:migrate:reset`) and development schema modifications (`prisma:migrate:dev`) are hard-coded as forbidden in `ENVIRONMENT_RULES['production']`. Staging forbids `prisma:migrate:dev`; it allows `prisma:migrate:reset` only with `CONFIRM_STAGING_REBUILD=true` (used by `db:rebuild:staging`).
 
 ---
 
