@@ -85,6 +85,7 @@ export const AccountingSidebarTemplate = [
       link('cash-receipt-acknowledgement-receipt', 'AR', 'cashIn'),
       link('cash-receipt-provisional-receipt', 'PVR', 'cashIn'),
       link('cash-receipt-bank-reconciliation', 'BR', 'bank'),
+      link('cash-receipt-bank-deposit', 'BD', 'bank'),
       link('cash-receipt-post-dated-check', 'PDCW', 'calendar'),
     ],
   },

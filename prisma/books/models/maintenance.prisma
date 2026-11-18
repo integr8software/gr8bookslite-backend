@@ -370,6 +370,7 @@ model BankAccount {
   collectionReceipts      CollectionReceipt[]      @relation("CollectionReceiptFromBank")
   acknowledgementReceipts AcknowledgementReceipt[] @relation("AcknowledgementReceiptFromBank")
   provisionalReceipts     ProvisionalReceipt[]     @relation("ProvisionalReceiptFromBank")
+  bankDeposits            BankDeposit[]
 
   @@index([coaId], map: "bank_accounts_coa_id_idx")
   @@index([status], map: "bank_accounts_status_idx")

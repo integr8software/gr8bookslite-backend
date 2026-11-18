@@ -1,0 +1,66 @@
+model BankDeposit {
+  id                BigInt                @id @default(autoincrement())
+  companyId         Int                   @map("company_id")
+  branchUnitId      Int                   @map("branch_unit_id")
+  bankAccountId     BigInt                @map("bank_account_id")
+  transactionNo     String                @map("transaction_no") @db.VarChar(80)
+  depositDate       DateTime              @map("deposit_date") @db.Date
+  currencyCode      String                @map("currency_code") @db.VarChar(10)
+  depositSlipNo     String?               @map("deposit_slip_no") @db.VarChar(120)
+  remarks           String?               @db.VarChar(500)
+  totalAmount       Decimal               @default(0) @map("total_amount") @db.Decimal(18, 2)
+  status            BankDepositStatus     @default(DRAFT)
+  createdByUserId   Int?                  @map("created_by_user_id")
+  updatedByUserId   Int?                  @map("updated_by_user_id")
+  postedByUserId    Int?                  @map("posted_by_user_id")
+  postedAt          DateTime?             @map("posted_at")
+  cancelledByUserId Int?                  @map("cancelled_by_user_id")
+  cancelledAt       DateTime?             @map("cancelled_at")
+  createdAt         DateTime              @default(now()) @map("created_at")
+  updatedAt         DateTime              @updatedAt @map("updated_at")
+  bankAccount       BankAccount           @relation(fields: [bankAccountId], references: [id], onDelete: Restrict)
+  details           BankDepositDetail[]
+
+  @@unique([companyId, branchUnitId, transactionNo], map: "bank_deposits_company_branch_transaction_no_key")
+  @@index([companyId, branchUnitId, status], map: "bank_deposits_company_branch_status_idx")
+  @@index([companyId, depositDate], map: "bank_deposits_company_deposit_date_idx")
+  @@index([bankAccountId], map: "bank_deposits_bank_account_idx")
+  @@map("bank_deposits")
+}
+
+model BankDepositDetail {
+  id                  BigInt                 @id @default(autoincrement())
+  bankDepositId       BigInt                 @map("bank_deposit_id")
+  companyId           Int                    @map("company_id")
+  branchUnitId        Int                    @map("branch_unit_id")
+  lineNumber          Int                    @map("line_number")
+  sourceType          BankDepositSourceType  @map("source_type")
+  sourceDetailId      BigInt                 @map("source_detail_id")
+  sourceTransactionId BigInt                 @map("source_transaction_id")
+  sourceTransactionNo String                 @map("source_transaction_no") @db.VarChar(80)
+  sourceDocumentDate  DateTime               @map("source_document_date") @db.Date
+  partyName           String                 @map("party_name") @db.VarChar(255)
+  paymentMethod       String                 @map("payment_method") @db.VarChar(80)
+  checkNo             String?                @map("check_no") @db.VarChar(120)
+  amount              Decimal                @db.Decimal(18, 2)
+  currencyCode        String                 @map("currency_code") @db.VarChar(10)
+  bankDeposit         BankDeposit            @relation(fields: [bankDepositId], references: [id], onDelete: Cascade)
+
+  @@unique([bankDepositId, lineNumber], map: "bank_deposit_details_deposit_line_key")
+  @@index([companyId, branchUnitId, sourceType, sourceDetailId], map: "bank_deposit_details_source_idx")
+  @@index([sourceTransactionId], map: "bank_deposit_details_source_transaction_idx")
+  @@map("bank_deposit_details")
+}
+
+enum BankDepositStatus {
+  DRAFT
+  POSTED
+  CANCELLED
+}
+
+enum BankDepositSourceType {
+  OFFICIAL_RECEIPT
+  COLLECTION_RECEIPT
+  ACKNOWLEDGEMENT_RECEIPT
+  PROVISIONAL_RECEIPT
+}
