@@ -15,6 +15,11 @@ export class CashAdvanceTypeController {
   constructor(private readonly service: CashAdvanceTypeService) {}
 
   @Get('advance-accounts')
+  @ApiOperation({
+    summary: 'List Cash Advance account options',
+    description:
+      'Returns active expense Disbursement Types whose account is an active posting account. Requires Cash Advance Type or Cash Advance view permission.',
+  })
   @ApiOkResponse({ type: CashAdvanceTypeAccountOptionsDto })
   advanceAccounts(@CurrentUser() user: AuthUser) {
     return this.service.advanceAccounts(user);

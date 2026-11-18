@@ -102,3 +102,27 @@ export class SaveCashAdvanceSettingsResponseDto {
   @ApiProperty({ type: () => CashAdvanceSettingsResponseDto })
   cashAdvance!: CashAdvanceSettingsResponseDto;
 }
+
+export class EmployeeCashAdvanceLimitResponseDto {
+  @ApiProperty({ description: 'Employee party ID.' })
+  id!: string;
+
+  @ApiProperty({ description: 'Employee party code.' })
+  code!: string;
+
+  @ApiProperty({ description: 'Employee full name, falling back to the party name or code.' })
+  name!: string;
+
+  @ApiProperty({ nullable: true, type: Number, description: 'Employee Cash Advance limit, or null when none is set.' })
+  limit!: number | null;
+}
+
+export class EmployeeCashAdvanceLimitListResponseDto {
+  @ApiProperty({ type: () => EmployeeCashAdvanceLimitResponseDto, isArray: true })
+  records!: EmployeeCashAdvanceLimitResponseDto[];
+}
+
+export class SaveEmployeeCashAdvanceLimitResponseDto {
+  @ApiProperty({ type: () => EmployeeCashAdvanceLimitResponseDto })
+  record!: EmployeeCashAdvanceLimitResponseDto;
+}
