@@ -58,9 +58,9 @@ jobs:
           # Fetch only the PR merge commit and its parents. Fetching every
           # remote ref breaks Windows runners when branch names differ only by
           # case (for example `feature/foo` and `FEATURE/foo`).
-          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
           fetch-depth: 2
-          persist-credentials: false
+          persist-credentials: true
 
       - name: Fetch PR history without remote ref enumeration
         if: github.event_name == 'pull_request'
