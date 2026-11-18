@@ -55,8 +55,18 @@ jobs:
       - name: Checkout target repository
         uses: actions/checkout@v5
         with:
-          fetch-depth: 0
+          # Fetch only the PR merge commit and its parents. Fetching every
+          # remote ref breaks Windows runners when branch names differ only by
+          # case (for example `feature/foo` and `FEATURE/foo`).
+          ref: ${{ github.event.pull_request.merge_commit_sha || github.sha }}
+          fetch-depth: 2
           persist-credentials: false
+
+      - name: Fetch PR history without remote ref enumeration
+        if: github.event_name == 'pull_request'
+        shell: powershell
+        run: |
+          git fetch --no-tags --unshallow origin "${{ github.event.pull_request.head.sha }}"
 
       - name: Checkout QA automation
         uses: actions/checkout@v5
