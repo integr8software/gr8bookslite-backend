@@ -1,11 +1,17 @@
-import { Body, Controller, Get, Put, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiQuery, ApiTags } from '@nestjs/swagger';
+import { Body, Controller, Get, Param, Put, Query, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { ModuleSettingsService } from './module-settings.service';
 import { SaveCashAdvanceSettingsDto } from './save-cash-advance-settings.dto';
-import { ModuleSettingsResponseDto, SaveCashAdvanceSettingsResponseDto } from './module-settings-response.dto';
+import { SaveEmployeeCashAdvanceLimitDto } from './save-employee-cash-advance-limit.dto';
+import {
+  EmployeeCashAdvanceLimitListResponseDto,
+  ModuleSettingsResponseDto,
+  SaveCashAdvanceSettingsResponseDto,
+  SaveEmployeeCashAdvanceLimitResponseDto,
+} from './module-settings-response.dto';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -33,5 +39,26 @@ export class ModuleSettingsController {
   @ApiOkResponse({ description: 'Cash Advance module settings saved.', type: SaveCashAdvanceSettingsResponseDto })
   saveCashAdvance(@CurrentUser() user: AuthUser, @Body() dto: SaveCashAdvanceSettingsDto) {
     return this.service.saveCashAdvanceSettings(user, dto);
+  }
+
+  @Get('cash-advance/employee-limits')
+  @ApiOperation({
+    summary: 'List employee Cash Advance limits',
+    description: 'Returns active company employees with their Cash Advance limit, sorted by name.',
+  })
+  @ApiOkResponse({ description: 'Employee Cash Advance limits retrieved.', type: EmployeeCashAdvanceLimitListResponseDto })
+  listEmployeeLimits(@CurrentUser() user: AuthUser) {
+    return this.service.listEmployeeLimits(user);
+  }
+
+  @Put('cash-advance/employee-limits/:id')
+  @ApiOperation({
+    summary: 'Save an employee Cash Advance limit',
+    description: 'Sets or clears (null) the Cash Advance limit of a company employee. Requires Module Settings update permission.',
+  })
+  @ApiParam({ name: 'id', description: 'Employee party ID.' })
+  @ApiOkResponse({ description: 'Employee Cash Advance limit saved.', type: SaveEmployeeCashAdvanceLimitResponseDto })
+  saveEmployeeLimit(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: SaveEmployeeCashAdvanceLimitDto) {
+    return this.service.saveEmployeeLimit(user, id, dto.limit);
   }
 }

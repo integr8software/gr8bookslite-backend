@@ -927,6 +927,7 @@ export class BillingService {
       where: {
         companyId,
         deletedAt: null,
+        dateMode: { not: 'HOUR' },
         id: parsedTermId,
         status: TermStatus.ACTIVE,
       },

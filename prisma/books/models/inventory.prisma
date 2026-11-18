@@ -102,6 +102,7 @@ model Warehouse {
   branches               WarehouseBranch[]
   access                 WarehouseAccess[]
   deliveryReceipts       DeliveryReceipt[]
+  stockOpenings          WarehouseStockOpening[]
 
   @@unique([companyId, code], map: "warehouses_company_code_key")
   @@unique([companyId, name], map: "warehouses_company_name_key")
@@ -165,32 +166,33 @@ model UnitOfMeasurement {
 }
 
 model ItemBasicInfo {
-  id                     BigInt                @id @default(autoincrement())
-  companyId              Int                   @map("company_id")
-  code                   String                @map("item_code") @db.VarChar(50)
-  skuCode                String?               @map("sku_code") @db.VarChar(100)
-  name                   String                @map("item_name") @db.VarChar(150)
-  itemType               String?               @map("item_type") @db.VarChar(30)
-  barcode                String?               @db.VarChar(100)
-  categoryId             BigInt                @map("category_id")
-  unitOfMeasurementId    BigInt                @map("unit_of_measurement_id")
-  brand                  String?               @db.VarChar(150)
-  model                  String?               @db.VarChar(150)
-  externalReferenceCode  String?               @map("external_reference_code") @db.VarChar(100)
-  responsibilityCenterId BigInt?               @map("responsibility_center_id")
-  description            String?               @db.VarChar(500)
-  tags                   Json                  @default("[]")
-  status                 ItemBasicInfoStatus   @default(ACTIVE)
-  createdByUserId        Int?                  @map("created_by_user_id")
-  updatedByUserId        Int?                  @map("updated_by_user_id")
-  createdAt              DateTime              @default(now()) @map("created_at")
-  updatedAt              DateTime?             @map("updated_at")
-  deletedAt              DateTime?             @map("deleted_at")
-  category               ItemCategory          @relation(fields: [categoryId], references: [id], onDelete: Restrict)
-  unitOfMeasurement      UnitOfMeasurement     @relation(fields: [unitOfMeasurementId], references: [id], onDelete: Restrict)
-  responsibilityCenter   ResponsibilityCenter? @relation(fields: [responsibilityCenterId], references: [id], onDelete: Restrict)
+  id                     BigInt                  @id @default(autoincrement())
+  companyId              Int                     @map("company_id")
+  code                   String                  @map("item_code") @db.VarChar(50)
+  skuCode                String?                 @map("sku_code") @db.VarChar(100)
+  name                   String                  @map("item_name") @db.VarChar(150)
+  itemType               String?                 @map("item_type") @db.VarChar(30)
+  barcode                String?                 @db.VarChar(100)
+  categoryId             BigInt                  @map("category_id")
+  unitOfMeasurementId    BigInt                  @map("unit_of_measurement_id")
+  brand                  String?                 @db.VarChar(150)
+  model                  String?                 @db.VarChar(150)
+  externalReferenceCode  String?                 @map("external_reference_code") @db.VarChar(100)
+  responsibilityCenterId BigInt?                 @map("responsibility_center_id")
+  description            String?                 @db.VarChar(500)
+  tags                   Json                    @default("[]")
+  status                 ItemBasicInfoStatus     @default(ACTIVE)
+  createdByUserId        Int?                    @map("created_by_user_id")
+  updatedByUserId        Int?                    @map("updated_by_user_id")
+  createdAt              DateTime                @default(now()) @map("created_at")
+  updatedAt              DateTime?               @map("updated_at")
+  deletedAt              DateTime?               @map("deleted_at")
+  category               ItemCategory            @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+  unitOfMeasurement      UnitOfMeasurement       @relation(fields: [unitOfMeasurementId], references: [id], onDelete: Restrict)
+  responsibilityCenter   ResponsibilityCenter?   @relation(fields: [responsibilityCenterId], references: [id], onDelete: Restrict)
   pricing                ItemPricing?
   suppliers              ItemSupplier[]
+  stockOpenings          WarehouseStockOpening[]
 
   @@unique([companyId, code], map: "item_basic_info_company_code_key")
   @@index([companyId, status], map: "item_basic_info_company_status_idx")
@@ -200,23 +202,41 @@ model ItemBasicInfo {
   @@map("item_basic_info")
 }
 
+model WarehouseStockOpening {
+  id              BigInt        @id @default(autoincrement())
+  companyId       Int           @map("company_id")
+  warehouseId     BigInt        @map("warehouse_id")
+  itemId          BigInt        @map("item_id")
+  quantity        Decimal       @default(0) @db.Decimal(18, 6)
+  createdByUserId Int?          @map("created_by_user_id")
+  updatedByUserId Int?          @map("updated_by_user_id")
+  createdAt       DateTime      @default(now()) @map("created_at")
+  updatedAt       DateTime      @updatedAt @map("updated_at")
+  warehouse       Warehouse     @relation(fields: [warehouseId], references: [id], onDelete: Restrict)
+  item            ItemBasicInfo @relation(fields: [itemId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, warehouseId, itemId], map: "warehouse_stock_openings_company_warehouse_item_key")
+  @@index([companyId, itemId], map: "warehouse_stock_openings_company_item_idx")
+  @@map("warehouse_stock_openings")
+}
+
 model ItemPricing {
-  id              BigInt    @id @default(autoincrement())
-  companyId       Int       @map("company_id")
-  itemId          BigInt    @unique @map("item_id")
-  cost            Decimal   @default(0) @db.Decimal(18, 4)
-  wholesalePrice  Decimal   @default(0) @map("wholesale_price") @db.Decimal(18, 4)
-  wholesaleQuantity Int     @default(1) @map("wholesale_quantity")
-  promoPrice      Decimal   @default(0) @map("promo_price") @db.Decimal(18, 4)
-  discount        Decimal   @default(0) @db.Decimal(8, 4)
-  sellingPrice    Decimal   @default(0) @map("selling_price") @db.Decimal(18, 4)
-  suggestedPrice  Decimal   @default(0) @map("suggested_price") @db.Decimal(18, 4)
-  taxTreatment    String?   @map("tax_treatment") @db.VarChar(100)
-  createdByUserId Int?      @map("created_by_user_id")
-  updatedByUserId Int?      @map("updated_by_user_id")
-  createdAt       DateTime  @default(now()) @map("created_at")
-  updatedAt       DateTime? @map("updated_at")
-  deletedAt       DateTime? @map("deleted_at")
+  id                BigInt    @id @default(autoincrement())
+  companyId         Int       @map("company_id")
+  itemId            BigInt    @unique @map("item_id")
+  cost              Decimal   @default(0) @db.Decimal(18, 4)
+  wholesalePrice    Decimal   @default(0) @map("wholesale_price") @db.Decimal(18, 4)
+  wholesaleQuantity Int       @default(1) @map("wholesale_quantity")
+  promoPrice        Decimal   @default(0) @map("promo_price") @db.Decimal(18, 4)
+  discount          Decimal   @default(0) @db.Decimal(8, 4)
+  sellingPrice      Decimal   @default(0) @map("selling_price") @db.Decimal(18, 4)
+  suggestedPrice    Decimal   @default(0) @map("suggested_price") @db.Decimal(18, 4)
+  taxTreatment      String?   @map("tax_treatment") @db.VarChar(100)
+  createdByUserId   Int?      @map("created_by_user_id")
+  updatedByUserId   Int?      @map("updated_by_user_id")
+  createdAt         DateTime  @default(now()) @map("created_at")
+  updatedAt         DateTime? @map("updated_at")
+  deletedAt         DateTime? @map("deleted_at")
 
   item ItemBasicInfo @relation(fields: [itemId], references: [id], onDelete: Cascade)
 

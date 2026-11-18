@@ -7,10 +7,12 @@ import { AuthModule } from './auth/auth.module';
 import { BillingModule } from './billing/billing.module';
 import { MasterDefaultRolesModule } from './master/default-roles/master-default-roles.module';
 import { ModuleSystemsModule } from './master/module-systems/module-systems.module';
+import { MasterAddOnsModule } from './master/add-ons/master-add-ons.module';
 import { MasterPlanAndPackagesModule } from './master/plan-and-packages/master-plan-and-packages.module';
 import { OnboardingModule } from './onboarding/onboarding.module';
 import { UsersModule } from './users/users.module';
 import { WorkspaceAuditLogsModule } from './workspace/audit-logs/workspace-audit-logs.module';
+import { WorkspaceBillingSubscriptionsModule } from './workspace/billing-subscriptions/workspace-billing-subscriptions.module';
 import { WorkspaceCompaniesModule } from './workspace/companies/workspace-companies.module';
 import { WorkspaceUsersModule } from './workspace/users/workspace-users.module';
 import { AddressModule } from './address/address.module';
@@ -23,6 +25,7 @@ import { TablePreferencesModule } from './table-preferences/table-preferences.mo
     AuthModule,
     UsersModule,
     WorkspaceCompaniesModule,
+    WorkspaceBillingSubscriptionsModule,
     WorkspaceUsersModule,
     WorkspaceAuditLogsModule,
     BranchRolesModule,
@@ -31,6 +34,7 @@ import { TablePreferencesModule } from './table-preferences/table-preferences.mo
     OnboardingModule,
     ModuleSystemsModule,
     MasterPlanAndPackagesModule,
+    MasterAddOnsModule,
     MasterDefaultRolesModule,
     DashboardModule,
     AddressModule,

@@ -1,6 +1,8 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { isDeepStrictEqual } from 'node:util';
 import { Prisma } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
+import { writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
@@ -9,6 +11,8 @@ import { ApprovalManagementService } from '../../system-administration/approval-
 import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { SaveDeliveryReceiptDto } from './dto/save-delivery-receipt.dto';
 import { UpdateDeliveryReceiptStatusDto } from './dto/update-delivery-receipt-status.dto';
+import { assertReceiptStockAvailable } from '../warehouse-stock/warehouse-stock-balance';
+import { assertFirstOrderForReceipt } from '../../sales/sales-flow-fifo';
 
 @Injectable()
 export class DeliveryReceiptService {
@@ -43,7 +47,6 @@ export class DeliveryReceiptService {
     try {
       const receipt = await this.prisma.$transaction(
         async (tx) => {
-          await this.assertSalesOrderHasNoOtherReceipt(tx, companyId, headerFields.salesOrderId);
           const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
             tx,
             {
@@ -80,6 +83,19 @@ export class DeliveryReceiptService {
         },
         { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
       );
+      await writeModuleAuditEvent(
+        this.core,
+        { module: 'Delivery Receipt', entityType: 'DeliveryReceipt' },
+        {
+          user,
+          companyId,
+          recordId: receipt.id,
+          transNo: receipt.transactionNo,
+          action: 'CREATE',
+          description: `Delivery Receipt ${receipt.transactionNo} was created.`,
+          details: { status: receipt.status },
+        },
+      );
       return { receipt: this.map(receipt), message: 'Delivery receipt created.' };
     } catch (error) {
       this.throwIfDuplicateTransactionNumber(error);
@@ -99,9 +115,14 @@ export class DeliveryReceiptService {
       if (isPosted && headerFields.salesOrderId !== existing.salesOrderId) {
         throw new BadRequestException('The Sales Order linked to an approved Delivery Receipt cannot be changed.');
       }
+      if (isPosted && headerFields.warehouseId !== existing.warehouseId) {
+        throw new BadRequestException('The warehouse of a posted Delivery Receipt cannot be changed.');
+      }
+      if (isPosted && !isDeepStrictEqual(stockAllocationLines(existing.formValues), stockAllocationLines(formValues))) {
+        throw new BadRequestException('Delivered items, quantities, and warehouses cannot be changed after posting.');
+      }
       const receipt = await this.prisma.$transaction(
         async (tx) => {
-          await this.assertSalesOrderHasNoOtherReceipt(tx, companyId, headerFields.salesOrderId, receiptId);
           const updated = await tx.deliveryReceipt.update({
             where: { id: receiptId },
             data: {
@@ -137,21 +158,30 @@ export class DeliveryReceiptService {
     const receiptId = parsePositiveBigIntId(id);
     const existing = await this.findRecord(companyId, receiptId);
     const values = existing.formValues as Record<string, unknown>;
-    const receipt = await this.prisma.deliveryReceipt.update({
-      where: { id: receiptId },
-      data: {
-        formValues: this.toJson({ ...values, status: dto.status }),
-        status: dto.status,
-        updatedByUserId: user.id,
-      },
-    });
+    const changeStatus = async (tx: Prisma.TransactionClient) => {
+      if (dto.status === 'Posted' && existing.status !== 'Posted') {
+        await assertReceiptStockAvailable(tx, companyId, receiptId);
+        await assertFirstOrderForReceipt(tx, companyId, receiptId);
+      }
+      return tx.deliveryReceipt.update({
+        where: { id: receiptId },
+        data: {
+          formValues: this.toJson({ ...values, status: dto.status }),
+          status: dto.status,
+          ...(dto.status === 'Posted' && existing.status !== 'Posted' ? { postedAt: new Date() } : {}),
+          updatedByUserId: user.id,
+        },
+      });
+    };
+    const receipt = await this.prisma.$transaction(changeStatus, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     return { receipt: this.map(receipt), message: 'Delivery receipt status updated.' };
   }
 
   async remove(user: AuthUser, id: string) {
     const companyId = await this.getCompanyId(user);
     const receiptId = parsePositiveBigIntId(id);
-    await this.findRecord(companyId, receiptId);
+    const receipt = await this.findRecord(companyId, receiptId);
+    if (receipt.status === 'Posted') throw new BadRequestException('Cancel the posted Delivery Receipt before deleting it.');
     await this.prisma.deliveryReceipt.update({
       where: { id: receiptId },
       data: { deletedAt: new Date(), updatedByUserId: user.id },
@@ -180,17 +210,6 @@ export class DeliveryReceiptService {
       companyId,
       grossAmount: salesOrder?.grossAmount ?? new Prisma.Decimal(0),
     });
-  }
-
-  private async assertSalesOrderHasNoOtherReceipt(tx: Prisma.TransactionClient, companyId: number, salesOrderId: bigint | null, currentReceiptId?: bigint) {
-    if (!salesOrderId) return;
-    const otherReceipt = await tx.deliveryReceipt.findFirst({
-      where: { companyId, salesOrderId, deletedAt: null, ...(currentReceiptId ? { id: { not: currentReceiptId } } : {}) },
-      select: { id: true },
-    });
-    if (otherReceipt) {
-      throw new ConflictException('This Sales Order already has a Delivery Receipt. Open the existing receipt instead.');
-    }
   }
 
   private async resolveHeaderFields(companyId: number, branchUnitId: number, values: Record<string, unknown>) {
@@ -243,7 +262,7 @@ export class DeliveryReceiptService {
       : null;
     const term = termName
       ? await this.prisma.term.findFirst({
-          where: { companyId, name: termName, deletedAt: null },
+          where: { companyId, name: termName, deletedAt: null, dateMode: { not: 'HOUR' } },
           orderBy: { id: 'asc' },
           select: { id: true, name: true },
         })
@@ -395,10 +414,27 @@ export class DeliveryReceiptService {
         (typeof formValues.projectRef === 'string' && formValues.projectRef) ||
         '',
       status: receipt.status,
+      postedAt: receipt.postedAt?.toISOString() ?? null,
       temporaryId: receipt.temporaryId,
       totalQuantity: Number(receipt.totalQuantity),
       transactionNo: receipt.transactionNo,
       branchUnitId: receipt.branchUnitId,
     };
   }
+}
+
+function stockAllocationLines(value: Prisma.JsonValue | Record<string, unknown>) {
+  const values = typeof value === 'object' && value !== null && !Array.isArray(value) ? value : {};
+  const lines = Array.isArray(values.lineEntries) ? values.lineEntries : [];
+  return lines.map((line) => {
+    const entry = typeof line === 'object' && line !== null && !Array.isArray(line) ? line : {};
+    return {
+      itemId: entry.itemId,
+      itemCode: entry.itemCode,
+      quantity: entry.quantity,
+      uom: entry.uom,
+      warehouse: entry.warehouse,
+      sourceSalesOrderEntryId: entry.sourceSalesOrderEntryId,
+    };
+  });
 }

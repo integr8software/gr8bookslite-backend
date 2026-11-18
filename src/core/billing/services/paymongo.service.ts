@@ -23,6 +23,13 @@ export class PaymongoRequestException extends BadGatewayException {
 
 type PaymongoMetadata = Record<string, string | number | boolean | null>;
 
+/** Payment intents reject non-string metadata values ("metadata attributes cannot be nested"), so send strings and drop nulls. */
+export function toPaymentIntentMetadata(metadata?: PaymongoMetadata): Record<string, string> | undefined {
+  if (!metadata) return undefined;
+
+  return Object.fromEntries(Object.entries(metadata).flatMap(([key, value]) => (value === null ? [] : [[key, String(value)]])));
+}
+
 type PaymongoRequestBody = {
   data: {
     attributes: Record<string, unknown>;
@@ -186,11 +193,31 @@ export class PaymongoService {
     return this.request('POST', `/subscriptions/${subscriptionId}/cancel`);
   }
 
-  async attachPaymentIntent(paymentIntentId: string, paymentMethodId: string) {
+  async createPaymentIntent(input: { amountInCents: number; currency: string; description: string; metadata?: PaymongoMetadata }) {
+    return this.request('POST', '/payment_intents', {
+      data: {
+        attributes: {
+          amount: input.amountInCents,
+          currency: input.currency,
+          description: input.description,
+          payment_method_allowed: ['card'],
+          capture_type: 'automatic',
+          metadata: toPaymentIntentMetadata(input.metadata),
+        },
+      },
+    });
+  }
+
+  async retrievePaymentIntent(paymentIntentId: string) {
+    return this.request('GET', `/payment_intents/${encodeURIComponent(paymentIntentId)}`);
+  }
+
+  async attachPaymentIntent(paymentIntentId: string, paymentMethodId: string, returnUrl?: string) {
     return this.request('POST', `/payment_intents/${paymentIntentId}/attach`, {
       data: {
         attributes: {
           payment_method: paymentMethodId,
+          ...(returnUrl ? { return_url: returnUrl } : {}),
         },
       },
     });

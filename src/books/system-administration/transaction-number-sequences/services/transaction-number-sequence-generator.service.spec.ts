@@ -65,6 +65,52 @@ describe('generateTemporaryTransactionNumberForCompanyBranch', () => {
 });
 
 describe('generateTransactionNumberForCompanyBranch', () => {
+  it('skips seeded Cash Advance Type codes across the company', async () => {
+    const branches = [{ id: 5 }, { id: 6 }];
+    const sequence = {
+      id: 9,
+      branchUnitId: 5,
+      moduleId: 3,
+      currentNumber: 1,
+      inputMode: TransactionNumberInputMode.AUTO,
+      padding: 6,
+      prefix: 'CATM',
+      startingNumber: 1,
+      status: TransactionNumberStatus.ACTIVE,
+      suffix: '',
+      temporaryCurrentNumber: 1,
+      module: { code: 'CATM' },
+    };
+    const txMock = {
+      $executeRaw: jest.fn().mockResolvedValue(0),
+      companyUnit: {
+        findFirst: jest.fn().mockResolvedValue(branches[0]),
+        findMany: jest.fn().mockResolvedValue(branches),
+      },
+      module: { findFirst: jest.fn().mockResolvedValue({ id: sequence.moduleId }) },
+      transactionNumberSequence: {
+        findFirst: jest.fn().mockResolvedValue(sequence),
+        findMany: jest.fn().mockResolvedValue([sequence, { ...sequence, id: 10, branchUnitId: 6 }]),
+        updateMany: jest.fn().mockResolvedValue({ count: 2 }),
+      },
+    };
+    const isIssued = jest.fn(async (code: string) => Number(code.slice('CATM'.length)) <= 15);
+    const tx = txMock as unknown as Parameters<typeof generateTransactionNumberForCompanyBranch>[0];
+
+    await expect(
+      generateTransactionNumberForCompanyBranch(tx, {
+        branchUnitId: 5,
+        companyId: 1,
+        moduleCode: 'CATM',
+        isIssued,
+      }),
+    ).resolves.toMatchObject({ transactionNumber: 'CATM000016' });
+    expect(txMock.transactionNumberSequence.updateMany).toHaveBeenCalledWith({
+      where: { id: { in: [9, 10] } },
+      data: { currentNumber: 17 },
+    });
+  });
+
   it('skips an occupied actual number in branch scope while holding the sequence lock', async () => {
     const branch = { id: 5 };
     const sequence = {

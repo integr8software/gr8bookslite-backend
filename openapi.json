@@ -1202,6 +1202,221 @@
         ]
       }
     },
+    "/api/v1/workspace/billing-subscriptions": {
+      "get": {
+        "operationId": "WorkspaceBillingSubscriptionsController_findAll_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingSubscriptionsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List workspace company billing subscriptions and summary metrics",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/payment-method": {
+      "patch": {
+        "operationId": "WorkspaceBillingSubscriptionsController_updatePaymentMethod_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateWorkspaceBillingPaymentMethodDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update company subscription billing mode and payment method",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      },
+      "delete": {
+        "operationId": "WorkspaceBillingSubscriptionsController_unlinkPaymentMethod_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Unlink payment method from company subscription and switch to manual billing",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/renew": {
+      "post": {
+        "operationId": "WorkspaceBillingSubscriptionsController_renewSubscription_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Renew company subscription using attached auto-renewal payment method",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/cancel": {
+      "post": {
+        "operationId": "WorkspaceBillingSubscriptionsController_cancelSubscription_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Schedule company subscription cancellation at period end",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/reactivate": {
+      "post": {
+        "operationId": "WorkspaceBillingSubscriptionsController_reactivateSubscription_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reactivate a company subscription scheduled for cancellation",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
     "/api/v1/workspace/users": {
       "get": {
         "operationId": "WorkspaceUsersController_findAll_v1",
@@ -2081,6 +2296,80 @@
         ]
       }
     },
+    "/api/v1/billing/add-on-quote": {
+      "post": {
+        "operationId": "BillingController_getAddOnQuote_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddOnQuoteDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddOnQuoteResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Quote the prorated charge for adding a user or branch to a company",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
+    "/api/v1/billing/add-on-charge": {
+      "post": {
+        "operationId": "BillingController_chargeAddOn_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AddOnChargeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AddOnChargeResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Charge the company's saved card for a prorated user or branch add-on",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
     "/api/v1/billing/payment-attempts/{paymentAttemptId}": {
       "get": {
         "operationId": "BillingController_getManualPaymentAttempt_v1",
@@ -2927,6 +3216,246 @@
         "summary": "Update a master subscription plan and package status",
         "tags": [
           "Master Plan and Packages"
+        ]
+      }
+    },
+    "/api/v1/master/add-ons": {
+      "get": {
+        "operationId": "MasterAddOnsController_listAddOns_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Master add-ons retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterAddOnsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List module add-ons and the built-in usage add-ons",
+        "tags": [
+          "Master Add-Ons"
+        ]
+      },
+      "post": {
+        "operationId": "MasterAddOnsController_createAddOn_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMasterAddOnDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Master add-on created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterAddOnMutationResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a module add-on",
+        "tags": [
+          "Master Add-Ons"
+        ]
+      }
+    },
+    "/api/v1/master/add-ons/{addOnId}": {
+      "patch": {
+        "operationId": "MasterAddOnsController_updateAddOn_v1",
+        "parameters": [
+          {
+            "name": "addOnId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMasterAddOnDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Master add-on updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterAddOnMutationResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a module add-on",
+        "tags": [
+          "Master Add-Ons"
+        ]
+      }
+    },
+    "/api/v1/master/add-ons/{addOnId}/status": {
+      "patch": {
+        "operationId": "MasterAddOnsController_updateStatus_v1",
+        "parameters": [
+          {
+            "name": "addOnId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMasterAddOnStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Master add-on status updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterAddOnMutationResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a module add-on status",
+        "tags": [
+          "Master Add-Ons"
+        ]
+      }
+    },
+    "/api/v1/master/add-ons/{addOnId}/companies/{companyId}": {
+      "post": {
+        "operationId": "MasterAddOnsController_grantToCompany_v1",
+        "parameters": [
+          {
+            "name": "addOnId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Add-on granted to the company.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterAddOnCompanyGrantResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Grant a module add-on to a company subscription",
+        "tags": [
+          "Master Add-Ons"
+        ]
+      },
+      "delete": {
+        "operationId": "MasterAddOnsController_revokeFromCompany_v1",
+        "parameters": [
+          {
+            "name": "addOnId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Add-on revoked from the company.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterAddOnCompanyGrantResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Revoke a module add-on from a company subscription",
+        "tags": [
+          "Master Add-Ons"
         ]
       }
     },
@@ -5170,7 +5699,8 @@
               "enum": [
                 "DAY",
                 "MONTH",
-                "YEAR"
+                "YEAR",
+                "HOUR"
               ]
             }
           },
@@ -5346,7 +5876,21 @@
               "enum": [
                 "DAY",
                 "MONTH",
-                "YEAR"
+                "YEAR",
+                "HOUR"
+              ]
+            }
+          },
+          {
+            "name": "includeHours",
+            "required": false,
+            "in": "query",
+            "description": "Include hour-based terms. Hour terms are only valid for Cash Advance liquidation, so credit-term pickers omit them by default.",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true",
+                "false"
               ]
             }
           }
@@ -8169,6 +8713,188 @@
         ]
       }
     },
+    "/api/v1/maintenance/cash-advance-type/advance-accounts": {
+      "get": {
+        "description": "Returns active expense Disbursement Types whose account is an active posting account. Requires Cash Advance Type or Cash Advance view permission.",
+        "operationId": "CashAdvanceTypeController_advanceAccounts_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashAdvanceTypeAccountOptionsDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List Cash Advance account options",
+        "tags": [
+          "Cash Advance Type"
+        ]
+      }
+    },
+    "/api/v1/maintenance/cash-advance-type": {
+      "get": {
+        "operationId": "CashAdvanceTypeController_list_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashAdvanceTypeListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List company Cash Advance Types",
+        "tags": [
+          "Cash Advance Type"
+        ]
+      },
+      "post": {
+        "operationId": "CashAdvanceTypeController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCashAdvanceTypeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveCashAdvanceTypeResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a Cash Advance Type",
+        "tags": [
+          "Cash Advance Type"
+        ]
+      }
+    },
+    "/api/v1/maintenance/cash-advance-type/{id}": {
+      "put": {
+        "operationId": "CashAdvanceTypeController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCashAdvanceTypeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveCashAdvanceTypeResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a Cash Advance Type",
+        "tags": [
+          "Cash Advance Type"
+        ]
+      }
+    },
+    "/api/v1/maintenance/cash-advance-type/{id}/status": {
+      "put": {
+        "operationId": "CashAdvanceTypeController_setStatus_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCashAdvanceTypeStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveCashAdvanceTypeResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Set Cash Advance Type status",
+        "tags": [
+          "Cash Advance Type"
+        ]
+      }
+    },
     "/api/v1/maintenance/financial-management/disbursement-types": {
       "get": {
         "operationId": "DisbursementTypeController_findAll_v1",
@@ -8795,6 +9521,15 @@
       "get": {
         "operationId": "CollectionTypeController_findOptions_v1",
         "parameters": [
+          {
+            "name": "includeReceiptTypes",
+            "required": false,
+            "in": "query",
+            "description": "Include sales services and disbursement types for receipt collection rows",
+            "schema": {
+              "type": "boolean"
+            }
+          },
           {
             "name": "search",
             "required": false,
@@ -12539,6 +13274,50 @@
         ]
       }
     },
+    "/api/v1/system-administration/transaction-number-sequences/{moduleId}/temporary-preview": {
+      "get": {
+        "operationId": "TransactionNumberSequencesController_previewTemporary_v1",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TemporaryTransactionNumberPreviewResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Preview the next temporary transaction number without reserving it",
+        "tags": [
+          "Transaction Number Sequences"
+        ]
+      }
+    },
     "/api/v1/system-administration/transaction-number-sequences/{moduleId}": {
       "patch": {
         "operationId": "TransactionNumberSequencesController_update_v1",
@@ -12876,6 +13655,82 @@
           }
         ],
         "summary": "Save Cash Advance module settings",
+        "tags": [
+          "Module Settings"
+        ]
+      }
+    },
+    "/api/v1/system-administration/module-settings/cash-advance/employee-limits": {
+      "get": {
+        "description": "Returns active company employees with their Cash Advance limit, sorted by name.",
+        "operationId": "ModuleSettingsController_listEmployeeLimits_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Employee Cash Advance limits retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeCashAdvanceLimitListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List employee Cash Advance limits",
+        "tags": [
+          "Module Settings"
+        ]
+      }
+    },
+    "/api/v1/system-administration/module-settings/cash-advance/employee-limits/{id}": {
+      "put": {
+        "description": "Sets or clears (null) the Cash Advance limit of a company employee. Requires Module Settings update permission.",
+        "operationId": "ModuleSettingsController_saveEmployeeLimit_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Employee party ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveEmployeeCashAdvanceLimitDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Employee Cash Advance limit saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveEmployeeCashAdvanceLimitResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save an employee Cash Advance limit",
         "tags": [
           "Module Settings"
         ]
@@ -13477,6 +14332,54 @@
         ]
       }
     },
+    "/api/v1/inventory/warehouse-stock": {
+      "get": {
+        "operationId": "WarehouseStockController_findAll_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Warehouse Stock"
+        ]
+      }
+    },
+    "/api/v1/inventory/warehouse-stock/opening": {
+      "put": {
+        "operationId": "WarehouseStockController_saveOpening_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveWarehouseStockOpeningDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "tags": [
+          "Warehouse Stock"
+        ]
+      }
+    },
     "/api/v1/ai-assistant/chat": {
       "post": {
         "operationId": "AiAssistantController_chat_v1",
@@ -13604,6 +14507,170 @@
         "summary": "Get AI assistant audio transcription job status",
         "tags": [
           "AI Assistant"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/employee-balances": {
+      "get": {
+        "operationId": "CashAdvanceController_employeeBalances_v1",
+        "parameters": [
+          {
+            "name": "partyCodes",
+            "required": true,
+            "in": "query",
+            "description": "Comma-separated employee Party codes.",
+            "schema": {
+              "example": "EMP-001,EMP-002",
+              "type": "string"
+            }
+          },
+          {
+            "name": "cashAdvanceTypeId",
+            "required": false,
+            "in": "query",
+            "description": "Selected Cash Advance Type ID; required for TYPE-sourced limits.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "description": "Branch unit used to resolve Module Settings.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "excludeId",
+            "required": false,
+            "in": "query",
+            "description": "Cash Advance being edited; excluded from outstanding usage.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashAdvanceEmployeeBalancesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cash Advance Balance per employee: applicable limit less outstanding advances",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/{id}/event-date": {
+      "put": {
+        "operationId": "CashAdvanceController_updateEventDate_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateCashAdvanceEventDateDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashAdvanceSingleResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Record the actual event date for an event-based Cash Advance Type",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/settlement/process-sources": {
+      "get": {
+        "operationId": "CashAdvanceController_processSources_v1",
+        "parameters": [
+          {
+            "name": "documentType",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "CV",
+                "DV",
+                "JV",
+                "AR",
+                "CR",
+                "OR"
+              ]
+            }
+          },
+          {
+            "name": "documentId",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "pattern": "^[1-9]\\d*$",
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashAdvanceProcessSourcesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get all authorized Cash Advance sources and roles for a process document",
+        "tags": [
+          "Cash Advances"
         ]
       }
     },
@@ -13797,6 +14864,42 @@
           }
         ],
         "summary": "Get Cash Advances with a refund or reimbursement balance for Copy From",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/{id}/accounting-entries": {
+      "get": {
+        "operationId": "CashAdvanceController_accountingEntries_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashAdvanceAccountingEntriesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get posted accounting entries from linked Cash Advance documents",
         "tags": [
           "Cash Advances"
         ]
@@ -14096,7 +15199,7 @@
             "bearer": []
           }
         ],
-        "summary": "Create a cash advance batch",
+        "summary": "Create a cash advance",
         "tags": [
           "Cash Advances"
         ]
@@ -14422,6 +15525,43 @@
           }
         ],
         "summary": "Cancel a cash advance batch",
+        "tags": [
+          "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/cash-advance/quick-entry": {
+      "post": {
+        "operationId": "CashAdvanceController_createQuickEntry_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateCashAdvanceQuickEntryDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Cash advance drafts created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashAdvanceQuickEntryResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create one draft Cash Advance per entry in a single transaction",
         "tags": [
           "Cash Advances"
         ]
@@ -21096,6 +22236,17 @@
             "schema": {
               "maxLength": 120,
               "example": "Contoso",
+              "type": "string"
+            }
+          },
+          {
+            "name": "sourceId",
+            "required": false,
+            "in": "query",
+            "description": "Sales Invoice ID for the workflow link",
+            "schema": {
+              "maxLength": 40,
+              "example": "125",
               "type": "string"
             }
           },
@@ -29770,6 +30921,9 @@
           },
           "parentUnitId": {
             "type": "number"
+          },
+          "paymentAttemptId": {
+            "type": "number"
           }
         },
         "required": [
@@ -29808,6 +30962,641 @@
             "type": "number"
           }
         }
+      },
+      "WorkspaceBillingSubscriptionSummaryResponseDto": {
+        "type": "object",
+        "properties": {
+          "companyCount": {
+            "type": "number"
+          },
+          "upcomingBillingInCents": {
+            "type": "number"
+          },
+          "outstandingInCents": {
+            "type": "number"
+          },
+          "needsAttentionCount": {
+            "type": "number"
+          },
+          "pastDueCount": {
+            "type": "number"
+          },
+          "planSummaryLabel": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "companyCount",
+          "upcomingBillingInCents",
+          "outstandingInCents",
+          "needsAttentionCount",
+          "pastDueCount",
+          "planSummaryLabel"
+        ]
+      },
+      "WorkspaceBillingCompanyPlanResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number",
+            "nullable": true
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "currency"
+        ]
+      },
+      "WorkspaceBillingCompanyPricingResponseDto": {
+        "type": "object",
+        "properties": {
+          "baseAmountInCents": {
+            "type": "number"
+          },
+          "baseListAmountInCents": {
+            "type": "number"
+          },
+          "baseDiscountAmountInCents": {
+            "type": "number"
+          },
+          "baseDiscountPercent": {
+            "type": "number"
+          },
+          "addOnTotalInCents": {
+            "type": "number"
+          },
+          "subtotalInCents": {
+            "type": "number"
+          },
+          "totalDueInCents": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "baseAmountInCents",
+          "baseListAmountInCents",
+          "baseDiscountAmountInCents",
+          "baseDiscountPercent",
+          "addOnTotalInCents",
+          "subtotalInCents",
+          "totalDueInCents"
+        ]
+      },
+      "WorkspaceBillingAddOnReductionTierResponseDto": {
+        "type": "object",
+        "properties": {
+          "thresholdCount": {
+            "type": "number"
+          },
+          "discountPercent": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "thresholdCount",
+          "discountPercent"
+        ]
+      },
+      "WorkspaceBillingAddOnQuoteResponseDto": {
+        "type": "object",
+        "properties": {
+          "metric": {
+            "enum": [
+              "COMPANY",
+              "BRANCH",
+              "SATELLITE",
+              "USER"
+            ],
+            "type": "string"
+          },
+          "actualCount": {
+            "type": "number"
+          },
+          "includedCount": {
+            "type": "number"
+          },
+          "extraCount": {
+            "type": "number"
+          },
+          "monthlyUnitPriceInCents": {
+            "type": "number"
+          },
+          "grossMonthlyAmountInCents": {
+            "type": "number"
+          },
+          "netMonthlyAmountInCents": {
+            "type": "number"
+          },
+          "grossBillingAmountInCents": {
+            "type": "number"
+          },
+          "billingAmountInCents": {
+            "type": "number"
+          },
+          "reductionAmountInCents": {
+            "type": "number"
+          },
+          "reductionPercent": {
+            "type": "number"
+          },
+          "reductionTiers": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingAddOnReductionTierResponseDto"
+            }
+          }
+        },
+        "required": [
+          "metric",
+          "actualCount",
+          "includedCount",
+          "extraCount",
+          "monthlyUnitPriceInCents",
+          "grossMonthlyAmountInCents",
+          "netMonthlyAmountInCents",
+          "grossBillingAmountInCents",
+          "billingAmountInCents",
+          "reductionAmountInCents",
+          "reductionPercent",
+          "reductionTiers"
+        ]
+      },
+      "WorkspaceBillingModuleAddOnResponseDto": {
+        "type": "object",
+        "properties": {
+          "addOnId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "billingAmountInCents": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "addOnId",
+          "name",
+          "billingAmountInCents"
+        ]
+      },
+      "WorkspaceBillingCompanyRenewalResponseDto": {
+        "type": "object",
+        "properties": {
+          "date": {
+            "type": "string",
+            "nullable": true
+          },
+          "state": {
+            "enum": [
+              "OVERDUE",
+              "DUE_TODAY",
+              "DUE_SOON",
+              "SCHEDULED"
+            ],
+            "type": "string"
+          },
+          "daysUntil": {
+            "type": "number",
+            "nullable": true
+          },
+          "statusLabel": {
+            "type": "string"
+          },
+          "trialEndsAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "trialDaysRemaining": {
+            "type": "number",
+            "nullable": true
+          },
+          "trialStatusLabel": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancelAtPeriodEnd": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "date",
+          "state",
+          "daysUntil",
+          "statusLabel",
+          "trialEndsAt",
+          "trialDaysRemaining",
+          "trialStatusLabel",
+          "cancelAtPeriodEnd"
+        ]
+      },
+      "WorkspaceBillingPaymentMethodItemResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "externalPaymentMethodId": {
+            "type": "string"
+          },
+          "type": {
+            "type": "string"
+          },
+          "brand": {
+            "type": "string",
+            "nullable": true
+          },
+          "last4": {
+            "type": "string",
+            "nullable": true
+          },
+          "expMonth": {
+            "type": "number",
+            "nullable": true
+          },
+          "expYear": {
+            "type": "number",
+            "nullable": true
+          },
+          "isDefault": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "externalPaymentMethodId",
+          "type",
+          "brand",
+          "last4",
+          "expMonth",
+          "expYear",
+          "isDefault"
+        ]
+      },
+      "WorkspaceBillingInvoiceLineItemResponseDto": {
+        "type": "object",
+        "properties": {
+          "label": {
+            "type": "string"
+          },
+          "amountInCents": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "label",
+          "amountInCents"
+        ]
+      },
+      "WorkspaceBillingInvoiceItemResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "invoiceNo": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "billingMode": {
+            "enum": [
+              "MANUAL",
+              "AUTO"
+            ],
+            "type": "string"
+          },
+          "billingPeriodStart": {
+            "type": "string"
+          },
+          "billingPeriodEnd": {
+            "type": "string"
+          },
+          "issuedDate": {
+            "type": "string"
+          },
+          "paidDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string"
+          },
+          "amountInCents": {
+            "type": "number"
+          },
+          "currencyCode": {
+            "type": "string"
+          },
+          "paymentMethodDisplay": {
+            "type": "string",
+            "nullable": true
+          },
+          "provider": {
+            "type": "string",
+            "nullable": true
+          },
+          "providerReference": {
+            "type": "string",
+            "nullable": true
+          },
+          "lineItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingInvoiceLineItemResponseDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "invoiceNo",
+          "category",
+          "description",
+          "billingMode",
+          "billingPeriodStart",
+          "billingPeriodEnd",
+          "issuedDate",
+          "paidDate",
+          "status",
+          "amountInCents",
+          "currencyCode",
+          "paymentMethodDisplay",
+          "provider",
+          "providerReference",
+          "lineItems"
+        ]
+      },
+      "WorkspaceBillingPaymentItemResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "date": {
+            "type": "string"
+          },
+          "paymentReference": {
+            "type": "string"
+          },
+          "invoiceNo": {
+            "type": "string"
+          },
+          "paymentMethodDisplay": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "amountInCents": {
+            "type": "number"
+          },
+          "currencyCode": {
+            "type": "string"
+          },
+          "billingMode": {
+            "enum": [
+              "MANUAL",
+              "AUTO"
+            ],
+            "type": "string"
+          },
+          "provider": {
+            "type": "string",
+            "nullable": true
+          },
+          "providerReference": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "date",
+          "paymentReference",
+          "invoiceNo",
+          "paymentMethodDisplay",
+          "status",
+          "amountInCents",
+          "currencyCode",
+          "billingMode",
+          "provider",
+          "providerReference"
+        ]
+      },
+      "WorkspaceBillingCompanySubscriptionItemResponseDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "number"
+          },
+          "companyName": {
+            "type": "string"
+          },
+          "subscriptionId": {
+            "type": "number",
+            "nullable": true
+          },
+          "status": {
+            "enum": [
+              "INCOMPLETE",
+              "TRIALING",
+              "ACTIVE",
+              "PAST_DUE",
+              "UNPAID",
+              "INCOMPLETE_CANCELED",
+              "EXPIRED",
+              "CANCELED"
+            ],
+            "type": "string"
+          },
+          "billingCycle": {
+            "enum": [
+              "MONTHLY",
+              "QUARTERLY",
+              "YEARLY"
+            ],
+            "type": "string"
+          },
+          "billingMode": {
+            "enum": [
+              "MANUAL",
+              "AUTO"
+            ],
+            "type": "string"
+          },
+          "issuedDate": {
+            "type": "string"
+          },
+          "subscriptionStartDate": {
+            "type": "string"
+          },
+          "subscriptionEndDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "branchCount": {
+            "type": "number",
+            "description": "Active branches and satellites."
+          },
+          "satelliteCount": {
+            "type": "number",
+            "description": "Active satellites (included in branchCount)."
+          },
+          "userCount": {
+            "type": "number"
+          },
+          "plan": {
+            "$ref": "#/components/schemas/WorkspaceBillingCompanyPlanResponseDto"
+          },
+          "pricing": {
+            "$ref": "#/components/schemas/WorkspaceBillingCompanyPricingResponseDto"
+          },
+          "addOns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingAddOnQuoteResponseDto"
+            }
+          },
+          "moduleAddOns": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingModuleAddOnResponseDto"
+            }
+          },
+          "renewal": {
+            "$ref": "#/components/schemas/WorkspaceBillingCompanyRenewalResponseDto"
+          },
+          "paymentMethod": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/WorkspaceBillingPaymentMethodItemResponseDto"
+              }
+            ]
+          },
+          "lastPaymentMethodDisplay": {
+            "type": "string",
+            "nullable": true
+          },
+          "outstandingInCents": {
+            "type": "number"
+          },
+          "openAddOnDueInCents": {
+            "type": "number",
+            "description": "Unpaid renewal add-on charges (branches, satellites, users, module add-ons) payable via a RENEWAL_ADDON checkout."
+          },
+          "invoices": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingInvoiceItemResponseDto"
+            }
+          },
+          "payments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingPaymentItemResponseDto"
+            }
+          }
+        },
+        "required": [
+          "companyId",
+          "companyName",
+          "subscriptionId",
+          "status",
+          "billingCycle",
+          "billingMode",
+          "issuedDate",
+          "subscriptionStartDate",
+          "subscriptionEndDate",
+          "branchCount",
+          "satelliteCount",
+          "userCount",
+          "plan",
+          "pricing",
+          "addOns",
+          "moduleAddOns",
+          "renewal",
+          "paymentMethod",
+          "lastPaymentMethodDisplay",
+          "outstandingInCents",
+          "openAddOnDueInCents",
+          "invoices",
+          "payments"
+        ]
+      },
+      "WorkspaceBillingSubscriptionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "summary": {
+            "$ref": "#/components/schemas/WorkspaceBillingSubscriptionSummaryResponseDto"
+          },
+          "companies": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+            }
+          },
+          "paymentMethods": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingPaymentMethodItemResponseDto"
+            }
+          }
+        },
+        "required": [
+          "summary",
+          "companies",
+          "paymentMethods"
+        ]
+      },
+      "UpdateWorkspaceBillingPaymentMethodDto": {
+        "type": "object",
+        "properties": {
+          "billingMode": {
+            "enum": [
+              "MANUAL",
+              "AUTO"
+            ],
+            "type": "string"
+          },
+          "paymentMethodId": {
+            "type": "string"
+          },
+          "brand": {
+            "type": "string"
+          },
+          "last4": {
+            "type": "string"
+          },
+          "expMonth": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 12
+          },
+          "expYear": {
+            "type": "number",
+            "minimum": 2000
+          }
+        },
+        "required": [
+          "billingMode"
+        ]
       },
       "WorkspaceAvailableEmployeePartyResponseDto": {
         "type": "object",
@@ -29880,6 +31669,23 @@
           "companyId"
         ]
       },
+      "WorkspaceUserAddOnPaymentDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "paymentAttemptId": {
+            "type": "number",
+            "minimum": 1
+          }
+        },
+        "required": [
+          "companyId",
+          "paymentAttemptId"
+        ]
+      },
       "WorkspaceUserUnitAssignmentDto": {
         "type": "object",
         "properties": {
@@ -29943,6 +31749,13 @@
               "$ref": "#/components/schemas/WorkspaceUserPartyAssignmentDto"
             }
           },
+          "addOnPayments": {
+            "description": "Paid prorated add-on checkouts, one per company that charges for an extra user.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceUserAddOnPaymentDto"
+            }
+          },
           "name": {
             "type": "string",
             "minLength": 2
@@ -30001,6 +31814,13 @@
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/WorkspaceUserPartyAssignmentDto"
+            }
+          },
+          "addOnPayments": {
+            "description": "Paid prorated add-on checkouts, one per company that charges for an extra user.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceUserAddOnPaymentDto"
             }
           },
           "name": {
@@ -31583,7 +33403,9 @@
               "ADDITIONAL_COMPANY",
               "RENEWAL",
               "ADDITIONAL_USER",
-              "ADDITIONAL_BRANCH"
+              "ADDITIONAL_BRANCH",
+              "RENEWAL_ADDON",
+              "ADDITIONAL_SATELLITE"
             ],
             "type": "string"
           },
@@ -31613,8 +33435,6 @@
         },
         "required": [
           "purpose",
-          "planCode",
-          "billingCycle",
           "successUrl",
           "cancelUrl"
         ]
@@ -31654,6 +33474,174 @@
           "status"
         ]
       },
+      "AddOnQuoteDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "purpose": {
+            "enum": [
+              "ADDITIONAL_USER",
+              "ADDITIONAL_BRANCH",
+              "ADDITIONAL_SATELLITE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "companyId",
+          "purpose"
+        ]
+      },
+      "AddOnQuotePaymentMethodDto": {
+        "type": "object",
+        "properties": {
+          "brand": {
+            "type": "string",
+            "nullable": true
+          },
+          "last4": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "brand",
+          "last4"
+        ]
+      },
+      "AddOnQuoteResponseDto": {
+        "type": "object",
+        "properties": {
+          "billingMode": {
+            "enum": [
+              "AUTO",
+              "MANUAL"
+            ],
+            "type": "string"
+          },
+          "paymentMethod": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AddOnQuotePaymentMethodDto"
+              }
+            ]
+          },
+          "requiresPayment": {
+            "type": "boolean"
+          },
+          "noChargeReason": {
+            "nullable": true,
+            "enum": [
+              "NO_ACTIVE_SUBSCRIPTION",
+              "NO_ADD_ON_PRICE"
+            ],
+            "type": "string"
+          },
+          "unusedPaymentAttemptId": {
+            "type": "number",
+            "nullable": true
+          },
+          "amountInCents": {
+            "type": "number"
+          },
+          "fullCycleAmountInCents": {
+            "type": "number"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "billingCycle": {
+            "type": "string",
+            "nullable": true
+          },
+          "periodStartAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "periodEndAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "daysRemaining": {
+            "type": "number"
+          },
+          "daysInPeriod": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "billingMode",
+          "paymentMethod",
+          "requiresPayment",
+          "noChargeReason",
+          "unusedPaymentAttemptId",
+          "amountInCents",
+          "fullCycleAmountInCents",
+          "currency",
+          "billingCycle",
+          "periodStartAt",
+          "periodEndAt",
+          "daysRemaining",
+          "daysInPeriod"
+        ]
+      },
+      "AddOnChargeDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "purpose": {
+            "enum": [
+              "ADDITIONAL_USER",
+              "ADDITIONAL_BRANCH",
+              "ADDITIONAL_SATELLITE"
+            ],
+            "type": "string"
+          },
+          "returnUrl": {
+            "type": "string",
+            "format": "uri"
+          }
+        },
+        "required": [
+          "companyId",
+          "purpose",
+          "returnUrl"
+        ]
+      },
+      "AddOnChargeResponseDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "FAILED",
+              "PAID",
+              "REDIRECT"
+            ],
+            "type": "string"
+          },
+          "paymentAttemptId": {
+            "type": "number"
+          },
+          "redirectUrl": {
+            "type": "string"
+          },
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "status",
+          "paymentAttemptId"
+        ]
+      },
       "BillingPaymentAttemptResponseDto": {
         "type": "object",
         "properties": {
@@ -31672,7 +33660,9 @@
               "RENEWAL",
               "ADDITIONAL_COMPANY",
               "ADDITIONAL_USER",
-              "ADDITIONAL_BRANCH"
+              "ADDITIONAL_BRANCH",
+              "RENEWAL_ADDON",
+              "ADDITIONAL_SATELLITE"
             ],
             "type": "string"
           },
@@ -33403,6 +35393,272 @@
             "type": "boolean"
           }
         }
+      },
+      "MasterAddOnModuleResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "system": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "system"
+        ]
+      },
+      "MasterAddOnResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "DRAFT",
+              "INACTIVE"
+            ],
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "usageMetric": {
+            "nullable": true,
+            "enum": [
+              "COMPANY",
+              "BRANCH",
+              "SATELLITE",
+              "USER"
+            ],
+            "type": "string",
+            "description": "BRANCH, SATELLITE or USER for the built-in usage add-ons; null for module add-ons."
+          },
+          "monthlyPriceInCents": {
+            "type": "number"
+          },
+          "yearlyPriceInCents": {
+            "type": "number"
+          },
+          "modules": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MasterAddOnModuleResponseDto"
+            }
+          },
+          "subscribedCompanyCount": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "description",
+          "currency",
+          "status",
+          "isActive",
+          "usageMetric",
+          "monthlyPriceInCents",
+          "yearlyPriceInCents",
+          "modules",
+          "subscribedCompanyCount",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "MasterAddOnsResponseDto": {
+        "type": "object",
+        "properties": {
+          "usageAddOns": {
+            "description": "Built-in Branch, Satellite and User add-ons.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MasterAddOnResponseDto"
+            }
+          },
+          "addOns": {
+            "description": "Module add-ons.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/MasterAddOnResponseDto"
+            }
+          }
+        },
+        "required": [
+          "usageAddOns",
+          "addOns"
+        ]
+      },
+      "CreateMasterAddOnDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "DRAFT",
+              "INACTIVE"
+            ],
+            "type": "string"
+          },
+          "monthlyPriceInCents": {
+            "type": "number",
+            "minimum": 0
+          },
+          "yearlyPriceInCents": {
+            "type": "number",
+            "minimum": 0
+          },
+          "moduleCodes": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "name",
+          "status",
+          "monthlyPriceInCents",
+          "yearlyPriceInCents",
+          "moduleCodes"
+        ]
+      },
+      "MasterAddOnMutationResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "addOn": {
+            "$ref": "#/components/schemas/MasterAddOnResponseDto"
+          }
+        },
+        "required": [
+          "message",
+          "addOn"
+        ]
+      },
+      "UpdateMasterAddOnDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "name": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 120
+          },
+          "description": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 1000
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "DRAFT",
+              "INACTIVE"
+            ],
+            "type": "string"
+          },
+          "monthlyPriceInCents": {
+            "type": "number",
+            "minimum": 0
+          },
+          "yearlyPriceInCents": {
+            "type": "number",
+            "minimum": 0
+          },
+          "moduleCodes": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        }
+      },
+      "UpdateMasterAddOnStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "DRAFT",
+              "INACTIVE"
+            ],
+            "type": "string"
+          },
+          "isActive": {
+            "type": "boolean"
+          }
+        }
+      },
+      "MasterAddOnCompanyGrantResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "companyId": {
+            "type": "number"
+          },
+          "addOnId": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "message",
+          "companyId",
+          "addOnId"
+        ]
       },
       "MasterDefaultRoleModuleItemDto": {
         "type": "object",
@@ -35948,7 +38204,8 @@
             "enum": [
               "DAY",
               "MONTH",
-              "YEAR"
+              "YEAR",
+              "HOUR"
             ],
             "type": "string"
           },
@@ -36146,7 +38403,8 @@
             "enum": [
               "DAY",
               "MONTH",
-              "YEAR"
+              "YEAR",
+              "HOUR"
             ],
             "type": "string"
           },
@@ -36233,7 +38491,8 @@
             "enum": [
               "DAY",
               "MONTH",
-              "YEAR"
+              "YEAR",
+              "HOUR"
             ],
             "type": "string"
           },
@@ -36340,7 +38599,8 @@
             "enum": [
               "DAY",
               "MONTH",
-              "YEAR"
+              "YEAR",
+              "HOUR"
             ],
             "type": "string"
           },
@@ -38773,15 +41033,6 @@
               }
             ]
           },
-          "employeeAdvanceAccount": {
-            "nullable": true,
-            "type": "object",
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/PartyAccountingAccountSummaryResponseDto"
-              }
-            ]
-          },
           "employeePayableAccount": {
             "nullable": true,
             "type": "object",
@@ -38797,7 +41048,6 @@
           "customerAdvanceAccount",
           "defaultPayableAccount",
           "vendorAdvanceAccount",
-          "employeeAdvanceAccount",
           "employeePayableAccount"
         ]
       },
@@ -38921,10 +41171,6 @@
               "type": "string"
             }
           },
-          "employeeAdvanceAccount": {
-            "type": "string",
-            "description": "Employee advance Disbursement Type ID."
-          },
           "employeePayableAccount": {
             "type": "string",
             "description": "Employee payable Disbursement Type ID, linked to a posting account."
@@ -38939,12 +41185,6 @@
             "type": "string"
           },
           "termName": {
-            "type": "string"
-          },
-          "liquidationTermId": {
-            "type": "string"
-          },
-          "liquidationTermName": {
             "type": "string"
           },
           "defaultResponsibilityCenterId": {
@@ -39056,14 +41296,11 @@
           "defaultPayableAccount",
           "vendorAdvanceAccount",
           "purchaseType",
-          "employeeAdvanceAccount",
           "employeePayableAccount",
           "cashAdvanceLimit",
           "accountingAccounts",
           "termId",
           "termName",
-          "liquidationTermId",
-          "liquidationTermName",
           "defaultResponsibilityCenterId",
           "defaultResponsibilityCenterName",
           "defaultPaymentTypeId",
@@ -39224,10 +41461,6 @@
           "vendorAdvanceAccount": {
             "type": "string"
           },
-          "employeeAdvanceAccount": {
-            "type": "string",
-            "description": "Default employee advance Disbursement Type ID."
-          },
           "employeePayableAccount": {
             "type": "string",
             "description": "Default employee payable Disbursement Type ID, linked to a posting account."
@@ -39238,7 +41471,6 @@
           "customerAdvanceAccount",
           "defaultPayableAccount",
           "vendorAdvanceAccount",
-          "employeeAdvanceAccount",
           "employeePayableAccount"
         ]
       },
@@ -39324,12 +41556,6 @@
               "$ref": "#/components/schemas/PartyAccountingAccountOptionResponseDto"
             }
           },
-          "employeeAdvanceAccount": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PartyAccountingAccountOptionResponseDto"
-            }
-          },
           "employeePayableAccount": {
             "type": "array",
             "items": {
@@ -39342,7 +41568,6 @@
           "customerAdvanceAccount",
           "defaultPayableAccount",
           "vendorAdvanceAccount",
-          "employeeAdvanceAccount",
           "employeePayableAccount"
         ]
       },
@@ -39507,10 +41732,6 @@
           },
           "vendorAdvanceAccount": {
             "type": "string"
-          },
-          "employeeAdvanceAccount": {
-            "type": "string",
-            "description": "Employee advance Disbursement Type ID."
           },
           "employeePayableAccount": {
             "type": "string",
@@ -39866,12 +42087,6 @@
               ]
             }
           },
-          "employeeAdvanceAccount": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 80,
-            "description": "Employee advance Disbursement Type ID."
-          },
           "employeePayableAccount": {
             "type": "string",
             "nullable": true,
@@ -39884,10 +42099,6 @@
             "minimum": 0
           },
           "termId": {
-            "type": "string",
-            "nullable": true
-          },
-          "liquidationTermId": {
             "type": "string",
             "nullable": true
           },
@@ -39916,7 +42127,7 @@
           "tin": {
             "type": "string",
             "nullable": true,
-            "pattern": "^(?:\\d{9}|\\d{12,15}|\\d{3}-\\d{3}-\\d{3}(?:-\\d{3,6})?)$"
+            "pattern": "^\\d{3}-\\d{3}-\\d{3}(?:-\\d{3}(?:\\d{2})?)?$"
           },
           "atcCode": {
             "type": "string",
@@ -40204,12 +42415,6 @@
               ]
             }
           },
-          "employeeAdvanceAccount": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 80,
-            "description": "Employee advance Disbursement Type ID."
-          },
           "employeePayableAccount": {
             "type": "string",
             "nullable": true,
@@ -40222,10 +42427,6 @@
             "minimum": 0
           },
           "termId": {
-            "type": "string",
-            "nullable": true
-          },
-          "liquidationTermId": {
             "type": "string",
             "nullable": true
           },
@@ -40254,7 +42455,7 @@
           "tin": {
             "type": "string",
             "nullable": true,
-            "pattern": "^(?:\\d{9}|\\d{12,15}|\\d{3}-\\d{3}-\\d{3}(?:-\\d{3,6})?)$"
+            "pattern": "^\\d{3}-\\d{3}-\\d{3}(?:-\\d{3}(?:\\d{2})?)?$"
           },
           "atcCode": {
             "type": "string",
@@ -40830,6 +43031,258 @@
         }
       },
       "UpdateBankAccountStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "CashAdvanceTypeAccountOptionDto": {
+        "type": "object",
+        "properties": {
+          "disbursementTypeId": {
+            "type": "string"
+          },
+          "disbursementTypeName": {
+            "type": "string"
+          },
+          "accountCode": {
+            "type": "string"
+          },
+          "accountTitle": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "disbursementTypeId",
+          "disbursementTypeName",
+          "accountCode",
+          "accountTitle"
+        ]
+      },
+      "CashAdvanceTypeAccountOptionsDto": {
+        "type": "object",
+        "properties": {
+          "options": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashAdvanceTypeAccountOptionDto"
+            }
+          }
+        },
+        "required": [
+          "options"
+        ]
+      },
+      "CashAdvanceTypeResponseDto": {
+        "type": "object",
+        "properties": {
+          "advanceDisbursementTypeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "advanceDisbursementTypeName": {
+            "type": "string",
+            "nullable": true
+          },
+          "advanceAccountCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "advanceAccountTitle": {
+            "type": "string",
+            "nullable": true
+          },
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "liquidationTermId": {
+            "type": "string",
+            "nullable": true
+          },
+          "liquidationTermName": {
+            "type": "string",
+            "nullable": true
+          },
+          "limit": {
+            "type": "number",
+            "nullable": true
+          },
+          "dueDateBasis": {
+            "nullable": true,
+            "enum": [
+              "CASH_RELEASE",
+              "ACTUAL_ARRIVAL"
+            ],
+            "type": "string"
+          },
+          "defaultPaymentTypeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "defaultPaymentTypeName": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "type": "string"
+          },
+          "term": {
+            "type": "number",
+            "nullable": true
+          },
+          "termUnit": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdByUserId": {
+            "type": "number",
+            "nullable": true
+          },
+          "updatedByUserId": {
+            "type": "number",
+            "nullable": true
+          },
+          "createdBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string"
+          }
+        },
+        "required": [
+          "advanceDisbursementTypeId",
+          "advanceDisbursementTypeName",
+          "advanceAccountCode",
+          "advanceAccountTitle",
+          "id",
+          "code",
+          "name",
+          "description",
+          "liquidationTermId",
+          "liquidationTermName",
+          "limit",
+          "dueDateBasis",
+          "defaultPaymentTypeId",
+          "defaultPaymentTypeName",
+          "status",
+          "term",
+          "termUnit",
+          "createdByUserId",
+          "updatedByUserId",
+          "createdBy",
+          "updatedBy",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CashAdvanceTypeListResponseDto": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashAdvanceTypeResponseDto"
+            }
+          }
+        },
+        "required": [
+          "records"
+        ]
+      },
+      "SaveCashAdvanceTypeDto": {
+        "type": "object",
+        "properties": {
+          "advanceDisbursementTypeId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Advance Account Disbursement Type ID. Required for active types."
+          },
+          "code": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Required when Cash Advance Type Maintenance numbering is Manual; generated when Auto."
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 150
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "liquidationTermId": {
+            "type": "string",
+            "nullable": true
+          },
+          "limit": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0
+          },
+          "dueDateBasis": {
+            "nullable": true,
+            "enum": [
+              "CASH_RELEASE",
+              "ACTUAL_ARRIVAL"
+            ],
+            "type": "string",
+            "description": "Liquidation clock start. CASH_RELEASE starts at the first posted fund release; ACTUAL_ARRIVAL starts at the recorded travel arrival. Null inherits Module Settings."
+          },
+          "defaultPaymentTypeId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Default Payment Method (Payment Type ID) prefilled on new Cash Advances of this type."
+          }
+        },
+        "required": [
+          "name"
+        ]
+      },
+      "SaveCashAdvanceTypeResponseDto": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "$ref": "#/components/schemas/CashAdvanceTypeResponseDto"
+          }
+        },
+        "required": [
+          "record"
+        ]
+      },
+      "SetCashAdvanceTypeStatusDto": {
         "type": "object",
         "properties": {
           "status": {
@@ -41707,7 +44160,8 @@
             "enum": [
               "EXPENSE",
               "COLLECTION",
-              "FIXED_ASSET"
+              "FIXED_ASSET",
+              "SERVICE"
             ],
             "type": "string"
           },
@@ -45451,6 +47905,10 @@
       "TransactionNumberSequenceResponseDto": {
         "type": "object",
         "properties": {
+          "branchScoped": {
+            "type": "boolean",
+            "description": "Whether numbering can be configured for selected branches."
+          },
           "temporaryCurrentNumber": {
             "type": "number",
             "description": "Current counter used to generate temporary transaction numbers."
@@ -45515,6 +47973,7 @@
           }
         },
         "required": [
+          "branchScoped",
           "temporaryCurrentNumber",
           "id",
           "moduleId",
@@ -45551,6 +48010,18 @@
         "required": [
           "branches",
           "sequences"
+        ]
+      },
+      "TemporaryTransactionNumberPreviewResponseDto": {
+        "type": "object",
+        "properties": {
+          "temporaryId": {
+            "type": "string",
+            "description": "Suggested temporary ID. This preview is not reserved."
+          }
+        },
+        "required": [
+          "temporaryId"
         ]
       },
       "UpdateTransactionNumberSequenceDto": {
@@ -45774,6 +48245,47 @@
       "CashAdvanceSettingsResponseDto": {
         "type": "object",
         "properties": {
+          "defaultDueDateBasis": {
+            "enum": [
+              "CASH_RELEASE",
+              "ACTUAL_ARRIVAL",
+              "ACTIVITY_COMPLETION"
+            ],
+            "type": "string"
+          },
+          "requestPolicy": {
+            "enum": [
+              "BLOCK_ANY",
+              "BLOCK_OVERDUE",
+              "SPECIAL_APPROVAL",
+              "WITHIN_LIMIT"
+            ],
+            "type": "string"
+          },
+          "allowPartialReturns": {
+            "type": "boolean"
+          },
+          "allowExcessReimbursement": {
+            "type": "boolean"
+          },
+          "allowMultipleLiquidationJvs": {
+            "type": "boolean"
+          },
+          "autoSalaryDeduction": {
+            "type": "boolean"
+          },
+          "reminderEnabled": {
+            "type": "boolean"
+          },
+          "reminderDaysBefore": {
+            "type": "number"
+          },
+          "overdueAlertsEnabled": {
+            "type": "boolean"
+          },
+          "useBusinessHours": {
+            "type": "boolean"
+          },
           "approvalAmountEnabled": {
             "type": "boolean",
             "default": false
@@ -45804,12 +48316,25 @@
             "type": "number",
             "example": 7
           },
+          "defaultLiquidationHours": {
+            "type": "number",
+            "example": 48,
+            "description": "Elapsed hours to liquidate when the Cash Advance Type has no Liquidation Term."
+          },
           "allowLiquidationTermOverride": {
             "type": "boolean"
           },
           "defaultLimit": {
             "type": "number",
             "nullable": true
+          },
+          "limitSource": {
+            "nullable": true,
+            "enum": [
+              "TYPE",
+              "EMPLOYEE"
+            ],
+            "type": "string"
           },
           "allowPartyLimitOverride": {
             "type": "boolean"
@@ -45836,14 +48361,26 @@
           }
         },
         "required": [
+          "defaultDueDateBasis",
+          "requestPolicy",
+          "allowPartialReturns",
+          "allowExcessReimbursement",
+          "allowMultipleLiquidationJvs",
+          "autoSalaryDeduction",
+          "reminderEnabled",
+          "reminderDaysBefore",
+          "overdueAlertsEnabled",
+          "useBusinessHours",
           "approvalAmountEnabled",
           "autoCloseEnabled",
           "journalVoucherReleaseMode",
           "dueOffset",
           "dueOffsetUnit",
           "defaultLiquidationDueDays",
+          "defaultLiquidationHours",
           "allowLiquidationTermOverride",
           "defaultLimit",
+          "limitSource",
           "allowPartyLimitOverride",
           "allowConcurrentRequests",
           "allowMultipleRefundDestinations",
@@ -45878,6 +48415,63 @@
       "SaveCashAdvanceSettingsDto": {
         "type": "object",
         "properties": {
+          "defaultDueDateBasis": {
+            "enum": [
+              "CASH_RELEASE",
+              "ACTUAL_ARRIVAL",
+              "ACTIVITY_COMPLETION"
+            ],
+            "type": "string",
+            "default": "CASH_RELEASE"
+          },
+          "requestPolicy": {
+            "enum": [
+              "BLOCK_ANY",
+              "BLOCK_OVERDUE",
+              "SPECIAL_APPROVAL",
+              "WITHIN_LIMIT"
+            ],
+            "type": "string",
+            "default": "WITHIN_LIMIT"
+          },
+          "allowPartialReturns": {
+            "type": "boolean",
+            "default": true
+          },
+          "allowExcessReimbursement": {
+            "type": "boolean",
+            "default": true
+          },
+          "allowMultipleLiquidationJvs": {
+            "type": "boolean",
+            "default": true
+          },
+          "autoSalaryDeduction": {
+            "type": "boolean",
+            "default": false,
+            "description": "Stored for future payroll integration."
+          },
+          "reminderEnabled": {
+            "type": "boolean",
+            "default": false,
+            "description": "Stored for future notification delivery."
+          },
+          "reminderDaysBefore": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 365,
+            "default": 2
+          },
+          "overdueAlertsEnabled": {
+            "type": "boolean",
+            "default": false,
+            "description": "Stored for future notification delivery."
+          },
+          "useBusinessHours": {
+            "type": "boolean",
+            "default": false,
+            "description": "Stored for future work-calendar integration."
+          },
           "approvalAmountEnabled": {
             "type": "boolean",
             "default": false,
@@ -45922,6 +48516,14 @@
             "example": 7,
             "description": "Default number of calendar days from the CA Date when the employee has no Liquidation Term."
           },
+          "defaultLiquidationHours": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 8760,
+            "example": 48,
+            "default": 48,
+            "description": "Default elapsed hours to liquidate when the Cash Advance Type has no Liquidation Term. Counted from the due date basis (fund release or travel arrival)."
+          },
           "allowLiquidationTermOverride": {
             "type": "boolean",
             "description": "Allow selecting a different Liquidation Term from the employee default on a Cash Advance."
@@ -45931,6 +48533,15 @@
             "nullable": true,
             "minimum": 0,
             "example": 5000
+          },
+          "limitSource": {
+            "nullable": true,
+            "enum": [
+              "TYPE",
+              "EMPLOYEE"
+            ],
+            "type": "string",
+            "description": "Use the selected limit source, then the company default. Omit to preserve existing settings."
           },
           "allowPartyLimitOverride": {
             "type": "boolean"
@@ -45974,6 +48585,69 @@
         },
         "required": [
           "cashAdvance"
+        ]
+      },
+      "EmployeeCashAdvanceLimitResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Employee party ID."
+          },
+          "code": {
+            "type": "string",
+            "description": "Employee party code."
+          },
+          "name": {
+            "type": "string",
+            "description": "Employee full name, falling back to the party name or code."
+          },
+          "limit": {
+            "type": "number",
+            "nullable": true,
+            "description": "Employee Cash Advance limit, or null when none is set."
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "limit"
+        ]
+      },
+      "EmployeeCashAdvanceLimitListResponseDto": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmployeeCashAdvanceLimitResponseDto"
+            }
+          }
+        },
+        "required": [
+          "records"
+        ]
+      },
+      "SaveEmployeeCashAdvanceLimitDto": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0
+          }
+        }
+      },
+      "SaveEmployeeCashAdvanceLimitResponseDto": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "$ref": "#/components/schemas/EmployeeCashAdvanceLimitResponseDto"
+          }
+        },
+        "required": [
+          "record"
         ]
       },
       "OcrFieldRuleDto": {
@@ -46809,6 +49483,28 @@
           "status"
         ]
       },
+      "SaveWarehouseStockOpeningDto": {
+        "type": "object",
+        "properties": {
+          "warehouseId": {
+            "type": "string",
+            "pattern": "^\\d+$"
+          },
+          "itemId": {
+            "type": "string",
+            "pattern": "^\\d+$"
+          },
+          "quantity": {
+            "type": "string",
+            "pattern": "^\\d{1,12}(\\.\\d{1,6})?$"
+          }
+        },
+        "required": [
+          "warehouseId",
+          "itemId",
+          "quantity"
+        ]
+      },
       "AiAssistantQueuedTranscriptionResponseDto": {
         "type": "object",
         "properties": {
@@ -47203,25 +49899,11 @@
           "audio"
         ]
       },
-      "CashAdvanceSettlementCandidateDto": {
+      "CashAdvanceEmployeeBalanceDto": {
         "type": "object",
         "properties": {
-          "id": {
-            "type": "string"
-          },
-          "transactionNo": {
-            "type": "string"
-          },
-          "documentDate": {
-            "type": "string"
-          },
-          "branchUnitId": {
-            "type": "number",
-            "nullable": true
-          },
           "partyId": {
-            "type": "string",
-            "nullable": true
+            "type": "string"
           },
           "partyCode": {
             "type": "string"
@@ -47229,71 +49911,50 @@
           "partyName": {
             "type": "string"
           },
-          "currency": {
-            "type": "string"
-          },
-          "exchangeRate": {
-            "type": "number"
-          },
-          "availableAmount": {
-            "type": "number"
-          },
-          "accountCode": {
-            "type": "string"
-          },
-          "accountTitle": {
-            "type": "string"
-          },
-          "journalVoucherNo": {
-            "type": "string"
-          },
-          "journalVoucherId": {
-            "type": "string"
-          },
-          "remarks": {
+          "limit": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "description": "Applicable Cash Advance limit, or null when none applies."
           },
-          "employeePayableAmount": {
-            "type": "number"
+          "outstanding": {
+            "type": "string",
+            "description": "Outstanding advances counted against the limit."
           },
-          "disbursementTypeId": {
-            "type": "string"
+          "balance": {
+            "type": "string",
+            "nullable": true,
+            "description": "Cash Advance Balance: limit less outstanding, floored at zero."
           },
-          "disbursementTypeName": {
-            "type": "string"
-          },
-          "purpose": {
+          "limitSource": {
+            "nullable": true,
             "enum": [
-              "REFUND",
-              "REIMBURSEMENT"
+              "TYPE",
+              "EMPLOYEE"
             ],
             "type": "string"
+          },
+          "hasActiveAdvance": {
+            "type": "boolean"
           }
         },
         "required": [
-          "id",
-          "transactionNo",
-          "documentDate",
-          "branchUnitId",
           "partyId",
           "partyCode",
           "partyName",
-          "currency",
-          "exchangeRate",
-          "availableAmount",
-          "accountCode",
-          "accountTitle",
-          "purpose"
+          "limit",
+          "outstanding",
+          "balance",
+          "limitSource",
+          "hasActiveAdvance"
         ]
       },
-      "CashAdvanceSettlementCandidatesResponseDto": {
+      "CashAdvanceEmployeeBalancesResponseDto": {
         "type": "object",
         "properties": {
           "records": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CashAdvanceSettlementCandidateDto"
+              "$ref": "#/components/schemas/CashAdvanceEmployeeBalanceDto"
             }
           }
         },
@@ -47301,98 +49962,17 @@
           "records"
         ]
       },
-      "LinkCashAdvanceDocumentDto": {
+      "UpdateCashAdvanceEventDateDto": {
         "type": "object",
         "properties": {
-          "documentType": {
-            "enum": [
-              "CV",
-              "DV",
-              "AR",
-              "CR",
-              "OR"
-            ],
-            "type": "string"
-          },
-          "documentId": {
-            "type": "string"
-          },
-          "purpose": {
-            "enum": [
-              "ADVANCE_RELEASE",
-              "REIMBURSEMENT",
-              "REFUND"
-            ],
-            "type": "string"
+          "eventDate": {
+            "type": "string",
+            "description": "Actual arrival or activity completion date (YYYY-MM-DD) or exact ISO date-time."
           }
         },
         "required": [
-          "documentType",
-          "documentId",
-          "purpose"
+          "eventDate"
         ]
-      },
-      "CancelCashAdvanceReleaseDto": {
-        "type": "object",
-        "properties": {
-          "amount": {
-            "type": "string",
-            "pattern": "^\\d+(\\.\\d{1,2})?$",
-            "example": "2000.00"
-          }
-        },
-        "required": [
-          "amount"
-        ]
-      },
-      "CashAdvanceItemDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "EMP-0017"
-          },
-          "partyCode": {
-            "type": "string",
-            "example": "EMP-0017"
-          },
-          "partyName": {
-            "type": "string",
-            "example": "Maria Santos"
-          },
-          "disbursementTypeId": {
-            "type": "string",
-            "description": "Employee Advances disbursement type ID"
-          },
-          "disbursementType": {
-            "type": "string",
-            "description": "Disbursement type name snapshot"
-          },
-          "cashAdvanceLimit": {
-            "type": "string",
-            "example": "50000.00"
-          },
-          "cashAdvanceBalance": {
-            "type": "string",
-            "example": "12500.00"
-          },
-          "particulars": {
-            "type": "string",
-            "example": "Travel advance"
-          },
-          "responsibilityCenter": {
-            "type": "string",
-            "example": "Operations"
-          },
-          "responsibilityCenterId": {
-            "type": "string",
-            "description": "Responsibility center ID"
-          },
-          "amount": {
-            "type": "string",
-            "example": "12500.00"
-          }
-        }
       },
       "CashAdvanceAccountingEntryDto": {
         "type": "object",
@@ -47484,6 +50064,19 @@
             "type": "string",
             "example": "2026-08-28"
           },
+          "cashAdvanceTypeId": {
+            "type": "string",
+            "description": "Company Cash Advance Type ID. Required when submitting a new Cash Advance."
+          },
+          "expectedEventDate": {
+            "type": "string",
+            "description": "Expected arrival or activity completion date for event-based types."
+          },
+          "expectedEventAt": {
+            "type": "string",
+            "pattern": "T\\d{2}:\\d{2}.*(?:Z|[+-]\\d{2}:\\d{2})$",
+            "description": "Exact expected arrival/completion instant, including timezone."
+          },
           "liquidationTermId": {
             "type": "string",
             "description": "Liquidation Term ID selected for this Cash Advance."
@@ -47511,11 +50104,33 @@
           },
           "partyCode": {
             "type": "string",
+            "description": "Advance Recipient: employee Party code accountable for the funds.",
             "example": "EMP-0017"
           },
           "partyName": {
             "type": "string",
+            "description": "Advance Recipient name.",
             "example": "Maria Santos"
+          },
+          "requestorCode": {
+            "type": "string",
+            "description": "Requestor Party code (who files the request).",
+            "example": "EMP-0003"
+          },
+          "requestorName": {
+            "type": "string",
+            "description": "Requestor name.",
+            "example": "Juan Dela Cruz"
+          },
+          "amount": {
+            "type": "string",
+            "description": "Requested Cash Advance amount.",
+            "example": "12500.00"
+          },
+          "particulars": {
+            "type": "string",
+            "maxLength": 500,
+            "example": "Travel advance"
           },
           "projectName": {
             "type": "string",
@@ -47587,12 +50202,6 @@
             "type": "string",
             "example": "DRAFT"
           },
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CashAdvanceItemDto"
-            }
-          },
           "accountingEntries": {
             "type": "array",
             "items": {
@@ -47607,6 +50216,25 @@
       "CashAdvanceRecordResponseDto": {
         "type": "object",
         "properties": {
+          "cashAdvanceTypeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "cashAdvanceTypeName": {
+            "type": "string"
+          },
+          "expectedEventDate": {
+            "type": "string"
+          },
+          "actualEventDate": {
+            "type": "string"
+          },
+          "expectedEventAt": {
+            "type": "string"
+          },
+          "actualEventAt": {
+            "type": "string"
+          },
           "id": {
             "type": "string",
             "example": "CA-2026-000001"
@@ -47633,6 +50261,24 @@
             "type": "string",
             "description": "Liquidation deadline."
           },
+          "liquidationDueAt": {
+            "type": "string",
+            "description": "Exact liquidation due instant (ISO). Empty until the fund release posts for a fund-release basis."
+          },
+          "releasedAt": {
+            "type": "string",
+            "description": "Posting time of the first effective fund release (ISO)."
+          },
+          "dueDateBasis": {
+            "type": "string",
+            "enum": [
+              "CASH_RELEASE",
+              "ACTUAL_ARRIVAL",
+              "ACTIVITY_COMPLETION",
+              ""
+            ],
+            "description": "Due date basis snapshotted from the Cash Advance Type."
+          },
           "dateNeededAt": {
             "type": "string",
             "description": "Requested Date Needed."
@@ -47658,6 +50304,23 @@
           "partyName": {
             "type": "string",
             "example": "Maria Santos"
+          },
+          "requestorCode": {
+            "type": "string",
+            "description": "Requestor Party code."
+          },
+          "requestorName": {
+            "type": "string",
+            "description": "Requestor name."
+          },
+          "particulars": {
+            "type": "string",
+            "description": "Particulars."
+          },
+          "approvedAmount": {
+            "type": "string",
+            "nullable": true,
+            "description": "Approved amount when approval amounts are enabled."
           },
           "projectCode": {
             "type": "string",
@@ -47812,6 +50475,358 @@
           "status"
         ]
       },
+      "CashAdvanceSingleResponseDto": {
+        "type": "object",
+        "properties": {
+          "data": {
+            "$ref": "#/components/schemas/CashAdvanceRecordResponseDto"
+          }
+        },
+        "required": [
+          "data"
+        ]
+      },
+      "CashAdvanceProcessSourceDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "no": {
+            "type": "string"
+          },
+          "role": {
+            "enum": [
+              "ADVANCE_RELEASE",
+              "LIQUIDATION",
+              "REFUND",
+              "REIMBURSEMENT"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "no",
+          "role"
+        ]
+      },
+      "CashAdvanceProcessSourcesResponseDto": {
+        "type": "object",
+        "properties": {
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashAdvanceProcessSourceDto"
+            }
+          }
+        },
+        "required": [
+          "sources"
+        ]
+      },
+      "CashAdvanceSettlementCandidateDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "transactionNo": {
+            "type": "string"
+          },
+          "documentDate": {
+            "type": "string"
+          },
+          "branchUnitId": {
+            "type": "number",
+            "nullable": true
+          },
+          "partyId": {
+            "type": "string",
+            "nullable": true
+          },
+          "partyCode": {
+            "type": "string"
+          },
+          "partyName": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string"
+          },
+          "exchangeRate": {
+            "type": "number"
+          },
+          "availableAmount": {
+            "type": "number"
+          },
+          "accountCode": {
+            "type": "string"
+          },
+          "accountTitle": {
+            "type": "string"
+          },
+          "journalVoucherNo": {
+            "type": "string"
+          },
+          "journalVoucherId": {
+            "type": "string"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          },
+          "employeePayableAmount": {
+            "type": "number"
+          },
+          "disbursementTypeId": {
+            "type": "string"
+          },
+          "disbursementTypeName": {
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "REFUND",
+              "REIMBURSEMENT"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "transactionNo",
+          "documentDate",
+          "branchUnitId",
+          "partyId",
+          "partyCode",
+          "partyName",
+          "currency",
+          "exchangeRate",
+          "availableAmount",
+          "accountCode",
+          "accountTitle",
+          "purpose"
+        ]
+      },
+      "CashAdvanceSettlementCandidatesResponseDto": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashAdvanceSettlementCandidateDto"
+            }
+          }
+        },
+        "required": [
+          "records"
+        ]
+      },
+      "CashAdvanceJournalRowDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "lineNumber": {
+            "type": "number"
+          },
+          "accountCode": {
+            "type": "string"
+          },
+          "accountTitle": {
+            "type": "string"
+          },
+          "particulars": {
+            "type": "string"
+          },
+          "debit": {
+            "type": "string",
+            "description": "Amount in journal currency, as a decimal string."
+          },
+          "credit": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "lineNumber",
+          "accountCode",
+          "accountTitle",
+          "particulars",
+          "debit",
+          "credit"
+        ]
+      },
+      "CashAdvancePostedJournalDto": {
+        "type": "object",
+        "properties": {
+          "currencyCode": {
+            "type": "string"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashAdvanceJournalRowDto"
+            }
+          },
+          "totalDebit": {
+            "type": "string"
+          },
+          "totalCredit": {
+            "type": "string"
+          },
+          "variance": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "currencyCode",
+          "rows",
+          "totalDebit",
+          "totalCredit",
+          "variance"
+        ]
+      },
+      "CashAdvanceAccountingDocumentDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "CV",
+              "DV",
+              "JV",
+              "AR",
+              "CR",
+              "OR"
+            ],
+            "type": "string"
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "number": {
+            "type": "string",
+            "nullable": true
+          },
+          "documentDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "purpose": {
+            "enum": [
+              "ADVANCE_RELEASE",
+              "LIQUIDATION",
+              "REIMBURSEMENT",
+              "REFUND"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "currencyCode": {
+            "type": "string"
+          },
+          "sharedVoucher": {
+            "type": "boolean"
+          },
+          "availability": {
+            "enum": [
+              "AVAILABLE",
+              "UNPOSTED",
+              "MISSING_JOURNAL",
+              "MISSING_DOCUMENT",
+              "FORBIDDEN"
+            ],
+            "type": "string"
+          },
+          "journal": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashAdvancePostedJournalDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "type",
+          "documentId",
+          "number",
+          "documentDate",
+          "purpose",
+          "status",
+          "currencyCode",
+          "sharedVoucher",
+          "availability",
+          "journal"
+        ]
+      },
+      "CashAdvanceAccountingEntriesResponseDto": {
+        "type": "object",
+        "properties": {
+          "documents": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashAdvanceAccountingDocumentDto"
+            }
+          }
+        },
+        "required": [
+          "documents"
+        ]
+      },
+      "LinkCashAdvanceDocumentDto": {
+        "type": "object",
+        "properties": {
+          "documentType": {
+            "enum": [
+              "CV",
+              "DV",
+              "AR",
+              "CR",
+              "OR"
+            ],
+            "type": "string"
+          },
+          "documentId": {
+            "type": "string"
+          },
+          "purpose": {
+            "enum": [
+              "ADVANCE_RELEASE",
+              "REIMBURSEMENT",
+              "REFUND"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "documentType",
+          "documentId",
+          "purpose"
+        ]
+      },
+      "CancelCashAdvanceReleaseDto": {
+        "type": "object",
+        "properties": {
+          "amount": {
+            "type": "string",
+            "pattern": "^\\d+(\\.\\d{1,2})?$",
+            "example": "2000.00"
+          }
+        },
+        "required": [
+          "amount"
+        ]
+      },
       "CashAdvancePaginationMetaDto": {
         "type": "object",
         "properties": {
@@ -47877,6 +50892,16 @@
             "type": "string",
             "nullable": true,
             "example": "Cash Advance - Employees"
+          },
+          "disbursementTypeId": {
+            "type": "string",
+            "nullable": true,
+            "example": "14"
+          },
+          "disbursementType": {
+            "type": "string",
+            "nullable": true,
+            "example": "Advances To Employees"
           },
           "amount": {
             "type": "number",
@@ -47975,6 +51000,11 @@
             "type": "number",
             "example": 3000
           },
+          "existingReleaseCount": {
+            "type": "number",
+            "example": 1,
+            "description": "Active CV/DV releases already prepared for this Cash Advance; another release needs installment confirmation."
+          },
           "grossAmount": {
             "type": "number",
             "example": 5000
@@ -48049,6 +51079,7 @@
           "amount",
           "consumedAmount",
           "availableAmount",
+          "existingReleaseCount",
           "grossAmount",
           "consumedGrossAmount",
           "availableGrossAmount",
@@ -48105,15 +51136,41 @@
           "pagination"
         ]
       },
-      "CashAdvanceSingleResponseDto": {
+      "CreateCashAdvanceQuickEntryDto": {
         "type": "object",
         "properties": {
-          "data": {
-            "$ref": "#/components/schemas/CashAdvanceRecordResponseDto"
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Branch Unit ID applied to every entry",
+            "example": 1
+          },
+          "entries": {
+            "minItems": 1,
+            "description": "One Cash Advance draft is created per entry.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CreateCashAdvanceDto"
+            }
           }
         },
         "required": [
-          "data"
+          "entries"
+        ]
+      },
+      "CashAdvanceQuickEntryResponseDto": {
+        "type": "object",
+        "properties": {
+          "transactionNos": {
+            "description": "Transaction numbers of the created drafts, in entry order.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "transactionNos"
         ]
       },
       "UpdateCashAdvanceDto": {
@@ -48165,6 +51222,19 @@
             "type": "string",
             "example": "2026-08-28"
           },
+          "cashAdvanceTypeId": {
+            "type": "string",
+            "description": "Company Cash Advance Type ID. Required when submitting a new Cash Advance."
+          },
+          "expectedEventDate": {
+            "type": "string",
+            "description": "Expected arrival or activity completion date for event-based types."
+          },
+          "expectedEventAt": {
+            "type": "string",
+            "pattern": "T\\d{2}:\\d{2}.*(?:Z|[+-]\\d{2}:\\d{2})$",
+            "description": "Exact expected arrival/completion instant, including timezone."
+          },
           "liquidationTermId": {
             "type": "string",
             "description": "Liquidation Term ID selected for this Cash Advance."
@@ -48192,11 +51262,33 @@
           },
           "partyCode": {
             "type": "string",
+            "description": "Advance Recipient: employee Party code accountable for the funds.",
             "example": "EMP-0017"
           },
           "partyName": {
             "type": "string",
+            "description": "Advance Recipient name.",
             "example": "Maria Santos"
+          },
+          "requestorCode": {
+            "type": "string",
+            "description": "Requestor Party code (who files the request).",
+            "example": "EMP-0003"
+          },
+          "requestorName": {
+            "type": "string",
+            "description": "Requestor name.",
+            "example": "Juan Dela Cruz"
+          },
+          "amount": {
+            "type": "string",
+            "description": "Requested Cash Advance amount.",
+            "example": "12500.00"
+          },
+          "particulars": {
+            "type": "string",
+            "maxLength": 500,
+            "example": "Travel advance"
           },
           "projectName": {
             "type": "string",
@@ -48267,12 +51359,6 @@
             ],
             "type": "string",
             "example": "DRAFT"
-          },
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CashAdvanceItemDto"
-            }
           },
           "accountingEntries": {
             "type": "array",
@@ -48711,7 +51797,8 @@
           },
           "vatPercent": {
             "type": "number",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 100
           },
           "vatAmount": {
             "type": "number"
@@ -48731,7 +51818,8 @@
           },
           "atcPercent": {
             "type": "number",
-            "minimum": 0
+            "minimum": 0,
+            "maximum": 100
           },
           "atcAmount": {
             "type": "number"
@@ -56918,6 +60006,14 @@
             "type": "number",
             "example": 10000
           },
+          "accountCode": {
+            "type": "string",
+            "example": "1010201000"
+          },
+          "accountTitle": {
+            "type": "string",
+            "example": "Accounts Receivable - Trade"
+          },
           "remarks": {
             "type": "string",
             "nullable": true,
@@ -57491,6 +60587,10 @@
             "items": {
               "$ref": "#/components/schemas/CollectionReceiptJournalEntryDto"
             }
+          },
+          "expectedUpdatedAt": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       },
@@ -60540,7 +63640,7 @@
           "cashAdvanceDetailId": {
             "type": "string",
             "nullable": true,
-            "description": "Cash Advance source detail ID",
+            "description": "Copy From source: the Cash Advance ID (one source per Cash Advance). Name kept for client compatibility.",
             "example": "123"
           },
           "checkDate": {
@@ -61165,7 +64265,7 @@
           "cashAdvanceDetailId": {
             "type": "string",
             "nullable": true,
-            "description": "Cash Advance source detail ID",
+            "description": "Copy From source: the Cash Advance ID (one source per Cash Advance). Name kept for client compatibility.",
             "example": "123"
           },
           "checkDate": {
@@ -61191,6 +64291,33 @@
         },
         "required": [
           "lineNumber"
+        ]
+      },
+      "CashAdvanceReleaseConfirmationDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 10,
+            "maxLength": 500,
+            "description": "Why this additional release is intentional (installment reason)."
+          },
+          "acknowledgedDocumentIds": {
+            "maxItems": 100,
+            "example": [
+              "CV:120",
+              "DV:44"
+            ],
+            "description": "Existing release documents the user reviewed, as TYPE:ID. Must match the current set or the user is asked again.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "reason",
+          "acknowledgedDocumentIds"
         ]
       },
       "CreateCashVoucherDto": {
@@ -61446,6 +64573,14 @@
             "items": {
               "$ref": "#/components/schemas/JournalEntryDto"
             }
+          },
+          "cashAdvanceReleaseConfirmation": {
+            "description": "Required when an Employee Advance already has another active release; confirms this is an intentional installment.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashAdvanceReleaseConfirmationDto"
+              }
+            ]
           }
         }
       },
@@ -61702,6 +64837,14 @@
             "items": {
               "$ref": "#/components/schemas/JournalEntryDto"
             }
+          },
+          "cashAdvanceReleaseConfirmation": {
+            "description": "Required when an Employee Advance already has another active release; confirms this is an intentional installment.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashAdvanceReleaseConfirmationDto"
+              }
+            ]
           }
         }
       },
@@ -61883,7 +65026,7 @@
           "cashAdvanceDetailId": {
             "type": "string",
             "nullable": true,
-            "description": "Cash Advance source detail ID",
+            "description": "Copy From source: the Cash Advance ID (one source per Cash Advance). Name kept for client compatibility.",
             "example": "123"
           },
           "checkDate": {
@@ -62472,7 +65615,7 @@
           "cashAdvanceDetailId": {
             "type": "string",
             "nullable": true,
-            "description": "Cash Advance source detail ID",
+            "description": "Copy From source: the Cash Advance ID (one source per Cash Advance). Name kept for client compatibility.",
             "example": "123"
           },
           "checkDate": {
@@ -62766,6 +65909,14 @@
             "items": {
               "$ref": "#/components/schemas/JournalEntryDto"
             }
+          },
+          "cashAdvanceReleaseConfirmation": {
+            "description": "Required when an Employee Advance already has another active release; confirms this is an intentional installment.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashAdvanceReleaseConfirmationDto"
+              }
+            ]
           }
         }
       },
@@ -63035,6 +66186,14 @@
             "items": {
               "$ref": "#/components/schemas/JournalEntryDto"
             }
+          },
+          "cashAdvanceReleaseConfirmation": {
+            "description": "Required when an Employee Advance already has another active release; confirms this is an intentional installment.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashAdvanceReleaseConfirmationDto"
+              }
+            ]
           }
         }
       },

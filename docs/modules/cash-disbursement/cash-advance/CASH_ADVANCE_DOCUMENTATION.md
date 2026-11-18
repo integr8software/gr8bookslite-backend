@@ -1,5 +1,7 @@
 # Cash Advance Backend Documentation
 
+Cash Advance Type codes, default types, and CATM access are documented in `docs/modules/maintenance/cash-advance-type/CASH_ADVANCE_TYPE_DOCUMENTATION.md`.
+
 Cash Advance (`CA`) records and approves employee funding requests. Linked payment and settlement documents provide the cash movement and posted journal evidence. The controller, request service, settlement service, and Copy From source service live in `src/books/cash-disbursement/cash-advance/`.
 
 ## Persistence and API
@@ -8,9 +10,8 @@ The Books Prisma schema at `prisma/books/models/accounting.prisma` defines the f
 
 | Record | Storage and constraints |
 | --- | --- |
-| `CashAdvance` | One header per request. Company and transaction number are unique together. Stores branch, temporary number, dates, status, party and lookup snapshots, currency and exchange rate, requested and optional approved totals, release cancellation amount, and audit dates. |
-| `CashAdvanceDetail` | Multiple employee/account rows, unique by header and line number. Holds party, disbursement type/account, responsibility center, amount, approved amount, and particulars. Stable row IDs identify allocations and approval rows. |
-| `CashVoucherSourceAllocation` and `DisbursementVoucherSourceAllocation` | Links voucher details to CA details with amounts applied. The same source row is unique per destination detail. A combined voucher can have allocations from multiple requests. |
+| `CashAdvance` | One record per request and per **Advance Recipient** (decision 2026-11-18; there is no detail table). Company and transaction number are unique together. Stores branch, temporary number, dates, status, the Advance Recipient (`partyId`/`party*Snapshot`, the employee accountable for the funds), the Requestor (`requestorPartyId`/`requestor*Snapshot`), the Employee Advance disbursement type and account taken from the Cash Advance Type, responsibility center, particulars, currency and exchange rate, requested and optional approved amounts, release cancellation amount, and audit dates. The record ID identifies Copy From allocations and the approval amount row. |
+| `CashVoucherSourceAllocation` and `DisbursementVoucherSourceAllocation` | Links voucher details to a Cash Advance (`cashAdvanceId`) with amounts applied. The same Cash Advance is unique per destination detail. A combined voucher can have allocations from multiple requests. |
 | `CashAdvanceSettlementDocument` | Explicit links for `ADVANCE_RELEASE`, `REFUND`, and `REIMBURSEMENT`. Unique document type and ID, with typed voucher/receipt foreign keys and a CA/purpose index. |
 | `JournalVoucher` and journal entries | A liquidation JV references one or more CV/DV releases from the same CA. Its source details preserve every release; `cvId` and `dvId` retain the first source of each type for legacy callers. Settlement locates posted journal evidence through the document reference type and ID. |
 
@@ -18,7 +19,8 @@ JWT-protected version 1 API under `/cash-disbursement/cash-advance`. Paths below
 
 | Endpoint | Contract and owner |
 | --- | --- |
-| `GET /`, `GET /:id`, `POST /`, `PUT /:id` | List/detail and save via `cash-advance.service.ts` and `cash-advance.dto.ts`. Save sends header and item rows. List adds display and settlement fields from the settlement service. Draft updates retain the existing branch. |
+| `GET /`, `GET /:id`, `POST /`, `PUT /:id` | List/detail and save via `cash-advance.service.ts` and `cash-advance.dto.ts`. Save sends one request: Requestor (`requestorCode`/`requestorName`), Advance Recipient (`partyCode`/`partyName`), `amount`, `particulars` and header fields; there are no item rows. Unknown recipient or requestor codes are rejected. List adds display and settlement fields from the settlement service. Draft updates retain the existing branch. |
+| `POST /quick-entry` | Quick Entry uploader: `{ branchUnitId?, entries: CreateCashAdvanceDto[] }` (1-50 entries) creates one **draft** Cash Advance per entry, each with its own temporary number, in one transaction. Required per entry: Cash Advance Type, Requestor, Advance Recipient and a positive amount. Any failure rolls back every entry and the message is prefixed `Row N:` (1-based). Requires CA Create. Returns `{ transactionNos }`. |
 | `PATCH /:id/status`, `POST /:id/submit-approval`, `DELETE /:id` | Lifecycle changes, submission, and deletion of eligible unposted drafts. Approval uses the configured workflow. Status mutation checks module Update or Cancel. Active CV/DV use can block source changes. |
 | `GET /:id/approval-history`, `GET /:id/audit-trail`, `POST /:id/view` | Approval timeline, audit history, and access events. |
 | `GET /copy-from/candidates` | `cash-advance-copy-source.service.ts` returns eligible Employee Advance rows for CV/DV, including availability and exact source IDs. |
@@ -29,14 +31,54 @@ Settlement access checks the active company, CA module action, and branch member
 
 ## Request lifecycle and configuration
 
-1. Create a draft with a temporary number. Submission requires a default account, a complete nonzero employee row, and policy checks. Final numbering and the write share a transaction, so a failed write rolls back allocation. Keep record IDs separate from transaction numbers, including custom prefixes and legacy detail references.
+1. Create a draft with a temporary number. Submission requires a default account, an Advance Recipient with a nonzero amount, and policy checks. Final numbering and the write share a transaction, so a failed write rolls back allocation. Keep record IDs separate from transaction numbers, including custom prefixes and legacy detail references.
 2. With an active approval workflow, submission enters `FOR_APPROVAL` and uses Approval Management. Without one it can become `POSTED` directly, displayed as approved/saved in the request flow. The persisted states are `DRAFT`, `FOR_APPROVAL`, `POSTED`, `DISAPPROVED`, `CANCELLED`, and `CLOSED`. The status table and extra workflow/usage guards live in `cash-advance.service.ts`. Draft deletion, return for correction, cancellation, and restoration have distinct conditions.
 
 The CA list and detail response expose `hasActiveVoucherUsage` using the same active CV/DV source-reference conditions as the status-change guard. Draft, for-approval, and posted source vouchers block CA status changes and draft deletion; cancelled, disapproved, or deleted vouchers do not. The frontend hides blocked status actions, while the write endpoint still checks the current state because voucher use can change after a page loads.
 3. When amount approval is enabled, `approval-management.service.ts` validates the row IDs, bounds each approval by the amount requested, and requires a positive approved total. Preserve requested values for history. Downstream release uses approved amounts when present. An approved CA can release in installments.
 4. Finish effective release, liquidation, and any refund or reimbursement. Auto Close is enabled by default and closes a reconciled request after the last required posting or settlement change. With Auto Close off, use the manual settlement close action. Closed CAs leave the active employee limit calculation. A closed CA whose effective balances later fail to reconcile can reopen through the settlement endpoint.
 
-`src/books/system-administration/module-settings/module-settings.service.ts` supplies company/branch settings. Defaults are amount approval off, Date Needed limit 24 hours, liquidation due fallback seven days, term override off, unlimited default CA limit, party limit override on, concurrent requests off, multiple refund destinations off, and only AR enabled. Saved return module selections (including CR/OR) take precedence; missing, empty or invalid persisted selections fall back to AR. Date Needed is bounded by the document date and offset. The server uses a uniquely matched requestor's liquidation term or the first employee's term, an active selected term when override is allowed, and the due date or day fallback when no term applies. The request policy checks active `FOR_APPROVAL` and `POSTED` rows by employee within the company. Employee-specific validation identifies Party Name. Internal lookups retain party IDs and codes.
+`src/books/system-administration/module-settings/module-settings.service.ts` supplies company/branch settings and employee limits. `src/books/maintenance/cash-advance-type/cash-advance-type.service.ts` owns company-wide Cash Advance Type maintenance. New submitted Cash Advances require an active type. The optional `limitSource` setting selects `TYPE` or `EMPLOYEE`: use only the selected source, then the company default when it is unset, without trying the other source. A configured zero is a real limit. Existing settings with a null source retain type â†’ permitted employee â†’ company fallback; omitted fields from older clients preserve a previously selected source. The source is recorded in `cashAdvanceTypeSnapshot`; older snapshots retain the earlier policy. No schema migration is needed because settings and snapshots are JSON. For an active posted Cash Advance, the request limit counts unreleased commitment plus unsettled released balance; pending requests count their requested or approved amount. Default request policy allows multiple advances within remaining capacity and requires a configured limit for concurrent requests. Other policies block an open released Cash Advance, block an overdue Cash Advance, or require an active Cash Advance approval rule. Employee-specific validation identifies Party Name. Internal lookups retain party IDs and codes.
+
+The employee-limit list returns only active employee Party records. List/save responses include employee code and a complete name assembled from individual name fields, falling back to the stored party name or code. Employee limits remain company-wide Party records. The service tests cover the active list filter, name rendering and decimal/zero/null saves. Settings tests cover source validation, persistence and older-client compatibility; Cash Advance service tests cover selected-source-only calculation, direct company fallback, zero limits and snapshot preservation. These are mocked service tests rather than database or browser end-to-end coverage.
+
+CA Types reference a company Term record for their Liquidation Term. Its period and date mode are read from that relation and snapshotted on each transaction, so later Term edits do not change existing CA due dates. CA Type creation, updates, and status changes record the acting user ID.
+
+### Required type, hour-based liquidation, and due basis
+
+- **Type is required.** Every Cash Advance save, including a draft, requires an active Cash Advance Type. Existing typeless drafts still load but must pick a type before they can be saved again.
+- **Hour terms.** `TermDateMode.HOUR` is for Cash Advance liquidation only. HOUR terms count elapsed hours, not business hours. Credit-term consumers (AP, PO, DR, billing, BI, BS, SI, service invoice, Party default term) exclude HOUR terms, and the terms lookup omits them unless `includeHours=true` or `dateMode=HOUR`. The `20261117090100` migration seeds an active "48 Hours" term for each company that has terms.
+- **Default.** A type without a term uses Module Settings `defaultLiquidationHours`, which defaults to 48. Older settings that stored only `defaultLiquidationDueDays` resolve to days Ã— 24.
+- **Due basis.** `CashAdvanceType.dueDateBasis` is `CASH_RELEASE` (labelled Fund Release) or `ACTUAL_ARRIVAL` (Travel Arrival). Null inherits Module Settings `defaultDueDateBasis`. The basis is snapshotted.
+  - **Fund Release:** `liquidationDueAt` stays null ("Awaiting release") until the first release CV/DV posts. `CashAdvanceSettlementService.stampReleaseDueDates` then sets `releasedAt` to the voucher posting time and `liquidationDueAt` to `releasedAt` plus the term. It runs on CV/DV direct-post create, on DV draft updates, through `validateLinkedSettlement` on status changes and final approval, and skips reimbursement and refund vouchers. It runs only while `releasedAt` is null, so later installments never move the due time.
+  - **Travel Arrival:** the due time is provisional from `expectedEventDate`. `PUT /:id/event-date` accepts a date or an ISO date-time and recomputes the due time from the actual arrival.
+- **Due columns.** `liquidationDueAt` (timestamptz) is the exact due instant. `liquidationDueDate` keeps its Manila calendar date for legacy readers and reports. The BLOCK_OVERDUE policy compares against `liquidationDueAt` when it is present.
+
+### Default Payment Method
+
+`CashAdvanceType.defaultPaymentTypeId` must be an active company Payment Type. It is snapshotted as `defaultPaymentTypeId`. The CA form prefills Payment Method from the type first, then from the employee's default payment type, and users can still change it. Clients that omit `dueDateBasis` or `defaultPaymentTypeId` keep the stored values.
+
+### Cash Advance Balance
+
+`GET /cash-disbursement/cash-advance/employee-balances?partyCodes=&cashAdvanceTypeId=&branchUnitId=&excludeId=` returns `limit`, `outstanding`, and `balance` per employee.
+
+- `balance` = limit âˆ’ outstanding, floored at zero, or null when no limit applies.
+- It uses the same resolver as the submit policy check (`resolveEmployeeBalances`). The applicable limit comes from the selected `limitSource`, and outstanding counts pending requests at their requested or approved amount and posted requests at their settlement limit usage (unreleased commitment plus unsettled released balance).
+- The CA form shows this value as "Cash Advance Balance". The older party-lookup `availableCashAdvance` deducts full posted amounts and ignores type limits, so the CA form no longer uses it.
+
+### Duplicate fund release guard
+
+Over-release beyond the approved amount was already rejected. Now, any Employee Advance Copy From save of a CV/DV (draft included) checks the other active release documents for the same CA header: draft, for-approval, or posted CV/DV, matched by source allocation or by legacy reference row.
+
+- **Conflict.** If any exist and this voucher has no stored confirmation, the save fails with HTTP 409 `code: CA_DUPLICATE_RELEASE`. The response lists the existing releases. `likelyDuplicate` is set when an existing release has the same amount and is unposted or was created today.
+- **Confirming.** The client resends with `cashAdvanceReleaseConfirmation: { reason (10â€“500 chars), acknowledgedDocumentIds: ['CV:<id>', ...] }`. The acknowledged set must equal the current set of releases; otherwise the user is asked again.
+- **Recording.** A confirmed save upserts `cash_advance_release_confirmations` (unique per document and CA) and writes an `INSTALLMENT_RELEASE_CONFIRMED` CA audit event. The settlement summary returns these as `releaseConfirmations`.
+- **Editing.** Editing an already-confirmed voucher does not prompt again.
+- **Copy From count.** Copy From candidates include `existingReleaseCount`.
+
+Tests: `cash-advance-hour-liquidation.spec.ts` (hour math, basis, type required, release stamp, balance endpoint), the duplicate-release guard block in `copy-from/cash-advance-copy-source.service.spec.ts`, `cash-advance-type.service.spec.ts`, and the module-settings hours default. These are mocked unit tests; a database and browser cycle has not been run.
+
+### Other inherited rules The Party liquidation term is removed from Party Maintenance and the database; historical CA snapshots remain. Existing event-based and optional-liquidation type rules remain in historical snapshots. Salary deduction, email/app reminders and alerts, and business-hours calculation are persisted settings without active workflows.
 
 ## Effective documents
 
@@ -61,9 +103,9 @@ flowchart LR
 
 When an employee liquidates more than a partial release, the excess is Employee Payable. A posted liquidation JV with a matching Employee Payable credit permits reimbursement of that excess before the remaining release commitment is fulfilled. A later release remains available for its full unliquidated amount; the earlier payable does not consume that release. Reimbursement Copy From identifies the posted liquidation JV that credited Employee Payable, even when a newer liquidation JV exists.
 
-Release and settlement amounts count only once. Draft and for-approval documents can reserve a source and appear in references. Effective amounts require a posted voucher and a posted journal with matching totals. Matching reference text alone is insufficient for release attribution. Settlement requires one matching employee detail even though the request supports multiple employee rows.
+Release and settlement amounts count only once. Draft and for-approval documents can reserve a source and appear in references. Effective amounts require a posted voucher and a posted journal with matching totals. Matching reference text alone is insufficient for release attribution. Settlement requires the Advance Recipient to be an employee party; every Cash Advance has exactly one recipient.
 
-The settlement service identifies Employee Advance by the request detail's disbursement account or the employee's configured advance account. It identifies Employee Payable through the employee's payable disbursement type and its expense chart account. It checks the employee party snapshot when attributing posted JV lines. Settlement documents must match company, branch, employee, currency, and exchange rate. Keep the release, refund, and reimbursement purposes distinct when copying, posting, or linking a document.
+The settlement service identifies Employee Advance exclusively by the account saved on the Cash Advance. Cash Advance Type supplies that account when a draft is saved; client account fields and employee settings cannot override it. CV/DV releases resolve and validate the saved source account even if the underlying Disbursement Type has since been remapped. Approved transactions cannot be edited and later type changes do not reinterpret their accounts. It identifies Employee Payable through the employee's payable disbursement type and its expense chart account. It checks the employee party snapshot when attributing posted JV lines. Settlement documents must match company, branch, employee, currency, and exchange rate. Keep the release, refund, and reimbursement purposes distinct when copying, posting, or linking a document.
 
 Final settlement requires the release commitment to be fulfilled by releases plus any cancelled remainder, qualifying posted liquidation for each effective release, and reconciled employee advance and payable lines. Reimbursement can precede final settlement when a posted JV supports the payable; refund and closing still require final settlement. A pending liquidation blocks new settlement. Closing also requires zero settlement balances, no pending release or settlement documents, and no unresolved historical release evidence. Keep status layers separate. `POSTED` is a stored CA status. `Over Liquidated`, `Under Liquidation`, and `Liquidated` are derived display statuses. `For Reimbursement`, `Partially Reimbursed`, and `Settled` describe the settlement state.
 
@@ -74,6 +116,14 @@ Cash Advance Module Settings also stores `journalVoucherReleaseMode` per company
 For each list row, `canManuallyClose` is true only when Auto Close is off for that request's branch, the posted request passes the settlement close checks, and the current user has CA Update permission. The list uses this flag for its Close Cash Advance action; the close endpoint rechecks eligibility when invoked.
 
 ## Amounts and accounting boundaries
+
+### Linked accounting entries screen
+
+`GET /:id/accounting-entries` returns document tabs and actual posted journal rows for linked releases, liquidations, reimbursements, and refunds. It discovers explicit settlement links and CV/DV source allocations independently of settlement effectiveness, so a posted source with a missing journal remains visible for reconciliation. Liquidation discovery retains the existing foreign-key and legacy source-detail linkage rules.
+
+The endpoint requires CA View, company access, and branch membership; each journal additionally requires its source module's View permission. Document and journal queries stay in the owning CA company and branch. It returns saved account snapshots, particulars, journal currency, and decimal-string row totals/absolute variance. No journal rows are returned for unposted/cancelled documents or unavailable/forbidden sources. Shared release vouchers and their liquidations expose the full journal with a shared-voucher indicator rather than allocating balancing lines. The frontend replaces Memorandum Entries with this read-only view. This endpoint does not change posting, settlement calculations, reports, or schema.
+
+Regression coverage: `src/books/cash-disbursement/cash-advance/cash-advance-accounting-entries.spec.ts`; frontend display coverage: `gr8bookslite-frontend/scripts/test-cash-advance-accounting-entries.cjs`.
 
 Settlement follows the actual employee funding recorded by balanced, posted liquidation JVs. In transaction currency, net employee spending is the net credit to Employee Advance plus the net credit to Employee Payable for the matching employee. Supplier withholding remains a separate tax liability. Gross expense metadata is used only for the gross and withholding display when it agrees with the posted journal. Legacy or mismatched metadata falls back to the posted employee amount for display.
 
@@ -122,4 +172,19 @@ The CA attachment UI has no attachment persistence contract in the inspected wri
 
 Refund candidates include Remarks from the qualifying posted liquidation JV. AR, CR and OR use those Remarks in their Cash Advance Refund picker and copied receipt header/Particulars, with generated fallback wording only when the JV Remarks are blank. The CA remains the refund settlement reference. The settlement service's refund candidate regression covers all three receipt document types.
 
-Refund candidates also carry the CA detail's Disbursement Type ID and current name (falling back to its saved name). AR/CR/OR Copy From uses that name as Collection Type while preserving the resolved employee advance account, amount, party, reference, and JV particulars. Refund eligibility and posting rules are unchanged. The settlement candidate regression checks these fields for all three receipt types.
+Refund candidates also carry the Cash Advance's Disbursement Type ID and current name (falling back to its saved name). AR/CR/OR Copy From uses that name as Collection Type while preserving the resolved employee advance account, amount, party, reference, and JV particulars. Refund eligibility and posting rules are unchanged. The settlement candidate regression checks these fields for all three receipt types.
+
+## Development account cutover
+
+Migration `20261117160000_cash_advance_type_accounts_and_dev_cleanup` removes existing development Cash Advances and their identified linked documents, adds the type-owned Disbursement Type mapping, and drops employee advance mappings. Cleanup and existing-type backfill run only in SQL. See `docs/deployment/database/cash-advance-type-account-cutover.md` for the connection opt-in, rollback guards, preservation boundaries, and disposable-database regression command.
+
+
+## Arrival timestamps and process source display (18 November 2026)
+
+Books migration `20261118120000_cash_advance_event_timestamps` adds nullable `expectedEventAt` / `actualEventAt` TIMESTAMPTZ columns alongside the existing date columns. Existing rows are not backfilled with fabricated arrival times. New arrival-based submissions require an ISO expected timestamp with a timezone; drafts may remain incomplete. The status-submission route also validates arrival-based drafts. Existing approved date-only history remains readable. Expected timestamps provide the provisional hour deadline; actual-event updates persist the exact instant and recalculate the deadline. Calendar-based expected terms retain their existing date semantics.
+
+`GET /api/v1/cash-disbursement/cash-advance/settlement/process-sources?documentType=CV|DV|JV|AR|CR|OR&documentId=<id>` returns `{ sources: [{ id, no, role }] }`. Roles are ADVANCE_RELEASE, LIQUIDATION, REFUND, or REIMBURSEMENT. It enforces active-company and module access, filters inaccessible CA branches, resolves multiple voucher allocations, and follows all combined-JV sources plus supported branch-scoped legacy JV voucher numbers. The existing singular voucher-source and receipt-source contracts are preserved.
+
+The frontend uses this source list for saved document trackers and keeps copied unsaved source identity in its feature form state. No new source lookup reserves funds or changes posting/settlement eligibility. A shared document can be inspected one CA at a time without mixing its financial summaries.
+
+Regressions: `cash-advance-process-sources.spec.ts` covers multiple CAs, purpose classification, combined JVs, legacy references, module/branch/company access, all refund receipt modules, and ordinary documents. `cash-advance-hour-liquidation.spec.ts` additionally covers exact expected/actual arrival time and incomplete draft handling. Existing CA service, settlement, and accounting-entry suites retain financial-policy coverage.

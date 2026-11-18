@@ -1,5 +1,14 @@
-import { BadRequestException } from '@nestjs/common';
-import { AccessScopeLevel, CompanyStatus, CompanyUnitType, MembershipRole, MembershipStatus, SubscriptionStatus, UserStatus } from '#gr8neo/prisma/core';
+import { BadRequestException, HttpException, HttpStatus } from '@nestjs/common';
+import {
+  AccessScopeLevel,
+  BillingPaymentPurpose,
+  CompanyStatus,
+  CompanyUnitType,
+  MembershipRole,
+  MembershipStatus,
+  SubscriptionStatus,
+  UserStatus,
+} from '#gr8neo/prisma/core';
 import { PartyType, TransactionNumberInputMode } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -118,6 +127,50 @@ describe('WorkspaceUsersService', () => {
     });
   });
 
+  describe('prorated add-on payment', () => {
+    function arrangeCreate(ctx: ReturnType<typeof createService>) {
+      ctx.prisma.company.findMany
+        .mockResolvedValueOnce([buildCompany({ subscriptions: [{ status: SubscriptionStatus.ACTIVE }] })])
+        .mockResolvedValueOnce([{ id: 20 }]);
+      ctx.prisma.companyUnit.findMany
+        .mockResolvedValueOnce([
+          { id: 10, companyId: 20, type: CompanyUnitType.HEAD_OFFICE },
+          { id: 11, companyId: 20, type: CompanyUnitType.BRANCH },
+        ])
+        .mockResolvedValueOnce([
+          { id: 10, name: 'Head Office' },
+          { id: 11, name: 'North Branch' },
+        ]);
+      ctx.prisma.user.findUnique.mockResolvedValueOnce({ email: 'admin@example.com', name: 'Admin User' }).mockResolvedValueOnce(null);
+      ctx.prisma.membership.findMany.mockResolvedValue([]);
+      ctx.tx.user.create.mockResolvedValue({ id: 50, email: 'new.user@example.com', name: 'New User', status: UserStatus.ACTIVE });
+    }
+
+    it('consumes the paid attempt in the same transaction that creates the user', async () => {
+      const ctx = createService();
+      arrangeCreate(ctx);
+      ctx.billingService.requireAddOnPayment.mockResolvedValue(77);
+
+      await ctx.service.create(buildActor(), { ...buildCreateDto(), addOnPayments: [{ companyId: 20, paymentAttemptId: 77 }] });
+
+      expect(ctx.billingService.requireAddOnPayment).toHaveBeenCalledWith(expect.anything(), {
+        companyId: 20,
+        purpose: BillingPaymentPurpose.ADDITIONAL_USER,
+        paymentAttemptId: 77,
+      });
+      expect(ctx.billingService.claimAddOnPaymentAttempt).toHaveBeenCalledWith(ctx.tx, 77);
+    });
+
+    it('does not create the user when payment is required but missing', async () => {
+      const ctx = createService();
+      arrangeCreate(ctx);
+      ctx.billingService.requireAddOnPayment.mockRejectedValue(new HttpException('Payment required', HttpStatus.PAYMENT_REQUIRED));
+
+      await expect(ctx.service.create(buildActor(), buildCreateDto())).rejects.toThrow('Payment required');
+      expect(ctx.prisma.$transaction).not.toHaveBeenCalled();
+    });
+  });
+
   it('links a selected unlinked party and adds the Employee type', async () => {
     const { service, tx } = createService();
     tx.party.findFirst.mockResolvedValueOnce(null).mockResolvedValueOnce({
@@ -135,7 +188,6 @@ describe('WorkspaceUsersService', () => {
       data: {
         userId: 50,
         partyTypes: [PartyType.CUSTOMER, PartyType.EMPLOYEE],
-        employeeAdvanceDisbursementTypeId: null,
         employeePayableDisbursementTypeId: null,
       },
     });
@@ -165,7 +217,6 @@ describe('WorkspaceUsersService', () => {
 
     expect(tx.party.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
-        employeeAdvanceDisbursementTypeId: 901n,
         employeePayableDisbursementTypeId: 903n,
       }),
     });
@@ -199,7 +250,6 @@ describe('WorkspaceUsersService', () => {
       companyId: 20,
       userId: null,
       partyTypes: [PartyType.CUSTOMER],
-      employeeAdvanceDisbursementTypeId: 902n,
       employeePayableDisbursementTypeId: null,
     });
 
@@ -207,7 +257,7 @@ describe('WorkspaceUsersService', () => {
 
     expect(tx.party.updateMany).toHaveBeenCalledWith({
       where: expect.anything(),
-      data: expect.objectContaining({ employeeAdvanceDisbursementTypeId: 902n, employeePayableDisbursementTypeId: 903n }),
+      data: expect.objectContaining({ employeePayableDisbursementTypeId: 903n }),
     });
   });
 
@@ -351,6 +401,10 @@ function createService() {
   const auditLogsService = {
     record: jest.fn().mockResolvedValue(undefined),
   };
+  const billingService = {
+    requireAddOnPayment: jest.fn().mockResolvedValue(null),
+    claimAddOnPaymentAttempt: jest.fn().mockResolvedValue(undefined),
+  };
   const service = new WorkspaceUsersService(
     prisma as never,
     {} as never,
@@ -358,9 +412,10 @@ function createService() {
     {} as never,
     auditLogsService as never,
     new BooksCompanyProvisioningService(),
+    billingService as never,
   );
 
-  return { prisma, service, tx };
+  return { billingService, prisma, service, tx };
 }
 
 function buildActor() {

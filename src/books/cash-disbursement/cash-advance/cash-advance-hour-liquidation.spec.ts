@@ -1,0 +1,227 @@
+import { CashAdvanceStatus, Prisma } from '#gr8neo/prisma/books';
+import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { CoreLookupService } from '../../../core/access/core-lookup.service';
+import { DefaultCashAdvanceSettings } from '../../system-administration/module-settings/module-settings.service';
+import { CashAdvanceService } from './cash-advance.service';
+import { CashAdvanceSettlementService } from './cash-advance-settlement.service';
+import { calculateCashAdvanceDueAt, normalizeCashAdvanceTermUnit, resolveCashAdvanceDueDateBasis, toDueDateOnly } from './cash-advance-due-date.util';
+
+const dummyCore = { assertCompanyAccess: jest.fn() } as unknown as CoreLookupService;
+
+describe('Cash Advance hour-based liquidation', () => {
+  describe('due date helpers', () => {
+    it('adds elapsed hours, not business hours, across a weekend', () => {
+      // Friday 17:00 Manila + 48h = Sunday 17:00 Manila.
+      expect(calculateCashAdvanceDueAt(new Date('2026-11-20T09:00:00.000Z'), 48, 'HOUR').toISOString()).toBe('2026-11-22T09:00:00.000Z');
+    });
+
+    it('keeps day, month and year terms on the existing calendar math', () => {
+      expect(calculateCashAdvanceDueAt('2026-01-31', 1, 'MONTH').toISOString().slice(0, 10)).toBe('2026-02-28');
+      expect(calculateCashAdvanceDueAt('2026-09-01', 7, 'DAY').toISOString().slice(0, 10)).toBe('2026-09-08');
+    });
+
+    it('stores the Manila calendar date for the legacy date column', () => {
+      expect(toDueDateOnly(new Date('2026-11-22T17:30:00.000Z')).toISOString()).toBe('2026-11-23T00:00:00.000Z');
+    });
+
+    it('normalizes legacy units and lets the type basis override the module default', () => {
+      expect(normalizeCashAdvanceTermUnit('HOURS')).toBe('HOUR');
+      expect(normalizeCashAdvanceTermUnit(undefined)).toBe('DAY');
+      expect(resolveCashAdvanceDueDateBasis('ACTUAL_ARRIVAL', 'CASH_RELEASE')).toBe('ACTUAL_ARRIVAL');
+      expect(resolveCashAdvanceDueDateBasis(null, 'ACTIVITY_COMPLETION')).toBe('ACTIVITY_COMPLETION');
+    });
+  });
+
+  describe('createRows', () => {
+    const createRows = (type: unknown, dto: Record<string, unknown>) => {
+      const tx = {
+        defaultAccount: {
+          findFirst: jest.fn().mockResolvedValue({ id: 6n, name: 'Advances', expenseCoa: { id: 8n, accountCode: '1130', accountTitle: 'Advances' } }),
+        },
+        cashAdvanceType: { findFirst: jest.fn().mockResolvedValue(type ? { advanceDisbursementTypeId: 6n, ...type } : null) },
+        cashAdvance: { create: jest.fn().mockResolvedValue({ id: 91n }) },
+        party: { findFirst: jest.fn().mockResolvedValue({ id: 9n }) },
+      };
+      const service = new CashAdvanceService(
+        { persistence: { party: { findFirst: jest.fn().mockResolvedValue({ id: 9n }) } } } as unknown as BooksPrismaService,
+        dummyCore,
+        { getCashAdvanceSettings: jest.fn().mockResolvedValue({ ...DefaultCashAdvanceSettings }) } as never,
+      ) as unknown as { createRows: (...args: unknown[]) => Promise<void> };
+      return {
+        tx,
+        run: () =>
+          service.createRows(
+            { id: 7 },
+            1,
+            2,
+            'CA-000001',
+            { documentDate: '2026-09-01', partyCode: 'EMP-1', partyName: 'Employee', amount: '100.00', ...dto },
+            tx,
+          ),
+      };
+    };
+
+    it('requires a Cash Advance Type even for drafts', async () => {
+      const { run } = createRows(null, { status: CashAdvanceStatus.DRAFT });
+      await expect(run()).rejects.toThrow('Select a Cash Advance Type.');
+    });
+
+    it('counts a travel-arrival type from the expected arrival with its hour term', async () => {
+      const { tx, run } = createRows(
+        {
+          id: 4n,
+          name: 'Travel',
+          limit: null,
+          dueDateBasis: 'ACTUAL_ARRIVAL',
+          liquidationTermId: 8n,
+          liquidationTerm: { name: '72 Hours', period: 72, dateMode: 'HOUR' },
+        },
+        { cashAdvanceTypeId: '4', expectedEventDate: '2026-09-05', expectedEventAt: '2026-09-05T09:30:00.000Z' },
+      );
+      await run();
+      expect(tx.cashAdvance.create.mock.calls[0][0].data).toMatchObject({
+        expectedEventAt: new Date('2026-09-05T09:30:00.000Z'),
+        liquidationDueAt: new Date('2026-09-08T09:30:00.000Z'),
+        liquidationDueDate: new Date('2026-09-08T00:00:00.000Z'),
+        cashAdvanceTypeSnapshot: expect.objectContaining({ dueDateBasis: 'ACTUAL_ARRIVAL', term: 72, termUnit: 'HOUR' }),
+      });
+    });
+
+    it('requires an exact expected arrival when submitting but allows an incomplete draft', async () => {
+      const type = { id: 4n, name: 'Travel', dueDateBasis: 'ACTUAL_ARRIVAL', liquidationTerm: null };
+      await expect(createRows(type, { cashAdvanceTypeId: '4', status: CashAdvanceStatus.FOR_APPROVAL, expectedEventDate: '2026-09-05' }).run()).rejects.toThrow(
+        'expected arrival date and time',
+      );
+      const draft = createRows(type, { cashAdvanceTypeId: '4', status: CashAdvanceStatus.DRAFT });
+      await draft.run();
+      expect(draft.tx.cashAdvance.create.mock.calls[0][0].data.expectedEventAt).toBeNull();
+    });
+  });
+
+  describe('actual arrival persistence', () => {
+    it('retains the exact arrival and recalculates the hour deadline', async () => {
+      const prisma = { cashAdvance: { update: jest.fn() } };
+      const service = new CashAdvanceService({ persistence: prisma } as unknown as BooksPrismaService, dummyCore, {} as never);
+      jest
+        .spyOn(service as never, 'findBatchRows')
+        .mockResolvedValue([
+          { id: 19n, status: CashAdvanceStatus.POSTED, cashAdvanceTypeSnapshot: { dueDateBasis: 'ACTUAL_ARRIVAL', term: 48, termUnit: 'HOUR' } },
+        ] as never);
+      jest.spyOn(service, 'findOne').mockResolvedValue({} as never);
+      await service.updateEventDate({ id: 1, companyId: 1, role: 'SUPER_ADMIN', permissions: [] } as never, '19', '2026-11-20T16:30:00.000Z');
+      expect(prisma.cashAdvance.update).toHaveBeenCalledWith({
+        where: { id: 19n },
+        data: {
+          actualEventAt: new Date('2026-11-20T16:30:00.000Z'),
+          actualEventDate: new Date('2026-11-21T00:00:00.000Z'),
+          liquidationDueAt: new Date('2026-11-22T16:30:00.000Z'),
+          liquidationDueDate: new Date('2026-11-23T00:00:00.000Z'),
+        },
+      });
+    });
+  });
+
+  describe('stampReleaseDueDates', () => {
+    const createSettlement = (advance: unknown, voucherStatus = 'POSTED') => {
+      const tx = {
+        cashVoucher: {
+          findUnique: jest.fn().mockResolvedValue({ status: voucherStatus, postedAt: new Date('2026-11-20T09:00:00.000Z'), updatedAt: new Date() }),
+        },
+        cashVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([{ cashAdvanceId: 7n }]) },
+        cashAdvance: { findFirst: jest.fn().mockResolvedValue(advance), updateMany: jest.fn() },
+      };
+      const settings = { getCashAdvanceSettings: jest.fn().mockResolvedValue({ ...DefaultCashAdvanceSettings }) };
+      const service = new CashAdvanceSettlementService({ persistence: {} } as unknown as BooksPrismaService, dummyCore, settings as never);
+      return { tx, service };
+    };
+
+    it('starts the 48-hour clock at the first posted release for a fund-release basis', async () => {
+      const { tx, service } = createSettlement({
+        id: 7n,
+        companyId: 1,
+        branchUnitId: 2,
+        cashAdvanceTypeSnapshot: { dueDateBasis: 'CASH_RELEASE', term: 48, termUnit: 'HOUR' },
+      });
+      await service.stampReleaseDueDates(tx as never, 'CV', 120n);
+      expect(tx.cashAdvance.updateMany).toHaveBeenCalledWith({
+        where: { id: 7n, releasedAt: null },
+        data: {
+          releasedAt: new Date('2026-11-20T09:00:00.000Z'),
+          liquidationDueAt: new Date('2026-11-22T09:00:00.000Z'),
+          liquidationDueDate: new Date('2026-11-22T00:00:00.000Z'),
+        },
+      });
+    });
+
+    it('only records the release time for an arrival basis and ignores unposted vouchers', async () => {
+      const arrival = createSettlement({
+        id: 7n,
+        companyId: 1,
+        branchUnitId: 2,
+        cashAdvanceTypeSnapshot: { dueDateBasis: 'ACTUAL_ARRIVAL', term: 48, termUnit: 'HOUR' },
+      });
+      await arrival.service.stampReleaseDueDates(arrival.tx as never, 'CV', 120n);
+      expect(arrival.tx.cashAdvance.updateMany).toHaveBeenCalledWith({
+        where: { id: 7n, releasedAt: null },
+        data: { releasedAt: new Date('2026-11-20T09:00:00.000Z') },
+      });
+
+      const draft = createSettlement({ id: 7n }, 'DRAFT');
+      await draft.service.stampReleaseDueDates(draft.tx as never, 'CV', 120n);
+      expect(draft.tx.cashAdvance.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('never moves the due time for a later installment release', async () => {
+      const { tx, service } = createSettlement(null);
+      await service.stampReleaseDueDates(tx as never, 'CV', 121n);
+      expect(tx.cashAdvance.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 7n, releasedAt: null } }));
+      expect(tx.cashAdvance.updateMany).not.toHaveBeenCalled();
+    });
+  });
+
+  describe('getEmployeeBalances', () => {
+    it('deducts outstanding advances from the type limit and excludes the record being edited', async () => {
+      const prisma = {
+        cashAdvance: {
+          findFirst: jest.fn().mockResolvedValue(null),
+          // Pending request counts in full; posted request counts its settlement usage (released but unliquidated).
+          findMany: jest.fn().mockResolvedValue([
+            { id: 1n, status: CashAdvanceStatus.FOR_APPROVAL, amount: new Prisma.Decimal(1500), approvedAmount: null },
+            { id: 2n, status: CashAdvanceStatus.POSTED, amount: new Prisma.Decimal(5000), approvedAmount: null },
+          ]),
+        },
+        defaultAccount: {
+          findFirst: jest.fn().mockResolvedValue({ id: 6n, name: 'Advances', expenseCoa: { id: 8n, accountCode: '1130', accountTitle: 'Advances' } }),
+        },
+        cashAdvanceType: { findFirst: jest.fn().mockResolvedValue({ id: 4n, limit: new Prisma.Decimal(10000) }) },
+        party: {
+          findMany: jest.fn().mockResolvedValue([{ id: 10n, partyCodeNo: 'EMP-1', partyName: 'Employee One', cashAdvanceLimit: new Prisma.Decimal(50000) }]),
+        },
+      };
+      const settlement = { getLimitUsage: jest.fn().mockResolvedValue(new Prisma.Decimal(2000)) };
+      const service = new CashAdvanceService(
+        { persistence: prisma } as unknown as BooksPrismaService,
+        { assertCompanyAccess: jest.fn(), findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 2 }) } as unknown as CoreLookupService,
+        { getCashAdvanceSettings: jest.fn().mockResolvedValue({ ...DefaultCashAdvanceSettings, limitSource: 'TYPE' }) } as never,
+        settlement as never,
+      );
+      jest.spyOn(service as never, 'resolveBranchUnitId').mockResolvedValue(2 as never);
+      const user = { id: 1, companyId: 1, role: 'SUPER_ADMIN', permissions: [] } as never;
+      const result = await service.getEmployeeBalances(user, { partyCodes: ['EMP-1'], cashAdvanceTypeId: '4' });
+      expect(result.records).toEqual([
+        {
+          partyId: '10',
+          partyCode: 'EMP-1',
+          partyName: 'Employee One',
+          limit: '10000.00',
+          outstanding: '3500.00',
+          balance: '6500.00',
+          limitSource: 'TYPE',
+          hasActiveAdvance: true,
+        },
+      ]);
+      // A liquidated-but-not-closed posted CA no longer reduces the balance by its full amount.
+      expect(settlement.getLimitUsage).toHaveBeenCalledWith(1, 2n);
+    });
+  });
+});

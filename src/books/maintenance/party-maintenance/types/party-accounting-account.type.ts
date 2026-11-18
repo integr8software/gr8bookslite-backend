@@ -2,7 +2,6 @@ export type PartyAccountingAccountField =
   | 'customerAdvanceAccount'
   | 'defaultPayableAccount'
   | 'defaultReceivableAccount'
-  | 'employeeAdvanceAccount'
   | 'employeePayableAccount'
   | 'vendorAdvanceAccount';
 
@@ -12,7 +11,6 @@ export type PartyAccountingAccountRole =
   | 'CUSTOMER_ADVANCE_ACCOUNT'
   | 'DEFAULT_PAYABLE_ACCOUNT'
   | 'DEFAULT_RECEIVABLE_ACCOUNT'
-  | 'EMPLOYEE_ADVANCE_ACCOUNT'
   | 'EMPLOYEE_PAYABLE_ACCOUNT'
   | 'OTHER_CURRENT_LIABILITIES_GROUP'
   | 'VENDOR_ADVANCE_ACCOUNT';

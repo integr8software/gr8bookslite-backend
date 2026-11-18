@@ -1,5 +1,6 @@
 import { BooksCompanyProvisioningService } from './books-company-provisioning.service';
 import * as bankSeeds from '../maintenance/bank-masterfile/seed/bank-masterfile.seed';
+import * as cashAdvanceTypeSeeds from '../maintenance/cash-advance-type/seed/cash-advance-type.seed';
 import * as chartSeeds from '../maintenance/chart-of-accounts/seed/chart-of-accounts.seed';
 import * as collectionSeeds from '../maintenance/collection-type/seed/collection-types.seed';
 import * as creditDebitSeeds from '../maintenance/credit-debit-maintenance/seed/credit-debit-maintenance.seed';
@@ -42,6 +43,7 @@ describe('BooksCompanyProvisioningService', () => {
     [serviceSeeds, 'seedCompanyServicesMaintenanceDefaults', 'services'],
     [creditDebitSeeds, 'seedCompanyCreditDebitMaintenanceDefaults', 'credit-debit'],
     [disbursementSeeds, 'seedCompanyDisbursementTypes', 'disbursement-types'],
+    [cashAdvanceTypeSeeds, 'seedCompanyCashAdvanceTypeDefaults', 'cash-advance-types'],
     [userPartySeed, 'ensureUserParty', 'user-party'],
     [collectionSeeds, 'seedCompanyCollectionTypes', 'collection-types'],
     [categorySeeds, 'seedCompanyItemCategoryDefaults', 'item-categories'],

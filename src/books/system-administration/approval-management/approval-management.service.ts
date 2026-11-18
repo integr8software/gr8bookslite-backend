@@ -35,6 +35,15 @@ import { ModuleSettingsService } from '../module-settings/module-settings.servic
 import { UpsertApprovalWorkflowDto } from './dto/upsert-approval-workflow.dto';
 import { ApprovalRuleInclude, ApprovalRulePayload, mapApprovalRulesToWorkflows } from './mappers/approval-workflow.mapper';
 import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
+import { assertReceiptStockAvailable } from '../../inventory/warehouse-stock/warehouse-stock-balance';
+import { assertSalesInvoiceReceiptBalance } from '../../sales/sales-invoice/sales-invoice-receipt-balance';
+import { assertCollectionReceiptInvoiceBalance } from '../../cash-receipt/collection-receipt/collection-receipt-invoice-balance';
+import {
+  assertFirstQuotationForOrder,
+  assertFirstOrderForReceipt,
+  assertFirstReceiptForInvoice,
+  assertFirstInvoiceForCollection,
+} from '../../sales/sales-flow-fifo';
 
 @Injectable()
 export class ApprovalManagementService {
@@ -448,9 +457,9 @@ export class ApprovalManagementService {
         if (!settings.approvalAmountEnabled && dto.cashAdvanceRows !== undefined) {
           throw new BadRequestException('Approval of Amount is disabled in Cash Advance Module Settings. Refresh the Cash Advance.');
         }
-        const details = await tx.cashAdvanceDetail.findMany({
-          where: { cashAdvanceId: context.header.referenceId, companyId },
-          orderBy: { lineNumber: 'asc' },
+        // One Advance Recipient per Cash Advance: the approved-amount row is the Cash Advance itself.
+        const details = await tx.cashAdvance.findMany({
+          where: { id: context.header.referenceId, companyId, deletedAt: null },
           select: { id: true, amount: true, partyNameSnapshot: true },
         });
         const requestedTotal = details.reduce((sum, detail) => sum.plus(detail.amount), new Prisma.Decimal(0));
@@ -499,9 +508,6 @@ export class ApprovalManagementService {
           data: { approvedAmount },
         });
         if (updated.count !== 1) throw new BadRequestException('Cash Advance changed. Refresh the request before approving.');
-        for (const [index, detail] of details.entries()) {
-          await tx.cashAdvanceDetail.update({ where: { id: detail.id }, data: { approvedAmount: allocations[index] } });
-        }
       }
 
       if (!isCashAdvance)
@@ -2285,7 +2291,8 @@ export class ApprovalManagementService {
           select: { id: true },
         });
         if (numberOwner && numberOwner.id !== header.referenceId) {
-          throw new BadRequestException(`Delivery Receipt ${linkedDeliveryReceiptNumber} is already assigned to another Sales Order.`);
+          // A later receipt for the same order needs its own DR sequence number.
+          linkedDeliveryReceiptNumber = undefined;
         }
       }
       const officialNumber =
@@ -2348,6 +2355,21 @@ export class ApprovalManagementService {
       };
     }
 
+    if (header.referenceType === 'DR') {
+      await assertReceiptStockAvailable(client as Prisma.TransactionClient, header.companyId, header.referenceId);
+      await assertFirstOrderForReceipt(client as Prisma.TransactionClient, header.companyId, header.referenceId);
+    }
+    if (header.referenceType === 'SALE') {
+      await assertSalesInvoiceReceiptBalance(client as Prisma.TransactionClient, header.companyId, header.referenceId);
+      await assertFirstReceiptForInvoice(client as Prisma.TransactionClient, header.companyId, header.referenceId);
+    }
+    if (header.referenceType === 'CR') {
+      await assertCollectionReceiptInvoiceBalance(client as Prisma.TransactionClient, header.companyId, header.referenceId);
+      await assertFirstInvoiceForCollection(client as Prisma.TransactionClient, header.companyId, header.referenceId);
+    }
+    if (header.referenceType === SalesOrderReferenceType) {
+      await assertFirstQuotationForOrder(client as Prisma.TransactionClient, header.companyId, header.referenceId);
+    }
     const result = await updateSourceTransaction(db, header, data);
 
     if (temporaryPurchaseOrderNumber && approvedPurchaseOrderNumber) {
@@ -3093,6 +3115,7 @@ function getApprovedSourceTransactionData(referenceType: string, userId: number,
   if (referenceType === SalesQuotationReferenceType) {
     return {
       status: 'Approved',
+      approvedAt: now,
       updatedByUserId: userId,
     };
   }
@@ -3100,6 +3123,7 @@ function getApprovedSourceTransactionData(referenceType: string, userId: number,
   if (referenceType === SalesOrderReferenceType) {
     return {
       status: 'Approved',
+      approvedAt: now,
       updatedByUserId: userId,
     };
   }
@@ -3107,6 +3131,7 @@ function getApprovedSourceTransactionData(referenceType: string, userId: number,
   if (referenceType === 'SALE') {
     return {
       status: 'Approved',
+      approvedAt: now,
       updatedByUserId: userId,
     };
   }
@@ -3114,6 +3139,7 @@ function getApprovedSourceTransactionData(referenceType: string, userId: number,
   if (referenceType === 'DR') {
     return {
       status: 'Posted',
+      postedAt: now,
       updatedByUserId: userId,
     };
   }

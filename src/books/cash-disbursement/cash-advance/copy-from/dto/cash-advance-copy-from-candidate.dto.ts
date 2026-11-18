@@ -82,6 +82,9 @@ export class CashAdvanceCopyFromCandidateDto {
   @ApiProperty({ example: 3000 })
   availableAmount: number;
 
+  @ApiProperty({ example: 1, description: 'Active CV/DV releases already prepared for this Cash Advance; another release needs installment confirmation.' })
+  existingReleaseCount: number;
+
   @ApiProperty({ example: 5000 })
   grossAmount: number;
 

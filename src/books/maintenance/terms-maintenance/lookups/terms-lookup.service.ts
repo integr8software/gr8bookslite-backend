@@ -1,6 +1,6 @@
 import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import { Injectable } from '@nestjs/common';
-import { TermStatus } from '#gr8neo/prisma/books';
+import { TermDateMode, TermStatus } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { TermLookupQueryDto } from '../dto/term-lookup-query.dto';
@@ -27,6 +27,7 @@ export class TermsLookupService {
         search: query.search,
         termType: query.termType,
         dateMode: query.dateMode,
+        includeHours: query.includeHours === 'true',
       }),
     };
   }
@@ -36,11 +37,13 @@ export class TermsLookupService {
     search,
     termType,
     dateMode,
+    includeHours = false,
   }: {
     companyId: number;
     search?: string;
     termType?: TermLookupQueryDto['termType'];
     dateMode?: TermLookupQueryDto['dateMode'];
+    includeHours?: boolean;
   }) {
     const normalizedSearch = search?.trim();
     const terms = await this.prisma.term.findMany({
@@ -49,7 +52,7 @@ export class TermsLookupService {
         deletedAt: null,
         status: TermStatus.ACTIVE,
         ...(termType ? { termType } : {}),
-        ...(dateMode ? { dateMode } : {}),
+        ...(dateMode ? { dateMode } : includeHours ? {} : { dateMode: { not: TermDateMode.HOUR } }),
         ...(normalizedSearch ? { name: { contains: normalizedSearch, mode: 'insensitive' } } : {}),
       },
       select: {

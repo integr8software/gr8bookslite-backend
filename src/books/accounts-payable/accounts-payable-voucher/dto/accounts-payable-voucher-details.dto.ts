@@ -1,5 +1,5 @@
 import { Type } from 'class-transformer';
-import { IsIn, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsIn, IsInt, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 
 export class AccountsPayableVoucherDetailsDto {
   @Type(() => Number)
@@ -50,6 +50,7 @@ export class AccountsPayableVoucherDetailsDto {
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 4 })
   @Min(0)
+  @Max(100)
   vatPercent!: number;
 
   @Type(() => Number)
@@ -68,6 +69,7 @@ export class AccountsPayableVoucherDetailsDto {
   @Type(() => Number)
   @IsNumber({ maxDecimalPlaces: 4 })
   @Min(0)
+  @Max(100)
   atcPercent!: number;
 
   @Type(() => Number)

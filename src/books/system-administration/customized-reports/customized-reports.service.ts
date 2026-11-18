@@ -243,7 +243,6 @@ export class CustomizedReportsService {
     const advanceId = this.parseTransactionId(dto.cashAdvanceId, 'cashAdvanceId');
     const advance = await this.prisma.cashAdvance.findFirst({
       where: { id: advanceId, companyId, deletedAt: null },
-      include: { details: true },
     });
 
     if (!advance) {
@@ -875,7 +874,7 @@ export class CustomizedReportsService {
     };
   }
 
-  private mapCashAdvanceData(record: Prisma.CashAdvanceGetPayload<{ include: { details: true } }> & { company: ReportCompany }) {
+  private mapCashAdvanceData(record: Prisma.CashAdvanceGetPayload<object> & { company: ReportCompany }) {
     return {
       ...this.mapPreviewCompany(record.company),
       reportTitle: 'CASH ADVANCE',
@@ -889,7 +888,7 @@ export class CustomizedReportsService {
       position: '',
       projectCode: record.projectCodeSnapshot ?? '',
       projectName: record.projectNameSnapshot ?? '',
-      accountTitle: record.details[0]?.accountTitleSnapshot ?? record.details[0]?.accountCodeSnapshot ?? '',
+      accountTitle: record.accountTitleSnapshot ?? record.accountCodeSnapshot ?? '',
       costCenter: record.responsibilityCenterSnapshot ?? '',
       purpose: record.remarks ?? '',
       terms: record.liquidationTermNameSnapshot ?? '',

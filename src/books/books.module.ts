@@ -4,7 +4,9 @@ import { CashDisbursementModule } from './cash-disbursement/cash-disbursement.mo
 import { CashReceiptModule } from './cash-receipt/cash-receipt.module';
 import { GeneralJournalModule } from './general-journal/general-journal.module';
 import { DeliveryReceiptModule } from './inventory/delivery-receipt/delivery-receipt.module';
+import { WarehouseStockModule } from './inventory/warehouse-stock/warehouse-stock.module';
 import { BankMasterfileModule } from './maintenance/bank-masterfile/bank-masterfile.module';
+import { CashAdvanceTypeModule } from './maintenance/cash-advance-type/cash-advance-type.module';
 import { ChartOfAccountsModule } from './maintenance/chart-of-accounts/chart-of-accounts.module';
 import { CollectionTypeModule } from './maintenance/collection-type/collection-type.module';
 import { CreditDebitMaintenanceModule } from './maintenance/credit-debit-maintenance/credit-debit-maintenance.module';
@@ -53,6 +55,7 @@ import { BooksCompanyProvisioningModule } from './company-provisioning/books-com
     DiscountMaintenanceModule,
     PartyMaintenanceModule,
     BankMasterfileModule,
+    CashAdvanceTypeModule,
     DisbursementTypeModule,
     CollectionTypeModule,
     ServicesMaintenanceModule,
@@ -77,6 +80,7 @@ import { BooksCompanyProvisioningModule } from './company-provisioning/books-com
     CashDisbursementModule,
     PurchasingModule,
     DeliveryReceiptModule,
+    WarehouseStockModule,
     AiAssistantModule,
   ],
 })
