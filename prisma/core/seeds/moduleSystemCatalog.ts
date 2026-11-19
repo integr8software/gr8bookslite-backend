@@ -67,6 +67,7 @@ export const AccountingSidebarTemplate = [
       link('financial-maintenance-collection-type', 'CTM', 'receipt'),
       link('financial-maintenance-services-maintenance', 'SM', 'receipt'),
       link('financial-maintenance-credit-debit-maintenance', 'CDM', 'receipt'),
+      link('financial-maintenance-cash-advance-type', 'CATM', 'cashOut'),
       link('financial-maintenance-payment-type', 'PT', 'creditCard'),
       link('financial-maintenance-discount-maintenance', 'DSM', 'promotion'),
       link('financial-maintenance-terms-maintenance', 'TM', 'calendar'),

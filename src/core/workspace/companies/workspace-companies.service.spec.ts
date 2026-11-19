@@ -1,5 +1,5 @@
-import { NotFoundException } from '@nestjs/common';
-import { AccessScopeLevel, BillingMode, CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
+import { HttpException, HttpStatus, NotFoundException } from '@nestjs/common';
+import { AccessScopeLevel, BillingMode, BillingPaymentPurpose, CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { WorkspaceCompaniesService } from './workspace-companies.service';
@@ -37,7 +37,12 @@ describe('WorkspaceCompaniesService', () => {
       Object.assign(billingPaymentAttempt, prismaOverrides.billingPaymentAttempt);
     }
 
-    const prisma = { company, companyUnit, membership, masterDefaultRole, billingPaymentAttempt };
+    const prisma = { company, companyUnit, membership, masterDefaultRole, billingPaymentAttempt, $transaction: jest.fn() };
+    prisma.$transaction.mockImplementation(async (callback: (client: typeof prisma) => Promise<unknown>) => callback(prisma));
+    const billingService = {
+      requireAddOnPayment: jest.fn().mockResolvedValue(null),
+      claimAddOnPaymentAttempt: jest.fn().mockResolvedValue(undefined),
+    };
     const logoStorageService = {
       uploadTemporaryLogo: jest.fn(),
       moveLogo: jest.fn(),
@@ -47,7 +52,7 @@ describe('WorkspaceCompaniesService', () => {
     const service = new WorkspaceCompaniesService(
       prisma as never,
       {} as never,
-      {} as never,
+      billingService as never,
       {} as never,
       {} as never,
       logoStorageService as never,
@@ -55,7 +60,7 @@ describe('WorkspaceCompaniesService', () => {
       new BooksCompanyProvisioningService(),
     );
 
-    return { auditLogsService, logoStorageService, prisma, service };
+    return { auditLogsService, billingService, logoStorageService, prisma, service };
   }
 
   it('requires a confirmed additional-company payment before company creation can proceed', async () => {
@@ -198,6 +203,42 @@ describe('WorkspaceCompaniesService', () => {
       },
     });
     expect(auditLogsService.record).toHaveBeenCalledWith(expect.objectContaining({ action: 'CREATE', entityType: 'CompanyUnit', entityId: 31 }));
+  });
+
+  it('consumes the paid add-on attempt when creating a branch that is charged', async () => {
+    const created = { id: 31, companyId: 20, parentUnitId: 10, type: CompanyUnitType.BRANCH, code: 'NORTH', name: 'North', tin: '987-654-321-00000' };
+    const { billingService, prisma, service } = createService({
+      company: { findUnique: jest.fn().mockResolvedValue({ id: 20, name: 'Acme', tin: '123456789' }) },
+      companyUnit: {
+        findFirst: jest.fn().mockResolvedValueOnce({ id: 10, type: CompanyUnitType.HEAD_OFFICE, tin: '123456789' }).mockResolvedValueOnce(null),
+        create: jest.fn().mockResolvedValue(created),
+      },
+      membership: { findUnique: jest.fn().mockResolvedValue({ role: MembershipRole.ADMIN, status: MembershipStatus.ACTIVE }) },
+    });
+    billingService.requireAddOnPayment.mockResolvedValue(88);
+
+    await service.createUnit({ id: 5, role: AppRole.USER } as AuthUser, 20, { type: 'BRANCH', name: 'North', tin: '987-654-321-00000', paymentAttemptId: 88 });
+
+    expect(billingService.requireAddOnPayment).toHaveBeenCalledWith(expect.anything(), {
+      companyId: 20,
+      purpose: BillingPaymentPurpose.ADDITIONAL_BRANCH,
+      paymentAttemptId: 88,
+    });
+    expect(billingService.claimAddOnPaymentAttempt).toHaveBeenCalledWith(prisma, 88);
+  });
+
+  it('does not create the branch when a payment is required but missing', async () => {
+    const { billingService, prisma, service } = createService({
+      company: { findUnique: jest.fn().mockResolvedValue({ id: 20, name: 'Acme', tin: '123456789' }) },
+      companyUnit: { findFirst: jest.fn().mockResolvedValueOnce({ id: 10, type: CompanyUnitType.HEAD_OFFICE, tin: '123456789' }).mockResolvedValueOnce(null) },
+      membership: { findUnique: jest.fn().mockResolvedValue({ role: MembershipRole.ADMIN, status: MembershipStatus.ACTIVE }) },
+    });
+    billingService.requireAddOnPayment.mockRejectedValue(new HttpException('Payment required', HttpStatus.PAYMENT_REQUIRED));
+
+    await expect(
+      service.createUnit({ id: 5, role: AppRole.USER } as AuthUser, 20, { type: 'BRANCH', name: 'North', tin: '987-654-321-00000' }),
+    ).rejects.toThrow('Payment required');
+    expect(prisma.companyUnit.create).not.toHaveBeenCalled();
   });
 
   it('uploads a temporary company logo for a workspace manager', async () => {

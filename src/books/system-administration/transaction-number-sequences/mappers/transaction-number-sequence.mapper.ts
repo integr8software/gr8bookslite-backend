@@ -9,10 +9,12 @@ type SequenceSummary = Pick<
 
 export function mapModuleTransactionNumberSetup({
   activeBranchIds,
+  branchScoped,
   module,
   sequences,
 }: {
   activeBranchIds: number[];
+  branchScoped: boolean;
   module: ModuleSummary;
   sequences: SequenceSummary[];
 }) {
@@ -28,6 +30,7 @@ export function mapModuleTransactionNumberSetup({
     moduleId: module.id,
     moduleCode: module.code,
     moduleName: module.name,
+    branchScoped,
     inputMode: firstSequence?.inputMode === 'MANUAL' ? 'Manual' : 'Auto',
     prefix: firstSequence?.prefix ?? module.code,
     suffix: firstSequence?.suffix ?? '',

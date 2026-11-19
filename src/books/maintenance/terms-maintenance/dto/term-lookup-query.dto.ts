@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { IsEnum, IsOptional, IsString, MaxLength } from 'class-validator';
+import { IsEnum, IsIn, IsOptional, IsString, MaxLength } from 'class-validator';
 import { TermDateMode, TermType } from '#gr8neo/prisma/books';
 
 export class TermLookupQueryDto {
@@ -18,4 +18,12 @@ export class TermLookupQueryDto {
   @IsOptional()
   @IsEnum(TermDateMode)
   dateMode?: TermDateMode;
+
+  @ApiPropertyOptional({
+    enum: ['true', 'false'],
+    description: 'Include hour-based terms. Hour terms are only valid for Cash Advance liquidation, so credit-term pickers omit them by default.',
+  })
+  @IsOptional()
+  @IsIn(['true', 'false'])
+  includeHours?: 'true' | 'false';
 }

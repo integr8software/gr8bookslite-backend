@@ -39,6 +39,8 @@ describe('AiModuleProfileRegistry', () => {
 
   it('matches the most specific module when names overlap', () => {
     expect(findAiModuleProfile('open cash advance')?.moduleCode).toBe('CA');
+    expect(findAiModuleProfile('open cash advance type')?.moduleCode).toBe('CATM');
+    expect(findAiModuleProfile('explain cash advance types')?.moduleCode).toBe('CATM');
     expect(findAiModuleProfile('explain petty cash replenishment')?.moduleCode).toBe('PCR');
   });
 

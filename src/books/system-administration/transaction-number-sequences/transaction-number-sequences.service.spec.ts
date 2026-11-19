@@ -5,6 +5,46 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { TransactionNumberSequencesService } from './transaction-number-sequences.service';
 
 describe('TransactionNumberSequencesService', () => {
+  it.each([
+    ['CATM', 'Cash Advance Type Maintenance'],
+    ['CA', 'Cash Advance'],
+    ['PM', 'Party Management'],
+  ])('rejects branch-specific numbering for %s', async (moduleCode, moduleName) => {
+    const core = {
+      findFirstModule: jest.fn<() => Promise<{ id: number; code: string; name: string }>>().mockResolvedValue({
+        id: 20,
+        code: moduleCode,
+        name: moduleName,
+      }),
+      findManyCompanyUnits: jest.fn<() => Promise<Array<{ id: number }>>>().mockResolvedValue([{ id: 1 }]),
+    };
+    const service = new TransactionNumberSequencesService({ persistence: {} } as any, core as any);
+    const user = { companyId: 7, id: 1, role: AppRole.SUPER_ADMIN } as AuthUser;
+    const dto = {
+      branchUnitIds: [1],
+      currentNumber: 1,
+      inputMode: 'Auto',
+      moduleCode,
+      moduleName,
+      padding: 6,
+      prefix: moduleCode,
+      scope: 'branch',
+      startingNumber: 1,
+      status: 'Active',
+    } as const;
+    await expect(service.update(user, 20, { ...dto, branchUnitIds: [1] })).rejects.toThrow('all branches');
+    await expect(service.validateStartingNumber(user, 20, { ...dto, branchUnitIds: [1] })).rejects.toThrow('all branches');
+  });
+
+  it('checks existing Cash Advance Type codes when validating a starting number', async () => {
+    const count = jest.fn<(args: { where: Record<string, unknown> }) => Promise<number>>().mockResolvedValue(1);
+    const service = new TransactionNumberSequencesService(...booksPersistence({ cashAdvanceType: { count } }));
+    const counter = service as unknown as {
+      countIssuedNumber: (client: unknown, companyId: number, moduleCode: string, branchUnitIds: number[], candidate: string) => Promise<number>;
+    };
+    await expect(counter.countIssuedNumber({ cashAdvanceType: { count } }, 3, 'CATM', [9], 'CATM000001')).resolves.toBe(1);
+    expect(count).toHaveBeenCalledWith({ where: { companyId: 3, code: 'CATM000001' } });
+  });
   it('creates a missing receipt setup when previewing its temporary number', async () => {
     const branch = { id: 1 };
     const sequence = {

@@ -4,7 +4,12 @@ import {
   CashAdvanceRefundDocumentTypes,
   type CashAdvanceJvReleaseMode,
   type CashAdvanceRefundDocumentType,
+  CashAdvanceRequestPolicies,
+  type CashAdvanceRequestPolicy,
+  CashAdvanceLimitSources,
+  type CashAdvanceLimitSource,
 } from './save-cash-advance-settings.dto';
+import { CashAdvanceDueDateBases } from './save-cash-advance-settings.dto';
 
 export class ModuleSettingsModuleResponseDto {
   @ApiProperty()
@@ -29,6 +34,16 @@ export class ModuleSettingsBranchResponseDto {
 }
 
 export class CashAdvanceSettingsResponseDto {
+  @ApiProperty({ enum: CashAdvanceDueDateBases }) defaultDueDateBasis!: (typeof CashAdvanceDueDateBases)[number];
+  @ApiProperty({ enum: CashAdvanceRequestPolicies }) requestPolicy!: CashAdvanceRequestPolicy;
+  @ApiProperty() allowPartialReturns!: boolean;
+  @ApiProperty() allowExcessReimbursement!: boolean;
+  @ApiProperty() allowMultipleLiquidationJvs!: boolean;
+  @ApiProperty() autoSalaryDeduction!: boolean;
+  @ApiProperty() reminderEnabled!: boolean;
+  @ApiProperty() reminderDaysBefore!: number;
+  @ApiProperty() overdueAlertsEnabled!: boolean;
+  @ApiProperty() useBusinessHours!: boolean;
   @ApiProperty({ default: false })
   approvalAmountEnabled!: boolean;
 
@@ -47,11 +62,17 @@ export class CashAdvanceSettingsResponseDto {
   @ApiProperty({ example: 7 })
   defaultLiquidationDueDays!: number;
 
+  @ApiProperty({ example: 48, description: 'Elapsed hours to liquidate when the Cash Advance Type has no Liquidation Term.' })
+  defaultLiquidationHours!: number;
+
   @ApiProperty()
   allowLiquidationTermOverride!: boolean;
 
   @ApiProperty({ nullable: true, type: Number })
   defaultLimit!: number | null;
+
+  @ApiProperty({ enum: CashAdvanceLimitSources, nullable: true })
+  limitSource!: CashAdvanceLimitSource | null;
 
   @ApiProperty()
   allowPartyLimitOverride!: boolean;
@@ -80,4 +101,28 @@ export class ModuleSettingsResponseDto {
 export class SaveCashAdvanceSettingsResponseDto {
   @ApiProperty({ type: () => CashAdvanceSettingsResponseDto })
   cashAdvance!: CashAdvanceSettingsResponseDto;
+}
+
+export class EmployeeCashAdvanceLimitResponseDto {
+  @ApiProperty({ description: 'Employee party ID.' })
+  id!: string;
+
+  @ApiProperty({ description: 'Employee party code.' })
+  code!: string;
+
+  @ApiProperty({ description: 'Employee full name, falling back to the party name or code.' })
+  name!: string;
+
+  @ApiProperty({ nullable: true, type: Number, description: 'Employee Cash Advance limit, or null when none is set.' })
+  limit!: number | null;
+}
+
+export class EmployeeCashAdvanceLimitListResponseDto {
+  @ApiProperty({ type: () => EmployeeCashAdvanceLimitResponseDto, isArray: true })
+  records!: EmployeeCashAdvanceLimitResponseDto[];
+}
+
+export class SaveEmployeeCashAdvanceLimitResponseDto {
+  @ApiProperty({ type: () => EmployeeCashAdvanceLimitResponseDto })
+  record!: EmployeeCashAdvanceLimitResponseDto;
 }

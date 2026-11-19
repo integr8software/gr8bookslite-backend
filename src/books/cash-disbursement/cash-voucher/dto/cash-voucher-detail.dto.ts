@@ -175,7 +175,10 @@ export class CashVoucherDetailDto {
   @MaxLength(120)
   referenceId?: string | null;
 
-  @ApiPropertyOptional({ description: 'Cash Advance source detail ID', example: '123' })
+  @ApiPropertyOptional({
+    description: 'Copy From source: the Cash Advance ID (one source per Cash Advance). Name kept for client compatibility.',
+    example: '123',
+  })
   @IsString()
   @IsOptional()
   cashAdvanceDetailId?: string | null;

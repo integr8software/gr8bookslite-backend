@@ -17,6 +17,7 @@ import {
   SubscribeCompanyResponseDto,
 } from './dto/billing-response.dto';
 import { CancelCompanySubscriptionDto } from './dto/cancel-company-subscription.dto';
+import { AddOnChargeDto, AddOnChargeResponseDto, AddOnQuoteDto, AddOnQuoteResponseDto } from './dto/add-on-quote.dto';
 import { CreateManualCheckoutSessionDto } from './dto/create-manual-checkout-session.dto';
 import { SubscribeCompanyDto } from './dto/subscribe-company.dto';
 
@@ -70,6 +71,20 @@ export class BillingController {
   @ApiCreatedResponse({ type: ManualCheckoutSessionResponseDto })
   createManualCheckoutSession(@CurrentUser() user: AuthUser, @Body() dto: CreateManualCheckoutSessionDto) {
     return this.billingService.createManualCheckoutSession(user, dto);
+  }
+
+  @Post('add-on-quote')
+  @ApiOperation({ summary: 'Quote the prorated charge for adding a user or branch to a company' })
+  @ApiCreatedResponse({ type: AddOnQuoteResponseDto })
+  getAddOnQuote(@CurrentUser() user: AuthUser, @Body() dto: AddOnQuoteDto) {
+    return this.billingService.getAddOnQuote(user, dto);
+  }
+
+  @Post('add-on-charge')
+  @ApiOperation({ summary: "Charge the company's saved card for a prorated user or branch add-on" })
+  @ApiCreatedResponse({ type: AddOnChargeResponseDto })
+  chargeAddOn(@CurrentUser() user: AuthUser, @Body() dto: AddOnChargeDto) {
+    return this.billingService.chargeAddOnWithSavedCard(user, dto);
   }
 
   @Get('payment-attempts/:paymentAttemptId')

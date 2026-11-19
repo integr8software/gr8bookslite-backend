@@ -11,8 +11,6 @@ describe('party-maintenance.mapper', () => {
     userId: null,
     pendingUserVerification: false,
     termId: 10n,
-    liquidationTermId: null,
-    liquidationTerm: null,
     partyEntityTypeId: 2n,
     defaultResponsibilityCenterId: 3n,
     defaultPaymentTypeId: 4n,
@@ -39,8 +37,6 @@ describe('party-maintenance.mapper', () => {
     defaultPayableAccountId: 201n,
     vendorAdvanceAccountId: 202n,
     purchaseType: ['Goods', 'Services'],
-    employeeAdvanceAccountId: null,
-    employeeAdvanceDisbursementTypeId: null,
     employeePayableDisbursementTypeId: null,
     cashAdvanceLimit: null,
     tin: '123-456-789-000',
@@ -126,8 +122,6 @@ describe('party-maintenance.mapper', () => {
       accountCode: '1050',
       accountTitle: 'Advances to Suppliers',
     } as unknown as PartyWithDetails['vendorAdvanceAccount'],
-    employeeAdvanceAccount: null,
-    employeeAdvanceDisbursementType: null,
     employeePayableDisbursementType: null,
     addresses: [
       {

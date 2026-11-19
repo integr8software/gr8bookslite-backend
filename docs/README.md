@@ -50,6 +50,7 @@ Feature-specific analysis, plans, verification, and reusable APIs.
 - [Journal Voucher](modules/general-journal/journal-voucher/JOURNAL_VOUCHER_DOCUMENTATION.md) covers API contracts, journal posting, and source reservations.
 - `modules/maintenance/` - Maintenance master documentation, submodule architecture, and reusable lookup APIs
 - `modules/system-administration/approval-management/` - Approval Management workflow rules, approval transactions, frontend contract, and backend status synchronization
+- [Master Add-Ons](modules/system-administration/MASTER_ADD_ONS_DOCUMENTATION.md) covers the Super Admin module add-on catalog, company grants, entitlement merge, and billing totals.
 - `modules/tax/` - tax and default-account APIs
 
 ## Agent Instructions

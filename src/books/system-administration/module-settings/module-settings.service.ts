@@ -1,9 +1,10 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import type { Prisma } from '#gr8neo/prisma/books';
+import { PartyStatus, Prisma } from '#gr8neo/prisma/books';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import { ensureModuleAction } from '../../../common/utils/module-permissions.util';
+import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { EntitlementService } from '../../../common/access/entitlements/entitlement.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
@@ -12,17 +13,31 @@ import {
   SaveCashAdvanceSettingsDto,
   type CashAdvanceJvReleaseMode,
   type CashAdvanceRefundDocumentType,
+  type CashAdvanceRequestPolicy,
+  type CashAdvanceLimitSource,
 } from './save-cash-advance-settings.dto';
 
 export const DefaultCashAdvanceSettings = {
+  defaultDueDateBasis: 'CASH_RELEASE' as const,
+  requestPolicy: 'WITHIN_LIMIT' as CashAdvanceRequestPolicy,
+  allowPartialReturns: true,
+  allowExcessReimbursement: true,
+  allowMultipleLiquidationJvs: true,
+  autoSalaryDeduction: false,
+  reminderEnabled: false,
+  reminderDaysBefore: 2,
+  overdueAlertsEnabled: false,
+  useBusinessHours: false,
   approvalAmountEnabled: false,
   autoCloseEnabled: true,
   journalVoucherReleaseMode: 'COMBINED' as const,
   dueOffset: 24,
   dueOffsetUnit: 'HOURS' as const,
   defaultLiquidationDueDays: 7,
+  defaultLiquidationHours: 48,
   allowLiquidationTermOverride: false,
   defaultLimit: null as number | null,
+  limitSource: null as CashAdvanceLimitSource | null,
   allowPartyLimitOverride: true,
   allowConcurrentRequests: false,
   allowMultipleRefundDestinations: false,
@@ -30,14 +45,27 @@ export const DefaultCashAdvanceSettings = {
 };
 
 export type CashAdvanceSettings = {
+  defaultDueDateBasis: 'CASH_RELEASE' | 'ACTUAL_ARRIVAL' | 'ACTIVITY_COMPLETION';
+  requestPolicy: CashAdvanceRequestPolicy;
+  allowPartialReturns: boolean;
+  allowExcessReimbursement: boolean;
+  allowMultipleLiquidationJvs: boolean;
+  autoSalaryDeduction: boolean;
+  reminderEnabled: boolean;
+  reminderDaysBefore: number;
+  overdueAlertsEnabled: boolean;
+  useBusinessHours: boolean;
   approvalAmountEnabled: boolean;
   autoCloseEnabled: boolean;
   journalVoucherReleaseMode: CashAdvanceJvReleaseMode;
   dueOffset: number;
   dueOffsetUnit: 'HOURS' | 'DAYS';
   defaultLiquidationDueDays: number;
+  // Elapsed hours used when the Cash Advance Type has no Liquidation Term.
+  defaultLiquidationHours: number;
   allowLiquidationTermOverride: boolean;
   defaultLimit: number | null;
+  limitSource: CashAdvanceLimitSource | null;
   allowPartyLimitOverride: boolean;
   allowConcurrentRequests: boolean;
   allowMultipleRefundDestinations: boolean;
@@ -54,6 +82,32 @@ export class ModuleSettingsService {
 
   private get companySettings() {
     return this.books.persistence.moduleSetting;
+  }
+
+  async listEmployeeLimits(user: AuthUser) {
+    const companyId = this.getCompanyId(user);
+    await this.core.assertCompanyAccess(user, companyId);
+    const records = await this.books.persistence.party.findMany({
+      where: { companyId, deletedAt: null, status: PartyStatus.ACTIVE, partyTypes: { has: 'EMPLOYEE' } },
+      select: { id: true, partyCodeNo: true, partyName: true, firstName: true, middleName: true, lastName: true, suffixName: true, cashAdvanceLimit: true },
+      orderBy: { partyName: 'asc' },
+    });
+    return { records: records.map(employeeLimitResponse).sort((first, second) => first.name.localeCompare(second.name)) };
+  }
+
+  async saveEmployeeLimit(user: AuthUser, id: string, limit: number | null) {
+    const companyId = this.getCompanyId(user);
+    await this.core.assertCompanyAccess(user, companyId);
+    ensureModuleAction(user, companyId, 'MS', PermissionAction.UPDATE, 'You do not have permission to update Module Settings.');
+    const employee = await this.books.persistence.party.findFirst({
+      where: { id: parsePositiveBigIntId(id, 'Employee ID'), companyId, deletedAt: null, partyTypes: { has: 'EMPLOYEE' } },
+    });
+    if (!employee) throw new BadRequestException('Employee was not found.');
+    const saved = await this.books.persistence.party.update({
+      where: { id: employee.id },
+      data: { cashAdvanceLimit: limit === null ? null : new Prisma.Decimal(limit) },
+    });
+    return { record: employeeLimitResponse(saved) };
   }
 
   async list(user: AuthUser, requestedBranchUnitId?: string) {
@@ -86,22 +140,34 @@ export class ModuleSettingsService {
   ): Promise<CashAdvanceSettings> {
     const companyWhere = { companyId, branchUnitId: null, moduleCode: 'CA' };
     const branch = branchUnitId ? await moduleSetting.findFirst({ where: { ...companyWhere, branchUnitId } }) : null;
-    const settings = settingValues((branch ?? (await moduleSetting.findFirst({ where: companyWhere })))?.settings);
-    const companyFallback =
-      branch &&
-      (typeof settings.autoCloseEnabled !== 'boolean' ||
-        (settings.journalVoucherReleaseMode !== 'COMBINED' && settings.journalVoucherReleaseMode !== 'SEPARATE'))
-        ? settingValues((await moduleSetting.findFirst({ where: companyWhere }))?.settings)
-        : {};
-    const autoClose = branch && typeof settings.autoCloseEnabled !== 'boolean' ? companyFallback.autoCloseEnabled : settings.autoCloseEnabled;
-    const journalVoucherReleaseMode =
-      branch && settings.journalVoucherReleaseMode !== 'COMBINED' && settings.journalVoucherReleaseMode !== 'SEPARATE'
-        ? companyFallback.journalVoucherReleaseMode
-        : settings.journalVoucherReleaseMode;
+    const companySettings = settingValues((await moduleSetting.findFirst({ where: companyWhere }))?.settings);
+    const settings = branch ? { ...companySettings, ...settingValues(branch.settings) } : companySettings;
     return {
+      defaultDueDateBasis:
+        settings.defaultDueDateBasis === 'ACTUAL_ARRIVAL' || settings.defaultDueDateBasis === 'ACTIVITY_COMPLETION'
+          ? settings.defaultDueDateBasis
+          : 'CASH_RELEASE',
+      requestPolicy:
+        typeof settings.requestPolicy === 'string' && ['BLOCK_ANY', 'BLOCK_OVERDUE', 'SPECIAL_APPROVAL', 'WITHIN_LIMIT'].includes(settings.requestPolicy)
+          ? (settings.requestPolicy as CashAdvanceRequestPolicy)
+          : DefaultCashAdvanceSettings.requestPolicy,
+      allowPartialReturns: typeof settings.allowPartialReturns === 'boolean' ? settings.allowPartialReturns : true,
+      allowExcessReimbursement: typeof settings.allowExcessReimbursement === 'boolean' ? settings.allowExcessReimbursement : true,
+      allowMultipleLiquidationJvs: typeof settings.allowMultipleLiquidationJvs === 'boolean' ? settings.allowMultipleLiquidationJvs : true,
+      autoSalaryDeduction: settings.autoSalaryDeduction === true,
+      reminderEnabled: settings.reminderEnabled === true,
+      reminderDaysBefore:
+        typeof settings.reminderDaysBefore === 'number' &&
+        Number.isInteger(settings.reminderDaysBefore) &&
+        settings.reminderDaysBefore >= 1 &&
+        settings.reminderDaysBefore <= 365
+          ? settings.reminderDaysBefore
+          : 2,
+      overdueAlertsEnabled: settings.overdueAlertsEnabled === true,
+      useBusinessHours: settings.useBusinessHours === true,
       approvalAmountEnabled: settings.approvalAmountEnabled === true,
-      autoCloseEnabled: typeof autoClose === 'boolean' ? autoClose : DefaultCashAdvanceSettings.autoCloseEnabled,
-      journalVoucherReleaseMode: journalVoucherReleaseMode === 'SEPARATE' ? 'SEPARATE' : 'COMBINED',
+      autoCloseEnabled: typeof settings.autoCloseEnabled === 'boolean' ? settings.autoCloseEnabled : DefaultCashAdvanceSettings.autoCloseEnabled,
+      journalVoucherReleaseMode: settings.journalVoucherReleaseMode === 'SEPARATE' ? 'SEPARATE' : 'COMBINED',
       dueOffset:
         typeof settings.dueOffset === 'number' && Number.isInteger(settings.dueOffset) && settings.dueOffset > 0 && settings.dueOffset <= 8760
           ? settings.dueOffset
@@ -114,12 +180,14 @@ export class ModuleSettingsService {
         settings.defaultLiquidationDueDays <= 3650
           ? settings.defaultLiquidationDueDays
           : DefaultCashAdvanceSettings.defaultLiquidationDueDays,
+      defaultLiquidationHours: resolveDefaultLiquidationHours(settings),
       allowLiquidationTermOverride:
         typeof settings.allowLiquidationTermOverride === 'boolean'
           ? settings.allowLiquidationTermOverride
           : DefaultCashAdvanceSettings.allowLiquidationTermOverride,
       defaultLimit:
         typeof settings.defaultLimit === 'number' && Number.isFinite(settings.defaultLimit) && settings.defaultLimit >= 0 ? settings.defaultLimit : null,
+      limitSource: settings.limitSource === 'TYPE' || settings.limitSource === 'EMPLOYEE' ? settings.limitSource : null,
       allowPartyLimitOverride: typeof settings.allowPartyLimitOverride === 'boolean' ? settings.allowPartyLimitOverride : true,
       allowConcurrentRequests:
         typeof settings.allowConcurrentRequests === 'boolean' ? settings.allowConcurrentRequests : DefaultCashAdvanceSettings.allowConcurrentRequests,
@@ -139,19 +207,29 @@ export class ModuleSettingsService {
     ensureModuleAction(user, companyId, 'MS', PermissionAction.UPDATE, 'You do not have permission to update Module Settings.');
     const branchUnitId = dto.branchUnitId ?? null;
     if (branchUnitId !== null) await this.assertBranch(companyId, branchUnitId);
-    const current =
-      dto.autoCloseEnabled === undefined || dto.allowedRefundDocumentTypes === undefined || dto.journalVoucherReleaseMode === undefined
-        ? await this.getCashAdvanceSettings(companyId, branchUnitId)
-        : null;
+    const current = await this.getCashAdvanceSettings(companyId, branchUnitId);
     const settings: CashAdvanceSettings = {
+      defaultDueDateBasis: dto.defaultDueDateBasis ?? current.defaultDueDateBasis,
+      requestPolicy: dto.requestPolicy ?? current?.requestPolicy ?? DefaultCashAdvanceSettings.requestPolicy,
+      allowPartialReturns: dto.allowPartialReturns ?? current?.allowPartialReturns ?? true,
+      allowExcessReimbursement: dto.allowExcessReimbursement ?? current?.allowExcessReimbursement ?? true,
+      allowMultipleLiquidationJvs: dto.allowMultipleLiquidationJvs ?? current?.allowMultipleLiquidationJvs ?? true,
+      autoSalaryDeduction: dto.autoSalaryDeduction ?? current?.autoSalaryDeduction ?? false,
+      reminderEnabled: dto.reminderEnabled ?? current?.reminderEnabled ?? false,
+      reminderDaysBefore: dto.reminderDaysBefore ?? current?.reminderDaysBefore ?? 2,
+      overdueAlertsEnabled: dto.overdueAlertsEnabled ?? current?.overdueAlertsEnabled ?? false,
+      useBusinessHours: dto.useBusinessHours ?? current?.useBusinessHours ?? false,
       approvalAmountEnabled: dto.approvalAmountEnabled ?? false,
       autoCloseEnabled: dto.autoCloseEnabled ?? current?.autoCloseEnabled ?? DefaultCashAdvanceSettings.autoCloseEnabled,
       journalVoucherReleaseMode: dto.journalVoucherReleaseMode ?? current?.journalVoucherReleaseMode ?? DefaultCashAdvanceSettings.journalVoucherReleaseMode,
       dueOffset: dto.dueOffset,
       dueOffsetUnit: dto.dueOffsetUnit,
       defaultLiquidationDueDays: dto.defaultLiquidationDueDays ?? DefaultCashAdvanceSettings.defaultLiquidationDueDays,
+      defaultLiquidationHours:
+        dto.defaultLiquidationHours ?? (dto.defaultLiquidationDueDays != null ? dto.defaultLiquidationDueDays * 24 : current.defaultLiquidationHours),
       allowLiquidationTermOverride: dto.allowLiquidationTermOverride ?? DefaultCashAdvanceSettings.allowLiquidationTermOverride,
       defaultLimit: dto.defaultLimit ?? null,
+      limitSource: dto.limitSource ?? current.limitSource,
       allowPartyLimitOverride: dto.allowPartyLimitOverride,
       allowConcurrentRequests: dto.allowConcurrentRequests,
       allowMultipleRefundDestinations: dto.allowMultipleRefundDestinations ?? false,
@@ -189,4 +267,31 @@ export class ModuleSettingsService {
 
 function settingValues(settings?: Prisma.JsonValue) {
   return settings && typeof settings === 'object' && !Array.isArray(settings) ? settings : {};
+}
+
+function employeeLimitResponse(
+  record: Pick<
+    Prisma.PartyGetPayload<object>,
+    'id' | 'partyCodeNo' | 'partyName' | 'firstName' | 'middleName' | 'lastName' | 'suffixName' | 'cashAdvanceLimit'
+  >,
+) {
+  const fullName = [record.firstName, record.middleName, record.lastName, record.suffixName]
+    .map((part) => part?.trim())
+    .filter(Boolean)
+    .join(' ');
+  return {
+    id: record.id.toString(),
+    code: record.partyCodeNo,
+    name: fullName || record.partyName?.trim() || record.partyCodeNo,
+    limit: record.cashAdvanceLimit?.toNumber() ?? null,
+  };
+}
+
+// Settings saved before hour-based liquidation only stored calendar days; keep their behavior as elapsed hours.
+function resolveDefaultLiquidationHours(settings: Record<string, unknown>): number {
+  const hours = settings.defaultLiquidationHours;
+  if (typeof hours === 'number' && Number.isInteger(hours) && hours >= 1 && hours <= 8760) return hours;
+  const days = settings.defaultLiquidationDueDays;
+  if (typeof days === 'number' && Number.isInteger(days) && days >= 1 && days <= 365) return days * 24;
+  return DefaultCashAdvanceSettings.defaultLiquidationHours;
 }

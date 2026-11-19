@@ -15,34 +15,239 @@ type CashAdvanceServiceInternals = {
 
 describe('CashAdvanceService', () => {
   it.each([
-    [true, true, 1000, null],
-    [true, false, 1000, 'Jeshua Mark Bay exceeds the Cash Advance limit of 1000.00.'],
-    [false, true, 5000, 'Jeshua Mark Bay already has a Cash Advance in progress.'],
-  ])(
-    'enforces concurrent=%s and party override=%s with company limit %s',
-    async (allowConcurrentRequests, allowPartyLimitOverride, defaultLimit, expectedError) => {
-      const settings = {
-        getCashAdvanceSettings: jest.fn().mockResolvedValue({ ...DefaultCashAdvanceSettings, allowConcurrentRequests, allowPartyLimitOverride, defaultLimit }),
-      };
+    ['TYPE', 100, 1000, 500, 200, '100.00'],
+    ['TYPE', null, 1000, 500, 600, '500.00'],
+    ['TYPE', null, 50, 500, 400, null],
+    ['TYPE', 0, 1000, 500, 1, '0.00'],
+    ['EMPLOYEE', 100, 1000, 500, 200, null],
+    ['EMPLOYEE', 1000, 100, 500, 200, '100.00'],
+    ['EMPLOYEE', 50, null, 500, 400, null],
+    ['EMPLOYEE', 1000, null, 500, 600, '500.00'],
+    ['EMPLOYEE', 1000, 0, 500, 1, '0.00'],
+    ['EMPLOYEE', 100, null, null, 200, null],
+  ] as const)(
+    'uses only %s and the company default (type %s, employee %s, default %s)',
+    async (limitSource, typeLimit, employeeLimit, defaultLimit, request, rejectedLimit) => {
       const prisma = {
-        party: {
-          findMany: jest.fn().mockResolvedValue([{ id: 9n, partyCodeNo: 'EMP-1', partyName: 'Jeshua Mark Bay', cashAdvanceLimit: new Prisma.Decimal(5000) }]),
+        defaultAccount: {
+          findFirst: jest
+            .fn()
+            .mockResolvedValue({ id: 6n, name: 'Employee Advances', expenseCoa: { id: 8n, accountCode: '1130', accountTitle: 'Employee Advances' } }),
         },
-        cashAdvanceDetail: { findMany: jest.fn().mockResolvedValue([{ amount: new Prisma.Decimal(500) }]) },
+        cashAdvanceType: { findFirst: jest.fn().mockResolvedValue({ id: 4n, limit: typeLimit === null ? null : new Prisma.Decimal(typeLimit) }) },
+        party: {
+          findMany: jest
+            .fn()
+            .mockResolvedValue([
+              { id: 9n, partyCodeNo: 'EMP-1', partyName: 'Employee', cashAdvanceLimit: employeeLimit === null ? null : new Prisma.Decimal(employeeLimit) },
+            ]),
+        },
+        cashAdvance: { findMany: jest.fn().mockResolvedValue([]) },
       };
       const policy = new CashAdvanceService(
         { persistence: prisma } as unknown as BooksPrismaService,
         {} as CoreLookupService,
-        settings as unknown as ModuleSettingsService,
+        { getCashAdvanceSettings: jest.fn().mockResolvedValue({ ...DefaultCashAdvanceSettings, limitSource, defaultLimit }) } as never,
       ) as unknown as {
-        assertRequestPolicy: (companyId: number, branchId: number, items: { partyCode: string; amount: string }[]) => Promise<void>;
+        assertRequestPolicy: (
+          companyId: number,
+          branchId: number,
+          items: { partyCode: string; amount: string }[],
+          excludeId?: bigint,
+          typeId?: string,
+        ) => Promise<void>;
       };
-      const result = policy.assertRequestPolicy(1, 2, [{ partyCode: 'EMP-1', amount: '600' }]);
-      if (expectedError) await expect(result).rejects.toThrow(expectedError);
+      const result = policy.assertRequestPolicy(1, 2, [{ partyCode: 'EMP-1', amount: String(request) }], undefined, '4');
+      if (rejectedLimit) await expect(result).rejects.toThrow(`Employee exceeds the Cash Advance limit of ${rejectedLimit}.`);
       else await expect(result).resolves.toBeUndefined();
-      expect(settings.getCashAdvanceSettings).toHaveBeenCalledWith(1, 2);
     },
   );
+
+  it.each(['TYPE', 'EMPLOYEE'] as const)('preserves the saved %s limit source when settings change', async (limitSource) => {
+    const prisma = {
+      cashAdvance: {
+        findFirst: jest.fn().mockResolvedValue({ cashAdvanceTypeSnapshot: { limit: '100', limitSource } }),
+        findMany: jest.fn().mockResolvedValue([]),
+      },
+      defaultAccount: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ id: 6n, name: 'Employee Advances', expenseCoa: { id: 8n, accountCode: '1130', accountTitle: 'Employee Advances' } }),
+      },
+      cashAdvanceType: { findFirst: jest.fn().mockResolvedValue({ id: 4n, limit: new Prisma.Decimal(5000) }) },
+      party: { findMany: jest.fn().mockResolvedValue([{ id: 9n, partyCodeNo: 'EMP-1', partyName: 'Employee', cashAdvanceLimit: new Prisma.Decimal(1000) }]) },
+    };
+    const policy = new CashAdvanceService(
+      { persistence: prisma } as unknown as BooksPrismaService,
+      {} as CoreLookupService,
+      {
+        getCashAdvanceSettings: jest.fn().mockResolvedValue({ ...DefaultCashAdvanceSettings, limitSource: limitSource === 'TYPE' ? 'EMPLOYEE' : 'TYPE' }),
+      } as never,
+    ) as unknown as {
+      assertRequestPolicy: (
+        companyId: number,
+        branchId: number,
+        items: { partyCode: string; amount: string }[],
+        excludeId?: bigint,
+        typeId?: string,
+      ) => Promise<void>;
+    };
+    const result = policy.assertRequestPolicy(1, 2, [{ partyCode: 'EMP-1', amount: '200' }], 7n, '4');
+    if (limitSource === 'TYPE') await expect(result).rejects.toThrow('limit of 100.00');
+    else await expect(result).resolves.toBeUndefined();
+  });
+
+  it.each([
+    [new Prisma.Decimal(1000), 600, 'Jeshua Mark Bay exceeds the Cash Advance limit of 1000.00.'],
+    [new Prisma.Decimal(1000), 400, null],
+    [null, 600, null],
+  ])('uses the CA Type limit first and released unsettled balance for a %s type limit', async (typeLimit, request, expectedError) => {
+    const settings = { getCashAdvanceSettings: jest.fn().mockResolvedValue({ ...DefaultCashAdvanceSettings, defaultLimit: 1000 }) };
+    const prisma = {
+      defaultAccount: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ id: 6n, name: 'Employee Advances', expenseCoa: { id: 8n, accountCode: '1130', accountTitle: 'Employee Advances' } }),
+      },
+      cashAdvanceType: { findFirst: jest.fn().mockResolvedValue({ id: 4n, limit: typeLimit }) },
+      party: {
+        findMany: jest.fn().mockResolvedValue([{ id: 9n, partyCodeNo: 'EMP-1', partyName: 'Jeshua Mark Bay', cashAdvanceLimit: new Prisma.Decimal(5000) }]),
+      },
+      cashAdvance: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: 8n, status: CashAdvanceStatus.POSTED, liquidationDueDate: null, amount: new Prisma.Decimal(500), approvedAmount: null }]),
+      },
+    };
+    const settlement = { getLimitUsage: jest.fn().mockResolvedValue(new Prisma.Decimal(500)) };
+    const policy = new CashAdvanceService(
+      { persistence: prisma } as unknown as BooksPrismaService,
+      {} as CoreLookupService,
+      settings as unknown as ModuleSettingsService,
+      settlement as never,
+    ) as unknown as {
+      assertRequestPolicy: (
+        companyId: number,
+        branchId: number,
+        items: { partyCode: string; amount: string }[],
+        excludeId?: bigint,
+        typeId?: string,
+      ) => Promise<void>;
+    };
+    const result = policy.assertRequestPolicy(1, 2, [{ partyCode: 'EMP-1', amount: String(request) }], undefined, '4');
+    if (expectedError) await expect(result).rejects.toThrow(expectedError);
+    else await expect(result).resolves.toBeUndefined();
+    expect(settlement.getLimitUsage).toHaveBeenCalledWith(1, 8n);
+  });
+
+  it.each([
+    ['BLOCK_ANY', 'outstanding Cash Advance'],
+    ['BLOCK_OVERDUE', 'outstanding Cash Advance'],
+    ['SPECIAL_APPROVAL', 'active Cash Advance approval rule'],
+    ['WITHIN_LIMIT', null],
+  ] as const)('applies %s when an employee has an overdue unsettled advance', async (requestPolicy, expectedError) => {
+    const prisma = {
+      defaultAccount: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ id: 6n, name: 'Employee Advances', expenseCoa: { id: 8n, accountCode: '1130', accountTitle: 'Employee Advances' } }),
+      },
+      cashAdvanceType: { findFirst: jest.fn().mockResolvedValue({ id: 4n, limit: new Prisma.Decimal(5000) }) },
+      party: { findMany: jest.fn().mockResolvedValue([{ id: 9n, partyCodeNo: 'EMP-1', partyName: 'Jeshua Mark Bay', cashAdvanceLimit: null }]) },
+      approvalRule: { findFirst: jest.fn().mockResolvedValue(null) },
+      cashAdvance: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { id: 8n, status: CashAdvanceStatus.POSTED, liquidationDueDate: new Date('2026-01-01'), amount: new Prisma.Decimal(500), approvedAmount: null },
+          ]),
+      },
+    };
+    const settings = { getCashAdvanceSettings: jest.fn().mockResolvedValue({ ...DefaultCashAdvanceSettings, requestPolicy }) };
+    const settlement = { getLimitUsage: jest.fn().mockResolvedValue(new Prisma.Decimal(300)) };
+    const policy = new CashAdvanceService(
+      { persistence: prisma } as unknown as BooksPrismaService,
+      {} as CoreLookupService,
+      settings as unknown as ModuleSettingsService,
+      settlement as never,
+    ) as unknown as {
+      assertRequestPolicy: (
+        companyId: number,
+        branchId: number,
+        items: { partyCode: string; amount: string }[],
+        excludeId?: bigint,
+        typeId?: string,
+      ) => Promise<void>;
+    };
+    const result = policy.assertRequestPolicy(1, 2, [{ partyCode: 'EMP-1', amount: '400' }], undefined, '4');
+    if (expectedError) await expect(result).rejects.toThrow(expectedError);
+    else await expect(result).resolves.toBeUndefined();
+  });
+
+  it('requires a limit before a concurrent request without a type, Party, or company limit', async () => {
+    const prisma = {
+      defaultAccount: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ id: 6n, name: 'Employee Advances', expenseCoa: { id: 8n, accountCode: '1130', accountTitle: 'Employee Advances' } }),
+      },
+      cashAdvanceType: { findFirst: jest.fn().mockResolvedValue({ id: 4n, limit: null }) },
+      party: { findMany: jest.fn().mockResolvedValue([{ id: 9n, partyCodeNo: 'EMP-1', partyName: 'Jeshua Mark Bay', cashAdvanceLimit: null }]) },
+      cashAdvance: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { id: 8n, status: CashAdvanceStatus.FOR_APPROVAL, liquidationDueDate: null, amount: new Prisma.Decimal(500), approvedAmount: null },
+          ]),
+      },
+    };
+    const policy = new CashAdvanceService(
+      { persistence: prisma } as unknown as BooksPrismaService,
+      {} as CoreLookupService,
+      { getCashAdvanceSettings: jest.fn().mockResolvedValue(DefaultCashAdvanceSettings) } as never,
+    ) as unknown as {
+      assertRequestPolicy: (
+        companyId: number,
+        branchId: number,
+        items: { partyCode: string; amount: string }[],
+        excludeId?: bigint,
+        typeId?: string,
+      ) => Promise<void>;
+    };
+    await expect(policy.assertRequestPolicy(1, 2, [{ partyCode: 'EMP-1', amount: '100' }], undefined, '4')).rejects.toThrow(
+      'Jeshua Mark Bay needs a Cash Advance limit',
+    );
+  });
+  it('keeps the saved type limit when the type is edited or deactivated before approval', async () => {
+    const prisma = {
+      cashAdvance: { findFirst: jest.fn().mockResolvedValue({ cashAdvanceTypeSnapshot: { limit: '1000' } }), findMany: jest.fn().mockResolvedValue([]) },
+      defaultAccount: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ id: 6n, name: 'Employee Advances', expenseCoa: { id: 8n, accountCode: '1130', accountTitle: 'Employee Advances' } }),
+      },
+      cashAdvanceType: { findFirst: jest.fn().mockResolvedValue({ id: 4n, limit: new Prisma.Decimal(5000), status: 'INACTIVE' }) },
+      party: { findMany: jest.fn().mockResolvedValue([{ id: 9n, partyCodeNo: 'EMP-1', partyName: 'Jeshua Mark Bay', cashAdvanceLimit: null }]) },
+    };
+    const policy = new CashAdvanceService(
+      { persistence: prisma } as unknown as BooksPrismaService,
+      {} as CoreLookupService,
+      { getCashAdvanceSettings: jest.fn().mockResolvedValue(DefaultCashAdvanceSettings) } as never,
+    ) as unknown as {
+      assertRequestPolicy: (
+        companyId: number,
+        branchId: number,
+        items: { partyCode: string; amount: string }[],
+        excludeId?: bigint,
+        typeId?: string,
+      ) => Promise<void>;
+    };
+
+    await expect(policy.assertRequestPolicy(1, 2, [{ partyCode: 'EMP-1', amount: '1200' }], 7n, '4')).rejects.toThrow(
+      'Jeshua Mark Bay exceeds the Cash Advance limit of 1000.00.',
+    );
+    expect(prisma.cashAdvanceType.findFirst).toHaveBeenCalledWith({ where: { id: 4n, companyId: 1 } });
+  });
   it.each([
     ['2026-11-03', 7, 'DAY', '2026-11-10'],
     ['2026-01-31', 1, 'MONTH', '2026-02-28'],
@@ -190,7 +395,8 @@ describe('CashAdvanceService', () => {
           temporaryTransactionNo: 'CATMP-000001',
           branchUnitId: 2,
           status: CashAdvanceStatus.DRAFT,
-          details: [],
+          partyCodeSnapshot: 'EMP-1',
+          amount: new Prisma.Decimal(100),
         },
       ]);
       jest.spyOn(fixture.internals, 'assertCashAdvanceRowsReady').mockImplementation(() => undefined);
@@ -213,22 +419,14 @@ describe('CashAdvanceService', () => {
     expect(service.isSubmittedStatus(CashAdvanceStatus.CANCELLED)).toBe(false);
   });
 
-  it('requires a default account and at least one complete non-zero row before submission', () => {
+  it('requires an Advance Recipient and a non-zero amount before submission', () => {
     expect(() =>
-      service.assertCashAdvanceDtoReady({
-        documentDate: '2026-09-01',
-        accountCode: '1300',
-        items: [{ partyCode: 'EMP-001', partyName: 'Employee', amount: '100.00' }],
-      }),
+      service.assertCashAdvanceDtoReady({ documentDate: '2026-09-01', partyCode: 'EMP-001', partyName: 'Employee', amount: '100.00' }),
     ).not.toThrow();
-
-    expect(() =>
-      service.assertCashAdvanceDtoReady({
-        documentDate: '2026-09-01',
-        accountCode: '1300',
-        items: [{ partyCode: 'EMP-001', partyName: 'Employee', amount: '0.00' }],
-      }),
-    ).toThrow(BadRequestException);
+    expect(() => service.assertCashAdvanceDtoReady({ documentDate: '2026-09-01', partyCode: 'EMP-001', partyName: 'Employee', amount: '0.00' })).toThrow(
+      BadRequestException,
+    );
+    expect(() => service.assertCashAdvanceDtoReady({ documentDate: '2026-09-01', amount: '100.00' })).toThrow(BadRequestException);
   });
 
   it('resolves line transaction numbers to the parent CA transaction number', () => {
@@ -258,7 +456,6 @@ describe('CashAdvanceService', () => {
         id: 91n,
         companyId: 7,
         transactionNo: 'CA-000001',
-        details: [],
         amount: 100,
         documentDate: new Date('2026-09-30'),
         currencyCode: 'PHP',
@@ -349,19 +546,71 @@ describe('CashAdvanceService', () => {
     await expect(guardedService.assertStatusChangeAllowedWhenUsed(7, rows, CashAdvanceStatus.DRAFT)).rejects.toThrow('already used in CV-000001');
   });
 
-  it('writes one header and separate detail rows for a multi-item advance', async () => {
-    const requestorTerm = { id: 30n, name: '30 Days', period: 30, dateMode: 'DAY' };
+  it.each([
+    [undefined, 'EMPLOYEE'],
+    [{ limitSource: 'TYPE' }, 'TYPE'],
+    [{ limit: '100' }, null],
+  ] as const)('saves the limit source consistently when a draft has snapshot %s', async (snapshot, expectedSource) => {
     const tx = {
-      party: { findMany: jest.fn().mockResolvedValue([{ id: 10n, partyName: 'Requestor', liquidationTermId: 30n, liquidationTerm: requestorTerm }]) },
-      cashAdvance: { create: jest.fn().mockResolvedValue({ id: 91n }) },
-      cashAdvanceDetail: { createMany: jest.fn().mockResolvedValue({ count: 2 }) },
-    };
-    const prisma = {
-      party: {
-        findFirst: jest.fn().mockResolvedValue({ id: 9n, liquidationTermId: 7n, liquidationTerm: { id: 7n, name: '7 Days', period: 7, dateMode: 'DAY' } }),
+      defaultAccount: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ id: 6n, name: 'Employee Advances', expenseCoa: { id: 8n, accountCode: '1130', accountTitle: 'Employee Advances' } }),
       },
+      cashAdvanceType: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ id: 4n, advanceDisbursementTypeId: 6n, name: 'Travel', limit: new Prisma.Decimal(1000), liquidationTerm: null }),
+      },
+      cashAdvance: { update: jest.fn().mockResolvedValue({ id: 91n }) },
+      party: { findFirst: jest.fn().mockResolvedValue({ id: 9n }) },
     };
-    const persistenceService = new CashAdvanceService({ persistence: prisma } as unknown as BooksPrismaService, dummyCore, dummyModuleSettings) as unknown as {
+    const persistenceService = new CashAdvanceService({ persistence: {} } as unknown as BooksPrismaService, dummyCore, {
+      getCashAdvanceSettings: jest.fn().mockResolvedValue({ ...DefaultCashAdvanceSettings, limitSource: 'EMPLOYEE' }),
+    } as never) as unknown as { createRows: (...args: unknown[]) => Promise<void> };
+    await persistenceService.createRows(
+      { id: 7 },
+      1,
+      2,
+      'CA-000001',
+      {
+        documentDate: '2026-09-01',
+        status: CashAdvanceStatus.DRAFT,
+        cashAdvanceTypeId: '4',
+        partyCode: 'EMP-1',
+        partyName: 'Employee',
+        amount: '100.00',
+      },
+      tx,
+      91n,
+      null,
+      snapshot,
+    );
+    expect(tx.cashAdvance.update).toHaveBeenCalledWith(
+      expect.objectContaining({ data: expect.objectContaining({ cashAdvanceTypeSnapshot: expect.objectContaining({ limitSource: expectedSource }) }) }),
+    );
+  });
+
+  it('writes a single Cash Advance with its recipient, requestor and account', async () => {
+    const tx = {
+      defaultAccount: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ id: 6n, name: 'Employee Advances', expenseCoa: { id: 8n, accountCode: '1130', accountTitle: 'Employee Advances' } }),
+      },
+      cashAdvanceType: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ id: 4n, advanceDisbursementTypeId: 6n, name: 'Travel', limit: null, liquidationTerm: null, dueDateBasis: 'CASH_RELEASE' }),
+      },
+      party: {
+        findFirst: jest
+          .fn()
+          .mockImplementation(({ where }: { where: { partyCodeNo: string } }) => Promise.resolve({ id: where.partyCodeNo === 'EMP-1' ? 9n : 10n })),
+      },
+      cashAdvance: { create: jest.fn().mockResolvedValue({ id: 91n }) },
+    };
+    const persistenceService = new CashAdvanceService({ persistence: {} } as unknown as BooksPrismaService, dummyCore, dummyModuleSettings) as unknown as {
       createRows: (...args: unknown[]) => Promise<void>;
     };
 
@@ -372,13 +621,18 @@ describe('CashAdvanceService', () => {
       'CA-000001',
       {
         documentDate: '2026-09-01',
-        partyName: 'Requestor',
+        cashAdvanceTypeId: '4',
         status: CashAdvanceStatus.DRAFT,
+        partyCode: 'EMP-1',
+        partyName: 'Recipient',
+        requestorCode: 'EMP-2',
+        requestorName: 'Requestor',
+        amount: '300.00',
+        particulars: '  Client meeting  ',
         remarks: '  Field visit  ',
-        items: [
-          { partyCode: 'EMP-1', partyName: 'First', amount: '100.00' },
-          { partyCode: 'EMP-2', partyName: 'Second', amount: '200.00', particulars: '  Client meeting  ' },
-        ],
+        // Client-supplied accounts are ignored: the Cash Advance Type decides the advance account.
+        disbursementTypeId: '999',
+        accountCode: 'WRONG',
       },
       tx,
     );
@@ -388,38 +642,71 @@ describe('CashAdvanceService', () => {
     expect(tx.cashAdvance.create.mock.calls[0][0].data).toEqual(
       expect.objectContaining({
         transactionNo: 'CA-000001',
-        amount: expect.objectContaining({}),
-        partyNameSnapshot: 'Requestor',
+        partyId: 9n,
+        partyCodeSnapshot: 'EMP-1',
+        partyNameSnapshot: 'Recipient',
+        requestorPartyId: 10n,
+        requestorCodeSnapshot: 'EMP-2',
+        requestorNameSnapshot: 'Requestor',
+        disbursementTypeId: 6n,
+        disbursementTypeSnapshot: 'Employee Advances',
+        disbursementAccountId: 8n,
+        accountCodeSnapshot: '1130',
+        particulars: 'Client meeting',
         remarks: 'Field visit',
-        liquidationTermId: 30n,
-        liquidationDueDate: new Date('2026-10-01'),
+        liquidationTermId: null,
+        // Fund-release basis: the 48-hour clock starts when the release CV/DV posts, not at the CA Date.
+        liquidationDueDate: null,
+        liquidationDueAt: null,
+        cashAdvanceTypeSnapshot: expect.objectContaining({ dueDateBasis: 'CASH_RELEASE', term: 48, termUnit: 'HOUR' }),
       }),
     );
     expect(String(tx.cashAdvance.create.mock.calls[0][0].data.amount)).toBe('300');
-    expect(tx.cashAdvanceDetail.createMany).toHaveBeenCalledWith({
-      data: [
-        expect.objectContaining({ cashAdvanceId: 91n, lineNumber: 1, particulars: 'Field visit' }),
-        expect.objectContaining({ cashAdvanceId: 91n, lineNumber: 2, particulars: 'Client meeting' }),
-      ],
-    });
-    for (const detail of tx.cashAdvanceDetail.createMany.mock.calls[0][0].data) {
-      expect(detail).not.toHaveProperty('remarks');
-    }
   });
 
-  it('persists the selected employee disbursement type and optional bank transfer details', async () => {
+  it('rejects an Advance Recipient from another company', async () => {
+    const tx = {
+      defaultAccount: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ id: 6n, name: 'Employee Advances', expenseCoa: { id: 8n, accountCode: '1130', accountTitle: 'Employee Advances' } }),
+      },
+      cashAdvanceType: { findFirst: jest.fn().mockResolvedValue({ id: 4n, advanceDisbursementTypeId: 6n, name: 'Travel', liquidationTerm: null }) },
+      party: { findFirst: jest.fn().mockResolvedValue(null) },
+      cashAdvance: { create: jest.fn() },
+    };
+    const persistenceService = new CashAdvanceService({ persistence: {} } as unknown as BooksPrismaService, dummyCore, dummyModuleSettings) as unknown as {
+      createRows: (...args: unknown[]) => Promise<void>;
+    };
+    await expect(
+      persistenceService.createRows(
+        { id: 7 },
+        1,
+        2,
+        'CA-000001',
+        { documentDate: '2026-09-01', cashAdvanceTypeId: '4', status: CashAdvanceStatus.DRAFT, partyCode: 'EMP-X', partyName: 'X', amount: '1' },
+        tx,
+      ),
+    ).rejects.toThrow('Advance Recipient EMP-X does not belong to this company.');
+    expect(tx.cashAdvance.create).not.toHaveBeenCalled();
+  });
+
+  it('persists optional bank transfer details', async () => {
     const disbursementType = { id: 6n, name: 'Employee Advances', expenseCoa: { id: 8n, accountCode: '1130', accountTitle: 'Employee Advances' } };
     const tx = {
       defaultAccount: { findFirst: jest.fn().mockResolvedValue(disbursementType) },
+      cashAdvanceType: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue({ id: 4n, advanceDisbursementTypeId: 6n, name: 'Travel', limit: null, liquidationTerm: null, dueDateBasis: 'CASH_RELEASE' }),
+      },
+      party: { findFirst: jest.fn().mockResolvedValue({ id: 9n }) },
       bankAccount: { findFirst: jest.fn().mockResolvedValue({ id: 12n, accountNumber: '1234567890' }) },
       cashAdvance: { create: jest.fn().mockResolvedValue({ id: 91n }) },
-      cashAdvanceDetail: { createMany: jest.fn().mockResolvedValue({ count: 1 }) },
     };
-    const persistenceService = new CashAdvanceService(
-      { persistence: { party: { findFirst: jest.fn().mockResolvedValue(null) } } } as unknown as BooksPrismaService,
-      dummyCore,
-      dummyModuleSettings,
-    ) as unknown as { createRows: (...args: unknown[]) => Promise<void> };
+    const persistenceService = new CashAdvanceService({ persistence: {} } as unknown as BooksPrismaService, dummyCore, dummyModuleSettings) as unknown as {
+      createRows: (...args: unknown[]) => Promise<void>;
+    };
 
     await persistenceService.createRows(
       { id: 7 },
@@ -428,11 +715,14 @@ describe('CashAdvanceService', () => {
       'CA-000001',
       {
         documentDate: '2026-10-28',
+        cashAdvanceTypeId: '4',
         status: CashAdvanceStatus.DRAFT,
         fromBankId: '12',
         toBank: 'Receiving Bank',
         toAccountNo: '99887766',
-        items: [{ partyCode: 'EMP-1', partyName: 'Employee', amount: '100.00', disbursementTypeId: '6' }],
+        partyCode: 'EMP-1',
+        partyName: 'Employee',
+        amount: '100.00',
       },
       tx,
     );
@@ -446,52 +736,6 @@ describe('CashAdvanceService', () => {
         toAccountNo: '99887766',
       }),
     });
-    expect(tx.cashAdvanceDetail.createMany).toHaveBeenCalledWith({
-      data: [
-        expect.objectContaining({
-          disbursementTypeId: 6n,
-          disbursementTypeSnapshot: 'Employee Advances',
-          disbursementAccountId: 8n,
-          accountCodeSnapshot: '1130',
-        }),
-      ],
-    });
-  });
-
-  it('persists the header disbursement type on every CA row without an explicit type', async () => {
-    const disbursementType = { id: 6n, name: 'Employee Advances', expenseCoa: { id: 8n, accountCode: '1130', accountTitle: 'Employee Advances' } };
-    const tx = {
-      defaultAccount: { findFirst: jest.fn().mockResolvedValue(disbursementType) },
-      cashAdvance: { create: jest.fn().mockResolvedValue({ id: 91n }) },
-      cashAdvanceDetail: { createMany: jest.fn().mockResolvedValue({ count: 2 }) },
-    };
-    const service = new CashAdvanceService(
-      { persistence: { party: { findFirst: jest.fn().mockResolvedValue(null) } } } as unknown as BooksPrismaService,
-      dummyCore,
-      dummyModuleSettings,
-    ) as unknown as { createRows: (...args: unknown[]) => Promise<void> };
-
-    await service.createRows(
-      { id: 7 },
-      1,
-      2,
-      'CA-000001',
-      {
-        documentDate: '2026-10-28',
-        status: CashAdvanceStatus.DRAFT,
-        disbursementTypeId: '6',
-        items: [
-          { partyCode: 'EMP-1', partyName: 'First', amount: '100.00' },
-          { partyCode: 'EMP-2', partyName: 'Second', amount: '200.00' },
-        ],
-      },
-      tx,
-    );
-
-    expect(tx.cashAdvanceDetail.createMany.mock.calls[0][0].data).toEqual([
-      expect.objectContaining({ disbursementTypeId: 6n, disbursementAccountId: 8n, accountCodeSnapshot: '1130' }),
-      expect.objectContaining({ disbursementTypeId: 6n, disbursementAccountId: 8n, accountCodeSnapshot: '1130' }),
-    ]);
   });
 
   it('loads approval history and audit trail for a cash advance', async () => {
@@ -552,5 +796,71 @@ describe('CashAdvanceService', () => {
     const auditResult = await caService.getAuditTrail({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, 'CA-000001');
     expect(auditResult.events).toHaveLength(1);
     expect(auditResult.events[0].actorName).toBe('Employee');
+  });
+
+  describe('quick entry', () => {
+    function createQuickEntryFixture() {
+      const tx = { marker: 'tx' };
+      const prisma = { $transaction: jest.fn(async (callback: (client: typeof tx) => Promise<unknown>) => callback(tx)) };
+      const caService = new CashAdvanceService(
+        { persistence: prisma } as unknown as BooksPrismaService,
+        { assertCompanyAccess: jest.fn().mockResolvedValue(undefined) } as unknown as CoreLookupService,
+        dummyModuleSettings,
+      );
+      const internals = caService as unknown as {
+        resolveBranchUnitId: () => Promise<number>;
+        createInTransaction: (...args: unknown[]) => Promise<string>;
+      };
+      jest.spyOn(internals, 'resolveBranchUnitId').mockResolvedValue(2);
+      const createInTransaction = jest.spyOn(internals, 'createInTransaction');
+      const user = { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never;
+      return { caService, tx, prisma, createInTransaction, user };
+    }
+    const entry = (partyCode: string): CreateCashAdvanceDto => ({
+      documentDate: '2026-11-18',
+      cashAdvanceTypeId: '4',
+      requestorCode: 'EMP-0',
+      requestorName: 'Requestor',
+      partyCode,
+      partyName: partyCode,
+      amount: '1000.00',
+    });
+
+    it('creates one draft Cash Advance per entry in a single transaction', async () => {
+      const fixture = createQuickEntryFixture();
+      fixture.createInTransaction.mockResolvedValueOnce('CA-TMP-000001').mockResolvedValueOnce('CA-TMP-000002');
+
+      await expect(fixture.caService.createQuickEntry(fixture.user, { entries: [entry('EMP-1'), entry('EMP-2')] })).resolves.toEqual({
+        transactionNos: ['CA-TMP-000001', 'CA-TMP-000002'],
+      });
+      expect(fixture.prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(fixture.createInTransaction).toHaveBeenCalledTimes(2);
+      for (const call of fixture.createInTransaction.mock.calls) {
+        expect(call[4]).toBe(CashAdvanceStatus.DRAFT);
+        expect(call[5]).toBe(fixture.tx);
+      }
+      expect(fixture.createInTransaction.mock.calls[1][3]).toEqual(expect.objectContaining({ partyCode: 'EMP-2', branchUnitId: 2 }));
+    });
+
+    it('prefixes a failing entry with its row number so nothing is saved', async () => {
+      const fixture = createQuickEntryFixture();
+      fixture.createInTransaction.mockResolvedValueOnce('CA-TMP-000001').mockRejectedValueOnce(new BadRequestException('Select a Cash Advance Type.'));
+
+      await expect(fixture.caService.createQuickEntry(fixture.user, { entries: [entry('EMP-1'), entry('EMP-2')] })).rejects.toThrow(
+        'Row 2: Select a Cash Advance Type.',
+      );
+    });
+
+    it('validates required columns before opening the transaction', async () => {
+      const fixture = createQuickEntryFixture();
+
+      await expect(fixture.caService.createQuickEntry(fixture.user, { entries: [entry('EMP-1'), { ...entry(''), partyCode: '' }] })).rejects.toThrow(
+        'Row 2: Select an Advance Recipient.',
+      );
+      await expect(fixture.caService.createQuickEntry(fixture.user, { entries: [{ ...entry('EMP-1'), amount: '0' }] })).rejects.toThrow(
+        'Row 1: Enter an amount greater than zero.',
+      );
+      expect(fixture.prisma.$transaction).not.toHaveBeenCalled();
+    });
   });
 });

@@ -52,6 +52,19 @@ describe('EntitlementService', () => {
     ).toEqual(['TM']);
   });
 
+  it('adds granted add-on modules on top of plan modules without duplicates', () => {
+    const service = new EntitlementService();
+    const source = buildSource({
+      planSystems: [{ modules: [buildPlanModule(5, 'TM')] }],
+      addOns: [
+        { addOn: { modules: [buildPlanModule(5, 'TM'), buildPlanModule(11, 'FIN_REPORTS')] } },
+        { addOn: { modules: [buildPlanModule(12, 'WEBHOOKS', false)] } },
+      ],
+    });
+
+    expect(service.getEnabledModuleCodes(source)).toEqual(['TM', 'FIN_REPORTS']);
+  });
+
   it('returns empty modules when no usable plan exists', () => {
     const service = new EntitlementService();
 
@@ -103,9 +116,11 @@ describe('EntitlementService', () => {
 
 function buildSource({
   planSystems = [{ modules: [buildPlanModule(5, 'TM')] }],
+  addOns = [],
   noPlan = false,
 }: {
   planSystems?: Array<{ modules: Array<ReturnType<typeof buildPlanModule>> }>;
+  addOns?: Array<{ addOn: { modules: Array<ReturnType<typeof buildPlanModule>> } }>;
   noPlan?: boolean;
 } = {}) {
   return {
@@ -114,6 +129,7 @@ function buildSource({
         ? []
         : [
             {
+              addOns,
               plan: {
                 systems: planSystems.map((planSystem) => ({
                   system: {

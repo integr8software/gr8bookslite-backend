@@ -54,6 +54,17 @@ test('database verification checks migrations and permission architecture', () =
   }
 });
 
+test('staging rebuild resets only the Books database, then repairs and verifies', () => {
+  const reset = scripts['db:reset:books:staging'];
+  assert.match(reset, /run-with-process-env\.cjs staging ts-node scripts\/shared\/run-domain-prisma\.ts books reset/);
+
+  const rebuild = scripts['db:rebuild:staging'];
+  assert.match(rebuild, /db:reset:books:staging/);
+  assert.match(rebuild, /db:repair:company-bootstrap:staging -- --apply/);
+  assert.match(rebuild, /db:verify:staging/);
+  assert.doesNotMatch(rebuild, /core reset|db:reset:local|seed:local/);
+});
+
 test('migration history verification is available for every environment', () => {
   for (const environment of ['local', 'shared', 'staging', 'production']) {
     assert.match(scripts[`db:verify-migrations:${environment}`], /verifyMigrationHistory\.ts/);

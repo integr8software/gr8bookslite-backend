@@ -1,66 +1,24 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { CashAdvanceStatus } from '#gr8neo/prisma/books';
 import { Transform, Type } from 'class-transformer';
-import { IsArray, IsDateString, IsEnum, IsInt, IsNotEmpty, IsNumberString, IsOptional, IsString, Max, MaxLength, Min, ValidateNested } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  IsArray,
+  IsDateString,
+  Matches,
+  IsEnum,
+  IsInt,
+  IsNotEmpty,
+  IsNumberString,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  ValidateNested,
+} from 'class-validator';
 import { normalizeNumberStringInput } from '../../../../common/utils/dto-transform.util';
-
-export class CashAdvanceItemDto {
-  @ApiPropertyOptional({ example: 'EMP-0017' })
-  @IsString()
-  @IsOptional()
-  id?: string;
-
-  @ApiPropertyOptional({ example: 'EMP-0017' })
-  @IsString()
-  @IsOptional()
-  partyCode?: string;
-
-  @ApiPropertyOptional({ example: 'Maria Santos' })
-  @IsString()
-  @IsOptional()
-  partyName?: string;
-
-  @ApiPropertyOptional({ description: 'Employee Advances disbursement type ID' })
-  @IsString()
-  @IsOptional()
-  disbursementTypeId?: string;
-
-  @ApiPropertyOptional({ description: 'Disbursement type name snapshot' })
-  @IsString()
-  @IsOptional()
-  disbursementType?: string;
-
-  @ApiPropertyOptional({ example: '50000.00' })
-  @IsString()
-  @IsOptional()
-  cashAdvanceLimit?: string;
-
-  @ApiPropertyOptional({ example: '12500.00' })
-  @IsString()
-  @IsOptional()
-  cashAdvanceBalance?: string;
-
-  @ApiPropertyOptional({ example: 'Travel advance' })
-  @IsString()
-  @IsOptional()
-  particulars?: string;
-
-  @ApiPropertyOptional({ example: 'Operations' })
-  @IsString()
-  @IsOptional()
-  responsibilityCenter?: string;
-
-  @ApiPropertyOptional({ description: 'Responsibility center ID' })
-  @IsString()
-  @IsOptional()
-  responsibilityCenterId?: string;
-
-  @ApiPropertyOptional({ example: '12500.00' })
-  @Transform(({ value }) => normalizeNumberStringInput(value))
-  @IsNumberString()
-  @IsOptional()
-  amount?: string;
-}
 
 export class CashAdvanceAccountingEntryDto {
   @ApiPropertyOptional({ example: '5000' })
@@ -162,6 +120,22 @@ export class CreateCashAdvanceDto {
   @IsNotEmpty()
   documentDate: string;
 
+  @ApiPropertyOptional({ description: 'Company Cash Advance Type ID. Required when submitting a new Cash Advance.' })
+  @IsOptional()
+  @IsString()
+  cashAdvanceTypeId?: string;
+
+  @ApiPropertyOptional({ description: 'Expected arrival or activity completion date for event-based types.' })
+  @IsOptional()
+  @IsDateString()
+  expectedEventDate?: string;
+
+  @ApiPropertyOptional({ description: 'Exact expected arrival/completion instant, including timezone.' })
+  @IsOptional()
+  @IsDateString()
+  @Matches(/T\d{2}:\d{2}.*(?:Z|[+-]\d{2}:\d{2})$/)
+  expectedEventAt?: string;
+
   @ApiPropertyOptional({ description: 'Liquidation Term ID selected for this Cash Advance.' })
   @IsOptional()
   @IsString()
@@ -192,15 +166,37 @@ export class CreateCashAdvanceDto {
   @IsOptional()
   transNo?: string;
 
-  @ApiPropertyOptional({ example: 'EMP-0017' })
+  @ApiPropertyOptional({ description: 'Advance Recipient: employee Party code accountable for the funds.', example: 'EMP-0017' })
   @IsString()
   @IsOptional()
   partyCode?: string;
 
-  @ApiPropertyOptional({ example: 'Maria Santos' })
+  @ApiPropertyOptional({ description: 'Advance Recipient name.', example: 'Maria Santos' })
   @IsString()
   @IsOptional()
   partyName?: string;
+
+  @ApiPropertyOptional({ description: 'Requestor Party code (who files the request).', example: 'EMP-0003' })
+  @IsString()
+  @IsOptional()
+  requestorCode?: string;
+
+  @ApiPropertyOptional({ description: 'Requestor name.', example: 'Juan Dela Cruz' })
+  @IsString()
+  @IsOptional()
+  requestorName?: string;
+
+  @ApiPropertyOptional({ description: 'Requested Cash Advance amount.', example: '12500.00' })
+  @Transform(({ value }) => normalizeNumberStringInput(value))
+  @IsNumberString()
+  @IsOptional()
+  amount?: string;
+
+  @ApiPropertyOptional({ example: 'Travel advance', maxLength: 500 })
+  @IsString()
+  @IsOptional()
+  @MaxLength(500)
+  particulars?: string;
 
   @ApiPropertyOptional({ example: 'Implementation Projects' })
   @IsString()
@@ -278,13 +274,6 @@ export class CreateCashAdvanceDto {
   @IsOptional()
   status?: CashAdvanceStatus;
 
-  @ApiPropertyOptional({ type: () => [CashAdvanceItemDto] })
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => CashAdvanceItemDto)
-  @IsOptional()
-  items?: CashAdvanceItemDto[];
-
   @ApiPropertyOptional({ type: () => [CashAdvanceAccountingEntryDto] })
   @IsArray()
   @ValidateNested({ each: true })
@@ -294,6 +283,36 @@ export class CreateCashAdvanceDto {
 }
 
 export class UpdateCashAdvanceDto extends CreateCashAdvanceDto {}
+
+export const CashAdvanceQuickEntryMaxRows = 50;
+
+export class CreateCashAdvanceQuickEntryDto {
+  @ApiPropertyOptional({ description: 'Branch Unit ID applied to every entry', example: 1 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsInt()
+  @Min(1)
+  branchUnitId?: number;
+
+  @ApiProperty({ type: () => [CreateCashAdvanceDto], description: 'One Cash Advance draft is created per entry.' })
+  @IsArray()
+  @ArrayMinSize(1)
+  @ArrayMaxSize(CashAdvanceQuickEntryMaxRows)
+  @ValidateNested({ each: true })
+  @Type(() => CreateCashAdvanceDto)
+  entries!: CreateCashAdvanceDto[];
+}
+
+export class CashAdvanceQuickEntryResponseDto {
+  @ApiProperty({ type: [String], description: 'Transaction numbers of the created drafts, in entry order.' })
+  transactionNos!: string[];
+}
+
+export class UpdateCashAdvanceEventDateDto {
+  @ApiProperty({ description: 'Actual arrival or activity completion date (YYYY-MM-DD) or exact ISO date-time.' })
+  @IsDateString()
+  eventDate!: string;
+}
 
 export class UpdateCashAdvanceStatusDto {
   @ApiProperty({ enum: CashAdvanceStatus, example: CashAdvanceStatus.FOR_APPROVAL })
@@ -374,6 +393,12 @@ export class CashAdvancePaginationMetaDto {
 }
 
 export class CashAdvanceRecordResponseDto {
+  @ApiPropertyOptional() cashAdvanceTypeId?: string | null;
+  @ApiPropertyOptional() cashAdvanceTypeName?: string;
+  @ApiPropertyOptional() expectedEventDate?: string;
+  @ApiPropertyOptional() actualEventDate?: string;
+  @ApiPropertyOptional() expectedEventAt?: string;
+  @ApiPropertyOptional() actualEventAt?: string;
   @ApiProperty({ example: 'CA-2026-000001' })
   id: string;
 
@@ -392,6 +417,18 @@ export class CashAdvanceRecordResponseDto {
   @ApiPropertyOptional({ description: 'Liquidation deadline.' })
   liquidationDueDate?: string;
 
+  @ApiPropertyOptional({ description: 'Exact liquidation due instant (ISO). Empty until the fund release posts for a fund-release basis.' })
+  liquidationDueAt?: string;
+
+  @ApiPropertyOptional({ description: 'Posting time of the first effective fund release (ISO).' })
+  releasedAt?: string;
+
+  @ApiPropertyOptional({
+    enum: ['CASH_RELEASE', 'ACTUAL_ARRIVAL', 'ACTIVITY_COMPLETION', ''],
+    description: 'Due date basis snapshotted from the Cash Advance Type.',
+  })
+  dueDateBasis?: string;
+
   @ApiPropertyOptional({ description: 'Requested Date Needed.' })
   dateNeededAt?: string;
 
@@ -409,6 +446,18 @@ export class CashAdvanceRecordResponseDto {
 
   @ApiProperty({ example: 'Maria Santos' })
   partyName: string;
+
+  @ApiPropertyOptional({ description: 'Requestor Party code.' })
+  requestorCode?: string;
+
+  @ApiPropertyOptional({ description: 'Requestor name.' })
+  requestorName?: string;
+
+  @ApiPropertyOptional({ description: 'Particulars.' })
+  particulars?: string;
+
+  @ApiPropertyOptional({ description: 'Approved amount when approval amounts are enabled.' })
+  approvedAmount?: string | null;
 
   @ApiPropertyOptional({ example: 'IMPL-PROJ' })
   projectCode?: string;
@@ -518,4 +567,40 @@ export class CashAdvanceListResponseDto {
 export class CashAdvanceSingleResponseDto {
   @ApiProperty({ type: () => CashAdvanceRecordResponseDto })
   data: CashAdvanceRecordResponseDto;
+}
+
+export class GetCashAdvanceEmployeeBalancesQueryDto {
+  @ApiProperty({ description: 'Comma-separated employee Party codes.', example: 'EMP-001,EMP-002' })
+  @IsString()
+  partyCodes!: string;
+
+  @ApiPropertyOptional({ description: 'Selected Cash Advance Type ID; required for TYPE-sourced limits.' })
+  @IsOptional()
+  @IsString()
+  cashAdvanceTypeId?: string;
+
+  @ApiPropertyOptional({ description: 'Branch unit used to resolve Module Settings.' })
+  @IsOptional()
+  @IsString()
+  branchUnitId?: string;
+
+  @ApiPropertyOptional({ description: 'Cash Advance being edited; excluded from outstanding usage.' })
+  @IsOptional()
+  @IsString()
+  excludeId?: string;
+}
+
+export class CashAdvanceEmployeeBalanceDto {
+  @ApiProperty() partyId!: string;
+  @ApiProperty() partyCode!: string;
+  @ApiProperty() partyName!: string;
+  @ApiProperty({ nullable: true, type: String, description: 'Applicable Cash Advance limit, or null when none applies.' }) limit!: string | null;
+  @ApiProperty({ description: 'Outstanding advances counted against the limit.' }) outstanding!: string;
+  @ApiProperty({ nullable: true, type: String, description: 'Cash Advance Balance: limit less outstanding, floored at zero.' }) balance!: string | null;
+  @ApiProperty({ nullable: true, enum: ['TYPE', 'EMPLOYEE'] }) limitSource!: 'TYPE' | 'EMPLOYEE' | null;
+  @ApiProperty() hasActiveAdvance!: boolean;
+}
+
+export class CashAdvanceEmployeeBalancesResponseDto {
+  @ApiProperty({ type: () => CashAdvanceEmployeeBalanceDto, isArray: true }) records!: CashAdvanceEmployeeBalanceDto[];
 }

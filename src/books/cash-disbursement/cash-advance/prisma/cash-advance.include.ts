@@ -12,7 +12,8 @@ export const CashAdvanceInclude = {
       cashAdvanceLimit: true,
     },
   },
-  details: { orderBy: { lineNumber: 'asc' }, include: { disbursementAccount: true, disbursementType: true } },
+  disbursementAccount: true,
+  disbursementType: true,
 } satisfies Prisma.CashAdvanceInclude;
 
 export type CashAdvanceWithPayload = Prisma.CashAdvanceGetPayload<{

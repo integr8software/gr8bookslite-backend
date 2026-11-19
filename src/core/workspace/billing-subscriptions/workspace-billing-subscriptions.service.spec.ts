@@ -97,6 +97,7 @@ describe('WorkspaceBillingSubscriptionsService', () => {
     );
 
     const prisma = {
+      addOn: { findMany: jest.fn().mockResolvedValue([]) },
       company: {
         findMany: companyFindMany,
         findUnique: companyFindUnique,

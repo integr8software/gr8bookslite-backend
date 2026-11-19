@@ -523,7 +523,12 @@ export class PurchaseOrderService {
     const term =
       termId || dto.termsOfPayment
         ? await this.prisma.term.findFirst({
-            where: { companyId, deletedAt: null, ...(termId ? { id: termId } : { name: { equals: dto.termsOfPayment?.trim(), mode: 'insensitive' } }) },
+            where: {
+              companyId,
+              deletedAt: null,
+              dateMode: { not: 'HOUR' },
+              ...(termId ? { id: termId } : { name: { equals: dto.termsOfPayment?.trim(), mode: 'insensitive' } }),
+            },
           })
         : null;
     if (termId && !term) throw new BadRequestException('Select valid Terms of Payment from maintenance.');
