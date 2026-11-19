@@ -35,8 +35,9 @@ describe('SalesQuotationService', () => {
     };
     const update = jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...existing, ...data }));
     const tx = {
+      salesOrder: { findMany: jest.fn().mockResolvedValue([]) },
       salesQuotation: { update, findUniqueOrThrow: jest.fn().mockResolvedValue(existing) },
-      salesQuotationEntry: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      salesQuotationEntry: { findMany: jest.fn().mockResolvedValue([]), deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
     };
     const prisma = {
       persistence: {
@@ -94,8 +95,9 @@ describe('SalesQuotationService', () => {
     const findDiscount = jest.fn().mockResolvedValue(null);
     const auditCreate = jest.fn().mockResolvedValue({});
     const tx = {
+      salesOrder: { findMany: jest.fn().mockResolvedValue([]) },
       salesQuotation: { create, update, findUniqueOrThrow },
-      salesQuotationEntry: { deleteMany, createMany },
+      salesQuotationEntry: { findMany: jest.fn().mockResolvedValue([]), deleteMany, createMany },
       discount: { findFirst: findDiscount },
       auditLog: { create: auditCreate },
     };
@@ -194,8 +196,9 @@ describe('SalesQuotationService', () => {
     const update = jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...existing, ...data }));
     const findUniqueOrThrow = jest.fn().mockImplementation(() => Promise.resolve({ ...existing, status: 'FOR_APPROVAL' }));
     const tx = {
+      salesOrder: { findMany: jest.fn().mockResolvedValue([]) },
       salesQuotation: { update, findUniqueOrThrow },
-      salesQuotationEntry: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      salesQuotationEntry: { findMany: jest.fn().mockResolvedValue([]), deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
     };
     const prisma = {
       persistence: {
@@ -271,8 +274,9 @@ describe('SalesQuotationService', () => {
       return Promise.resolve(saved);
     });
     const tx = {
+      salesOrder: { findMany: jest.fn().mockResolvedValue([]) },
       salesQuotation: { update, findUniqueOrThrow: jest.fn().mockImplementation(() => Promise.resolve(saved)) },
-      salesQuotationEntry: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      salesQuotationEntry: { findMany: jest.fn().mockResolvedValue([]), deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
     };
     const prisma = {
       persistence: {
@@ -310,7 +314,8 @@ describe('SalesQuotationService', () => {
     const findDiscount = jest.fn().mockResolvedValue({ id: 77n, valueType: 'PERCENTAGE', value: new Prisma.Decimal(10) });
     const deleteMany = jest.fn().mockResolvedValue({ count: 0 });
     const tx = {
-      salesQuotationEntry: { deleteMany, createMany },
+      salesOrder: { findMany: jest.fn().mockResolvedValue([]) },
+      salesQuotationEntry: { findMany: jest.fn().mockResolvedValue([]), deleteMany, createMany },
       discount: { findFirst: findDiscount },
     };
     const service = new SalesQuotationService({ persistence: {} } as never, {} as never, {} as ApprovalManagementService) as unknown as {
@@ -360,5 +365,25 @@ describe('SalesQuotationService', () => {
     expect(Number(savedEntries[1].vatAmount)).toBe(8.04);
     expect(Number(savedEntries[1].netOfVatAmount)).toBeCloseTo(66.96);
     expect(Number(savedEntries[1].netAmount)).toBe(75);
+  });
+
+  it('keeps existing entry IDs on edit so linked Sales Orders still match their source lines', async () => {
+    const createMany = jest.fn().mockResolvedValue({ count: 2 });
+    const tx = {
+      salesQuotationEntry: { findMany: jest.fn().mockResolvedValue([{ id: 11n }]), deleteMany: jest.fn().mockResolvedValue({ count: 1 }), createMany },
+      discount: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    const service = new SalesQuotationService({ persistence: {} } as never, {} as never, {} as ApprovalManagementService) as unknown as {
+      replaceEntries: (client: typeof tx, companyId: number, branchUnitId: number, salesQuotationId: bigint, items: unknown) => Promise<void>;
+    };
+
+    await service.replaceEntries(tx, 12, 4, 31n, [
+      { id: '11', itemCode: 'ITM-1', itemName: 'Kept', quantity: 3, itemPrice: 100 },
+      { id: 'draft-row-2', itemCode: 'ITM-2', itemName: 'New', quantity: 1, itemPrice: 50 },
+    ]);
+
+    const [kept, added] = createMany.mock.calls[0][0].data;
+    expect(kept.id).toBe(11n);
+    expect(added.id).toBeUndefined();
   });
 });

@@ -464,4 +464,89 @@ describe('SalesOrderService', () => {
     const savedEntry = createMany.mock.calls[0]?.[0].data[0];
     expect(Number(savedEntry.netOfVatAmount)).toBeCloseTo(66.96, 4);
   });
+
+  it('limits a quotation-linked SO to the SQ quantity not yet committed by other SOs', async () => {
+    const quotation = {
+      id: 40n,
+      companyId: 12,
+      branchUnitId: 4,
+      transactionNo: 'SQ000040',
+      status: 'Approved',
+      customerName: 'Acme Trading',
+      formValues: { partyCode: 'CUS-1' },
+      entries: [
+        {
+          id: 401n,
+          itemId: 'item-1',
+          itemCode: 'ITM-1',
+          itemName: 'Test item',
+          uom: 'PC',
+          quantity: new Prisma.Decimal(3),
+          discountMaintenanceId: null,
+          discountValueType: 'PERCENTAGE',
+          discountAmount: new Prisma.Decimal(0),
+          discountRate: new Prisma.Decimal(0),
+        },
+      ],
+    };
+    const priorOrders: unknown[] = [];
+    const create = jest.fn().mockImplementation(({ data }) => Promise.resolve({ id: 31n, ...data }));
+    const tx = {
+      salesQuotation: { findFirst: jest.fn().mockResolvedValue(quotation) },
+      salesOrder: {
+        findMany: jest.fn().mockImplementation(() => Promise.resolve(priorOrders)),
+        create,
+        update: jest.fn(),
+        findUniqueOrThrow: jest.fn().mockImplementation(() =>
+          Promise.resolve({
+            id: 31n,
+            branchUnitId: 4,
+            customerName: 'Acme Trading',
+            formValues: {},
+            orderDate: new Date('2026-11-18'),
+            status: 'DRAFT',
+            transactionNo: 'SO-TMP-000001',
+            entries: [],
+          }),
+        ),
+      },
+      salesOrderEntry: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      discount: { findFirst: jest.fn().mockResolvedValue(null) },
+    };
+    const transaction = jest.fn((callback: (client: typeof tx) => unknown) => callback(tx));
+    const prisma = { persistence: { $transaction: transaction } } as unknown as BooksPrismaService;
+    const core = {
+      assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+      findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 4 }),
+      numberingReferences: jest.fn().mockReturnValue({}),
+    } as unknown as CoreLookupService;
+    const approvalManagement = { resolveSalesOrderSubmissionStatus: jest.fn().mockResolvedValue('DRAFT') } as unknown as ApprovalManagementService;
+    const service = new SalesOrderService(prisma, core, approvalManagement);
+    const save = (quantity: number) =>
+      service.create(user, {
+        branchUnitId: 4,
+        customerName: 'Acme Trading',
+        orderDate: '2026-11-18',
+        grossAmount: quantity * 100,
+        formValues: {
+          sourceQuotationId: '40',
+          referenceNo: 'SQ000040',
+          items: [{ itemId: 'item-1', itemCode: 'ITM-1', uom: 'PC', quantity, itemPrice: 100, sourceQuotationEntryId: '401' }],
+        },
+      });
+
+    await expect(save(4)).rejects.toThrow('remaining quotation balance');
+    await save(3);
+    expect(create).toHaveBeenCalledTimes(1);
+    expect(transaction).toHaveBeenLastCalledWith(expect.any(Function), { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+    priorOrders.push({
+      id: 30n,
+      formValues: { sourceQuotationEntryIds: ['401'] },
+      entries: [{ id: 300n, itemId: 'item-1', itemCode: 'ITM-1', uom: 'PC', quantity: new Prisma.Decimal(2) }],
+    });
+    await expect(save(2)).rejects.toThrow('remaining quotation balance');
+    await save(1);
+    expect(create).toHaveBeenCalledTimes(2);
+  });
 });
