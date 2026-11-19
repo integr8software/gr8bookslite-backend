@@ -34,13 +34,13 @@ export class CollectionReceiptCopyFromCandidateDetailDto {
 }
 
 export class CollectionReceiptSourceReferenceDto {
-  @ApiProperty({ enum: ['SQ', 'SO', 'DR'], example: 'SO' })
+  @ApiProperty({ enum: ['SQ', 'SO', 'DR', 'SQS'], example: 'SO' })
   moduleCode: string;
 
   @ApiProperty({ example: 'SO-00001' })
   moduleRefNo: string;
 
-  @ApiProperty({ enum: ['Sales Quotation', 'Sales Order', 'Delivery Receipt'], example: 'Sales Order' })
+  @ApiProperty({ enum: ['Sales Quotation', 'Sales Order', 'Delivery Receipt', 'Service Quotation'], example: 'Sales Order' })
   sourceModule: string;
 
   @ApiPropertyOptional({ example: '123' })
@@ -54,7 +54,7 @@ export class CollectionReceiptCopyFromCandidateDto {
   @ApiProperty({ example: '125' })
   id: string;
 
-  @ApiProperty({ enum: ['Billing', 'Billing Invoice', 'Billing Statement', 'Sales Invoice'], example: 'Billing' })
+  @ApiProperty({ enum: ['Billing', 'Billing Invoice', 'Billing Statement', 'Sales Invoice', 'Service Invoice'], example: 'Billing' })
   source: string;
 
   @ApiProperty({ example: 'B-00001' })

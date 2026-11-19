@@ -70,6 +70,18 @@ export class ServiceInvoiceService {
     private readonly accountingService: ServiceInvoiceAccountingService,
   ) {}
 
+  private async assertApprovedServiceQuotationReference(tx: Prisma.TransactionClient, companyId: number, branchUnitId: number, referenceNo?: string | null) {
+    const number = cleanOptional(referenceNo);
+    if (!number || !/^SQS(?:TMP)?[-\d]/i.test(number)) return;
+    const quotation = await tx.serviceQuotation.findFirst({
+      where: { companyId, branchUnitId, deletedAt: null, transactionNo: number },
+      select: { status: true },
+    });
+    if (!quotation || quotation.status !== 'Approved') {
+      throw new BadRequestException('The referenced Service Quotation must be approved in this branch.');
+    }
+  }
+
   async findAll(user: AuthUser, query: GetServiceInvoiceListQueryDto) {
     const companyId = this.getActiveCompanyId(user);
     await this.ensureCompanyAccess(user, companyId);
@@ -202,6 +214,7 @@ export class ServiceInvoiceService {
 
     try {
       const invoice = await this.prisma.$transaction(async (tx) => {
+        await this.assertApprovedServiceQuotationReference(tx, companyId, branchUnitId, dto.referenceNo);
         const references = await this.resolveInvoiceReferences(tx, companyId, dto);
         const transactionNo = await this.resolveTransactionNumberForCreate(tx, {
           branchUnitId,
@@ -301,6 +314,7 @@ export class ServiceInvoiceService {
 
     try {
       const invoice = await this.prisma.$transaction(async (tx) => {
+        await this.assertApprovedServiceQuotationReference(tx, companyId, current.branchUnitId, fullDto.referenceNo);
         const references = await this.resolveInvoiceReferences(tx, companyId, fullDto);
         const transactionNo = await this.resolveTransactionNumberForUpdate(tx, {
           branchUnitId: current.branchUnitId,
