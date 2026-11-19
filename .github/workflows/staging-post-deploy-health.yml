@@ -10,9 +10,16 @@ on:
 permissions:
   contents: read
 
+env:
+  APP_ROOT: I:\Gr8BooksNeo\apps\backend-shared-dev
+  PM2_APP: gr8booksneo-backend-shared-dev
+  LOCAL_API_BASE_URL: http://127.0.0.1:3002/api/v1
+
 jobs:
   health-check:
-    if: ${{ github.event.workflow_run.conclusion == 'success' }}
+    # Run after failed deploys too: the deploy recovers staging, and this job
+    # proves whether staging is actually back online.
+    if: ${{ github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure' }}
     timeout-minutes: 10
 
     runs-on:
@@ -25,7 +32,7 @@ jobs:
         shell: powershell
 
     steps:
-      - name: Checkout staging health script
+      - name: Checkout staging health scripts
         uses: actions/checkout@v5
         with:
           repository: qa-integr8/gr8booksneo-automation
@@ -40,6 +47,54 @@ jobs:
         with:
           node-version: "24"
 
+      - name: Record deployment context
+        run: |
+          $automationSha = git -C qa-automation rev-parse HEAD
+          @(
+            "### Backend staging post-deploy check"
+            "- Deploy run: ${{ github.event.workflow_run.html_url }}"
+            "- Deploy result: ``${{ github.event.workflow_run.conclusion }}``"
+            "- Deployed commit expected: ``${{ github.event.workflow_run.head_sha }}``"
+            "- QA automation commit: ``$automationSha``"
+          ) -join "`n" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Verify the running backend is the deployed commit
+        if: ${{ github.event.workflow_run.conclusion == 'success' }}
+        env:
+          EXPECTED_SHA: ${{ github.event.workflow_run.head_sha }}
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          $checkedOutSha = (git -C $env:APP_ROOT rev-parse HEAD).Trim()
+          if ($checkedOutSha -ne $env:EXPECTED_SHA) {
+            throw "Staging checkout is $checkedOutSha, expected $env:EXPECTED_SHA. Another deploy or a manual change replaced it."
+          }
+
+          $markerPath = Join-Path $env:APP_ROOT "dist\.deployed-sha"
+          if (-not (Test-Path -LiteralPath $markerPath -PathType Leaf)) {
+            throw "Build marker $markerPath is missing; the running build cannot be tied to a commit."
+          }
+          $builtSha = (Get-Content -LiteralPath $markerPath -Raw).Trim()
+          if ($builtSha -ne $env:EXPECTED_SHA) {
+            throw "The built backend is $builtSha, expected $env:EXPECTED_SHA."
+          }
+
+          $processes = pm2 jlist | ConvertFrom-Json
+          $app = @($processes | Where-Object { $_.name -eq $env:PM2_APP }) | Select-Object -First 1
+          if ($null -eq $app) {
+            throw "PM2 process $env:PM2_APP was not found."
+          }
+          if ($app.pm2_env.status -ne "online") {
+            throw "PM2 process $env:PM2_APP is $($app.pm2_env.status), expected online."
+          }
+          $startedAt = [DateTimeOffset]::FromUnixTimeMilliseconds([int64]$app.pm2_env.pm_uptime).UtcDateTime
+          $deployStartedAt = [DateTime]::Parse("${{ github.event.workflow_run.run_started_at }}").ToUniversalTime()
+          if ($startedAt -lt $deployStartedAt) {
+            throw "PM2 process $env:PM2_APP was started at $startedAt, before this deploy began ($deployStartedAt); it is still running the old build."
+          }
+
+          "- Running build verified: checkout, build marker and PM2 process all match ``$env:EXPECTED_SHA``." >> $env:GITHUB_STEP_SUMMARY
+
       - name: Verify backend staging health
         env:
           STAGING_HEALTH_URL: http://127.0.0.1:3002/api/v1/health
@@ -51,6 +106,23 @@ jobs:
           node $scriptPath
           if ($LASTEXITCODE -ne 0) {
             throw "Backend staging post-deploy health check failed with exit code $LASTEXITCODE."
+          }
+
+      - name: Smoke-test the backend API
+        env:
+          STAGING_API_BASE_URL: ${{ env.LOCAL_API_BASE_URL }}
+          # Optional dedicated staging smoke account; without it the login
+          # check is reported as SKIPPED.
+          STAGING_SMOKE_EMAIL: ${{ secrets.STAGING_SMOKE_EMAIL }}
+          STAGING_SMOKE_PASSWORD: ${{ secrets.STAGING_SMOKE_PASSWORD }}
+        run: |
+          $ErrorActionPreference = "Stop"
+          $scriptPath = Join-Path $env:GITHUB_WORKSPACE "qa-automation\scripts\staging\smoke-api.mjs"
+          $output = node $scriptPath 2>&1
+          $exitCode = $LASTEXITCODE
+          $output | ForEach-Object { Write-Host $_; "- $_" >> $env:GITHUB_STEP_SUMMARY }
+          if ($exitCode -ne 0) {
+            throw "Backend staging API smoke test failed with exit code $exitCode."
           }
 
       - name: Verify public staging route
@@ -70,3 +142,8 @@ jobs:
           if ($LASTEXITCODE -ne 0) {
             throw "Public staging route health check failed with exit code $LASTEXITCODE."
           }
+
+      - name: Report a failed deployment that left staging online
+        if: ${{ github.event.workflow_run.conclusion == 'failure' }}
+        run: |
+          "- The deploy failed, but staging is online after recovery. The new commit is **not** live; check the deploy run." >> $env:GITHUB_STEP_SUMMARY
