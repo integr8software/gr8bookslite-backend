@@ -2330,13 +2330,13 @@ export class ApprovalManagementService {
                   select: { temporaryId: true, transactionNo: true },
                 })
               : header.referenceType === 'DR'
-                  ? await db.deliveryReceipt.findFirst({
-                      where: { companyId: header.companyId, id: header.referenceId },
-                      select: { salesOrderId: true, temporaryId: true, transactionNo: true },
-                    })
-                  : header.referenceType === 'SALE'
-                    ? await db.salesInvoice.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { transactionNo: true } })
-                    : null;
+                ? await db.deliveryReceipt.findFirst({
+                    where: { companyId: header.companyId, id: header.referenceId },
+                    select: { salesOrderId: true, temporaryId: true, transactionNo: true },
+                  })
+                : header.referenceType === 'SALE'
+                  ? await db.salesInvoice.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { transactionNo: true } })
+                  : null;
       let linkedDeliveryReceiptNumber: string | undefined;
       if (
         header.referenceType === 'DR' &&
@@ -2388,12 +2388,7 @@ export class ApprovalManagementService {
                   {
                     branchUnitId,
                     companyId: header.companyId,
-                    moduleCode:
-                      header.referenceType === 'BILL'
-                        ? 'B'
-                        : header.referenceType === 'SALE'
-                          ? 'SI'
-                          : header.referenceType,
+                    moduleCode: header.referenceType === 'BILL' ? 'B' : header.referenceType === 'SALE' ? 'SI' : header.referenceType,
                     isIssued: (transactionNumber, context) =>
                       isApprovalSourceNumberIssued(db, header.referenceType, header.companyId, branchUnitId, transactionNumber, context.scope),
                   },
@@ -2429,18 +2424,9 @@ export class ApprovalManagementService {
                 transactionNo: officialNumber,
                 ...(sourceReceipt?.receiptNo === sourceReceipt?.transactionNo ? { receiptNo: officialNumber } : {}),
               }
-            : [
-                  SalesQuotationReferenceType,
-                  ServiceQuotationReferenceType,
-                  SalesOrderReferenceType,
-                  'DV',
-                  'APV',
-                  'PCV',
-                  'PCR',
-                  'JV',
-                  'SALE',
-                  'DR',
-                ].includes(header.referenceType)
+            : [SalesQuotationReferenceType, ServiceQuotationReferenceType, SalesOrderReferenceType, 'DV', 'APV', 'PCV', 'PCR', 'JV', 'SALE', 'DR'].includes(
+                  header.referenceType,
+                )
               ? { transactionNo: officialNumber }
               : { transNo: officialNumber }),
         ...(['DV', 'PCV', 'PCR'].includes(header.referenceType) ? { temporaryTransactionNo: null } : {}),

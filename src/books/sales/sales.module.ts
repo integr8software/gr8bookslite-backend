@@ -9,6 +9,15 @@ import { ServiceQuotationModule } from './service-quotation/service-quotation.mo
 import { SalesOrderModule } from './sales-order/sales-order.module';
 
 @Module({
-  imports: [ServiceInvoiceModule, ServiceQuotationModule, BillingInvoiceModule, BillingStatementModule, BillingModule, SalesInvoiceModule, SalesQuotationModule, SalesOrderModule],
+  imports: [
+    ServiceInvoiceModule,
+    ServiceQuotationModule,
+    BillingInvoiceModule,
+    BillingStatementModule,
+    BillingModule,
+    SalesInvoiceModule,
+    SalesQuotationModule,
+    SalesOrderModule,
+  ],
 })
 export class SalesModule {}
