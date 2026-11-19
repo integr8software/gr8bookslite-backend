@@ -10,6 +10,7 @@ import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { ApprovalManagementService } from '../../../books/system-administration/approval-management/approval-management.service';
 import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { SaveSalesQuotationDto } from './dto/save-sales-quotation.dto';
+import { assertQuotationOrderBalances } from '../sales-order/sales-order-quotation';
 
 const salesQuotationInclude = { entries: { orderBy: { lineNo: 'asc' as const } } } satisfies Prisma.SalesQuotationInclude;
 type SalesQuotationWithEntries = Prisma.SalesQuotationGetPayload<{ include: typeof salesQuotationInclude }>;
@@ -162,6 +163,7 @@ export class SalesQuotationService {
         });
         const status = isApproved ? 'Approved' : await this.approvalManagement.resolveSalesQuotationSubmissionStatus(tx, updated);
         const saved = status === updated.status ? updated : await tx.salesQuotation.update({ where: { id: updated.id }, data: { status } });
+        await assertQuotationOrderBalances(tx, existing, dto.formValues.items, branchUnitId);
         await this.replaceEntries(tx, companyId, branchUnitId, saved.id, dto.formValues.items);
         return tx.salesQuotation.findUniqueOrThrow({ where: { id: saved.id }, include: salesQuotationInclude });
       });
@@ -262,8 +264,13 @@ export class SalesQuotationService {
   }
 
   private async replaceEntries(tx: Prisma.TransactionClient, companyId: number, branchUnitId: number, salesQuotationId: bigint, rawItems: unknown) {
+    // Keep existing entry IDs so linked Sales Orders still match their source quotation lines.
+    const existingIds = new Set(
+      (await tx.salesQuotationEntry.findMany({ where: { salesQuotationId }, select: { id: true } })).map((entry) => entry.id.toString()),
+    );
     await tx.salesQuotationEntry.deleteMany({ where: { salesQuotationId } });
     const items = Array.isArray(rawItems) ? rawItems.filter(isRecord) : [];
+    const keptIds = new Set<string>();
     const entries: Prisma.SalesQuotationEntryCreateManyInput[] = [];
 
     for (const [index, item] of items.entries()) {
@@ -316,7 +323,11 @@ export class SalesQuotationService {
       const ewtAmount = roundSalesQuotationMoney(netOfVatAmount * (ewtRate / 100));
       const netAmount = (vatInclusive ? grossAfterDiscount : grossAfterDiscount + vatAmount) - ewtAmount;
 
+      const entryId = typeof item.id === 'string' && existingIds.has(item.id) && !keptIds.has(item.id) ? item.id : undefined;
+      if (entryId) keptIds.add(entryId);
+
       entries.push({
+        ...(entryId ? { id: BigInt(entryId) } : {}),
         salesQuotationId,
         companyId,
         branchUnitId,
