@@ -1,3 +1,4 @@
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { Prisma } from '#gr8neo/prisma/books';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -6,12 +7,15 @@ import type { CoreLookupService } from '../../../core/access/core-lookup.service
 import { ApprovalManagementService } from '../../system-administration/approval-management/approval-management.service';
 import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { DeliveryReceiptService } from './delivery-receipt.service';
-import { assertReceiptStockAvailable } from '../warehouse-stock/warehouse-stock-balance';
+import { assertReceiptReadyForPosting } from './delivery-receipt-sales-order-balance';
 
 jest.mock('../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper', () => ({
   generateTemporaryTransactionNumberForCompanyBranch: jest.fn(),
 }));
-jest.mock('../warehouse-stock/warehouse-stock-balance', () => ({ assertReceiptStockAvailable: jest.fn() }));
+jest.mock('./delivery-receipt-sales-order-balance', () => ({
+  ...jest.requireActual('./delivery-receipt-sales-order-balance'),
+  assertReceiptReadyForPosting: jest.fn(),
+}));
 jest.mock('../../sales/sales-flow-fifo', () => ({ assertFirstOrderForReceipt: jest.fn().mockResolvedValue(undefined) }));
 
 describe('DeliveryReceiptService', () => {
@@ -20,7 +24,7 @@ describe('DeliveryReceiptService', () => {
 
   beforeEach(() => {
     generateTemporaryNumber.mockReset().mockResolvedValue('DR-TMP-000001');
-    jest.mocked(assertReceiptStockAvailable).mockReset().mockResolvedValue(undefined);
+    jest.mocked(assertReceiptReadyForPosting).mockReset().mockResolvedValue(undefined);
   });
 
   it('creates a draft receipt with a generated number and maps its persisted form values', async () => {
@@ -101,7 +105,7 @@ describe('DeliveryReceiptService', () => {
     });
   });
 
-  it('checks stock before changing a receipt to Posted', async () => {
+  it('runs the delivery quantity checks (no stock check) before changing a receipt to Posted', async () => {
     const existing = {
       id: 31n,
       branchUnitId: 4,
@@ -125,8 +129,177 @@ describe('DeliveryReceiptService', () => {
     const core = { assertCompanyAccess: jest.fn().mockResolvedValue(undefined) } as unknown as CoreLookupService;
     const service = new DeliveryReceiptService(prisma, core, {} as ApprovalManagementService);
     const result = await service.updateStatus(user, '31', { status: 'Posted' });
-    expect(assertReceiptStockAvailable).toHaveBeenCalledWith(tx, 12, 31n);
+    expect(assertReceiptReadyForPosting).toHaveBeenCalledWith(tx, 12, 31n);
     expect(update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: 'Posted' }) }));
     expect(result.receipt.status).toBe('Posted');
+  });
+
+  it('treats re-posting an already posted receipt as a no-op for stock (no second deduction)', async () => {
+    const postedAt = new Date('2026-11-13T08:00:00.000Z');
+    const existing = {
+      id: 31n,
+      branchUnitId: 4,
+      customerName: 'Acme Trading',
+      deliveryDate: new Date('2026-11-13'),
+      documentDate: new Date('2026-11-13'),
+      exchangeRate: new Prisma.Decimal(1),
+      formValues: { lineEntries: [{ itemId: '7', quantity: '2' }] },
+      postedAt,
+      status: 'Posted',
+      totalQuantity: new Prisma.Decimal(2),
+      transactionNo: 'DR-0001',
+    };
+    const update = jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...existing, ...data }));
+    const tx = { deliveryReceipt: { update } };
+    const prisma = {
+      persistence: {
+        deliveryReceipt: { findFirst: jest.fn().mockResolvedValue(existing) },
+        $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
+      },
+    } as unknown as BooksPrismaService;
+    const core = { assertCompanyAccess: jest.fn().mockResolvedValue(undefined) } as unknown as CoreLookupService;
+    const service = new DeliveryReceiptService(prisma, core, {} as ApprovalManagementService);
+
+    await service.updateStatus(user, '31', { status: 'Posted' });
+
+    expect(assertReceiptReadyForPosting).not.toHaveBeenCalled();
+    expect(update.mock.calls[0][0].data).not.toHaveProperty('postedAt');
+  });
+
+  describe('reverse', () => {
+    const postedReceipt = {
+      id: 31n,
+      companyId: 12,
+      branchUnitId: 4,
+      customerName: 'Acme Trading',
+      deliveryDate: new Date('2026-11-13'),
+      documentDate: new Date('2026-11-13'),
+      exchangeRate: new Prisma.Decimal(1),
+      formValues: { status: 'Posted', lineEntries: [{ itemCode: 'ITEM-A', uom: 'PC', quantity: '2', sourceSalesOrderEntryId: '501' }] },
+      salesOrderId: 7n,
+      salesOrderNoSnapshot: 'SO-0001',
+      status: 'Posted',
+      totalQuantity: new Prisma.Decimal(2),
+      transactionNo: 'DR-0001',
+    };
+
+    function createReverseService(existing: Record<string, unknown>, options: { invoiceNo?: string; updatedCount?: number } = {}) {
+      let stored = { ...existing };
+      const updateMany = jest.fn().mockImplementation(({ data }) => {
+        stored = { ...stored, ...data };
+        return Promise.resolve({ count: options.updatedCount ?? 1 });
+      });
+      const tx = {
+        deliveryReceipt: {
+          findFirst: jest.fn().mockResolvedValue(existing),
+          updateMany,
+          findFirstOrThrow: jest.fn(() => Promise.resolve(stored)),
+          update: jest.fn(),
+        },
+        salesInvoiceDeliveryReceipt: {
+          findFirst: jest.fn().mockResolvedValue(options.invoiceNo ? { salesInvoice: { transactionNo: options.invoiceNo } } : null),
+        },
+        salesOrderEntry: {
+          findMany: jest.fn().mockResolvedValue([{ id: 501n, itemCode: 'ITEM-A', uom: 'PC', quantity: new Prisma.Decimal(4) }]),
+        },
+      };
+      const prisma = {
+        persistence: {
+          deliveryReceipt: { findFirst: jest.fn().mockResolvedValue(existing) },
+          $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
+        },
+      } as unknown as BooksPrismaService;
+      const core = {
+        assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
+        createAuditLog: jest.fn().mockResolvedValue({}),
+      } as unknown as CoreLookupService;
+      return { service: new DeliveryReceiptService(prisma, core, {} as ApprovalManagementService), tx, core, updateMany };
+    }
+
+    it('moves a posted receipt to Cancelled once and writes a REVERSE audit with the reason and restored qty', async () => {
+      const { service, core, updateMany } = createReverseService(postedReceipt);
+
+      const result = await service.reverse(user, '31', { reason: '  Customer returned the goods. ' });
+
+      expect(updateMany).toHaveBeenCalledWith({
+        where: { id: 31n, companyId: 12, status: 'Posted', deletedAt: null },
+        data: expect.objectContaining({
+          status: 'Cancelled',
+          formValues: expect.objectContaining({
+            status: 'Cancelled',
+            reversal: expect.objectContaining({ reason: 'Customer returned the goods.', reversedByUserId: 9 }),
+          }),
+        }),
+      });
+      expect(result.receipt.status).toBe('Cancelled');
+      expect(core.createAuditLog).toHaveBeenCalledTimes(1);
+      expect(core.createAuditLog).toHaveBeenCalledWith({
+        data: expect.objectContaining({
+          action: 'REVERSE',
+          entityId: '31',
+          metadata: expect.objectContaining({
+            description: 'Delivery Receipt DR-0001 was reversed. Deliverable qty restored to Sales Order SO-0001.',
+            reason: 'Customer returned the goods.',
+            previousStatus: 'Posted',
+            restoredQuantities: 'ITEM-A 2 PC',
+            restoredTotalQuantity: 2,
+          }),
+        }),
+      });
+    });
+
+    it('rejects a second reversal without writing another audit event', async () => {
+      const reversed = {
+        ...postedReceipt,
+        status: 'Cancelled',
+        formValues: { ...postedReceipt.formValues, status: 'Cancelled', reversal: { reason: 'Returned', reversedAt: '2026-11-20T00:00:00.000Z' } },
+      };
+      const { service, core, updateMany } = createReverseService(reversed);
+
+      await expect(service.reverse(user, '31', { reason: 'Again' })).rejects.toThrow(new ConflictException('Delivery Receipt DR-0001 was already reversed.'));
+      expect(updateMany).not.toHaveBeenCalled();
+      expect(core.createAuditLog).not.toHaveBeenCalled();
+    });
+
+    it('rejects when a concurrent reversal already moved the receipt out of Posted', async () => {
+      const { service, core } = createReverseService(postedReceipt, { updatedCount: 0 });
+
+      await expect(service.reverse(user, '31', { reason: 'Returned' })).rejects.toThrow(ConflictException);
+      expect(core.createAuditLog).not.toHaveBeenCalled();
+    });
+
+    it('only reverses posted receipts', async () => {
+      const { service } = createReverseService({ ...postedReceipt, status: 'Draft' });
+
+      await expect(service.reverse(user, '31', { reason: 'Returned' })).rejects.toThrow(
+        new BadRequestException('Only a posted Delivery Receipt can be reversed.'),
+      );
+    });
+
+    it('blocks reversal while a Sales Invoice uses the receipt', async () => {
+      const { service, updateMany } = createReverseService(postedReceipt, { invoiceNo: 'SI-0009' });
+
+      await expect(service.reverse(user, '31', { reason: 'Returned' })).rejects.toThrow(
+        new BadRequestException('Cancel Sales Invoice SI-0009 before reversing this Delivery Receipt.'),
+      );
+      expect(updateMany).not.toHaveBeenCalled();
+    });
+
+    it('does not allow Undo Posted through the status endpoint', async () => {
+      const { service } = createReverseService(postedReceipt);
+
+      await expect(service.updateStatus(user, '31', { status: 'Draft' })).rejects.toThrow(
+        new BadRequestException('Use Reverse to undo a posted Delivery Receipt.'),
+      );
+    });
+
+    it('does not allow status changes on a reversed receipt', async () => {
+      const reversed = { ...postedReceipt, status: 'Cancelled', formValues: { reversal: { reason: 'Returned' } } };
+      const { service } = createReverseService(reversed);
+
+      await expect(service.updateStatus(user, '31', { status: 'Draft' })).rejects.toThrow(
+        new BadRequestException('A reversed Delivery Receipt cannot be changed.'),
+      );
+    });
   });
 });
