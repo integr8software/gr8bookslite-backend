@@ -293,6 +293,8 @@ model CashAdvance {
   cashAdvanceTypeId       BigInt?          @map("cash_advance_type_id")
   cashAdvanceType         CashAdvanceType? @relation(fields: [cashAdvanceTypeId], references: [id], onDelete: SetNull)
   cashAdvanceTypeSnapshot Json?            @map("cash_advance_type_snapshot")
+  /// Employee and type limit evaluation captured at submission (limits, utilization, excess, policy, flag).
+  limitEvaluation         Json?            @map("limit_evaluation")
   expectedEventDate       DateTime?        @map("expected_event_date") @db.Date
   actualEventDate         DateTime?        @map("actual_event_date") @db.Date
   expectedEventAt         DateTime?        @map("expected_event_at") @db.Timestamptz(3)

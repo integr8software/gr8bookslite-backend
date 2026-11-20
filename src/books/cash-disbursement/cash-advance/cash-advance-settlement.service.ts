@@ -23,7 +23,7 @@ import { calculateCashAdvanceSettlement } from './cash-advance-settlement.util';
 import { CashAdvanceCopySourceLabel, CashAdvanceReimbursementCopySourceLabel } from './copy-from/cash-advance-copy-source.service';
 import { GetCashAdvanceSettlementCandidatesQueryDto, type CashAdvanceProcessSourceDto } from './dto/cash-advance-settlement-candidates.dto';
 import { getJournalVoucherTotals } from '../../general-journal/journal-voucher/utils/journal-voucher-totals.util';
-import { ModuleSettingsService } from '../../system-administration/module-settings/module-settings.service';
+import { CashAdvanceSettingsService } from './settings/cash-advance-settings.service';
 import { calculateCashAdvanceDueAt, normalizeCashAdvanceTermUnit, toDueDateOnly } from './cash-advance-due-date.util';
 import type { CashAdvanceAccountingDocumentDto, CashAdvanceAccountingEntriesResponseDto } from './dto/cash-advance-accounting-entries.dto';
 
@@ -76,7 +76,7 @@ export class CashAdvanceSettlementService {
   constructor(
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
-    private readonly moduleSettings: ModuleSettingsService,
+    private readonly moduleSettings: CashAdvanceSettingsService,
   ) {}
 
   private async access(user: AuthUser, action: PermissionAction) {
@@ -1033,10 +1033,12 @@ export class CashAdvanceSettlementService {
     await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(7095::int, ${advanceId}::int)`);
   }
 
-  async getLimitUsage(companyId: number, advanceId: bigint): Promise<Prisma.Decimal> {
-    const advance = await this.findAdvance(this.prisma, companyId, advanceId);
+  /** Limit usage in the advance's own currency; pass the caller's transaction so reads follow its locks. */
+  async getLimitUsage(companyId: number, advanceId: bigint, client?: Prisma.TransactionClient): Promise<Prisma.Decimal> {
+    const db = client ?? this.prisma;
+    const advance = await this.findAdvance(db, companyId, advanceId);
     if (!advance) return new Prisma.Decimal(0);
-    const state = await this.state(this.prisma, advance);
+    const state = await this.state(db, advance);
     const approved = new Prisma.Decimal(advance.approvedAmount ?? advance.amount);
     const unreleased = Prisma.Decimal.max(new Prisma.Decimal(0), approved.minus(state.released).minus(advance.cancelledReleaseAmount));
     return unreleased.plus(state.advanceBalance);

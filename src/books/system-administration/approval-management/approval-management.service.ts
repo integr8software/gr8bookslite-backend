@@ -30,7 +30,7 @@ import {
   resolveTransactionNumberSequenceForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { ApprovalTransactionActionDto } from './dto/approval-transaction-action.dto';
-import { ModuleSettingsService } from '../module-settings/module-settings.service';
+import { CashAdvanceSettingsService } from '../../cash-disbursement/cash-advance/settings/cash-advance-settings.service';
 import { UpsertApprovalWorkflowDto } from './dto/upsert-approval-workflow.dto';
 import { ApprovalRuleInclude, ApprovalRulePayload, mapApprovalRulesToWorkflows } from './mappers/approval-workflow.mapper';
 import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
@@ -53,7 +53,7 @@ export class ApprovalManagementService {
   constructor(
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
-    private readonly moduleSettings: ModuleSettingsService,
+    private readonly moduleSettings: CashAdvanceSettingsService,
     private readonly cashAdvanceSettlement: CashAdvanceSettlementService,
   ) {}
 
@@ -455,8 +455,13 @@ export class ApprovalManagementService {
       if (isCashAdvance) {
         const source = await tx.cashAdvance.findFirst({
           where: { id: context.header.referenceId, companyId, deletedAt: null },
-          select: { branchUnitId: true },
+          select: { branchUnitId: true, limitEvaluation: true },
         });
+        // A request submitted above a limit (allow-with-warning policy) needs the approver's explicit acknowledgement.
+        const limitException = readFlaggedLimitException(source?.limitEvaluation);
+        if (limitException && !dto.limitExceptionAcknowledged) {
+          throw new BadRequestException('This Cash Advance exceeds a Cash Advance limit. Review and acknowledge the limit exception before approving.');
+        }
         const settings = await this.moduleSettings.getCashAdvanceSettings(companyId, source?.branchUnitId);
         if (settings.approvalAmountEnabled && !dto.cashAdvanceRows?.length) {
           throw new BadRequestException('Enter an Approved Amount for every Cash Advance employee row.');
@@ -494,6 +499,7 @@ export class ApprovalManagementService {
         if (!approvedAmount.gt(0))
           throw new BadRequestException('Total Approved Amount must be greater than zero. Disapprove the request if no amount is authorized.');
         amountAudit = {
+          ...(limitException ? { limitException: { ...limitException, acknowledgedByUserId: user.id } } : {}),
           requestedAmount: context.amount.toFixed(2),
           approvedAmount: approvedAmount.toFixed(2),
           cashAdvanceRows: details.map((detail, index) => ({
@@ -3784,4 +3790,16 @@ function isTerminalApprovalStatus(status: string) {
 function getBatchTransNo(value: string) {
   const lineMatch = value.trim().match(/^(.*?)-L\d+$/i);
   return lineMatch?.[1] ? lineMatch[1] : value.trim();
+}
+
+/** Over-limit details persisted at submission; null when the request was within limits or predates limit evaluation. */
+function readFlaggedLimitException(value: Prisma.JsonValue | null | undefined) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || value.flagged !== true) return null;
+  const employee = value.employee && typeof value.employee === 'object' && !Array.isArray(value.employee) ? value.employee : {};
+  const type = value.type && typeof value.type === 'object' && !Array.isArray(value.type) ? value.type : {};
+  return {
+    result: typeof value.result === 'string' ? value.result : null,
+    employeeExcess: typeof employee.excess === 'string' ? employee.excess : null,
+    typeExcess: typeof type.excess === 'string' ? type.excess : null,
+  };
 }

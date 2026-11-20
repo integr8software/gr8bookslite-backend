@@ -5,7 +5,7 @@ import type { CoreLookupService } from '../../../core/access/core-lookup.service
 import { resolveTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { ApprovalRulePayload } from './mappers/approval-workflow.mapper';
 import { ApprovalManagementService } from './approval-management.service';
-import { ModuleSettingsService } from '../module-settings/module-settings.service';
+import { CashAdvanceSettingsService } from '../../cash-disbursement/cash-advance/settings/cash-advance-settings.service';
 import type { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
 
 jest.mock('../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper', () => ({
@@ -39,7 +39,7 @@ function createService(
   return new ApprovalManagementService(
     booksPrisma,
     coreLookup,
-    { getCashAdvanceSettings: jest.fn().mockResolvedValue({ approvalAmountEnabled }) } as unknown as ModuleSettingsService,
+    { getCashAdvanceSettings: jest.fn().mockResolvedValue({ approvalAmountEnabled }) } as unknown as CashAdvanceSettingsService,
     settlement as CashAdvanceSettlementService,
   );
 }
@@ -240,6 +240,27 @@ describe('ApprovalManagementService', () => {
     await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50');
     expect(prisma.cashAdvance.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 50n, companyId: 7, deletedAt: null } }));
     expect(prisma.cashAdvance.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { approvedAmount: new Prisma.Decimal(15000) } }));
+  });
+
+  it('requires the approver to acknowledge a Cash Advance submitted above a limit', async () => {
+    const { service, prisma } = employeeApprovalService(false, false);
+    prisma.cashAdvance.findFirst.mockResolvedValue({
+      branchUnitId: 4,
+      limitEvaluation: { flagged: true, result: 'EXCEEDS_BOTH', employee: { excess: '1000.00' }, type: { excess: '4000.00' } },
+    });
+
+    await expect(service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50')).rejects.toThrow('acknowledge the limit exception');
+    expect(prisma.cashAdvance.updateMany).not.toHaveBeenCalled();
+
+    await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50', { limitExceptionAcknowledged: true });
+    expect(prisma.cashAdvance.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { approvedAmount: new Prisma.Decimal(15000) } }));
+  });
+
+  it('does not ask for acknowledgement when the Cash Advance was within limits', async () => {
+    const { service, prisma } = employeeApprovalService(false, false);
+    prisma.cashAdvance.findFirst.mockResolvedValue({ branchUnitId: 4, limitEvaluation: { flagged: false, result: 'WITHIN_LIMITS' } });
+    await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50');
+    expect(prisma.cashAdvance.updateMany).toHaveBeenCalled();
   });
 
   it('rejects manually submitted amounts when Approval of Amount is disabled', async () => {

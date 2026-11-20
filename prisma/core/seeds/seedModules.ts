@@ -10,11 +10,12 @@ const ExcludedModuleCodes = ['TXM'];
  */
 export async function seedModules() {
   const activeModuleCodes = ModuleCatalog.map((module) => module.code);
+  const activePermissionCodes = ModuleCatalog.flatMap((module) => [module.code, ...(module.extraPermissions ?? []).map((permission) => permission.code)]);
   const inactiveModuleCodes = [...new Set([...ExcludedModuleCodes])];
 
   await corePrisma.permission.updateMany({
     where: {
-      OR: [{ code: { in: inactiveModuleCodes } }, { code: { notIn: activeModuleCodes } }],
+      OR: [{ code: { in: inactiveModuleCodes } }, { code: { notIn: activePermissionCodes } }],
     },
     data: { isActive: false },
   });
@@ -65,5 +66,27 @@ export async function seedModules() {
         isActive: true,
       },
     });
+
+    // Upserted after the primary permission so it keeps the lower id within the module.
+    for (const extraPermission of catalogModule.extraPermissions ?? []) {
+      await corePrisma.permission.upsert({
+        where: { code: extraPermission.code },
+        update: {
+          moduleId: module.id,
+          name: extraPermission.name,
+          scopeLevel: 'BRANCH',
+          requiresCompanyContext: true,
+          isActive: true,
+        },
+        create: {
+          moduleId: module.id,
+          code: extraPermission.code,
+          name: extraPermission.name,
+          scopeLevel: 'BRANCH',
+          requiresCompanyContext: true,
+          isActive: true,
+        },
+      });
+    }
   }
 }

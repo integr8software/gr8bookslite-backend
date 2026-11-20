@@ -5013,11 +5013,11 @@
             "schema": {
               "type": "string",
               "enum": [
-                "SPECIFIC",
                 "MAJOR",
                 "SUB1",
                 "SUB2",
-                "SUB3"
+                "SUB3",
+                "SPECIFIC"
               ]
             }
           },
@@ -5155,11 +5155,11 @@
             "schema": {
               "type": "string",
               "enum": [
-                "SPECIFIC",
                 "MAJOR",
                 "SUB1",
                 "SUB2",
-                "SUB3"
+                "SUB3",
+                "SPECIFIC"
               ]
             }
           },
@@ -5262,11 +5262,11 @@
             "schema": {
               "type": "string",
               "enum": [
-                "SPECIFIC",
                 "MAJOR",
                 "SUB1",
                 "SUB2",
-                "SUB3"
+                "SUB3",
+                "SPECIFIC"
               ]
             }
           },
@@ -5369,11 +5369,11 @@
             "schema": {
               "type": "string",
               "enum": [
-                "SPECIFIC",
                 "MAJOR",
                 "SUB1",
                 "SUB2",
-                "SUB3"
+                "SUB3",
+                "SPECIFIC"
               ]
             }
           },
@@ -5502,11 +5502,11 @@
             "schema": {
               "type": "string",
               "enum": [
-                "SPECIFIC",
                 "MAJOR",
                 "SUB1",
                 "SUB2",
-                "SUB3"
+                "SUB3",
+                "SPECIFIC"
               ]
             }
           }
@@ -13586,7 +13586,7 @@
     },
     "/api/v1/system-administration/module-settings": {
       "get": {
-        "description": "Returns the company default settings or the selected branch override when one exists.",
+        "description": "Returns subscribed modules, branches, and the effective module settings for the company default or the selected branch.",
         "operationId": "ModuleSettingsController_list_v1",
         "parameters": [
           {
@@ -13617,120 +13617,6 @@
           }
         ],
         "summary": "Get module settings",
-        "tags": [
-          "Module Settings"
-        ]
-      }
-    },
-    "/api/v1/system-administration/module-settings/cash-advance": {
-      "put": {
-        "description": "Saves the company default or a branch override when branchUnitId is provided.",
-        "operationId": "ModuleSettingsController_saveCashAdvance_v1",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SaveCashAdvanceSettingsDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Cash Advance module settings saved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SaveCashAdvanceSettingsResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Save Cash Advance module settings",
-        "tags": [
-          "Module Settings"
-        ]
-      }
-    },
-    "/api/v1/system-administration/module-settings/cash-advance/employee-limits": {
-      "get": {
-        "description": "Returns active company employees with their Cash Advance limit, sorted by name.",
-        "operationId": "ModuleSettingsController_listEmployeeLimits_v1",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Employee Cash Advance limits retrieved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EmployeeCashAdvanceLimitListResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "List employee Cash Advance limits",
-        "tags": [
-          "Module Settings"
-        ]
-      }
-    },
-    "/api/v1/system-administration/module-settings/cash-advance/employee-limits/{id}": {
-      "put": {
-        "description": "Sets or clears (null) the Cash Advance limit of a company employee. Requires Module Settings update permission.",
-        "operationId": "ModuleSettingsController_saveEmployeeLimit_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "description": "Employee party ID.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SaveEmployeeCashAdvanceLimitDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Employee Cash Advance limit saved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SaveEmployeeCashAdvanceLimitResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Save an employee Cash Advance limit",
         "tags": [
           "Module Settings"
         ]
@@ -14528,7 +14414,7 @@
             "name": "cashAdvanceTypeId",
             "required": false,
             "in": "query",
-            "description": "Selected Cash Advance Type ID; required for TYPE-sourced limits.",
+            "description": "Selected Cash Advance Type ID; its type limit is evaluated for the employee.",
             "schema": {
               "type": "string"
             }
@@ -15632,6 +15518,194 @@
         "summary": "Submit cash advance record for approval",
         "tags": [
           "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/system-administration/module-settings/cash-advance": {
+      "get": {
+        "description": "Returns effective values, system defaults, company values and the source of each value for the company default or a branch.",
+        "operationId": "ModuleSettingsController_getCashAdvance_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "description": "Branch to read; omit for the company default.",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cash Advance settings retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashAdvanceSettingsLayersResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Cash Advance settings with their sources",
+        "tags": [
+          "Module Settings"
+        ]
+      },
+      "put": {
+        "description": "Saves the company default, or a branch override when branchUnitId is provided. Omitted fields keep their current value.",
+        "operationId": "ModuleSettingsController_saveCashAdvance_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCashAdvanceSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cash Advance module settings saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveCashAdvanceSettingsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save Cash Advance module settings",
+        "tags": [
+          "Module Settings"
+        ]
+      }
+    },
+    "/api/v1/system-administration/module-settings/cash-advance/branch-overrides/{branchUnitId}": {
+      "delete": {
+        "description": "Removes the branch override so the branch inherits every company value.",
+        "operationId": "ModuleSettingsController_resetCashAdvanceBranch_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": true,
+            "in": "path",
+            "description": "Branch to reset.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cash Advance branch settings reset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveCashAdvanceSettingsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reset Cash Advance branch settings",
+        "tags": [
+          "Module Settings"
+        ]
+      }
+    },
+    "/api/v1/system-administration/module-settings/cash-advance/employee-limits": {
+      "get": {
+        "description": "Returns active company employees with their Cash Advance limit, sorted by name.",
+        "operationId": "ModuleSettingsController_listEmployeeLimits_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Employee Cash Advance limits retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeCashAdvanceLimitListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List employee Cash Advance limits",
+        "tags": [
+          "Module Settings"
+        ]
+      }
+    },
+    "/api/v1/system-administration/module-settings/cash-advance/employee-limits/{id}": {
+      "put": {
+        "description": "Sets or clears (null) the Cash Advance limit of a company employee. Requires Cash Advance Settings permission.",
+        "operationId": "ModuleSettingsController_saveEmployeeLimit_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Employee party ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveEmployeeCashAdvanceLimitDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Employee Cash Advance limit saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveEmployeeCashAdvanceLimitResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save an employee Cash Advance limit",
+        "tags": [
+          "Module Settings"
         ]
       }
     },
@@ -18957,6 +19031,254 @@
         ]
       }
     },
+    "/api/v1/sales/service-quotation": {
+      "get": {
+        "operationId": "ServiceQuotationController_findAll_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Service quotations retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceQuotationListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List service quotations for the active company",
+        "tags": [
+          "Service Quotation"
+        ]
+      },
+      "post": {
+        "operationId": "ServiceQuotationController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveServiceQuotationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Service quotation created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveServiceQuotationResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a service quotation and submit it to configured approval rules",
+        "tags": [
+          "Service Quotation"
+        ]
+      }
+    },
+    "/api/v1/sales/service-quotation/{id}": {
+      "get": {
+        "operationId": "ServiceQuotationController_findOne_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Service quotation retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceQuotationContainerResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a service quotation by ID",
+        "tags": [
+          "Service Quotation"
+        ]
+      },
+      "patch": {
+        "operationId": "ServiceQuotationController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveServiceQuotationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Service quotation updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveServiceQuotationResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a service quotation and resubmit it to configured approval rules",
+        "tags": [
+          "Service Quotation"
+        ]
+      },
+      "delete": {
+        "operationId": "ServiceQuotationController_remove_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Service quotation deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceQuotationMessageResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete a draft or disapproved service quotation",
+        "tags": [
+          "Service Quotation"
+        ]
+      }
+    },
+    "/api/v1/sales/service-quotation/{id}/approval-history": {
+      "get": {
+        "operationId": "ServiceQuotationController_getApprovalHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Service quotation approval history retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesApprovalHistoryResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get service quotation approval history",
+        "tags": [
+          "Service Quotation"
+        ]
+      }
+    },
+    "/api/v1/sales/service-quotation/{id}/audit-trail": {
+      "get": {
+        "operationId": "ServiceQuotationController_getAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Service quotation audit trail retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesAuditTrailResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get service quotation audit trail",
+        "tags": [
+          "Service Quotation"
+        ]
+      }
+    },
     "/api/v1/sales/billing-invoice": {
       "get": {
         "operationId": "BillingInvoiceController_findAll_v1",
@@ -22195,7 +22517,8 @@
                 "billing",
                 "billing-invoice",
                 "billing-statement",
-                "sales-invoice"
+                "sales-invoice",
+                "service-invoice"
               ]
             }
           },
@@ -47642,6 +47965,10 @@
             "type": "string",
             "nullable": true,
             "maxLength": 500
+          },
+          "limitExceptionAcknowledged": {
+            "type": "boolean",
+            "description": "Approver confirms the Cash Advance limit exception. Required to approve a Cash Advance submitted above a limit."
           }
         }
       },
@@ -48326,21 +48653,17 @@
           },
           "defaultLimit": {
             "type": "number",
-            "nullable": true
-          },
-          "limitSource": {
             "nullable": true,
+            "description": "Company default employee limit, used when an employee has no limit."
+          },
+          "overLimitSubmission": {
             "enum": [
-              "TYPE",
-              "EMPLOYEE"
+              "BLOCK",
+              "ALLOW_WITH_WARNING"
             ],
-            "type": "string"
-          },
-          "allowPartyLimitOverride": {
-            "type": "boolean"
-          },
-          "allowConcurrentRequests": {
-            "type": "boolean"
+            "type": "string",
+            "default": "BLOCK",
+            "description": "Allow Cash Advance Submission Above Limit."
           },
           "allowMultipleRefundDestinations": {
             "type": "boolean"
@@ -48380,9 +48703,7 @@
           "defaultLiquidationHours",
           "allowLiquidationTermOverride",
           "defaultLimit",
-          "limitSource",
-          "allowPartyLimitOverride",
-          "allowConcurrentRequests",
+          "overLimitSubmission",
           "allowMultipleRefundDestinations",
           "allowedRefundDocumentTypes"
         ]
@@ -48403,251 +48724,18 @@
             }
           },
           "cashAdvance": {
-            "$ref": "#/components/schemas/CashAdvanceSettingsResponseDto"
+            "description": "Effective Cash Advance settings for the requested scope.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashAdvanceSettingsResponseDto"
+              }
+            ]
           }
         },
         "required": [
           "modules",
           "branches",
           "cashAdvance"
-        ]
-      },
-      "SaveCashAdvanceSettingsDto": {
-        "type": "object",
-        "properties": {
-          "defaultDueDateBasis": {
-            "enum": [
-              "CASH_RELEASE",
-              "ACTUAL_ARRIVAL",
-              "ACTIVITY_COMPLETION"
-            ],
-            "type": "string",
-            "default": "CASH_RELEASE"
-          },
-          "requestPolicy": {
-            "enum": [
-              "BLOCK_ANY",
-              "BLOCK_OVERDUE",
-              "SPECIAL_APPROVAL",
-              "WITHIN_LIMIT"
-            ],
-            "type": "string",
-            "default": "WITHIN_LIMIT"
-          },
-          "allowPartialReturns": {
-            "type": "boolean",
-            "default": true
-          },
-          "allowExcessReimbursement": {
-            "type": "boolean",
-            "default": true
-          },
-          "allowMultipleLiquidationJvs": {
-            "type": "boolean",
-            "default": true
-          },
-          "autoSalaryDeduction": {
-            "type": "boolean",
-            "default": false,
-            "description": "Stored for future payroll integration."
-          },
-          "reminderEnabled": {
-            "type": "boolean",
-            "default": false,
-            "description": "Stored for future notification delivery."
-          },
-          "reminderDaysBefore": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 365,
-            "default": 2
-          },
-          "overdueAlertsEnabled": {
-            "type": "boolean",
-            "default": false,
-            "description": "Stored for future notification delivery."
-          },
-          "useBusinessHours": {
-            "type": "boolean",
-            "default": false,
-            "description": "Stored for future work-calendar integration."
-          },
-          "approvalAmountEnabled": {
-            "type": "boolean",
-            "default": false,
-            "description": "Enable approval of amounts per Cash Advance employee row."
-          },
-          "autoCloseEnabled": {
-            "type": "boolean",
-            "default": true,
-            "description": "Automatically close reconciled Cash Advances after final settlement."
-          },
-          "journalVoucherReleaseMode": {
-            "enum": [
-              "COMBINED",
-              "SEPARATE"
-            ],
-            "type": "string",
-            "default": "COMBINED",
-            "description": "How Cash Advance releases are copied into a Journal Voucher."
-          },
-          "branchUnitId": {
-            "type": "number",
-            "minimum": 1,
-            "description": "Branch override; omit for the company default."
-          },
-          "dueOffset": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 8760,
-            "example": 24
-          },
-          "dueOffsetUnit": {
-            "enum": [
-              "HOURS",
-              "DAYS"
-            ],
-            "type": "string"
-          },
-          "defaultLiquidationDueDays": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 3650,
-            "example": 7,
-            "description": "Default number of calendar days from the CA Date when the employee has no Liquidation Term."
-          },
-          "defaultLiquidationHours": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 8760,
-            "example": 48,
-            "default": 48,
-            "description": "Default elapsed hours to liquidate when the Cash Advance Type has no Liquidation Term. Counted from the due date basis (fund release or travel arrival)."
-          },
-          "allowLiquidationTermOverride": {
-            "type": "boolean",
-            "description": "Allow selecting a different Liquidation Term from the employee default on a Cash Advance."
-          },
-          "defaultLimit": {
-            "type": "number",
-            "nullable": true,
-            "minimum": 0,
-            "example": 5000
-          },
-          "limitSource": {
-            "nullable": true,
-            "enum": [
-              "TYPE",
-              "EMPLOYEE"
-            ],
-            "type": "string",
-            "description": "Use the selected limit source, then the company default. Omit to preserve existing settings."
-          },
-          "allowPartyLimitOverride": {
-            "type": "boolean"
-          },
-          "allowConcurrentRequests": {
-            "type": "boolean"
-          },
-          "allowedRefundDocumentTypes": {
-            "type": "array",
-            "uniqueItems": true,
-            "minItems": 1,
-            "maxItems": 3,
-            "items": {
-              "type": "string",
-              "enum": [
-                "AR",
-                "CR",
-                "OR"
-              ]
-            },
-            "description": "Allowed receipt modules for unused Cash Advance returns. Select at least one."
-          },
-          "allowMultipleRefundDestinations": {
-            "type": "boolean",
-            "description": "Allow partial Cash Advance refunds across AR, CR and OR. Defaults to one receipt module."
-          }
-        },
-        "required": [
-          "dueOffset",
-          "dueOffsetUnit",
-          "allowPartyLimitOverride",
-          "allowConcurrentRequests"
-        ]
-      },
-      "SaveCashAdvanceSettingsResponseDto": {
-        "type": "object",
-        "properties": {
-          "cashAdvance": {
-            "$ref": "#/components/schemas/CashAdvanceSettingsResponseDto"
-          }
-        },
-        "required": [
-          "cashAdvance"
-        ]
-      },
-      "EmployeeCashAdvanceLimitResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "Employee party ID."
-          },
-          "code": {
-            "type": "string",
-            "description": "Employee party code."
-          },
-          "name": {
-            "type": "string",
-            "description": "Employee full name, falling back to the party name or code."
-          },
-          "limit": {
-            "type": "number",
-            "nullable": true,
-            "description": "Employee Cash Advance limit, or null when none is set."
-          }
-        },
-        "required": [
-          "id",
-          "code",
-          "name",
-          "limit"
-        ]
-      },
-      "EmployeeCashAdvanceLimitListResponseDto": {
-        "type": "object",
-        "properties": {
-          "records": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EmployeeCashAdvanceLimitResponseDto"
-            }
-          }
-        },
-        "required": [
-          "records"
-        ]
-      },
-      "SaveEmployeeCashAdvanceLimitDto": {
-        "type": "object",
-        "properties": {
-          "limit": {
-            "type": "number",
-            "nullable": true,
-            "minimum": 0
-          }
-        }
-      },
-      "SaveEmployeeCashAdvanceLimitResponseDto": {
-        "type": "object",
-        "properties": {
-          "record": {
-            "$ref": "#/components/schemas/EmployeeCashAdvanceLimitResponseDto"
-          }
-        },
-        "required": [
-          "record"
         ]
       },
       "OcrFieldRuleDto": {
@@ -49899,6 +49987,86 @@
           "audio"
         ]
       },
+      "CashAdvanceLimitBalanceDto": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "string",
+            "nullable": true,
+            "description": "Configured limit, or null when none applies (never treated as zero)."
+          },
+          "utilized": {
+            "type": "string",
+            "description": "Utilized balance counted against this limit, in base currency."
+          },
+          "remaining": {
+            "type": "string",
+            "nullable": true,
+            "description": "Signed limit less utilized; negative when already over."
+          },
+          "available": {
+            "type": "string",
+            "nullable": true,
+            "description": "Available balance: remaining floored at zero."
+          },
+          "existingOverLimit": {
+            "type": "string",
+            "description": "Over-limit exposure that already exists (max of zero and the negated remaining)."
+          }
+        },
+        "required": [
+          "limit",
+          "utilized",
+          "remaining",
+          "available",
+          "existingOverLimit"
+        ]
+      },
+      "CashAdvanceTypeLimitBalanceDto": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "string",
+            "nullable": true,
+            "description": "Configured limit, or null when none applies (never treated as zero)."
+          },
+          "utilized": {
+            "type": "string",
+            "description": "Utilized balance counted against this limit, in base currency."
+          },
+          "remaining": {
+            "type": "string",
+            "nullable": true,
+            "description": "Signed limit less utilized; negative when already over."
+          },
+          "available": {
+            "type": "string",
+            "nullable": true,
+            "description": "Available balance: remaining floored at zero."
+          },
+          "existingOverLimit": {
+            "type": "string",
+            "description": "Over-limit exposure that already exists (max of zero and the negated remaining)."
+          },
+          "cashAdvanceTypeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "cashAdvanceTypeName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "limit",
+          "utilized",
+          "remaining",
+          "available",
+          "existingOverLimit",
+          "cashAdvanceTypeId",
+          "cashAdvanceTypeName"
+        ]
+      },
       "CashAdvanceEmployeeBalanceDto": {
         "type": "object",
         "properties": {
@@ -49911,27 +50079,48 @@
           "partyName": {
             "type": "string"
           },
-          "limit": {
+          "baseCurrencyCode": {
+            "type": "string",
+            "description": "Company base currency of every amount."
+          },
+          "employee": {
+            "description": "Employee limit across all Cash Advance Types.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashAdvanceLimitBalanceDto"
+              }
+            ]
+          },
+          "type": {
+            "description": "Type limit for this employee within the selected type.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashAdvanceTypeLimitBalanceDto"
+              }
+            ]
+          },
+          "maximumAvailable": {
             "type": "string",
             "nullable": true,
-            "description": "Applicable Cash Advance limit, or null when none applies."
+            "description": "Maximum additional amount within every configured limit; null when no limit is configured."
           },
-          "outstanding": {
-            "type": "string",
-            "description": "Outstanding advances counted against the limit."
-          },
-          "balance": {
-            "type": "string",
-            "nullable": true,
-            "description": "Cash Advance Balance: limit less outstanding, floored at zero."
-          },
-          "limitSource": {
+          "restrictingLimit": {
             "nullable": true,
             "enum": [
+              "EMPLOYEE",
               "TYPE",
-              "EMPLOYEE"
+              "BOTH"
             ],
-            "type": "string"
+            "type": "string",
+            "description": "Limit that sets the maximum available amount."
+          },
+          "overLimitSubmission": {
+            "enum": [
+              "BLOCK",
+              "ALLOW_WITH_WARNING"
+            ],
+            "type": "string",
+            "description": "Allow Cash Advance Submission Above Limit."
           },
           "hasActiveAdvance": {
             "type": "boolean"
@@ -49941,10 +50130,12 @@
           "partyId",
           "partyCode",
           "partyName",
-          "limit",
-          "outstanding",
-          "balance",
-          "limitSource",
+          "baseCurrencyCode",
+          "employee",
+          "type",
+          "maximumAvailable",
+          "restrictingLimit",
+          "overLimitSubmission",
           "hasActiveAdvance"
         ]
       },
@@ -49972,6 +50163,201 @@
         },
         "required": [
           "eventDate"
+        ]
+      },
+      "CashAdvanceLimitCheckDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "EMPLOYEE",
+              "TYPE"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "type": "string",
+            "nullable": true
+          },
+          "utilized": {
+            "type": "string"
+          },
+          "remaining": {
+            "type": "string",
+            "nullable": true
+          },
+          "available": {
+            "type": "string",
+            "nullable": true
+          },
+          "existingOverLimit": {
+            "type": "string",
+            "description": "Over-limit exposure that existed before this request. Absent in evaluations saved before 2026-11-20."
+          },
+          "remainingAfter": {
+            "type": "string",
+            "nullable": true
+          },
+          "exposureOverLimit": {
+            "type": "string"
+          },
+          "excess": {
+            "type": "string",
+            "description": "Portion of the request above this limit."
+          },
+          "exceeded": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "limit",
+          "utilized",
+          "remaining",
+          "available",
+          "remainingAfter",
+          "exposureOverLimit",
+          "excess",
+          "exceeded"
+        ]
+      },
+      "CashAdvanceTypeLimitCheckDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "EMPLOYEE",
+              "TYPE"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "type": "string",
+            "nullable": true
+          },
+          "utilized": {
+            "type": "string"
+          },
+          "remaining": {
+            "type": "string",
+            "nullable": true
+          },
+          "available": {
+            "type": "string",
+            "nullable": true
+          },
+          "existingOverLimit": {
+            "type": "string",
+            "description": "Over-limit exposure that existed before this request. Absent in evaluations saved before 2026-11-20."
+          },
+          "remainingAfter": {
+            "type": "string",
+            "nullable": true
+          },
+          "exposureOverLimit": {
+            "type": "string"
+          },
+          "excess": {
+            "type": "string",
+            "description": "Portion of the request above this limit."
+          },
+          "exceeded": {
+            "type": "boolean"
+          },
+          "cashAdvanceTypeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "cashAdvanceTypeName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "limit",
+          "utilized",
+          "remaining",
+          "available",
+          "remainingAfter",
+          "exposureOverLimit",
+          "excess",
+          "exceeded",
+          "cashAdvanceTypeId",
+          "cashAdvanceTypeName"
+        ]
+      },
+      "CashAdvanceLimitEvaluationDto": {
+        "type": "object",
+        "properties": {
+          "requested": {
+            "type": "string",
+            "description": "Requested amount in base currency."
+          },
+          "employee": {
+            "$ref": "#/components/schemas/CashAdvanceLimitCheckDto"
+          },
+          "type": {
+            "$ref": "#/components/schemas/CashAdvanceTypeLimitCheckDto"
+          },
+          "result": {
+            "enum": [
+              "WITHIN_LIMITS",
+              "EXCEEDS_EMPLOYEE",
+              "EXCEEDS_TYPE",
+              "EXCEEDS_BOTH",
+              "NO_LIMIT"
+            ],
+            "type": "string"
+          },
+          "evaluatedAt": {
+            "type": "string"
+          },
+          "overLimitSubmission": {
+            "enum": [
+              "BLOCK",
+              "ALLOW_WITH_WARNING"
+            ],
+            "type": "string"
+          },
+          "flagged": {
+            "type": "boolean",
+            "description": "Submitted above a limit under the allow-with-warning policy."
+          },
+          "acknowledgedByUserId": {
+            "type": "number",
+            "nullable": true
+          },
+          "currencyCode": {
+            "type": "string"
+          },
+          "baseCurrencyCode": {
+            "type": "string"
+          },
+          "exchangeRate": {
+            "type": "string"
+          },
+          "partyCode": {
+            "type": "string"
+          },
+          "partyName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "requested",
+          "employee",
+          "type",
+          "result",
+          "evaluatedAt",
+          "overLimitSubmission",
+          "flagged",
+          "acknowledgedByUserId",
+          "currencyCode",
+          "baseCurrencyCode",
+          "exchangeRate",
+          "partyCode",
+          "partyName"
         ]
       },
       "CashAdvanceAccountingEntryDto": {
@@ -50207,6 +50593,10 @@
             "items": {
               "$ref": "#/components/schemas/CashAdvanceAccountingEntryDto"
             }
+          },
+          "overLimitAcknowledged": {
+            "type": "boolean",
+            "description": "Submitter confirms the over-limit warning. Required to submit above a limit when company policy allows it."
           }
         },
         "required": [
@@ -50423,6 +50813,16 @@
           "hasActiveVoucherUsage": {
             "type": "boolean",
             "description": "An active Cash Voucher or Disbursement Voucher uses this Cash Advance."
+          },
+          "limitEvaluation": {
+            "nullable": true,
+            "description": "Employee and type limit evaluation captured at submission; null for drafts and older records.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashAdvanceLimitEvaluationDto"
+              }
+            ]
           },
           "displayStatus": {
             "type": "string",
@@ -51365,6 +51765,10 @@
             "items": {
               "$ref": "#/components/schemas/CashAdvanceAccountingEntryDto"
             }
+          },
+          "overLimitAcknowledged": {
+            "type": "boolean",
+            "description": "Submitter confirms the over-limit warning. Required to submit above a limit when company policy allows it."
           }
         },
         "required": [
@@ -51389,10 +51793,316 @@
           "reason": {
             "type": "string",
             "description": "Reason for status transition"
+          },
+          "overLimitAcknowledged": {
+            "type": "boolean",
+            "description": "Submitter confirms the over-limit warning. Required to submit above a limit when company policy allows it."
           }
         },
         "required": [
           "status"
+        ]
+      },
+      "CashAdvanceSettingSourceResponseDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Setting key."
+          },
+          "source": {
+            "enum": [
+              "SYSTEM",
+              "COMPANY",
+              "BRANCH"
+            ],
+            "type": "string",
+            "description": "Layer that supplies the effective value."
+          }
+        },
+        "required": [
+          "key",
+          "source"
+        ]
+      },
+      "CashAdvanceSettingsLayersResponseDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Branch being edited; null for the company default."
+          },
+          "effective": {
+            "description": "Values the backend enforces for this scope.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashAdvanceSettingsResponseDto"
+              }
+            ]
+          },
+          "defaults": {
+            "description": "System defaults used when nothing is configured.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashAdvanceSettingsResponseDto"
+              }
+            ]
+          },
+          "company": {
+            "description": "Company values a branch inherits.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashAdvanceSettingsResponseDto"
+              }
+            ]
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashAdvanceSettingSourceResponseDto"
+            }
+          }
+        },
+        "required": [
+          "branchUnitId",
+          "effective",
+          "defaults",
+          "company",
+          "sources"
+        ]
+      },
+      "SaveCashAdvanceSettingsDto": {
+        "type": "object",
+        "properties": {
+          "defaultDueDateBasis": {
+            "enum": [
+              "CASH_RELEASE",
+              "ACTUAL_ARRIVAL",
+              "ACTIVITY_COMPLETION"
+            ],
+            "type": "string",
+            "default": "CASH_RELEASE"
+          },
+          "requestPolicy": {
+            "enum": [
+              "BLOCK_ANY",
+              "BLOCK_OVERDUE",
+              "SPECIAL_APPROVAL",
+              "WITHIN_LIMIT"
+            ],
+            "type": "string",
+            "default": "WITHIN_LIMIT"
+          },
+          "allowPartialReturns": {
+            "type": "boolean",
+            "default": true
+          },
+          "allowExcessReimbursement": {
+            "type": "boolean",
+            "default": true
+          },
+          "allowMultipleLiquidationJvs": {
+            "type": "boolean",
+            "default": true
+          },
+          "autoSalaryDeduction": {
+            "type": "boolean",
+            "default": false,
+            "description": "Stored for future payroll integration."
+          },
+          "reminderEnabled": {
+            "type": "boolean",
+            "default": false,
+            "description": "Stored for future notification delivery."
+          },
+          "reminderDaysBefore": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 365,
+            "default": 2
+          },
+          "overdueAlertsEnabled": {
+            "type": "boolean",
+            "default": false,
+            "description": "Stored for future notification delivery."
+          },
+          "useBusinessHours": {
+            "type": "boolean",
+            "default": false,
+            "description": "Stored for future work-calendar integration."
+          },
+          "approvalAmountEnabled": {
+            "type": "boolean",
+            "default": false,
+            "description": "Enable approval of amounts per Cash Advance employee row."
+          },
+          "autoCloseEnabled": {
+            "type": "boolean",
+            "default": true,
+            "description": "Automatically close reconciled Cash Advances after final settlement."
+          },
+          "journalVoucherReleaseMode": {
+            "enum": [
+              "COMBINED",
+              "SEPARATE"
+            ],
+            "type": "string",
+            "default": "COMBINED",
+            "description": "How Cash Advance releases are copied into a Journal Voucher."
+          },
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Branch override; omit for the company default."
+          },
+          "dueOffset": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 8760,
+            "example": 24,
+            "description": "Omit to keep the current value."
+          },
+          "dueOffsetUnit": {
+            "enum": [
+              "HOURS",
+              "DAYS"
+            ],
+            "type": "string",
+            "description": "Omit to keep the current value."
+          },
+          "defaultLiquidationDueDays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3650,
+            "example": 7,
+            "description": "Default number of calendar days from the CA Date when the employee has no Liquidation Term."
+          },
+          "defaultLiquidationHours": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 8760,
+            "example": 48,
+            "default": 48,
+            "description": "Default elapsed hours to liquidate when the Cash Advance Type has no Liquidation Term. Counted from the due date basis (fund release or travel arrival)."
+          },
+          "allowLiquidationTermOverride": {
+            "type": "boolean",
+            "description": "Allow selecting a different Liquidation Term from the employee default on a Cash Advance."
+          },
+          "defaultLimit": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "example": 5000,
+            "description": "Company default employee Cash Advance limit, used when an employee has no limit. Null clears it; omit to keep the current value."
+          },
+          "overLimitSubmission": {
+            "enum": [
+              "BLOCK",
+              "ALLOW_WITH_WARNING"
+            ],
+            "type": "string",
+            "default": "BLOCK",
+            "description": "Allow Cash Advance Submission Above Limit. BLOCK rejects submission; ALLOW_WITH_WARNING submits it flagged for approval."
+          },
+          "allowedRefundDocumentTypes": {
+            "type": "array",
+            "uniqueItems": true,
+            "minItems": 1,
+            "maxItems": 3,
+            "items": {
+              "type": "string",
+              "enum": [
+                "AR",
+                "CR",
+                "OR"
+              ]
+            },
+            "description": "Allowed receipt modules for unused Cash Advance returns. Select at least one."
+          },
+          "allowMultipleRefundDestinations": {
+            "type": "boolean",
+            "description": "Allow partial Cash Advance refunds across AR, CR and OR. Defaults to one receipt module."
+          }
+        }
+      },
+      "SaveCashAdvanceSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "cashAdvance": {
+            "$ref": "#/components/schemas/CashAdvanceSettingsResponseDto"
+          },
+          "layers": {
+            "$ref": "#/components/schemas/CashAdvanceSettingsLayersResponseDto"
+          }
+        },
+        "required": [
+          "cashAdvance",
+          "layers"
+        ]
+      },
+      "EmployeeCashAdvanceLimitResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Employee party ID."
+          },
+          "code": {
+            "type": "string",
+            "description": "Employee party code."
+          },
+          "name": {
+            "type": "string",
+            "description": "Employee full name, falling back to the party name or code."
+          },
+          "limit": {
+            "type": "number",
+            "nullable": true,
+            "description": "Employee Cash Advance limit, or null when none is set."
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "limit"
+        ]
+      },
+      "EmployeeCashAdvanceLimitListResponseDto": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmployeeCashAdvanceLimitResponseDto"
+            }
+          }
+        },
+        "required": [
+          "records"
+        ]
+      },
+      "SaveEmployeeCashAdvanceLimitDto": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0
+          }
+        }
+      },
+      "SaveEmployeeCashAdvanceLimitResponseDto": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "$ref": "#/components/schemas/EmployeeCashAdvanceLimitResponseDto"
+          }
+        },
+        "required": [
+          "record"
         ]
       },
       "AccountsPayableVoucherCopyFromCandidateDetailDto": {
@@ -54762,6 +55472,150 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "ServiceQuotationDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "1"
+          },
+          "transNo": {
+            "type": "string",
+            "example": "SQS-000001"
+          },
+          "partyName": {
+            "type": "string",
+            "description": "Customer name"
+          },
+          "prDate": {
+            "type": "string",
+            "description": "Quotation date",
+            "format": "date",
+            "example": "2026-11-19"
+          },
+          "status": {
+            "type": "string",
+            "example": "For Approval",
+            "description": "Draft, For Approval, Approved, or Disapproved"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Gross amount",
+            "example": 1500
+          },
+          "approvedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "temporaryId": {
+            "type": "string",
+            "nullable": true
+          },
+          "branchUnitId": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "transNo",
+          "partyName",
+          "prDate",
+          "status",
+          "amount",
+          "branchUnitId"
+        ]
+      },
+      "ServiceQuotationListResponseDto": {
+        "type": "object",
+        "properties": {
+          "quotations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceQuotationDto"
+            }
+          }
+        },
+        "required": [
+          "quotations"
+        ]
+      },
+      "ServiceQuotationContainerResponseDto": {
+        "type": "object",
+        "properties": {
+          "quotation": {
+            "$ref": "#/components/schemas/ServiceQuotationDto"
+          }
+        },
+        "required": [
+          "quotation"
+        ]
+      },
+      "SaveServiceQuotationDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "transactionNo": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "customerName": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "quotationDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "grossAmount": {
+            "type": "number",
+            "minimum": 0
+          },
+          "formValues": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "branchUnitId",
+          "transactionNo",
+          "customerName",
+          "quotationDate",
+          "grossAmount",
+          "formValues"
+        ]
+      },
+      "SaveServiceQuotationResponseDto": {
+        "type": "object",
+        "properties": {
+          "quotation": {
+            "$ref": "#/components/schemas/ServiceQuotationDto"
+          },
+          "message": {
+            "type": "string",
+            "example": "Service quotation created."
+          }
+        },
+        "required": [
+          "quotation",
+          "message"
+        ]
+      },
+      "ServiceQuotationMessageResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "Service quotation deleted."
+          }
+        },
+        "required": [
+          "message"
         ]
       },
       "BillingInvoiceDetailResponseDto": {
@@ -59845,7 +60699,8 @@
             "enum": [
               "SQ",
               "SO",
-              "DR"
+              "DR",
+              "SQS"
             ],
             "example": "SO"
           },
@@ -59858,7 +60713,8 @@
             "enum": [
               "Sales Quotation",
               "Sales Order",
-              "Delivery Receipt"
+              "Delivery Receipt",
+              "Service Quotation"
             ],
             "example": "Sales Order"
           },
@@ -59947,7 +60803,8 @@
               "Billing",
               "Billing Invoice",
               "Billing Statement",
-              "Sales Invoice"
+              "Sales Invoice",
+              "Service Invoice"
             ],
             "example": "Billing"
           },

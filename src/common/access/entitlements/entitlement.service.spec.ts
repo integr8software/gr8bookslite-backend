@@ -112,6 +112,15 @@ describe('EntitlementService', () => {
     expect(service.getPermittedEnabledModules(enabledModules, new Set(['TM:view']), false)).toEqual([enabledModules[0]]);
     expect(service.getPermittedEnabledModules(enabledModules, new Set(), true)).toEqual(enabledModules);
   });
+
+  it('does not open a module through an additional permission row such as CA_SETTINGS', () => {
+    const service = new EntitlementService();
+    const cashAdvance = buildPlanModule(7, 'CA');
+    cashAdvance.module.permissions = [{ code: 'CA' }, { code: 'CA_SETTINGS' }];
+
+    expect(service.getPermittedEnabledModules([cashAdvance], new Set(['CA_SETTINGS:view', 'CA_SETTINGS:update']), false)).toEqual([]);
+    expect(service.getPermittedEnabledModules([cashAdvance], new Set(['CA:view']), false)).toEqual([cashAdvance]);
+  });
 });
 
 function buildSource({

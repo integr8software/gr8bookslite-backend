@@ -6,8 +6,8 @@ import { AppRole } from '../../../common/enums/app-role.enum';
 import { CashAdvanceSettlementService } from './cash-advance-settlement.service';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
-import { DefaultCashAdvanceSettings, ModuleSettingsService } from '../../system-administration/module-settings/module-settings.service';
-import type { CashAdvanceRefundDocumentType } from '../../system-administration/module-settings/save-cash-advance-settings.dto';
+import { CashAdvanceSettingsService, DefaultCashAdvanceSettings } from './settings/cash-advance-settings.service';
+import type { CashAdvanceRefundDocumentType } from './settings/dto/save-cash-advance-settings.dto';
 
 const user = { id: 2, companyId: 7, role: AppRole.USER, permissions: ['CA:update', 'CA:view'] } as AuthUser;
 const advance = {
@@ -68,7 +68,7 @@ function setup() {
   // These integration cases explicitly enable every supported receipt module.
   const settings = {
     getCashAdvanceSettings: jest.fn().mockResolvedValue({ ...DefaultCashAdvanceSettings, allowedRefundDocumentTypes: ['AR', 'CR', 'OR'] }),
-  } as unknown as ModuleSettingsService;
+  } as unknown as CashAdvanceSettingsService;
   return { service: new CashAdvanceSettlementService({ persistence: prisma } as unknown as BooksPrismaService, dummyCore, settings), tx, prisma, settings };
 }
 

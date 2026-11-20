@@ -1,6 +1,6 @@
 import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { AccessScopeLevel, CompanyRoleType, MembershipRole, MembershipStatus, Prisma } from '#gr8neo/prisma/core';
-import { ActivePermissionActions } from '../../../common/constants/active-permission-actions.constant';
+import { getModulePermissionCatalogActions, getPrimaryModulePermission } from '../../../common/constants/module-permission-catalog.constant';
 import { EntitlementService } from '../../../common/access/entitlements/entitlement.service';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -33,7 +33,7 @@ type PermissionCatalogModule = {
   id: number;
   code: string;
   name: string;
-  permissions: Array<{ code: string }>;
+  permissions: Array<{ code: string; name?: string }>;
 };
 
 type PermissionCatalogLeaf = {
@@ -124,7 +124,7 @@ export class BranchRolesService {
         const module = modulesById.get(section.moduleId);
         if (module && !assignedModuleIds.has(module.id)) {
           assignedModuleIds.add(module.id);
-          sectionModules.push(this.mapPermissionCatalogModule(module));
+          sectionModules.push(...this.mapPermissionCatalogModule(module));
         }
       }
       sectionModules.push(...this.collectSidebarModules(section.id, sidebarChildren, modulesById, assignedModuleIds));
@@ -138,7 +138,7 @@ export class BranchRolesService {
         },
       ];
     });
-    const ungroupedModules = modules.filter((module) => !assignedModuleIds.has(module.id)).map((module) => this.mapPermissionCatalogModule(module));
+    const ungroupedModules = modules.filter((module) => !assignedModuleIds.has(module.id)).flatMap((module) => this.mapPermissionCatalogModule(module));
 
     if (ungroupedModules.length) {
       sections.push({
@@ -165,7 +165,7 @@ export class BranchRolesService {
         const module = modulesById.get(item.moduleId);
         if (module && !assignedModuleIds.has(module.id)) {
           assignedModuleIds.add(module.id);
-          modules.push(this.mapPermissionCatalogModule(module));
+          modules.push(...this.mapPermissionCatalogModule(module));
         }
       }
       modules.push(...this.collectSidebarModules(item.id, sidebarChildren, modulesById, assignedModuleIds));
@@ -173,13 +173,27 @@ export class BranchRolesService {
     return modules;
   }
 
-  private mapPermissionCatalogModule(module: { code: string; name: string; permissions: Array<{ code: string }> }) {
-    return {
-      code: module.code,
-      name: module.name,
-      permissionCode: module.permissions[0].code,
-      actions: ActivePermissionActions,
-    };
+  /** One leaf for the module's primary permission, plus one per additional permission row (e.g. CA_SETTINGS). */
+  private mapPermissionCatalogModule(module: { code: string; name: string; permissions: Array<{ code: string; name?: string }> }): PermissionCatalogLeaf[] {
+    const primary = getPrimaryModulePermission(module);
+    if (!primary) return [];
+
+    return [
+      {
+        code: module.code,
+        name: module.name,
+        permissionCode: primary.code,
+        actions: getModulePermissionCatalogActions(primary.code),
+      },
+      ...module.permissions
+        .filter((permission) => permission !== primary)
+        .map((permission) => ({
+          code: permission.code,
+          name: permission.name ?? permission.code,
+          permissionCode: permission.code,
+          actions: getModulePermissionCatalogActions(permission.code),
+        })),
+    ];
   }
 
   async create(user: AuthUser, unitId: number, dto: CreateBranchRoleDto) {

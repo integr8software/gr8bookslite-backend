@@ -1,7 +1,8 @@
 import { CashAdvanceStatus, Prisma } from '#gr8neo/prisma/books';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
-import { DefaultCashAdvanceSettings } from '../../system-administration/module-settings/module-settings.service';
+import { DefaultCashAdvanceSettings } from './settings/cash-advance-settings.service';
+import { CashAdvanceLimitService } from './services/cash-advance-limit.service';
 import { CashAdvanceService } from './cash-advance.service';
 import { CashAdvanceSettlementService } from './cash-advance-settlement.service';
 import { calculateCashAdvanceDueAt, normalizeCashAdvanceTermUnit, resolveCashAdvanceDueDateBasis, toDueDateOnly } from './cash-advance-due-date.util';
@@ -180,30 +181,50 @@ describe('Cash Advance hour-based liquidation', () => {
   });
 
   describe('getEmployeeBalances', () => {
-    it('deducts outstanding advances from the type limit and excludes the record being edited', async () => {
+    it('returns employee and type balances separately and excludes the record being edited', async () => {
       const prisma = {
         cashAdvance: {
           findFirst: jest.fn().mockResolvedValue(null),
           // Pending request counts in full; posted request counts its settlement usage (released but unliquidated).
           findMany: jest.fn().mockResolvedValue([
-            { id: 1n, status: CashAdvanceStatus.FOR_APPROVAL, amount: new Prisma.Decimal(1500), approvedAmount: null },
-            { id: 2n, status: CashAdvanceStatus.POSTED, amount: new Prisma.Decimal(5000), approvedAmount: null },
+            {
+              id: 1n,
+              status: CashAdvanceStatus.FOR_APPROVAL,
+              cashAdvanceTypeId: 4n,
+              amount: new Prisma.Decimal(1500),
+              approvedAmount: null,
+              exchangeRate: new Prisma.Decimal(1),
+            },
+            {
+              id: 2n,
+              status: CashAdvanceStatus.POSTED,
+              cashAdvanceTypeId: 5n,
+              amount: new Prisma.Decimal(5000),
+              approvedAmount: null,
+              exchangeRate: new Prisma.Decimal(1),
+            },
           ]),
         },
-        defaultAccount: {
-          findFirst: jest.fn().mockResolvedValue({ id: 6n, name: 'Advances', expenseCoa: { id: 8n, accountCode: '1130', accountTitle: 'Advances' } }),
-        },
-        cashAdvanceType: { findFirst: jest.fn().mockResolvedValue({ id: 4n, limit: new Prisma.Decimal(10000) }) },
+        cashAdvanceType: { findFirst: jest.fn().mockResolvedValue({ id: 4n, name: 'Travel', limit: new Prisma.Decimal(10000) }) },
         party: {
-          findMany: jest.fn().mockResolvedValue([{ id: 10n, partyCodeNo: 'EMP-1', partyName: 'Employee One', cashAdvanceLimit: new Prisma.Decimal(50000) }]),
+          findFirst: jest.fn().mockResolvedValue({ id: 10n, partyCodeNo: 'EMP-1', partyName: 'Employee One', cashAdvanceLimit: new Prisma.Decimal(50000) }),
         },
       };
       const settlement = { getLimitUsage: jest.fn().mockResolvedValue(new Prisma.Decimal(2000)) };
-      const service = new CashAdvanceService(
-        { persistence: prisma } as unknown as BooksPrismaService,
-        { assertCompanyAccess: jest.fn(), findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 2 }) } as unknown as CoreLookupService,
-        { getCashAdvanceSettings: jest.fn().mockResolvedValue({ ...DefaultCashAdvanceSettings, limitSource: 'TYPE' }) } as never,
+      const settings = { getCashAdvanceSettings: jest.fn().mockResolvedValue({ ...DefaultCashAdvanceSettings }) };
+      const books = { persistence: prisma } as unknown as BooksPrismaService;
+      const limits = new CashAdvanceLimitService(
+        books,
+        settings as never,
         settlement as never,
+        { getBaseCurrencyCode: jest.fn().mockResolvedValue('PHP') } as never,
+      );
+      const service = new CashAdvanceService(
+        books,
+        { assertCompanyAccess: jest.fn(), findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 2 }) } as unknown as CoreLookupService,
+        settings as never,
+        settlement as never,
+        limits,
       );
       jest.spyOn(service as never, 'resolveBranchUnitId').mockResolvedValue(2 as never);
       const user = { id: 1, companyId: 1, role: 'SUPER_ADMIN', permissions: [] } as never;
@@ -213,15 +234,28 @@ describe('Cash Advance hour-based liquidation', () => {
           partyId: '10',
           partyCode: 'EMP-1',
           partyName: 'Employee One',
-          limit: '10000.00',
-          outstanding: '3500.00',
-          balance: '6500.00',
-          limitSource: 'TYPE',
+          baseCurrencyCode: 'PHP',
+          // Employee limit counts every type: 1,500 pending + 2,000 posted usage.
+          employee: { limit: '50000.00', utilized: '3500.00', remaining: '46500.00', available: '46500.00', existingOverLimit: '0.00' },
+          // Type limit counts only the Travel advance of this employee.
+          type: {
+            cashAdvanceTypeId: '4',
+            cashAdvanceTypeName: 'Travel',
+            limit: '10000.00',
+            utilized: '1500.00',
+            remaining: '8500.00',
+            available: '8500.00',
+            existingOverLimit: '0.00',
+          },
+          // The type limit has the lower available balance.
+          maximumAvailable: '8500.00',
+          restrictingLimit: 'TYPE',
+          overLimitSubmission: 'BLOCK',
           hasActiveAdvance: true,
         },
       ]);
       // A liquidated-but-not-closed posted CA no longer reduces the balance by its full amount.
-      expect(settlement.getLimitUsage).toHaveBeenCalledWith(1, 2n);
+      expect(settlement.getLimitUsage).toHaveBeenCalledWith(1, 2n, prisma);
     });
   });
 });

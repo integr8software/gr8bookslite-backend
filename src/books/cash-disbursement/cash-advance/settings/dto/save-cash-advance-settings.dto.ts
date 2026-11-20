@@ -1,4 +1,4 @@
-import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiPropertyOptional } from '@nestjs/swagger';
 import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, Max, Min, ValidateIf } from 'class-validator';
 export const CashAdvanceDueDateBases = ['CASH_RELEASE', 'ACTUAL_ARRIVAL', 'ACTIVITY_COMPLETION'] as const;
 
@@ -8,9 +8,11 @@ export const CashAdvanceJvReleaseModes = ['COMBINED', 'SEPARATE'] as const;
 export type CashAdvanceJvReleaseMode = (typeof CashAdvanceJvReleaseModes)[number];
 export const CashAdvanceRequestPolicies = ['BLOCK_ANY', 'BLOCK_OVERDUE', 'SPECIAL_APPROVAL', 'WITHIN_LIMIT'] as const;
 export type CashAdvanceRequestPolicy = (typeof CashAdvanceRequestPolicies)[number];
-export const CashAdvanceLimitSources = ['TYPE', 'EMPLOYEE'] as const;
-export type CashAdvanceLimitSource = (typeof CashAdvanceLimitSources)[number];
+/** Whether a Cash Advance above an applicable employee or type limit may be submitted. */
+export const CashAdvanceOverLimitSubmissions = ['BLOCK', 'ALLOW_WITH_WARNING'] as const;
+export type CashAdvanceOverLimitSubmission = (typeof CashAdvanceOverLimitSubmissions)[number];
 
+/** Omitted fields keep their current effective value. */
 export class SaveCashAdvanceSettingsDto {
   @ApiPropertyOptional({ enum: CashAdvanceDueDateBases, default: 'CASH_RELEASE' })
   @IsOptional()
@@ -83,15 +85,17 @@ export class SaveCashAdvanceSettingsDto {
   @Min(1)
   branchUnitId?: number;
 
-  @ApiProperty({ example: 24 })
+  @ApiPropertyOptional({ example: 24, description: 'Omit to keep the current value.' })
+  @IsOptional()
   @IsInt()
   @Min(1)
   @Max(8760)
-  dueOffset: number;
+  dueOffset?: number;
 
-  @ApiProperty({ enum: ['HOURS', 'DAYS'] })
+  @ApiPropertyOptional({ enum: ['HOURS', 'DAYS'], description: 'Omit to keep the current value.' })
+  @IsOptional()
   @IsIn(['HOURS', 'DAYS'])
-  dueOffsetUnit: 'HOURS' | 'DAYS';
+  dueOffsetUnit?: 'HOURS' | 'DAYS';
 
   @ApiPropertyOptional({ example: 7, description: 'Default number of calendar days from the CA Date when the employee has no Liquidation Term.' })
   @IsOptional()
@@ -117,28 +121,24 @@ export class SaveCashAdvanceSettingsDto {
   @IsBoolean()
   allowLiquidationTermOverride?: boolean;
 
-  @ApiPropertyOptional({ nullable: true, example: 5000 })
-  @IsOptional()
+  @ApiPropertyOptional({
+    nullable: true,
+    example: 5000,
+    description: 'Company default employee Cash Advance limit, used when an employee has no limit. Null clears it; omit to keep the current value.',
+  })
+  @ValidateIf((_object, value) => value !== undefined && value !== null)
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   defaultLimit?: number | null;
 
   @ApiPropertyOptional({
-    enum: CashAdvanceLimitSources,
-    nullable: true,
-    description: 'Use the selected limit source, then the company default. Omit to preserve existing settings.',
+    enum: CashAdvanceOverLimitSubmissions,
+    default: 'BLOCK',
+    description: 'Allow Cash Advance Submission Above Limit. BLOCK rejects submission; ALLOW_WITH_WARNING submits it flagged for approval.',
   })
   @IsOptional()
-  @IsIn(CashAdvanceLimitSources)
-  limitSource?: CashAdvanceLimitSource | null;
-
-  @ApiProperty()
-  @IsBoolean()
-  allowPartyLimitOverride: boolean;
-
-  @ApiProperty()
-  @IsBoolean()
-  allowConcurrentRequests: boolean;
+  @IsIn(CashAdvanceOverLimitSubmissions)
+  overLimitSubmission?: CashAdvanceOverLimitSubmission;
 
   @ApiPropertyOptional({
     enum: CashAdvanceRefundDocumentTypes,
