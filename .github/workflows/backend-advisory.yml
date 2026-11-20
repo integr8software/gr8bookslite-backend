@@ -324,8 +324,6 @@ jobs:
           DASHBOARD_AVAILABLE: ${{ steps.dashboard.outputs.available }}
           ANALYSIS_RESULT: ${{ needs.backend-pr-quality.result }}
           COPY_TEXT_PATH: ${{ runner.temp }}/backend-pr-quality/QA-Report.txt
-          # Written by the QA dashboard generator; the comment shows the same verdict.
-          STAGING_IMPACT_PATH: ${{ runner.temp }}/backend-pr-quality/staging-impact.json
         with:
           script: |
             const fs = require("node:fs");
@@ -391,36 +389,6 @@ jobs:
               "A `resolve` action documents a confirmed false positive; it does not hide an unresolved code problem. The full quality gate must pass before closing review threads."
             ].join("\n");
 
-            const stagingImpactPath = process.env.STAGING_IMPACT_PATH;
-            let stagingImpact = null;
-            try {
-              if (stagingImpactPath && fs.existsSync(stagingImpactPath)) {
-                stagingImpact = JSON.parse(fs.readFileSync(stagingImpactPath, 'utf8').replace(/^\uFEFF/, ''));
-              }
-            } catch (error) {
-              core.warning('Unable to read the staging impact result: ' + error.message);
-            }
-            // Never claim a risk level the QA run did not compute: a missing result is
-            // reported as unavailable, not as LOW.
-            const stagingFiles = Array.isArray(stagingImpact?.files) ? stagingImpact.files : (stagingImpact?.files ? [stagingImpact.files] : []);
-            const stagingSection = stagingImpact && stagingImpact.level
-              ? [
-                  '### 🚦 Staging/deployment impact',
-                  '',
-                  '**Risk screen:** ' + stagingImpact.level,
-                  '**Why it matters:** ' + stagingImpact.reason,
-                  '**Required next step:** ' + stagingImpact.action,
-                  stagingFiles.length ? '' : 'No application/configuration files were classified as staging-sensitive.',
-                  stagingFiles.length ? '**Files requiring review:**\n' + stagingFiles.map(file => '- `' + file + '`').join('\n') : '',
-                  '',
-                  '_This is a deterministic pre-deployment screen, not proof that staging is healthy. The required build, tests, security checks, and staging smoke/health checks remain authoritative._'
-                ].filter(Boolean).join('\n')
-              : [
-                  '### 🚦 Staging/deployment impact',
-                  '',
-                  '**Risk screen:** UNAVAILABLE',
-                  'The QA run did not produce a staging screen result, so no risk level is claimed. Check the uploaded QA artifact and rerun the check.'
-                ].join('\n');
 
             const body = `${marker}
             ## ${passed ? "✅ Ready for Review" : "❌ QA Review Required"}
@@ -428,8 +396,6 @@ jobs:
             ${copySection}
 
             ${dashboardSection}
-
-            ${stagingSection}
 
 
             ${actionSection}
