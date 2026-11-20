@@ -34,7 +34,7 @@ import { ModuleSettingsService } from '../module-settings/module-settings.servic
 import { UpsertApprovalWorkflowDto } from './dto/upsert-approval-workflow.dto';
 import { ApprovalRuleInclude, ApprovalRulePayload, mapApprovalRulesToWorkflows } from './mappers/approval-workflow.mapper';
 import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
-import { assertReceiptStockAvailable } from '../../inventory/warehouse-stock/warehouse-stock-balance';
+import { assertReceiptReadyForPosting } from '../../inventory/delivery-receipt/delivery-receipt-sales-order-balance';
 import { assertSalesInvoiceReceiptBalance } from '../../sales/sales-invoice/sales-invoice-receipt-balance';
 import { assertCollectionReceiptInvoiceBalance } from '../../cash-receipt/collection-receipt/collection-receipt-invoice-balance';
 import {
@@ -2432,7 +2432,8 @@ export class ApprovalManagementService {
     }
 
     if (header.referenceType === 'DR') {
-      await assertReceiptStockAvailable(client as Prisma.TransactionClient, header.companyId, header.referenceId);
+      // Accounting-Only DR: delivery quantity controls only, no warehouse/stock check this release.
+      await assertReceiptReadyForPosting(client as Prisma.TransactionClient, header.companyId, header.referenceId);
       await assertFirstOrderForReceipt(client as Prisma.TransactionClient, header.companyId, header.referenceId);
     }
     if (header.referenceType === 'SALE') {
