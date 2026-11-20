@@ -324,7 +324,8 @@ jobs:
           DASHBOARD_AVAILABLE: ${{ steps.dashboard.outputs.available }}
           ANALYSIS_RESULT: ${{ needs.backend-pr-quality.result }}
           COPY_TEXT_PATH: ${{ runner.temp }}/backend-pr-quality/QA-Report.txt
-          CHANGED_FILES_PATH: ${{ runner.temp }}/backend-pr-quality/reports/raw/changed-files.json
+          # Written by the QA dashboard generator; the comment shows the same verdict.
+          STAGING_IMPACT_PATH: ${{ runner.temp }}/backend-pr-quality/staging-impact.json
         with:
           script: |
             const fs = require("node:fs");
@@ -390,42 +391,36 @@ jobs:
               "A `resolve` action documents a confirmed false positive; it does not hide an unresolved code problem. The full quality gate must pass before closing review threads."
             ].join("\n");
 
-            const changedFilesPath = process.env.CHANGED_FILES_PATH;
-            let changedFiles = [];
-            if (changedFilesPath && fs.existsSync(changedFilesPath)) {
-              try {
-                const document = JSON.parse(fs.readFileSync(changedFilesPath, 'utf8'));
-                changedFiles = Array.isArray(document) ? document : (Array.isArray(document.files) ? document.files : []);
-              } catch (error) {
-                core.warning('Unable to read changed-files payload for staging impact: ' + error.message);
+            const stagingImpactPath = process.env.STAGING_IMPACT_PATH;
+            let stagingImpact = null;
+            try {
+              if (stagingImpactPath && fs.existsSync(stagingImpactPath)) {
+                stagingImpact = JSON.parse(fs.readFileSync(stagingImpactPath, 'utf8').replace(/^\uFEFF/, ''));
               }
+            } catch (error) {
+              core.warning('Unable to read the staging impact result: ' + error.message);
             }
-            const normalizedFiles = changedFiles.map(value => typeof value === 'string' ? value : (value?.path || value?.file || '')).filter(Boolean).map(value => String(value).replaceAll('\\', '/'));
-            const highRiskPattern = /(^|\/)(\.github\/workflows|dockerfile|docker-compose|web\.config|nginx|iis|k8s|helm|terraform|package\.json|pnpm-lock\.yaml|package-lock\.json|yarn\.lock|next\.config|middleware\.)|(^|\/)prisma\/(?:.*\/)?(?:migrations|models)(?:\/|$)|(^|\/)prisma\/(?:.*\/)?schema\.prisma$|(^|\/)(.*(?:controller|route|routing|proxy|auth|guard|migration|env).*)$/i;
-            const mediumRiskPattern = /(^|\/)(src|app|packages|api|server|config|scripts)\//i;
-            const highRiskFiles = normalizedFiles.filter(file => highRiskPattern.test(file));
-            const mediumRiskFiles = normalizedFiles.filter(file => !highRiskFiles.includes(file) && mediumRiskPattern.test(file));
-            const stagingRisk = highRiskFiles.length > 0 ? 'HIGH' : (mediumRiskFiles.length > 0 ? 'MEDIUM' : 'LOW');
-            const riskFiles = (highRiskFiles.length > 0 ? highRiskFiles : mediumRiskFiles).slice(0, 20);
-            const riskReason = stagingRisk === 'HIGH'
-              ? 'Review deployment, reverse-proxy, API, authentication, migration, dependency, or environment impact before merging.'
-              : (stagingRisk === 'MEDIUM' ? 'Run targeted staging smoke checks for the affected application paths.' : 'No common high-risk deployment paths were detected in the changed-file list.');
-            const riskAction = stagingRisk === 'HIGH'
-              ? 'Before deployment: review the affected deployment/configuration/API paths, verify migration order and rollback expectations, then run the build, tests, security checks, and staging smoke/health checks.'
-              : (stagingRisk === 'MEDIUM'
-                ? 'Before deployment: run targeted staging smoke checks for the affected application paths and confirm the build and tests pass.'
-                : 'Continue the normal build, tests, security checks, and staging smoke/health checks; no deployment-sensitive changed path was detected.');
-            const stagingSection = [
-              '### 🚦 Staging/deployment impact',
-              '',
-              '**Risk screen:** ' + stagingRisk,
-              '**Why it matters:** ' + riskReason,
-              '**Required next step:** ' + riskAction,
-              riskFiles.length ? '' : 'No application/configuration files were classified as staging-sensitive.',
-              riskFiles.length ? '**Files requiring review:**\n' + riskFiles.map(file => '- `' + file + '`').join('\n') : '',
-              '',
-              '_This is a deterministic pre-deployment screen, not proof that staging is healthy. The required build, tests, security checks, and staging smoke/health checks remain authoritative._'
-            ].filter(Boolean).join('\n');
+            // Never claim a risk level the QA run did not compute: a missing result is
+            // reported as unavailable, not as LOW.
+            const stagingFiles = Array.isArray(stagingImpact?.files) ? stagingImpact.files : (stagingImpact?.files ? [stagingImpact.files] : []);
+            const stagingSection = stagingImpact && stagingImpact.level
+              ? [
+                  '### 🚦 Staging/deployment impact',
+                  '',
+                  '**Risk screen:** ' + stagingImpact.level,
+                  '**Why it matters:** ' + stagingImpact.reason,
+                  '**Required next step:** ' + stagingImpact.action,
+                  stagingFiles.length ? '' : 'No application/configuration files were classified as staging-sensitive.',
+                  stagingFiles.length ? '**Files requiring review:**\n' + stagingFiles.map(file => '- `' + file + '`').join('\n') : '',
+                  '',
+                  '_This is a deterministic pre-deployment screen, not proof that staging is healthy. The required build, tests, security checks, and staging smoke/health checks remain authoritative._'
+                ].filter(Boolean).join('\n')
+              : [
+                  '### 🚦 Staging/deployment impact',
+                  '',
+                  '**Risk screen:** UNAVAILABLE',
+                  'The QA run did not produce a staging screen result, so no risk level is claimed. Check the uploaded QA artifact and rerun the check.'
+                ].join('\n');
 
             const body = `${marker}
             ## ${passed ? "✅ Ready for Review" : "❌ QA Review Required"}
