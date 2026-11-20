@@ -173,4 +173,35 @@ export class ApprovalTransactionResponseDto {
 export class ApprovalTransactionsResponseDto {
   @ApiProperty({ type: [ApprovalTransactionResponseDto] })
   transactions!: ApprovalTransactionResponseDto[];
+
+  @ApiProperty({ required: false, type: [ApprovalTransactionResponseDto], description: 'Completed approval transactions retained for history views.' })
+  historyTransactions?: ApprovalTransactionResponseDto[];
+}
+
+export class ApprovalTransactionAuditEventResponseDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  action!: string;
+
+  @ApiProperty()
+  label!: string;
+
+  @ApiProperty()
+  actorName!: string;
+
+  @ApiProperty()
+  description!: string;
+
+  @ApiProperty()
+  createdAt!: string;
+}
+
+export class ApprovalTransactionAuditTrailResponseDto {
+  @ApiProperty({ type: [ApprovalTransactionAuditEventResponseDto] })
+  events!: ApprovalTransactionAuditEventResponseDto[];
+
+  @ApiProperty()
+  total!: number;
 }

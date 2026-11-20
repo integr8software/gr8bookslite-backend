@@ -114,6 +114,7 @@ export class CustomizedReportsService {
 
     if (!layout) {
       if (
+        normalizedModuleCode === PurchaseRequestReportModuleCode ||
         normalizedModuleCode === PettyCashReplenishmentReportModuleCode ||
         normalizedModuleCode === PettyCashVoucherReportModuleCode ||
         normalizedModuleCode === SalesQuotationReportModuleCode ||
