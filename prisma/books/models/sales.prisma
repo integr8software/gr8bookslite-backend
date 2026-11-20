@@ -790,6 +790,8 @@ model DeliveryReceipt {
   dueDate                          DateTime?                     @map("due_date") @db.Date
   driverName                       String?                       @map("driver_name") @db.VarChar(255)
   plateNo                          String?                       @map("plate_no") @db.VarChar(80)
+  vehicleTypeId                    BigInt?                       @map("vehicle_type_id")
+  vehicleTypeSnapshot              String?                       @map("vehicle_type_snapshot") @db.VarChar(150)
   responsibilityCenterId           BigInt?                       @map("responsibility_center_id")
   responsibilityCenterCodeSnapshot String?                       @map("responsibility_center_code_snapshot") @db.VarChar(50)
   responsibilityCenterSnapshot     String?                       @map("responsibility_center_snapshot") @db.VarChar(150)
@@ -808,6 +810,7 @@ model DeliveryReceipt {
   salesOrder                       SalesOrder?                   @relation(fields: [salesOrderId], references: [id], onDelete: SetNull)
   warehouse                        Warehouse?                    @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
   term                             Term?                         @relation(fields: [termId], references: [id], onDelete: SetNull)
+  vehicleType                      VehicleType?                  @relation(fields: [vehicleTypeId], references: [id], onDelete: SetNull)
   responsibilityCenter             ResponsibilityCenter?         @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
   salesInvoiceLinks                SalesInvoiceDeliveryReceipt[]
 
@@ -821,6 +824,7 @@ model DeliveryReceipt {
   @@index([salesOrderId], map: "delivery_receipts_sales_order_id_idx")
   @@index([warehouseId], map: "delivery_receipts_warehouse_id_idx")
   @@index([termId], map: "delivery_receipts_term_id_idx")
+  @@index([vehicleTypeId], map: "delivery_receipts_vehicle_type_id_idx")
   @@index([responsibilityCenterId], map: "delivery_receipts_responsibility_center_id_idx")
   @@map("delivery_receipts")
 }

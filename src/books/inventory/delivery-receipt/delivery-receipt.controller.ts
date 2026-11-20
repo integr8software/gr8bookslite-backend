@@ -5,6 +5,7 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { SaveDeliveryReceiptDto } from './dto/save-delivery-receipt.dto';
 import { UpdateDeliveryReceiptStatusDto } from './dto/update-delivery-receipt-status.dto';
+import { ReverseDeliveryReceiptDto } from './dto/reverse-delivery-receipt.dto';
 import { DeliveryReceiptService } from './delivery-receipt.service';
 
 @UseGuards(JwtAuthGuard)
@@ -46,6 +47,13 @@ export class DeliveryReceiptController {
   @ApiOkResponse({ description: 'Delivery receipt status updated.' })
   updateStatus(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateDeliveryReceiptStatusDto) {
     return this.deliveryReceiptService.updateStatus(user, id, dto);
+  }
+
+  @Post(':id/reverse')
+  @ApiOperation({ summary: 'Reverse a posted delivery receipt (one time, audited); restores the deliverable Sales Order qty and stock' })
+  @ApiOkResponse({ description: 'Delivery receipt reversed.' })
+  reverse(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: ReverseDeliveryReceiptDto) {
+    return this.deliveryReceiptService.reverse(user, id, dto);
   }
 
   @Delete(':id')

@@ -5013,11 +5013,11 @@
             "schema": {
               "type": "string",
               "enum": [
-                "SPECIFIC",
                 "MAJOR",
                 "SUB1",
                 "SUB2",
-                "SUB3"
+                "SUB3",
+                "SPECIFIC"
               ]
             }
           },
@@ -5155,11 +5155,11 @@
             "schema": {
               "type": "string",
               "enum": [
-                "SPECIFIC",
                 "MAJOR",
                 "SUB1",
                 "SUB2",
-                "SUB3"
+                "SUB3",
+                "SPECIFIC"
               ]
             }
           },
@@ -5262,11 +5262,11 @@
             "schema": {
               "type": "string",
               "enum": [
-                "SPECIFIC",
                 "MAJOR",
                 "SUB1",
                 "SUB2",
-                "SUB3"
+                "SUB3",
+                "SPECIFIC"
               ]
             }
           },
@@ -5369,11 +5369,11 @@
             "schema": {
               "type": "string",
               "enum": [
-                "SPECIFIC",
                 "MAJOR",
                 "SUB1",
                 "SUB2",
-                "SUB3"
+                "SUB3",
+                "SPECIFIC"
               ]
             }
           },
@@ -5502,11 +5502,11 @@
             "schema": {
               "type": "string",
               "enum": [
-                "SPECIFIC",
                 "MAJOR",
                 "SUB1",
                 "SUB2",
-                "SUB3"
+                "SUB3",
+                "SPECIFIC"
               ]
             }
           }
@@ -6032,6 +6032,298 @@
         "summary": "Import term records",
         "tags": [
           "Terms Maintenance"
+        ]
+      }
+    },
+    "/api/v1/maintenance/vehicle-types": {
+      "get": {
+        "operationId": "VehicleTypeController_findAll_v1",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Search vehicle type code, name, or description",
+            "schema": {
+              "maxLength": 120,
+              "example": "van",
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Vehicle type status filter",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "INACTIVE"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Page number",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Items per page",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "code",
+              "type": "string",
+              "enum": [
+                "code",
+                "name",
+                "status",
+                "createdAt",
+                "updatedAt"
+              ]
+            }
+          },
+          {
+            "name": "sortDirection",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "asc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleTypeListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get paginated list of vehicle types",
+        "tags": [
+          "Vehicle Types"
+        ]
+      },
+      "post": {
+        "operationId": "VehicleTypeController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateVehicleTypeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveVehicleTypeResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a vehicle type",
+        "tags": [
+          "Vehicle Types"
+        ]
+      }
+    },
+    "/api/v1/maintenance/vehicle-types/options": {
+      "get": {
+        "operationId": "VehicleTypeController_findOptions_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleTypeOptionsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get active vehicle type options",
+        "tags": [
+          "Vehicle Types"
+        ]
+      }
+    },
+    "/api/v1/maintenance/vehicle-types/{id}": {
+      "get": {
+        "operationId": "VehicleTypeController_findOne_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleTypeContainerResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get vehicle type details by ID",
+        "tags": [
+          "Vehicle Types"
+        ]
+      },
+      "patch": {
+        "operationId": "VehicleTypeController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateVehicleTypeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveVehicleTypeResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a vehicle type",
+        "tags": [
+          "Vehicle Types"
+        ]
+      }
+    },
+    "/api/v1/maintenance/vehicle-types/{id}/status": {
+      "patch": {
+        "operationId": "VehicleTypeController_updateStatus_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateVehicleTypeStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveVehicleTypeResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Activate or deactivate a vehicle type",
+        "tags": [
+          "Vehicle Types"
         ]
       }
     },
@@ -18957,6 +19249,254 @@
         ]
       }
     },
+    "/api/v1/sales/service-quotation": {
+      "get": {
+        "operationId": "ServiceQuotationController_findAll_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Service quotations retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceQuotationListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List service quotations for the active company",
+        "tags": [
+          "Service Quotation"
+        ]
+      },
+      "post": {
+        "operationId": "ServiceQuotationController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveServiceQuotationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Service quotation created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveServiceQuotationResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a service quotation and submit it to configured approval rules",
+        "tags": [
+          "Service Quotation"
+        ]
+      }
+    },
+    "/api/v1/sales/service-quotation/{id}": {
+      "get": {
+        "operationId": "ServiceQuotationController_findOne_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Service quotation retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceQuotationContainerResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a service quotation by ID",
+        "tags": [
+          "Service Quotation"
+        ]
+      },
+      "patch": {
+        "operationId": "ServiceQuotationController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveServiceQuotationDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Service quotation updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveServiceQuotationResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a service quotation and resubmit it to configured approval rules",
+        "tags": [
+          "Service Quotation"
+        ]
+      },
+      "delete": {
+        "operationId": "ServiceQuotationController_remove_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Service quotation deleted.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ServiceQuotationMessageResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete a draft or disapproved service quotation",
+        "tags": [
+          "Service Quotation"
+        ]
+      }
+    },
+    "/api/v1/sales/service-quotation/{id}/approval-history": {
+      "get": {
+        "operationId": "ServiceQuotationController_getApprovalHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Service quotation approval history retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesApprovalHistoryResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get service quotation approval history",
+        "tags": [
+          "Service Quotation"
+        ]
+      }
+    },
+    "/api/v1/sales/service-quotation/{id}/audit-trail": {
+      "get": {
+        "operationId": "ServiceQuotationController_getAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Service quotation audit trail retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesAuditTrailResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get service quotation audit trail",
+        "tags": [
+          "Service Quotation"
+        ]
+      }
+    },
     "/api/v1/sales/billing-invoice": {
       "get": {
         "operationId": "BillingInvoiceController_findAll_v1",
@@ -22195,7 +22735,8 @@
                 "billing",
                 "billing-invoice",
                 "billing-statement",
-                "sales-invoice"
+                "sales-invoice",
+                "service-invoice"
               ]
             }
           },
@@ -38631,6 +39172,285 @@
           }
         }
       },
+      "VehicleTypeResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "description",
+          "status",
+          "createdBy",
+          "createdAt",
+          "updatedBy",
+          "updatedAt"
+        ]
+      },
+      "VehicleTypeStatisticsResponseDto": {
+        "type": "object",
+        "properties": {
+          "totalVehicleTypes": {
+            "type": "number"
+          },
+          "activeVehicleTypes": {
+            "type": "number"
+          },
+          "inactiveVehicleTypes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "totalVehicleTypes",
+          "activeVehicleTypes",
+          "inactiveVehicleTypes"
+        ]
+      },
+      "VehicleTypePaginationResponseDto": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "page",
+          "limit",
+          "total",
+          "totalPages"
+        ]
+      },
+      "VehicleTypePermissionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "canView": {
+            "type": "boolean"
+          },
+          "canCreate": {
+            "type": "boolean"
+          },
+          "canUpdate": {
+            "type": "boolean"
+          },
+          "canExport": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "canView",
+          "canCreate",
+          "canUpdate",
+          "canExport"
+        ]
+      },
+      "VehicleTypeListResponseDto": {
+        "type": "object",
+        "properties": {
+          "vehicleTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VehicleTypeResponseDto"
+            }
+          },
+          "statistics": {
+            "$ref": "#/components/schemas/VehicleTypeStatisticsResponseDto"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/VehicleTypePaginationResponseDto"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/VehicleTypePermissionsResponseDto"
+          }
+        },
+        "required": [
+          "vehicleTypes",
+          "statistics",
+          "pagination",
+          "permissions"
+        ]
+      },
+      "VehicleTypeOptionResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "VehicleTypeOptionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "vehicleTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VehicleTypeOptionResponseDto"
+            }
+          }
+        },
+        "required": [
+          "vehicleTypes"
+        ]
+      },
+      "VehicleTypeContainerResponseDto": {
+        "type": "object",
+        "properties": {
+          "vehicleType": {
+            "$ref": "#/components/schemas/VehicleTypeResponseDto"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/VehicleTypePermissionsResponseDto"
+          }
+        },
+        "required": [
+          "vehicleType",
+          "permissions"
+        ]
+      },
+      "CreateVehicleTypeDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 50,
+            "example": "VAN"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 150,
+            "example": "Delivery Van"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "type": "string",
+            "default": "ACTIVE"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ]
+      },
+      "SaveVehicleTypeResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "vehicleType": {
+            "$ref": "#/components/schemas/VehicleTypeResponseDto"
+          }
+        },
+        "required": [
+          "message",
+          "vehicleType"
+        ]
+      },
+      "UpdateVehicleTypeDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 50,
+            "example": "VAN"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 150,
+            "example": "Delivery Van"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "type": "string",
+            "default": "ACTIVE"
+          }
+        }
+      },
+      "UpdateVehicleTypeStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
       "ProjectMaintenanceResponseDto": {
         "type": "object",
         "properties": {
@@ -54764,6 +55584,150 @@
           "status"
         ]
       },
+      "ServiceQuotationDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "1"
+          },
+          "transNo": {
+            "type": "string",
+            "example": "SQS-000001"
+          },
+          "partyName": {
+            "type": "string",
+            "description": "Customer name"
+          },
+          "prDate": {
+            "type": "string",
+            "description": "Quotation date",
+            "format": "date",
+            "example": "2026-11-19"
+          },
+          "status": {
+            "type": "string",
+            "example": "For Approval",
+            "description": "Draft, For Approval, Approved, or Disapproved"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Gross amount",
+            "example": 1500
+          },
+          "approvedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "temporaryId": {
+            "type": "string",
+            "nullable": true
+          },
+          "branchUnitId": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "transNo",
+          "partyName",
+          "prDate",
+          "status",
+          "amount",
+          "branchUnitId"
+        ]
+      },
+      "ServiceQuotationListResponseDto": {
+        "type": "object",
+        "properties": {
+          "quotations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ServiceQuotationDto"
+            }
+          }
+        },
+        "required": [
+          "quotations"
+        ]
+      },
+      "ServiceQuotationContainerResponseDto": {
+        "type": "object",
+        "properties": {
+          "quotation": {
+            "$ref": "#/components/schemas/ServiceQuotationDto"
+          }
+        },
+        "required": [
+          "quotation"
+        ]
+      },
+      "SaveServiceQuotationDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "transactionNo": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "customerName": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "quotationDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "grossAmount": {
+            "type": "number",
+            "minimum": 0
+          },
+          "formValues": {
+            "type": "object",
+            "additionalProperties": true
+          }
+        },
+        "required": [
+          "branchUnitId",
+          "transactionNo",
+          "customerName",
+          "quotationDate",
+          "grossAmount",
+          "formValues"
+        ]
+      },
+      "SaveServiceQuotationResponseDto": {
+        "type": "object",
+        "properties": {
+          "quotation": {
+            "$ref": "#/components/schemas/ServiceQuotationDto"
+          },
+          "message": {
+            "type": "string",
+            "example": "Service quotation created."
+          }
+        },
+        "required": [
+          "quotation",
+          "message"
+        ]
+      },
+      "ServiceQuotationMessageResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string",
+            "example": "Service quotation deleted."
+          }
+        },
+        "required": [
+          "message"
+        ]
+      },
       "BillingInvoiceDetailResponseDto": {
         "type": "object",
         "properties": {
@@ -59845,7 +60809,8 @@
             "enum": [
               "SQ",
               "SO",
-              "DR"
+              "DR",
+              "SQS"
             ],
             "example": "SO"
           },
@@ -59858,7 +60823,8 @@
             "enum": [
               "Sales Quotation",
               "Sales Order",
-              "Delivery Receipt"
+              "Delivery Receipt",
+              "Service Quotation"
             ],
             "example": "Sales Order"
           },
@@ -59947,7 +60913,8 @@
               "Billing",
               "Billing Invoice",
               "Billing Statement",
-              "Sales Invoice"
+              "Sales Invoice",
+              "Service Invoice"
             ],
             "example": "Billing"
           },
