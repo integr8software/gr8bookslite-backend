@@ -69,4 +69,18 @@ describe('mapCompanySubscription', () => {
 
     expect(result.status).toBe(SubscriptionStatus.EXPIRED);
   });
+
+  it('exposes only enabled, active plan system codes', () => {
+    const system = (code: string, isEnabled: boolean, isActive: boolean) => ({ isEnabled, system: { code, isActive, modules: [] } });
+    const result = mapCompanySubscription({
+      ...baseSubscription,
+      status: SubscriptionStatus.ACTIVE,
+      plan: {
+        ...baseSubscription.plan,
+        systems: [system('BOOKS', true, true), system('PAYROLL', false, true), system('CRM', true, false)],
+      },
+    } as never);
+
+    expect(result.plan.systemCodes).toEqual(['BOOKS']);
+  });
 });
