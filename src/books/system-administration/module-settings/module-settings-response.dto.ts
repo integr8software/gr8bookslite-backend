@@ -102,6 +102,9 @@ export class SalesInvoiceSettingsResponseDto {
 
   @ApiProperty({ default: 0, description: 'Highest line discount as a percent of the line gross; 0 means no limit.' })
   maxLineDiscountPercent!: number;
+export class PurchaseRequestSettingsResponseDto {
+  @ApiProperty({ default: false, description: 'Allow users to pick a Requestor other than themselves.' })
+  allowRequestorOverride!: boolean;
 }
 
 export class ModuleSettingsResponseDto {
@@ -121,6 +124,13 @@ export class ModuleSettingsResponseDto {
 export class SaveSalesInvoiceSettingsResponseDto {
   @ApiProperty({ type: () => SalesInvoiceSettingsResponseDto })
   salesInvoice!: SalesInvoiceSettingsResponseDto;
+  @ApiProperty({ type: () => PurchaseRequestSettingsResponseDto })
+  purchaseRequest!: PurchaseRequestSettingsResponseDto;
+}
+
+export class SavePurchaseRequestSettingsResponseDto {
+  @ApiProperty({ type: () => PurchaseRequestSettingsResponseDto })
+  purchaseRequest!: PurchaseRequestSettingsResponseDto;
 }
 
 export class SaveCashAdvanceSettingsResponseDto {

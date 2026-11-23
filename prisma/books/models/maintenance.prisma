@@ -768,7 +768,8 @@ model Party {
   billingInvoices                            BillingInvoice[]
   billings                                   Billing[]
   billingStatements                          BillingStatement[]
-  purchaseRequests                           PurchaseRequest[]
+  purchaseRequests                           PurchaseRequest[]                  @relation("PurchaseRequestParty")
+  requestedPurchaseRequests                  PurchaseRequest[]                  @relation("PurchaseRequestRequestor")
   purchaseOrders                             PurchaseOrder[]
   creditMemos                                CreditMemo[]
   debitMemos                                 DebitMemo[]
