@@ -472,6 +472,89 @@ model DebitMemo {
   @@map("debit_memos")
 }
 
+model PurchaseJournal {
+  id                     BigInt                  @id @default(autoincrement())
+  companyId              Int                     @map("company_id")
+  branchUnitId           Int                     @map("branch_unit_id")
+  partyId                BigInt                  @map("party_id")
+  responsibilityCenterId BigInt?                 @map("responsibility_center_id")
+  transNo                String                  @map("trans_no") @db.VarChar(80)
+  journalDate            DateTime                @map("journal_date") @db.Date
+  postingDate            DateTime?               @map("posting_date") @db.Date
+  partyCodeSnapshot      String                  @map("party_code_snapshot") @db.VarChar(80)
+  partyNameSnapshot      String                  @map("party_name_snapshot") @db.VarChar(255)
+  supplierAddress        String?                 @map("supplier_address") @db.VarChar(500)
+  supplierTin            String?                 @map("supplier_tin") @db.VarChar(40)
+  invoiceNo              String?                 @map("invoice_no") @db.VarChar(80)
+  invoiceDate            DateTime?               @map("invoice_date") @db.Date
+  referenceNo            String?                 @map("reference_no") @db.VarChar(80)
+  terms                  String?                 @db.VarChar(40)
+  dueDate                DateTime?               @map("due_date") @db.Date
+  currencyCode           String                  @default("PHP") @map("currency_code") @db.VarChar(10)
+  exchangeRate           Decimal                 @default(1) @map("exchange_rate") @db.Decimal(18, 6)
+  rcNameSnapshot         String?                 @map("rc_name_snapshot") @db.VarChar(150)
+  totalDebit             Decimal                 @default(0) @map("total_debit") @db.Decimal(18, 2)
+  totalCredit            Decimal                 @default(0) @map("total_credit") @db.Decimal(18, 2)
+  remarks                String?                 @db.VarChar(500)
+  status                 PurchaseJournalStatus   @default(DRAFT)
+  createdByUserId        Int?                    @map("created_by_user_id")
+  updatedByUserId        Int?                    @map("updated_by_user_id")
+  submittedByUserId      Int?                    @map("submitted_by_user_id")
+  submittedAt            DateTime?               @map("submitted_at")
+  postedByUserId         Int?                    @map("posted_by_user_id")
+  postedAt               DateTime?               @map("posted_at")
+  disapprovedByUserId    Int?                    @map("disapproved_by_user_id")
+  disapprovedAt          DateTime?               @map("disapproved_at")
+  cancelledByUserId      Int?                    @map("cancelled_by_user_id")
+  cancelledAt            DateTime?               @map("cancelled_at")
+  createdAt              DateTime                @default(now()) @map("created_at")
+  updatedAt              DateTime                @updatedAt @map("updated_at")
+  party                  Party                   @relation(fields: [partyId], references: [id], onDelete: Restrict)
+  responsibilityCenter   ResponsibilityCenter?   @relation("PurchaseJournalResponsibilityCenter", fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
+  details                PurchaseJournalDetail[]
+
+  @@unique([companyId, branchUnitId, transNo], map: "purchase_journals_company_branch_trans_no_key")
+  @@index([companyId, branchUnitId, status], map: "purchase_journals_company_branch_status_idx")
+  @@index([companyId, journalDate], map: "purchase_journals_company_journal_date_idx")
+  @@index([partyId], map: "purchase_journals_party_id_idx")
+  @@index([responsibilityCenterId], map: "purchase_journals_rc_id_idx")
+  @@map("purchase_journals")
+}
+
+model PurchaseJournalDetail {
+  id                           BigInt                @id @default(autoincrement())
+  purchaseJournalId            BigInt                @map("purchase_journal_id")
+  companyId                    Int                   @map("company_id")
+  lineNumber                   Int                   @map("line_number")
+  accountId                    BigInt?               @map("account_id")
+  accountCodeSnapshot          String                @map("account_code_snapshot") @db.VarChar(20)
+  accountTitleSnapshot         String                @map("account_title_snapshot") @db.VarChar(250)
+  debit                        Decimal               @default(0) @db.Decimal(18, 2)
+  credit                       Decimal               @default(0) @db.Decimal(18, 2)
+  partyId                      BigInt?               @map("party_id")
+  partyCodeSnapshot            String?               @map("party_code_snapshot") @db.VarChar(80)
+  partyNameSnapshot            String?               @map("party_name_snapshot") @db.VarChar(255)
+  vatType                      String?               @map("vat_type") @db.VarChar(80)
+  atcCode                      String?               @map("atc_code") @db.VarChar(80)
+  responsibilityCenterId       BigInt?               @map("responsibility_center_id")
+  responsibilityCenterSnapshot String?               @map("responsibility_center_snapshot") @db.VarChar(150)
+  particulars                  String?               @db.VarChar(500)
+  refNo                        String?               @map("ref_no") @db.VarChar(120)
+  createdAt                    DateTime              @default(now()) @map("created_at")
+  updatedAt                    DateTime              @updatedAt @map("updated_at")
+  purchaseJournal              PurchaseJournal       @relation(fields: [purchaseJournalId], references: [id], onDelete: Cascade)
+  account                      ChartAccount?         @relation(fields: [accountId], references: [id], onDelete: Restrict)
+  party                        Party?                @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  responsibilityCenter         ResponsibilityCenter? @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
+
+  @@unique([purchaseJournalId, lineNumber], map: "purchase_journal_details_journal_line_key")
+  @@index([companyId], map: "purchase_journal_details_company_idx")
+  @@index([accountId], map: "purchase_journal_details_account_id_idx")
+  @@index([partyId], map: "purchase_journal_details_party_id_idx")
+  @@index([responsibilityCenterId], map: "purchase_journal_details_rc_id_idx")
+  @@map("purchase_journal_details")
+}
+
 enum AdvancesToSuppliers {
   DRAFT
   FOR_APPROVAL
@@ -548,4 +631,12 @@ enum CreditDebitMemoKind {
 enum CreditDebitMemoStatus {
   Active
   Inactive
+}
+
+enum PurchaseJournalStatus {
+  DRAFT
+  FOR_APPROVAL
+  POSTED
+  DISAPPROVED
+  CANCELLED
 }

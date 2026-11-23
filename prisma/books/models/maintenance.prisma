@@ -271,6 +271,7 @@ model ChartAccount {
   itemCategoryExpenseAccounts              ItemCategory[]                     @relation("ItemCategoryExpenseAccount")
   companyAccountMappings                   CompanyAccountMapping[]
   journalVoucherDetails                    JournalVoucherDetail[]
+  purchaseJournalDetails                   PurchaseJournalDetail[]
   accountsPayableVouchers                  AccountsPayableVoucher[]
   accountsPayableVoucherDetails            AccountsPayableVoucherDetails[]
   officialReceipts                         OfficialReceipt[]
@@ -619,6 +620,8 @@ model ResponsibilityCenter {
   parties                           Party[]                            @relation("PartyDefaultResponsibilityCenter")
   creditMemos                       CreditMemo[]                       @relation("CreditMemoResponsibilityCenter")
   debitMemos                        DebitMemo[]                        @relation("DebitMemoResponsibilityCenter")
+  purchaseJournals                  PurchaseJournal[]                  @relation("PurchaseJournalResponsibilityCenter")
+  purchaseJournalDetails            PurchaseJournalDetail[]
   deliveryReceipts                  DeliveryReceipt[]
   salesInvoices                     SalesInvoice[]
   journalVoucherDetails             JournalVoucherDetail[]
@@ -769,6 +772,8 @@ model Party {
   purchaseOrders                             PurchaseOrder[]
   creditMemos                                CreditMemo[]
   debitMemos                                 DebitMemo[]
+  purchaseJournals                           PurchaseJournal[]
+  purchaseJournalDetails                     PurchaseJournalDetail[]
   deliveryReceipts                           DeliveryReceipt[]                  @relation("DeliveryReceiptParty")
   salesInvoices                              SalesInvoice[]                     @relation("SalesInvoiceParty")
   journalVoucherDetails                      JournalVoucherDetail[]
