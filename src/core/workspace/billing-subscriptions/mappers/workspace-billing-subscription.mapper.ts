@@ -19,7 +19,7 @@ import type {
   WorkspaceBillingSubscriptionSummaryResponseDto,
 } from '../dto/workspace-billing-subscription-response.dto';
 import type { WorkspaceBillingSubscriptionCompanyRecord } from '../prisma/workspace-billing-subscription.include';
-import { calculateMetricAddOnQuote, calculateModuleAddOns, isSatelliteBilledSeparately, type UsageAddOnPriceLike } from '../utils/billing-quote.util';
+import { calculateMetricAddOnQuote, calculateModuleAddOns, type UsageAddOnPriceLike } from '../utils/billing-quote.util';
 import { calculateRenewalAndTrialState, isUpcomingOrAttentionRenewalState, toIsoDateString } from '../utils/renewal-state.util';
 
 export function mapWorkspaceBillingPaymentMethod(method: {
@@ -324,8 +324,6 @@ export function mapWorkspaceBillingCompanySubscription(
   const branchCount = company._count?.units ?? 0;
   const satelliteCount = company.units?.length ?? 0;
   const userCount = company._count?.memberships ?? 0;
-  // Satellites get their own add-on line once the Satellite price is active in Super Admin Add-Ons.
-  const satellitesSeparate = isSatelliteBilledSeparately(usageAddOns);
 
   const prices = subscription?.plan.prices ?? [];
   const selectedPrice = getSubscriptionPlanPriceByCycle(prices, billingCycle) ?? subscription?.planPrice ?? prices[0] ?? null;
@@ -339,19 +337,13 @@ export function mapWorkspaceBillingCompanySubscription(
   const discountTiers = subscription?.plan.discountTiers ?? [];
 
   const pricing = { billingCycle, usageRules, discountTiers, usageAddOns };
-  const branchAddOn = calculateMetricAddOnQuote({
-    ...pricing,
-    metric: SubscriptionUsageMetric.BRANCH,
-    actualCount: satellitesSeparate ? branchCount - satelliteCount : branchCount,
-  });
-  const satelliteAddOn = satellitesSeparate
-    ? calculateMetricAddOnQuote({ ...pricing, metric: SubscriptionUsageMetric.SATELLITE, actualCount: satelliteCount })
-    : null;
+  // Satellites are included in branchCount and share the Branch add-on price.
+  const branchAddOn = calculateMetricAddOnQuote({ ...pricing, metric: SubscriptionUsageMetric.BRANCH, actualCount: branchCount });
   const userAddOn = calculateMetricAddOnQuote({ ...pricing, metric: SubscriptionUsageMetric.USER, actualCount: userCount });
 
   const moduleAddOns = calculateModuleAddOns(subscription?.addOns ?? [], billingCycle);
 
-  const addOns = satelliteAddOn ? [branchAddOn, satelliteAddOn, userAddOn] : [branchAddOn, userAddOn];
+  const addOns = [branchAddOn, userAddOn];
   const addOnTotalInCents =
     addOns.reduce((sum, item) => sum + item.billingAmountInCents, 0) + moduleAddOns.reduce((sum, item) => sum + item.billingAmountInCents, 0);
   const subtotalInCents = baseAmountInCents + addOnTotalInCents;

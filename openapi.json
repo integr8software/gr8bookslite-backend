@@ -2296,6 +2296,33 @@
         ]
       }
     },
+    "/api/v1/billing/usage-add-ons/availability": {
+      "get": {
+        "operationId": "BillingController_getUsageAddOnAvailability_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageAddOnAvailabilityResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Whether new branches/satellites and users can be purchased",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
     "/api/v1/billing/add-on-quote": {
       "post": {
         "operationId": "BillingController_getAddOnQuote_v1",
@@ -14735,6 +14762,45 @@
           }
         ],
         "summary": "Update a delivery receipt status",
+        "tags": [
+          "Delivery Receipt"
+        ]
+      }
+    },
+    "/api/v1/inventory/delivery-receipt/{id}/reverse": {
+      "post": {
+        "operationId": "DeliveryReceiptController_reverse_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReverseDeliveryReceiptDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Delivery receipt reversed."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reverse a posted delivery receipt (one time, audited); restores the deliverable Sales Order qty and stock",
         "tags": [
           "Delivery Receipt"
         ]
@@ -34131,6 +34197,21 @@
           "status"
         ]
       },
+      "UsageAddOnAvailabilityResponseDto": {
+        "type": "object",
+        "properties": {
+          "branch": {
+            "type": "boolean"
+          },
+          "user": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "branch",
+          "user"
+        ]
+      },
       "AddOnQuoteDto": {
         "type": "object",
         "properties": {
@@ -50430,6 +50511,20 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "ReverseDeliveryReceiptDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Why the posted delivery receipt is reversed (saved in the audit trail)",
+            "example": "Customer returned the goods."
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "SaveWarehouseStockOpeningDto": {
