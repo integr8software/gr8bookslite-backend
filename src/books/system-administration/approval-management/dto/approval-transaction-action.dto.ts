@@ -35,3 +35,10 @@ export class ApprovalTransactionActionDto {
   @MaxLength(500)
   remarks?: string | null;
 }
+
+export class ReturnApprovalTransactionDto {
+  @ApiProperty({ maxLength: 500, description: 'Required reason explaining what the requester must revise.' })
+  @IsString()
+  @MaxLength(500)
+  remarks!: string;
+}
