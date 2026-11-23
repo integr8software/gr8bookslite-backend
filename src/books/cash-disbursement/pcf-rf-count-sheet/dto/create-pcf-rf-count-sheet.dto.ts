@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMaxSize, IsArray, IsDateString, IsIn, IsNotEmpty, IsNumber, IsOptional, IsString, Matches, MaxLength, ValidateNested } from 'class-validator';
+import { ArrayMaxSize, IsArray, IsDateString, IsIn, IsNumber, IsOptional, IsString, Matches, MaxLength, Min, ValidateNested } from 'class-validator';
 import { PcfRfCountSheetDenominationItemDto } from './pcf-rf-count-sheet-detail.dto';
 
 export const PcfRfCountSheetFundTypes = ['PETTY_CASH', 'REVOLVING_FUND'] as const;
@@ -13,7 +13,7 @@ export const CountTimePattern = /^([01]\d|2[0-3]):[0-5]\d$/;
 
 /**
  * Unreleased checks and outstanding vouchers are not sent: the server pulls them for the custodian on every editable save
- * and freezes them on submit. Fund code, name and authorized amount come from the selected PCF/RF fund.
+ * and freezes them on submit. The sheet number comes from the PCCS (petty cash) or RFCS (revolving fund) sequence.
  */
 export class CreatePcfRfCountSheetDto {
   @ApiProperty({ enum: PcfRfCountSheetFundTypes, description: 'Chosen from the New PCF/RF Count Sheet menu.' })
@@ -26,46 +26,49 @@ export class CreatePcfRfCountSheetDto {
   @IsNumber()
   branchUnitId?: number;
 
-  @ApiPropertyOptional({ description: 'Sheet number. Drafts use a temporary number; submission assigns the final number.', example: 'PRCSTMP-000001' })
+  @ApiPropertyOptional({ description: 'Sheet number. Drafts use a temporary number; submission assigns the final number.', example: 'PCCSTMP-000001' })
   @IsOptional()
   @IsString()
   @MaxLength(80)
   sheetNo?: string;
 
-  @ApiProperty({ description: 'Count Date', example: '2026-09-22' })
+  @ApiProperty({ description: 'Date of Count (when the physical cash count took place)', example: '2026-09-22' })
   @IsDateString()
   countDate!: string;
 
-  @ApiProperty({ description: 'Count Time, 24-hour HH:mm', example: '14:00' })
+  @ApiProperty({ description: 'Time of Count, 24-hour HH:mm. New sheets default to 08:00.', example: '08:00' })
   @IsString()
-  @Matches(CountTimePattern, { message: 'Enter the Count Time as HH:mm.' })
+  @Matches(CountTimePattern, { message: 'Enter the Time of Count as HH:mm.' })
   countTime!: string;
 
-  @ApiProperty({ description: 'PCF/RF fund ID. Its fund type must match the sheet.', example: '1' })
-  @IsString()
-  @IsNotEmpty({ message: 'Select a Fund.' })
-  fundId!: string;
-
-  @ApiPropertyOptional({ description: "Custodian employee party ID. Defaults to the fund's custodian.", example: '12' })
+  @ApiPropertyOptional({ description: 'Custodian employee party ID. Defaults to the employee party linked to the logged-in user.', example: '12' })
   @IsOptional()
   @IsString()
   custodianPartyId?: string;
 
-  @ApiProperty({ description: 'Counted By', example: 'Accounting Department' })
-  @IsString()
-  @MaxLength(150)
-  countedBy!: string;
-
-  @ApiPropertyOptional({ description: "Where the count took place. Defaults to the fund's location.", example: 'Head Office' })
+  @ApiPropertyOptional({ description: 'Responsibility Center ID', example: '3' })
   @IsOptional()
   @IsString()
-  @MaxLength(150)
-  location?: string;
+  @MaxLength(40)
+  responsibilityCenterId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Authorized fund amount entered by the user. Required (greater than zero) to submit.', example: 10000 })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber({ maxDecimalPlaces: 2 }, { message: 'Enter the Authorized Fund Amount with up to two decimal places.' })
+  @Min(0, { message: 'The Authorized Fund Amount cannot be negative.' })
+  authorizedFundAmount?: number;
 
   @ApiPropertyOptional({ description: 'Remarks / Findings', example: 'For replenishment' })
   @IsOptional()
   @IsString()
   remarks?: string;
+
+  @ApiPropertyOptional({ description: 'Attachment metadata (OCR scan-and-store)', type: 'array', items: { type: 'object' } })
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(50)
+  attachments?: Record<string, unknown>[] | null;
 
   @ApiPropertyOptional({ enum: PcfRfCountSheetSaveStatuses, default: 'DRAFT' })
   @IsOptional()

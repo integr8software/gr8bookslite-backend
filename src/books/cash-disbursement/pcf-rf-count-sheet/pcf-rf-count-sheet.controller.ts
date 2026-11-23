@@ -26,11 +26,12 @@ export class PcfRfCountSheetController {
   constructor(private readonly service: PcfRfCountSheetService) {}
 
   @Get('sheet-number')
-  @ApiOperation({ summary: 'Suggest a PCF/RF Count Sheet sequence number' })
+  @ApiOperation({ summary: 'Suggest a PCF/RF Count Sheet sequence number (PCCS for petty cash, RFCS for revolving fund)' })
   @ApiOkResponse({ type: PcfRfCountSheetSuggestionResponseDto })
+  @ApiQuery({ name: 'fundType', required: true, enum: ['PETTY_CASH', 'REVOLVING_FUND'] })
   @ApiQuery({ name: 'branchUnitId', required: false, type: Number })
-  suggestSheetNumber(@CurrentUser() user: AuthUser, @Query('branchUnitId') branchUnitId?: number) {
-    return this.service.suggestSheetNumber(user, branchUnitId);
+  suggestSheetNumber(@CurrentUser() user: AuthUser, @Query('fundType') fundType: string, @Query('branchUnitId') branchUnitId?: number) {
+    return this.service.suggestSheetNumber(user, fundType, branchUnitId);
   }
 
   @Get('custodian-default')
@@ -58,7 +59,7 @@ export class PcfRfCountSheetController {
   }
 
   @Get('duplicates')
-  @ApiOperation({ summary: 'Submitted (For Approval or Saved) count sheets of the same fund and count date, for a warning' })
+  @ApiOperation({ summary: 'Submitted (For Approval or Saved) count sheets of the same fund type, custodian and count date, for a warning' })
   @ApiOkResponse({ type: PcfRfCountSheetDuplicatesResponseDto })
   findDuplicates(@CurrentUser() user: AuthUser, @Query() query: GetPcfRfCountSheetDuplicatesQueryDto) {
     return this.service.findDuplicates(user, query);

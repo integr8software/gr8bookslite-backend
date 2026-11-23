@@ -6071,273 +6071,6 @@
         ]
       }
     },
-    "/api/v1/maintenance/financial-management/pcf-rf-funds": {
-      "get": {
-        "operationId": "PcfRfFundController_findAll_v1",
-        "parameters": [
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "maxLength": 120,
-              "type": "string"
-            }
-          },
-          {
-            "name": "fundType",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "PETTY_CASH",
-                "REVOLVING_FUND"
-              ]
-            }
-          },
-          {
-            "name": "isActive",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "boolean"
-            }
-          },
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 500,
-              "type": "number"
-            }
-          },
-          {
-            "name": "sortBy",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "fundCode",
-                "fundName",
-                "fundType",
-                "authorizedAmount",
-                "location",
-                "isActive",
-                "createdAt",
-                "updatedAt"
-              ]
-            }
-          },
-          {
-            "name": "sortOrder",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string",
-              "enum": [
-                "asc",
-                "desc"
-              ]
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PcfRfFundListResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "List PCF/RF funds (filter by fund type and active status)",
-        "tags": [
-          "PCF/RF Fund"
-        ]
-      },
-      "post": {
-        "operationId": "PcfRfFundController_create_v1",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreatePcfRfFundDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PcfRfFundResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Create a PCF/RF fund",
-        "tags": [
-          "PCF/RF Fund"
-        ]
-      }
-    },
-    "/api/v1/maintenance/financial-management/pcf-rf-funds/{id}": {
-      "get": {
-        "operationId": "PcfRfFundController_findOne_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PcfRfFundResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get a PCF/RF fund",
-        "tags": [
-          "PCF/RF Fund"
-        ]
-      },
-      "patch": {
-        "operationId": "PcfRfFundController_update_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdatePcfRfFundDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PcfRfFundResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Update a PCF/RF fund (the fund type cannot change)",
-        "tags": [
-          "PCF/RF Fund"
-        ]
-      }
-    },
-    "/api/v1/maintenance/financial-management/pcf-rf-funds/{id}/status": {
-      "patch": {
-        "operationId": "PcfRfFundController_updateStatus_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdatePcfRfFundStatusDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PcfRfFundResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Activate or deactivate a PCF/RF fund",
-        "tags": [
-          "PCF/RF Fund"
-        ]
-      }
-    },
     "/api/v1/maintenance/project-maintenance": {
       "get": {
         "operationId": "ProjectMaintenanceController_findAll_v1",
@@ -27563,6 +27296,18 @@
         "operationId": "PcfRfCountSheetController_suggestSheetNumber_v1",
         "parameters": [
           {
+            "name": "fundType",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "PETTY_CASH",
+                "REVOLVING_FUND"
+              ],
+              "type": "string"
+            }
+          },
+          {
             "name": "branchUnitId",
             "required": false,
             "in": "query",
@@ -27588,7 +27333,7 @@
             "bearer": []
           }
         ],
-        "summary": "Suggest a PCF/RF Count Sheet sequence number",
+        "summary": "Suggest a PCF/RF Count Sheet sequence number (PCCS for petty cash, RFCS for revolving fund)",
         "tags": [
           "PCF/RF Count Sheet"
         ]
@@ -27710,10 +27455,22 @@
         "operationId": "PcfRfCountSheetController_findDuplicates_v1",
         "parameters": [
           {
-            "name": "fundId",
+            "name": "fundType",
             "required": true,
             "in": "query",
-            "description": "PCF/RF fund ID",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PETTY_CASH",
+                "REVOLVING_FUND"
+              ]
+            }
+          },
+          {
+            "name": "custodianPartyId",
+            "required": true,
+            "in": "query",
+            "description": "Custodian employee party ID",
             "schema": {
               "type": "string"
             }
@@ -27754,7 +27511,7 @@
             "bearer": []
           }
         ],
-        "summary": "Submitted (For Approval or Saved) count sheets of the same fund and count date, for a warning",
+        "summary": "Submitted (For Approval or Saved) count sheets of the same fund type, custodian and count date, for a warning",
         "tags": [
           "PCF/RF Count Sheet"
         ]
@@ -39507,245 +39264,6 @@
         "required": [
           "currencyCode",
           "denominations"
-        ]
-      },
-      "PcfRfFundResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "fundType": {
-            "enum": [
-              "PETTY_CASH",
-              "REVOLVING_FUND"
-            ],
-            "type": "string"
-          },
-          "fundCode": {
-            "type": "string"
-          },
-          "fundName": {
-            "type": "string"
-          },
-          "custodianPartyId": {
-            "type": "string",
-            "nullable": true
-          },
-          "custodianName": {
-            "type": "string"
-          },
-          "authorizedAmount": {
-            "type": "number"
-          },
-          "location": {
-            "type": "string"
-          },
-          "branchUnitId": {
-            "type": "number",
-            "nullable": true
-          },
-          "isActive": {
-            "type": "boolean"
-          },
-          "remarks": {
-            "type": "string"
-          },
-          "createdAt": {
-            "type": "string"
-          },
-          "updatedAt": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "required": [
-          "id",
-          "fundType",
-          "fundCode",
-          "fundName",
-          "custodianName",
-          "authorizedAmount",
-          "location",
-          "isActive",
-          "remarks",
-          "createdAt"
-        ]
-      },
-      "PcfRfFundPaginationDto": {
-        "type": "object",
-        "properties": {
-          "page": {
-            "type": "number"
-          },
-          "limit": {
-            "type": "number"
-          },
-          "total": {
-            "type": "number"
-          },
-          "totalPages": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "page",
-          "limit",
-          "total",
-          "totalPages"
-        ]
-      },
-      "PcfRfFundPermissionsDto": {
-        "type": "object",
-        "properties": {
-          "canView": {
-            "type": "boolean"
-          },
-          "canCreate": {
-            "type": "boolean"
-          },
-          "canUpdate": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "canView",
-          "canCreate",
-          "canUpdate"
-        ]
-      },
-      "PcfRfFundListResponseDto": {
-        "type": "object",
-        "properties": {
-          "records": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PcfRfFundResponseDto"
-            }
-          },
-          "pagination": {
-            "$ref": "#/components/schemas/PcfRfFundPaginationDto"
-          },
-          "permissions": {
-            "$ref": "#/components/schemas/PcfRfFundPermissionsDto"
-          }
-        },
-        "required": [
-          "records",
-          "pagination",
-          "permissions"
-        ]
-      },
-      "CreatePcfRfFundDto": {
-        "type": "object",
-        "properties": {
-          "fundType": {
-            "enum": [
-              "PETTY_CASH",
-              "REVOLVING_FUND"
-            ],
-            "type": "string"
-          },
-          "fundCode": {
-            "type": "string",
-            "maxLength": 50,
-            "example": "PCF-001"
-          },
-          "fundName": {
-            "type": "string",
-            "maxLength": 150,
-            "example": "Petty Cash Fund - Head Office"
-          },
-          "custodianPartyId": {
-            "type": "string",
-            "description": "Custodian employee party ID",
-            "example": "12"
-          },
-          "authorizedAmount": {
-            "type": "number",
-            "minimum": 0,
-            "description": "Authorized (imprest) fund amount",
-            "example": 5000
-          },
-          "location": {
-            "type": "string",
-            "maxLength": 150,
-            "example": "Head Office"
-          },
-          "branchUnitId": {
-            "type": "number",
-            "description": "Branch Unit ID",
-            "example": 1
-          },
-          "isActive": {
-            "type": "boolean",
-            "default": true
-          },
-          "remarks": {
-            "type": "string",
-            "maxLength": 500
-          }
-        },
-        "required": [
-          "fundType",
-          "fundCode",
-          "fundName",
-          "authorizedAmount"
-        ]
-      },
-      "UpdatePcfRfFundDto": {
-        "type": "object",
-        "properties": {
-          "fundCode": {
-            "type": "string",
-            "maxLength": 50,
-            "example": "PCF-001"
-          },
-          "fundName": {
-            "type": "string",
-            "maxLength": 150,
-            "example": "Petty Cash Fund - Head Office"
-          },
-          "custodianPartyId": {
-            "type": "string",
-            "description": "Custodian employee party ID",
-            "example": "12"
-          },
-          "authorizedAmount": {
-            "type": "number",
-            "minimum": 0,
-            "description": "Authorized (imprest) fund amount",
-            "example": 5000
-          },
-          "location": {
-            "type": "string",
-            "maxLength": 150,
-            "example": "Head Office"
-          },
-          "branchUnitId": {
-            "type": "number",
-            "description": "Branch Unit ID",
-            "example": 1
-          },
-          "isActive": {
-            "type": "boolean",
-            "default": true
-          },
-          "remarks": {
-            "type": "string",
-            "maxLength": 500
-          }
-        }
-      },
-      "UpdatePcfRfFundStatusDto": {
-        "type": "object",
-        "properties": {
-          "isActive": {
-            "type": "boolean"
-          }
-        },
-        "required": [
-          "isActive"
         ]
       },
       "ProjectMaintenanceResponseDto": {
@@ -70005,7 +69523,7 @@
         "type": "object",
         "properties": {
           "records": {
-            "description": "Submitted sheets for the same fund and date",
+            "description": "Submitted sheets for the same fund type, custodian and date",
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PcfRfCountSheetDuplicateDto"
@@ -70168,29 +69686,36 @@
             ],
             "type": "string"
           },
-          "fundId": {
-            "type": "string",
-            "nullable": true,
-            "description": "PCF/RF fund; null on sheets saved before the fund master"
-          },
-          "pettyCashFundName": {
-            "type": "string"
-          },
-          "fundCode": {
-            "type": "string"
-          },
           "custodianPartyId": {
             "type": "string",
             "nullable": true
           },
-          "custodianName": {
-            "type": "string"
+          "custodianCodeSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Custodian party code at the time of the last save"
           },
-          "countedBy": {
-            "type": "string"
+          "custodianNameSnapshot": {
+            "type": "string",
+            "description": "Custodian name at the time of the last save"
           },
-          "location": {
-            "type": "string"
+          "responsibilityCenterId": {
+            "type": "string",
+            "nullable": true
+          },
+          "responsibilityCenterCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "responsibilityCenterName": {
+            "type": "string",
+            "nullable": true
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
           },
           "remarks": {
             "type": "string"
@@ -70294,11 +69819,8 @@
           "countDate",
           "countTime",
           "fundType",
-          "pettyCashFundName",
-          "fundCode",
-          "custodianName",
-          "countedBy",
-          "location",
+          "custodianNameSnapshot",
+          "attachments",
           "remarks",
           "totalCashOnHand",
           "totalUnreleasedChecks",
@@ -70405,44 +69927,49 @@
             "type": "string",
             "maxLength": 80,
             "description": "Sheet number. Drafts use a temporary number; submission assigns the final number.",
-            "example": "PRCSTMP-000001"
+            "example": "PCCSTMP-000001"
           },
           "countDate": {
             "type": "string",
-            "description": "Count Date",
+            "description": "Date of Count (when the physical cash count took place)",
             "example": "2026-09-22"
           },
           "countTime": {
             "type": "string",
-            "description": "Count Time, 24-hour HH:mm",
-            "example": "14:00"
-          },
-          "fundId": {
-            "type": "string",
-            "description": "PCF/RF fund ID. Its fund type must match the sheet.",
-            "example": "1"
+            "description": "Time of Count, 24-hour HH:mm. New sheets default to 08:00.",
+            "example": "08:00"
           },
           "custodianPartyId": {
             "type": "string",
-            "description": "Custodian employee party ID. Defaults to the fund's custodian.",
+            "description": "Custodian employee party ID. Defaults to the employee party linked to the logged-in user.",
             "example": "12"
           },
-          "countedBy": {
+          "responsibilityCenterId": {
             "type": "string",
-            "maxLength": 150,
-            "description": "Counted By",
-            "example": "Accounting Department"
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Responsibility Center ID",
+            "example": "3"
           },
-          "location": {
-            "type": "string",
-            "maxLength": 150,
-            "description": "Where the count took place. Defaults to the fund's location.",
-            "example": "Head Office"
+          "authorizedFundAmount": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Authorized fund amount entered by the user. Required (greater than zero) to submit.",
+            "example": 10000
           },
           "remarks": {
             "type": "string",
             "description": "Remarks / Findings",
             "example": "For replenishment"
+          },
+          "attachments": {
+            "type": "array",
+            "nullable": true,
+            "maxItems": 50,
+            "description": "Attachment metadata (OCR scan-and-store)",
+            "items": {
+              "type": "object"
+            }
           },
           "status": {
             "enum": [
@@ -70465,8 +69992,6 @@
           "fundType",
           "countDate",
           "countTime",
-          "fundId",
-          "countedBy",
           "denominations"
         ]
       },
@@ -70482,44 +70007,49 @@
             "type": "string",
             "maxLength": 80,
             "description": "Sheet number. Drafts use a temporary number; submission assigns the final number.",
-            "example": "PRCSTMP-000001"
+            "example": "PCCSTMP-000001"
           },
           "countDate": {
             "type": "string",
-            "description": "Count Date",
+            "description": "Date of Count (when the physical cash count took place)",
             "example": "2026-09-22"
           },
           "countTime": {
             "type": "string",
-            "description": "Count Time, 24-hour HH:mm",
-            "example": "14:00"
-          },
-          "fundId": {
-            "type": "string",
-            "description": "PCF/RF fund ID. Its fund type must match the sheet.",
-            "example": "1"
+            "description": "Time of Count, 24-hour HH:mm. New sheets default to 08:00.",
+            "example": "08:00"
           },
           "custodianPartyId": {
             "type": "string",
-            "description": "Custodian employee party ID. Defaults to the fund's custodian.",
+            "description": "Custodian employee party ID. Defaults to the employee party linked to the logged-in user.",
             "example": "12"
           },
-          "countedBy": {
+          "responsibilityCenterId": {
             "type": "string",
-            "maxLength": 150,
-            "description": "Counted By",
-            "example": "Accounting Department"
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Responsibility Center ID",
+            "example": "3"
           },
-          "location": {
-            "type": "string",
-            "maxLength": 150,
-            "description": "Where the count took place. Defaults to the fund's location.",
-            "example": "Head Office"
+          "authorizedFundAmount": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Authorized fund amount entered by the user. Required (greater than zero) to submit.",
+            "example": 10000
           },
           "remarks": {
             "type": "string",
             "description": "Remarks / Findings",
             "example": "For replenishment"
+          },
+          "attachments": {
+            "type": "array",
+            "nullable": true,
+            "maxItems": 50,
+            "description": "Attachment metadata (OCR scan-and-store)",
+            "items": {
+              "type": "object"
+            }
           },
           "status": {
             "enum": [

@@ -52,13 +52,15 @@ export class PcfRfCountSheetResponseDto {
   @ApiProperty() countDate!: string;
   @ApiProperty() countTime!: string;
   @ApiProperty({ enum: ['PETTY_CASH', 'REVOLVING_FUND'] }) fundType!: 'PETTY_CASH' | 'REVOLVING_FUND';
-  @ApiPropertyOptional({ nullable: true, type: String, description: 'PCF/RF fund; null on sheets saved before the fund master' }) fundId!: string | null;
-  @ApiProperty() pettyCashFundName!: string;
-  @ApiProperty() fundCode!: string;
   @ApiPropertyOptional({ nullable: true, type: String }) custodianPartyId!: string | null;
-  @ApiProperty() custodianName!: string;
-  @ApiProperty() countedBy!: string;
-  @ApiProperty() location!: string;
+  @ApiPropertyOptional({ nullable: true, type: String, description: 'Custodian party code at the time of the last save' }) custodianCodeSnapshot!:
+    | string
+    | null;
+  @ApiProperty({ description: 'Custodian name at the time of the last save' }) custodianNameSnapshot!: string;
+  @ApiPropertyOptional({ nullable: true, type: String }) responsibilityCenterId!: string | null;
+  @ApiPropertyOptional({ nullable: true, type: String }) responsibilityCenterCode!: string | null;
+  @ApiPropertyOptional({ nullable: true, type: String }) responsibilityCenterName!: string | null;
+  @ApiProperty({ type: 'array', items: { type: 'object' } }) attachments!: Record<string, unknown>[];
   @ApiProperty() remarks!: string;
   @ApiProperty() totalCashOnHand!: number;
   @ApiProperty() totalUnreleasedChecks!: number;
@@ -104,7 +106,7 @@ export class PcfRfCountSheetDuplicateDto {
 }
 
 export class PcfRfCountSheetDuplicatesResponseDto {
-  @ApiProperty({ type: () => PcfRfCountSheetDuplicateDto, isArray: true, description: 'Submitted sheets for the same fund and date' })
+  @ApiProperty({ type: () => PcfRfCountSheetDuplicateDto, isArray: true, description: 'Submitted sheets for the same fund type, custodian and date' })
   records!: PcfRfCountSheetDuplicateDto[];
 }
 

@@ -682,85 +682,63 @@ model PettyCashReplenishmentDetail {
 }
 
 model PcfRfCountSheet {
-  id                    BigInt                        @id @default(autoincrement())
-  companyId             Int                           @map("company_id")
-  branchUnitId          Int?                          @map("branch_unit_id")
-  sheetNo               String                        @map("sheet_no") @db.VarChar(80)
-  temporarySheetNo      String?                       @map("temporary_sheet_no") @db.VarChar(120)
-  countDate             DateTime                      @map("count_date") @db.Date
-  /// 24-hour HH:mm. Rows saved before the time picker may hold text such as "2:00 PM".
-  countTime             String                        @default("12:00") @map("count_time") @db.VarChar(30)
-  /// PETTY_CASH or REVOLVING_FUND.
-  fundType              String                        @default("PETTY_CASH") @map("fund_type") @db.VarChar(20)
-  /// PCF/RF fund master record; null on rows saved before the fund master. Name, code, location and amount are snapshots.
-  fundId                BigInt?                       @map("fund_id")
-  pettyCashFundName     String                        @default("") @map("petty_cash_fund_name") @db.VarChar(150)
-  fundCode              String                        @default("") @map("fund_code") @db.VarChar(50)
-  /// Custodian employee party; unreleased checks and outstanding vouchers are matched to it.
-  custodianPartyId      BigInt?                       @map("custodian_party_id")
-  custodianName         String                        @default("") @map("custodian_name") @db.VarChar(150)
-  countedBy             String                        @default("") @map("counted_by") @db.VarChar(150)
-  location              String                        @default("") @map("location") @db.VarChar(150)
-  remarks               String?                       @db.Text
-  totalCashOnHand       Decimal                       @default(0) @map("total_cash_on_hand") @db.Decimal(18, 2)
-  totalUnreleasedChecks Decimal                       @default(0) @map("total_unreleased_checks") @db.Decimal(18, 2)
-  totalCashAndChecks    Decimal                       @default(0) @map("total_cash_and_checks") @db.Decimal(18, 2)
-  totalOutstandingPcvs  Decimal                       @default(0) @map("total_outstanding_pcvs") @db.Decimal(18, 2)
-  actualPettyCashOnHand Decimal                       @default(0) @map("actual_petty_cash_on_hand") @db.Decimal(18, 2)
-  authorizedFundAmount  Decimal                       @default(0) @map("authorized_fund_amount") @db.Decimal(18, 2)
-  overShortAmount       Decimal                       @default(0) @map("over_short_amount") @db.Decimal(18, 2)
-  status                PcfRfCountSheetStatus         @default(DRAFT)
-  createdByUserId       Int?                          @map("created_by_user_id")
-  createdAt             DateTime                      @default(now()) @map("created_at")
-  updatedByUserId       Int?                          @map("updated_by_user_id")
-  updatedAt             DateTime                      @updatedAt @map("updated_at")
-  approvedByUserId      Int?                          @map("approved_by_user_id")
-  approvedAt            DateTime?                     @map("approved_at")
-  disapprovedByUserId   Int?                          @map("disapproved_by_user_id")
-  disapprovedAt         DateTime?                     @map("disapproved_at")
-  cancelledByUserId     Int?                          @map("cancelled_by_user_id")
-  cancelledAt           DateTime?                     @map("cancelled_at")
-  deletedAt             DateTime?                     @map("deleted_at")
-  fund                  PcfRfFund?                    @relation(fields: [fundId], references: [id], onDelete: SetNull)
-  custodianParty        Party?                        @relation("PcfRfCountSheetCustodian", fields: [custodianPartyId], references: [id], onDelete: SetNull)
-  denominations         PcfRfCountSheetDenomination[]
-  checks                PcfRfCountSheetCheck[]
-  vouchers              PcfRfCountSheetVoucher[]
+  id                               BigInt                        @id @default(autoincrement())
+  companyId                        Int                           @map("company_id")
+  branchUnitId                     Int?                          @map("branch_unit_id")
+
+  sheetNo                          String                        @map("sheet_no") @db.VarChar(80)
+  temporarySheetNo                 String?                       @map("temporary_sheet_no") @db.VarChar(120)
+  countDate                        DateTime                      @map("count_date") @db.Date
+  countTime                        String                        @default("08:00") @map("count_time") @db.VarChar(30)
+
+  fundType                         String                        @default("PETTY_CASH") @map("fund_type") @db.VarChar(20)
+
+  custodianPartyId                 BigInt?                       @map("custodian_party_id")
+  custodianCodeSnapshot            String?                       @map("custodian_code_snapshot") @db.VarChar(80)
+  custodianNameSnapshot            String                        @default("") @map("custodian_name_snapshot") @db.VarChar(255)
+
+  responsibilityCenterId           BigInt?                       @map("responsibility_center_id")
+  responsibilityCenterCodeSnapshot String?                       @map("responsibility_center_code_snapshot") @db.VarChar(80)
+  responsibilityCenterSnapshot     String?                       @map("responsibility_center_snapshot") @db.VarChar(150)
+
+  attachments                      Json                          @default("[]")
+
+  totalCashOnHand                  Decimal                       @default(0) @map("total_cash_on_hand") @db.Decimal(18, 2)
+  totalUnreleasedChecks            Decimal                       @default(0) @map("total_unreleased_checks") @db.Decimal(18, 2)
+  totalCashAndChecks               Decimal                       @default(0) @map("total_cash_and_checks") @db.Decimal(18, 2)
+  totalOutstandingPcvs             Decimal                       @default(0) @map("total_outstanding_pcvs") @db.Decimal(18, 2)
+  actualPettyCashOnHand            Decimal                       @default(0) @map("actual_petty_cash_on_hand") @db.Decimal(18, 2)
+  authorizedFundAmount             Decimal                       @default(0) @map("authorized_fund_amount") @db.Decimal(18, 2)
+  overShortAmount                  Decimal                       @default(0) @map("over_short_amount") @db.Decimal(18, 2)
+
+  remarks                          String?                       @db.Text
+  status                           PcfRfCountSheetStatus         @default(DRAFT)
+
+  createdByUserId                  Int?                          @map("created_by_user_id")
+  createdAt                        DateTime                      @default(now()) @map("created_at")
+  updatedByUserId                  Int?                          @map("updated_by_user_id")
+  updatedAt                        DateTime                      @updatedAt @map("updated_at")
+
+  approvedByUserId                 Int?                          @map("approved_by_user_id")
+  approvedAt                       DateTime?                     @map("approved_at")
+  disapprovedByUserId              Int?                          @map("disapproved_by_user_id")
+  disapprovedAt                    DateTime?                     @map("disapproved_at")
+  cancelledByUserId                Int?                          @map("cancelled_by_user_id")
+  cancelledAt                      DateTime?                     @map("cancelled_at")
+  deletedAt                        DateTime?                     @map("deleted_at")
+  
+  custodianParty                   Party?                        @relation("PcfRfCountSheetCustodian", fields: [custodianPartyId], references: [id], onDelete: SetNull)
+  responsibilityCenter             ResponsibilityCenter?         @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
+  denominations                    PcfRfCountSheetDenomination[]
+  checks                           PcfRfCountSheetCheck[]
+  vouchers                         PcfRfCountSheetVoucher[]
 
   @@unique([companyId, sheetNo], map: "pcf_rf_count_sheets_company_sheet_no_key")
   @@index([companyId, status], map: "pcf_rf_count_sheets_company_status_idx")
   @@index([companyId, countDate], map: "pcf_rf_count_sheets_company_count_date_idx")
-  @@index([companyId, fundId, countDate], map: "pcf_rf_count_sheets_company_fund_count_date_idx")
   @@index([custodianPartyId], map: "pcf_rf_count_sheets_custodian_party_id_idx")
+  @@index([responsibilityCenterId], map: "pcf_rf_count_sheets_responsibility_center_id_idx")
   @@map("pcf_rf_count_sheets")
-}
-
-/// PCF/RF fund master (module PRFM): one row per petty cash or revolving fund the company keeps.
-model PcfRfFund {
-  id               BigInt            @id @default(autoincrement())
-  companyId        Int               @map("company_id")
-  branchUnitId     Int?              @map("branch_unit_id")
-  /// PETTY_CASH or REVOLVING_FUND.
-  fundType         String            @map("fund_type") @db.VarChar(20)
-  fundCode         String            @map("fund_code") @db.VarChar(50)
-  fundName         String            @map("fund_name") @db.VarChar(150)
-  custodianPartyId BigInt?           @map("custodian_party_id")
-  authorizedAmount Decimal           @default(0) @map("authorized_amount") @db.Decimal(18, 2)
-  location         String            @default("") @map("location") @db.VarChar(150)
-  isActive         Boolean           @default(true) @map("is_active")
-  remarks          String?           @db.VarChar(500)
-  createdByUserId  Int?              @map("created_by_user_id")
-  createdAt        DateTime          @default(now()) @map("created_at")
-  updatedByUserId  Int?              @map("updated_by_user_id")
-  updatedAt        DateTime          @updatedAt @map("updated_at")
-  deletedAt        DateTime?         @map("deleted_at")
-  custodianParty   Party?            @relation("PcfRfFundCustodian", fields: [custodianPartyId], references: [id], onDelete: SetNull)
-  countSheets      PcfRfCountSheet[]
-
-  @@unique([companyId, fundCode], map: "pcf_rf_funds_company_fund_code_key")
-  @@index([companyId, fundType, isActive], map: "pcf_rf_funds_company_type_active_idx")
-  @@index([custodianPartyId], map: "pcf_rf_funds_custodian_party_id_idx")
-  @@map("pcf_rf_funds")
 }
 
 model PcfRfCountSheetDenomination {

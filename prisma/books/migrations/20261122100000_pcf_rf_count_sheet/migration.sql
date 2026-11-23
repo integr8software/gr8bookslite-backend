@@ -1,5 +1,7 @@
 -- PCF/RF Count Sheet (formerly Count Sheet, module code CS -> PRCS).
--- Renames tables, keys and indexes in place so saved count sheets are preserved.
+-- Renames tables, keys and indexes in place so saved count sheets are preserved, then adds
+-- custodian, responsibility center, attachments and approval-aware statuses. The typed fund, fund code,
+-- location and counted-by columns are removed; any values they hold are kept in remarks first.
 
 -- 1. Table renames
 ALTER TABLE "petty_cash_count_sheets" RENAME TO "pcf_rf_count_sheets";
@@ -126,3 +128,73 @@ BEGIN
 END $$;
 UPDATE "approval_rules" SET "module_name" = 'PCF/RF Count Sheet' WHERE "module_name" = 'Count Sheet';
 UPDATE "ocr_module_configs" SET "module_name" = 'PCF/RF Count Sheet' WHERE "module_name" = 'Count Sheet';
+
+-- 8. Count time is 24-hour HH:mm from a time picker. Earlier "h:mm AM/PM" text is converted; anything else is kept as is.
+UPDATE "pcf_rf_count_sheets"
+SET "count_time" = to_char(to_timestamp(upper(trim("count_time")), 'HH12:MI AM'), 'HH24:MI')
+WHERE upper(trim("count_time")) ~ '^(0?[1-9]|1[0-2]):[0-5][0-9] ?(AM|PM)$';
+ALTER TABLE "pcf_rf_count_sheets" ALTER COLUMN "count_time" SET DEFAULT '08:00';
+
+-- 9. Status: Draft/Submitted text becomes the approval-aware enum. A submitted sheet was final, so it becomes SAVED.
+CREATE TYPE "PcfRfCountSheetStatus" AS ENUM ('DRAFT', 'FOR_APPROVAL', 'SAVED', 'DISAPPROVED', 'CANCELLED');
+ALTER TABLE "pcf_rf_count_sheets" ALTER COLUMN "status" DROP DEFAULT;
+ALTER TABLE "pcf_rf_count_sheets" ALTER COLUMN "status" TYPE "PcfRfCountSheetStatus"
+    USING (CASE WHEN lower("status") = 'submitted' THEN 'SAVED' ELSE 'DRAFT' END)::"PcfRfCountSheetStatus";
+ALTER TABLE "pcf_rf_count_sheets" ALTER COLUMN "status" SET DEFAULT 'DRAFT';
+
+-- 10. Approval actors (approved_at already exists)
+ALTER TABLE "pcf_rf_count_sheets" ADD COLUMN "approved_by_user_id" INTEGER;
+ALTER TABLE "pcf_rf_count_sheets" ADD COLUMN "disapproved_by_user_id" INTEGER;
+ALTER TABLE "pcf_rf_count_sheets" ADD COLUMN "disapproved_at" TIMESTAMP(3);
+ALTER TABLE "pcf_rf_count_sheets" ADD COLUMN "cancelled_by_user_id" INTEGER;
+ALTER TABLE "pcf_rf_count_sheets" ADD COLUMN "cancelled_at" TIMESTAMP(3);
+-- approved_at held the typed signatory date, not an approval action.
+UPDATE "pcf_rf_count_sheets" SET "approved_at" = NULL;
+
+-- 11. Typed signatories are removed; approval comes from the approval setup. Report bindings use the creator and approver users.
+ALTER TABLE "pcf_rf_count_sheets" DROP COLUMN "prepared_by_name";
+ALTER TABLE "pcf_rf_count_sheets" DROP COLUMN "prepared_by_title";
+ALTER TABLE "pcf_rf_count_sheets" DROP COLUMN "prepared_at";
+ALTER TABLE "pcf_rf_count_sheets" DROP COLUMN "witnessed_by_name";
+ALTER TABLE "pcf_rf_count_sheets" DROP COLUMN "witnessed_by_title";
+ALTER TABLE "pcf_rf_count_sheets" DROP COLUMN "witnessed_at";
+ALTER TABLE "pcf_rf_count_sheets" DROP COLUMN "approved_by_name";
+ALTER TABLE "pcf_rf_count_sheets" DROP COLUMN "approved_by_title";
+
+-- 12. Responsibility center (id plus code and name snapshots, as on other cash disbursement transactions)
+ALTER TABLE "pcf_rf_count_sheets"
+  ADD COLUMN "responsibility_center_id" BIGINT,
+  ADD COLUMN "responsibility_center_code_snapshot" VARCHAR(80),
+  ADD COLUMN "responsibility_center_snapshot" VARCHAR(150);
+CREATE INDEX "pcf_rf_count_sheets_responsibility_center_id_idx" ON "pcf_rf_count_sheets"("responsibility_center_id");
+ALTER TABLE "pcf_rf_count_sheets" ADD CONSTRAINT "pcf_rf_count_sheets_responsibility_center_id_fkey" FOREIGN KEY ("responsibility_center_id") REFERENCES "responsibility_centers"("id") ON DELETE SET NULL ON UPDATE CASCADE;
+
+-- 13. Attachment metadata (OCR scan-and-store)
+ALTER TABLE "pcf_rf_count_sheets" ADD COLUMN "attachments" JSONB NOT NULL DEFAULT '[]';
+
+-- 14. Typed fund name, fund code, location and counted-by are no longer part of the count sheet. Values on sheets saved
+--     before the change are appended to remarks so the history stays readable; the reserved petty_cash_fund_id had no
+--     table behind it and is dropped as is.
+UPDATE "pcf_rf_count_sheets"
+SET "remarks" = concat_ws(
+  chr(10),
+  NULLIF(trim(coalesce("remarks", '')), ''),
+  'Legacy count details: ' || concat_ws(
+    ', ',
+    'Fund ' || COALESCE(
+      NULLIF(trim("petty_cash_fund_name"), '') || ' (' || NULLIF(trim("fund_code"), '') || ')',
+      NULLIF(trim("petty_cash_fund_name"), ''),
+      NULLIF(trim("fund_code"), '')
+    ),
+    'Location ' || NULLIF(trim("location"), ''),
+    'Counted by ' || NULLIF(trim("counted_by"), '')
+  )
+)
+WHERE trim("petty_cash_fund_name") <> '' OR trim("fund_code") <> '' OR trim("location") <> '' OR trim("counted_by") <> '';
+
+ALTER TABLE "pcf_rf_count_sheets"
+  DROP COLUMN "petty_cash_fund_id",
+  DROP COLUMN "petty_cash_fund_name",
+  DROP COLUMN "fund_code",
+  DROP COLUMN "counted_by",
+  DROP COLUMN "location";

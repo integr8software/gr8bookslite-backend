@@ -10,7 +10,10 @@ const ExcludedModuleCodes = ['TXM'];
  */
 export async function seedModules() {
   const activeModuleCodes = ModuleCatalog.map((module) => module.code);
-  const activePermissionCodes = ModuleCatalog.flatMap((module) => [module.code, ...(module.extraPermissions ?? []).map((permission) => permission.code)]);
+  const activePermissionCodes = ModuleCatalog.flatMap((module) => [
+    ...(module.numberingOnly ? [] : [module.code]),
+    ...(module.extraPermissions ?? []).map((permission) => permission.code),
+  ]);
   const inactiveModuleCodes = [...new Set([...ExcludedModuleCodes])];
 
   await corePrisma.permission.updateMany({
@@ -47,6 +50,9 @@ export async function seedModules() {
         isActive: true,
       },
     });
+
+    // A numbering-only module keys a number sequence; it never grants access.
+    if (catalogModule.numberingOnly) continue;
 
     await corePrisma.permission.upsert({
       where: { code: catalogModule.code },

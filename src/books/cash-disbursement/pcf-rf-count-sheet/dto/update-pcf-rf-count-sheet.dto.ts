@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional, OmitType, PartialType } from '@nestjs/swagger';
 import { IsDateString, IsIn, IsNotEmpty, IsOptional, IsString } from 'class-validator';
-import { CreatePcfRfCountSheetDto } from './create-pcf-rf-count-sheet.dto';
+import { CreatePcfRfCountSheetDto, PcfRfCountSheetFundTypes, type PcfRfCountSheetFundType } from './create-pcf-rf-count-sheet.dto';
 
 /** The fund type is fixed when the count sheet is created. Only Draft and Disapproved sheets can be edited. */
 export class UpdatePcfRfCountSheetDto extends PartialType(OmitType(CreatePcfRfCountSheetDto, ['fundType'] as const)) {}
@@ -18,11 +18,16 @@ export class UpdatePcfRfCountSheetStatusDto {
   status!: PcfRfCountSheetStatusAction;
 }
 
+/** Submitted sheets of the same fund type, custodian and count date. */
 export class GetPcfRfCountSheetDuplicatesQueryDto {
-  @ApiProperty({ description: 'PCF/RF fund ID' })
+  @ApiProperty({ enum: PcfRfCountSheetFundTypes })
+  @IsIn(PcfRfCountSheetFundTypes)
+  fundType!: PcfRfCountSheetFundType;
+
+  @ApiProperty({ description: 'Custodian employee party ID' })
   @IsString()
   @IsNotEmpty()
-  fundId!: string;
+  custodianPartyId!: string;
 
   @ApiProperty({ example: '2026-11-23' })
   @IsDateString()

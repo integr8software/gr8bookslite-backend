@@ -16,6 +16,7 @@ type CustomizedReportsServiceInternals = {
   validateLayout: (layout: Record<string, unknown>) => void;
   mapPurchaseRequestData: (record: Parameters<CustomizedReportsService['mapPurchaseRequestData']>[0]) => Record<string, unknown>;
   mapPurchaseOrderData: (record: Parameters<CustomizedReportsService['mapPurchaseOrderData']>[0]) => Record<string, unknown>;
+  mapPcfRfCountSheetData: (record: Record<string, unknown>) => Record<string, unknown>;
   getPettyCashReplenishmentPreview: (
     companyId: number,
     moduleCode: string,
@@ -320,6 +321,45 @@ describe('CustomizedReportsService', () => {
         data: expect.objectContaining({ documentNo: 'DV-42', partyName: 'Party YEY!', totalDebit: '150.00', checkDmNo: 'CHK-1' }),
       }),
     );
+  });
+
+  it('binds the PCF/RF Count Sheet header to fund type, custodian and responsibility center, not the removed fund fields', () => {
+    const data = service.mapPcfRfCountSheetData({
+      company: { name: 'Acme', baseCurrencyCode: 'PHP' },
+      fundType: 'REVOLVING_FUND',
+      sheetNo: 'RFCS000003',
+      countDate: new Date('2026-11-22T00:00:00.000Z'),
+      countTime: '14:00',
+      custodianCodeSnapshot: 'EMP-0012',
+      custodianNameSnapshot: 'Ana Custodian',
+      responsibilityCenterSnapshot: 'Administration',
+      responsibilityCenterCodeSnapshot: 'RC-ADM',
+      remarks: null,
+      totalCashOnHand: 100,
+      totalUnreleasedChecks: 0,
+      totalCashAndChecks: 100,
+      totalOutstandingPcvs: 0,
+      actualPettyCashOnHand: 100,
+      authorizedFundAmount: 100,
+      overShortAmount: 0,
+      preparedByName: 'Bea',
+      approvedByName: '',
+      status: 'SAVED',
+      denominations: [],
+      checks: [],
+      vouchers: [],
+    });
+
+    expect(data).toMatchObject({
+      reportTitle: 'REVOLVING FUND COUNT SHEET',
+      fundTypeLabel: 'Revolving Fund',
+      documentNo: 'RFCS000003',
+      custodianName: 'Ana Custodian',
+      custodianCode: 'EMP-0012',
+      responsibilityCenter: 'Administration',
+      responsibilityCenterCode: 'RC-ADM',
+    });
+    for (const removed of ['fundCode', 'pettyCashFundName', 'location', 'countedBy']) expect(data).not.toHaveProperty(removed);
   });
 
   it('requires the layout fields needed to render a customized report', () => {

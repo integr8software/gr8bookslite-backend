@@ -6,18 +6,18 @@ describe('PcfRfCountSheetMapper', () => {
     id: 12n,
     companyId: 7,
     branchUnitId: 3,
-    sheetNo: 'PRCS000012',
+    sheetNo: 'PCCS000012',
     temporarySheetNo: null,
     countDate: new Date('2026-10-09T00:00:00.000Z'),
     countTime: '09:30',
     fundType: 'PETTY_CASH',
-    fundId: 4n,
-    pettyCashFundName: 'Office Fund',
-    fundCode: 'PC-01',
     custodianPartyId: 22n,
-    custodianName: 'A. Custodian',
-    countedBy: 'B. Counter',
-    location: 'Main Office',
+    custodianCodeSnapshot: 'EMP-0022',
+    custodianNameSnapshot: 'A. Custodian',
+    responsibilityCenterId: 3n,
+    responsibilityCenterCodeSnapshot: 'RC-ADM',
+    responsibilityCenterSnapshot: 'Administration',
+    attachments: [{ id: 'att-1', name: 'count.pdf' }],
     remarks: null,
     totalCashOnHand: '100.00',
     totalUnreleasedChecks: '25.50',
@@ -78,11 +78,16 @@ describe('PcfRfCountSheetMapper', () => {
 
     expect(PcfRfCountSheetMapper.toResponseDto(record)).toMatchObject({
       id: '12',
-      fundId: '4',
+      responsibilityCenterId: '3',
+      responsibilityCenterCode: 'RC-ADM',
+      responsibilityCenterName: 'Administration',
+      attachments: [{ id: 'att-1', name: 'count.pdf' }],
       status: 'SAVED',
       approvedByUserId: 9,
       approvedAt: '2026-10-09T03:00:00.000Z',
       custodianPartyId: '22',
+      custodianCodeSnapshot: 'EMP-0022',
+      custodianNameSnapshot: 'A. Custodian',
       totalUnreleasedChecks: 25.5,
       overShortAmount: -34.5,
       remarks: '',
@@ -94,10 +99,14 @@ describe('PcfRfCountSheetMapper', () => {
     });
   });
 
-  it('keeps legacy rows saved before the DV and PCV pulls readable', () => {
+  it('keeps legacy rows readable and does not return the removed fund, location and counted-by fields', () => {
     const record = {
       ...base,
       custodianPartyId: null,
+      responsibilityCenterId: null,
+      responsibilityCenterCodeSnapshot: null,
+      responsibilityCenterSnapshot: null,
+      attachments: null,
       denominations: [{ id: 1n, countSheetId: 12n, denomination: '1000.00', kind: null, quantity: 1, amount: '1000.00', sortOrder: 0 }],
       checks: [
         {
@@ -131,8 +140,12 @@ describe('PcfRfCountSheetMapper', () => {
       ],
     } as unknown as PcfRfCountSheetWithRelations;
 
-    expect(PcfRfCountSheetMapper.toResponseDto(record)).toMatchObject({
+    const dto = PcfRfCountSheetMapper.toResponseDto(record);
+    for (const removed of ['fundId', 'fundCode', 'pettyCashFundName', 'location', 'countedBy']) expect(dto).not.toHaveProperty(removed);
+    expect(dto).toMatchObject({
       custodianPartyId: null,
+      responsibilityCenterId: null,
+      attachments: [],
       denominations: [{ kind: null }],
       checks: [{ dvId: null, bankName: '', payee: '', bankPayee: 'BDO - Makati', checkDate: null }],
       vouchers: [{ sourceId: null, payee: 'Supplies', particulars: 'Supplies', date: null }],

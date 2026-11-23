@@ -46,7 +46,6 @@ const ModuleDirectoryHints: Record<string, string[]> = {
   TM: ['financial-maintenance/terms-maintenance'],
   PT: ['financial-maintenance/payment-type'],
   RC: ['financial-maintenance/responsibility-center'],
-  PRFM: ['financial-maintenance/pcf-rf-fund'],
   OR: ['cash-receipt/official-receipt'],
   CR: ['cash-receipt/collection-receipt'],
   AR: ['cash-receipt/acknowledgement-receipt'],

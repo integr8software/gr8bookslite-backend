@@ -17,12 +17,20 @@ export type ModuleCatalogEntry = {
    * the module). They are assigned independently and never open module navigation.
    */
   extraPermissions?: ModuleCatalogPermission[];
+  /**
+   * The module only keys a transaction number sequence (for example one of several document types
+   * inside one transaction module). It gets no permission row and no navigation; access comes from
+   * the owning module.
+   */
+  numberingOnly?: boolean;
 };
 
 const Dashboard = ['dashboard'];
 const Maintenance = ['maintenance'];
 const MaintenanceRegistry = ['maintenance', 'registry'];
+const Transaction = ['transaction'];
 const TransactionRegistry = ['transaction', 'registry'];
+const NumberingRegistry = ['registry'];
 const ReportModule = ['report'];
 
 export const ModuleCatalog: ModuleCatalogEntry[] = [
@@ -58,12 +66,6 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
   {
     code: 'CATM',
     name: 'Cash Advance Type Maintenance',
-    icon: 'cashOut',
-    type: MaintenanceRegistry,
-  },
-  {
-    code: 'PRFM',
-    name: 'PCF/RF Fund Maintenance',
     icon: 'cashOut',
     type: MaintenanceRegistry,
   },
@@ -295,7 +297,21 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     code: 'PRCS',
     name: 'PCF/RF Count Sheet',
     icon: 'cashOut',
-    type: TransactionRegistry,
+    type: Transaction,
+  },
+  {
+    code: 'PCCS',
+    name: 'Petty Cash Count Sheet',
+    icon: 'cashOut',
+    type: NumberingRegistry,
+    numberingOnly: true,
+  },
+  {
+    code: 'RFCS',
+    name: 'Revolving Fund Count Sheet',
+    icon: 'cashOut',
+    type: NumberingRegistry,
+    numberingOnly: true,
   },
   {
     code: 'RF',

@@ -574,6 +574,7 @@ model ResponsibilityCenter {
   revolvingFundReplenishments       RevolvingFundReplenishment[]
   revolvingFundReplenishmentDetails RevolvingFundReplenishmentDetail[]
   cashAdvances                      CashAdvance[]
+  pcfRfCountSheets                  PcfRfCountSheet[]
   requestsForPayment                RequestForPayment[]
   requestForPaymentDetails          RequestForPaymentDetail[]
   advancesToSuppliers               AdvancesToSupplier[]
@@ -721,7 +722,6 @@ model Party {
   revolvingFundReplenishmentCustodianDetails RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentDetailCustodian")
   revolvingFundReplenishmentSupplierDetails  RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentDetailSupplier")
   pcfRfCountSheetsAsCustodian                PcfRfCountSheet[]                  @relation("PcfRfCountSheetCustodian")
-  pcfRfFundsAsCustodian                      PcfRfFund[]                        @relation("PcfRfFundCustodian")
   serviceInvoices                            ServiceInvoice[]
   officialReceipts                           OfficialReceipt[]
   collectionReceipts                         CollectionReceipt[]

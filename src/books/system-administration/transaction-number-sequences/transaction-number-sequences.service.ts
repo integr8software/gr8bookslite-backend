@@ -32,7 +32,9 @@ const TransactionNumberRecordSources: Record<string, { delegate: string; numberF
   PCV: { delegate: 'pettyCashVoucher', numberField: 'transactionNo', branchScoped: false },
   PCR: { delegate: 'pettyCashReplenishment', numberField: 'transactionNo', branchScoped: false },
   PM: { delegate: 'party', numberField: 'partyCodeNo', branchScoped: false },
-  PRCS: { delegate: 'pcfRfCountSheet', numberField: 'sheetNo', branchScoped: false },
+  // PCF/RF Count Sheet (module PRCS) is numbered per fund type; both share the company-wide unique sheet number.
+  PCCS: { delegate: 'pcfRfCountSheet', numberField: 'sheetNo', branchScoped: false },
+  RFCS: { delegate: 'pcfRfCountSheet', numberField: 'sheetNo', branchScoped: false },
   PO: { delegate: 'purchaseOrder', numberField: 'transNo', branchScoped: true },
   PR: { delegate: 'purchaseRequest', numberField: 'transNo', branchScoped: true },
   PVR: { delegate: 'provisionalReceipt', numberField: 'transactionNo', branchScoped: true },
