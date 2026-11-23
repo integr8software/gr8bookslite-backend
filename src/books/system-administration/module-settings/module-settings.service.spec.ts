@@ -343,3 +343,71 @@ describe('ModuleSettingsService available modules', () => {
     expect(result.modules).toEqual([{ code: 'CA', name: 'Cash Advance', description: null }]);
   });
 });
+
+describe('ModuleSettingsService sales invoice settings', () => {
+  it('locks payment terms by default', async () => {
+    const findFirst = jest.fn().mockResolvedValue(null);
+    const service = new ModuleSettingsService(
+      { persistence: { moduleSetting: { findFirst } } } as unknown as BooksPrismaService,
+      {} as CoreLookupService,
+      {} as EntitlementService,
+    );
+
+    await expect(service.getSalesInvoiceSettings(12)).resolves.toEqual({
+      allowTermsOverride: false,
+      vatRegistered: true,
+      pricesVatInclusive: false,
+      allowManualDiscounts: false,
+      maxLineDiscountPercent: 0,
+    });
+    expect(findFirst).toHaveBeenCalledWith({ where: { companyId: 12, branchUnitId: null, moduleCode: 'SI' } });
+  });
+
+  it('uses a branch override before the company default', async () => {
+    const findFirst = jest
+      .fn()
+      .mockResolvedValueOnce({ settings: { allowTermsOverride: true, vatRegistered: false } })
+      .mockResolvedValueOnce({ settings: { allowTermsOverride: false } });
+    const service = new ModuleSettingsService(
+      { persistence: { moduleSetting: { findFirst } } } as unknown as BooksPrismaService,
+      {} as CoreLookupService,
+      {} as EntitlementService,
+    );
+
+    await expect(service.getSalesInvoiceSettings(12, 4)).resolves.toEqual({
+      allowTermsOverride: true,
+      vatRegistered: false,
+      pricesVatInclusive: false,
+      allowManualDiscounts: false,
+      maxLineDiscountPercent: 0,
+    });
+  });
+
+  it('saves the terms override setting', async () => {
+    const create = jest.fn();
+    const service = new ModuleSettingsService(
+      { persistence: { moduleSetting: { findFirst: jest.fn().mockResolvedValue(null), create } } } as unknown as BooksPrismaService,
+      { assertCompanyAccess: jest.fn() } as unknown as CoreLookupService,
+      {} as EntitlementService,
+    );
+
+    await expect(
+      service.saveSalesInvoiceSettings({ id: 9, companyId: 12, permissions: ['MS:update'] } as AuthUser, {
+        allowTermsOverride: true,
+        pricesVatInclusive: true,
+        maxLineDiscountPercent: 15,
+      }),
+    ).resolves.toEqual({
+      salesInvoice: { allowTermsOverride: true, vatRegistered: true, pricesVatInclusive: true, allowManualDiscounts: false, maxLineDiscountPercent: 15 },
+    });
+    expect(create).toHaveBeenCalledWith({
+      data: {
+        companyId: 12,
+        branchUnitId: null,
+        moduleCode: 'SI',
+        settings: { allowTermsOverride: true, vatRegistered: true, pricesVatInclusive: true, allowManualDiscounts: false, maxLineDiscountPercent: 15 },
+        updatedByUserId: 9,
+      },
+    });
+  });
+});

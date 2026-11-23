@@ -16,6 +16,28 @@ import {
   type CashAdvanceRequestPolicy,
   type CashAdvanceLimitSource,
 } from './save-cash-advance-settings.dto';
+import { SaveSalesInvoiceSettingsDto } from './save-sales-invoice-settings.dto';
+
+export const DefaultSalesInvoiceSettings = {
+  allowTermsOverride: false,
+  vatRegistered: true,
+  pricesVatInclusive: false,
+  allowManualDiscounts: false,
+  maxLineDiscountPercent: 0,
+};
+
+export type SalesInvoiceSettings = {
+  // Users may change the payment terms defaulted from the linked Delivery Receipt or customer.
+  allowTermsOverride: boolean;
+  // Non-VAT companies charge no output VAT on any Sales Invoice line.
+  vatRegistered: boolean;
+  // Default VAT treatment of selling prices when the customer has no 'Inclusive' tax treatment.
+  pricesVatInclusive: boolean;
+  // Off: a line discount must come from Discount Maintenance (or the Sales Order line copied through a DR).
+  allowManualDiscounts: boolean;
+  // Highest line discount as % of the line gross; 0 means no limit.
+  maxLineDiscountPercent: number;
+};
 
 export const DefaultCashAdvanceSettings = {
   defaultDueDateBasis: 'CASH_RELEASE' as const,
@@ -130,7 +152,57 @@ export class ModuleSettingsService {
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
       select: { id: true, name: true, code: true },
     });
-    return { modules, branches, cashAdvance: await this.getCashAdvanceSettings(companyId, branchUnitId) };
+    return {
+      modules,
+      branches,
+      cashAdvance: await this.getCashAdvanceSettings(companyId, branchUnitId),
+      salesInvoice: await this.getSalesInvoiceSettings(companyId, branchUnitId),
+    };
+  }
+
+  async getSalesInvoiceSettings(
+    companyId: number,
+    branchUnitId?: number | null,
+    { moduleSetting }: Pick<Prisma.TransactionClient, 'moduleSetting'> = this.books.persistence,
+  ): Promise<SalesInvoiceSettings> {
+    const companyWhere = { companyId, branchUnitId: null, moduleCode: 'SI' };
+    const branch = branchUnitId ? await moduleSetting.findFirst({ where: { ...companyWhere, branchUnitId } }) : null;
+    const companySettings = settingValues((await moduleSetting.findFirst({ where: companyWhere }))?.settings);
+    const settings = branch ? { ...companySettings, ...settingValues(branch.settings) } : companySettings;
+    return {
+      allowTermsOverride: typeof settings.allowTermsOverride === 'boolean' ? settings.allowTermsOverride : DefaultSalesInvoiceSettings.allowTermsOverride,
+      vatRegistered: typeof settings.vatRegistered === 'boolean' ? settings.vatRegistered : DefaultSalesInvoiceSettings.vatRegistered,
+      pricesVatInclusive: typeof settings.pricesVatInclusive === 'boolean' ? settings.pricesVatInclusive : DefaultSalesInvoiceSettings.pricesVatInclusive,
+      allowManualDiscounts:
+        typeof settings.allowManualDiscounts === 'boolean' ? settings.allowManualDiscounts : DefaultSalesInvoiceSettings.allowManualDiscounts,
+      maxLineDiscountPercent:
+        typeof settings.maxLineDiscountPercent === 'number' && settings.maxLineDiscountPercent >= 0 && settings.maxLineDiscountPercent <= 100
+          ? settings.maxLineDiscountPercent
+          : DefaultSalesInvoiceSettings.maxLineDiscountPercent,
+    };
+  }
+
+  async saveSalesInvoiceSettings(user: AuthUser, dto: SaveSalesInvoiceSettingsDto) {
+    const companyId = this.getCompanyId(user);
+    await this.core.assertCompanyAccess(user, companyId);
+    ensureModuleAction(user, companyId, 'MS', PermissionAction.UPDATE, 'You do not have permission to update Module Settings.');
+    const branchUnitId = dto.branchUnitId ?? null;
+    if (branchUnitId !== null) await this.assertBranch(companyId, branchUnitId);
+    const current = await this.getSalesInvoiceSettings(companyId, branchUnitId);
+    const settings: SalesInvoiceSettings = {
+      allowTermsOverride: dto.allowTermsOverride ?? current.allowTermsOverride,
+      vatRegistered: dto.vatRegistered ?? current.vatRegistered,
+      pricesVatInclusive: dto.pricesVatInclusive ?? current.pricesVatInclusive,
+      allowManualDiscounts: dto.allowManualDiscounts ?? current.allowManualDiscounts,
+      maxLineDiscountPercent: dto.maxLineDiscountPercent ?? current.maxLineDiscountPercent,
+    };
+    const existing = await this.companySettings.findFirst({ where: { companyId, branchUnitId, moduleCode: 'SI' }, select: { id: true } });
+    if (existing) {
+      await this.companySettings.update({ where: { id: existing.id }, data: { settings, updatedByUserId: user.id } });
+    } else {
+      await this.companySettings.create({ data: { companyId, branchUnitId, moduleCode: 'SI', settings, updatedByUserId: user.id } });
+    }
+    return { salesInvoice: settings };
   }
 
   async getCashAdvanceSettings(

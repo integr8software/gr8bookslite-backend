@@ -553,6 +553,7 @@ model SalesInvoice {
   addressSnapshot        String?                       @map("address_snapshot") @db.VarChar(500)
   projectId              BigInt?                       @map("project_id")
   termId                 BigInt?                       @map("term_id")
+  termsSnapshot          String?                       @map("terms_snapshot") @db.VarChar(150)
   responsibilityCenterId BigInt?                       @map("responsibility_center_id")
   currencyCode           String                        @default("PHP") @map("currency_code") @db.VarChar(10)
   exchangeRate           Decimal                       @default(1.00) @map("exchange_rate") @db.Decimal(18, 6)

@@ -108,6 +108,9 @@ export class CollectionReceiptCopyFromCandidateDto {
   @ApiPropertyOptional({ type: () => [CollectionReceiptSourceReferenceDto] })
   sourceReferences?: CollectionReceiptSourceReferenceDto[];
 
+  @ApiPropertyOptional({ description: 'CWT already deducted on the Sales Invoice (Sales Invoice source only).' })
+  invoiceCwtAmount?: number;
+
   @ApiProperty({ type: () => [CollectionReceiptCopyFromCandidateDetailDto] })
   details: CollectionReceiptCopyFromCandidateDetailDto[];
 }
