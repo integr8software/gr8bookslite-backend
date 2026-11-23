@@ -1,15 +1,9 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsBoolean, IsDateString, IsNumber, IsObject, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { ArrayMinSize, IsArray, IsBoolean, IsDateString, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 import { PurchaseRequestItemDto } from './purchase-request-item.dto';
 
 export class CreatePurchaseRequestDto {
-  @ApiPropertyOptional({ description: 'Supporting attachments and OCR data', type: 'array', items: { type: 'object' } })
-  @IsOptional()
-  @IsArray()
-  @IsObject({ each: true })
-  attachments?: Record<string, unknown>[];
-
   @ApiPropertyOptional({ description: 'Keep the purchase request in Draft status.' })
   @IsOptional()
   @IsBoolean()

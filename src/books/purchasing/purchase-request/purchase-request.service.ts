@@ -97,9 +97,7 @@ export class PurchaseRequestService {
     const branchMap = await this.resolveBranchNames(records.map((record) => record.branchUnitId));
 
     return {
-      // Keep base64 attachment contents out of paged list responses. The detail
-      // endpoint returns full contents when a user opens a specific request.
-      purchaseRequests: records.map((record) => this.map(record, branchMap.get(record.branchUnitId), false)),
+      purchaseRequests: records.map((record) => this.map(record, branchMap.get(record.branchUnitId))),
       pagination: {
         page,
         limit,
@@ -122,16 +120,14 @@ export class PurchaseRequestService {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
     const record = await this.findRecordOrThrow(companyId, parsePositiveBigIntId(id));
-    const approvalWhere = { companyId, moduleScope: 'PR' };
-    const approval =
-      (await this.prisma.approvalTransaction.findFirst({
-        where: { ...approvalWhere, referenceNo: 'PR-' + record.id.toString() },
-        include: { approvers: { orderBy: { sequence: 'asc' } } },
-      })) ??
-      (await this.prisma.approvalTransaction.findFirst({
-        where: { ...approvalWhere, referenceNo: record.transNo },
-        include: { approvers: { orderBy: { sequence: 'asc' } } },
-      }));
+    const approval = await this.prisma.approvalTransaction.findFirst({
+      where: { companyId, moduleScope: 'PR', referenceNo: record.transNo },
+      include: {
+        approvers: {
+          orderBy: { sequence: 'asc' },
+        },
+      },
+    });
 
     const approverUserIds = approval?.approvers.map((a) => a.userId).filter((uid): uid is number => typeof uid === 'number') ?? [];
     const userMap = await this.core.auditUserNames(approverUserIds);
@@ -175,7 +171,7 @@ export class PurchaseRequestService {
     await this.core.assertCompanyAccess(user, companyId);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const references = await this.resolveReferences(companyId, dto);
-    const status = dto.saveAsDraft ? PurchaseRequestStatus.DRAFT : this.resolveApprovalAwareSubmissionStatus();
+    const status = dto.saveAsDraft ? PurchaseRequestStatus.DRAFT : await this.resolveApprovalAwareSubmissionStatus(companyId);
     const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
       this.prisma,
       { branchUnitId, companyId, moduleCode: 'PR' },
@@ -188,7 +184,6 @@ export class PurchaseRequestService {
       const created = await tx.purchaseRequest.create({
         data: {
           ...this.buildHeaderData(companyId, branchUnitId, { ...dto, transNo: temporaryId ?? dto.transNo }, references, user.id, status, temporaryId),
-          attachments: (dto.attachments ?? []) as Prisma.InputJsonValue,
           entries: {
             create: await this.buildItemData(companyId, branchUnitId, dto.items, references.purchaseType, dto.saveAsDraft === true, dto.vatInclusive === true),
           },
@@ -239,7 +234,6 @@ export class PurchaseRequestService {
       forDepartment: dto.forDepartment ?? existing.forDepartment,
       bomNo: dto.bomNo ?? existing.bomNo,
       remarks: dto.remarks ?? existing.remarks,
-      attachments: dto.attachments ?? getPurchaseRequestAttachments(existing.attachments),
       items:
         dto.items ??
         existing.entries.map((item) => ({
@@ -258,7 +252,7 @@ export class PurchaseRequestService {
         })),
     };
     const references = await this.resolveReferences(companyId, merged);
-    const status = dto.saveAsDraft ? PurchaseRequestStatus.DRAFT : this.resolveApprovalAwareSubmissionStatus();
+    const status = dto.saveAsDraft ? PurchaseRequestStatus.DRAFT : await this.resolveApprovalAwareSubmissionStatus(companyId);
     const temporaryId =
       existing.temporaryId ??
       (await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, { branchUnitId, companyId, moduleCode: 'PR' }, this.core.numberingReferences()));
@@ -323,7 +317,6 @@ export class PurchaseRequestService {
         where: { id: recordId },
         data: {
           ...this.buildHeaderData(companyId, branchUnitId, { ...merged, transNo: temporaryId ?? merged.transNo }, references, user.id, status, temporaryId),
-          attachments: (merged.attachments ?? []) as Prisma.InputJsonValue,
         },
         include: this.include(),
       });
@@ -341,10 +334,6 @@ export class PurchaseRequestService {
   }
 
   async updateStatus(user: AuthUser, id: string, dto: UpdatePurchaseRequestStatusDto) {
-    if (dto.status === PurchaseRequestStatus.RETURNED_FOR_REVISION) {
-      throw new BadRequestException('Purchase requests can only be returned for revision through the approval workflow.');
-    }
-
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
     const record = await this.findRecordOrThrow(companyId, parsePositiveBigIntId(id));
@@ -693,8 +682,13 @@ export class PurchaseRequestService {
     };
   }
 
-  private resolveApprovalAwareSubmissionStatus() {
-    return PurchaseRequestStatus.FOR_APPROVAL;
+  private async resolveApprovalAwareSubmissionStatus(companyId: number) {
+    const workflow = await this.prisma.approvalRule.findFirst({
+      where: { companyId, moduleScope: 'PR', status: 'Active' },
+      select: { id: true },
+    });
+
+    return workflow ? PurchaseRequestStatus.FOR_APPROVAL : PurchaseRequestStatus.DRAFT;
   }
 
   private async resolveBranchNames(branchUnitIds: number[]) {
@@ -775,11 +769,7 @@ export class PurchaseRequestService {
     } satisfies Prisma.PurchaseRequestInclude;
   }
 
-  private map(
-    record: Prisma.PurchaseRequestGetPayload<{ include: ReturnType<PurchaseRequestService['include']> }>,
-    branchName?: string,
-    includeAttachmentContents = true,
-  ) {
+  private map(record: Prisma.PurchaseRequestGetPayload<{ include: ReturnType<PurchaseRequestService['include']> }>, branchName?: string) {
     return {
       id: record.id.toString(),
       branchUnitId: record.branchUnitId,
@@ -805,7 +795,6 @@ export class PurchaseRequestService {
       bomNo: record.bomNo,
       remarks: record.remarks,
       status: record.status,
-      attachments: getPurchaseRequestAttachments(record.attachments, includeAttachmentContents),
       items: record.entries.map((item) => ({
         id: item.id.toString(),
         itemId: item.itemId,
@@ -831,19 +820,4 @@ export class PurchaseRequestService {
       party.partyName || party.tradeName || [party.firstName, party.middleName, party.lastName, party.suffixName].filter(Boolean).join(' ') || party.partyCodeNo
     );
   }
-}
-
-function getPurchaseRequestAttachments(value: Prisma.JsonValue, includeContents = true): Record<string, unknown>[] {
-  if (!Array.isArray(value)) return [];
-
-  const attachments = value.filter(
-    (attachment): attachment is Prisma.JsonObject => typeof attachment === 'object' && attachment !== null && !Array.isArray(attachment),
-  );
-  if (includeContents) return attachments;
-
-  return attachments.map((attachment) => {
-    const metadata = { ...attachment };
-    delete metadata.dataUrl;
-    return metadata;
-  });
 }

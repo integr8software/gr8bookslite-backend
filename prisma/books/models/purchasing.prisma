@@ -22,7 +22,6 @@ model PurchaseRequest {
   forDepartment       String?                @map("for_department") @db.VarChar(150)
   bomNo               String?                @map("bom_no") @db.VarChar(80)
   remarks             String?                @db.VarChar(500)
-  attachments         Json                   @default("[]")
   status              PurchaseRequestStatus  @default(DRAFT)
   createdByUserId     Int?                   @map("created_by_user_id")
   updatedByUserId     Int?                   @map("updated_by_user_id")
@@ -493,7 +492,6 @@ enum AdvancesToSuppliersPaymentType {
 enum PurchaseRequestStatus {
   DRAFT
   FOR_APPROVAL
-  RETURNED_FOR_REVISION
   POSTED
   DISAPPROVED
   CANCELLED

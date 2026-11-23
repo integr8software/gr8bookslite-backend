@@ -9,7 +9,6 @@ async function generateOpenApi() {
   const app = await NestFactory.create(AppModule, {
     logger: false,
     rawBody: true,
-    bodyParser: false,
   });
 
   configureApp(app);

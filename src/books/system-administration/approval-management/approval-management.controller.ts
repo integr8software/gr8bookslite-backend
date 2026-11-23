@@ -6,7 +6,6 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { ApprovalManagementService } from './approval-management.service';
 import {
-  ApprovalTransactionAuditTrailResponseDto,
   ApprovalManagementModulesResponseDto,
   ApprovalTransactionResponseDto,
   ApprovalTransactionsResponseDto,
@@ -14,7 +13,7 @@ import {
   ApprovalWorkflowsResponseDto,
   UpsertApprovalWorkflowResponseDto,
 } from './dto/approval-management-response.dto';
-import { ApprovalTransactionActionDto, ReturnApprovalTransactionDto } from './dto/approval-transaction-action.dto';
+import { ApprovalTransactionActionDto } from './dto/approval-transaction-action.dto';
 import { UpsertApprovalWorkflowDto } from './dto/upsert-approval-workflow.dto';
 
 @UseGuards(JwtAuthGuard)
@@ -95,14 +94,6 @@ export class ApprovalManagementController {
     return this.approvalManagement.findTransactions(user);
   }
 
-  @Get('transactions/inbox')
-  @Throttle({ default: { limit: 120, ttl: 60_000 } })
-  @ApiOperation({ summary: 'List pending and completed approval transactions for the mobile inbox' })
-  @ApiOkResponse({ type: ApprovalTransactionsResponseDto })
-  findTransactionInbox(@CurrentUser() user: AuthUser) {
-    return this.approvalManagement.findTransactions(user, true);
-  }
-
   @Get('transactions/:moduleId/:referenceId/history')
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
   @ApiOperation({ summary: 'Get approval action history for a transaction module record' })
@@ -111,41 +102,6 @@ export class ApprovalManagementController {
   @ApiOkResponse({ description: 'Approval action history retrieved.' })
   findTransactionHistory(@CurrentUser() user: AuthUser, @Param('moduleId') moduleId: string, @Param('referenceId') referenceId: string) {
     return this.approvalManagement.findTransactionHistory(user, moduleId, referenceId);
-  }
-
-  @Get('transactions/:moduleId/:referenceId/audit-trail')
-  @Throttle({ default: { limit: 120, ttl: 60_000 } })
-  @ApiOperation({ summary: 'Get audit trail events for an approval transaction' })
-  @ApiParam({ name: 'moduleId', type: String })
-  @ApiParam({ name: 'referenceId', type: String })
-  @ApiOkResponse({ type: ApprovalTransactionAuditTrailResponseDto })
-  findTransactionAuditTrail(@CurrentUser() user: AuthUser, @Param('moduleId') moduleId: string, @Param('referenceId') referenceId: string) {
-    return this.approvalManagement.findTransactionAuditTrail(user, moduleId, referenceId);
-  }
-
-  @Get('notifications')
-  @Throttle({ default: { limit: 120, ttl: 60_000 } })
-  @ApiOperation({ summary: 'List the current user’s approval outcome notifications' })
-  @ApiOkResponse({ description: 'Approval outcome notifications retrieved.' })
-  findUserNotifications(@CurrentUser() user: AuthUser) {
-    return this.approvalManagement.findUserNotifications(user);
-  }
-
-  @Patch('notifications/read-all')
-  @Throttle({ default: { limit: 30, ttl: 60_000 } })
-  @ApiOperation({ summary: 'Mark all approval outcome notifications as read' })
-  @ApiOkResponse({ description: 'Notifications marked as read.' })
-  markAllUserNotificationsRead(@CurrentUser() user: AuthUser) {
-    return this.approvalManagement.markAllUserNotificationsRead(user);
-  }
-
-  @Patch('notifications/:notificationId/read')
-  @Throttle({ default: { limit: 60, ttl: 60_000 } })
-  @ApiOperation({ summary: 'Mark one approval outcome notification as read' })
-  @ApiParam({ name: 'notificationId', type: String })
-  @ApiOkResponse({ description: 'Notification marked as read.' })
-  markUserNotificationRead(@CurrentUser() user: AuthUser, @Param('notificationId') notificationId: string) {
-    return this.approvalManagement.markUserNotificationRead(user, notificationId);
   }
 
   @Post('transactions/:transactionId/approve')
@@ -176,23 +132,5 @@ export class ApprovalManagementController {
   @ApiOkResponse({ type: ApprovalTransactionResponseDto })
   disapproveTransaction(@CurrentUser() user: AuthUser, @Param('transactionId') transactionId: string, @Body() dto: ApprovalTransactionActionDto) {
     return this.approvalManagement.disapproveTransaction(user, transactionId, dto);
-  }
-
-  @Post('transactions/:transactionId/return-for-revision')
-  @Throttle({
-    default: {
-      limit: 30,
-      ttl: 60_000,
-    },
-  })
-  @ApiOperation({
-    summary: 'Return an approval transaction for revision',
-    description: 'Requires a non-empty reason of up to 500 characters.',
-  })
-  @ApiParam({ name: 'transactionId', type: String })
-  @ApiBody({ type: ReturnApprovalTransactionDto })
-  @ApiOkResponse({ type: ApprovalTransactionResponseDto })
-  returnForRevision(@CurrentUser() user: AuthUser, @Param('transactionId') transactionId: string, @Body() dto: ReturnApprovalTransactionDto) {
-    return this.approvalManagement.returnForRevision(user, transactionId, dto);
   }
 }

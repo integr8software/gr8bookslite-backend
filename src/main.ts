@@ -4,7 +4,7 @@ import { AppModule } from './app.module';
 import { setupOpenApi } from './openapi';
 
 async function bootstrap() {
-  const app = await NestFactory.create(AppModule, { rawBody: true, bodyParser: false });
+  const app = await NestFactory.create(AppModule, { rawBody: true });
 
   configureApp(app);
   setupOpenApi(app);

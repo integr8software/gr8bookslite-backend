@@ -115,9 +115,6 @@ export class PurchaseRequestResponseDto {
   @ApiProperty({ enum: PurchaseRequestStatus })
   status!: PurchaseRequestStatus;
 
-  @ApiProperty({ type: 'array', items: { type: 'object' } })
-  attachments!: Record<string, unknown>[];
-
   @ApiProperty({ type: [PurchaseRequestEntryResponseDto] })
   items!: PurchaseRequestEntryResponseDto[];
 
