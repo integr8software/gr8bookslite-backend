@@ -13143,6 +13143,75 @@
         ]
       }
     },
+    "/api/v1/system-administration/approval-management/notifications": {
+      "get": {
+        "operationId": "ApprovalManagementController_findUserNotifications_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Approval outcome notifications retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the current user’s approval outcome notifications",
+        "tags": [
+          "Approval Management"
+        ]
+      }
+    },
+    "/api/v1/system-administration/approval-management/notifications/read-all": {
+      "patch": {
+        "operationId": "ApprovalManagementController_markAllUserNotificationsRead_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Notifications marked as read."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark all approval outcome notifications as read",
+        "tags": [
+          "Approval Management"
+        ]
+      }
+    },
+    "/api/v1/system-administration/approval-management/notifications/{notificationId}/read": {
+      "patch": {
+        "operationId": "ApprovalManagementController_markUserNotificationRead_v1",
+        "parameters": [
+          {
+            "name": "notificationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notification marked as read."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark one approval outcome notification as read",
+        "tags": [
+          "Approval Management"
+        ]
+      }
+    },
     "/api/v1/system-administration/approval-management/transactions/{transactionId}/approve": {
       "post": {
         "operationId": "ApprovalManagementController_approveTransaction_v1",
@@ -13230,6 +13299,53 @@
           }
         ],
         "summary": "Disapprove an approval transaction",
+        "tags": [
+          "Approval Management"
+        ]
+      }
+    },
+    "/api/v1/system-administration/approval-management/transactions/{transactionId}/return-for-revision": {
+      "post": {
+        "description": "Requires a non-empty reason of up to 500 characters.",
+        "operationId": "ApprovalManagementController_returnForRevision_v1",
+        "parameters": [
+          {
+            "name": "transactionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnApprovalTransactionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalTransactionResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Return an approval transaction for revision",
         "tags": [
           "Approval Management"
         ]
@@ -48465,6 +48581,19 @@
           }
         }
       },
+      "ReturnApprovalTransactionDto": {
+        "type": "object",
+        "properties": {
+          "remarks": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Required reason explaining what the requester must revise."
+          }
+        },
+        "required": [
+          "remarks"
+        ]
+      },
       "ApproverSetupModuleResponseDto": {
         "type": "object",
         "properties": {
@@ -72715,11 +72844,18 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
+              "RETURNED_FOR_REVISION",
               "POSTED",
               "DISAPPROVED",
               "CANCELLED"
             ],
             "type": "string"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
           },
           "items": {
             "type": "array",
@@ -72750,6 +72886,7 @@
           "currency",
           "exchangeRate",
           "status",
+          "attachments",
           "items",
           "createdAt"
         ]
@@ -72913,6 +73050,13 @@
       "CreatePurchaseRequestDto": {
         "type": "object",
         "properties": {
+          "attachments": {
+            "type": "array",
+            "description": "Supporting attachments and OCR data",
+            "items": {
+              "type": "object"
+            }
+          },
           "saveAsDraft": {
             "type": "boolean",
             "description": "Keep the purchase request in Draft status."
@@ -73027,6 +73171,13 @@
       "UpdatePurchaseRequestDto": {
         "type": "object",
         "properties": {
+          "attachments": {
+            "type": "array",
+            "description": "Supporting attachments and OCR data",
+            "items": {
+              "type": "object"
+            }
+          },
           "saveAsDraft": {
             "type": "boolean",
             "description": "Keep the purchase request in Draft status."
@@ -73139,6 +73290,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
+              "RETURNED_FOR_REVISION",
               "POSTED",
               "DISAPPROVED",
               "CANCELLED"
