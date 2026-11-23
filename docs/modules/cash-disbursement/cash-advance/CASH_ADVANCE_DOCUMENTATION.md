@@ -74,9 +74,9 @@ CA Types reference a company Term record for their Liquidation Term. Its period 
   - **Travel Arrival:** the due time is provisional from `expectedEventDate`. `PUT /:id/event-date` accepts a date or an ISO date-time and recomputes the due time from the actual arrival.
 - **Due columns.** `liquidationDueAt` (timestamptz) is the exact due instant. `liquidationDueDate` keeps its Manila calendar date for legacy readers and reports. The BLOCK_OVERDUE policy compares against `liquidationDueAt` when it is present.
 
-### Default Payment Method
+### Default Disbursement Method
 
-`CashAdvanceType.defaultPaymentTypeId` must be an active company Payment Type. It is snapshotted as `defaultPaymentTypeId`. The CA form prefills Payment Method from the type first, then from the employee's default payment type, and users can still change it. Clients that omit `dueDateBasis` or `defaultPaymentTypeId` keep the stored values.
+Labelled "Default Payment Method" before 2026-11-22. `CashAdvanceType.defaultPaymentTypeId` must be an active company Payment Type. Alternatively `defaultDisbursementMethod = 'CASH'` (migration `20261122090000_cash_advance_type_default_disbursement_method`) selects the built-in Cash method, released through a Cash Voucher; Cash is not a Payment Type record. The two are mutually exclusive: saving CASH clears `defaultPaymentTypeId`, saving a Payment Type or an explicit null clears CASH, and sending both is rejected. Omitting both keeps the stored values. Responses report a Cash default as `defaultPaymentTypeId: null`, `defaultPaymentTypeName: 'Cash'`. Both values are snapshotted as `defaultPaymentTypeId` and `defaultDisbursementMethod`. The CA form prefills Payment Method from the type first, then from the employee's default payment type, and users can still change it. Clients that omit `dueDateBasis` or `defaultPaymentTypeId` keep the stored values.
 
 ### Cash Advance limit balances
 

@@ -3,6 +3,8 @@ import { IsIn, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateIf } from
 
 export const CashAdvanceTypeDueDateBases = ['CASH_RELEASE', 'ACTUAL_ARRIVAL'] as const;
 export type CashAdvanceTypeDueDateBasis = (typeof CashAdvanceTypeDueDateBases)[number];
+export const CashAdvanceTypeDisbursementMethods = ['CASH'] as const;
+export type CashAdvanceTypeDisbursementMethod = (typeof CashAdvanceTypeDisbursementMethods)[number];
 
 export class SaveCashAdvanceTypeDto {
   @ApiPropertyOptional({ type: String, nullable: true, description: 'Advance Account Disbursement Type ID. Required for active types.' })
@@ -48,10 +50,23 @@ export class SaveCashAdvanceTypeDto {
   @IsIn(CashAdvanceTypeDueDateBases)
   dueDateBasis?: CashAdvanceTypeDueDateBasis | null;
 
-  @ApiPropertyOptional({ nullable: true, description: 'Default Payment Method (Payment Type ID) prefilled on new Cash Advances of this type.' })
+  @ApiPropertyOptional({
+    nullable: true,
+    description: 'Default Disbursement Method (Payment Type ID) prefilled on new Cash Advances of this type. Released through a Disbursement Voucher.',
+  })
   @ValidateIf((_object, value) => value != null)
   @IsString()
   defaultPaymentTypeId?: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    enum: CashAdvanceTypeDisbursementMethods,
+    description:
+      'Built-in Default Disbursement Method. CASH (released through a Cash Voucher) clears defaultPaymentTypeId; do not send both. Omit to keep the stored value.',
+  })
+  @ValidateIf((_object, value) => value != null)
+  @IsIn(CashAdvanceTypeDisbursementMethods)
+  defaultDisbursementMethod?: CashAdvanceTypeDisbursementMethod | null;
 }
 
 export class SetCashAdvanceTypeStatusDto {

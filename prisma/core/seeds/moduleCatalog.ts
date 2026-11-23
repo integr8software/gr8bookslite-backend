@@ -62,6 +62,12 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     type: MaintenanceRegistry,
   },
   {
+    code: 'PRFM',
+    name: 'PCF/RF Fund Maintenance',
+    icon: 'cashOut',
+    type: MaintenanceRegistry,
+  },
+  {
     code: 'CTM',
     name: 'Collection Type Maintenance',
     icon: 'receipt',
@@ -286,8 +292,8 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     type: TransactionRegistry,
   },
   {
-    code: 'CS',
-    name: 'Count Sheet',
+    code: 'PRCS',
+    name: 'PCF/RF Count Sheet',
     icon: 'cashOut',
     type: TransactionRegistry,
   },

@@ -79,11 +79,11 @@ export class PreviewCustomizedReportDto {
   @IsNotEmpty()
   advancesToSuppliersId?: string;
 
-  @ApiPropertyOptional({ example: '427', description: 'Count Sheet ID. Required when moduleCode is CS.' })
+  @ApiPropertyOptional({ example: '427', description: 'PCF/RF Count Sheet ID. Required when moduleCode is PRCS.' })
   @IsOptional()
   @IsString()
   @IsNotEmpty()
-  pettyCashCountSheetId?: string;
+  pcfRfCountSheetId?: string;
 
   @ApiPropertyOptional({ example: 1 })
   @IsOptional()

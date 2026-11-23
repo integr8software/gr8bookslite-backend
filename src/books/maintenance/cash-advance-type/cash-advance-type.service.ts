@@ -78,12 +78,15 @@ export class CashAdvanceTypeService {
         })
       : null;
     if (dto.liquidationTermId && !liquidationTerm) throw new BadRequestException('Select an active Liquidation Term from this company.');
+    if (dto.defaultDisbursementMethod && dto.defaultPaymentTypeId) {
+      throw new BadRequestException('Select either Cash or a Payment Type as the Default Disbursement Method, not both.');
+    }
     const defaultPaymentType = dto.defaultPaymentTypeId
       ? await this.books.persistence.paymentType.findFirst({
-          where: { id: parsePositiveBigIntId(dto.defaultPaymentTypeId, 'Default Payment Method ID'), companyId, deletedAt: null, status: 'ACTIVE' },
+          where: { id: parsePositiveBigIntId(dto.defaultPaymentTypeId, 'Default Disbursement Method ID'), companyId, deletedAt: null, status: 'ACTIVE' },
         })
       : null;
-    if (dto.defaultPaymentTypeId && !defaultPaymentType) throw new BadRequestException('Select an active Default Payment Method from this company.');
+    if (dto.defaultPaymentTypeId && !defaultPaymentType) throw new BadRequestException('Select an active Default Disbursement Method from this company.');
     const existing = id
       ? await this.books.persistence.cashAdvanceType.findFirst({ where: { id: parsePositiveBigIntId(id, 'Cash Advance Type ID'), companyId } })
       : null;
@@ -109,7 +112,13 @@ export class CashAdvanceTypeService {
       limit: dto.limit == null ? null : new Prisma.Decimal(dto.limit),
       // Omitted fields from older clients keep the stored value.
       ...(dto.dueDateBasis !== undefined ? { dueDateBasis: dto.dueDateBasis } : {}),
-      ...(dto.defaultPaymentTypeId !== undefined ? { defaultPaymentTypeId: defaultPaymentType?.id ?? null } : {}),
+      // Cash and a Payment Type are mutually exclusive; setting one clears the other.
+      ...(dto.defaultDisbursementMethod
+        ? { defaultDisbursementMethod: dto.defaultDisbursementMethod, defaultPaymentTypeId: null }
+        : {
+            ...(dto.defaultDisbursementMethod !== undefined || dto.defaultPaymentTypeId ? { defaultDisbursementMethod: null } : {}),
+            ...(dto.defaultPaymentTypeId !== undefined ? { defaultPaymentTypeId: defaultPaymentType?.id ?? null } : {}),
+          }),
       updatedByUserId: user.id,
     };
     const record = existing
@@ -180,8 +189,10 @@ export class CashAdvanceTypeService {
       termUnit: record.liquidationTerm?.dateMode ?? null,
       limit: record.limit?.toNumber() ?? null,
       dueDateBasis: record.dueDateBasis === 'CASH_RELEASE' || record.dueDateBasis === 'ACTUAL_ARRIVAL' ? record.dueDateBasis : null,
-      defaultPaymentTypeId: record.defaultPaymentTypeId?.toString() ?? null,
-      defaultPaymentTypeName: record.defaultPaymentType?.name ?? null,
+      defaultDisbursementMethod: record.defaultDisbursementMethod === 'CASH' ? ('CASH' as const) : null,
+      // A Cash default reports the name 'Cash' so Cash Advance prefill and CV/DV routing need no change.
+      defaultPaymentTypeId: record.defaultDisbursementMethod === 'CASH' ? null : (record.defaultPaymentTypeId?.toString() ?? null),
+      defaultPaymentTypeName: record.defaultDisbursementMethod === 'CASH' ? 'Cash' : (record.defaultPaymentType?.name ?? null),
       createdBy: record.createdByUserId === null ? SystemGeneratedAuditLabel : (userNames.get(record.createdByUserId) ?? null),
       updatedBy: (record.updatedByUserId && userNames.get(record.updatedByUserId)) ?? null,
     };

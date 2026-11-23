@@ -47,6 +47,8 @@ External service integration documentation.
 Feature-specific analysis, plans, verification, and reusable APIs.
 
 - [Cash Advance](modules/cash-disbursement/cash-advance/CASH_ADVANCE_DOCUMENTATION.md) covers approval, release, liquidation, settlement, and the gross reimbursement regression.
+- [PCF/RF Count Sheet](modules/cash-disbursement/pcf-rf-count-sheet/PCF_RF_COUNT_SHEET_DOCUMENTATION.md) covers the fund count, unreleased Disbursement Voucher checks, outstanding PCVs/RFs, check release and the approval-aware statuses.
+- [PCF/RF Fund Maintenance](modules/maintenance/pcf-rf-fund/PCF_RF_FUND_DOCUMENTATION.md) covers the fund master (`PRFM`) that count sheets select.
 - [Journal Voucher](modules/general-journal/journal-voucher/JOURNAL_VOUCHER_DOCUMENTATION.md) covers API contracts, journal posting, and source reservations.
 - `modules/maintenance/` - Maintenance master documentation, submodule architecture, and reusable lookup APIs
 - `modules/system-administration/approval-management/` - Approval Management workflow rules, approval transactions, frontend contract, and backend status synchronization

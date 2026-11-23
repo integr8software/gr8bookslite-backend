@@ -6035,6 +6035,309 @@
         ]
       }
     },
+    "/api/v1/maintenance/currency-denominations": {
+      "get": {
+        "operationId": "CurrencyDenominationController_list_v1",
+        "parameters": [
+          {
+            "name": "currencyCode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrencyDenominationListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List active cash denominations for a currency (defaults to the company base currency)",
+        "tags": [
+          "Currency Denominations"
+        ]
+      }
+    },
+    "/api/v1/maintenance/financial-management/pcf-rf-funds": {
+      "get": {
+        "operationId": "PcfRfFundController_findAll_v1",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "fundType",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PETTY_CASH",
+                "REVOLVING_FUND"
+              ]
+            }
+          },
+          {
+            "name": "isActive",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "fundCode",
+                "fundName",
+                "fundType",
+                "authorizedAmount",
+                "location",
+                "isActive",
+                "createdAt",
+                "updatedAt"
+              ]
+            }
+          },
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PcfRfFundListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List PCF/RF funds (filter by fund type and active status)",
+        "tags": [
+          "PCF/RF Fund"
+        ]
+      },
+      "post": {
+        "operationId": "PcfRfFundController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePcfRfFundDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PcfRfFundResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a PCF/RF fund",
+        "tags": [
+          "PCF/RF Fund"
+        ]
+      }
+    },
+    "/api/v1/maintenance/financial-management/pcf-rf-funds/{id}": {
+      "get": {
+        "operationId": "PcfRfFundController_findOne_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PcfRfFundResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a PCF/RF fund",
+        "tags": [
+          "PCF/RF Fund"
+        ]
+      },
+      "patch": {
+        "operationId": "PcfRfFundController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePcfRfFundDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PcfRfFundResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a PCF/RF fund (the fund type cannot change)",
+        "tags": [
+          "PCF/RF Fund"
+        ]
+      }
+    },
+    "/api/v1/maintenance/financial-management/pcf-rf-funds/{id}/status": {
+      "patch": {
+        "operationId": "PcfRfFundController_updateStatus_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePcfRfFundStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PcfRfFundResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Activate or deactivate a PCF/RF fund",
+        "tags": [
+          "PCF/RF Fund"
+        ]
+      }
+    },
     "/api/v1/maintenance/project-maintenance": {
       "get": {
         "operationId": "ProjectMaintenanceController_findAll_v1",
@@ -25523,6 +25826,88 @@
         ]
       }
     },
+    "/api/v1/cash-disbursement/disbursement-voucher/{id}/checks": {
+      "get": {
+        "operationId": "DisbursementVoucherController_listChecks_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisbursementVoucherCheckReleaseListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the checks of a disbursement voucher with their release status",
+        "tags": [
+          "Disbursement Voucher"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/disbursement-voucher/{id}/checks/release": {
+      "patch": {
+        "operationId": "DisbursementVoucherController_setCheckRelease_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDisbursementVoucherCheckReleaseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisbursementVoucherCheckReleaseListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Release a disbursement voucher check, or correct a recorded release (correction reason required). No journal entry is created.",
+        "tags": [
+          "Disbursement Voucher"
+        ]
+      }
+    },
     "/api/v1/cash-disbursement/disbursement-voucher/{id}/view": {
       "post": {
         "operationId": "DisbursementVoucherController_recordView_v1",
@@ -27173,9 +27558,9 @@
         ]
       }
     },
-    "/api/v1/cash-disbursement/count-sheet/sheet-number": {
+    "/api/v1/cash-disbursement/pcf-rf-count-sheet/sheet-number": {
       "get": {
-        "operationId": "CountSheetController_suggestSheetNumber_v1",
+        "operationId": "PcfRfCountSheetController_suggestSheetNumber_v1",
         "parameters": [
           {
             "name": "branchUnitId",
@@ -27192,7 +27577,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CountSheetSuggestionResponseDto"
+                  "$ref": "#/components/schemas/PcfRfCountSheetSuggestionResponseDto"
                 }
               }
             }
@@ -27203,15 +27588,15 @@
             "bearer": []
           }
         ],
-        "summary": "Suggest a Count Sheet sequence number",
+        "summary": "Suggest a PCF/RF Count Sheet sequence number",
         "tags": [
-          "Count Sheet"
+          "PCF/RF Count Sheet"
         ]
       }
     },
-    "/api/v1/cash-disbursement/count-sheet/default-bank": {
+    "/api/v1/cash-disbursement/pcf-rf-count-sheet/custodian-default": {
       "get": {
-        "operationId": "CountSheetController_getDefaultBank_v1",
+        "operationId": "PcfRfCountSheetController_getCustodianDefault_v1",
         "parameters": [],
         "responses": {
           "200": {
@@ -27219,7 +27604,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CountSheetDefaultBankResponseDto"
+                  "$ref": "#/components/schemas/PcfRfCountSheetCustodianDefaultResponseDto"
                 }
               }
             }
@@ -27230,19 +27615,19 @@
             "bearer": []
           }
         ],
-        "summary": "Get configured Default Bank from Bank Masterfile",
+        "summary": "Default custodian: the employee party linked to the logged-in user",
         "tags": [
-          "Count Sheet"
+          "PCF/RF Count Sheet"
         ]
       }
     },
-    "/api/v1/cash-disbursement/count-sheet/unreimbursed-pcvs": {
+    "/api/v1/cash-disbursement/pcf-rf-count-sheet/unreleased-checks": {
       "get": {
-        "operationId": "CountSheetController_findUnreimbursedPcvs_v1",
+        "operationId": "PcfRfCountSheetController_findUnreleasedChecks_v1",
         "parameters": [
           {
-            "name": "search",
-            "required": false,
+            "name": "custodianPartyId",
+            "required": true,
             "in": "query",
             "schema": {
               "type": "string"
@@ -27255,7 +27640,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CountSheetVoucherCandidatesResponseDto"
+                  "$ref": "#/components/schemas/PcfRfUnreleasedChecksResponseDto"
                 }
               }
             }
@@ -27266,19 +27651,31 @@
             "bearer": []
           }
         ],
-        "summary": "List unreimbursed PCVs for selection with checkboxes",
+        "summary": "Unreleased checks on Posted/Closed Disbursement Vouchers payable to the custodian",
         "tags": [
-          "Count Sheet"
+          "PCF/RF Count Sheet"
         ]
       }
     },
-    "/api/v1/cash-disbursement/count-sheet/unreimbursed-revolving-funds": {
+    "/api/v1/cash-disbursement/pcf-rf-count-sheet/outstanding-vouchers": {
       "get": {
-        "operationId": "CountSheetController_findUnreimbursedRevolvingFunds_v1",
+        "operationId": "PcfRfCountSheetController_findOutstandingVouchers_v1",
         "parameters": [
           {
-            "name": "search",
-            "required": false,
+            "name": "fundType",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "PETTY_CASH",
+                "REVOLVING_FUND"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "custodianPartyId",
+            "required": true,
             "in": "query",
             "schema": {
               "type": "string"
@@ -27291,7 +27688,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CountSheetVoucherCandidatesResponseDto"
+                  "$ref": "#/components/schemas/PcfRfOutstandingVouchersResponseDto"
                 }
               }
             }
@@ -27302,15 +27699,70 @@
             "bearer": []
           }
         ],
-        "summary": "List unreplenished Revolving Funds for a Count Sheet",
+        "summary": "Approved PCVs (petty cash) or RFs (revolving fund) of the custodian not held by a valid replenishment",
         "tags": [
-          "Count Sheet"
+          "PCF/RF Count Sheet"
         ]
       }
     },
-    "/api/v1/cash-disbursement/count-sheet": {
+    "/api/v1/cash-disbursement/pcf-rf-count-sheet/duplicates": {
       "get": {
-        "operationId": "CountSheetController_findAll_v1",
+        "operationId": "PcfRfCountSheetController_findDuplicates_v1",
+        "parameters": [
+          {
+            "name": "fundId",
+            "required": true,
+            "in": "query",
+            "description": "PCF/RF fund ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "countDate",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-11-23",
+              "type": "string"
+            }
+          },
+          {
+            "name": "excludeId",
+            "required": false,
+            "in": "query",
+            "description": "The sheet being edited, left out of the result",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PcfRfCountSheetDuplicatesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Submitted (For Approval or Saved) count sheets of the same fund and count date, for a warning",
+        "tags": [
+          "PCF/RF Count Sheet"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/pcf-rf-count-sheet": {
+      "get": {
+        "operationId": "PcfRfCountSheetController_findAll_v1",
         "parameters": [
           {
             "name": "page",
@@ -27342,7 +27794,7 @@
             "in": "query",
             "description": "Search term",
             "schema": {
-              "example": "CS-2026",
+              "example": "PRCS-2026",
               "type": "string"
             }
           },
@@ -27417,7 +27869,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CountSheetListResponseDto"
+                  "$ref": "#/components/schemas/PcfRfCountSheetListResponseDto"
                 }
               }
             }
@@ -27428,20 +27880,20 @@
             "bearer": []
           }
         ],
-        "summary": "List Count Sheets with pagination and filters",
+        "summary": "List PCF/RF Count Sheets with pagination and filters",
         "tags": [
-          "Count Sheet"
+          "PCF/RF Count Sheet"
         ]
       },
       "post": {
-        "operationId": "CountSheetController_create_v1",
+        "operationId": "PcfRfCountSheetController_create_v1",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateCountSheetDto"
+                "$ref": "#/components/schemas/CreatePcfRfCountSheetDto"
               }
             }
           }
@@ -27452,7 +27904,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CountSheetResponseDto"
+                  "$ref": "#/components/schemas/PcfRfCountSheetResponseDto"
                 }
               }
             }
@@ -27463,15 +27915,15 @@
             "bearer": []
           }
         ],
-        "summary": "Create a new Count Sheet",
+        "summary": "Create a PCF/RF Count Sheet (unreleased checks and outstanding vouchers are pulled by the server)",
         "tags": [
-          "Count Sheet"
+          "PCF/RF Count Sheet"
         ]
       }
     },
-    "/api/v1/cash-disbursement/count-sheet/{id}": {
+    "/api/v1/cash-disbursement/pcf-rf-count-sheet/{id}": {
       "get": {
-        "operationId": "CountSheetController_findOne_v1",
+        "operationId": "PcfRfCountSheetController_findOne_v1",
         "parameters": [
           {
             "name": "id",
@@ -27488,7 +27940,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CountSheetResponseDto"
+                  "$ref": "#/components/schemas/PcfRfCountSheetResponseDto"
                 }
               }
             }
@@ -27499,13 +27951,13 @@
             "bearer": []
           }
         ],
-        "summary": "Get a single Count Sheet",
+        "summary": "Get a single PCF/RF Count Sheet",
         "tags": [
-          "Count Sheet"
+          "PCF/RF Count Sheet"
         ]
       },
       "put": {
-        "operationId": "CountSheetController_update_v1",
+        "operationId": "PcfRfCountSheetController_update_v1",
         "parameters": [
           {
             "name": "id",
@@ -27521,7 +27973,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateCountSheetDto"
+                "$ref": "#/components/schemas/UpdatePcfRfCountSheetDto"
               }
             }
           }
@@ -27532,7 +27984,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CountSheetResponseDto"
+                  "$ref": "#/components/schemas/PcfRfCountSheetResponseDto"
                 }
               }
             }
@@ -27543,13 +27995,13 @@
             "bearer": []
           }
         ],
-        "summary": "Update an existing Count Sheet",
+        "summary": "Update a Draft or Disapproved PCF/RF Count Sheet. Every save re-pulls checks and vouchers; status FOR_APPROVAL submits it.",
         "tags": [
-          "Count Sheet"
+          "PCF/RF Count Sheet"
         ]
       },
       "delete": {
-        "operationId": "CountSheetController_delete_v1",
+        "operationId": "PcfRfCountSheetController_delete_v1",
         "parameters": [
           {
             "name": "id",
@@ -27566,7 +28018,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CountSheetDeleteResponseDto"
+                  "$ref": "#/components/schemas/PcfRfCountSheetDeleteResponseDto"
                 }
               }
             }
@@ -27577,9 +28029,55 @@
             "bearer": []
           }
         ],
-        "summary": "Delete a Count Sheet",
+        "summary": "Delete a Draft PCF/RF Count Sheet",
         "tags": [
-          "Count Sheet"
+          "PCF/RF Count Sheet"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/pcf-rf-count-sheet/{id}/status": {
+      "patch": {
+        "operationId": "PcfRfCountSheetController_updateStatus_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePcfRfCountSheetStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PcfRfCountSheetResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Recall to Draft, cancel or uncancel a PCF/RF Count Sheet. Approve and disapprove are done in Approval Management.",
+        "tags": [
+          "PCF/RF Count Sheet"
         ]
       }
     },
@@ -38954,6 +39452,302 @@
           }
         }
       },
+      "CurrencyDenominationDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "countryCode": {
+            "type": "string"
+          },
+          "currencyCode": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "BILL",
+              "COIN"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "countryCode",
+          "currencyCode",
+          "value",
+          "kind",
+          "label",
+          "sortOrder"
+        ]
+      },
+      "CurrencyDenominationListDto": {
+        "type": "object",
+        "properties": {
+          "currencyCode": {
+            "type": "string"
+          },
+          "denominations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurrencyDenominationDto"
+            }
+          }
+        },
+        "required": [
+          "currencyCode",
+          "denominations"
+        ]
+      },
+      "PcfRfFundResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "fundType": {
+            "enum": [
+              "PETTY_CASH",
+              "REVOLVING_FUND"
+            ],
+            "type": "string"
+          },
+          "fundCode": {
+            "type": "string"
+          },
+          "fundName": {
+            "type": "string"
+          },
+          "custodianPartyId": {
+            "type": "string",
+            "nullable": true
+          },
+          "custodianName": {
+            "type": "string"
+          },
+          "authorizedAmount": {
+            "type": "number"
+          },
+          "location": {
+            "type": "string"
+          },
+          "branchUnitId": {
+            "type": "number",
+            "nullable": true
+          },
+          "isActive": {
+            "type": "boolean"
+          },
+          "remarks": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "fundType",
+          "fundCode",
+          "fundName",
+          "custodianName",
+          "authorizedAmount",
+          "location",
+          "isActive",
+          "remarks",
+          "createdAt"
+        ]
+      },
+      "PcfRfFundPaginationDto": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "page",
+          "limit",
+          "total",
+          "totalPages"
+        ]
+      },
+      "PcfRfFundPermissionsDto": {
+        "type": "object",
+        "properties": {
+          "canView": {
+            "type": "boolean"
+          },
+          "canCreate": {
+            "type": "boolean"
+          },
+          "canUpdate": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "canView",
+          "canCreate",
+          "canUpdate"
+        ]
+      },
+      "PcfRfFundListResponseDto": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PcfRfFundResponseDto"
+            }
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PcfRfFundPaginationDto"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/PcfRfFundPermissionsDto"
+          }
+        },
+        "required": [
+          "records",
+          "pagination",
+          "permissions"
+        ]
+      },
+      "CreatePcfRfFundDto": {
+        "type": "object",
+        "properties": {
+          "fundType": {
+            "enum": [
+              "PETTY_CASH",
+              "REVOLVING_FUND"
+            ],
+            "type": "string"
+          },
+          "fundCode": {
+            "type": "string",
+            "maxLength": 50,
+            "example": "PCF-001"
+          },
+          "fundName": {
+            "type": "string",
+            "maxLength": 150,
+            "example": "Petty Cash Fund - Head Office"
+          },
+          "custodianPartyId": {
+            "type": "string",
+            "description": "Custodian employee party ID",
+            "example": "12"
+          },
+          "authorizedAmount": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Authorized (imprest) fund amount",
+            "example": 5000
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 150,
+            "example": "Head Office"
+          },
+          "branchUnitId": {
+            "type": "number",
+            "description": "Branch Unit ID",
+            "example": 1
+          },
+          "isActive": {
+            "type": "boolean",
+            "default": true
+          },
+          "remarks": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "fundType",
+          "fundCode",
+          "fundName",
+          "authorizedAmount"
+        ]
+      },
+      "UpdatePcfRfFundDto": {
+        "type": "object",
+        "properties": {
+          "fundCode": {
+            "type": "string",
+            "maxLength": 50,
+            "example": "PCF-001"
+          },
+          "fundName": {
+            "type": "string",
+            "maxLength": 150,
+            "example": "Petty Cash Fund - Head Office"
+          },
+          "custodianPartyId": {
+            "type": "string",
+            "description": "Custodian employee party ID",
+            "example": "12"
+          },
+          "authorizedAmount": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Authorized (imprest) fund amount",
+            "example": 5000
+          },
+          "location": {
+            "type": "string",
+            "maxLength": 150,
+            "example": "Head Office"
+          },
+          "branchUnitId": {
+            "type": "number",
+            "description": "Branch Unit ID",
+            "example": 1
+          },
+          "isActive": {
+            "type": "boolean",
+            "default": true
+          },
+          "remarks": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      },
+      "UpdatePcfRfFundStatusDto": {
+        "type": "object",
+        "properties": {
+          "isActive": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "isActive"
+        ]
+      },
       "ProjectMaintenanceResponseDto": {
         "type": "object",
         "properties": {
@@ -43463,7 +44257,15 @@
           },
           "defaultPaymentTypeName": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "description": "Default Disbursement Method name; 'Cash' when defaultDisbursementMethod is CASH."
+          },
+          "defaultDisbursementMethod": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "CASH"
+            ]
           },
           "status": {
             "enum": [
@@ -43520,6 +44322,7 @@
           "dueDateBasis",
           "defaultPaymentTypeId",
           "defaultPaymentTypeName",
+          "defaultDisbursementMethod",
           "status",
           "term",
           "termUnit",
@@ -43587,7 +44390,15 @@
           "defaultPaymentTypeId": {
             "type": "string",
             "nullable": true,
-            "description": "Default Payment Method (Payment Type ID) prefilled on new Cash Advances of this type."
+            "description": "Default Disbursement Method (Payment Type ID) prefilled on new Cash Advances of this type. Released through a Disbursement Voucher."
+          },
+          "defaultDisbursementMethod": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "CASH"
+            ],
+            "description": "Built-in Default Disbursement Method. CASH (released through a Cash Voucher) clears defaultPaymentTypeId; do not send both. Omit to keep the stored value."
           }
         },
         "required": [
@@ -49152,10 +49963,10 @@
             "example": "426",
             "description": "Advances To Suppliers ID. Required when moduleCode is ATS."
           },
-          "pettyCashCountSheetId": {
+          "pcfRfCountSheetId": {
             "type": "string",
             "example": "427",
-            "description": "Count Sheet ID. Required when moduleCode is CS."
+            "description": "PCF/RF Count Sheet ID. Required when moduleCode is PRCS."
           },
           "branchUnitId": {
             "type": "number",
@@ -66272,6 +67083,130 @@
           "meta"
         ]
       },
+      "DisbursementVoucherCheckReleaseDto": {
+        "type": "object",
+        "properties": {
+          "checkNo": {
+            "type": "string"
+          },
+          "checkDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankName": {
+            "type": "string"
+          },
+          "payee": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "releaseStatus": {
+            "enum": [
+              "RELEASED",
+              "UNRELEASED"
+            ],
+            "type": "string"
+          },
+          "releasedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "releasedTo": {
+            "type": "string",
+            "nullable": true
+          },
+          "releasedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastCorrectionReason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "checkNo",
+          "bankName",
+          "payee",
+          "amount",
+          "releaseStatus"
+        ]
+      },
+      "DisbursementVoucherCheckReleaseListDto": {
+        "type": "object",
+        "properties": {
+          "dvId": {
+            "type": "string"
+          },
+          "dvNo": {
+            "type": "string"
+          },
+          "canRelease": {
+            "type": "boolean",
+            "description": "True when the DV status allows recording releases (POSTED or CLOSED)."
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DisbursementVoucherCheckReleaseDto"
+            }
+          }
+        },
+        "required": [
+          "dvId",
+          "dvNo",
+          "canRelease",
+          "checks"
+        ]
+      },
+      "SetDisbursementVoucherCheckReleaseDto": {
+        "type": "object",
+        "properties": {
+          "checkNo": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Check number on this Disbursement Voucher.",
+            "example": "000123"
+          },
+          "status": {
+            "enum": [
+              "RELEASED",
+              "UNRELEASED"
+            ],
+            "type": "string",
+            "description": "RELEASED records a release; UNRELEASED undoes one (correction)."
+          },
+          "releasedAt": {
+            "type": "string",
+            "description": "Release date. Required when status is RELEASED.",
+            "example": "2026-11-22"
+          },
+          "releasedTo": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Person the check was released to. Required when status is RELEASED."
+          },
+          "remarks": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "correctionReason": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Required when changing or undoing a check that is already released (authorized correction)."
+          }
+        },
+        "required": [
+          "checkNo",
+          "status"
+        ]
+      },
       "DisbursementVoucherSingleResponseDto": {
         "type": "object",
         "properties": {
@@ -68884,7 +69819,7 @@
           "status"
         ]
       },
-      "CountSheetSuggestionResponseDto": {
+      "PcfRfCountSheetSuggestionResponseDto": {
         "type": "object",
         "properties": {
           "sheetNo": {
@@ -68911,36 +69846,44 @@
           "inputMode"
         ]
       },
-      "CountSheetDefaultBankResponseDto": {
+      "PcfRfCountSheetCustodianDefaultResponseDto": {
         "type": "object",
         "properties": {
-          "defaultBank": {
+          "partyId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Employee party linked to the logged-in user, if any."
+          },
+          "partyCode": {
             "type": "string",
             "nullable": true
           },
-          "bankAccount": {
-            "type": "object",
-            "additionalProperties": true
+          "partyName": {
+            "type": "string",
+            "nullable": true
           }
-        },
-        "required": [
-          "defaultBank"
-        ]
+        }
       },
-      "CountSheetVoucherCandidateDto": {
+      "PcfRfUnreleasedCheckDto": {
         "type": "object",
         "properties": {
-          "pcvId": {
+          "dvId": {
             "type": "string"
           },
-          "pcvNo": {
+          "dvNo": {
             "type": "string"
           },
-          "pcvDate": {
+          "date": {
             "type": "string",
             "nullable": true
           },
-          "payeeParticulars": {
+          "bankName": {
+            "type": "string"
+          },
+          "checkNo": {
+            "type": "string"
+          },
+          "payee": {
             "type": "string"
           },
           "amount": {
@@ -68948,18 +69891,124 @@
           }
         },
         "required": [
-          "pcvNo",
-          "payeeParticulars",
+          "dvId",
+          "dvNo",
+          "bankName",
+          "checkNo",
+          "payee",
           "amount"
         ]
       },
-      "CountSheetVoucherCandidatesResponseDto": {
+      "PcfRfUnreleasedChecksResponseDto": {
         "type": "object",
         "properties": {
           "records": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CountSheetVoucherCandidateDto"
+              "$ref": "#/components/schemas/PcfRfUnreleasedCheckDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "records",
+          "total"
+        ]
+      },
+      "PcfRfOutstandingVoucherDto": {
+        "type": "object",
+        "properties": {
+          "sourceModule": {
+            "enum": [
+              "PCV",
+              "RF"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "voucherNo": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "payee": {
+            "type": "string"
+          },
+          "particulars": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "sourceModule",
+          "id",
+          "voucherNo",
+          "date",
+          "payee",
+          "particulars",
+          "amount"
+        ]
+      },
+      "PcfRfOutstandingVouchersResponseDto": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PcfRfOutstandingVoucherDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "records",
+          "total"
+        ]
+      },
+      "PcfRfCountSheetDuplicateDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "sheetNo": {
+            "type": "string"
+          },
+          "countTime": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "FOR_APPROVAL",
+              "SAVED"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "sheetNo",
+          "countTime",
+          "status"
+        ]
+      },
+      "PcfRfCountSheetDuplicatesResponseDto": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "description": "Submitted sheets for the same fund and date",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PcfRfCountSheetDuplicateDto"
             }
           }
         },
@@ -68967,100 +70016,129 @@
           "records"
         ]
       },
-      "CountDenominationItemDto": {
+      "PcfRfCountSheetDenominationDto": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string"
+          },
           "denomination": {
-            "type": "number",
-            "description": "Denomination value",
-            "example": 1000
+            "type": "number"
+          },
+          "kind": {
+            "nullable": true,
+            "enum": [
+              "BILL",
+              "COIN"
+            ],
+            "type": "string"
           },
           "quantity": {
-            "type": "number",
-            "minimum": 0,
-            "description": "Quantity counted",
-            "example": 3
+            "type": "number"
           },
           "amount": {
-            "type": "number",
-            "description": "Computed amount (denomination * quantity)",
-            "example": 3000
+            "type": "number"
+          },
+          "sortOrder": {
+            "type": "number"
           }
         },
         "required": [
+          "id",
           "denomination",
           "quantity",
-          "amount"
+          "amount",
+          "sortOrder"
         ]
       },
-      "CountCheckItemDto": {
+      "PcfRfCountSheetCheckDto": {
         "type": "object",
         "properties": {
-          "bankPayee": {
+          "id": {
             "type": "string",
-            "maxLength": 150,
-            "description": "Bank / Payee (defaults to default bank if configured)",
-            "example": "BDO - Makati"
+            "nullable": true
           },
-          "checkNo": {
+          "dvId": {
             "type": "string",
-            "maxLength": 50,
-            "description": "Check Number",
-            "example": "000123"
+            "nullable": true
+          },
+          "dvNo": {
+            "type": "string",
+            "nullable": true
           },
           "checkDate": {
             "type": "string",
-            "description": "Check Date",
-            "example": "2026-09-22"
+            "nullable": true
+          },
+          "bankName": {
+            "type": "string"
+          },
+          "checkNo": {
+            "type": "string"
+          },
+          "payee": {
+            "type": "string"
+          },
+          "bankPayee": {
+            "type": "string",
+            "description": "Combined Bank / Payee text kept for rows saved before the DV pull."
           },
           "amount": {
-            "type": "number",
-            "description": "Check Amount",
-            "example": 810
+            "type": "number"
           }
         },
         "required": [
-          "bankPayee",
+          "bankName",
           "checkNo",
+          "payee",
+          "bankPayee",
           "amount"
         ]
       },
-      "CountVoucherItemDto": {
+      "PcfRfCountSheetVoucherDto": {
         "type": "object",
         "properties": {
-          "pcvId": {
+          "id": {
             "type": "string",
-            "description": "PCV ID",
-            "example": "1"
+            "nullable": true
           },
-          "pcvNo": {
-            "type": "string",
-            "maxLength": 80,
-            "description": "PCV Number",
-            "example": "PCV-000012"
+          "sourceModule": {
+            "enum": [
+              "PCV",
+              "RF"
+            ],
+            "type": "string"
           },
-          "pcvDate": {
+          "sourceId": {
             "type": "string",
-            "description": "PCV Date",
-            "example": "2026-09-20"
+            "nullable": true
           },
-          "payeeParticulars": {
+          "voucherNo": {
+            "type": "string"
+          },
+          "date": {
             "type": "string",
-            "description": "Payee / Particulars",
-            "example": "Office Supplies - Bond Paper"
+            "nullable": true
+          },
+          "payee": {
+            "type": "string"
+          },
+          "particulars": {
+            "type": "string"
           },
           "amount": {
-            "type": "number",
-            "description": "PCV Amount",
-            "example": 350
+            "type": "number"
           }
         },
         "required": [
-          "pcvNo",
+          "sourceModule",
+          "voucherNo",
+          "payee",
+          "particulars",
           "amount"
         ]
       },
-      "CountSheetResponseDto": {
+      "PcfRfCountSheetResponseDto": {
         "type": "object",
         "properties": {
           "id": {
@@ -69071,6 +70149,10 @@
           },
           "temporarySheetNo": {
             "type": "string",
+            "nullable": true
+          },
+          "branchUnitId": {
+            "type": "number",
             "nullable": true
           },
           "countDate": {
@@ -69086,15 +70168,20 @@
             ],
             "type": "string"
           },
-          "pettyCashFundId": {
+          "fundId": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "description": "PCF/RF fund; null on sheets saved before the fund master"
           },
           "pettyCashFundName": {
             "type": "string"
           },
           "fundCode": {
             "type": "string"
+          },
+          "custodianPartyId": {
+            "type": "string",
+            "nullable": true
           },
           "custodianName": {
             "type": "string"
@@ -69111,7 +70198,7 @@
           "totalCashOnHand": {
             "type": "number"
           },
-          "totalChecksOnHand": {
+          "totalUnreleasedChecks": {
             "type": "number"
           },
           "totalCashAndChecks": {
@@ -69130,7 +70217,14 @@
             "type": "number"
           },
           "status": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "FOR_APPROVAL",
+              "SAVED",
+              "DISAPPROVED",
+              "CANCELLED"
+            ]
           },
           "createdByUserId": {
             "type": "number",
@@ -69148,52 +70242,42 @@
             "type": "string",
             "nullable": true
           },
-          "preparedByName": {
-            "type": "string"
-          },
-          "preparedByTitle": {
-            "type": "string"
-          },
-          "preparedAt": {
-            "type": "string",
+          "approvedByUserId": {
+            "type": "number",
             "nullable": true
           },
-          "witnessedByName": {
-            "type": "string"
-          },
-          "witnessedByTitle": {
-            "type": "string"
-          },
-          "witnessedAt": {
+          "approvedBy": {
             "type": "string",
             "nullable": true
-          },
-          "approvedByName": {
-            "type": "string"
-          },
-          "approvedByTitle": {
-            "type": "string"
           },
           "approvedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "disapprovedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancelledAt": {
             "type": "string",
             "nullable": true
           },
           "denominations": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CountDenominationItemDto"
+              "$ref": "#/components/schemas/PcfRfCountSheetDenominationDto"
             }
           },
           "checks": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CountCheckItemDto"
+              "$ref": "#/components/schemas/PcfRfCountSheetCheckDto"
             }
           },
           "vouchers": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CountVoucherItemDto"
+              "$ref": "#/components/schemas/PcfRfCountSheetVoucherDto"
             }
           },
           "createdAt": {
@@ -69217,7 +70301,7 @@
           "location",
           "remarks",
           "totalCashOnHand",
-          "totalChecksOnHand",
+          "totalUnreleasedChecks",
           "totalCashAndChecks",
           "totalOutstandingPcvs",
           "actualPettyCashOnHand",
@@ -69230,7 +70314,7 @@
           "createdAt"
         ]
       },
-      "CountSheetPaginationDto": {
+      "PcfRfCountSheetPaginationDto": {
         "type": "object",
         "properties": {
           "page": {
@@ -69253,17 +70337,17 @@
           "totalPages"
         ]
       },
-      "CountSheetListResponseDto": {
+      "PcfRfCountSheetListResponseDto": {
         "type": "object",
         "properties": {
           "records": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CountSheetResponseDto"
+              "$ref": "#/components/schemas/PcfRfCountSheetResponseDto"
             }
           },
           "pagination": {
-            "$ref": "#/components/schemas/CountSheetPaginationDto"
+            "$ref": "#/components/schemas/PcfRfCountSheetPaginationDto"
           }
         },
         "required": [
@@ -69271,7 +70355,37 @@
           "pagination"
         ]
       },
-      "CreateCountSheetDto": {
+      "PcfRfCountSheetDenominationItemDto": {
+        "type": "object",
+        "properties": {
+          "denomination": {
+            "type": "number",
+            "minimum": 0.01,
+            "description": "Denomination value",
+            "example": 1000
+          },
+          "kind": {
+            "enum": [
+              "BILL",
+              "COIN"
+            ],
+            "type": "string",
+            "description": "Bill or coin (the same value can exist as both)."
+          },
+          "quantity": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000,
+            "description": "Whole-number quantity counted",
+            "example": 3
+          }
+        },
+        "required": [
+          "denomination",
+          "quantity"
+        ]
+      },
+      "CreatePcfRfCountSheetDto": {
         "type": "object",
         "properties": {
           "fundType": {
@@ -69280,7 +70394,7 @@
               "REVOLVING_FUND"
             ],
             "type": "string",
-            "default": "PETTY_CASH"
+            "description": "Chosen from the New PCF/RF Count Sheet menu."
           },
           "branchUnitId": {
             "type": "number",
@@ -69291,7 +70405,7 @@
             "type": "string",
             "maxLength": 80,
             "description": "Sheet number. Drafts use a temporary number; submission assigns the final number.",
-            "example": "CSTMP-000001"
+            "example": "PRCSTMP-000001"
           },
           "countDate": {
             "type": "string",
@@ -69300,32 +70414,18 @@
           },
           "countTime": {
             "type": "string",
-            "maxLength": 30,
-            "description": "Count Time",
-            "example": "2:00 PM"
+            "description": "Count Time, 24-hour HH:mm",
+            "example": "14:00"
           },
-          "pettyCashFundId": {
+          "fundId": {
             "type": "string",
-            "description": "Petty Cash Fund ID",
+            "description": "PCF/RF fund ID. Its fund type must match the sheet.",
             "example": "1"
           },
-          "pettyCashFundName": {
+          "custodianPartyId": {
             "type": "string",
-            "maxLength": 150,
-            "description": "Petty Cash Fund Name",
-            "example": "Petty Cash Fund - Main"
-          },
-          "fundCode": {
-            "type": "string",
-            "maxLength": 50,
-            "description": "Fund Code",
-            "example": "PCF-001"
-          },
-          "custodianName": {
-            "type": "string",
-            "maxLength": 150,
-            "description": "Custodian Name",
-            "example": "Dandel Crusem"
+            "description": "Custodian employee party ID. Defaults to the fund's custodian.",
+            "example": "12"
           },
           "countedBy": {
             "type": "string",
@@ -69336,7 +70436,7 @@
           "location": {
             "type": "string",
             "maxLength": 150,
-            "description": "Location",
+            "description": "Where the count took place. Defaults to the fund's location.",
             "example": "Head Office"
           },
           "remarks": {
@@ -69344,98 +70444,35 @@
             "description": "Remarks / Findings",
             "example": "For replenishment"
           },
-          "authorizedFundAmount": {
-            "type": "number",
-            "description": "Authorized Fund Amount",
-            "example": 5000
-          },
           "status": {
+            "enum": [
+              "DRAFT",
+              "FOR_APPROVAL"
+            ],
             "type": "string",
-            "description": "Status",
-            "example": "Draft"
-          },
-          "preparedByName": {
-            "type": "string",
-            "description": "Prepared By Name"
-          },
-          "preparedByTitle": {
-            "type": "string",
-            "description": "Prepared By Title"
-          },
-          "preparedAt": {
-            "type": "string",
-            "description": "Prepared At"
-          },
-          "witnessedByName": {
-            "type": "string",
-            "description": "Witnessed By Name"
-          },
-          "witnessedByTitle": {
-            "type": "string",
-            "description": "Witnessed By Title"
-          },
-          "witnessedAt": {
-            "type": "string",
-            "description": "Witnessed At"
-          },
-          "approvedByName": {
-            "type": "string",
-            "description": "Approved By Name"
-          },
-          "approvedByTitle": {
-            "type": "string",
-            "description": "Approved By Title"
-          },
-          "approvedAt": {
-            "type": "string",
-            "description": "Approved At"
+            "default": "DRAFT"
           },
           "denominations": {
+            "maxItems": 100,
             "description": "Denominations counted",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CountDenominationItemDto"
-            }
-          },
-          "checks": {
-            "description": "Checks on hand",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CountCheckItemDto"
-            }
-          },
-          "vouchers": {
-            "description": "Outstanding PCVs",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CountVoucherItemDto"
+              "$ref": "#/components/schemas/PcfRfCountSheetDenominationItemDto"
             }
           }
         },
         "required": [
+          "fundType",
           "countDate",
           "countTime",
-          "pettyCashFundName",
-          "fundCode",
-          "custodianName",
+          "fundId",
           "countedBy",
-          "location",
-          "denominations",
-          "checks",
-          "vouchers"
+          "denominations"
         ]
       },
-      "UpdateCountSheetDto": {
+      "UpdatePcfRfCountSheetDto": {
         "type": "object",
         "properties": {
-          "fundType": {
-            "enum": [
-              "PETTY_CASH",
-              "REVOLVING_FUND"
-            ],
-            "type": "string",
-            "default": "PETTY_CASH"
-          },
           "branchUnitId": {
             "type": "number",
             "description": "Branch Unit ID",
@@ -69445,7 +70482,7 @@
             "type": "string",
             "maxLength": 80,
             "description": "Sheet number. Drafts use a temporary number; submission assigns the final number.",
-            "example": "CSTMP-000001"
+            "example": "PRCSTMP-000001"
           },
           "countDate": {
             "type": "string",
@@ -69454,32 +70491,18 @@
           },
           "countTime": {
             "type": "string",
-            "maxLength": 30,
-            "description": "Count Time",
-            "example": "2:00 PM"
+            "description": "Count Time, 24-hour HH:mm",
+            "example": "14:00"
           },
-          "pettyCashFundId": {
+          "fundId": {
             "type": "string",
-            "description": "Petty Cash Fund ID",
+            "description": "PCF/RF fund ID. Its fund type must match the sheet.",
             "example": "1"
           },
-          "pettyCashFundName": {
+          "custodianPartyId": {
             "type": "string",
-            "maxLength": 150,
-            "description": "Petty Cash Fund Name",
-            "example": "Petty Cash Fund - Main"
-          },
-          "fundCode": {
-            "type": "string",
-            "maxLength": 50,
-            "description": "Fund Code",
-            "example": "PCF-001"
-          },
-          "custodianName": {
-            "type": "string",
-            "maxLength": 150,
-            "description": "Custodian Name",
-            "example": "Dandel Crusem"
+            "description": "Custodian employee party ID. Defaults to the fund's custodian.",
+            "example": "12"
           },
           "countedBy": {
             "type": "string",
@@ -69490,7 +70513,7 @@
           "location": {
             "type": "string",
             "maxLength": 150,
-            "description": "Location",
+            "description": "Where the count took place. Defaults to the fund's location.",
             "example": "Head Office"
           },
           "remarks": {
@@ -69498,76 +70521,42 @@
             "description": "Remarks / Findings",
             "example": "For replenishment"
           },
-          "authorizedFundAmount": {
-            "type": "number",
-            "description": "Authorized Fund Amount",
-            "example": 5000
-          },
           "status": {
+            "enum": [
+              "DRAFT",
+              "FOR_APPROVAL"
+            ],
             "type": "string",
-            "description": "Status",
-            "example": "Draft"
-          },
-          "preparedByName": {
-            "type": "string",
-            "description": "Prepared By Name"
-          },
-          "preparedByTitle": {
-            "type": "string",
-            "description": "Prepared By Title"
-          },
-          "preparedAt": {
-            "type": "string",
-            "description": "Prepared At"
-          },
-          "witnessedByName": {
-            "type": "string",
-            "description": "Witnessed By Name"
-          },
-          "witnessedByTitle": {
-            "type": "string",
-            "description": "Witnessed By Title"
-          },
-          "witnessedAt": {
-            "type": "string",
-            "description": "Witnessed At"
-          },
-          "approvedByName": {
-            "type": "string",
-            "description": "Approved By Name"
-          },
-          "approvedByTitle": {
-            "type": "string",
-            "description": "Approved By Title"
-          },
-          "approvedAt": {
-            "type": "string",
-            "description": "Approved At"
+            "default": "DRAFT"
           },
           "denominations": {
+            "maxItems": 100,
             "description": "Denominations counted",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CountDenominationItemDto"
-            }
-          },
-          "checks": {
-            "description": "Checks on hand",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CountCheckItemDto"
-            }
-          },
-          "vouchers": {
-            "description": "Outstanding PCVs",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CountVoucherItemDto"
+              "$ref": "#/components/schemas/PcfRfCountSheetDenominationItemDto"
             }
           }
         }
       },
-      "CountSheetDeleteResponseDto": {
+      "UpdatePcfRfCountSheetStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "DRAFT",
+              "CANCELLED",
+              "SAVED"
+            ],
+            "type": "string",
+            "description": "DRAFT recalls a For Approval or Disapproved sheet (or reopens a Saved one when approval is off). CANCELLED cancels. SAVED uncancels."
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "PcfRfCountSheetDeleteResponseDto": {
         "type": "object",
         "properties": {
           "message": {

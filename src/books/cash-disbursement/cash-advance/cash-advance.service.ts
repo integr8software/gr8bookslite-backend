@@ -772,6 +772,7 @@ export class CashAdvanceService {
             liquidationRequired: true,
             dueDateBasis: effectiveDueDateBasis,
             defaultPaymentTypeId: cashAdvanceType.defaultPaymentTypeId?.toString() ?? null,
+            defaultDisbursementMethod: cashAdvanceType.defaultDisbursementMethod ?? null,
             liquidationTermId: cashAdvanceType.liquidationTermId?.toString() ?? null,
             liquidationTermName: cashAdvanceType.liquidationTerm?.name ?? null,
             term: effectiveTerm,

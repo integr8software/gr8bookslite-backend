@@ -204,13 +204,60 @@ describe('Cash Advance Type maintenance', () => {
   });
 
   it('rejects an unknown default payment method and keeps stored defaults when older clients omit them', async () => {
-    await expect(service.save(user, { advanceDisbursementTypeId: '6', name: 'Travel', defaultPaymentTypeId: '99' })).rejects.toThrow('Default Payment Method');
+    await expect(service.save(user, { advanceDisbursementTypeId: '6', name: 'Travel', defaultPaymentTypeId: '99' })).rejects.toThrow(
+      'Default Disbursement Method',
+    );
     findFirst.mockResolvedValueOnce({ id: 5n, companyId: 3, advanceDisbursementTypeId: 6n }).mockResolvedValueOnce(null);
     update.mockResolvedValue({ id: 5n, name: 'Travel', status: 'ACTIVE', limit: null });
     await service.save(user, { advanceDisbursementTypeId: '6', name: 'Travel' }, '5');
     expect(update.mock.calls[0][0].data).not.toHaveProperty('dueDateBasis');
     expect(update.mock.calls[0][0].data).not.toHaveProperty('defaultPaymentTypeId');
+    expect(update.mock.calls[0][0].data).not.toHaveProperty('defaultDisbursementMethod');
     expect(update.mock.calls[0][0].data).not.toHaveProperty('code');
+  });
+
+  it('stores Cash as the Default Disbursement Method and reports it as Cash without a Payment Type', async () => {
+    findFirst.mockResolvedValue(null);
+    create.mockImplementation(async ({ data }) => ({ id: 12n, status: 'ACTIVE', liquidationTerm: null, defaultPaymentType: null, ...data }));
+    const result = await service.save(user, { advanceDisbursementTypeId: '6', name: 'Travel', defaultDisbursementMethod: 'CASH' });
+    expect(paymentTypeFindFirst).not.toHaveBeenCalled();
+    expect(create.mock.calls[0][0].data).toMatchObject({ defaultDisbursementMethod: 'CASH', defaultPaymentTypeId: null });
+    expect(result.record).toMatchObject({ defaultDisbursementMethod: 'CASH', defaultPaymentTypeId: null, defaultPaymentTypeName: 'Cash' });
+  });
+
+  it('rejects Cash together with a Payment Type, and clears Cash when a Payment Type is selected', async () => {
+    await expect(
+      service.save(user, { advanceDisbursementTypeId: '6', name: 'Travel', defaultDisbursementMethod: 'CASH', defaultPaymentTypeId: '4' }),
+    ).rejects.toThrow('not both');
+    findFirst.mockResolvedValueOnce({ id: 5n, companyId: 3, advanceDisbursementTypeId: 6n }).mockResolvedValueOnce(null);
+    paymentTypeFindFirst.mockResolvedValue({ id: 4n, name: 'Check' });
+    update.mockResolvedValue({
+      id: 5n,
+      name: 'Travel',
+      status: 'ACTIVE',
+      limit: null,
+      defaultPaymentTypeId: 4n,
+      defaultPaymentType: { name: 'Check' },
+      defaultDisbursementMethod: null,
+    });
+    const result = await service.save(user, { advanceDisbursementTypeId: '6', name: 'Travel', defaultPaymentTypeId: '4' }, '5');
+    expect(update.mock.calls[0][0].data).toMatchObject({ defaultDisbursementMethod: null, defaultPaymentTypeId: 4n });
+    expect(result.record).toMatchObject({ defaultDisbursementMethod: null, defaultPaymentTypeId: '4', defaultPaymentTypeName: 'Check' });
+  });
+
+  it('keeps a stored Cash default when an older client clears only defaultPaymentTypeId', async () => {
+    findFirst.mockResolvedValueOnce({ id: 5n, companyId: 3, advanceDisbursementTypeId: 6n }).mockResolvedValueOnce(null);
+    update.mockResolvedValue({ id: 5n, name: 'Travel', status: 'ACTIVE', limit: null, defaultDisbursementMethod: 'CASH' });
+    await service.save(user, { advanceDisbursementTypeId: '6', name: 'Travel', defaultPaymentTypeId: null }, '5');
+    expect(update.mock.calls[0][0].data).toMatchObject({ defaultPaymentTypeId: null });
+    expect(update.mock.calls[0][0].data).not.toHaveProperty('defaultDisbursementMethod');
+  });
+
+  it('clears Cash when the Default Disbursement Method is explicitly cleared', async () => {
+    findFirst.mockResolvedValueOnce({ id: 5n, companyId: 3, advanceDisbursementTypeId: 6n }).mockResolvedValueOnce(null);
+    update.mockResolvedValue({ id: 5n, name: 'Travel', status: 'ACTIVE', limit: null });
+    await service.save(user, { advanceDisbursementTypeId: '6', name: 'Travel', defaultDisbursementMethod: null, defaultPaymentTypeId: null }, '5');
+    expect(update.mock.calls[0][0].data).toMatchObject({ defaultDisbursementMethod: null, defaultPaymentTypeId: null });
   });
 
   it('changes status only for a type in the active company', async () => {

@@ -9,6 +9,8 @@ import { CreateDisbursementVoucherDto } from './dto/create-disbursement-voucher.
 import { GetDisbursementVoucherListQueryDto } from './dto/get-disbursement-voucher-list-query.dto';
 import { UpdateDisbursementVoucherStatusDto } from './dto/update-disbursement-voucher-status.dto';
 import { UpdateDisbursementVoucherDto } from './dto/update-disbursement-voucher.dto';
+import { DisbursementVoucherCheckReleaseListDto, SetDisbursementVoucherCheckReleaseDto } from './dto/disbursement-voucher-check-release.dto';
+import { DisbursementVoucherCheckReleaseService } from './services/disbursement-voucher-check-release.service';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -18,7 +20,10 @@ import { UpdateDisbursementVoucherDto } from './dto/update-disbursement-voucher.
   version: '1',
 })
 export class DisbursementVoucherController {
-  constructor(private readonly disbursementVoucherService: DisbursementVoucherService) {}
+  constructor(
+    private readonly disbursementVoucherService: DisbursementVoucherService,
+    private readonly checkReleaseService: DisbursementVoucherCheckReleaseService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'Get paginated list of disbursement voucher records' })
@@ -39,6 +44,22 @@ export class DisbursementVoucherController {
   @ApiOkResponse({ description: 'Disbursement voucher audit trail retrieved.' })
   getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('all') all?: string) {
     return this.disbursementVoucherService.getAuditTrail(user, id, all === 'true');
+  }
+
+  @Get(':id/checks')
+  @ApiOperation({ summary: 'List the checks of a disbursement voucher with their release status' })
+  @ApiOkResponse({ type: DisbursementVoucherCheckReleaseListDto })
+  listChecks(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.checkReleaseService.list(user, id);
+  }
+
+  @Patch(':id/checks/release')
+  @ApiOperation({
+    summary: 'Release a disbursement voucher check, or correct a recorded release (correction reason required). No journal entry is created.',
+  })
+  @ApiOkResponse({ type: DisbursementVoucherCheckReleaseListDto })
+  setCheckRelease(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: SetDisbursementVoucherCheckReleaseDto) {
+    return this.checkReleaseService.setRelease(user, id, dto);
   }
 
   @Post(':id/view')
