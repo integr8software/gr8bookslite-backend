@@ -42,3 +42,10 @@ export class ApprovalTransactionActionDto {
   @IsBoolean()
   limitExceptionAcknowledged?: boolean;
 }
+
+export class ReturnApprovalTransactionDto {
+  @ApiProperty({ maxLength: 500, description: 'Required reason explaining what the requester must revise.' })
+  @IsString()
+  @MaxLength(500)
+  remarks!: string;
+}

@@ -11,8 +11,9 @@ import { ApprovalManagementService } from '../../system-administration/approval-
 import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { SaveDeliveryReceiptDto } from './dto/save-delivery-receipt.dto';
 import { UpdateDeliveryReceiptStatusDto } from './dto/update-delivery-receipt-status.dto';
-import { assertReceiptStockAvailable } from '../warehouse-stock/warehouse-stock-balance';
 import { assertFirstOrderForReceipt } from '../../sales/sales-flow-fifo';
+import { assertReceiptReadyForPosting, assertSalesOrderDeliveryBalance, sumReceiptQuantitiesBySalesOrderLine } from './delivery-receipt-sales-order-balance';
+import { ReverseDeliveryReceiptDto } from './dto/reverse-delivery-receipt.dto';
 
 @Injectable()
 export class DeliveryReceiptService {
@@ -47,6 +48,7 @@ export class DeliveryReceiptService {
     try {
       const receipt = await this.prisma.$transaction(
         async (tx) => {
+          await assertSalesOrderDeliveryBalance(tx, { companyId, salesOrderId: headerFields.salesOrderId, formValues: dto.formValues });
           const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
             tx,
             {
@@ -106,6 +108,7 @@ export class DeliveryReceiptService {
     const companyId = await this.getCompanyId(user);
     const receiptId = parsePositiveBigIntId(id);
     const existing = await this.findRecord(companyId, receiptId);
+    assertNotReversed(existing);
     const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
     try {
       const transactionNo = existing.transactionNo;
@@ -123,6 +126,9 @@ export class DeliveryReceiptService {
       }
       const receipt = await this.prisma.$transaction(
         async (tx) => {
+          if (!isPosted) {
+            await assertSalesOrderDeliveryBalance(tx, { companyId, salesOrderId: headerFields.salesOrderId, formValues, excludeReceiptId: receiptId });
+          }
           const updated = await tx.deliveryReceipt.update({
             where: { id: receiptId },
             data: {
@@ -158,9 +164,15 @@ export class DeliveryReceiptService {
     const receiptId = parsePositiveBigIntId(id);
     const existing = await this.findRecord(companyId, receiptId);
     const values = existing.formValues as Record<string, unknown>;
+    assertNotReversed(existing);
+    if (existing.status === 'Posted' && dto.status !== 'Posted') {
+      // Posted DRs consume SO qty and stock; undoing them must go through the audited, one-time Reverse action.
+      throw new BadRequestException('Use Reverse to undo a posted Delivery Receipt.');
+    }
     const changeStatus = async (tx: Prisma.TransactionClient) => {
       if (dto.status === 'Posted' && existing.status !== 'Posted') {
-        await assertReceiptStockAvailable(tx, companyId, receiptId);
+        // Accounting-Only DR: delivery quantity controls only, no warehouse/stock check this release.
+        await assertReceiptReadyForPosting(tx, companyId, receiptId);
         await assertFirstOrderForReceipt(tx, companyId, receiptId);
       }
       return tx.deliveryReceipt.update({
@@ -177,11 +189,95 @@ export class DeliveryReceiptService {
     return { receipt: this.map(receipt), message: 'Delivery receipt status updated.' };
   }
 
+  /**
+   * Reverses a posted DR exactly once: Posted -> Cancelled (final). SO delivered qty and stock are
+   * computed from Posted DRs only, so the deliverable SO qty and on-hand stock are restored by this change.
+   */
+  async reverse(user: AuthUser, id: string, dto: ReverseDeliveryReceiptDto) {
+    const companyId = await this.getCompanyId(user);
+    const receiptId = parsePositiveBigIntId(id);
+    const reason = dto.reason.trim();
+    if (!reason) throw new BadRequestException('Enter the reason for reversing this Delivery Receipt.');
+    const reversedAt = new Date();
+
+    const { receipt, restoredQuantities, salesOrderNo } = await this.prisma.$transaction(
+      async (tx) => {
+        const existing = await tx.deliveryReceipt.findFirst({ where: { companyId, id: receiptId, deletedAt: null } });
+        if (!existing) throw new NotFoundException('Delivery receipt not found.');
+        if (isReversed(existing)) throw new ConflictException(`Delivery Receipt ${existing.transactionNo} was already reversed.`);
+        if (existing.status !== 'Posted') throw new BadRequestException('Only a posted Delivery Receipt can be reversed.');
+
+        const invoiceLink = await tx.salesInvoiceDeliveryReceipt.findFirst({
+          where: {
+            deliveryReceiptId: receiptId,
+            salesInvoice: { deletedAt: null, status: { notIn: ['Cancelled', 'CANCELLED', 'Canceled', 'CANCELED'] } },
+          },
+          select: { salesInvoice: { select: { transactionNo: true } } },
+        });
+        if (invoiceLink) {
+          throw new BadRequestException(`Cancel Sales Invoice ${invoiceLink.salesInvoice.transactionNo} before reversing this Delivery Receipt.`);
+        }
+
+        const values = existing.formValues as Record<string, unknown>;
+        const reversal = { reason, reversedAt: reversedAt.toISOString(), reversedByUserId: user.id };
+        // Conditional update: only one concurrent reversal can move the DR out of Posted.
+        const { count } = await tx.deliveryReceipt.updateMany({
+          where: { id: receiptId, companyId, status: 'Posted', deletedAt: null },
+          data: {
+            status: 'Cancelled',
+            formValues: this.toJson({ ...values, status: 'Cancelled', reversal }),
+            updatedByUserId: user.id,
+          },
+        });
+        if (count !== 1) throw new ConflictException(`Delivery Receipt ${existing.transactionNo} was already reversed.`);
+
+        const salesOrderLines = existing.salesOrderId
+          ? await tx.salesOrderEntry.findMany({
+              where: { salesOrderId: existing.salesOrderId },
+              select: { id: true, itemCode: true, uom: true, quantity: true },
+            })
+          : [];
+        const updated = await tx.deliveryReceipt.findFirstOrThrow({ where: { id: receiptId } });
+        return {
+          receipt: updated,
+          restoredQuantities: sumReceiptQuantitiesBySalesOrderLine(existing.formValues, salesOrderLines),
+          salesOrderNo: existing.salesOrderNoSnapshot ?? '',
+        };
+      },
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+
+    await writeModuleAuditEvent(
+      this.core,
+      { module: 'Delivery Receipt', entityType: 'DeliveryReceipt' },
+      {
+        user,
+        companyId,
+        recordId: receipt.id,
+        transNo: receipt.transactionNo,
+        action: 'REVERSE',
+        description: salesOrderNo
+          ? `Delivery Receipt ${receipt.transactionNo} was reversed. Deliverable qty restored to Sales Order ${salesOrderNo}.`
+          : `Delivery Receipt ${receipt.transactionNo} was reversed.`,
+        details: {
+          reason,
+          previousStatus: 'Posted',
+          status: 'Cancelled',
+          salesOrderNo: salesOrderNo || null,
+          restoredQuantities:
+            restoredQuantities.map((line) => `${line.itemCode || line.salesOrderEntryId} ${line.quantity} ${line.uom}`.trim()).join('; ') || null,
+          restoredTotalQuantity: restoredQuantities.reduce((total, line) => total + line.quantity, 0),
+        },
+      },
+    );
+    return { receipt: this.map(receipt), message: 'Delivery receipt reversed.' };
+  }
+
   async remove(user: AuthUser, id: string) {
     const companyId = await this.getCompanyId(user);
     const receiptId = parsePositiveBigIntId(id);
     const receipt = await this.findRecord(companyId, receiptId);
-    if (receipt.status === 'Posted') throw new BadRequestException('Cancel the posted Delivery Receipt before deleting it.');
+    if (receipt.status === 'Posted') throw new BadRequestException('Reverse the posted Delivery Receipt before deleting it.');
     await this.prisma.deliveryReceipt.update({
       where: { id: receiptId },
       data: { deletedAt: new Date(), updatedByUserId: user.id },
@@ -221,6 +317,7 @@ export class DeliveryReceiptService {
     const termName = this.readText(values, 'terms');
     const responsibilityCenterCode = this.readText(values, 'resCenter');
     const address = this.readText(values, 'address');
+    const vehicleTypeValue = this.readText(values, 'vehicleType');
 
     const party = partyCode
       ? await this.prisma.party.findFirst({
@@ -278,6 +375,13 @@ export class DeliveryReceiptService {
           select: { id: true, code: true, name: true },
         })
       : null;
+    const vehicleType = vehicleTypeValue
+      ? await this.prisma.vehicleType.findFirst({
+          where: { companyId, deletedAt: null, OR: [{ name: vehicleTypeValue }, { code: vehicleTypeValue }] },
+          orderBy: { id: 'asc' },
+          select: { id: true, name: true },
+        })
+      : null;
 
     const rate = this.readText(values, 'exchangeRate').replace(/,/g, '');
     const exchangeRate = /^\d+(\.\d{1,6})?$/.test(rate) ? new Prisma.Decimal(rate) : new Prisma.Decimal(1);
@@ -306,6 +410,8 @@ export class DeliveryReceiptService {
       dueDate: this.readDate(values, 'dueDate'),
       driverName: this.readText(values, 'driverName') || null,
       plateNo: this.readText(values, 'plateNo') || null,
+      vehicleTypeId: vehicleType?.id ?? null,
+      vehicleTypeSnapshot: vehicleType?.name ?? (vehicleTypeValue || null),
       responsibilityCenterId: responsibilityCenter?.id ?? null,
       responsibilityCenterCodeSnapshot: responsibilityCenter?.code ?? (responsibilityCenterCode || null),
       responsibilityCenterSnapshot: responsibilityCenter?.name ?? null,
@@ -398,6 +504,7 @@ export class DeliveryReceiptService {
       dueDate: receipt.dueDate?.toISOString().slice(0, 10) ?? formValues.dueDate,
       driverName: receipt.driverName ?? formValues.driverName,
       plateNo: receipt.plateNo ?? formValues.plateNo,
+      vehicleType: receipt.vehicleTypeSnapshot ?? formValues.vehicleType ?? '',
       resCenter: receipt.responsibilityCenterCodeSnapshot ?? formValues.resCenter,
     };
     return {
@@ -421,6 +528,22 @@ export class DeliveryReceiptService {
       branchUnitId: receipt.branchUnitId,
     };
   }
+}
+
+function isReversed(receipt: { status: string; formValues: Prisma.JsonValue }) {
+  const values = receipt.formValues;
+  return (
+    receipt.status === 'Cancelled' &&
+    typeof values === 'object' &&
+    values !== null &&
+    !Array.isArray(values) &&
+    typeof values.reversal === 'object' &&
+    values.reversal !== null
+  );
+}
+
+function assertNotReversed(receipt: { status: string; formValues: Prisma.JsonValue }) {
+  if (isReversed(receipt)) throw new BadRequestException('A reversed Delivery Receipt cannot be changed.');
 }
 
 function stockAllocationLines(value: Prisma.JsonValue | Record<string, unknown>) {

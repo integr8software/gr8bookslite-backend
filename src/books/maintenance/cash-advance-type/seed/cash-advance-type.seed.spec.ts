@@ -14,11 +14,11 @@ describe('Cash Advance Type defaults', () => {
       },
     };
 
-    expect(await seedCompanyCashAdvanceTypeDefaults(tx as never, 3)).toBe(14);
+    expect(await seedCompanyCashAdvanceTypeDefaults(tx as never, 3)).toBe(13);
     expect(records.map((record) => record.name)).toEqual([...CashAdvanceTypeSeedNames]);
     expect(records[0]).toMatchObject({ code: 'CATM000001', status: 'INACTIVE' });
-    expect(records[14]).toMatchObject({ code: 'CATM000015', status: 'ACTIVE', advanceDisbursementTypeId: 6n });
+    expect(records[13]).toMatchObject({ code: 'CATM000014', status: 'ACTIVE', advanceDisbursementTypeId: 6n });
     expect(await seedCompanyCashAdvanceTypeDefaults(tx as never, 3)).toBe(0);
-    expect(tx.cashAdvanceType.create).toHaveBeenCalledTimes(14);
+    expect(tx.cashAdvanceType.create).toHaveBeenCalledTimes(13);
   });
 });

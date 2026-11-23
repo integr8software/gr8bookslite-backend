@@ -92,6 +92,23 @@ model ApprovalTransactionApprover {
   @@map("approval_transaction_approvers")
 }
 
+model UserNotification {
+  id          String   @id @db.Uuid
+  companyId   Int      @map("company_id")
+  userId      Int      @map("user_id")
+  title       String   @db.VarChar(160)
+  body        String   @db.VarChar(500)
+  moduleScope String   @map("module_scope") @db.VarChar(40)
+  referenceId String   @map("reference_id") @db.VarChar(100)
+  isRead      Boolean  @default(false) @map("is_read")
+  readAt      DateTime? @map("read_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([companyId, userId, createdAt], map: "user_notifications_company_user_created_at_idx")
+  @@index([userId, isRead], map: "user_notifications_user_read_idx")
+  @@map("user_notifications")
+}
+
 model ModuleField {
   id              Int      @id @default(autoincrement())
   moduleId        Int      @map("module_id")
@@ -254,6 +271,7 @@ model ChartAccount {
   itemCategoryExpenseAccounts              ItemCategory[]                     @relation("ItemCategoryExpenseAccount")
   companyAccountMappings                   CompanyAccountMapping[]
   journalVoucherDetails                    JournalVoucherDetail[]
+  purchaseJournalDetails                   PurchaseJournalDetail[]
   accountsPayableVouchers                  AccountsPayableVoucher[]
   accountsPayableVoucherDetails            AccountsPayableVoucherDetails[]
   officialReceipts                         OfficialReceipt[]
@@ -438,6 +456,26 @@ model Term {
   @@map("terms")
 }
 
+model VehicleType {
+  id               BigInt            @id @default(autoincrement())
+  companyId        Int               @map("company_id")
+  code             String            @db.VarChar(50)
+  name             String            @db.VarChar(150)
+  description      String?           @db.VarChar(500)
+  status           VehicleTypeStatus @default(ACTIVE)
+  createdByUserId  Int?              @map("created_by_user_id")
+  updatedByUserId  Int?              @map("updated_by_user_id")
+  deletedAt        DateTime?         @map("deleted_at")
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime?         @updatedAt @map("updated_at")
+  deliveryReceipts DeliveryReceipt[]
+
+  @@unique([companyId, code], map: "vehicle_types_company_code_key")
+  @@unique([companyId, name], map: "vehicle_types_company_name_key")
+  @@index([companyId, status], map: "vehicle_types_company_status_idx")
+  @@map("vehicle_types")
+}
+
 model ProjectMaintenance {
   id                          BigInt                       @id @default(autoincrement())
   companyId                   Int                          @map("company_id")
@@ -583,6 +621,8 @@ model ResponsibilityCenter {
   parties                           Party[]                            @relation("PartyDefaultResponsibilityCenter")
   creditMemos                       CreditMemo[]                       @relation("CreditMemoResponsibilityCenter")
   debitMemos                        DebitMemo[]                        @relation("DebitMemoResponsibilityCenter")
+  purchaseJournals                  PurchaseJournal[]                  @relation("PurchaseJournalResponsibilityCenter")
+  purchaseJournalDetails            PurchaseJournalDetail[]
   deliveryReceipts                  DeliveryReceipt[]
   salesInvoices                     SalesInvoice[]
   journalVoucherDetails             JournalVoucherDetail[]
@@ -734,6 +774,8 @@ model Party {
   purchaseOrders                             PurchaseOrder[]
   creditMemos                                CreditMemo[]
   debitMemos                                 DebitMemo[]
+  purchaseJournals                           PurchaseJournal[]
+  purchaseJournalDetails                     PurchaseJournalDetail[]
   deliveryReceipts                           DeliveryReceipt[]                  @relation("DeliveryReceiptParty")
   salesInvoices                              SalesInvoice[]                     @relation("SalesInvoiceParty")
   journalVoucherDetails                      JournalVoucherDetail[]
@@ -992,6 +1034,11 @@ enum TermDateMode {
 }
 
 enum TermStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum VehicleTypeStatus {
   ACTIVE
   INACTIVE
 }

@@ -30,6 +30,7 @@ function createService(
         [31, 'Other User'],
       ]),
     ),
+    findManyAuditLogs: jest.fn().mockResolvedValue([]),
     findManyModules: jest.fn().mockResolvedValue([]),
     findFirstModule: jest.fn().mockResolvedValue({ id: 1, name: 'Module' }),
     createAuditLog: jest.fn().mockResolvedValue(undefined),
