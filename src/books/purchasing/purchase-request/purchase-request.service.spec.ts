@@ -1,4 +1,4 @@
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { ChartAccountStatus } from '#gr8neo/prisma/books';
 import { describe, expect, it, jest } from '@jest/globals';
 import { PurchaseRequestItemDto } from './dto/purchase-request-item.dto';
@@ -49,7 +49,7 @@ describe('PurchaseRequestService entry source handling', () => {
     };
     const prismaProvider = { persistence: prisma };
     const core = {};
-    const service = new PurchaseRequestService(prismaProvider as never, core as never);
+    const service = new PurchaseRequestService(prismaProvider as never, core as never, {} as never, {} as never);
     const purchaseRequestService = service as unknown as { buildItemData: BuildItemData };
     const buildItemData: BuildItemData = (companyId, branchUnitId, items, purchaseType, allowIncomplete, vatInclusive) =>
       purchaseRequestService.buildItemData(companyId, branchUnitId, items, purchaseType, allowIncomplete, vatInclusive);
@@ -150,6 +150,85 @@ describe('PurchaseRequestService entry source handling', () => {
     await expect(buildItemData(7, 3, [createItem({ serviceMaintenanceId: '99' })], 'Services')).rejects.toThrow(
       new BadRequestException('Select a valid service from Service Maintenance.'),
     );
+  });
+});
+
+describe('PurchaseRequestService requestor', () => {
+  type Requestor = { requestorPartyId: bigint | null; requestorCodeSnapshot: string | null; requestorNameSnapshot: string | null };
+  type ResolveRequestor = (
+    user: { id: number },
+    companyId: number,
+    branchUnitId: number,
+    requestedPartyId: string | null | undefined,
+    existing?: Requestor,
+  ) => Promise<Requestor>;
+
+  const selfParty = { id: 5n, partyCodeNo: 'EMP-5', partyName: 'Ana Santos', firstName: null, middleName: null, lastName: null, suffixName: null };
+  const otherParty = { id: 9n, partyCodeNo: 'EMP-9', partyName: 'Ben Cruz', firstName: null, middleName: null, lastName: null, suffixName: null };
+
+  function createService({ allowRequestorOverride = false, self = selfParty }: { allowRequestorOverride?: boolean; self?: typeof selfParty | null } = {}) {
+    const findParty = jest.fn<(args: unknown) => Promise<typeof otherParty | null>>().mockResolvedValue(otherParty);
+    const getSettings = jest
+      .fn<(companyId: number, branchUnitId: number) => Promise<{ allowRequestorOverride: boolean }>>()
+      .mockResolvedValue({ allowRequestorOverride });
+    const service = new PurchaseRequestService(
+      { persistence: { party: { findFirst: findParty } } } as never,
+      { auditUserNames: async () => new Map([[1, 'Ana User']]) } as never,
+      { findActiveEmployeeParty: async () => self } as never,
+      { getPurchaseRequestSettings: getSettings } as never,
+    );
+    const resolveRequestor = (service as unknown as { resolveRequestor: ResolveRequestor }).resolveRequestor.bind(service);
+    return { resolveRequestor, findParty, getSettings };
+  }
+
+  it('defaults a new request to the signed-in user employee record', async () => {
+    const { resolveRequestor } = createService();
+
+    await expect(resolveRequestor({ id: 1 }, 7, 3, undefined)).resolves.toEqual({
+      requestorPartyId: 5n,
+      requestorCodeSnapshot: 'EMP-5',
+      requestorNameSnapshot: 'Ana Santos',
+    });
+  });
+
+  it('falls back to the user name when the user has no employee record', async () => {
+    const { resolveRequestor } = createService({ self: null });
+
+    await expect(resolveRequestor({ id: 1 }, 7, 3, null)).resolves.toEqual({
+      requestorPartyId: null,
+      requestorCodeSnapshot: null,
+      requestorNameSnapshot: 'Ana User',
+    });
+  });
+
+  it('rejects another employee when Requestor override is not allowed', async () => {
+    const { resolveRequestor, findParty } = createService();
+
+    await expect(resolveRequestor({ id: 1 }, 7, 3, '9')).rejects.toThrow(ForbiddenException);
+    expect(findParty).not.toHaveBeenCalled();
+  });
+
+  it('accepts another active employee when Requestor override is allowed', async () => {
+    const { resolveRequestor, findParty, getSettings } = createService({ allowRequestorOverride: true });
+
+    await expect(resolveRequestor({ id: 1 }, 7, 3, '9')).resolves.toEqual({
+      requestorPartyId: 9n,
+      requestorCodeSnapshot: 'EMP-9',
+      requestorNameSnapshot: 'Ben Cruz',
+    });
+    expect(getSettings).toHaveBeenCalledWith(7, 3);
+    expect(findParty).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ id: 9n, companyId: 7, partyTypes: { has: 'EMPLOYEE' } }) }),
+    );
+  });
+
+  it('keeps the saved Requestor when an edit leaves it unchanged, even without override', async () => {
+    const { resolveRequestor, getSettings } = createService();
+    const saved = { requestorPartyId: 9n, requestorCodeSnapshot: 'EMP-9', requestorNameSnapshot: 'Ben Cruz (old name)' };
+
+    await expect(resolveRequestor({ id: 1 }, 7, 3, undefined, saved)).resolves.toEqual(saved);
+    await expect(resolveRequestor({ id: 1 }, 7, 3, '9', saved)).resolves.toEqual(saved);
+    expect(getSettings).not.toHaveBeenCalled();
   });
 });
 

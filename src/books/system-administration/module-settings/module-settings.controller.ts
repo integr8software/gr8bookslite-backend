@@ -6,11 +6,13 @@ import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { ModuleSettingsService } from './module-settings.service';
 import { SaveCashAdvanceSettingsDto } from './save-cash-advance-settings.dto';
 import { SaveEmployeeCashAdvanceLimitDto } from './save-employee-cash-advance-limit.dto';
+import { SavePurchaseRequestSettingsDto } from './save-purchase-request-settings.dto';
 import {
   EmployeeCashAdvanceLimitListResponseDto,
   ModuleSettingsResponseDto,
   SaveCashAdvanceSettingsResponseDto,
   SaveEmployeeCashAdvanceLimitResponseDto,
+  SavePurchaseRequestSettingsResponseDto,
 } from './module-settings-response.dto';
 
 @UseGuards(JwtAuthGuard)
@@ -39,6 +41,16 @@ export class ModuleSettingsController {
   @ApiOkResponse({ description: 'Cash Advance module settings saved.', type: SaveCashAdvanceSettingsResponseDto })
   saveCashAdvance(@CurrentUser() user: AuthUser, @Body() dto: SaveCashAdvanceSettingsDto) {
     return this.service.saveCashAdvanceSettings(user, dto);
+  }
+
+  @Put('purchase-request')
+  @ApiOperation({
+    summary: 'Save Purchase Request module settings',
+    description: 'Saves the company default or a branch override when branchUnitId is provided.',
+  })
+  @ApiOkResponse({ description: 'Purchase Request module settings saved.', type: SavePurchaseRequestSettingsResponseDto })
+  savePurchaseRequest(@CurrentUser() user: AuthUser, @Body() dto: SavePurchaseRequestSettingsDto) {
+    return this.service.savePurchaseRequestSettings(user, dto);
   }
 
   @Get('cash-advance/employee-limits')

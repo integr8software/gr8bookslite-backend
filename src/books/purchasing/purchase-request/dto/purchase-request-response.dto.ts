@@ -82,6 +82,15 @@ export class PurchaseRequestResponseDto {
   @ApiPropertyOptional({ nullable: true })
   deliveryLocation!: string | null;
 
+  @ApiPropertyOptional({ nullable: true, type: String })
+  requestorPartyId!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, type: String })
+  requestorCode!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, type: String })
+  requestorName!: string | null;
+
   @ApiProperty()
   partialDelivery!: boolean;
 
@@ -172,4 +181,23 @@ export class PurchaseRequestTypeResponseDto {
 export class PurchaseRequestTypesResponseDto {
   @ApiProperty({ type: [PurchaseRequestTypeResponseDto] })
   purchaseTypes!: PurchaseRequestTypeResponseDto[];
+}
+
+export class PurchaseRequestRequestorResponseDto {
+  @ApiPropertyOptional({ nullable: true, type: String, description: 'Employee Party ID; null when the user has no employee record.' })
+  partyId!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, type: String })
+  partyCode!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, type: String })
+  partyName!: string | null;
+}
+
+export class PurchaseRequestRequestorContextResponseDto {
+  @ApiProperty({ description: 'Whether the signed-in user may pick another employee as Requestor.' })
+  allowRequestorOverride!: boolean;
+
+  @ApiProperty({ type: () => PurchaseRequestRequestorResponseDto })
+  defaultRequestor!: PurchaseRequestRequestorResponseDto;
 }

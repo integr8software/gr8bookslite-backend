@@ -16,6 +16,7 @@ import {
   type CashAdvanceRequestPolicy,
   type CashAdvanceLimitSource,
 } from './save-cash-advance-settings.dto';
+import { SavePurchaseRequestSettingsDto } from './save-purchase-request-settings.dto';
 
 export const DefaultCashAdvanceSettings = {
   defaultDueDateBasis: 'CASH_RELEASE' as const,
@@ -70,6 +71,15 @@ export type CashAdvanceSettings = {
   allowConcurrentRequests: boolean;
   allowMultipleRefundDestinations: boolean;
   allowedRefundDocumentTypes: CashAdvanceRefundDocumentType[];
+};
+
+export const DefaultPurchaseRequestSettings = {
+  allowRequestorOverride: false,
+};
+
+export type PurchaseRequestSettings = {
+  // When false, the Requestor is always the signed-in user's employee record.
+  allowRequestorOverride: boolean;
 };
 
 @Injectable()
@@ -130,7 +140,42 @@ export class ModuleSettingsService {
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
       select: { id: true, name: true, code: true },
     });
-    return { modules, branches, cashAdvance: await this.getCashAdvanceSettings(companyId, branchUnitId) };
+    const [cashAdvance, purchaseRequest] = await Promise.all([
+      this.getCashAdvanceSettings(companyId, branchUnitId),
+      this.getPurchaseRequestSettings(companyId, branchUnitId),
+    ]);
+    return { modules, branches, cashAdvance, purchaseRequest };
+  }
+
+  async getPurchaseRequestSettings(
+    companyId: number,
+    branchUnitId?: number | null,
+    { moduleSetting }: Pick<Prisma.TransactionClient, 'moduleSetting'> = this.books.persistence,
+  ): Promise<PurchaseRequestSettings> {
+    const companyWhere = { companyId, branchUnitId: null, moduleCode: 'PR' };
+    const branch = branchUnitId ? await moduleSetting.findFirst({ where: { ...companyWhere, branchUnitId } }) : null;
+    const companySettings = settingValues((await moduleSetting.findFirst({ where: companyWhere }))?.settings);
+    const settings = branch ? { ...companySettings, ...settingValues(branch.settings) } : companySettings;
+    return {
+      allowRequestorOverride:
+        typeof settings.allowRequestorOverride === 'boolean' ? settings.allowRequestorOverride : DefaultPurchaseRequestSettings.allowRequestorOverride,
+    };
+  }
+
+  async savePurchaseRequestSettings(user: AuthUser, dto: SavePurchaseRequestSettingsDto) {
+    const companyId = this.getCompanyId(user);
+    await this.core.assertCompanyAccess(user, companyId);
+    ensureModuleAction(user, companyId, 'MS', PermissionAction.UPDATE, 'You do not have permission to update Module Settings.');
+    const branchUnitId = dto.branchUnitId ?? null;
+    if (branchUnitId !== null) await this.assertBranch(companyId, branchUnitId);
+    const settings: PurchaseRequestSettings = { allowRequestorOverride: dto.allowRequestorOverride };
+    const existing = await this.companySettings.findFirst({ where: { companyId, branchUnitId, moduleCode: 'PR' }, select: { id: true } });
+    if (existing) {
+      await this.companySettings.update({ where: { id: existing.id }, data: { settings, updatedByUserId: user.id } });
+    } else {
+      await this.companySettings.create({ data: { companyId, branchUnitId, moduleCode: 'PR', settings, updatedByUserId: user.id } });
+    }
+    return { purchaseRequest: settings };
   }
 
   async getCashAdvanceSettings(

@@ -87,6 +87,11 @@ export class CashAdvanceSettingsResponseDto {
   allowedRefundDocumentTypes!: CashAdvanceRefundDocumentType[];
 }
 
+export class PurchaseRequestSettingsResponseDto {
+  @ApiProperty({ default: false, description: 'Allow users to pick a Requestor other than themselves.' })
+  allowRequestorOverride!: boolean;
+}
+
 export class ModuleSettingsResponseDto {
   @ApiProperty({ type: () => ModuleSettingsModuleResponseDto, isArray: true })
   modules!: ModuleSettingsModuleResponseDto[];
@@ -96,6 +101,14 @@ export class ModuleSettingsResponseDto {
 
   @ApiProperty({ type: () => CashAdvanceSettingsResponseDto })
   cashAdvance!: CashAdvanceSettingsResponseDto;
+
+  @ApiProperty({ type: () => PurchaseRequestSettingsResponseDto })
+  purchaseRequest!: PurchaseRequestSettingsResponseDto;
+}
+
+export class SavePurchaseRequestSettingsResponseDto {
+  @ApiProperty({ type: () => PurchaseRequestSettingsResponseDto })
+  purchaseRequest!: PurchaseRequestSettingsResponseDto;
 }
 
 export class SaveCashAdvanceSettingsResponseDto {
