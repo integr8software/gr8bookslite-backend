@@ -49966,7 +49966,7 @@
           "pcfRfCountSheetId": {
             "type": "string",
             "example": "427",
-            "description": "PCF/RF Count Sheet ID. Required when moduleCode is PRCS."
+            "description": "PCF/RF Count Sheet ID. Required when moduleCode is PCCS (petty cash) or RFCS (revolving fund)."
           },
           "branchUnitId": {
             "type": "number",

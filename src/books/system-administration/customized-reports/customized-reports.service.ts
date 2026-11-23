@@ -16,7 +16,13 @@ const SalesQuotationReportModuleCode = 'SQ';
 const CashAdvanceReportModuleCode = 'CA';
 const PettyCashVoucherReportModuleCode = 'PCV';
 const PettyCashReplenishmentReportModuleCode = 'PCR';
-const PcfRfCountSheetReportModuleCode = 'PRCS';
+// Petty Cash and Revolving Fund count sheets (module PRCS) each keep their own layout.
+const PettyCashCountSheetReportModuleCode = 'PCCS';
+const RevolvingFundCountSheetReportModuleCode = 'RFCS';
+const CountSheetFundTypesByReportModuleCode: Record<string, string> = {
+  [PettyCashCountSheetReportModuleCode]: 'PETTY_CASH',
+  [RevolvingFundCountSheetReportModuleCode]: 'REVOLVING_FUND',
+};
 const RevolvingFundReportModuleCode = 'RF';
 const RevolvingFundReplenishmentReportModuleCode = 'RFR';
 const RequestForPaymentReportModuleCode = 'RFP';
@@ -31,7 +37,8 @@ const SupportedReportModuleCodes = new Set([
   CashAdvanceReportModuleCode,
   PettyCashVoucherReportModuleCode,
   PettyCashReplenishmentReportModuleCode,
-  PcfRfCountSheetReportModuleCode,
+  PettyCashCountSheetReportModuleCode,
+  RevolvingFundCountSheetReportModuleCode,
   RevolvingFundReportModuleCode,
   RevolvingFundReplenishmentReportModuleCode,
   RequestForPaymentReportModuleCode,
@@ -117,7 +124,7 @@ export class CustomizedReportsService {
         normalizedModuleCode === PettyCashReplenishmentReportModuleCode ||
         normalizedModuleCode === PettyCashVoucherReportModuleCode ||
         normalizedModuleCode === SalesQuotationReportModuleCode ||
-        normalizedModuleCode === PcfRfCountSheetReportModuleCode
+        normalizedModuleCode in CountSheetFundTypesByReportModuleCode
       ) {
         return { report: null };
       }
@@ -186,7 +193,7 @@ export class CustomizedReportsService {
     if (normalizedModuleCode === PettyCashReplenishmentReportModuleCode) {
       return this.getPettyCashReplenishmentPreview(companyId, normalizedModuleCode, dto);
     }
-    if (normalizedModuleCode === PcfRfCountSheetReportModuleCode) {
+    if (normalizedModuleCode in CountSheetFundTypesByReportModuleCode) {
       return this.getPcfRfCountSheetPreview(companyId, normalizedModuleCode, dto);
     }
     if (normalizedModuleCode === RevolvingFundReportModuleCode) {
@@ -352,6 +359,9 @@ export class CustomizedReportsService {
 
     if (!sheet) {
       throw new NotFoundException('PCF/RF Count Sheet not found.');
+    }
+    if (sheet.fundType !== CountSheetFundTypesByReportModuleCode[moduleCode]) {
+      throw new BadRequestException(`The count sheet fund type does not match report '${moduleCode}'.`);
     }
     const branchUnitId = sheet.branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId));
     if (dto.branchUnitId && dto.branchUnitId !== branchUnitId) {

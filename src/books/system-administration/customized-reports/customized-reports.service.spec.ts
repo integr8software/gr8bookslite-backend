@@ -39,6 +39,9 @@ describe('CustomizedReportsService', () => {
     expect(service.normalizeModuleCode(' pcr ')).toBe('PCR');
     expect(service.normalizeModuleCode(' sq ')).toBe('SQ');
     expect(service.normalizeModuleCode(' dv ')).toBe('DV');
+    expect(service.normalizeModuleCode(' pccs ')).toBe('PCCS');
+    expect(service.normalizeModuleCode(' rfcs ')).toBe('RFCS');
+    expect(() => service.normalizeModuleCode('PRCS')).toThrow(BadRequestException);
     expect(() => service.normalizeModuleCode('unsupported')).toThrow(BadRequestException);
   });
 
@@ -56,6 +59,8 @@ describe('CustomizedReportsService', () => {
     await expect(lookupService.findLayout(user, 'PCR', 3)).resolves.toEqual({ report: null });
     await expect(lookupService.findLayout(user, 'SQ', 3)).resolves.toEqual({ report: null });
     await expect(lookupService.findLayout(user, 'PCV', 3)).resolves.toEqual({ report: null });
+    await expect(lookupService.findLayout(user, 'PCCS', 3)).resolves.toEqual({ report: null });
+    await expect(lookupService.findLayout(user, 'RFCS', 3)).resolves.toEqual({ report: null });
     await expect(lookupService.findLayout(user, 'PR', 3)).rejects.toThrow(NotFoundException);
   });
 

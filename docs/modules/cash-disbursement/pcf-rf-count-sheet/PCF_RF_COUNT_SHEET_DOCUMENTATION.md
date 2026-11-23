@@ -14,6 +14,7 @@ Source: `src/books/cash-disbursement/pcf-rf-count-sheet/`. Frontend guide: `gr8b
 - **Seeds:** `moduleCatalog`, `moduleSystemCatalog`, `masterDefaultRoleCatalog` and `seedModuleFields` use `PRCS`.
 - **Numbering:** `PRCS` is registered in `TransactionNumberRecordSources`. `CS` was missing there before.
 - **Customized reports:** the preview DTO field is `pcfRfCountSheetId`, and the data binding is `totalUnreleasedChecks`.
+- **Customized report layouts (2026-11-23):** Petty Cash and Revolving Fund count sheets each keep their own layout per branch, under layout codes `PCCS` and `RFCS` (`customized-reports.service.ts`). `PRCS` stays the module code but is not a layout code. An unsaved layout returns `{ report: null }` so the frontend prints its default, which is the same for both. The preview rejects a sheet whose fund type does not match the code.
 
 ## Funds, approval and count time (2026-11-23)
 
