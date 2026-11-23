@@ -36,10 +36,8 @@ describe('Cash Advance hour-based liquidation', () => {
   describe('createRows', () => {
     const createRows = (type: unknown, dto: Record<string, unknown>) => {
       const tx = {
-        defaultAccount: {
-          findFirst: jest.fn().mockResolvedValue({ id: 6n, name: 'Advances', expenseCoa: { id: 8n, accountCode: '1130', accountTitle: 'Advances' } }),
-        },
-        cashAdvanceType: { findFirst: jest.fn().mockResolvedValue(type ? { advanceDisbursementTypeId: 6n, ...type } : null) },
+        chartAccount: { findFirst: jest.fn().mockResolvedValue({ id: 8n, accountCode: '1130', accountTitle: 'Advances' }) },
+        cashAdvanceType: { findFirst: jest.fn().mockResolvedValue(type ? { advanceAccountId: 8n, ...type } : null) },
         cashAdvance: { create: jest.fn().mockResolvedValue({ id: 91n }) },
         party: { findFirst: jest.fn().mockResolvedValue({ id: 9n }) },
       };

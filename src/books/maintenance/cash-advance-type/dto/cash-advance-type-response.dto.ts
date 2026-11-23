@@ -1,8 +1,7 @@
 import { ApiProperty } from '@nestjs/swagger';
 
 export class CashAdvanceTypeResponseDto {
-  @ApiProperty({ nullable: true, type: String }) advanceDisbursementTypeId!: string | null;
-  @ApiProperty({ nullable: true, type: String }) advanceDisbursementTypeName!: string | null;
+  @ApiProperty({ nullable: true, type: String, description: 'Advance Account (Chart of Accounts ID).' }) advanceAccountId!: string | null;
   @ApiProperty({ nullable: true, type: String }) advanceAccountCode!: string | null;
   @ApiProperty({ nullable: true, type: String }) advanceAccountTitle!: string | null;
 
@@ -38,8 +37,7 @@ export class SaveCashAdvanceTypeResponseDto {
 }
 
 export class CashAdvanceTypeAccountOptionDto {
-  @ApiProperty() disbursementTypeId!: string;
-  @ApiProperty() disbursementTypeName!: string;
+  @ApiProperty({ description: 'Chart of Accounts ID.' }) accountId!: string;
   @ApiProperty() accountCode!: string;
   @ApiProperty() accountTitle!: string;
 }

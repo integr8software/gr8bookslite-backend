@@ -67,6 +67,9 @@ const journalLinkedReleases = <T extends ReleaseReference>(
   );
 };
 
+export const MissingEmployeePayableAccountMessage =
+  'Configure an Employee Payable account: set an Employee Payable Disbursement Type on the employee, or an Employee Payable Account in Cash Advance Settings.';
+
 @Injectable()
 export class CashAdvanceSettlementService {
   private get prisma() {
@@ -204,6 +207,27 @@ export class CashAdvanceSettlementService {
     );
   }
 
+  /**
+   * Employee Payable account for reimbursements: the employee's payable Disbursement Type account, else the
+   * Cash Advance settings fallback account. `disbursementType` is set only when the employee's type was used.
+   */
+  private async employeePayableAccount(
+    tx: Tx,
+    advance: {
+      companyId: number;
+      party?: { employeePayableDisbursementType?: { id: bigint; name: string; expenseCoaId: bigint | null } | null } | null;
+    },
+  ) {
+    const payableType = advance.party?.employeePayableDisbursementType;
+    if (payableType?.expenseCoaId) return { accountId: payableType.expenseCoaId, disbursementType: payableType };
+    // Company-level setting (branches cannot override it), matching the Journal Voucher lookup.
+    const settings = await this.moduleSettings.getCashAdvanceSettings(advance.companyId, null, tx);
+    return {
+      accountId: settings.employeePayableAccountId ? BigInt(settings.employeePayableAccountId) : null,
+      disbursementType: null,
+    };
+  }
+
   private async state(tx: Tx, advance: Awaited<ReturnType<CashAdvanceSettlementService['advance']>>) {
     const documents = await this.documents(tx, advance.id, advance.companyId);
     const employeeAccounts = [{ partyCode: advance.partyCodeSnapshot, accountId: advance.disbursementAccountId }];
@@ -305,7 +329,7 @@ export class CashAdvanceSettlementService {
     let liquidationWithholding = zero();
     let employeePayable = zero();
     let reimbursementJournal: { id: string; number: string; date: Date; remarks: string | null } | undefined;
-    const payableAccountId = advance.party?.employeePayableDisbursementType?.expenseCoaId;
+    const { accountId: payableAccountId } = await this.employeePayableAccount(tx, advance);
     const paidEmployeePayable = documents
       .filter((document) => document.purpose === Purpose.REIMBURSEMENT && document.effective)
       .reduce(
@@ -723,8 +747,10 @@ export class CashAdvanceSettlementService {
       currency: string;
       exchangeRate: number;
       availableAmount: number;
+      accountId: string | null;
       accountCode: string;
       accountTitle: string;
+      blockedReason?: string;
       journalVoucherNo?: string;
       journalVoucherId?: string;
       remarks?: string | null;
@@ -757,14 +783,18 @@ export class CashAdvanceSettlementService {
         state.documents.some((document) => document.purpose === query.purpose && !['CANCELLED', 'DISAPPROVED'].includes(document.status) && !document.effective)
       )
         continue;
-      const payableType = advance.party?.employeePayableDisbursementType;
-      const accountId = query.purpose === 'REFUND' ? advance.disbursementAccountId : payableType?.expenseCoaId;
-      if (!accountId) continue;
-      const account = await this.prisma.chartAccount.findFirst({
-        where: { id: accountId, companyId, deletedAt: null },
-        select: { accountCode: true, accountTitle: true },
-      });
-      if (!account) continue;
+      const payable = query.purpose === 'REIMBURSEMENT' ? await this.employeePayableAccount(this.prisma, advance) : null;
+      const payableType = payable?.disbursementType ?? null;
+      const accountId = query.purpose === 'REFUND' ? advance.disbursementAccountId : payable?.accountId;
+      const account = accountId
+        ? await this.prisma.chartAccount.findFirst({
+            where: { id: accountId, companyId, deletedAt: null },
+            select: { id: true, accountCode: true, accountTitle: true },
+          })
+        : null;
+      // A reimbursement without a payable account is listed with a reason instead of disappearing.
+      const blockedReason = account ? undefined : MissingEmployeePayableAccountMessage;
+      if (!account && query.purpose === 'REFUND') continue;
       records.push({
         id: advance.id.toString(),
         transactionNo: advance.transactionNo,
@@ -776,8 +806,10 @@ export class CashAdvanceSettlementService {
         currency: advance.currencyCode,
         exchangeRate: Number(advance.exchangeRate),
         availableAmount: amount.toNumber(),
-        accountCode: account.accountCode,
-        accountTitle: account.accountTitle,
+        accountId: account && accountId ? accountId.toString() : null,
+        accountCode: account?.accountCode ?? '',
+        accountTitle: account?.accountTitle ?? '',
+        ...(blockedReason ? { blockedReason } : {}),
         remarks: state.reimbursementJournal?.remarks ?? null,
         ...(query.purpose === 'REFUND'
           ? {
@@ -791,7 +823,7 @@ export class CashAdvanceSettlementService {
               journalVoucherId: checkSource.id,
               employeePayableAmount: amount.toNumber(),
               disbursementTypeId: payableType?.id.toString(),
-              disbursementTypeName: payableType?.name,
+              disbursementTypeName: payableType?.name ?? undefined,
             }
           : {}),
         purpose: query.purpose,
@@ -901,7 +933,8 @@ export class CashAdvanceSettlementService {
         where: { companyId, referenceType: input.documentType, referenceId: input.documentId },
         include: { details: true },
       });
-      const payableAccountId = input.purpose === Purpose.REIMBURSEMENT ? advance.party?.employeePayableDisbursementType?.expenseCoaId : null;
+      const payableAccountId = input.purpose === Purpose.REIMBURSEMENT ? (await this.employeePayableAccount(tx, advance)).accountId : null;
+      if (input.purpose === Purpose.REIMBURSEMENT && !payableAccountId) throw new BadRequestException(MissingEmployeePayableAccountMessage);
       const accountId = input.purpose === Purpose.REFUND ? advance.disbursementAccountId : payableAccountId;
       const accountTotal =
         journal?.details
@@ -1442,7 +1475,8 @@ export class CashAdvanceSettlementService {
         include: { details: true },
       });
       const advanceAccount = advance.disbursementAccountId;
-      const payableAccount = advance.party?.employeePayableDisbursementType?.expenseCoaId;
+      const payableAccount = dto.purpose === Purpose.REIMBURSEMENT ? (await this.employeePayableAccount(tx, advance)).accountId : null;
+      if (dto.purpose === Purpose.REIMBURSEMENT && !payableAccount) throw new BadRequestException(MissingEmployeePayableAccountMessage);
       const requiredAccount = dto.purpose === Purpose.REIMBURSEMENT ? payableAccount : advanceAccount;
       const requiredSide = dto.purpose === Purpose.ADVANCE_RELEASE ? 'debit' : 'credit';
       const actualSide = dto.purpose === Purpose.REIMBURSEMENT ? 'debit' : requiredSide;

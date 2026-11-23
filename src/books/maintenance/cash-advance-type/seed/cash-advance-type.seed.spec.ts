@@ -4,7 +4,7 @@ describe('Cash Advance Type defaults', () => {
   it('adds missing names in order and leaves existing names untouched on repeat seeding', async () => {
     const records = [{ companyId: 3, code: 'CATM000001', name: 'Business Travel', status: 'INACTIVE' }];
     const tx = {
-      defaultAccount: { findMany: jest.fn().mockResolvedValue([{ id: 6n }]) },
+      defaultAccount: { findMany: jest.fn().mockResolvedValue([{ expenseCoaId: 8n }]) },
       cashAdvanceType: {
         findMany: jest.fn(async () => records.map(({ name, code }) => ({ name, code }))),
         create: jest.fn(async ({ data }: { data: (typeof records)[number] }) => {
@@ -17,7 +17,7 @@ describe('Cash Advance Type defaults', () => {
     expect(await seedCompanyCashAdvanceTypeDefaults(tx as never, 3)).toBe(13);
     expect(records.map((record) => record.name)).toEqual([...CashAdvanceTypeSeedNames]);
     expect(records[0]).toMatchObject({ code: 'CATM000001', status: 'INACTIVE' });
-    expect(records[13]).toMatchObject({ code: 'CATM000014', status: 'ACTIVE', advanceDisbursementTypeId: 6n });
+    expect(records[13]).toMatchObject({ code: 'CATM000014', status: 'ACTIVE', advanceAccountId: 8n });
     expect(await seedCompanyCashAdvanceTypeDefaults(tx as never, 3)).toBe(0);
     expect(tx.cashAdvanceType.create).toHaveBeenCalledTimes(13);
   });

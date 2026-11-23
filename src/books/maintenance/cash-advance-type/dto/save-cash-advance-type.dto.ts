@@ -7,10 +7,14 @@ export const CashAdvanceTypeDisbursementMethods = ['CASH'] as const;
 export type CashAdvanceTypeDisbursementMethod = (typeof CashAdvanceTypeDisbursementMethods)[number];
 
 export class SaveCashAdvanceTypeDto {
-  @ApiPropertyOptional({ type: String, nullable: true, description: 'Advance Account Disbursement Type ID. Required for active types.' })
+  @ApiPropertyOptional({
+    type: String,
+    nullable: true,
+    description: 'Advance Account (Chart of Accounts ID, active posting account). Required for active types. Omit to keep the stored value.',
+  })
   @ValidateIf((_object, value) => value != null)
   @IsString()
-  advanceDisbursementTypeId?: string | null;
+  advanceAccountId?: string | null;
 
   @ApiPropertyOptional({ maxLength: 120, description: 'Required when Cash Advance Type Maintenance numbering is Manual; generated when Auto.' })
   @IsOptional()

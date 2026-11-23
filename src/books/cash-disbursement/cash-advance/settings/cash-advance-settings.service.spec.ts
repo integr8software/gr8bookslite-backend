@@ -37,14 +37,15 @@ function createHarness(rows: { company?: Record<string, unknown> | null; branche
     }),
   };
   const party = { findMany: jest.fn(), findFirst: jest.fn(), update: jest.fn() };
-  const books = { persistence: { moduleSetting, party } } as unknown as BooksPrismaService;
+  const chartAccount = { findFirst: jest.fn().mockResolvedValue({ id: 31n }) };
+  const books = { persistence: { moduleSetting, party, chartAccount } } as unknown as BooksPrismaService;
   const core = {
     assertCompanyAccess: jest.fn(),
     findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 4 }),
   } as unknown as CoreLookupService;
   const moduleSettings = new ModuleSettingsService(books, core, {} as EntitlementService);
   const service = new CashAdvanceSettingsService(books, core, moduleSettings);
-  return { service, store, moduleSetting, party, core, moduleSettings };
+  return { service, store, moduleSetting, party, chartAccount, core, moduleSettings };
 }
 
 describe('CashAdvanceSettingsService effective settings', () => {
@@ -128,6 +129,25 @@ describe('CashAdvanceSettingsService saving', () => {
       defaultLiquidationDueDays: 10,
     });
     expect(store.get(null)).toEqual(saved.cashAdvance);
+  });
+
+  it('saves a company Employee Payable fallback account after checking it is an active posting account', async () => {
+    const { service, chartAccount } = createHarness();
+    expect((await service.saveCashAdvanceSettings(manager, { employeePayableAccountId: '31' })).cashAdvance.employeePayableAccountId).toBe('31');
+    expect(chartAccount.findFirst).toHaveBeenCalledWith({
+      where: { id: 31n, companyId: 12, status: 'ACTIVE', deletedAt: null, isPostingAccount: true },
+      select: { id: true },
+    });
+    chartAccount.findFirst.mockResolvedValue(null);
+    await expect(service.saveCashAdvanceSettings(manager, { employeePayableAccountId: '32' })).rejects.toThrow('active posting Employee Payable Account');
+  });
+
+  it('keeps the Employee Payable fallback account company-level', async () => {
+    const { service } = createHarness({ company: { employeePayableAccountId: '31' } });
+    await expect(service.saveCashAdvanceSettings(manager, { branchUnitId: 4, employeePayableAccountId: '32' })).rejects.toThrow('company setting');
+    // Re-sending the company value from a branch screen is accepted.
+    await expect(service.saveCashAdvanceSettings(manager, { branchUnitId: 4, employeePayableAccountId: '31' })).resolves.toBeDefined();
+    expect(resolveCashAdvanceSettingLayers({ employeePayableAccountId: 'abc' }, null).effective.employeePayableAccountId).toBeNull();
   });
 
   it('clears the company default employee limit with an explicit null', async () => {

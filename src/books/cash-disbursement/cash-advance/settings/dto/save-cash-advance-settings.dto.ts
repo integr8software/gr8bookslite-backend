@@ -1,5 +1,20 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { ArrayMaxSize, ArrayMinSize, ArrayUnique, IsArray, IsBoolean, IsIn, IsInt, IsNumber, IsOptional, Max, Min, ValidateIf } from 'class-validator';
+import {
+  ArrayMaxSize,
+  ArrayMinSize,
+  ArrayUnique,
+  IsArray,
+  IsBoolean,
+  IsIn,
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Matches,
+  Max,
+  Min,
+  ValidateIf,
+} from 'class-validator';
 export const CashAdvanceDueDateBases = ['CASH_RELEASE', 'ACTUAL_ARRIVAL', 'ACTIVITY_COMPLETION'] as const;
 
 export const CashAdvanceRefundDocumentTypes = ['AR', 'CR', 'OR'] as const;
@@ -130,6 +145,17 @@ export class SaveCashAdvanceSettingsDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   defaultLimit?: number | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    type: String,
+    description:
+      'Fallback Employee Payable account (Chart of Accounts ID, active posting account) used for reimbursements when the employee has no Employee Payable Disbursement Type. Null clears it.',
+  })
+  @ValidateIf((_object, value) => value !== undefined && value !== null)
+  @IsString()
+  @Matches(/^[1-9]\d*$/)
+  employeePayableAccountId?: string | null;
 
   @ApiPropertyOptional({
     enum: CashAdvanceOverLimitSubmissions,

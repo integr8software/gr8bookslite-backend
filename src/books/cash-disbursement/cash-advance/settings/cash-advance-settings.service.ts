@@ -53,6 +53,8 @@ export type CashAdvanceSettings = {
   overLimitSubmission: CashAdvanceOverLimitSubmission;
   allowMultipleRefundDestinations: boolean;
   allowedRefundDocumentTypes: CashAdvanceRefundDocumentType[];
+  // Fallback Employee Payable account (Chart of Accounts ID) for reimbursements when the employee has no payable Disbursement Type.
+  employeePayableAccountId: string | null;
 };
 
 /** System defaults. Nothing is persisted for them; the resolver applies them when no layer sets a valid value. */
@@ -79,6 +81,7 @@ export const DefaultCashAdvanceSettings: CashAdvanceSettings = {
   overLimitSubmission: 'BLOCK',
   allowMultipleRefundDestinations: false,
   allowedRefundDocumentTypes: ['AR'],
+  employeePayableAccountId: null,
 };
 
 type SettingKey = keyof CashAdvanceSettings;
@@ -136,6 +139,13 @@ const CashAdvanceSettingParsers: { [K in SettingKey]: SettingParser<K> } = {
       ? [...new Set(value as CashAdvanceRefundDocumentType[])]
       : undefined;
   },
+  // An explicit null is a configured "no fallback account".
+  employeePayableAccountId: (raw) =>
+    raw.employeePayableAccountId === null
+      ? null
+      : typeof raw.employeePayableAccountId === 'string' && /^[1-9]\d*$/.test(raw.employeePayableAccountId)
+        ? raw.employeePayableAccountId
+        : undefined,
 };
 
 const SettingKeys = Object.keys(DefaultCashAdvanceSettings) as SettingKey[];
@@ -201,6 +211,9 @@ export class CashAdvanceSettingsService implements OnModuleInit {
     const layers = await this.moduleSettings.readLayers(companyId, branchUnitId, CashAdvanceSettingsModuleCode);
     const { effective: current, companyEffective } = resolveCashAdvanceSettingLayers(layers.company, layers.branch);
     const next = this.applyChanges(current, dto);
+    if (branchUnitId !== null && dto.employeePayableAccountId !== undefined && dto.employeePayableAccountId !== companyEffective.employeePayableAccountId)
+      throw new BadRequestException('Employee Payable Account is a company setting; save it without selecting a branch.');
+    if (dto.employeePayableAccountId) await this.assertPostingAccount(companyId, dto.employeePayableAccountId);
 
     if (branchUnitId === null) {
       await this.moduleSettings.writeLayer(companyId, null, CashAdvanceSettingsModuleCode, next, user.id);
@@ -297,6 +310,14 @@ export class CashAdvanceSettingsService implements OnModuleInit {
       'You do not have permission to manage Cash Advance Settings.',
     );
     return companyId;
+  }
+
+  private async assertPostingAccount(companyId: number, accountId: string) {
+    const account = await this.books.persistence.chartAccount.findFirst({
+      where: { id: parsePositiveBigIntId(accountId, 'Employee Payable Account ID'), companyId, status: 'ACTIVE', deletedAt: null, isPostingAccount: true },
+      select: { id: true },
+    });
+    if (!account) throw new BadRequestException('Select an active posting Employee Payable Account in this company.');
   }
 
   private async resolveScope(companyId: number, requestedBranchUnitId?: string | number | null) {

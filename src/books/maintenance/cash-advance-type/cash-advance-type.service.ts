@@ -14,7 +14,7 @@ import { resolveTransactionNumberForCompanyBranch } from '../../system-administr
 const CashAdvanceTypeInclude = {
   liquidationTerm: true,
   defaultPaymentType: true,
-  advanceDisbursementType: { include: { expenseCoa: true } },
+  advanceAccount: true,
 } satisfies Prisma.CashAdvanceTypeInclude;
 type CashAdvanceTypeRecord = Prisma.CashAdvanceTypeGetPayload<{ include: typeof CashAdvanceTypeInclude }>;
 
@@ -31,23 +31,16 @@ export class CashAdvanceTypeService {
     if (!canAccessModuleAction(user, companyId, 'CATM', PermissionAction.VIEW) && !canAccessModuleAction(user, companyId, 'CA', PermissionAction.VIEW)) {
       throw new ForbiddenException('You do not have permission to view Cash Advance Types.');
     }
-    const accounts = await this.books.persistence.defaultAccount.findMany({
-      where: {
-        companyId,
-        type: 'EXPENSE',
-        status: 'ACTIVE',
-        deletedAt: null,
-        expenseCoa: { companyId, status: 'ACTIVE', deletedAt: null, isPostingAccount: true },
-      },
-      include: { expenseCoa: true },
-      orderBy: { name: 'asc' },
+    const accounts = await this.books.persistence.chartAccount.findMany({
+      where: { companyId, status: 'ACTIVE', deletedAt: null, isPostingAccount: true },
+      select: { id: true, accountCode: true, accountTitle: true },
+      orderBy: { accountCode: 'asc' },
     });
     return {
       options: accounts.map((account) => ({
-        disbursementTypeId: account.id.toString(),
-        disbursementTypeName: account.name,
-        accountCode: account.expenseCoa!.accountCode,
-        accountTitle: account.expenseCoa!.accountTitle,
+        accountId: account.id.toString(),
+        accountCode: account.accountCode,
+        accountTitle: account.accountTitle,
       })),
     };
   }
@@ -95,17 +88,17 @@ export class CashAdvanceTypeService {
       where: { companyId, name: { equals: name, mode: 'insensitive' }, ...(existing ? { id: { not: existing.id } } : {}) },
     });
     if (duplicate) throw new BadRequestException('A Cash Advance Type with this name already exists.');
-    const advanceDisbursementTypeId =
-      dto.advanceDisbursementTypeId === undefined
-        ? (existing?.advanceDisbursementTypeId ?? null)
-        : dto.advanceDisbursementTypeId
-          ? parsePositiveBigIntId(dto.advanceDisbursementTypeId, 'Advance Account ID')
+    const advanceAccountId =
+      dto.advanceAccountId === undefined
+        ? (existing?.advanceAccountId ?? null)
+        : dto.advanceAccountId
+          ? parsePositiveBigIntId(dto.advanceAccountId, 'Advance Account ID')
           : null;
-    if (advanceDisbursementTypeId || !existing || existing.status === 'ACTIVE') {
-      await resolveCashAdvanceTypeAccount(this.books.persistence, companyId, advanceDisbursementTypeId);
+    if (advanceAccountId || !existing || existing.status === 'ACTIVE') {
+      await resolveCashAdvanceTypeAccount(this.books.persistence, companyId, advanceAccountId);
     }
     const data = {
-      advanceDisbursementTypeId,
+      advanceAccountId,
       name,
       description: dto.description?.trim() || null,
       liquidationTermId: liquidationTerm?.id ?? null,
@@ -156,7 +149,7 @@ export class CashAdvanceTypeService {
     ensureModuleAction(user, companyId, 'CATM', PermissionAction.UPDATE, 'You do not have permission to update Cash Advance Types.');
     const existing = await this.books.persistence.cashAdvanceType.findFirst({ where: { id: parsePositiveBigIntId(id, 'Cash Advance Type ID'), companyId } });
     if (!existing) throw new BadRequestException('Cash Advance Type was not found.');
-    if (status === 'ACTIVE') await resolveCashAdvanceTypeAccount(this.books.persistence, companyId, existing.advanceDisbursementTypeId);
+    if (status === 'ACTIVE') await resolveCashAdvanceTypeAccount(this.books.persistence, companyId, existing.advanceAccountId);
     const record = await this.books.persistence.cashAdvanceType.update({
       where: { id: existing.id },
       data: { status, updatedByUserId: user.id },
@@ -175,11 +168,10 @@ export class CashAdvanceTypeService {
   private response(record: CashAdvanceTypeRecord, userNames: Map<number, string>) {
     return {
       ...record,
-      advanceDisbursementType: undefined,
-      advanceDisbursementTypeId: record.advanceDisbursementTypeId?.toString() ?? null,
-      advanceDisbursementTypeName: record.advanceDisbursementType?.name ?? null,
-      advanceAccountCode: record.advanceDisbursementType?.expenseCoa?.accountCode ?? null,
-      advanceAccountTitle: record.advanceDisbursementType?.expenseCoa?.accountTitle ?? null,
+      advanceAccount: undefined,
+      advanceAccountId: record.advanceAccountId?.toString() ?? null,
+      advanceAccountCode: record.advanceAccount?.accountCode ?? null,
+      advanceAccountTitle: record.advanceAccount?.accountTitle ?? null,
       liquidationTerm: undefined,
       defaultPaymentType: undefined,
       id: record.id.toString(),

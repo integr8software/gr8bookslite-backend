@@ -49,6 +49,13 @@ export class CashAdvanceSettingsResponseDto {
   @ApiProperty({ nullable: true, type: Number, description: 'Company default employee limit, used when an employee has no limit.' })
   defaultLimit!: number | null;
 
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: 'Fallback Employee Payable account (Chart of Accounts ID) for reimbursements when the employee has no Employee Payable Disbursement Type.',
+  })
+  employeePayableAccountId!: string | null;
+
   @ApiProperty({ enum: CashAdvanceOverLimitSubmissions, default: 'BLOCK', description: 'Allow Cash Advance Submission Above Limit.' })
   overLimitSubmission!: CashAdvanceOverLimitSubmission;
 

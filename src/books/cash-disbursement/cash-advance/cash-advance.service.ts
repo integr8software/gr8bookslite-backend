@@ -676,8 +676,8 @@ export class CashAdvanceService {
       throw new BadRequestException('Select an Advance Recipient.');
     }
 
-    const disbursementType = await resolveCashAdvanceTypeAccount(tx, companyId, cashAdvanceType.advanceDisbursementTypeId);
-    const disbursementAccount = disbursementType.expenseCoa!;
+    // The Cash Advance Type maps directly to its Employee Advance account; no Disbursement Type is involved.
+    const disbursementAccount = await resolveCashAdvanceTypeAccount(tx, companyId, cashAdvanceType.advanceAccountId);
     const accountCode = disbursementAccount.accountCode;
 
     const projectName = cleanOptional(dto.projectName) ?? cleanOptional(dto.projectRef);
@@ -791,8 +791,8 @@ export class CashAdvanceService {
       requestorPartyId: requestor?.id ?? null,
       requestorCodeSnapshot: requestorCode || null,
       requestorNameSnapshot: cleanOptional(dto.requestorName),
-      disbursementTypeId: disbursementType.id,
-      disbursementTypeSnapshot: disbursementType.name,
+      disbursementTypeId: null,
+      disbursementTypeSnapshot: null,
       disbursementAccountId: disbursementAccount.id,
       accountCodeSnapshot: accountCode,
       accountTitleSnapshot: disbursementAccount.accountTitle,

@@ -1450,6 +1450,77 @@ describe('CashAdvanceSettlementService guards', () => {
     expect(partiallyReimbursed.canClose).toBe(true);
   });
 
+  describe('Employee Payable account', () => {
+    const noPayableType = { ...advance, party: { employeePayableDisbursementType: null, partyTypes: ['EMPLOYEE'] } };
+
+    it('uses the employee payable Disbursement Type account first', async () => {
+      const { service, settings } = setup();
+      await expect(service['employeePayableAccount']({} as never, advance as never)).resolves.toEqual({
+        accountId: 13n,
+        disbursementType: advance.party.employeePayableDisbursementType,
+      });
+      expect(settings.getCashAdvanceSettings).not.toHaveBeenCalled();
+    });
+
+    it('falls back to the company Cash Advance settings account when the employee has no payable type', async () => {
+      const { service, settings } = setup();
+      jest.mocked(settings.getCashAdvanceSettings).mockResolvedValue({ ...DefaultCashAdvanceSettings, employeePayableAccountId: '13' });
+      await expect(service['employeePayableAccount']({} as never, noPayableType as never)).resolves.toEqual({ accountId: 13n, disbursementType: null });
+      expect(settings.getCashAdvanceSettings).toHaveBeenCalledWith(7, null, {});
+    });
+
+    it('lists the reimbursement with the settings account and no Disbursement Type', async () => {
+      const { service, tx, settings } = setup();
+      jest.mocked(settings.getCashAdvanceSettings).mockResolvedValue({ ...DefaultCashAdvanceSettings, employeePayableAccountId: '13' });
+      const accountant = { ...user, permissions: [...user.permissions, 'JV:view'] };
+      const date = new Date('2026-11-11');
+      tx.cashAdvance.findMany.mockResolvedValue([{ id: advance.id }]);
+      tx.cashAdvance.findFirst.mockResolvedValue({ ...noPayableType, amount: new Prisma.Decimal(2000), documentDate: date });
+      tx.chartAccount.findFirst.mockResolvedValue({ accountCode: '2010', accountTitle: 'Employee Payable' });
+      const releases = [
+        {
+          id: '1',
+          type: 'DV',
+          documentId: '31',
+          number: 'DV000001',
+          purpose: 'ADVANCE_RELEASE',
+          effective: true,
+          amount: new Prisma.Decimal(1000),
+          status: 'POSTED',
+        },
+      ];
+      jest.spyOn(service as never, 'documents').mockResolvedValue(releases as never);
+      tx.journalVoucher.findMany.mockResolvedValue([
+        {
+          id: 71n,
+          dvId: 31n,
+          cvId: null,
+          transactionNo: 'JV000001',
+          documentDate: date,
+          remarks: 'Internet expense',
+          status: 'POSTED',
+          details: detailRows([{ source: 'JV', grossAmount: 1200 }]),
+        },
+      ] as never);
+      const line = (accountId: bigint, debit: number, credit: number) => ({
+        accountId,
+        debit: new Prisma.Decimal(debit),
+        credit: new Prisma.Decimal(credit),
+        partyCodeSnapshot: 'EMP9',
+      });
+      tx.journalEntryHeader.findFirst.mockResolvedValue({
+        status: 'Posted',
+        totalDebit: new Prisma.Decimal(1200),
+        totalCredit: new Prisma.Decimal(1200),
+        details: [line(20n, 1200, 0), line(12n, 0, 1000), line(13n, 0, 200)],
+      });
+      const [record] = (await service.findSettlementCandidates(accountant, { purpose: 'REIMBURSEMENT', documentType: 'DV' })).records;
+      expect(record).toMatchObject({ availableAmount: 200, accountId: '13', accountCode: '2010', accountTitle: 'Employee Payable' });
+      expect(record.disbursementTypeId).toBeUndefined();
+      expect(record.blockedReason).toBeUndefined();
+    });
+  });
+
   it('offers and reserves a 200 reimbursement after liquidating 1200 from a 1000 partial release', async () => {
     const { service, tx } = setup();
     const accountant = { ...user, permissions: [...user.permissions, 'JV:view'] };

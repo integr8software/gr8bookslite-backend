@@ -323,15 +323,9 @@ describe('CashAdvanceService', () => {
     [{ result: 'EXCEEDS_EMPLOYEE', flagged: true }, 'evaluation'],
   ] as const)('stores no limit source and persists the submission evaluation (%p)', async (evaluation, expected) => {
     const tx = {
-      defaultAccount: {
-        findFirst: jest
-          .fn()
-          .mockResolvedValue({ id: 6n, name: 'Employee Advances', expenseCoa: { id: 8n, accountCode: '1130', accountTitle: 'Employee Advances' } }),
-      },
+      chartAccount: { findFirst: jest.fn().mockResolvedValue({ id: 8n, accountCode: '1130', accountTitle: 'Employee Advances' }) },
       cashAdvanceType: {
-        findFirst: jest
-          .fn()
-          .mockResolvedValue({ id: 4n, advanceDisbursementTypeId: 6n, name: 'Travel', limit: new Prisma.Decimal(1000), liquidationTerm: null }),
+        findFirst: jest.fn().mockResolvedValue({ id: 4n, advanceAccountId: 8n, name: 'Travel', limit: new Prisma.Decimal(1000), liquidationTerm: null }),
       },
       cashAdvance: { update: jest.fn().mockResolvedValue({ id: 91n }) },
       party: { findFirst: jest.fn().mockResolvedValue({ id: 9n }) },
@@ -366,15 +360,11 @@ describe('CashAdvanceService', () => {
 
   it('writes a single Cash Advance with its recipient, requestor and account', async () => {
     const tx = {
-      defaultAccount: {
-        findFirst: jest
-          .fn()
-          .mockResolvedValue({ id: 6n, name: 'Employee Advances', expenseCoa: { id: 8n, accountCode: '1130', accountTitle: 'Employee Advances' } }),
-      },
+      chartAccount: { findFirst: jest.fn().mockResolvedValue({ id: 8n, accountCode: '1130', accountTitle: 'Employee Advances' }) },
       cashAdvanceType: {
         findFirst: jest
           .fn()
-          .mockResolvedValue({ id: 4n, advanceDisbursementTypeId: 6n, name: 'Travel', limit: null, liquidationTerm: null, dueDateBasis: 'CASH_RELEASE' }),
+          .mockResolvedValue({ id: 4n, advanceAccountId: 8n, name: 'Travel', limit: null, liquidationTerm: null, dueDateBasis: 'CASH_RELEASE' }),
       },
       party: {
         findFirst: jest
@@ -421,8 +411,8 @@ describe('CashAdvanceService', () => {
         requestorPartyId: 10n,
         requestorCodeSnapshot: 'EMP-2',
         requestorNameSnapshot: 'Requestor',
-        disbursementTypeId: 6n,
-        disbursementTypeSnapshot: 'Employee Advances',
+        disbursementTypeId: null,
+        disbursementTypeSnapshot: null,
         disbursementAccountId: 8n,
         accountCodeSnapshot: '1130',
         particulars: 'Client meeting',
@@ -439,12 +429,8 @@ describe('CashAdvanceService', () => {
 
   it('rejects an Advance Recipient from another company', async () => {
     const tx = {
-      defaultAccount: {
-        findFirst: jest
-          .fn()
-          .mockResolvedValue({ id: 6n, name: 'Employee Advances', expenseCoa: { id: 8n, accountCode: '1130', accountTitle: 'Employee Advances' } }),
-      },
-      cashAdvanceType: { findFirst: jest.fn().mockResolvedValue({ id: 4n, advanceDisbursementTypeId: 6n, name: 'Travel', liquidationTerm: null }) },
+      chartAccount: { findFirst: jest.fn().mockResolvedValue({ id: 8n, accountCode: '1130', accountTitle: 'Employee Advances' }) },
+      cashAdvanceType: { findFirst: jest.fn().mockResolvedValue({ id: 4n, advanceAccountId: 8n, name: 'Travel', liquidationTerm: null }) },
       party: { findFirst: jest.fn().mockResolvedValue(null) },
       cashAdvance: { create: jest.fn() },
     };
@@ -465,13 +451,13 @@ describe('CashAdvanceService', () => {
   });
 
   it('persists optional bank transfer details', async () => {
-    const disbursementType = { id: 6n, name: 'Employee Advances', expenseCoa: { id: 8n, accountCode: '1130', accountTitle: 'Employee Advances' } };
+    const advanceAccount = { id: 8n, accountCode: '1130', accountTitle: 'Employee Advances' };
     const tx = {
-      defaultAccount: { findFirst: jest.fn().mockResolvedValue(disbursementType) },
+      chartAccount: { findFirst: jest.fn().mockResolvedValue(advanceAccount) },
       cashAdvanceType: {
         findFirst: jest
           .fn()
-          .mockResolvedValue({ id: 4n, advanceDisbursementTypeId: 6n, name: 'Travel', limit: null, liquidationTerm: null, dueDateBasis: 'CASH_RELEASE' }),
+          .mockResolvedValue({ id: 4n, advanceAccountId: 8n, name: 'Travel', limit: null, liquidationTerm: null, dueDateBasis: 'CASH_RELEASE' }),
       },
       party: { findFirst: jest.fn().mockResolvedValue({ id: 9n }) },
       bankAccount: { findFirst: jest.fn().mockResolvedValue({ id: 12n, accountNumber: '1234567890' }) },

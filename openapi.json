@@ -6071,6 +6071,298 @@
         ]
       }
     },
+    "/api/v1/maintenance/vehicle-types": {
+      "get": {
+        "operationId": "VehicleTypeController_findAll_v1",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Search vehicle type code, name, or description",
+            "schema": {
+              "maxLength": 120,
+              "example": "van",
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "description": "Vehicle type status filter",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ACTIVE",
+                "INACTIVE"
+              ]
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "description": "Page number",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "description": "Items per page",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "code",
+              "type": "string",
+              "enum": [
+                "code",
+                "name",
+                "status",
+                "createdAt",
+                "updatedAt"
+              ]
+            }
+          },
+          {
+            "name": "sortDirection",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "asc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleTypeListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get paginated list of vehicle types",
+        "tags": [
+          "Vehicle Types"
+        ]
+      },
+      "post": {
+        "operationId": "VehicleTypeController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateVehicleTypeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveVehicleTypeResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a vehicle type",
+        "tags": [
+          "Vehicle Types"
+        ]
+      }
+    },
+    "/api/v1/maintenance/vehicle-types/options": {
+      "get": {
+        "operationId": "VehicleTypeController_findOptions_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleTypeOptionsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get active vehicle type options",
+        "tags": [
+          "Vehicle Types"
+        ]
+      }
+    },
+    "/api/v1/maintenance/vehicle-types/{id}": {
+      "get": {
+        "operationId": "VehicleTypeController_findOne_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/VehicleTypeContainerResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get vehicle type details by ID",
+        "tags": [
+          "Vehicle Types"
+        ]
+      },
+      "patch": {
+        "operationId": "VehicleTypeController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateVehicleTypeDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveVehicleTypeResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a vehicle type",
+        "tags": [
+          "Vehicle Types"
+        ]
+      }
+    },
+    "/api/v1/maintenance/vehicle-types/{id}/status": {
+      "patch": {
+        "operationId": "VehicleTypeController_updateStatus_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateVehicleTypeStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveVehicleTypeResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Activate or deactivate a vehicle type",
+        "tags": [
+          "Vehicle Types"
+        ]
+      }
+    },
     "/api/v1/maintenance/project-maintenance": {
       "get": {
         "operationId": "ProjectMaintenanceController_findAll_v1",
@@ -12850,6 +13142,33 @@
         ]
       }
     },
+    "/api/v1/system-administration/approval-management/transactions/inbox": {
+      "get": {
+        "operationId": "ApprovalManagementController_findTransactionInbox_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalTransactionsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List pending and completed approval transactions for the mobile inbox",
+        "tags": [
+          "Approval Management"
+        ]
+      }
+    },
     "/api/v1/system-administration/approval-management/transactions/{moduleId}/{referenceId}/history": {
       "get": {
         "operationId": "ApprovalManagementController_findTransactionHistory_v1",
@@ -12882,6 +13201,119 @@
           }
         ],
         "summary": "Get approval action history for a transaction module record",
+        "tags": [
+          "Approval Management"
+        ]
+      }
+    },
+    "/api/v1/system-administration/approval-management/transactions/{moduleId}/{referenceId}/audit-trail": {
+      "get": {
+        "operationId": "ApprovalManagementController_findTransactionAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "referenceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalTransactionAuditTrailResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get audit trail events for an approval transaction",
+        "tags": [
+          "Approval Management"
+        ]
+      }
+    },
+    "/api/v1/system-administration/approval-management/notifications": {
+      "get": {
+        "operationId": "ApprovalManagementController_findUserNotifications_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Approval outcome notifications retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the current user’s approval outcome notifications",
+        "tags": [
+          "Approval Management"
+        ]
+      }
+    },
+    "/api/v1/system-administration/approval-management/notifications/read-all": {
+      "patch": {
+        "operationId": "ApprovalManagementController_markAllUserNotificationsRead_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Notifications marked as read."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark all approval outcome notifications as read",
+        "tags": [
+          "Approval Management"
+        ]
+      }
+    },
+    "/api/v1/system-administration/approval-management/notifications/{notificationId}/read": {
+      "patch": {
+        "operationId": "ApprovalManagementController_markUserNotificationRead_v1",
+        "parameters": [
+          {
+            "name": "notificationId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Notification marked as read."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark one approval outcome notification as read",
         "tags": [
           "Approval Management"
         ]
@@ -12974,6 +13406,53 @@
           }
         ],
         "summary": "Disapprove an approval transaction",
+        "tags": [
+          "Approval Management"
+        ]
+      }
+    },
+    "/api/v1/system-administration/approval-management/transactions/{transactionId}/return-for-revision": {
+      "post": {
+        "description": "Requires a non-empty reason of up to 500 characters.",
+        "operationId": "ApprovalManagementController_returnForRevision_v1",
+        "parameters": [
+          {
+            "name": "transactionId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReturnApprovalTransactionDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalTransactionResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Return an approval transaction for revision",
         "tags": [
           "Approval Management"
         ]
@@ -14249,6 +14728,45 @@
           }
         ],
         "summary": "Update a delivery receipt status",
+        "tags": [
+          "Delivery Receipt"
+        ]
+      }
+    },
+    "/api/v1/inventory/delivery-receipt/{id}/reverse": {
+      "post": {
+        "operationId": "DeliveryReceiptController_reverse_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReverseDeliveryReceiptDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Delivery receipt reversed."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reverse a posted delivery receipt (one time, audited); restores the deliverable Sales Order qty and stock",
         "tags": [
           "Delivery Receipt"
         ]
@@ -30347,6 +30865,280 @@
           "Purchase Order"
         ]
       }
+    },
+    "/api/v1/purchasing/purchase-journal": {
+      "get": {
+        "operationId": "PurchaseJournalController_findAll_v1",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Purchase journals retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List purchase journals",
+        "tags": [
+          "Purchase Journal"
+        ]
+      },
+      "post": {
+        "operationId": "PurchaseJournalController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePurchaseJournalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Purchase journal created."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a purchase journal",
+        "tags": [
+          "Purchase Journal"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-journal/transaction-number": {
+      "get": {
+        "operationId": "PurchaseJournalController_suggestTransactionNumber_v1",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Next purchase journal number suggested."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suggest the next purchase journal number",
+        "tags": [
+          "Purchase Journal"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-journal/{id}": {
+      "get": {
+        "operationId": "PurchaseJournalController_findOne_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Purchase journal retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a purchase journal",
+        "tags": [
+          "Purchase Journal"
+        ]
+      },
+      "patch": {
+        "operationId": "PurchaseJournalController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePurchaseJournalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Purchase journal updated."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a purchase journal",
+        "tags": [
+          "Purchase Journal"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-journal/{id}/status": {
+      "patch": {
+        "operationId": "PurchaseJournalController_updateStatus_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePurchaseJournalStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Purchase journal status updated."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update purchase journal status",
+        "tags": [
+          "Purchase Journal"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-journal/{id}/draft": {
+      "delete": {
+        "operationId": "PurchaseJournalController_deleteDraft_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Draft purchase journal deleted."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Permanently delete a draft purchase journal",
+        "tags": [
+          "Purchase Journal"
+        ]
+      }
     }
   },
   "info": {
@@ -39266,6 +40058,285 @@
           "denominations"
         ]
       },
+      "VehicleTypeResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "type": "string"
+          },
+          "createdBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "description",
+          "status",
+          "createdBy",
+          "createdAt",
+          "updatedBy",
+          "updatedAt"
+        ]
+      },
+      "VehicleTypeStatisticsResponseDto": {
+        "type": "object",
+        "properties": {
+          "totalVehicleTypes": {
+            "type": "number"
+          },
+          "activeVehicleTypes": {
+            "type": "number"
+          },
+          "inactiveVehicleTypes": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "totalVehicleTypes",
+          "activeVehicleTypes",
+          "inactiveVehicleTypes"
+        ]
+      },
+      "VehicleTypePaginationResponseDto": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "page",
+          "limit",
+          "total",
+          "totalPages"
+        ]
+      },
+      "VehicleTypePermissionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "canView": {
+            "type": "boolean"
+          },
+          "canCreate": {
+            "type": "boolean"
+          },
+          "canUpdate": {
+            "type": "boolean"
+          },
+          "canExport": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "canView",
+          "canCreate",
+          "canUpdate",
+          "canExport"
+        ]
+      },
+      "VehicleTypeListResponseDto": {
+        "type": "object",
+        "properties": {
+          "vehicleTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VehicleTypeResponseDto"
+            }
+          },
+          "statistics": {
+            "$ref": "#/components/schemas/VehicleTypeStatisticsResponseDto"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/VehicleTypePaginationResponseDto"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/VehicleTypePermissionsResponseDto"
+          }
+        },
+        "required": [
+          "vehicleTypes",
+          "statistics",
+          "pagination",
+          "permissions"
+        ]
+      },
+      "VehicleTypeOptionResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "VehicleTypeOptionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "vehicleTypes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/VehicleTypeOptionResponseDto"
+            }
+          }
+        },
+        "required": [
+          "vehicleTypes"
+        ]
+      },
+      "VehicleTypeContainerResponseDto": {
+        "type": "object",
+        "properties": {
+          "vehicleType": {
+            "$ref": "#/components/schemas/VehicleTypeResponseDto"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/VehicleTypePermissionsResponseDto"
+          }
+        },
+        "required": [
+          "vehicleType",
+          "permissions"
+        ]
+      },
+      "CreateVehicleTypeDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 50,
+            "example": "VAN"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 150,
+            "example": "Delivery Van"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "type": "string",
+            "default": "ACTIVE"
+          }
+        },
+        "required": [
+          "code",
+          "name"
+        ]
+      },
+      "SaveVehicleTypeResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "vehicleType": {
+            "$ref": "#/components/schemas/VehicleTypeResponseDto"
+          }
+        },
+        "required": [
+          "message",
+          "vehicleType"
+        ]
+      },
+      "UpdateVehicleTypeDto": {
+        "type": "object",
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 50,
+            "example": "VAN"
+          },
+          "name": {
+            "type": "string",
+            "maxLength": 150,
+            "example": "Delivery Van"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "type": "string",
+            "default": "ACTIVE"
+          }
+        }
+      },
+      "UpdateVehicleTypeStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "INACTIVE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
       "ProjectMaintenanceResponseDto": {
         "type": "object",
         "properties": {
@@ -43683,11 +44754,9 @@
       "CashAdvanceTypeAccountOptionDto": {
         "type": "object",
         "properties": {
-          "disbursementTypeId": {
-            "type": "string"
-          },
-          "disbursementTypeName": {
-            "type": "string"
+          "accountId": {
+            "type": "string",
+            "description": "Chart of Accounts ID."
           },
           "accountCode": {
             "type": "string"
@@ -43697,8 +44766,7 @@
           }
         },
         "required": [
-          "disbursementTypeId",
-          "disbursementTypeName",
+          "accountId",
           "accountCode",
           "accountTitle"
         ]
@@ -43720,13 +44788,10 @@
       "CashAdvanceTypeResponseDto": {
         "type": "object",
         "properties": {
-          "advanceDisbursementTypeId": {
+          "advanceAccountId": {
             "type": "string",
-            "nullable": true
-          },
-          "advanceDisbursementTypeName": {
-            "type": "string",
-            "nullable": true
+            "nullable": true,
+            "description": "Advance Account (Chart of Accounts ID)."
           },
           "advanceAccountCode": {
             "type": "string",
@@ -43826,8 +44891,7 @@
           }
         },
         "required": [
-          "advanceDisbursementTypeId",
-          "advanceDisbursementTypeName",
+          "advanceAccountId",
           "advanceAccountCode",
           "advanceAccountTitle",
           "id",
@@ -43869,10 +44933,10 @@
       "SaveCashAdvanceTypeDto": {
         "type": "object",
         "properties": {
-          "advanceDisbursementTypeId": {
+          "advanceAccountId": {
             "type": "string",
             "nullable": true,
-            "description": "Advance Account Disbursement Type ID. Required for active types."
+            "description": "Advance Account (Chart of Accounts ID, active posting account). Required for active types. Omit to keep the stored value."
           },
           "code": {
             "type": "string",
@@ -48248,10 +49312,66 @@
             "items": {
               "$ref": "#/components/schemas/ApprovalTransactionResponseDto"
             }
+          },
+          "historyTransactions": {
+            "description": "Completed approval transactions retained for history views.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalTransactionResponseDto"
+            }
           }
         },
         "required": [
           "transactions"
+        ]
+      },
+      "ApprovalTransactionAuditEventResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "actorName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "label",
+          "actorName",
+          "description",
+          "createdAt"
+        ]
+      },
+      "ApprovalTransactionAuditTrailResponseDto": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalTransactionAuditEventResponseDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "events",
+          "total"
         ]
       },
       "CashAdvanceRowApprovalDto": {
@@ -48300,6 +49420,19 @@
             "description": "Approver confirms the Cash Advance limit exception. Required to approve a Cash Advance submitted above a limit."
           }
         }
+      },
+      "ReturnApprovalTransactionDto": {
+        "type": "object",
+        "properties": {
+          "remarks": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Required reason explaining what the requester must revise."
+          }
+        },
+        "required": [
+          "remarks"
+        ]
       },
       "ApproverSetupModuleResponseDto": {
         "type": "object",
@@ -48985,6 +50118,11 @@
             "nullable": true,
             "description": "Company default employee limit, used when an employee has no limit."
           },
+          "employeePayableAccountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fallback Employee Payable account (Chart of Accounts ID) for reimbursements when the employee has no Employee Payable Disbursement Type."
+          },
           "overLimitSubmission": {
             "enum": [
               "BLOCK",
@@ -49032,6 +50170,7 @@
           "defaultLiquidationHours",
           "allowLiquidationTermOverride",
           "defaultLimit",
+          "employeePayableAccountId",
           "overLimitSubmission",
           "allowMultipleRefundDestinations",
           "allowedRefundDocumentTypes"
@@ -49898,6 +51037,20 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "ReverseDeliveryReceiptDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Why the posted delivery receipt is reversed (saved in the audit trail)",
+            "example": "Customer returned the goods."
+          }
+        },
+        "required": [
+          "reason"
         ]
       },
       "SaveWarehouseStockOpeningDto": {
@@ -52325,6 +53478,12 @@
             "minimum": 0,
             "example": 5000,
             "description": "Company default employee Cash Advance limit, used when an employee has no limit. Null clears it; omit to keep the current value."
+          },
+          "employeePayableAccountId": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[1-9]\\d*$",
+            "description": "Fallback Employee Payable account (Chart of Accounts ID, active posting account) used for reimbursements when the employee has no Employee Payable Disbursement Type. Null clears it."
           },
           "overLimitSubmission": {
             "enum": [
@@ -59566,6 +60725,19 @@
           "description": {
             "type": "string"
           },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Account (Chart of Accounts ID) saved on the line."
+          },
+          "accountCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountTitle": {
+            "type": "string",
+            "nullable": true
+          },
           "partyCode": {
             "type": "string",
             "nullable": true
@@ -60042,13 +61214,30 @@
             "type": "string",
             "nullable": true
           },
+          "description": {
+            "type": "string",
+            "maxLength": 250,
+            "description": "Collection Type name, or the account title when the line has no Collection Type."
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 30,
+            "description": "Account (Chart of Accounts ID) credited by this line, e.g. a Cash Advance refund."
+          },
+          "accountCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "accountTitle": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
           "lineNumber": {
             "type": "number",
             "minimum": 1
-          },
-          "description": {
-            "type": "string",
-            "maxLength": 250
           },
           "particulars": {
             "type": "string",
@@ -60121,8 +61310,8 @@
           }
         },
         "required": [
-          "lineNumber",
           "description",
+          "lineNumber",
           "vatPercent",
           "cwtPercent",
           "netAmount",
@@ -60578,6 +61767,19 @@
           },
           "description": {
             "type": "string"
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Account (Chart of Accounts ID) saved on the line."
+          },
+          "accountCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountTitle": {
+            "type": "string",
+            "nullable": true
           },
           "partyCode": {
             "type": "string",
@@ -61287,8 +62489,24 @@
           "description": {
             "type": "string",
             "maxLength": 250,
-            "example": "Service Revenue",
-            "description": "Collection Type selected in the item row."
+            "description": "Collection Type selected in the item row.",
+            "example": "Service Revenue"
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 30,
+            "description": "Account (Chart of Accounts ID) credited by this line, e.g. a Cash Advance refund."
+          },
+          "accountCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "accountTitle": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
           },
           "particulars": {
             "type": "string",
@@ -61823,6 +63041,19 @@
           "description": {
             "type": "string"
           },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Account (Chart of Accounts ID) saved on the line."
+          },
+          "accountCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountTitle": {
+            "type": "string",
+            "nullable": true
+          },
           "partyCode": {
             "type": "string",
             "nullable": true
@@ -62299,8 +63530,24 @@
           "description": {
             "type": "string",
             "maxLength": 250,
-            "example": "Service Revenue",
-            "description": "Collection Type selected in the item row."
+            "description": "Collection Type selected in the item row.",
+            "example": "Service Revenue"
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 30,
+            "description": "Account (Chart of Accounts ID) credited by this line, e.g. a Cash Advance refund."
+          },
+          "accountCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "accountTitle": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
           },
           "particulars": {
             "type": "string",
@@ -73124,11 +74371,18 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
+              "RETURNED_FOR_REVISION",
               "POSTED",
               "DISAPPROVED",
               "CANCELLED"
             ],
             "type": "string"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
           },
           "items": {
             "type": "array",
@@ -73159,6 +74413,7 @@
           "currency",
           "exchangeRate",
           "status",
+          "attachments",
           "items",
           "createdAt"
         ]
@@ -73322,6 +74577,13 @@
       "CreatePurchaseRequestDto": {
         "type": "object",
         "properties": {
+          "attachments": {
+            "type": "array",
+            "description": "Supporting attachments and OCR data",
+            "items": {
+              "type": "object"
+            }
+          },
           "saveAsDraft": {
             "type": "boolean",
             "description": "Keep the purchase request in Draft status."
@@ -73436,6 +74698,13 @@
       "UpdatePurchaseRequestDto": {
         "type": "object",
         "properties": {
+          "attachments": {
+            "type": "array",
+            "description": "Supporting attachments and OCR data",
+            "items": {
+              "type": "object"
+            }
+          },
           "saveAsDraft": {
             "type": "boolean",
             "description": "Keep the purchase request in Draft status."
@@ -73548,6 +74817,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
+              "RETURNED_FOR_REVISION",
               "POSTED",
               "DISAPPROVED",
               "CANCELLED"
@@ -74542,6 +75812,285 @@
             }
           }
         }
+      },
+      "PurchaseJournalLineDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "Client row id, echoed back for UI row tracking."
+          },
+          "accountCode": {
+            "type": "string",
+            "maxLength": 20,
+            "example": "6100",
+            "description": "Posting account code"
+          },
+          "accountTitle": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 250,
+            "example": "Office Supplies Expense"
+          },
+          "debit": {
+            "type": "number",
+            "minimum": 0,
+            "example": 1000
+          },
+          "credit": {
+            "type": "number",
+            "minimum": 0,
+            "example": 0
+          },
+          "partyCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "partyName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "vatType": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "atcCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 150,
+            "description": "Responsibility center name"
+          },
+          "particulars": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "refNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "accountCode",
+          "debit",
+          "credit"
+        ]
+      },
+      "CreatePurchaseJournalDto": {
+        "type": "object",
+        "properties": {
+          "saveAsDraft": {
+            "type": "boolean",
+            "description": "Keep the purchase journal in Draft status."
+          },
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "transNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "Required only when PJ numbering is manual."
+          },
+          "journalDate": {
+            "type": "string"
+          },
+          "postingDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "partyCode": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Supplier party code"
+          },
+          "supplierAddress": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "supplierTin": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "invoiceNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "invoiceDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "referenceNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "PO / RR reference"
+          },
+          "terms": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "dueDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "currency": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 10,
+            "default": "PHP"
+          },
+          "exchangeRate": {
+            "type": "number",
+            "minimum": 0,
+            "default": 1
+          },
+          "responsibilityCenterId": {
+            "type": "string",
+            "nullable": true
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseJournalLineDto"
+            }
+          }
+        },
+        "required": [
+          "journalDate",
+          "partyCode",
+          "lines"
+        ]
+      },
+      "UpdatePurchaseJournalDto": {
+        "type": "object",
+        "properties": {
+          "saveAsDraft": {
+            "type": "boolean",
+            "description": "Keep the purchase journal in Draft status."
+          },
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "transNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "Required only when PJ numbering is manual."
+          },
+          "journalDate": {
+            "type": "string"
+          },
+          "postingDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "partyCode": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Supplier party code"
+          },
+          "supplierAddress": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "supplierTin": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "invoiceNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "invoiceDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "referenceNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "PO / RR reference"
+          },
+          "terms": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "dueDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "currency": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 10,
+            "default": "PHP"
+          },
+          "exchangeRate": {
+            "type": "number",
+            "minimum": 0,
+            "default": 1
+          },
+          "responsibilityCenterId": {
+            "type": "string",
+            "nullable": true
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseJournalLineDto"
+            }
+          }
+        }
+      },
+      "UpdatePurchaseJournalStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "DRAFT",
+              "FOR_APPROVAL",
+              "POSTED",
+              "DISAPPROVED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ]
       }
     }
   }
