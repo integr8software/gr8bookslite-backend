@@ -45,7 +45,7 @@ import {
   calculateModuleAddOns,
   calculateProratedAddOnCharge,
   getBillingCycleMonthMultiplier,
-  isSatelliteBilledSeparately,
+  isUsageAddOnPurchasable,
   UsageAddOnPriceQuery,
 } from '../workspace/billing-subscriptions/utils/billing-quote.util';
 import { SubscribeCompanyDto } from './dto/subscribe-company.dto';
@@ -922,6 +922,18 @@ export class BillingService {
    * Only ACTIVE/TRIALING subscriptions are charged; other states keep their existing validation.
    */
   async resolveAddOnQuote(companyId: number, purpose: AddOnPurpose, now = new Date()) {
+    // Satellites share the Branch add-on (one status and price for both).
+    const metric = purpose === BillingPaymentPurpose.ADDITIONAL_USER ? SubscriptionUsageMetric.USER : SubscriptionUsageMetric.BRANCH;
+    const usageAddOns = await this.loadUsageAddOns();
+
+    if (!isUsageAddOnPurchasable(metric, usageAddOns)) {
+      throw new ForbiddenException({
+        statusCode: HttpStatus.FORBIDDEN,
+        code: 'ADDON_UNAVAILABLE',
+        message: `Additional ${metric === SubscriptionUsageMetric.USER ? 'users' : 'branches and satellites'} are not available for purchase right now.`,
+      });
+    }
+
     const subscription = await this.prisma.companySubscription.findFirst({
       where: { companyId },
       orderBy: [{ startsAt: 'desc' }, { createdAt: 'desc' }],
@@ -964,16 +976,8 @@ export class BillingService {
       };
     }
 
-    const usageAddOns = await this.loadUsageAddOns();
-    const usage = await this.countBillableUsage(companyId, usageAddOns);
-    const metric =
-      purpose === BillingPaymentPurpose.ADDITIONAL_USER
-        ? SubscriptionUsageMetric.USER
-        : purpose === BillingPaymentPurpose.ADDITIONAL_SATELLITE && usage.satellitesSeparate
-          ? SubscriptionUsageMetric.SATELLITE
-          : SubscriptionUsageMetric.BRANCH;
-    const currentCount =
-      metric === SubscriptionUsageMetric.USER ? usage.users : metric === SubscriptionUsageMetric.SATELLITE ? usage.satellites : usage.branches;
+    const usage = await this.countBillableUsage(companyId);
+    const currentCount = metric === SubscriptionUsageMetric.USER ? usage.users : usage.branches;
     let periodStart = subscription.currentPeriodStartAt ?? subscription.startsAt;
 
     if (periodStart.getTime() >= periodEnd.getTime()) {
@@ -1227,7 +1231,7 @@ export class BillingService {
         where: { id: input.planId },
         select: { usageRules: { where: { isActive: true } }, discountTiers: { where: { isActive: true } } },
       }),
-      this.countBillableUsage(input.companyId, usageAddOns),
+      this.countBillableUsage(input.companyId),
       this.prisma.companySubscriptionAddOn.findMany({
         where: { companySubscriptionId: input.subscriptionId, status: CompanySubscriptionAddOnStatus.ACTIVE },
         include: { addOn: { include: { prices: { where: { isActive: true } } } } },
@@ -1236,7 +1240,6 @@ export class BillingService {
     const pricing = { billingCycle: input.billingCycle, usageRules: plan?.usageRules ?? [], discountTiers: plan?.discountTiers ?? [], usageAddOns };
     const usageTotal =
       calculateMetricAddOnQuote({ ...pricing, metric: SubscriptionUsageMetric.BRANCH, actualCount: usage.branches }).billingAmountInCents +
-      calculateMetricAddOnQuote({ ...pricing, metric: SubscriptionUsageMetric.SATELLITE, actualCount: usage.satellites }).billingAmountInCents +
       calculateMetricAddOnQuote({ ...pricing, metric: SubscriptionUsageMetric.USER, actualCount: usage.users }).billingAmountInCents;
 
     return usageTotal + calculateModuleAddOns(grants, input.billingCycle).reduce((sum, item) => sum + item.billingAmountInCents, 0);
@@ -1362,20 +1365,23 @@ export class BillingService {
     return this.prisma.addOn.findMany(UsageAddOnPriceQuery);
   }
 
-  /** Billable unit counts; satellites count as branches until the Satellite add-on price is active. */
-  private async countBillableUsage(companyId: number, usageAddOns: Awaited<ReturnType<BillingService['loadUsageAddOns']>>) {
-    const [branches, satellites, users] = await Promise.all([
-      this.prisma.companyUnit.count({ where: { companyId, isActive: true, type: CompanyUnitType.BRANCH } }),
-      this.prisma.companyUnit.count({ where: { companyId, isActive: true, type: CompanyUnitType.SATELLITE } }),
+  /** Billable unit counts; satellites count as branches (they share the Branch add-on). */
+  private async countBillableUsage(companyId: number) {
+    const [branches, users] = await Promise.all([
+      this.prisma.companyUnit.count({ where: { companyId, isActive: true, type: { in: [CompanyUnitType.BRANCH, CompanyUnitType.SATELLITE] } } }),
       this.prisma.membership.count({ where: { companyId, status: { not: MembershipStatus.REMOVED } } }),
     ]);
-    const satellitesSeparate = isSatelliteBilledSeparately(usageAddOns);
+
+    return { branches, users };
+  }
+
+  /** Whether new branches/satellites and users can be purchased (their usage add-on is ACTIVE). */
+  async getUsageAddOnAvailability() {
+    const usageAddOns = await this.loadUsageAddOns();
 
     return {
-      satellitesSeparate,
-      branches: satellitesSeparate ? branches : branches + satellites,
-      satellites: satellitesSeparate ? satellites : 0,
-      users,
+      branch: isUsageAddOnPurchasable(SubscriptionUsageMetric.BRANCH, usageAddOns),
+      user: isUsageAddOnPurchasable(SubscriptionUsageMetric.USER, usageAddOns),
     };
   }
 

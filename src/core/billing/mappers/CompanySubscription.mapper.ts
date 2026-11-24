@@ -76,6 +76,9 @@ export function mapCompanySubscription(subscription: CompanySubscriptionDetails)
         name: module.name,
         isEnabled: true,
       })),
+      systemCodes: subscription.plan.systems
+        .filter((planSystem) => planSystem.isEnabled && planSystem.system.isActive)
+        .map((planSystem) => planSystem.system.code),
     },
     billingCustomer: subscription.billingCustomer
       ? {

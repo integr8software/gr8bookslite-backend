@@ -113,11 +113,18 @@ describe('BillingService', () => {
       },
       ...overrides,
     });
+    // Active usage add-ons priced like the plan rules, so purchases are allowed.
+    const usageAddOn = (usageMetric: string, priceInCents: number, isActive = true) => ({
+      usageMetric,
+      isActive,
+      prices: [{ billingCycle: BillingCycle.MONTHLY, priceInCents }],
+    });
+    const activeUsageAddOns = [usageAddOn('USER', 31000), usageAddOn('BRANCH', 62000)];
     const addOnPrisma = (sub: unknown, memberCount: number) => ({
       companySubscription: { findFirst: jest.fn().mockResolvedValue(sub) },
       membership: { count: jest.fn().mockResolvedValue(memberCount) },
       companyUnit: { count: jest.fn().mockResolvedValue(0) },
-      addOn: { findMany: jest.fn().mockResolvedValue([]) },
+      addOn: { findMany: jest.fn().mockResolvedValue(activeUsageAddOns) },
       billingPaymentAttempt: { findUnique: jest.fn() },
       billingPaymentMethod: { findUnique: jest.fn().mockResolvedValue({ brand: 'visa', last4: '4242' }) },
     });
@@ -139,24 +146,30 @@ describe('BillingService', () => {
       expect(payment).toEqual({ billingMode: 'AUTO', paymentMethod: { brand: 'visa', last4: '4242' } });
     });
 
-    it('prices a satellite with the active Satellite add-on, and as a branch while it is inactive', async () => {
-      const satelliteAddOn = (isActive: boolean) => ({
-        usageMetric: 'SATELLITE',
-        isActive,
-        prices: [{ billingCycle: BillingCycle.MONTHLY, priceInCents: 15500 }],
-      });
+    it('prices a satellite with the shared Branch add-on and counts it with branches', async () => {
       const sub = subscription({
         plan: { currency: 'PHP', prices: [], usageRules: [{ metric: 'BRANCH', freeCount: 1, unitPriceInCents: 62000 }], discountTiers: [] },
       });
-      const priced = { ...addOnPrisma(sub, 0), addOn: { findMany: jest.fn().mockResolvedValue([satelliteAddOn(true)]) } };
-      const fallback = { ...addOnPrisma(sub, 0), addOn: { findMany: jest.fn().mockResolvedValue([satelliteAddOn(false)]) } };
-
-      const separate = await createService(priced).service.resolveAddOnQuote(20, BillingPaymentPurpose.ADDITIONAL_SATELLITE, now);
-      const asBranch = await createService(fallback).service.resolveAddOnQuote(20, BillingPaymentPurpose.ADDITIONAL_SATELLITE, now);
+      const prisma = addOnPrisma(sub, 0);
+      const { quote } = await createService(prisma).service.resolveAddOnQuote(20, BillingPaymentPurpose.ADDITIONAL_SATELLITE, now);
 
       // 8 of 31 days remain.
-      expect(separate.quote).toMatchObject({ requiresPayment: true, fullCycleAmountInCents: 15500, amountInCents: 4000 });
-      expect(asBranch.quote).toMatchObject({ requiresPayment: true, fullCycleAmountInCents: 62000, amountInCents: 16000 });
+      expect(quote).toMatchObject({ requiresPayment: true, fullCycleAmountInCents: 62000, amountInCents: 16000 });
+      expect(prisma.companyUnit.count).toHaveBeenCalledWith({ where: expect.objectContaining({ type: { in: ['BRANCH', 'SATELLITE'] } }) });
+    });
+
+    it('blocks purchases while the usage add-on is inactive, before any payment check', async () => {
+      const prisma = {
+        ...addOnPrisma(subscription(), 3),
+        addOn: { findMany: jest.fn().mockResolvedValue([usageAddOn('USER', 31000, false), usageAddOn('BRANCH', 62000)]) },
+      };
+      const { service } = createService(prisma);
+
+      await expect(
+        service.requireAddOnPayment({ id: 7 } as AuthUser, { companyId: 20, purpose: BillingPaymentPurpose.ADDITIONAL_USER }),
+      ).rejects.toBeInstanceOf(ForbiddenException);
+      await expect(service.resolveAddOnQuote(20, BillingPaymentPurpose.ADDITIONAL_SATELLITE, now)).resolves.toBeDefined();
+      await expect(service.getUsageAddOnAvailability()).resolves.toEqual({ branch: true, user: false });
     });
 
     it('does not charge without a usable subscription', async () => {

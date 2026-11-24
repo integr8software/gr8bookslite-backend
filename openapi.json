@@ -2296,6 +2296,33 @@
         ]
       }
     },
+    "/api/v1/billing/usage-add-ons/availability": {
+      "get": {
+        "operationId": "BillingController_getUsageAddOnAvailability_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageAddOnAvailabilityResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Whether new branches/satellites and users can be purchased",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
     "/api/v1/billing/add-on-quote": {
       "post": {
         "operationId": "BillingController_getAddOnQuote_v1",
@@ -34378,6 +34405,13 @@
             "items": {
               "$ref": "#/components/schemas/BillingPlanModuleResponseDto"
             }
+          },
+          "systemCodes": {
+            "type": "array",
+            "description": "Enabled, active system codes on the plan (e.g. BOOKS, PAYROLL, CRM).",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -34393,7 +34427,8 @@
           "usageRules",
           "discountTiers",
           "moduleKeys",
-          "modules"
+          "modules",
+          "systemCodes"
         ]
       },
       "BillingCustomerResponseDto": {
@@ -34842,6 +34877,21 @@
           "checkoutSessionId",
           "checkoutUrl",
           "status"
+        ]
+      },
+      "UsageAddOnAvailabilityResponseDto": {
+        "type": "object",
+        "properties": {
+          "branch": {
+            "type": "boolean"
+          },
+          "user": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "branch",
+          "user"
         ]
       },
       "AddOnQuoteDto": {

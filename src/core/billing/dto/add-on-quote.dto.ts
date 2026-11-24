@@ -53,3 +53,10 @@ export class AddOnQuoteResponseDto {
   daysRemaining!: number;
   daysInPeriod!: number;
 }
+
+export class UsageAddOnAvailabilityResponseDto {
+  /** New branches and satellites can be purchased (shared Branch add-on is ACTIVE). */
+  branch!: boolean;
+  /** New users can be purchased (User add-on is ACTIVE). */
+  user!: boolean;
+}

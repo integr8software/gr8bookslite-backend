@@ -343,6 +343,9 @@ export class CompanySubscriptionPlanResponseDto {
 
   @ApiProperty({ type: [BillingPlanModuleResponseDto] })
   modules!: BillingPlanModuleResponseDto[];
+
+  @ApiProperty({ type: [String], description: 'Enabled, active system codes on the plan (e.g. BOOKS, PAYROLL, CRM).' })
+  systemCodes!: string[];
 }
 
 export class CompanySubscriptionResponseDto {
