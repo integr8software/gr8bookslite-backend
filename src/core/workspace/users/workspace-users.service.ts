@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpStatus, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   AccessScopeLevel,
@@ -204,6 +204,22 @@ export class WorkspaceUsersService {
       if (userWithNewEmail) {
         throw new ConflictException('Email is already in use.');
       }
+    }
+
+    // Joining another company adds a seat, so it is blocked while the User add-on is inactive.
+    const currentCompanyIds = (
+      await this.prisma.membership.findMany({
+        where: { userId, status: { not: MembershipStatus.REMOVED } },
+        select: { companyId: true },
+      })
+    ).map(({ companyId }) => companyId);
+
+    if (assignments.some(({ companyId }) => !currentCompanyIds.includes(companyId)) && !(await this.billingService.getUsageAddOnAvailability()).user) {
+      throw new ForbiddenException({
+        statusCode: HttpStatus.FORBIDDEN,
+        code: 'ADDON_UNAVAILABLE',
+        message: 'Additional users are not available for purchase right now.',
+      });
     }
 
     const updatedUser = await this.prisma.$transaction(async (tx) => {

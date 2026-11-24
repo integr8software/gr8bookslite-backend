@@ -1010,4 +1010,38 @@ export const SystemDefaultOcrModuleConfigs: readonly DefaultOcrModuleConfig[] = 
       },
     ],
   },
+  {
+    // Scan-and-store only: the counted sheet is produced in the module, so nothing is auto-filled.
+    moduleCode: 'PRCS',
+    moduleName: 'PCF/RF Count Sheet',
+    documentType: 'Cash Count Sheet',
+    category: 'Cash Management',
+    ocrEnabled: true,
+    reviewPolicy: 'Review Low-Confidence Fields',
+    defaultConfidenceThreshold: 80,
+    extractLineItems: false,
+    status: 'Active',
+    fieldRules: [
+      {
+        id: 'prcs-1',
+        fieldKey: 'documentDate',
+        label: 'Date of Count',
+        dataType: 'date',
+        extractionEnabled: true,
+        required: false,
+        confidenceThreshold: 85,
+        autoFill: false,
+      },
+      {
+        id: 'prcs-2',
+        fieldKey: 'totalAmount',
+        label: 'Total Cash Counted',
+        dataType: 'currency',
+        extractionEnabled: true,
+        required: false,
+        confidenceThreshold: 90,
+        autoFill: false,
+      },
+    ],
+  },
 ];

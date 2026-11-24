@@ -96,9 +96,9 @@ function findActiveUsageAddOn(metric: SubscriptionUsageMetric, usageAddOns: Usag
   return usageAddOns.find((addOn) => addOn.usageMetric === metric && addOn.isActive);
 }
 
-/** Satellites get their own price only once the Satellite usage add-on is active; until then they bill as branches. */
-export function isSatelliteBilledSeparately(usageAddOns: UsageAddOnPriceLike[] = []): boolean {
-  return !!findActiveUsageAddOn(SubscriptionUsageMetric.SATELLITE, usageAddOns);
+/** New units can be purchased only while the metric's usage add-on is ACTIVE; existing units are unaffected. */
+export function isUsageAddOnPurchasable(metric: SubscriptionUsageMetric, usageAddOns: UsageAddOnPriceLike[] = []): boolean {
+  return !!findActiveUsageAddOn(metric, usageAddOns);
 }
 
 /**

@@ -9,22 +9,117 @@ concurrency:
   group: backend-staging
   cancel-in-progress: false
 
+env:
+  APP_ROOT: I:\Gr8BooksNeo\apps\backend-shared-dev
+  # Separate checkout used to install and build the candidate while the
+  # current staging backend keeps serving traffic.
+  PREFLIGHT_ROOT: I:\Gr8BooksNeo\apps\backend-shared-dev-preflight
+  PM2_APP: gr8booksneo-backend-shared-dev
+  LOCAL_HEALTH_URL: http://127.0.0.1:3002/api/v1/health
+
 jobs:
   deploy:
     runs-on:
       - self-hosted
       - Windows
       - X64
-    timeout-minutes: 20
+    timeout-minutes: 45
 
     defaults:
       run:
         shell: powershell
 
     steps:
+      - name: Record deployment state
+        run: |
+          $ErrorActionPreference = "Stop"
+          $stateDirectory = Join-Path $env:RUNNER_TEMP "backend-staging-deploy"
+          New-Item -ItemType Directory -Path $stateDirectory -Force | Out-Null
+          $previousSha = (git -C $env:APP_ROOT rev-parse HEAD).Trim()
+          if ($LASTEXITCODE -ne 0 -or [string]::IsNullOrWhiteSpace($previousSha)) {
+            throw "Unable to read the currently deployed backend commit."
+          }
+          Set-Content -LiteralPath (Join-Path $stateDirectory "previous-sha.txt") -Value $previousSha -Encoding ascii
+          Set-Content -LiteralPath (Join-Path $stateDirectory "stage.txt") -Value "preflight" -Encoding ascii
+          "STATE_DIRECTORY=$stateDirectory" >> $env:GITHUB_ENV
+          Write-Host "Currently deployed: $previousSha"
+          Write-Host "Deploying:          $env:GITHUB_SHA"
+
+      # Everything that can fail without touching the database runs here,
+      # while the current backend is still online. A broken install, Prisma
+      # client, build or migration history stops the deploy with staging up.
+      - name: Preflight - install, generate and build the candidate
+        run: |
+          $ErrorActionPreference = "Stop"
+
+          function Assert-Success {
+            param([string]$Step)
+            if ($LASTEXITCODE -ne 0) {
+              throw "Preflight: $Step failed with exit code $LASTEXITCODE. The running staging backend was not touched."
+            }
+          }
+
+          git -C $env:APP_ROOT fetch --no-tags origin staging:refs/remotes/origin/staging
+          Assert-Success "Git fetch"
+
+          if (-not (Test-Path -LiteralPath (Join-Path $env:PREFLIGHT_ROOT ".git"))) {
+            git -C $env:APP_ROOT worktree prune
+            git -C $env:APP_ROOT worktree add --detach $env:PREFLIGHT_ROOT $env:GITHUB_SHA
+            Assert-Success "Create preflight checkout"
+          }
+
+          Set-Location $env:PREFLIGHT_ROOT
+          git reset --hard $env:GITHUB_SHA
+          Assert-Success "Preflight checkout"
+          # Keep node_modules so the preflight install stays incremental.
+          git clean -fdx -e node_modules
+          Assert-Success "Preflight clean"
+
+          corepack pnpm install --frozen-lockfile --prod=false
+          Assert-Success "Dependency installation"
+
+          node scripts/generate-prisma-client.cjs
+          Assert-Success "Prisma client generation"
+
+          corepack pnpm run build
+          Assert-Success "Backend build"
+
+      - name: Preflight - verify staging migration history
+        run: |
+          $ErrorActionPreference = "Stop"
+          # Read-only check of the staging migration table against the
+          # candidate's migration files: blocks failed, edited or missing
+          # migrations before the backend is stopped. Pending ones are allowed.
+          $appEnvFile = Join-Path $env:APP_ROOT ".env"
+          $preflightEnvFile = Join-Path $env:PREFLIGHT_ROOT ".env"
+          $copiedEnvFile = $false
+          try {
+            if ((Test-Path -LiteralPath $appEnvFile -PathType Leaf) -and -not (Test-Path -LiteralPath $preflightEnvFile)) {
+              Copy-Item -LiteralPath $appEnvFile -Destination $preflightEnvFile
+              $copiedEnvFile = $true
+            }
+            Set-Location $env:PREFLIGHT_ROOT
+            corepack pnpm run db:verify-migrations:staging
+            if ($LASTEXITCODE -ne 0) {
+              throw "Preflight: staging migration history is not safe to deploy on (exit $LASTEXITCODE). The running staging backend was not touched."
+            }
+          }
+          finally {
+            if ($copiedEnvFile) {
+              Remove-Item -LiteralPath $preflightEnvFile -Force -ErrorAction SilentlyContinue
+            }
+          }
+
       - name: Deploy backend staging
         run: |
           $ErrorActionPreference = "Stop"
+          $stageFile = Join-Path $env:STATE_DIRECTORY "stage.txt"
+
+          function Set-Stage {
+            param([string]$Stage)
+            Set-Content -LiteralPath $stageFile -Value $Stage -Encoding ascii
+            Write-Host "== Stage: $Stage"
+          }
 
           function Assert-Success {
             param([string]$Step)
@@ -33,12 +128,9 @@ jobs:
             }
           }
 
-          Set-Location "I:\Gr8BooksNeo\apps\backend-shared-dev"
+          Set-Location $env:APP_ROOT
 
           # 1. Checkout exact staging commit
-          git fetch --no-tags origin staging:refs/remotes/origin/staging
-          Assert-Success "Git fetch"
-
           git reset --hard $env:GITHUB_SHA
           Assert-Success "Git reset"
 
@@ -51,8 +143,9 @@ jobs:
 
           Write-Host "Deploying staging commit: $deployedSha"
 
-          # 2. Stop backend before replacing Prisma binaries
-          pm2 stop gr8booksneo-backend-shared-dev
+          # 2. Stop backend before replacing Prisma binaries (Windows locks them)
+          Set-Stage "stopped"
+          pm2 stop $env:PM2_APP
           Assert-Success "Stop backend"
 
           # 3. Install dependencies
@@ -68,8 +161,10 @@ jobs:
           Assert-Success "Backend build"
 
           # 6. Deploy Core and Books migrations
+          Set-Stage "migrating"
           corepack pnpm run db:migrate:staging
           Assert-Success "Staging migrations"
+          Set-Stage "migrated"
 
           # 7. Verify database status, history, and permissions
           corepack pnpm run db:verify:staging
@@ -83,11 +178,95 @@ jobs:
           corepack pnpm run db:repair:company-bootstrap:staging
           Assert-Success "Company bootstrap repair"
 
-          # 10. Restart backend after successful deployment
+          # 10. Record which commit this build belongs to (checked after deploy)
+          Set-Content -LiteralPath (Join-Path $env:APP_ROOT "dist\.deployed-sha") -Value $deployedSha -Encoding ascii
+
+          # 11. Restart backend after successful deployment
           pm2 startOrRestart ecosystem.config.cjs --update-env
           Assert-Success "PM2 restart"
 
           pm2 save
           Assert-Success "PM2 save"
 
+          Set-Stage "complete"
           Write-Host "Backend staging deployment completed successfully."
+
+      # Never leave staging stopped. Before migrations finish, the previous
+      # commit still matches the database, so roll back to it. After
+      # migrations succeeded, the new build matches the database, so start it.
+      # The job stays failed either way so the failure is investigated.
+      - name: Recover staging after a failed deployment
+        if: failure()
+        run: |
+          $ErrorActionPreference = "Continue"
+          $stage = (Get-Content -LiteralPath (Join-Path $env:STATE_DIRECTORY "stage.txt") -Raw -ErrorAction SilentlyContinue)
+          $stage = if ($stage) { $stage.Trim() } else { "unknown" }
+          $previousSha = (Get-Content -LiteralPath (Join-Path $env:STATE_DIRECTORY "previous-sha.txt") -Raw -ErrorAction SilentlyContinue)
+          $previousSha = if ($previousSha) { $previousSha.Trim() } else { "" }
+          Write-Host "Deployment failed at stage: $stage"
+          "### Backend staging deployment failed at stage ``$stage``" >> $env:GITHUB_STEP_SUMMARY
+
+          Set-Location $env:APP_ROOT
+          $recovered = $true
+
+          switch ($stage) {
+            "preflight" {
+              Write-Host "The running backend was never stopped; nothing to recover."
+              "The running backend was not touched (still on ``$previousSha``)." >> $env:GITHUB_STEP_SUMMARY
+            }
+            "migrated" {
+              Write-Host "Migrations were applied; starting the new build, which matches the database."
+              pm2 startOrRestart ecosystem.config.cjs --update-env
+              if ($LASTEXITCODE -ne 0) { $recovered = $false }
+              "Migrations were applied, so the new build ``$env:GITHUB_SHA`` was started. A post-migration step failed; investigate before the next deploy." >> $env:GITHUB_STEP_SUMMARY
+            }
+            default {
+              if ([string]::IsNullOrWhiteSpace($previousSha)) {
+                Write-Host "::error::No previous commit recorded; cannot roll back automatically."
+                $recovered = $false
+                break
+              }
+              Write-Host "Rolling back to the previously deployed commit $previousSha."
+              git reset --hard $previousSha
+              if ($LASTEXITCODE -ne 0) { $recovered = $false }
+              if ($recovered) { corepack pnpm install --frozen-lockfile --prod=false; if ($LASTEXITCODE -ne 0) { $recovered = $false } }
+              if ($recovered) { node scripts/generate-prisma-client.cjs; if ($LASTEXITCODE -ne 0) { $recovered = $false } }
+              if ($recovered) { corepack pnpm run build; if ($LASTEXITCODE -ne 0) { $recovered = $false } }
+              if ($recovered) {
+                Set-Content -LiteralPath (Join-Path $env:APP_ROOT "dist\.deployed-sha") -Value $previousSha -Encoding ascii
+                pm2 startOrRestart ecosystem.config.cjs --update-env
+                if ($LASTEXITCODE -ne 0) { $recovered = $false }
+              }
+              "Rolled back to the previous commit ``$previousSha``." >> $env:GITHUB_STEP_SUMMARY
+              if ($stage -eq "migrating") {
+                "A migration failed. Check ``_prisma_migrations`` for a failed row and resolve it before redeploying." >> $env:GITHUB_STEP_SUMMARY
+              }
+            }
+          }
+
+          if ($stage -ne "preflight") {
+            pm2 save | Out-Null
+            $healthy = $false
+            for ($attempt = 1; $attempt -le 12 -and -not $healthy; $attempt++) {
+              try {
+                $response = Invoke-RestMethod -Uri $env:LOCAL_HEALTH_URL -TimeoutSec 5
+                $healthy = ($response.status -eq "ok" -and $response.database.status -eq "ok")
+              }
+              catch {
+                $healthy = $false
+              }
+              if (-not $healthy) { Start-Sleep -Seconds 5 }
+            }
+            if ($healthy) {
+              "Staging backend is back online after recovery." >> $env:GITHUB_STEP_SUMMARY
+            }
+            else {
+              $recovered = $false
+              "::error::Staging backend is NOT healthy after recovery. Manual action is required." | Write-Host
+              "**Staging backend is NOT healthy after recovery. Manual action is required.**" >> $env:GITHUB_STEP_SUMMARY
+            }
+          }
+
+          if (-not $recovered) {
+            exit 1
+          }

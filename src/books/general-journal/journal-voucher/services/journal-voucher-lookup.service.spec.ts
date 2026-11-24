@@ -53,7 +53,13 @@ describe('JournalVoucherLookupService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    service = new JournalVoucherLookupService(...booksPersistence(prisma), chartOfAccountsLookupService, partyLookupService, responsibilityCenterLookupService);
+    service = new JournalVoucherLookupService(
+      ...booksPersistence(prisma),
+      chartOfAccountsLookupService,
+      partyLookupService,
+      responsibilityCenterLookupService,
+      { getCashAdvanceSettings: jest.fn().mockResolvedValue({ employeePayableAccountId: null }) } as never,
+    );
     (prisma.membership.findUnique as jest.Mock).mockResolvedValue({ status: MembershipStatus.ACTIVE });
   });
 
@@ -69,6 +75,7 @@ describe('JournalVoucherLookupService', () => {
 
       (chartOfAccountsLookupService.findPostingOptionsForCompanyUser as jest.Mock).mockResolvedValue({
         accounts: [{ id: '1', accountCode: '1010', accountTitle: 'Cash' }],
+        cashAdvanceEmployeePayableAccountId: null,
       });
       (partyLookupService.findOptionsForCompanyUser as jest.Mock).mockResolvedValue({
         parties: [{ id: '2', partyName: 'Acme Corp' }],
@@ -99,6 +106,7 @@ describe('JournalVoucherLookupService', () => {
 
       expect(result).toEqual({
         accounts: [{ id: '1', accountCode: '1010', accountTitle: 'Cash' }],
+        cashAdvanceEmployeePayableAccountId: null,
         parties: [{ id: '2', partyName: 'Acme Corp' }],
         responsibilityCenters: [{ id: '3', name: 'Head Office' }],
         taxCodes: [

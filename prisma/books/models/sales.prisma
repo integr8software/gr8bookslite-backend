@@ -165,6 +165,10 @@ model OfficialReceiptDetails {
   branchUnitId                 Int                   @map("branch_unit_id")
   lineNumber                   Int                   @map("line_number")
   description                  String                @db.VarChar(250)
+  /// Account credited by this line. Set for lines copied with an explicit account (for example Cash Advance refunds); Collection Type lines also store their resolved account.
+  accountId                    BigInt?               @map("account_id")
+  accountCodeSnapshot          String?               @map("account_code_snapshot") @db.VarChar(80)
+  accountTitleSnapshot         String?               @map("account_title_snapshot") @db.VarChar(255)
   partyCodeSnapshot            String?               @map("party_code_snapshot") @db.VarChar(80)
   partyNameSnapshot            String?               @map("party_name_snapshot") @db.VarChar(255)
   particulars                  String?               @db.VarChar(500)
@@ -184,10 +188,12 @@ model OfficialReceiptDetails {
   totalReceived                Decimal               @default(0) @map("total_received") @db.Decimal(18, 2)
   officialReceipt              OfficialReceipt       @relation(fields: [officialReceiptId], references: [id], onDelete: Cascade)
   responsibilityCenter         ResponsibilityCenter? @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
+  account                      ChartAccount?         @relation("OfficialReceiptDetailAccount", fields: [accountId], references: [id], onDelete: Restrict)
 
   @@unique([officialReceiptId, lineNumber], map: "official_receipt_details_receipt_line_key")
   @@index([companyId, branchUnitId], map: "official_receipt_details_company_branch_idx")
   @@index([responsibilityCenterId], map: "official_receipt_details_rc_idx")
+  @@index([accountId], map: "official_receipt_details_account_id_idx")
   @@map("official_receipt_details")
 }
 
@@ -263,6 +269,10 @@ model CollectionReceiptDetails {
   branchUnitId                 Int                   @map("branch_unit_id")
   lineNumber                   Int                   @map("line_number")
   description                  String                @db.VarChar(250)
+  /// Account credited by this line. Set for lines copied with an explicit account (for example Cash Advance refunds); Collection Type lines also store their resolved account.
+  accountId                    BigInt?               @map("account_id")
+  accountCodeSnapshot          String?               @map("account_code_snapshot") @db.VarChar(80)
+  accountTitleSnapshot         String?               @map("account_title_snapshot") @db.VarChar(255)
   partyCodeSnapshot            String?               @map("party_code_snapshot") @db.VarChar(80)
   partyNameSnapshot            String?               @map("party_name_snapshot") @db.VarChar(255)
   particulars                  String?               @db.VarChar(500)
@@ -280,10 +290,12 @@ model CollectionReceiptDetails {
   totalReceived                Decimal               @default(0) @map("total_received") @db.Decimal(18, 2)
   collectionReceipt            CollectionReceipt     @relation(fields: [collectionReceiptId], references: [id], onDelete: Cascade)
   responsibilityCenter         ResponsibilityCenter? @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
+  account                      ChartAccount?         @relation("CollectionReceiptDetailAccount", fields: [accountId], references: [id], onDelete: Restrict)
 
   @@unique([collectionReceiptId, lineNumber], map: "collection_receipt_details_receipt_line_key")
   @@index([companyId, branchUnitId], map: "collection_receipt_details_company_branch_idx")
   @@index([responsibilityCenterId], map: "collection_receipt_details_rc_idx")
+  @@index([accountId], map: "collection_receipt_details_account_id_idx")
   @@map("collection_receipt_details")
 }
 
@@ -358,6 +370,10 @@ model AcknowledgementReceiptDetails {
   branchUnitId                 Int                    @map("branch_unit_id")
   lineNumber                   Int                    @map("line_number")
   description                  String                 @db.VarChar(250)
+  /// Account credited by this line. Set for lines copied with an explicit account (for example Cash Advance refunds); Collection Type lines also store their resolved account.
+  accountId                    BigInt?               @map("account_id")
+  accountCodeSnapshot          String?               @map("account_code_snapshot") @db.VarChar(80)
+  accountTitleSnapshot         String?               @map("account_title_snapshot") @db.VarChar(255)
   partyCodeSnapshot            String?                @map("party_code_snapshot") @db.VarChar(80)
   partyNameSnapshot            String?                @map("party_name_snapshot") @db.VarChar(255)
   particulars                  String?                @db.VarChar(500)
@@ -375,10 +391,12 @@ model AcknowledgementReceiptDetails {
   totalReceived                Decimal                @default(0) @map("total_received") @db.Decimal(18, 2)
   acknowledgementReceipt       AcknowledgementReceipt @relation(fields: [acknowledgementReceiptId], references: [id], onDelete: Cascade)
   responsibilityCenter         ResponsibilityCenter?  @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
+  account                      ChartAccount?         @relation("AcknowledgementReceiptDetailAccount", fields: [accountId], references: [id], onDelete: Restrict)
 
   @@unique([acknowledgementReceiptId, lineNumber], map: "acknowledgement_receipt_details_receipt_line_key")
   @@index([companyId, branchUnitId], map: "acknowledgement_receipt_details_company_branch_idx")
   @@index([responsibilityCenterId], map: "acknowledgement_receipt_details_rc_idx")
+  @@index([accountId], map: "acknowledgement_receipt_details_account_id_idx")
   @@map("acknowledgement_receipt_details")
 }
 
@@ -625,6 +643,30 @@ model SalesQuotation {
   @@map("sales_quotations")
 }
 
+model ServiceQuotation {
+  id              BigInt    @id @default(autoincrement())
+  companyId       Int       @map("company_id")
+  branchUnitId    Int       @map("branch_unit_id")
+  transactionNo   String    @map("transaction_no") @db.VarChar(80)
+  temporaryId     String?   @map("temporary_id") @db.VarChar(100)
+  customerName    String    @map("customer_name") @db.VarChar(255)
+  quotationDate   DateTime  @map("quotation_date") @db.Date
+  grossAmount     Decimal   @default(0) @map("gross_amount") @db.Decimal(18, 2)
+  status          String    @default("DRAFT") @db.VarChar(40)
+  approvedAt      DateTime? @map("approved_at")
+  formValues      Json      @map("form_values")
+  createdByUserId Int?      @map("created_by_user_id")
+  updatedByUserId Int?      @map("updated_by_user_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  deletedAt       DateTime? @map("deleted_at")
+
+  @@unique([companyId, branchUnitId, transactionNo], map: "service_quotations_company_branch_transaction_no_key")
+  @@index([companyId, branchUnitId, status], map: "service_quotations_company_branch_status_idx")
+  @@index([companyId, branchUnitId, quotationDate], map: "service_quotations_company_branch_quotation_date_idx")
+  @@map("service_quotations")
+}
+
 model SalesQuotationEntry {
   id                    BigInt         @id @default(autoincrement())
   salesQuotationId      BigInt         @map("sales_quotation_id")
@@ -766,6 +808,8 @@ model DeliveryReceipt {
   dueDate                          DateTime?                     @map("due_date") @db.Date
   driverName                       String?                       @map("driver_name") @db.VarChar(255)
   plateNo                          String?                       @map("plate_no") @db.VarChar(80)
+  vehicleTypeId                    BigInt?                       @map("vehicle_type_id")
+  vehicleTypeSnapshot              String?                       @map("vehicle_type_snapshot") @db.VarChar(150)
   responsibilityCenterId           BigInt?                       @map("responsibility_center_id")
   responsibilityCenterCodeSnapshot String?                       @map("responsibility_center_code_snapshot") @db.VarChar(50)
   responsibilityCenterSnapshot     String?                       @map("responsibility_center_snapshot") @db.VarChar(150)
@@ -784,6 +828,7 @@ model DeliveryReceipt {
   salesOrder                       SalesOrder?                   @relation(fields: [salesOrderId], references: [id], onDelete: SetNull)
   warehouse                        Warehouse?                    @relation(fields: [warehouseId], references: [id], onDelete: SetNull)
   term                             Term?                         @relation(fields: [termId], references: [id], onDelete: SetNull)
+  vehicleType                      VehicleType?                  @relation(fields: [vehicleTypeId], references: [id], onDelete: SetNull)
   responsibilityCenter             ResponsibilityCenter?         @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
   salesInvoiceLinks                SalesInvoiceDeliveryReceipt[]
 
@@ -797,6 +842,7 @@ model DeliveryReceipt {
   @@index([salesOrderId], map: "delivery_receipts_sales_order_id_idx")
   @@index([warehouseId], map: "delivery_receipts_warehouse_id_idx")
   @@index([termId], map: "delivery_receipts_term_id_idx")
+  @@index([vehicleTypeId], map: "delivery_receipts_vehicle_type_id_idx")
   @@index([responsibilityCenterId], map: "delivery_receipts_responsibility_center_id_idx")
   @@map("delivery_receipts")
 }

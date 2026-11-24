@@ -12,6 +12,7 @@ import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { ApprovalManagementService } from '../../../books/system-administration/approval-management/approval-management.service';
 import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { SaveSalesOrderDto } from './dto/save-sales-order.dto';
+import { resolveQuotationOrder } from './sales-order-quotation';
 
 const salesOrderInclude = {
   entries: { orderBy: { lineNo: 'asc' as const } },
@@ -93,35 +94,39 @@ export class SalesOrderService {
     const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
     let order: SalesOrderWithEntries;
     try {
-      order = await this.prisma.$transaction(async (tx) => {
-        const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
-          tx,
-          {
-            branchUnitId,
-            companyId,
-            moduleCode: 'SO',
-          },
-          this.core.numberingReferences(),
-        );
-        const created = await tx.salesOrder.create({
-          data: {
-            branchUnitId,
-            companyId,
-            createdByUserId: user.id,
-            customerName: dto.customerName.trim() || 'Customer',
-            formValues: this.toJson(dto.formValues),
-            grossAmount: new Prisma.Decimal(dto.grossAmount),
-            orderDate: new Date(dto.orderDate),
-            status: 'DRAFT',
-            temporaryId,
-            transactionNo: temporaryId,
-          },
-        });
-        const status = await this.approvalManagement.resolveSalesOrderSubmissionStatus(tx, created);
-        const saved = status === created.status ? created : await tx.salesOrder.update({ where: { id: created.id }, data: { status } });
-        await this.replaceEntries(tx, companyId, branchUnitId, saved.id, dto.formValues.items);
-        return tx.salesOrder.findUniqueOrThrow({ where: { id: saved.id }, include: salesOrderInclude });
-      });
+      order = await this.prisma.$transaction(
+        async (tx) => {
+          const input = (await resolveQuotationOrder(tx, companyId, branchUnitId, dto)).dto;
+          const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
+            tx,
+            {
+              branchUnitId,
+              companyId,
+              moduleCode: 'SO',
+            },
+            this.core.numberingReferences(),
+          );
+          const created = await tx.salesOrder.create({
+            data: {
+              branchUnitId,
+              companyId,
+              createdByUserId: user.id,
+              customerName: input.customerName.trim() || 'Customer',
+              formValues: this.toJson(input.formValues),
+              grossAmount: new Prisma.Decimal(input.grossAmount),
+              orderDate: new Date(input.orderDate),
+              status: 'DRAFT',
+              temporaryId,
+              transactionNo: temporaryId,
+            },
+          });
+          const status = await this.approvalManagement.resolveSalesOrderSubmissionStatus(tx, created);
+          const saved = status === created.status ? created : await tx.salesOrder.update({ where: { id: created.id }, data: { status } });
+          await this.replaceEntries(tx, companyId, branchUnitId, saved.id, input.formValues.items);
+          return tx.salesOrder.findUniqueOrThrow({ where: { id: saved.id }, include: salesOrderInclude });
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
     } catch (error) {
       this.throwIfDuplicateTransactionNumber(error);
     }
@@ -155,37 +160,41 @@ export class SalesOrderService {
     }
     let order: SalesOrderWithEntries;
     try {
-      order = await this.prisma.$transaction(async (tx) => {
-        const isApproved = existing.status === 'Approved';
-        const temporaryId = isApproved
-          ? undefined
-          : (existing.temporaryId ??
-            (await generateTemporaryTransactionNumberForCompanyBranch(tx, { branchUnitId, companyId, moduleCode: 'SO' }, this.core.numberingReferences())));
-        const updated = await tx.salesOrder.update({
-          where: { id: orderId },
-          data: {
-            branchUnitId,
-            customerName: dto.customerName.trim() || 'Customer',
-            formValues: this.toJson(dto.formValues),
-            grossAmount: new Prisma.Decimal(dto.grossAmount),
-            orderDate: new Date(dto.orderDate),
-            status: isApproved ? 'Approved' : 'DRAFT',
-            ...(temporaryId === undefined ? { transactionNo: existing.transactionNo } : { temporaryId, transactionNo: temporaryId }),
-            updatedByUserId: user.id,
-          },
-        });
-        const status = isApproved ? 'Approved' : await this.approvalManagement.resolveSalesOrderSubmissionStatus(tx, updated);
-        const saved = status === updated.status ? updated : await tx.salesOrder.update({ where: { id: updated.id }, data: { status } });
-        if (entriesChanged) {
-          const postedReceipt = await tx.deliveryReceipt.findFirst({
-            where: { companyId, salesOrderId: orderId, status: 'Posted', deletedAt: null },
-            select: { id: true },
+      order = await this.prisma.$transaction(
+        async (tx) => {
+          const input = (await resolveQuotationOrder(tx, companyId, branchUnitId, dto, existing)).dto;
+          const isApproved = existing.status === 'Approved';
+          const temporaryId = isApproved
+            ? undefined
+            : (existing.temporaryId ??
+              (await generateTemporaryTransactionNumberForCompanyBranch(tx, { branchUnitId, companyId, moduleCode: 'SO' }, this.core.numberingReferences())));
+          const updated = await tx.salesOrder.update({
+            where: { id: orderId },
+            data: {
+              branchUnitId,
+              customerName: input.customerName.trim() || 'Customer',
+              formValues: this.toJson(input.formValues),
+              grossAmount: new Prisma.Decimal(input.grossAmount),
+              orderDate: new Date(input.orderDate),
+              status: isApproved ? 'Approved' : 'DRAFT',
+              ...(temporaryId === undefined ? { transactionNo: existing.transactionNo } : { temporaryId, transactionNo: temporaryId }),
+              updatedByUserId: user.id,
+            },
           });
-          if (postedReceipt) throw new BadRequestException('Sales Order lines cannot be changed after a Delivery Receipt is posted.');
-          await this.replaceEntries(tx, companyId, branchUnitId, saved.id, dto.formValues.items);
-        }
-        return tx.salesOrder.findUniqueOrThrow({ where: { id: saved.id }, include: salesOrderInclude });
-      });
+          const status = isApproved ? 'Approved' : await this.approvalManagement.resolveSalesOrderSubmissionStatus(tx, updated);
+          const saved = status === updated.status ? updated : await tx.salesOrder.update({ where: { id: updated.id }, data: { status } });
+          if (entriesChanged) {
+            const postedReceipt = await tx.deliveryReceipt.findFirst({
+              where: { companyId, salesOrderId: orderId, status: 'Posted', deletedAt: null },
+              select: { id: true },
+            });
+            if (postedReceipt) throw new BadRequestException('Sales Order lines cannot be changed after a Delivery Receipt is posted.');
+            await this.replaceEntries(tx, companyId, branchUnitId, saved.id, input.formValues.items);
+          }
+          return tx.salesOrder.findUniqueOrThrow({ where: { id: saved.id }, include: salesOrderInclude });
+        },
+        { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+      );
     } catch (error) {
       this.throwIfDuplicateTransactionNumber(error);
     }
@@ -260,6 +269,9 @@ export class SalesOrderService {
   private throwIfDuplicateTransactionNumber(error: unknown): never {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
       throw new ConflictException('That Sales Order number already exists for this branch.');
+    }
+    if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2034') {
+      throw new ConflictException('Another user updated this quotation balance. Please try again.');
     }
     throw error;
   }

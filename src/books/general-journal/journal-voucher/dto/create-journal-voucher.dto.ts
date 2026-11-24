@@ -49,6 +49,24 @@ export class CreateJournalVoucherDto {
   @MaxLength(500)
   remarks?: string | null;
 
+  @ApiPropertyOptional({ description: 'Project ID', example: '1', nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  projectId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Project Code (used when no Project ID is sent)', example: 'PRJ-01', nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  projectCode?: string | null;
+
+  @ApiPropertyOptional({ description: 'Project Name snapshot', example: 'Main Office Expansion', nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  projectName?: string | null;
+
   @IsArray()
   @ValidateNested({ each: true })
   @Type(() => JournalVoucherLineDto)

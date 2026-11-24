@@ -45,7 +45,12 @@ jobs:
         uses: ./qa-automation/.github/actions/osv-scan
         with:
           repository-root: ${{ github.workspace }}
+          # Existing advisories are dependency debt reported by the scheduled
+          # scan. On PRs, HIGH/CRITICAL advisories that the PR introduces
+          # compared with its base branch block the merge.
           fail-on-vulnerabilities: "false"
+          baseline-ref: ${{ github.event.pull_request.base.sha || '' }}
+          block-new-severities: CRITICAL,HIGH
 
       - name: Upload dependency security report
         if: always() && steps.osv.outputs.lockfiles-found == 'true'

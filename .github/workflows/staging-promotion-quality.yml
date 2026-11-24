@@ -1,0 +1,214 @@
+name: Staging Promotion Quality
+
+# Required gate for every PR into `staging` (normally develop -> staging).
+# Unlike the per-PR gate on develop, this has no path filter and always runs
+# the full analyzer suite on the cumulative diff between the current staging
+# commit and the promotion candidate, so issues that only appear when several
+# merged branches meet are caught before deployment.
+
+on:
+  pull_request:
+    branches:
+      - staging
+    types:
+      - opened
+      - synchronize
+      - reopened
+      - ready_for_review
+  workflow_dispatch:
+    inputs:
+      base-ref:
+        description: Branch or commit treated as the current staging state.
+        required: false
+        default: staging
+
+permissions:
+  contents: read
+
+concurrency:
+  group: staging-promotion-quality-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  promotion-analysis:
+    name: Staging Promotion Analysis
+    runs-on: windows-latest
+    timeout-minutes: 45
+    permissions:
+      actions: read
+      contents: read
+
+    steps:
+      - name: Checkout promotion candidate
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          # The analysis fetches the base for branch-freshness checks. The job
+          # token is read-only (contents: read).
+          persist-credentials: true
+
+      - name: Checkout QA automation
+        uses: actions/checkout@v5
+        with:
+          repository: qa-integr8/gr8booksneo-automation
+          ref: develop
+          path: qa-automation
+          fetch-depth: 1
+          token: ${{ secrets.QA_AUTOMATION_TOKEN }}
+          persist-credentials: false
+
+      - name: Record QA automation commit
+        shell: powershell
+        run: |
+          $automationSha = git -C qa-automation rev-parse HEAD
+          "QA automation commit: ``$automationSha``" >> $env:GITHUB_STEP_SUMMARY
+          Write-Host "QA automation commit: $automationSha"
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.4
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: pnpm-lock.yaml
+
+      - name: Install backend dependencies and generate Prisma Client
+        run: pnpm install --frozen-lockfile --prod=false
+
+      - name: Resolve promotion references
+        id: refs
+        shell: powershell
+        run: |
+          $ErrorActionPreference = "Stop"
+          if ("${{ github.event_name }}" -eq "pull_request") {
+            $baseReference = "${{ github.event.pull_request.base.sha }}"
+            $headReference = "${{ github.event.pull_request.head.sha }}"
+          }
+          else {
+            $baseInput = "${{ inputs.base-ref }}"
+            git fetch --no-tags origin $baseInput
+            if ($LASTEXITCODE -ne 0) { throw "Unable to fetch $baseInput." }
+            $baseReference = (git rev-parse FETCH_HEAD).Trim()
+            $headReference = (git rev-parse HEAD).Trim()
+          }
+          "base-reference=$baseReference" >> $env:GITHUB_OUTPUT
+          "head-reference=$headReference" >> $env:GITHUB_OUTPUT
+          "Promotion diff: ``$baseReference``...``$headReference``" >> $env:GITHUB_STEP_SUMMARY
+
+      - name: Run full backend quality analysis on the promotion diff
+        uses: ./qa-automation/.github/actions/backend-analysis
+        with:
+          repository-root: ${{ github.workspace }}
+          tsconfig-path: tsconfig.json
+          base-reference: ${{ steps.refs.outputs.base-reference }}
+          head-reference: ${{ steps.refs.outputs.head-reference }}
+          maximum-findings-per-tool: "25"
+          force-full-lane: "true"
+
+      - name: Upload promotion quality reports
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: staging-promotion-quality-${{ github.run_number }}
+          path: reports/
+          if-no-files-found: warn
+          retention-days: 30
+
+  migration-replay:
+    name: Staging Migration Replay
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    services:
+      postgres:
+        # Keep this on the PostgreSQL major version staging runs.
+        image: ${{ vars.STAGING_POSTGRES_IMAGE || 'postgres:18' }}
+        env:
+          POSTGRES_USER: ci
+          POSTGRES_PASSWORD: ci
+          POSTGRES_DB: postgres
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U ci"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+
+    steps:
+      - name: Checkout promotion candidate
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          fetch-depth: 0
+          path: head
+          persist-credentials: false
+
+      - name: Checkout current staging commit
+        uses: actions/checkout@v5
+        with:
+          ref: ${{ github.event.pull_request.base.sha || inputs.base-ref }}
+          path: base
+          persist-credentials: false
+
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v4
+        with:
+          version: 10.33.4
+          run_install: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v5
+        with:
+          node-version: "24"
+          cache: pnpm
+          cache-dependency-path: head/pnpm-lock.yaml
+
+      - name: Install dependencies for both commits
+        env:
+          # Prisma generate only needs a syntactically valid local URL.
+          DATABASE_URL: postgresql://ci:ci@127.0.0.1:5432/gr8neo_core
+          POSTGRES_URL: postgresql://ci:ci@127.0.0.1:5432
+        run: |
+          (cd base && pnpm install --frozen-lockfile --prod=false)
+          (cd head && pnpm install --frozen-lockfile --prod=false)
+
+      - name: Create throwaway domain databases
+        env:
+          PGPASSWORD: ci
+        run: |
+          for database in gr8neo_core gr8neo_books gr8neo_payroll gr8neo_crm; do
+            psql -h 127.0.0.1 -U ci -d postgres -v ON_ERROR_STOP=1 -c "CREATE DATABASE $database;"
+          done
+
+      - name: Replay staging migrations, seed and provisioning
+        run: bash head/.github/scripts/staging-migration-replay.sh base head postgresql://ci:ci@127.0.0.1:5432
+
+  promotion-gate:
+    # This is the check the `staging` ruleset requires.
+    name: Staging Promotion Gate
+    needs:
+      - promotion-analysis
+      - migration-replay
+    if: always()
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - name: Require every promotion check to pass
+        env:
+          ANALYSIS_RESULT: ${{ needs.promotion-analysis.result }}
+          REPLAY_RESULT: ${{ needs.migration-replay.result }}
+        run: |
+          echo "Staging Promotion Analysis: $ANALYSIS_RESULT"
+          echo "Staging Migration Replay:   $REPLAY_RESULT"
+          if [[ "$ANALYSIS_RESULT" != "success" || "$REPLAY_RESULT" != "success" ]]; then
+            echo "::error::Staging promotion is blocked. A cancelled or skipped check is not a pass; rerun it."
+            exit 1
+          fi
+          echo "All staging promotion checks passed."

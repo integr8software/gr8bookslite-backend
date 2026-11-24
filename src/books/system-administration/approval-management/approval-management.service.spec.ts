@@ -5,7 +5,7 @@ import type { CoreLookupService } from '../../../core/access/core-lookup.service
 import { resolveTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { ApprovalRulePayload } from './mappers/approval-workflow.mapper';
 import { ApprovalManagementService } from './approval-management.service';
-import { ModuleSettingsService } from '../module-settings/module-settings.service';
+import { CashAdvanceSettingsService } from '../../cash-disbursement/cash-advance/settings/cash-advance-settings.service';
 import type { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
 
 jest.mock('../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper', () => ({
@@ -30,6 +30,7 @@ function createService(
         [31, 'Other User'],
       ]),
     ),
+    findManyAuditLogs: jest.fn().mockResolvedValue([]),
     findManyModules: jest.fn().mockResolvedValue([]),
     findFirstModule: jest.fn().mockResolvedValue({ id: 1, name: 'Module' }),
     createAuditLog: jest.fn().mockResolvedValue(undefined),
@@ -39,7 +40,7 @@ function createService(
   return new ApprovalManagementService(
     booksPrisma,
     coreLookup,
-    { getCashAdvanceSettings: jest.fn().mockResolvedValue({ approvalAmountEnabled }) } as unknown as ModuleSettingsService,
+    { getCashAdvanceSettings: jest.fn().mockResolvedValue({ approvalAmountEnabled }) } as unknown as CashAdvanceSettingsService,
     settlement as CashAdvanceSettlementService,
   );
 }
@@ -240,6 +241,27 @@ describe('ApprovalManagementService', () => {
     await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50');
     expect(prisma.cashAdvance.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 50n, companyId: 7, deletedAt: null } }));
     expect(prisma.cashAdvance.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { approvedAmount: new Prisma.Decimal(15000) } }));
+  });
+
+  it('requires the approver to acknowledge a Cash Advance submitted above a limit', async () => {
+    const { service, prisma } = employeeApprovalService(false, false);
+    prisma.cashAdvance.findFirst.mockResolvedValue({
+      branchUnitId: 4,
+      limitEvaluation: { flagged: true, result: 'EXCEEDS_BOTH', employee: { excess: '1000.00' }, type: { excess: '4000.00' } },
+    });
+
+    await expect(service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50')).rejects.toThrow('acknowledge the limit exception');
+    expect(prisma.cashAdvance.updateMany).not.toHaveBeenCalled();
+
+    await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50', { limitExceptionAcknowledged: true });
+    expect(prisma.cashAdvance.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: { approvedAmount: new Prisma.Decimal(15000) } }));
+  });
+
+  it('does not ask for acknowledgement when the Cash Advance was within limits', async () => {
+    const { service, prisma } = employeeApprovalService(false, false);
+    prisma.cashAdvance.findFirst.mockResolvedValue({ branchUnitId: 4, limitEvaluation: { flagged: false, result: 'WITHIN_LIMITS' } });
+    await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'CA:50');
+    expect(prisma.cashAdvance.updateMany).toHaveBeenCalled();
   });
 
   it('rejects manually submitted amounts when Approval of Amount is disabled', async () => {
@@ -450,6 +472,7 @@ describe('ApprovalManagementService', () => {
       pettyCashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+      pcfRfCountSheet: { findMany: jest.fn().mockResolvedValue([]) },
       salesInvoice: { findMany: jest.fn().mockResolvedValue([invoice]) },
     } as any;
     const service = createService(prisma);
@@ -536,6 +559,7 @@ describe('ApprovalManagementService', () => {
       cashAdvance: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+      pcfRfCountSheet: { findMany: jest.fn().mockResolvedValue([]) },
     } as any;
     const service = createService(prisma);
 
@@ -632,6 +656,7 @@ describe('ApprovalManagementService', () => {
       pettyCashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+      pcfRfCountSheet: { findMany: jest.fn().mockResolvedValue([]) },
     } as any;
     const service = createService(prisma);
 
@@ -758,6 +783,7 @@ describe('ApprovalManagementService', () => {
       cashAdvance: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+      pcfRfCountSheet: { findMany: jest.fn().mockResolvedValue([]) },
     } as any;
     const service = createService(prisma);
 
@@ -825,6 +851,7 @@ describe('ApprovalManagementService', () => {
       cashAdvance: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+      pcfRfCountSheet: { findMany: jest.fn().mockResolvedValue([]) },
       pettyCashVoucher: {
         findMany: jest.fn().mockResolvedValue([
           {
@@ -991,6 +1018,7 @@ describe('ApprovalManagementService', () => {
       cashAdvance: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+      pcfRfCountSheet: { findMany: jest.fn().mockResolvedValue([]) },
       pettyCashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
       pettyCashReplenishment: {
         findMany: jest.fn().mockResolvedValue([
@@ -1205,6 +1233,134 @@ describe('ApprovalManagementService', () => {
     expect(result).toEqual(expect.objectContaining({ id: 'PCR-88', status: 'Disapproved' }));
   });
 
+  describe('PCF/RF Count Sheet', () => {
+    const rule = createApprovalRule({
+      id: 'rule-prcs',
+      moduleName: 'PCF/RF Count Sheet',
+      moduleScope: 'PRCS',
+      ruleType: 'default',
+      approverSetup: {
+        approverCondition: 'All approvers',
+        approvers: [{ sequence: 1, user: { id: 22, name: 'Mara Santos' }, userId: 22 }],
+        id: 'setup-1',
+        level: 1,
+        levelName: 'Treasury Review',
+      },
+    });
+    const sheet = {
+      authorizedFundAmount: new Prisma.Decimal('5000.00'),
+      branchUnitId: 3,
+      companyId: 7,
+      countDate: new Date('2026-11-22T00:00:00.000Z'),
+      createdAt: new Date('2026-11-22T08:00:00.000Z'),
+      id: 31n,
+      remarks: null,
+      sheetNo: 'PRCS000031',
+      status: 'FOR_APPROVAL',
+    };
+    const pendingProgress = {
+      amount: sheet.authorizedFundAmount,
+      approvers: [{ approvedAt: null, remarks: null, sequence: 1, status: 'Pending', user: { id: 22, name: 'Mara Santos' }, userId: 22 }],
+      createdAt: sheet.createdAt,
+      id: 'approval-progress-prcs',
+      moduleScope: 'PRCS',
+      referenceNo: 'PRCS-31',
+      rule,
+      status: 'For Approval',
+    };
+
+    function prismaFor(source: object, finalProgress: object) {
+      const countSheetUpdate = jest.fn((args: { data: Record<string, unknown>; where: { companyId: number; id: bigint } }) => {
+        void args;
+        return Promise.resolve({ count: 1 });
+      });
+      const journalEntryUpdate = jest.fn();
+      const prisma = {
+        $transaction: jest.fn((callback: (tx: unknown) => Promise<unknown>) => callback(prisma)),
+        auditLog: { create: jest.fn().mockResolvedValue(undefined) },
+        accountsPayableVoucher: { findMany: jest.fn().mockResolvedValue([]) },
+        approvalRule: { findMany: jest.fn().mockResolvedValue([rule]) },
+        approvalTransaction: {
+          findFirst: jest.fn().mockResolvedValueOnce(pendingProgress).mockResolvedValueOnce(pendingProgress).mockResolvedValueOnce(finalProgress),
+          update: jest.fn().mockResolvedValue(undefined),
+        },
+        approvalTransactionApprover: { update: jest.fn().mockResolvedValue(undefined) },
+        journalEntryHeader: { update: journalEntryUpdate },
+        pcfRfCountSheet: { findMany: jest.fn().mockResolvedValue([source]), updateMany: countSheetUpdate },
+      } as any;
+      return { prisma, countSheetUpdate, journalEntryUpdate };
+    }
+
+    it('lists submitted count sheets under the PRCS scope with the authorized fund as the amount', async () => {
+      const { prisma } = prismaFor(sheet, pendingProgress);
+      const approvalTransactionCreate = jest.fn().mockResolvedValue(pendingProgress);
+      Object.assign(prisma, {
+        advancesToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
+        approvalTransaction: { create: approvalTransactionCreate, findFirst: jest.fn().mockResolvedValue(null) },
+        cashAdvance: { findMany: jest.fn().mockResolvedValue([]) },
+        journalEntryHeader: { findMany: jest.fn().mockResolvedValue([]) },
+        pettyCashReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+        pettyCashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
+        revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
+        revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+      });
+      const service = createService(prisma);
+
+      const result = await service.findTransactions({ companyId: 7, id: 22 } as AuthUser);
+
+      expect(prisma.pcfRfCountSheet.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: { companyId: 7, deletedAt: null, status: 'FOR_APPROVAL' } }),
+      );
+      expect(approvalTransactionCreate).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ moduleScope: 'PRCS', referenceNo: 'PRCS-31' }) }),
+      );
+      expect(result.transactions).toEqual([expect.objectContaining({ id: 'PRCS-31', referenceNo: 'PRCS000031' })]);
+    });
+
+    it('approves a count sheet to SAVED without posting or touching a journal', async () => {
+      const approvedProgress = {
+        ...pendingProgress,
+        approvers: [{ ...pendingProgress.approvers[0], approvedAt: new Date('2026-11-22T09:00:00.000Z'), status: 'Approved' }],
+        status: 'Approved',
+      };
+      const { prisma, countSheetUpdate, journalEntryUpdate } = prismaFor(sheet, approvedProgress);
+      const service = createService(prisma);
+
+      const result = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'PRCS:31');
+
+      const [updateArgs] = countSheetUpdate.mock.calls[0] ?? [];
+      expect(updateArgs?.where).toEqual({ companyId: 7, id: 31n });
+      expect(updateArgs?.data).toEqual(expect.objectContaining({ status: 'SAVED', approvedByUserId: 22 }));
+      expect(updateArgs?.data).not.toHaveProperty('postedAt');
+      expect(updateArgs?.data).not.toHaveProperty('sheetNo');
+      expect(journalEntryUpdate).not.toHaveBeenCalled();
+      expect(result).toEqual(expect.objectContaining({ id: 'PRCS-31', status: 'Approved' }));
+    });
+
+    it('disapproves a count sheet', async () => {
+      const disapprovedProgress = {
+        ...pendingProgress,
+        approvers: [{ ...pendingProgress.approvers[0], approvedAt: new Date('2026-11-22T09:00:00.000Z'), remarks: 'Recount', status: 'Disapproved' }],
+        status: 'Disapproved',
+      };
+      const { prisma, countSheetUpdate } = prismaFor(sheet, disapprovedProgress);
+      const service = createService(prisma);
+
+      await service.disapproveTransaction({ companyId: 7, id: 22 } as AuthUser, 'PRCS-31', { remarks: 'Recount' });
+
+      const [updateArgs] = countSheetUpdate.mock.calls[0] ?? [];
+      expect(updateArgs?.data).toEqual(expect.objectContaining({ status: 'DISAPPROVED', disapprovedByUserId: 22 }));
+    });
+
+    it('refuses to act on a count sheet that was recalled to Draft', async () => {
+      const { prisma, countSheetUpdate } = prismaFor({ ...sheet, status: 'DRAFT' }, pendingProgress);
+      const service = createService(prisma);
+
+      await expect(service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'PRCS:31')).rejects.toThrow('no longer pending approval');
+      expect(countSheetUpdate).not.toHaveBeenCalled();
+    });
+  });
+
   it('lists revolving funds for approval without a journal entry header', async () => {
     const rule = createApprovalRule({
       id: 'rule-rf',
@@ -1257,6 +1413,7 @@ describe('ApprovalManagementService', () => {
         ]),
       },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+      pcfRfCountSheet: { findMany: jest.fn().mockResolvedValue([]) },
     } as any;
     const service = createService(prisma);
 
@@ -1480,6 +1637,7 @@ describe('ApprovalManagementService', () => {
       pettyCashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+      pcfRfCountSheet: { findMany: jest.fn().mockResolvedValue([]) },
     } as any;
     const service = createService(prisma);
 

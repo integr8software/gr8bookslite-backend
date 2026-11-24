@@ -6,17 +6,16 @@ export const CashAdvanceTypeSeedNames = [
   'Local Transportation',
   'Meals & Representation',
   'Office Supplies',
-  'Operations Expenses',
-  'Project Expenses',
-  'Site Expenses',
-  'Purchase of Materials',
-  'Emergency Expenses',
-  'Petty Cash Replenishment',
-  'Training & Seminar',
+  'General Operations',
+  'Project Activities',
+  'Site Operations',
+  'Material Procurement',
+  'Emergency Needs',
+  'Training & Seminars',
   'Government Fees & Permits',
-  'Client-Related Expenses',
-  'Employee-Related Expenses',
-  'Miscellaneous Business Expenses',
+  'Client Activities',
+  'Employee Activities',
+  'Miscellaneous',
 ] as const;
 
 export async function seedCompanyCashAdvanceTypeDefaults(tx: BooksSeedTransaction, companyId: number) {
@@ -29,9 +28,9 @@ export async function seedCompanyCashAdvanceTypeDefaults(tx: BooksSeedTransactio
       deletedAt: null,
       expenseCoa: { companyId, status: 'ACTIVE', deletedAt: null, isPostingAccount: true, accountType: 'ASSET' },
     },
-    select: { id: true },
+    select: { expenseCoaId: true },
   });
-  const advanceDisbursementTypeId = defaults.length === 1 ? defaults[0].id : null;
+  const advanceAccountId = defaults.length === 1 ? defaults[0].expenseCoaId : null;
   const existing = await tx.cashAdvanceType.findMany({ where: { companyId }, select: { name: true, code: true } });
   const names = new Set(existing.map((record) => record.name.toLowerCase()));
   const codes = new Set(existing.map((record) => record.code.toUpperCase()));
@@ -45,7 +44,7 @@ export async function seedCompanyCashAdvanceTypeDefaults(tx: BooksSeedTransactio
       nextNumber += 1;
       code = formatTransactionNumber({ prefix: 'CATM', padding: 6, suffix: '' }, nextNumber);
     }
-    await tx.cashAdvanceType.create({ data: { companyId, code, name, status: 'ACTIVE', advanceDisbursementTypeId } });
+    await tx.cashAdvanceType.create({ data: { companyId, code, name, status: 'ACTIVE', advanceAccountId } });
     names.add(name.toLowerCase());
     codes.add(code.toUpperCase());
     nextNumber += 1;

@@ -301,8 +301,10 @@ export class JournalVoucherService {
               })
             : temporaryId!;
 
+        const project = await this.resolveProjectSnapshot(tx, companyId, dto);
         const created = await tx.journalVoucher.create({
           data: {
+            ...project,
             branchUnitId,
             companyId,
             currencyCode: normalized.currencyCode,
@@ -417,9 +419,11 @@ export class JournalVoucherService {
                 requestedTransactionNo: dto.transactionNo,
               });
 
+        const project = await this.resolveProjectSnapshot(tx, companyId, dto);
         await tx.journalVoucher.update({
           where: { id: voucherId },
           data: {
+            ...project,
             currencyCode: normalized.currencyCode,
             documentDate: normalized.documentDate,
             exchangeRate: normalized.exchangeRate,
@@ -1046,6 +1050,21 @@ export class JournalVoucherService {
     if (!clearedAmounts.size || [...clearedAmounts].some(([key, amount]) => amount.gt(sourceAmounts.get(key)!))) {
       throw new BadRequestException('Cash Advance clearing entries exceed their copied release amounts.');
     }
+  }
+
+  /** Header Project Name: resolved from the company's Project Maintenance, kept as a snapshot. */
+  private async resolveProjectSnapshot(tx: PrismaWriteClient, companyId: number, dto: CreateJournalVoucherDto) {
+    const projectId = cleanOptional(dto.projectId);
+    const projectCode = cleanOptional(dto.projectCode);
+    if (!projectId && !projectCode) {
+      return { projectId: null, projectCodeSnapshot: null, projectNameSnapshot: cleanOptional(dto.projectName) };
+    }
+    const project = await tx.projectMaintenance.findFirst({
+      where: { companyId, deletedAt: null, ...(projectId ? { id: parsePositiveBigIntId(projectId, 'Project ID') } : { projectCode }) },
+      select: { id: true, projectCode: true, projectName: true },
+    });
+    if (!project) throw new BadRequestException('Selected project was not found for this company.');
+    return { projectId: project.id, projectCodeSnapshot: project.projectCode ?? projectCode, projectNameSnapshot: project.projectName };
   }
 
   private async normalizeVoucherInput(companyId: number, dto: CreateJournalVoucherDto) {

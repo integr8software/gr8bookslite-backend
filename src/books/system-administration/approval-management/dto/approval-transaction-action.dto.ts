@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsOptional, IsString, Matches, MaxLength, ValidateNested } from 'class-validator';
+import { ArrayMinSize, IsArray, IsBoolean, IsOptional, IsString, Matches, MaxLength, ValidateNested } from 'class-validator';
 
 export class CashAdvanceRowApprovalDto {
   @ApiProperty({ description: 'Cash Advance detail ID.' })
@@ -34,4 +34,18 @@ export class ApprovalTransactionActionDto {
   @IsString()
   @MaxLength(500)
   remarks?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'Approver confirms the Cash Advance limit exception. Required to approve a Cash Advance submitted above a limit.',
+  })
+  @IsOptional()
+  @IsBoolean()
+  limitExceptionAcknowledged?: boolean;
+}
+
+export class ReturnApprovalTransactionDto {
+  @ApiProperty({ maxLength: 500, description: 'Required reason explaining what the requester must revise.' })
+  @IsString()
+  @MaxLength(500)
+  remarks!: string;
 }

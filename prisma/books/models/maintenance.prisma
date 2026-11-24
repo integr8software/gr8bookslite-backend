@@ -92,6 +92,23 @@ model ApprovalTransactionApprover {
   @@map("approval_transaction_approvers")
 }
 
+model UserNotification {
+  id          String   @id @db.Uuid
+  companyId   Int      @map("company_id")
+  userId      Int      @map("user_id")
+  title       String   @db.VarChar(160)
+  body        String   @db.VarChar(500)
+  moduleScope String   @map("module_scope") @db.VarChar(40)
+  referenceId String   @map("reference_id") @db.VarChar(100)
+  isRead      Boolean  @default(false) @map("is_read")
+  readAt      DateTime? @map("read_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  @@index([companyId, userId, createdAt], map: "user_notifications_company_user_created_at_idx")
+  @@index([userId, isRead], map: "user_notifications_user_read_idx")
+  @@map("user_notifications")
+}
+
 model ModuleField {
   id              Int      @id @default(autoincrement())
   moduleId        Int      @map("module_id")
@@ -254,6 +271,7 @@ model ChartAccount {
   itemCategoryExpenseAccounts              ItemCategory[]                     @relation("ItemCategoryExpenseAccount")
   companyAccountMappings                   CompanyAccountMapping[]
   journalVoucherDetails                    JournalVoucherDetail[]
+  purchaseJournalDetails                   PurchaseJournalDetail[]
   accountsPayableVouchers                  AccountsPayableVoucher[]
   accountsPayableVoucherDetails            AccountsPayableVoucherDetails[]
   officialReceipts                         OfficialReceipt[]
@@ -266,6 +284,10 @@ model ChartAccount {
   acknowledgementReceipts                  AcknowledgementReceipt[]
   provisionalReceipts                      ProvisionalReceipt[]
   cashAdvances                             CashAdvance[]                      @relation("CashAdvanceDisbursementAccount")
+  cashAdvanceTypeAdvanceAccounts           CashAdvanceType[]                  @relation("CashAdvanceTypeAdvanceAccount")
+  officialReceiptDetails                   OfficialReceiptDetails[]           @relation("OfficialReceiptDetailAccount")
+  collectionReceiptDetails                 CollectionReceiptDetails[]         @relation("CollectionReceiptDetailAccount")
+  acknowledgementReceiptDetails            AcknowledgementReceiptDetails[]    @relation("AcknowledgementReceiptDetailAccount")
   advancesToSuppliers                      AdvancesToSupplier[]               @relation("AdvanceToSupplierDisbursementAccount")
   cashVouchers                             CashVoucher[]
   cashVoucherDetails                       CashVoucherDetail[]
@@ -328,7 +350,6 @@ model DefaultAccount {
   revolvingFundDetails              RevolvingFundDetail[]              @relation("RevolvingFundDetailDisbursementType")
   pettyCashReplenishmentDetails     PettyCashReplenishmentDetail[]     @relation("PettyCashReplenishmentDetailDisbursementType")
   revolvingFundReplenishmentDetails RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentDetailDisbursementType")
-  cashAdvanceTypes                  CashAdvanceType[]
   cashAdvances                      CashAdvance[]                      @relation("CashAdvanceDisbursementType")
   advancesToSuppliers               AdvancesToSupplier[]               @relation("AdvanceToSupplierDisbursementType")
   employeePayableParties            Party[]                            @relation("PartyEmployeePayableDisbursementType")
@@ -438,6 +459,26 @@ model Term {
   @@map("terms")
 }
 
+model VehicleType {
+  id               BigInt            @id @default(autoincrement())
+  companyId        Int               @map("company_id")
+  code             String            @db.VarChar(50)
+  name             String            @db.VarChar(150)
+  description      String?           @db.VarChar(500)
+  status           VehicleTypeStatus @default(ACTIVE)
+  createdByUserId  Int?              @map("created_by_user_id")
+  updatedByUserId  Int?              @map("updated_by_user_id")
+  deletedAt        DateTime?         @map("deleted_at")
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime?         @updatedAt @map("updated_at")
+  deliveryReceipts DeliveryReceipt[]
+
+  @@unique([companyId, code], map: "vehicle_types_company_code_key")
+  @@unique([companyId, name], map: "vehicle_types_company_name_key")
+  @@index([companyId, status], map: "vehicle_types_company_status_idx")
+  @@map("vehicle_types")
+}
+
 model ProjectMaintenance {
   id                          BigInt                       @id @default(autoincrement())
   companyId                   Int                          @map("company_id")
@@ -459,6 +500,7 @@ model ProjectMaintenance {
   requestForPayments          RequestForPayment[]          @relation("RequestForPaymentProject")
   pettyCashVouchers           PettyCashVoucher[]           @relation("PettyCashVoucherProject")
   cashVouchers                CashVoucher[]                @relation("CashVoucherProject")
+  journalVouchers             JournalVoucher[]             @relation("JournalVoucherProject")
   disbursementVouchers        DisbursementVoucher[]        @relation("DisbursementVoucherProject")
   pettyCashReplenishments     PettyCashReplenishment[]     @relation("PettyCashReplenishmentProject")
   revolvingFunds              RevolvingFund[]              @relation("RevolvingFundProject")
@@ -574,6 +616,7 @@ model ResponsibilityCenter {
   revolvingFundReplenishments       RevolvingFundReplenishment[]
   revolvingFundReplenishmentDetails RevolvingFundReplenishmentDetail[]
   cashAdvances                      CashAdvance[]
+  pcfRfCountSheets                  PcfRfCountSheet[]
   requestsForPayment                RequestForPayment[]
   requestForPaymentDetails          RequestForPaymentDetail[]
   advancesToSuppliers               AdvancesToSupplier[]
@@ -582,6 +625,8 @@ model ResponsibilityCenter {
   parties                           Party[]                            @relation("PartyDefaultResponsibilityCenter")
   creditMemos                       CreditMemo[]                       @relation("CreditMemoResponsibilityCenter")
   debitMemos                        DebitMemo[]                        @relation("DebitMemoResponsibilityCenter")
+  purchaseJournals                  PurchaseJournal[]                  @relation("PurchaseJournalResponsibilityCenter")
+  purchaseJournalDetails            PurchaseJournalDetail[]
   deliveryReceipts                  DeliveryReceipt[]
   salesInvoices                     SalesInvoice[]
   journalVoucherDetails             JournalVoucherDetail[]
@@ -720,6 +765,7 @@ model Party {
   revolvingFundReplenishments                RevolvingFundReplenishment[]
   revolvingFundReplenishmentCustodianDetails RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentDetailCustodian")
   revolvingFundReplenishmentSupplierDetails  RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentDetailSupplier")
+  pcfRfCountSheetsAsCustodian                PcfRfCountSheet[]                  @relation("PcfRfCountSheetCustodian")
   serviceInvoices                            ServiceInvoice[]
   officialReceipts                           OfficialReceipt[]
   collectionReceipts                         CollectionReceipt[]
@@ -728,10 +774,13 @@ model Party {
   billingInvoices                            BillingInvoice[]
   billings                                   Billing[]
   billingStatements                          BillingStatement[]
-  purchaseRequests                           PurchaseRequest[]
+  purchaseRequests                           PurchaseRequest[]                  @relation("PurchaseRequestParty")
+  requestedPurchaseRequests                  PurchaseRequest[]                  @relation("PurchaseRequestRequestor")
   purchaseOrders                             PurchaseOrder[]
   creditMemos                                CreditMemo[]
   debitMemos                                 DebitMemo[]
+  purchaseJournals                           PurchaseJournal[]
+  purchaseJournalDetails                     PurchaseJournalDetail[]
   deliveryReceipts                           DeliveryReceipt[]                  @relation("DeliveryReceiptParty")
   salesInvoices                              SalesInvoice[]                     @relation("SalesInvoiceParty")
   journalVoucherDetails                      JournalVoucherDetail[]
@@ -889,32 +938,35 @@ model ModuleSetting {
 }
 
 model CashAdvanceType {
-  id                   BigInt        @id @default(autoincrement())
-  companyId            Int           @map("company_id")
-  code                 String        @db.VarChar(120)
-  name                 String        @db.VarChar(150)
-  description          String?       @db.VarChar(500)
-  liquidationTermId    BigInt?       @map("liquidation_term_id")
-  liquidationTerm      Term?         @relation(fields: [liquidationTermId], references: [id], onDelete: SetNull)
-  limit                Decimal?      @db.Decimal(18, 2)
-  dueDateBasis         String?       @map("due_date_basis") @db.VarChar(30)
-  defaultPaymentTypeId BigInt?       @map("default_payment_type_id")
-  defaultPaymentType   PaymentType?  @relation("CashAdvanceTypeDefaultPaymentType", fields: [defaultPaymentTypeId], references: [id], onDelete: SetNull)
-  advanceDisbursementTypeId BigInt? @map("advance_disbursement_type_id")
-  advanceDisbursementType DefaultAccount? @relation(fields: [advanceDisbursementTypeId], references: [id], onDelete: Restrict)
-  status               String        @default("ACTIVE") @db.VarChar(10)
-  createdByUserId      Int?          @map("created_by_user_id")
-  updatedByUserId      Int?          @map("updated_by_user_id")
-  createdAt            DateTime      @default(now()) @map("created_at")
-  updatedAt            DateTime      @updatedAt @map("updated_at")
-  cashAdvances         CashAdvance[]
+  id                        BigInt          @id @default(autoincrement())
+  companyId                 Int             @map("company_id")
+  code                      String          @db.VarChar(120)
+  name                      String          @db.VarChar(150)
+  description               String?         @db.VarChar(500)
+  liquidationTermId         BigInt?         @map("liquidation_term_id")
+  liquidationTerm           Term?           @relation(fields: [liquidationTermId], references: [id], onDelete: SetNull)
+  limit                     Decimal?        @db.Decimal(18, 2)
+  dueDateBasis              String?         @map("due_date_basis") @db.VarChar(30)
+  defaultPaymentTypeId      BigInt?         @map("default_payment_type_id")
+  defaultPaymentType        PaymentType?    @relation("CashAdvanceTypeDefaultPaymentType", fields: [defaultPaymentTypeId], references: [id], onDelete: SetNull)
+  /// Built-in Default Disbursement Method. 'CASH' (released through a Cash Voucher) replaces defaultPaymentTypeId; null uses defaultPaymentTypeId.
+  defaultDisbursementMethod String?         @map("default_disbursement_method") @db.VarChar(20)
+  /// Employee Advance account debited when a Cash Advance of this type is saved. Chosen directly from the Chart of Accounts.
+  advanceAccountId          BigInt?         @map("advance_account_id")
+  advanceAccount            ChartAccount?   @relation("CashAdvanceTypeAdvanceAccount", fields: [advanceAccountId], references: [id], onDelete: Restrict)
+  status                    String          @default("ACTIVE") @db.VarChar(10)
+  createdByUserId           Int?            @map("created_by_user_id")
+  updatedByUserId           Int?            @map("updated_by_user_id")
+  createdAt                 DateTime        @default(now()) @map("created_at")
+  updatedAt                 DateTime        @updatedAt @map("updated_at")
+  cashAdvances              CashAdvance[]
 
   @@unique([companyId, name])
   @@unique([companyId, code])
   @@index([companyId, status])
   @@index([liquidationTermId])
   @@index([defaultPaymentTypeId])
-  @@index([advanceDisbursementTypeId])
+  @@index([advanceAccountId])
   @@map("cash_advance_types")
 }
 
@@ -988,6 +1040,11 @@ enum TermDateMode {
 }
 
 enum TermStatus {
+  ACTIVE
+  INACTIVE
+}
+
+enum VehicleTypeStatus {
   ACTIVE
   INACTIVE
 }

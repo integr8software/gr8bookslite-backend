@@ -1449,8 +1449,6 @@ export class CashVoucherService {
               accountId: savedAdvance.disbursementAccountId!.toString(),
               accountCode: savedAdvance.accountCodeSnapshot,
               accountTitle: savedAdvance.accountTitleSnapshot ?? originalLine.accountTitle,
-              disbursementTypeId: savedAdvance.disbursementTypeId?.toString(),
-              disbursementTypeSnapshot: savedAdvance.disbursementTypeSnapshot ?? originalLine.disbursementTypeSnapshot,
             }
           : originalLine;
         const account = await this.resolvePostingAccount(tx, companyId, {
@@ -1473,8 +1471,16 @@ export class CashVoucherService {
 
         const disbursementTypeId = parseOptionalPositiveBigIntId(line.disbursementTypeId);
         const disbursementTypeName = cleanOptional(line.disbursementTypeSnapshot);
-        const disbursementType = savedAdvance
-          ? savedAdvance.disbursementType
+        // Cash Advance release and reimbursement lines keep their own account; a type on them is only a label.
+        const isCashAdvanceLine = Boolean(savedAdvance) || /^CA-REIMBURSEMENT:/i.test(cleanOptional(line.referenceId) ?? '');
+        // The Cash Advance's own saved type (legacy records) is reused as-is, even if maintenance changed it since.
+        const keepsSavedType =
+          Boolean(savedAdvance?.disbursementType) &&
+          ((!disbursementTypeId && !disbursementTypeName) ||
+            (disbursementTypeId !== null && disbursementTypeId === savedAdvance!.disbursementTypeId) ||
+            (!disbursementTypeId && disbursementTypeName === savedAdvance!.disbursementTypeSnapshot));
+        const disbursementType = keepsSavedType
+          ? savedAdvance!.disbursementType
           : disbursementTypeId || disbursementTypeName
             ? await tx.defaultAccount.findFirst({
                 where: {
@@ -1483,17 +1489,19 @@ export class CashVoucherService {
                   deletedAt: null,
                   status: 'ACTIVE',
                   ...(disbursementTypeId ? { id: disbursementTypeId } : { name: disbursementTypeName! }),
-                  OR: [{ expenseCoa: { accountCode: account?.accountCode } }, { revenueCoa: { accountCode: account?.accountCode } }],
+                  ...(isCashAdvanceLine
+                    ? {}
+                    : { OR: [{ expenseCoa: { accountCode: account?.accountCode } }, { revenueCoa: { accountCode: account?.accountCode } }] }),
                 },
               })
             : null;
         const serviceType =
-          !savedAdvance && !disbursementType && !disbursementTypeId && disbursementTypeName
+          !isCashAdvanceLine && !disbursementType && !disbursementTypeId && disbursementTypeName
             ? await tx.serviceMaintenance.findFirst({
                 where: { companyId, serviceName: disbursementTypeName, deletedAt: null, status: 'ACTIVE', revenueCoa: { accountCode: account?.accountCode } },
               })
             : null;
-        if (!savedAdvance && (line.disbursementTypeId || disbursementTypeName) && !disbursementType && !serviceType)
+        if ((line.disbursementTypeId || disbursementTypeName) && !disbursementType && !serviceType)
           throw new BadRequestException(`Detail line ${line.lineNumber} maintenance type was not found.`);
 
         details.push({
