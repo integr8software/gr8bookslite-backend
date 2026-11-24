@@ -9,6 +9,7 @@ import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { ChartOfAccountsLookupService } from '../../../../books/maintenance/chart-of-accounts/lookups/chart-of-accounts-lookup.service';
 import { PartyLookupService } from '../../../../books/maintenance/party-maintenance/lookups/party-lookup.service';
 import { ResponsibilityCenterLookupService } from '../../../../books/maintenance/responsibility-center/lookups/responsibility-center-lookup.service';
+import { CashAdvanceSettingsService } from '../../../cash-disbursement/cash-advance/settings/cash-advance-settings.service';
 
 const JournalVoucherModuleCode = 'JV';
 const JournalVoucherTaxOptionFilters = [
@@ -31,6 +32,7 @@ export class JournalVoucherLookupService {
     private readonly chartOfAccountsLookupService: ChartOfAccountsLookupService,
     private readonly partyLookupService: PartyLookupService,
     private readonly responsibilityCenterLookupService: ResponsibilityCenterLookupService,
+    private readonly cashAdvanceSettings: CashAdvanceSettingsService,
   ) {}
 
   async findOptions(user: AuthUser) {
@@ -45,11 +47,12 @@ export class JournalVoucherLookupService {
       throw new ForbiddenException('You do not have permission to prepare journal vouchers.');
     }
 
-    const [accounts, parties, responsibilityCenters, taxCodes] = await Promise.all([
+    const [accounts, parties, responsibilityCenters, taxCodes, cashAdvanceSettings] = await Promise.all([
       this.chartOfAccountsLookupService.findPostingOptionsForCompanyUser(user, {}),
       this.partyLookupService.findOptionsForCompanyUser(user, { detail: 'complete' }),
       this.responsibilityCenterLookupService.findOptionsForCompanyUser(user, {}),
       this.findTaxCodes(),
+      this.cashAdvanceSettings.getCashAdvanceSettings(companyId),
     ]);
 
     return {
@@ -57,6 +60,8 @@ export class JournalVoucherLookupService {
       parties: parties.parties,
       responsibilityCenters: responsibilityCenters.responsibilityCenters,
       taxCodes,
+      // Liquidation reimbursements credit this account when the employee has no Employee Payable Disbursement Type.
+      cashAdvanceEmployeePayableAccountId: cashAdvanceSettings.employeePayableAccountId,
     };
   }
 

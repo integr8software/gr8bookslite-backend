@@ -45,11 +45,11 @@ export const CashDisbursementProfiles = defineAiModuleProfiles([
     summary: 'Prepares replenishment of a petty cash fund based on supported fund activity.',
   },
   {
-    moduleCode: 'CS',
-    name: 'Count Sheet',
+    moduleCode: 'PRCS',
+    name: 'PCF/RF Count Sheet',
     area: 'Cash Disbursement',
-    aliases: ['count sheets', 'petty cash count sheet', 'revolving fund count sheet'],
-    summary: 'Records cash, checks, and outstanding vouchers for petty cash or revolving fund counts.',
+    aliases: ['count sheet', 'count sheets', 'pcf count sheet', 'rf count sheet', 'petty cash count sheet', 'revolving fund count sheet'],
+    summary: 'Counts petty cash or revolving fund cash by denomination, with unreleased custodian checks and outstanding vouchers.',
   },
   {
     moduleCode: 'RF',

@@ -23,7 +23,7 @@ import { calculateCashAdvanceSettlement } from './cash-advance-settlement.util';
 import { CashAdvanceCopySourceLabel, CashAdvanceReimbursementCopySourceLabel } from './copy-from/cash-advance-copy-source.service';
 import { GetCashAdvanceSettlementCandidatesQueryDto, type CashAdvanceProcessSourceDto } from './dto/cash-advance-settlement-candidates.dto';
 import { getJournalVoucherTotals } from '../../general-journal/journal-voucher/utils/journal-voucher-totals.util';
-import { ModuleSettingsService } from '../../system-administration/module-settings/module-settings.service';
+import { CashAdvanceSettingsService } from './settings/cash-advance-settings.service';
 import { calculateCashAdvanceDueAt, normalizeCashAdvanceTermUnit, toDueDateOnly } from './cash-advance-due-date.util';
 import type { CashAdvanceAccountingDocumentDto, CashAdvanceAccountingEntriesResponseDto } from './dto/cash-advance-accounting-entries.dto';
 
@@ -67,6 +67,9 @@ const journalLinkedReleases = <T extends ReleaseReference>(
   );
 };
 
+export const MissingEmployeePayableAccountMessage =
+  'Configure an Employee Payable account: set an Employee Payable Disbursement Type on the employee, or an Employee Payable Account in Cash Advance Settings.';
+
 @Injectable()
 export class CashAdvanceSettlementService {
   private get prisma() {
@@ -76,7 +79,7 @@ export class CashAdvanceSettlementService {
   constructor(
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
-    private readonly moduleSettings: ModuleSettingsService,
+    private readonly moduleSettings: CashAdvanceSettingsService,
   ) {}
 
   private async access(user: AuthUser, action: PermissionAction) {
@@ -204,6 +207,27 @@ export class CashAdvanceSettlementService {
     );
   }
 
+  /**
+   * Employee Payable account for reimbursements: the employee's payable Disbursement Type account, else the
+   * Cash Advance settings fallback account. `disbursementType` is set only when the employee's type was used.
+   */
+  private async employeePayableAccount(
+    tx: Tx,
+    advance: {
+      companyId: number;
+      party?: { employeePayableDisbursementType?: { id: bigint; name: string; expenseCoaId: bigint | null } | null } | null;
+    },
+  ) {
+    const payableType = advance.party?.employeePayableDisbursementType;
+    if (payableType?.expenseCoaId) return { accountId: payableType.expenseCoaId, disbursementType: payableType };
+    // Company-level setting (branches cannot override it), matching the Journal Voucher lookup.
+    const settings = await this.moduleSettings.getCashAdvanceSettings(advance.companyId, null, tx);
+    return {
+      accountId: settings.employeePayableAccountId ? BigInt(settings.employeePayableAccountId) : null,
+      disbursementType: null,
+    };
+  }
+
   private async state(tx: Tx, advance: Awaited<ReturnType<CashAdvanceSettlementService['advance']>>) {
     const documents = await this.documents(tx, advance.id, advance.companyId);
     const employeeAccounts = [{ partyCode: advance.partyCodeSnapshot, accountId: advance.disbursementAccountId }];
@@ -304,8 +328,10 @@ export class CashAdvanceSettlementService {
     let grossLiquidated = zero();
     let liquidationWithholding = zero();
     let employeePayable = zero();
-    let reimbursementJournal: { id: string; number: string; date: Date; remarks: string | null } | undefined;
-    const payableAccountId = advance.party?.employeePayableDisbursementType?.expenseCoaId;
+    let reimbursementJournal:
+      | { id: string; number: string; date: Date; remarks: string | null; projectId: bigint | null; projectCode: string | null; projectName: string | null }
+      | undefined;
+    const { accountId: payableAccountId } = await this.employeePayableAccount(tx, advance);
     const paidEmployeePayable = documents
       .filter((document) => document.purpose === Purpose.REIMBURSEMENT && document.effective)
       .reduce(
@@ -373,7 +399,15 @@ export class CashAdvanceSettlementService {
         // detail metadata falls back to the posted employee-account amounts.
         const usesGrossExpenses = grossExpenses.gt(0) && grossExpenses.gte(advanceCleared.plus(payable)) && grossExpenses.eq(money(journal.totalDebit));
         if (payable.gt(0))
-          reimbursementJournal ??= { id: voucher.id.toString(), number: voucher.transactionNo, date: voucher.documentDate, remarks: voucher.remarks };
+          reimbursementJournal ??= {
+            id: voucher.id.toString(),
+            number: voucher.transactionNo,
+            date: voucher.documentDate,
+            remarks: voucher.remarks,
+            projectId: voucher.projectId,
+            projectCode: voucher.projectCodeSnapshot,
+            projectName: voucher.projectNameSnapshot,
+          };
         const expenseAmount = advanceCleared.plus(payable);
         grossLiquidated = grossLiquidated.plus(usesGrossExpenses ? grossExpenses : expenseAmount);
         liquidationWithholding = liquidationWithholding.plus(usesGrossExpenses ? grossExpenses.minus(expenseAmount) : zero());
@@ -392,11 +426,7 @@ export class CashAdvanceSettlementService {
         released.plus(advance.cancelledReleaseAmount).eq(advance.approvedAmount ?? advance.amount) &&
         releases.every((release) => completed.has(`${release.type}:${release.documentId}`));
     }
-    const typeSnapshot = advance.cashAdvanceTypeSnapshot;
-    const liquidationOptional = typeSnapshot && typeof typeSnapshot === 'object' && !Array.isArray(typeSnapshot) && typeSnapshot.liquidationRequired === false;
-    if (liquidationOptional && released.plus(advance.cancelledReleaseAmount).eq(advance.approvedAmount ?? advance.amount)) {
-      finalPosted = true;
-    }
+    // Liquidation is always required: a Cash Advance completes only through posted JV liquidation and settlement.
     const calculated = calculateCashAdvanceSettlement({ released, liquidated, refunded, reimbursed, employeePayable, finalPosted });
     const advanceBalance = calculated.advanceOutstanding;
     const payableBalance = calculated.reimbursementOutstanding;
@@ -405,9 +435,10 @@ export class CashAdvanceSettlementService {
       reimbursementJournal && payableAccountId && !postedPayableBalance.lt(0) && payableBalance.lte(postedPayableBalance),
     );
     const settlementStatus = calculated.status;
+    // A cancelled remainder completes the release commitment: the advance is then fully released.
     const releaseStatus = released.eq(0)
       ? 'Not Released'
-      : released.gte(money(advance.approvedAmount ?? advance.amount))
+      : released.plus(advance.cancelledReleaseAmount).gte(money(advance.approvedAmount ?? advance.amount))
         ? 'Fully Released'
         : 'Partially Released';
     const commitmentComplete = released.plus(advance.cancelledReleaseAmount).eq(advance.approvedAmount ?? advance.amount);
@@ -533,9 +564,12 @@ export class CashAdvanceSettlementService {
       .minus([...state.liquidatedByRelease.values()].reduce((sum, amount) => sum.plus(amount), zero()))
       .minus(state.refunded);
     const typeSnapshot = advance.cashAdvanceTypeSnapshot;
-    const singleLiquidationJv =
-      typeSnapshot && typeof typeSnapshot === 'object' && !Array.isArray(typeSnapshot) && typeSnapshot.allowMultipleLiquidationJvs === false;
-    const liquidationOptional = typeSnapshot && typeof typeSnapshot === 'object' && !Array.isArray(typeSnapshot) && typeSnapshot.liquidationRequired === false;
+    // The type snapshot holds the policy at CA creation; advances without a type use Module Settings.
+    const snapshotAllowsMultiple =
+      typeSnapshot && typeof typeSnapshot === 'object' && !Array.isArray(typeSnapshot) && typeof typeSnapshot.allowMultipleLiquidationJvs === 'boolean'
+        ? typeSnapshot.allowMultipleLiquidationJvs
+        : (await this.moduleSettings.getCashAdvanceSettings(companyId, advance.branchUnitId)).allowMultipleLiquidationJvs;
+    const singleLiquidationJv = !snapshotAllowsMultiple;
     return {
       cashAdvanceId: advance.id.toString(),
       cashAdvanceNo: advance.transactionNo,
@@ -543,7 +577,7 @@ export class CashAdvanceSettlementService {
       releasedAmount: release.amount,
       cashAdvanceBalance: Prisma.Decimal.max(zero(), state.advanceBalance),
       availableAmount:
-        hasPendingRefund || advance.status === CashAdvanceStatus.CLOSED || liquidationOptional || (singleLiquidationJv && state.liquidated.gt(0))
+        hasPendingRefund || advance.status === CashAdvanceStatus.CLOSED || (singleLiquidationJv && state.liquidated.gt(0))
           ? zero()
           : Prisma.Decimal.max(zero(), Prisma.Decimal.min(sourceBalance, unsettledReleaseBalance)),
     };
@@ -723,11 +757,16 @@ export class CashAdvanceSettlementService {
       currency: string;
       exchangeRate: number;
       availableAmount: number;
+      accountId: string | null;
       accountCode: string;
       accountTitle: string;
+      blockedReason?: string;
       journalVoucherNo?: string;
       journalVoucherId?: string;
       remarks?: string | null;
+      projectId?: string | null;
+      projectCode?: string | null;
+      projectName?: string | null;
       employeePayableAmount?: number;
       disbursementTypeId?: string;
       disbursementTypeName?: string;
@@ -757,14 +796,18 @@ export class CashAdvanceSettlementService {
         state.documents.some((document) => document.purpose === query.purpose && !['CANCELLED', 'DISAPPROVED'].includes(document.status) && !document.effective)
       )
         continue;
-      const payableType = advance.party?.employeePayableDisbursementType;
-      const accountId = query.purpose === 'REFUND' ? advance.disbursementAccountId : payableType?.expenseCoaId;
-      if (!accountId) continue;
-      const account = await this.prisma.chartAccount.findFirst({
-        where: { id: accountId, companyId, deletedAt: null },
-        select: { accountCode: true, accountTitle: true },
-      });
-      if (!account) continue;
+      const payable = query.purpose === 'REIMBURSEMENT' ? await this.employeePayableAccount(this.prisma, advance) : null;
+      const payableType = payable?.disbursementType ?? null;
+      const accountId = query.purpose === 'REFUND' ? advance.disbursementAccountId : payable?.accountId;
+      const account = accountId
+        ? await this.prisma.chartAccount.findFirst({
+            where: { id: accountId, companyId, deletedAt: null },
+            select: { id: true, accountCode: true, accountTitle: true },
+          })
+        : null;
+      // A reimbursement without a payable account is listed with a reason instead of disappearing.
+      const blockedReason = account ? undefined : MissingEmployeePayableAccountMessage;
+      if (!account && query.purpose === 'REFUND') continue;
       records.push({
         id: advance.id.toString(),
         transactionNo: advance.transactionNo,
@@ -776,9 +819,23 @@ export class CashAdvanceSettlementService {
         currency: advance.currencyCode,
         exchangeRate: Number(advance.exchangeRate),
         availableAmount: amount.toNumber(),
-        accountCode: account.accountCode,
-        accountTitle: account.accountTitle,
+        accountId: account && accountId ? accountId.toString() : null,
+        accountCode: account?.accountCode ?? '',
+        accountTitle: account?.accountTitle ?? '',
+        ...(blockedReason ? { blockedReason } : {}),
         remarks: state.reimbursementJournal?.remarks ?? null,
+        // Reimbursement vouchers carry the liquidation JV's project, else the Cash Advance's project.
+        ...(state.reimbursementJournal?.projectName
+          ? {
+              projectId: state.reimbursementJournal.projectId?.toString() ?? null,
+              projectCode: state.reimbursementJournal.projectCode ?? null,
+              projectName: state.reimbursementJournal.projectName,
+            }
+          : {
+              projectId: advance.projectId?.toString() ?? null,
+              projectCode: advance.projectCodeSnapshot ?? null,
+              projectName: advance.projectNameSnapshot ?? null,
+            }),
         ...(query.purpose === 'REFUND'
           ? {
               disbursementTypeId: advance.disbursementTypeId?.toString(),
@@ -791,7 +848,7 @@ export class CashAdvanceSettlementService {
               journalVoucherId: checkSource.id,
               employeePayableAmount: amount.toNumber(),
               disbursementTypeId: payableType?.id.toString(),
-              disbursementTypeName: payableType?.name,
+              disbursementTypeName: payableType?.name ?? undefined,
             }
           : {}),
         purpose: query.purpose,
@@ -810,16 +867,24 @@ export class CashAdvanceSettlementService {
     const companyId = getActiveCompanyId(user);
     const advance = await this.advance(tx, companyId, input.advanceId.toString(), user);
     await this.lockAdvanceForSettlement(tx, advance.id);
-    if (advance.status !== CashAdvanceStatus.POSTED || !advance.partyId || !advance.party?.partyTypes.includes(PartyType.EMPLOYEE))
-      throw new BadRequestException('Cash Advance must be approved and identify an employee for settlement.');
+    const existing = await tx.cashAdvanceSettlementDocument.findUnique({
+      where: { documentType_documentId: { documentType: input.documentType, documentId: input.documentId } },
+    });
+    // A document already linked to this settlement is re-validated on later status/approval actions,
+    // after the CA may have auto-closed; new settlements still require a POSTED Cash Advance.
+    const isLinkedToThisAdvance = Boolean(existing && existing.cashAdvanceId === advance.id && existing.purpose === input.purpose);
+    const statusAllowsSettlement = advance.status === CashAdvanceStatus.POSTED || (advance.status === CashAdvanceStatus.CLOSED && isLinkedToThisAdvance);
+    if (!statusAllowsSettlement || !advance.partyId || !advance.party?.partyTypes.includes(PartyType.EMPLOYEE))
+      throw new BadRequestException(
+        advance.status === CashAdvanceStatus.CLOSED
+          ? `Cash Advance ${advance.transactionNo} is already closed and has no balance left to settle.`
+          : 'Cash Advance must be approved and identify an employee for settlement.',
+      );
     const state = await this.state(tx, advance);
     if (input.purpose === Purpose.REFUND ? !state.finalPosted : !state.finalPosted && (state.commitmentComplete || !state.reimbursementJournal))
       throw new BadRequestException('Post the Cash Advance liquidation before settlement.');
     if (state.pendingLiquidation)
       throw new BadRequestException('Post or cancel the pending Journal Voucher liquidation before refund or reimbursement settlement.');
-    const existing = await tx.cashAdvanceSettlementDocument.findUnique({
-      where: { documentType_documentId: { documentType: input.documentType, documentId: input.documentId } },
-    });
     if (existing && (existing.cashAdvanceId !== advance.id || existing.purpose !== input.purpose))
       throw new BadRequestException('Document is already linked to a different Cash Advance settlement.');
     if (input.purpose === Purpose.REFUND && !existing) {
@@ -901,7 +966,8 @@ export class CashAdvanceSettlementService {
         where: { companyId, referenceType: input.documentType, referenceId: input.documentId },
         include: { details: true },
       });
-      const payableAccountId = input.purpose === Purpose.REIMBURSEMENT ? advance.party?.employeePayableDisbursementType?.expenseCoaId : null;
+      const payableAccountId = input.purpose === Purpose.REIMBURSEMENT ? (await this.employeePayableAccount(tx, advance)).accountId : null;
+      if (input.purpose === Purpose.REIMBURSEMENT && !payableAccountId) throw new BadRequestException(MissingEmployeePayableAccountMessage);
       const accountId = input.purpose === Purpose.REFUND ? advance.disbursementAccountId : payableAccountId;
       const accountTotal =
         journal?.details
@@ -1033,10 +1099,12 @@ export class CashAdvanceSettlementService {
     await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(7095::int, ${advanceId}::int)`);
   }
 
-  async getLimitUsage(companyId: number, advanceId: bigint): Promise<Prisma.Decimal> {
-    const advance = await this.findAdvance(this.prisma, companyId, advanceId);
+  /** Limit usage in the advance's own currency; pass the caller's transaction so reads follow its locks. */
+  async getLimitUsage(companyId: number, advanceId: bigint, client?: Prisma.TransactionClient): Promise<Prisma.Decimal> {
+    const db = client ?? this.prisma;
+    const advance = await this.findAdvance(db, companyId, advanceId);
     if (!advance) return new Prisma.Decimal(0);
-    const state = await this.state(this.prisma, advance);
+    const state = await this.state(db, advance);
     const approved = new Prisma.Decimal(advance.approvedAmount ?? advance.amount);
     const unreleased = Prisma.Decimal.max(new Prisma.Decimal(0), approved.minus(state.released).minus(advance.cancelledReleaseAmount));
     return unreleased.plus(state.advanceBalance);
@@ -1440,7 +1508,8 @@ export class CashAdvanceSettlementService {
         include: { details: true },
       });
       const advanceAccount = advance.disbursementAccountId;
-      const payableAccount = advance.party?.employeePayableDisbursementType?.expenseCoaId;
+      const payableAccount = dto.purpose === Purpose.REIMBURSEMENT ? (await this.employeePayableAccount(tx, advance)).accountId : null;
+      if (dto.purpose === Purpose.REIMBURSEMENT && !payableAccount) throw new BadRequestException(MissingEmployeePayableAccountMessage);
       const requiredAccount = dto.purpose === Purpose.REIMBURSEMENT ? payableAccount : advanceAccount;
       const requiredSide = dto.purpose === Purpose.ADVANCE_RELEASE ? 'debit' : 'credit';
       const actualSide = dto.purpose === Purpose.REIMBURSEMENT ? 'debit' : requiredSide;

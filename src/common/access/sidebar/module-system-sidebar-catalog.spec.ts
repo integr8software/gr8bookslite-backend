@@ -7,6 +7,7 @@ import {
   TradingInventoryReportLinks,
   type ModuleSystemSidebarSeedItem,
 } from '../../../../prisma/core/seeds/moduleSystemCatalog';
+import { ModuleCatalog } from '../../../../prisma/core/seeds/moduleCatalog';
 
 function getSection(template: readonly ModuleSystemSidebarSeedItem[], key: string) {
   return template.find(
@@ -54,6 +55,18 @@ describe('module system sidebar catalog', () => {
   it('keeps unique top-level sidebar keys in every system', () => {
     for (const system of ModuleSystemCatalog) {
       expect(new Set(getTopLevelKeys(system.sidebar)).size).toBe(system.sidebar.length);
+    }
+  });
+
+  it('keeps PCF/RF count sheet numbering-only modules out of plans and navigation', () => {
+    const numberingOnly = ModuleCatalog.filter((module) => module.numberingOnly).map((module) => module.code);
+    expect(numberingOnly).toEqual(['PCCS', 'RFCS']);
+    expect(ModuleCatalog.find((module) => module.code === 'PRCS')?.type).toEqual(['transaction']);
+    expect(ModuleCatalog.some((module) => module.code === 'PRFM')).toBe(false);
+    for (const system of ModuleSystemCatalog) {
+      expect(system.moduleCodes).not.toEqual(expect.arrayContaining(['PCCS']));
+      expect(system.moduleCodes).not.toEqual(expect.arrayContaining(['RFCS']));
+      expect(collectModuleCodes(system.sidebar)).not.toContain('PRFM');
     }
   });
 });

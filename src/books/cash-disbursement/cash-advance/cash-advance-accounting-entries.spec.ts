@@ -5,7 +5,7 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
-import { ModuleSettingsService } from '../../system-administration/module-settings/module-settings.service';
+import { CashAdvanceSettingsService } from './settings/cash-advance-settings.service';
 import { CashAdvanceSettlementService } from './cash-advance-settlement.service';
 
 const user = {
@@ -66,7 +66,7 @@ function setup() {
   const service = new CashAdvanceSettlementService(
     { persistence: prisma } as unknown as BooksPrismaService,
     core as unknown as CoreLookupService,
-    {} as ModuleSettingsService,
+    {} as CashAdvanceSettingsService,
   );
   return { service, prisma, core };
 }

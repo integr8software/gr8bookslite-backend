@@ -183,11 +183,16 @@ describe('CollectionReceiptService entry persistence', () => {
       totalReceived: 49000,
     };
 
-    await service['replaceDetails'](tx, 7n, 1, 2, [{ input, responsibilityCenter: null }]);
+    await service['replaceDetails'](tx, 7n, 1, 2, [
+      { account: { id: 31n, accountCode: '1130', accountTitle: 'Advances to Employees' }, input, responsibilityCenter: null },
+    ]);
 
     expect(createMany).toHaveBeenCalledWith({
       data: [
         {
+          accountId: 31n,
+          accountCodeSnapshot: '1130',
+          accountTitleSnapshot: 'Advances to Employees',
           collectionReceiptId: 7n,
           companyId: 1,
           branchUnitId: 2,

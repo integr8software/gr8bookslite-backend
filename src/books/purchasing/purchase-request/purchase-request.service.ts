@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   ChartAccountStatus,
   Party,
@@ -17,6 +17,8 @@ import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-n
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
+import { EmployeePartyLookupService } from '../../maintenance/party-maintenance/lookups/employee-party-lookup.service';
+import { PurchaseRequestSettingsService } from './settings/purchase-request-settings.service';
 import { CreatePurchaseRequestDto } from './dto/create-purchase-request.dto';
 import { GetPurchaseRequestListQueryDto } from './dto/get-purchase-request-list-query.dto';
 import { PurchaseRequestItemDto } from './dto/purchase-request-item.dto';
@@ -24,6 +26,18 @@ import { UpdatePurchaseRequestDto } from './dto/update-purchase-request.dto';
 import { UpdatePurchaseRequestStatusDto } from './dto/update-purchase-request-status.dto';
 
 const DefaultPurchaseRequestTypes = ['Goods', 'Services', 'Assets', 'Goods & Services'];
+
+type PurchaseRequestRequestor = {
+  requestorPartyId: bigint | null;
+  requestorCodeSnapshot: string | null;
+  requestorNameSnapshot: string | null;
+};
+
+type RequestorPartyNameFields = Pick<Party, 'partyCodeNo' | 'partyName' | 'firstName' | 'middleName' | 'lastName' | 'suffixName'>;
+
+function getRequestorPartyName(party: RequestorPartyNameFields) {
+  return party.partyName?.trim() || [party.firstName, party.middleName, party.lastName, party.suffixName].filter(Boolean).join(' ') || party.partyCodeNo;
+}
 
 export function reconcilePurchaseRequestEntryIds(
   existingEntries: Array<{ id: bigint; lineNo: number }>,
@@ -60,6 +74,8 @@ export class PurchaseRequestService {
   constructor(
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
+    private readonly employeeParties: EmployeePartyLookupService,
+    private readonly purchaseRequestSettings: PurchaseRequestSettingsService,
   ) {}
 
   async findAll(user: AuthUser, query: GetPurchaseRequestListQueryDto) {
@@ -68,16 +84,32 @@ export class PurchaseRequestService {
     const branchUnitId = query.branchUnitId ? await this.resolveBranchUnitId(companyId, query.branchUnitId) : undefined;
     const page = query.page ?? DefaultPage;
     const limit = query.limit ?? DefaultLimit;
+    const requestorPartyId = parseOptionalPositiveBigIntId(query.requestorPartyId, 'requestorPartyId');
+    const requestorSearch = query.requestor?.trim();
     const where: Prisma.PurchaseRequestWhereInput = {
       companyId,
       branchUnitId,
       deletedAt: null,
+      ...(requestorPartyId ? { requestorPartyId } : {}),
+      ...(requestorSearch
+        ? {
+            AND: [
+              {
+                OR: [
+                  { requestorCodeSnapshot: { contains: requestorSearch, mode: 'insensitive' } },
+                  { requestorNameSnapshot: { contains: requestorSearch, mode: 'insensitive' } },
+                ],
+              },
+            ],
+          }
+        : {}),
       ...(query.search?.trim()
         ? {
             OR: [
               { transNo: { contains: query.search.trim(), mode: 'insensitive' } },
               { partyCodeSnapshot: { contains: query.search.trim(), mode: 'insensitive' } },
               { partyNameSnapshot: { contains: query.search.trim(), mode: 'insensitive' } },
+              { requestorNameSnapshot: { contains: query.search.trim(), mode: 'insensitive' } },
             ],
           }
         : {}),
@@ -157,6 +189,25 @@ export class PurchaseRequestService {
     };
   }
 
+  async getRequestorContext(user: AuthUser, requestedBranchUnitId?: number) {
+    const companyId = getActiveCompanyId(user);
+    await this.core.assertCompanyAccess(user, companyId);
+    const branchUnitId = await this.resolveBranchUnitId(companyId, requestedBranchUnitId);
+    const [settings, defaultRequestor] = await Promise.all([
+      this.purchaseRequestSettings.getPurchaseRequestSettings(companyId, branchUnitId),
+      this.resolveDefaultRequestor(user, companyId),
+    ]);
+
+    return {
+      allowRequestorOverride: settings.allowRequestorOverride,
+      defaultRequestor: {
+        partyId: defaultRequestor.requestorPartyId?.toString() ?? null,
+        partyCode: defaultRequestor.requestorCodeSnapshot,
+        partyName: defaultRequestor.requestorNameSnapshot,
+      },
+    };
+  }
+
   async findPurchaseTypes(user: AuthUser) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
@@ -175,6 +226,7 @@ export class PurchaseRequestService {
     await this.core.assertCompanyAccess(user, companyId);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const references = await this.resolveReferences(companyId, dto);
+    const requestor = await this.resolveRequestor(user, companyId, branchUnitId, dto.requestorPartyId);
     const status = dto.saveAsDraft ? PurchaseRequestStatus.DRAFT : this.resolveApprovalAwareSubmissionStatus();
     const temporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
       this.prisma,
@@ -188,6 +240,7 @@ export class PurchaseRequestService {
       const created = await tx.purchaseRequest.create({
         data: {
           ...this.buildHeaderData(companyId, branchUnitId, { ...dto, transNo: temporaryId ?? dto.transNo }, references, user.id, status, temporaryId),
+          ...requestor,
           attachments: (dto.attachments ?? []) as Prisma.InputJsonValue,
           entries: {
             create: await this.buildItemData(companyId, branchUnitId, dto.items, references.purchaseType, dto.saveAsDraft === true, dto.vatInclusive === true),
@@ -258,6 +311,7 @@ export class PurchaseRequestService {
         })),
     };
     const references = await this.resolveReferences(companyId, merged);
+    const requestor = await this.resolveRequestor(user, companyId, branchUnitId, dto.requestorPartyId, existing);
     const status = dto.saveAsDraft ? PurchaseRequestStatus.DRAFT : this.resolveApprovalAwareSubmissionStatus();
     const temporaryId =
       existing.temporaryId ??
@@ -323,6 +377,7 @@ export class PurchaseRequestService {
         where: { id: recordId },
         data: {
           ...this.buildHeaderData(companyId, branchUnitId, { ...merged, transNo: temporaryId ?? merged.transNo }, references, user.id, status, temporaryId),
+          ...requestor,
           attachments: (merged.attachments ?? []) as Prisma.InputJsonValue,
         },
         include: this.include(),
@@ -512,6 +567,55 @@ export class PurchaseRequestService {
     }
 
     return party;
+  }
+
+  /**
+   * The Requestor defaults to the signed-in user's employee record. Picking someone else
+   * needs the Purchase Request "Allow Requestor override" module setting. A saved Requestor
+   * is kept when an edit leaves it unchanged, even when another user saves the request.
+   */
+  private async resolveRequestor(
+    user: AuthUser,
+    companyId: number,
+    branchUnitId: number,
+    requestedPartyId: string | null | undefined,
+    existing?: PurchaseRequestRequestor,
+  ): Promise<PurchaseRequestRequestor> {
+    const requestedId = parseOptionalPositiveBigIntId(requestedPartyId, 'requestorPartyId');
+    if (existing && (requestedPartyId === undefined || (requestedId !== null && requestedId === existing.requestorPartyId))) {
+      return {
+        requestorPartyId: existing.requestorPartyId,
+        requestorCodeSnapshot: existing.requestorCodeSnapshot,
+        requestorNameSnapshot: existing.requestorNameSnapshot,
+      };
+    }
+
+    const defaultRequestor = await this.resolveDefaultRequestor(user, companyId);
+    if (!requestedId || requestedId === defaultRequestor.requestorPartyId) return defaultRequestor;
+
+    const settings = await this.purchaseRequestSettings.getPurchaseRequestSettings(companyId, branchUnitId);
+    if (!settings.allowRequestorOverride) {
+      throw new ForbiddenException('You are not allowed to choose another Requestor for this Purchase Request.');
+    }
+
+    const party = await this.prisma.party.findFirst({
+      where: { id: requestedId, companyId, deletedAt: null, status: PartyStatus.ACTIVE, partyTypes: { has: 'EMPLOYEE' } },
+      select: { id: true, partyCodeNo: true, partyName: true, firstName: true, middleName: true, lastName: true, suffixName: true },
+    });
+    if (!party) throw new BadRequestException('Select an active employee as the Requestor.');
+
+    return { requestorPartyId: party.id, requestorCodeSnapshot: party.partyCodeNo, requestorNameSnapshot: getRequestorPartyName(party) };
+  }
+
+  /** Signed-in user's employee record, or their user name when they have none. */
+  private async resolveDefaultRequestor(user: AuthUser, companyId: number): Promise<PurchaseRequestRequestor> {
+    const party = await this.employeeParties.findActiveEmployeeParty(companyId, user.id);
+    if (party) {
+      return { requestorPartyId: party.id, requestorCodeSnapshot: party.partyCodeNo, requestorNameSnapshot: getRequestorPartyName(party) };
+    }
+
+    const userName = (await this.core.auditUserNames([user.id])).get(user.id)?.trim() || null;
+    return { requestorPartyId: null, requestorCodeSnapshot: null, requestorNameSnapshot: userName };
   }
 
   private resolvePurchaseType(companyId: number, dto: CreatePurchaseRequestDto) {
@@ -794,6 +898,9 @@ export class PurchaseRequestService {
       vendorAddress: record.vendorAddress,
       deliveryAddress: record.deliveryAddress,
       deliveryLocation: record.deliveryLocation,
+      requestorPartyId: record.requestorPartyId?.toString() ?? null,
+      requestorCode: record.requestorCodeSnapshot,
+      requestorName: record.requestorNameSnapshot,
       partialDelivery: record.partialDelivery,
       vatInclusive: record.vatInclusive,
       projectResponsibilityCenterId: record.projectId?.toString() ?? null,

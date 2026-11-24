@@ -1,4 +1,4 @@
-import { ApiPropertyOptional } from '@nestjs/swagger';
+import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
 import { IsDateString, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 
@@ -19,9 +19,28 @@ export class OfficialReceiptDetailDto {
   @IsDateString()
   checkDate?: string | null;
 
+  @ApiProperty({ maxLength: 250, description: 'Collection Type name, or the account title when the line has no Collection Type.' })
   @IsString()
   @MaxLength(250)
   description!: string;
+
+  @ApiPropertyOptional({ nullable: true, description: 'Account (Chart of Accounts ID) credited by this line, e.g. a Cash Advance refund.' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(30)
+  accountId?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  accountCode?: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  accountTitle?: string | null;
 
   @IsOptional()
   @IsString()

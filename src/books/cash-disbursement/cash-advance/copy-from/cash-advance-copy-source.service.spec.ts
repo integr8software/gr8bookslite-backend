@@ -111,6 +111,16 @@ describe('CashAdvanceCopySourceService', () => {
     expect(result.records[0]).toMatchObject({ amount: 3000, consumedAmount: 1000, availableAmount: 2000 });
   });
 
+  it.each(['cash-voucher', 'disbursement-voucher'] as const)('does not offer a cancelled release remainder for %s', async (target) => {
+    const prisma = createPrismaMock([{ ...advanceRow, amount: '10000.00', cancelledReleaseAmount: '4000.00' }]);
+    prisma.cashVoucherDetail.findMany.mockResolvedValue([
+      { id: 40n, referenceId: 'CA:CA-000001', netPayableAmount: 6000, grossAmount: 6000, debit: 6000, credit: 0 },
+    ]);
+    const result = await createService(prisma).findCandidates(authUser, { target });
+    // 10000 approved - 4000 cancelled - 6000 released: nothing left to release.
+    expect(result.records[0]?.availableAmount ?? 0).toBe(0);
+  });
+
   it('counts allocated release amounts against the Cash Advance', async () => {
     const prisma = createPrismaMock();
     prisma.disbursementVoucherDetail.findMany.mockResolvedValue([

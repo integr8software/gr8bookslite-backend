@@ -8,7 +8,7 @@ import { PettyCashReplenishmentModule } from './petty-cash-replenishment/petty-c
 import { RevolvingFundModule } from './revolving-fund/revolving-fund.module';
 import { RevolvingFundReplenishmentModule } from './revolving-fund-replenishment/revolving-fund-replenishment.module';
 import { RequestForPaymentModule } from './request-for-payment/request-for-payment.module';
-import { CountSheetModule } from './count-sheet/count-sheet.module';
+import { PcfRfCountSheetModule } from './pcf-rf-count-sheet/pcf-rf-count-sheet.module';
 
 @Module({
   imports: [
@@ -18,7 +18,7 @@ import { CountSheetModule } from './count-sheet/count-sheet.module';
     DisbursementVoucherModule,
     PettyCashVoucherModule,
     PettyCashReplenishmentModule,
-    CountSheetModule,
+    PcfRfCountSheetModule,
     RevolvingFundModule,
     RevolvingFundReplenishmentModule,
     RequestForPaymentModule,
@@ -30,7 +30,7 @@ import { CountSheetModule } from './count-sheet/count-sheet.module';
     DisbursementVoucherModule,
     PettyCashVoucherModule,
     PettyCashReplenishmentModule,
-    CountSheetModule,
+    PcfRfCountSheetModule,
     RevolvingFundModule,
     RevolvingFundReplenishmentModule,
     RequestForPaymentModule,
