@@ -331,6 +331,8 @@ export class CashAdvanceSettlementService {
     let reimbursementJournal:
       | { id: string; number: string; date: Date; remarks: string | null; projectId: bigint | null; projectCode: string | null; projectName: string | null }
       | undefined;
+    // Latest qualifying posted liquidation JV, with or without employee payable; refunds copy its Remarks.
+    let liquidationJournal: { id: string; number: string; remarks: string | null } | undefined;
     const { accountId: payableAccountId } = await this.employeePayableAccount(tx, advance);
     const paidEmployeePayable = documents
       .filter((document) => document.purpose === Purpose.REIMBURSEMENT && document.effective)
@@ -398,6 +400,7 @@ export class CashAdvanceSettlementService {
         // Require agreement with the balanced posted journal; legacy or mismatched
         // detail metadata falls back to the posted employee-account amounts.
         const usesGrossExpenses = grossExpenses.gt(0) && grossExpenses.gte(advanceCleared.plus(payable)) && grossExpenses.eq(money(journal.totalDebit));
+        liquidationJournal ??= { id: voucher.id.toString(), number: voucher.transactionNo, remarks: voucher.remarks };
         if (payable.gt(0))
           reimbursementJournal ??= {
             id: voucher.id.toString(),
@@ -491,6 +494,7 @@ export class CashAdvanceSettlementService {
       payableBalance,
       postedPayableBalance,
       reimbursementJournal,
+      liquidationJournal,
       canDraftReimbursementCheck,
       settlementStatus,
       releaseStatus,
@@ -823,7 +827,8 @@ export class CashAdvanceSettlementService {
         accountCode: account?.accountCode ?? '',
         accountTitle: account?.accountTitle ?? '',
         ...(blockedReason ? { blockedReason } : {}),
-        remarks: state.reimbursementJournal?.remarks ?? null,
+        // Refunds follow an under-spent liquidation, which has no reimbursement JV.
+        remarks: (query.purpose === 'REFUND' ? state.liquidationJournal?.remarks : state.reimbursementJournal?.remarks) ?? null,
         // Reimbursement vouchers carry the liquidation JV's project, else the Cash Advance's project.
         ...(state.reimbursementJournal?.projectName
           ? {
