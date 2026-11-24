@@ -1,4 +1,4 @@
-import { BadRequestException, HttpException, HttpStatus } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, HttpException, HttpStatus } from '@nestjs/common';
 import {
   AccessScopeLevel,
   BillingPaymentPurpose,
@@ -167,6 +167,16 @@ describe('WorkspaceUsersService', () => {
       ctx.billingService.requireAddOnPayment.mockRejectedValue(new HttpException('Payment required', HttpStatus.PAYMENT_REQUIRED));
 
       await expect(ctx.service.create(buildActor(), buildCreateDto())).rejects.toThrow('Payment required');
+      expect(ctx.prisma.$transaction).not.toHaveBeenCalled();
+    });
+
+    it('does not add an existing user to another company while the User add-on is inactive', async () => {
+      const ctx = createService();
+      arrangeCreate(ctx);
+      ctx.prisma.user.findUnique.mockReset().mockResolvedValue({ id: 50, email: 'new.user@example.com', status: UserStatus.ACTIVE });
+      ctx.billingService.getUsageAddOnAvailability.mockResolvedValue({ branch: true, user: false });
+
+      await expect(ctx.service.update(buildActor(), 50, buildCreateDto())).rejects.toBeInstanceOf(ForbiddenException);
       expect(ctx.prisma.$transaction).not.toHaveBeenCalled();
     });
   });
@@ -404,6 +414,7 @@ function createService() {
   const billingService = {
     requireAddOnPayment: jest.fn().mockResolvedValue(null),
     claimAddOnPaymentAttempt: jest.fn().mockResolvedValue(undefined),
+    getUsageAddOnAvailability: jest.fn().mockResolvedValue({ branch: true, user: true }),
   };
   const service = new WorkspaceUsersService(
     prisma as never,

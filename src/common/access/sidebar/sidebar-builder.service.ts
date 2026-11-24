@@ -1,3 +1,4 @@
+import { getPrimaryModulePermission } from '../../constants/module-permission-catalog.constant';
 import { Injectable } from '@nestjs/common';
 import { MembershipRole } from '#gr8neo/prisma/core';
 import { EntitlementService } from '../entitlements/entitlement.service';
@@ -101,7 +102,7 @@ export class SidebarBuilder {
   }
 
   private buildFallbackUserModuleItem(module: SidebarEnabledModule): AuthUserModuleItem {
-    const permission = module.permissions[0];
+    const permission = getPrimaryModulePermission(module);
     const routeKey = `module-${module.code.toLowerCase()}`;
 
     return {
@@ -142,7 +143,7 @@ export class SidebarBuilder {
           }
 
           const module = enabledModulesById.get(item.moduleId)!;
-          const permission = module.permissions[0];
+          const permission = getPrimaryModulePermission(module);
 
           renderedModuleIds.add(item.moduleId);
 

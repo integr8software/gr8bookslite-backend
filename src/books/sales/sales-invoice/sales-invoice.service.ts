@@ -16,7 +16,7 @@ import { SaveSalesInvoiceDto } from './dto/save-sales-invoice.dto';
 import { assertSalesInvoiceReceiptBalance } from './sales-invoice-receipt-balance';
 import { assertSalesInvoiceEntriesBalanced, setSalesInvoiceJournalStatus, syncSalesInvoiceJournal } from './sales-invoice-journal';
 import { assertFirstReceiptForInvoice } from '../sales-flow-fifo';
-import { ModuleSettingsService } from '../../system-administration/module-settings/module-settings.service';
+import { SalesInvoiceSettingsService } from './settings/sales-invoice-settings.service';
 import { calculateTermDueDate } from '../../maintenance/terms-maintenance/terms-due-date.util';
 
 const SalesInvoiceStatuses = new Set(['Active', 'Posted', 'Cancelled', 'Closed', 'Disapproved', 'Draft', 'Pending']);
@@ -30,7 +30,7 @@ export class SalesInvoiceService {
   constructor(
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
-    private readonly moduleSettings: ModuleSettingsService,
+    private readonly moduleSettings: SalesInvoiceSettingsService,
   ) {}
 
   async findAll(user: AuthUser) {

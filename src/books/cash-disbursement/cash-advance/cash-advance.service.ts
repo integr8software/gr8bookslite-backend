@@ -25,7 +25,9 @@ import {
   UpdateCashAdvanceDto,
   UpdateCashAdvanceStatusDto,
 } from './dto/cash-advance.dto';
-import { ModuleSettingsService, type CashAdvanceSettings } from '../../system-administration/module-settings/module-settings.service';
+import { CashAdvanceSettingsService, type CashAdvanceSettings } from './settings/cash-advance-settings.service';
+import { CashAdvanceLimitService, type CashAdvanceLimitEvaluationSnapshot } from './services/cash-advance-limit.service';
+import { summarizeCashAdvanceLimitCapacity } from './utils/cash-advance-limit.util';
 import {
   calculateCashAdvanceDueAt,
   normalizeCashAdvanceTermUnit,
@@ -73,8 +75,9 @@ export class CashAdvanceService {
   constructor(
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
-    private readonly moduleSettings: ModuleSettingsService,
+    private readonly moduleSettings: CashAdvanceSettingsService,
     private readonly settlement?: CashAdvanceSettlementService,
+    private readonly limits?: CashAdvanceLimitService,
   ) {}
 
   async findAll(user: AuthUser, query: GetCashAdvanceListQueryDto) {
@@ -219,12 +222,22 @@ export class CashAdvanceService {
     await this.core.assertCompanyAccess(user, companyId);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? CashAdvanceStatus.DRAFT);
-    if (this.isSubmittedStatus(targetStatus)) {
-      this.assertCashAdvanceDtoReady(dto);
-      await this.assertRequestPolicy(companyId, branchUnitId, [{ partyCode: dto.partyCode, amount: dto.amount }], undefined, dto.cashAdvanceTypeId);
-    }
+    if (this.isSubmittedStatus(targetStatus)) this.assertCashAdvanceDtoReady(dto);
 
-    const transactionNo = await this.prisma.$transaction((tx) => this.createInTransaction(user, companyId, branchUnitId, dto, targetStatus, tx));
+    const transactionNo = await this.prisma.$transaction(async (tx) => {
+      // Limits are checked inside the transaction after locking the employee (concurrent submissions).
+      const limitEvaluation = this.isSubmittedStatus(targetStatus)
+        ? await this.assertSubmissionLimits(tx, user, companyId, branchUnitId, targetStatus, {
+            partyCode: dto.partyCode,
+            amount: dto.amount,
+            exchangeRate: dto.exchangeRate,
+            currencyCode: dto.currency,
+            cashAdvanceTypeId: dto.cashAdvanceTypeId,
+            overLimitAcknowledged: dto.overLimitAcknowledged,
+          })
+        : null;
+      return this.createInTransaction(user, companyId, branchUnitId, dto, targetStatus, tx, limitEvaluation);
+    });
     return this.findOne(user, transactionNo);
   }
 
@@ -273,6 +286,7 @@ export class CashAdvanceService {
     dto: CreateCashAdvanceDto,
     targetStatus: CashAdvanceStatus,
     tx: Prisma.TransactionClient,
+    limitEvaluation: CashAdvanceLimitEvaluationSnapshot | null = null,
   ) {
     const temporaryTransactionNo =
       targetStatus === CashAdvanceStatus.DRAFT
@@ -302,7 +316,18 @@ export class CashAdvanceService {
     if (existing) {
       throw new BadRequestException('Cash Advance transaction number already exists.');
     }
-    const header = await this.createRows(user, companyId, branchUnitId, transactionNo, { ...dto, status: targetStatus }, tx, undefined, temporaryTransactionNo);
+    const header = await this.createRows(
+      user,
+      companyId,
+      branchUnitId,
+      transactionNo,
+      { ...dto, status: targetStatus },
+      tx,
+      undefined,
+      temporaryTransactionNo,
+      undefined,
+      limitEvaluation,
+    );
     await this.writeAuditEvent(
       user,
       companyId,
@@ -310,7 +335,7 @@ export class CashAdvanceService {
       transactionNo,
       'CREATE',
       `Cash Advance ${transactionNo} was created${targetStatus === CashAdvanceStatus.DRAFT ? ' as a draft' : ' and submitted'}.`,
-      { status: header.status },
+      { status: header.status, ...limitAuditDetails(limitEvaluation) },
       tx,
     );
     return transactionNo;
@@ -332,13 +357,22 @@ export class CashAdvanceService {
     const batchNo = getBatchTransNo(rows[0].transactionNo);
     const branchUnitId = rows[0].branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId));
     const targetStatus = dto.status !== undefined ? await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status) : rows[0].status;
-    if (this.isSubmittedStatus(targetStatus)) {
-      this.assertCashAdvanceDtoReady(dto);
-      await this.assertRequestPolicy(companyId, branchUnitId, [{ partyCode: dto.partyCode, amount: dto.amount }], rows[0].id, dto.cashAdvanceTypeId);
-    }
+    if (this.isSubmittedStatus(targetStatus)) this.assertCashAdvanceDtoReady(dto);
 
     let resultingBatchNo = batchNo;
     await this.prisma.$transaction(async (tx) => {
+      // Evaluated against the newly selected type and amount, excluding this record's own usage.
+      const limitEvaluation = this.isSubmittedStatus(targetStatus)
+        ? await this.assertSubmissionLimits(tx, user, companyId, branchUnitId, targetStatus, {
+            partyCode: dto.partyCode,
+            amount: dto.amount,
+            exchangeRate: dto.exchangeRate,
+            currencyCode: dto.currency,
+            cashAdvanceTypeId: dto.cashAdvanceTypeId,
+            excludeId: rows[0].id,
+            overLimitAcknowledged: dto.overLimitAcknowledged,
+          })
+        : null;
       const assignedBatchNo =
         targetStatus === CashAdvanceStatus.DRAFT || !rows[0].temporaryTransactionNo
           ? batchNo
@@ -364,6 +398,7 @@ export class CashAdvanceService {
         rows[0].id,
         targetStatus === CashAdvanceStatus.DRAFT ? rows[0].temporaryTransactionNo : null,
         rows[0].cashAdvanceTypeSnapshot,
+        limitEvaluation,
       );
       await this.writeAuditEvent(
         user,
@@ -372,7 +407,7 @@ export class CashAdvanceService {
         assignedBatchNo,
         'UPDATE',
         `Cash Advance ${assignedBatchNo} was saved.`,
-        { fromStatus: rows[0].status, status: header.status },
+        { fromStatus: rows[0].status, status: header.status, ...limitAuditDetails(limitEvaluation) },
         tx,
       );
     });
@@ -445,27 +480,31 @@ export class CashAdvanceService {
     if (targetStatus !== rows[0].status) {
       await this.assertStatusChangeAllowedWhenUsed(companyId, rows, targetStatus);
     }
-    if (this.isSubmittedStatus(targetStatus)) {
-      this.assertCashAdvanceRowsReady(rows);
-      await this.assertRequestPolicy(
-        companyId,
-        rows[0].branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
-        [{ partyCode: rows[0].partyCodeSnapshot, amount: rows[0].amount.toString() }],
-        rows[0].id,
-        rows[0].cashAdvanceTypeId?.toString(),
-      );
-    }
+    if (this.isSubmittedStatus(targetStatus)) this.assertCashAdvanceRowsReady(rows);
+    const statusBranchUnitId = rows[0].branchUnitId ?? (await this.resolveBranchUnitId(companyId));
 
     const batchNo = getBatchTransNo(rows[0].transactionNo);
     let finalBatchNo = batchNo;
     const actionDate = new Date();
     await this.prisma.$transaction(async (tx) => {
+      // Resubmission and restore re-check both limits against current utilization.
+      const limitEvaluation = this.isSubmittedStatus(targetStatus)
+        ? await this.assertSubmissionLimits(tx, user, companyId, statusBranchUnitId, targetStatus, {
+            partyCode: rows[0].partyCodeSnapshot,
+            amount: rows[0].amount.toString(),
+            exchangeRate: rows[0].exchangeRate.toString(),
+            currencyCode: rows[0].currencyCode,
+            cashAdvanceTypeId: rows[0].cashAdvanceTypeId?.toString(),
+            excludeId: rows[0].id,
+            overLimitAcknowledged: dto.overLimitAcknowledged,
+          })
+        : null;
       finalBatchNo =
         targetStatus !== CashAdvanceStatus.DRAFT && rows[0].temporaryTransactionNo
           ? await resolveTransactionNumberForCompanyBranch(
               tx,
               {
-                branchUnitId: rows[0].branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
+                branchUnitId: statusBranchUnitId,
                 companyId,
                 moduleCode: CashAdvanceModuleCode,
                 requestedTransactionNumber: null,
@@ -480,6 +519,7 @@ export class CashAdvanceService {
           transactionNo: finalBatchNo,
           temporaryTransactionNo: null,
           status: targetStatus,
+          ...(limitEvaluation ? { limitEvaluation } : {}),
           ...(targetStatus === CashAdvanceStatus.DRAFT || targetStatus === CashAdvanceStatus.FOR_APPROVAL ? { approvedAmount: null } : {}),
           returnedForCorrectionAt:
             targetStatus === CashAdvanceStatus.DRAFT && rows[0].status === CashAdvanceStatus.FOR_APPROVAL
@@ -507,7 +547,7 @@ export class CashAdvanceService {
         finalBatchNo,
         'STATUS_CHANGE',
         `Cash Advance ${finalBatchNo} status changed from ${rows[0].status} to ${targetStatus}.`,
-        { fromStatus: rows[0].status, status: targetStatus },
+        { fromStatus: rows[0].status, status: targetStatus, ...limitAuditDetails(limitEvaluation) },
         tx,
       );
     });
@@ -607,15 +647,10 @@ export class CashAdvanceService {
     tx: Prisma.TransactionClient,
     existingHeaderId?: bigint,
     temporaryTransactionNo?: string | null,
-    existingTypeSnapshot?: Prisma.JsonValue,
+    _existingTypeSnapshot?: Prisma.JsonValue,
+    limitEvaluation: CashAdvanceLimitEvaluationSnapshot | null = null,
   ) {
     const settings = await this.moduleSettings.getCashAdvanceSettings(companyId, branchUnitId);
-    const hasExistingSnapshot = existingTypeSnapshot && typeof existingTypeSnapshot === 'object' && !Array.isArray(existingTypeSnapshot);
-    const limitSource = hasExistingSnapshot
-      ? existingTypeSnapshot.limitSource === 'TYPE' || existingTypeSnapshot.limitSource === 'EMPLOYEE'
-        ? existingTypeSnapshot.limitSource
-        : null
-      : settings.limitSource;
     const status = dto.status ?? CashAdvanceStatus.DRAFT;
     const cashAdvanceType = dto.cashAdvanceTypeId
       ? await tx.cashAdvanceType.findFirst({
@@ -641,8 +676,8 @@ export class CashAdvanceService {
       throw new BadRequestException('Select an Advance Recipient.');
     }
 
-    const disbursementType = await resolveCashAdvanceTypeAccount(tx, companyId, cashAdvanceType.advanceDisbursementTypeId);
-    const disbursementAccount = disbursementType.expenseCoa!;
+    // The Cash Advance Type maps directly to its Employee Advance account; no Disbursement Type is involved.
+    const disbursementAccount = await resolveCashAdvanceTypeAccount(tx, companyId, cashAdvanceType.advanceAccountId);
     const accountCode = disbursementAccount.accountCode;
 
     const projectName = cleanOptional(dto.projectName) ?? cleanOptional(dto.projectRef);
@@ -737,12 +772,12 @@ export class CashAdvanceService {
             liquidationRequired: true,
             dueDateBasis: effectiveDueDateBasis,
             defaultPaymentTypeId: cashAdvanceType.defaultPaymentTypeId?.toString() ?? null,
+            defaultDisbursementMethod: cashAdvanceType.defaultDisbursementMethod ?? null,
             liquidationTermId: cashAdvanceType.liquidationTermId?.toString() ?? null,
             liquidationTermName: cashAdvanceType.liquidationTerm?.name ?? null,
             term: effectiveTerm,
             termUnit: effectiveTermUnit,
             limit: cashAdvanceType.limit?.toString() ?? null,
-            limitSource,
             allowPartialReturns: settings.allowPartialReturns,
             allowExcessReimbursement: settings.allowExcessReimbursement,
             allowMultipleLiquidationJvs: settings.allowMultipleLiquidationJvs,
@@ -756,8 +791,8 @@ export class CashAdvanceService {
       requestorPartyId: requestor?.id ?? null,
       requestorCodeSnapshot: requestorCode || null,
       requestorNameSnapshot: cleanOptional(dto.requestorName),
-      disbursementTypeId: disbursementType.id,
-      disbursementTypeSnapshot: disbursementType.name,
+      disbursementTypeId: null,
+      disbursementTypeSnapshot: null,
       disbursementAccountId: disbursementAccount.id,
       accountCodeSnapshot: accountCode,
       accountTitleSnapshot: disbursementAccount.accountTitle,
@@ -789,6 +824,8 @@ export class CashAdvanceService {
       toAccountNo: dto.toAccountNo === undefined ? undefined : cleanOptional(dto.toAccountNo),
       remarks: cleanOptional(dto.remarks),
       status,
+      // Drafts carry no submission evaluation; the form shows a live summary instead.
+      limitEvaluation: limitEvaluation ? (limitEvaluation as unknown as Prisma.InputJsonObject) : Prisma.DbNull,
       updatedByUserId: user.id,
     };
     const header = existingHeaderId
@@ -871,7 +908,7 @@ export class CashAdvanceService {
     }
 
     const userNames = await this.core.auditUserNames([...userIds]);
-    const settingsByBranch = new Map<string, ReturnType<ModuleSettingsService['getCashAdvanceSettings']>>();
+    const settingsByBranch = new Map<string, ReturnType<CashAdvanceSettingsService['getCashAdvanceSettings']>>();
 
     return Promise.all(
       [...groups.entries()].map(async ([batchNo, batchRows]) => {
@@ -946,6 +983,7 @@ export class CashAdvanceService {
           toAccountNo: first.toAccountNo ?? '',
           remarks: first.remarks ?? '',
           status: first.status,
+          limitEvaluation: (first.limitEvaluation as unknown as CashAdvanceLimitEvaluationSnapshot | null) ?? null,
           hasActiveVoucherUsage: cashAdvanceUsageReferences(batchRows).some((reference) => usedReferences.has(reference)),
           formValues: {
             cashAdvanceTypeId: first.cashAdvanceTypeId?.toString() ?? '',
@@ -1056,154 +1094,88 @@ export class CashAdvanceService {
     ensureModuleAction(user, companyId, CashAdvanceModuleCode, PermissionAction.VIEW, 'You do not have permission to view Cash Advances.');
     const excludeRow = query.excludeId ? (await this.findBatchRows(companyId, query.excludeId))[0] : undefined;
     const branchUnitId = excludeRow?.branchUnitId ?? (await this.resolveBranchUnitId(companyId, query.branchUnitId));
-    const balances = await this.resolveEmployeeBalances(
-      companyId,
-      branchUnitId,
-      query.partyCodes.map((code) => code.trim()).filter(Boolean),
-      excludeRow?.id,
-      query.cashAdvanceTypeId || undefined,
-    );
-    return {
-      records: balances.map((balance) => ({
-        partyId: balance.party.id.toString(),
-        partyCode: balance.party.partyCodeNo,
-        partyName: balance.partyName,
-        limit: balance.limit?.toFixed(2) ?? null,
-        outstanding: balance.outstanding.toFixed(2),
-        // Cash Advance Balance = applicable limit less outstanding advances, floored at zero. Null when no limit applies.
-        balance: balance.limit === null ? null : Prisma.Decimal.max(new Prisma.Decimal(0), balance.limit.minus(balance.outstanding)).toFixed(2),
-        limitSource: balance.limitSource,
-        hasActiveAdvance: balance.active.length > 0,
-      })),
-    };
-  }
-
-  /**
-   * Single source of truth for an employee's Cash Advance limit and outstanding usage.
-   * Pending requests count their requested or approved amount; a posted request counts its
-   * unreleased commitment plus unsettled released balance (settlement limit usage).
-   */
-  private async resolveEmployeeBalances(
-    companyId: number,
-    branchUnitId: number,
-    partyCodes: string[],
-    excludeId?: bigint,
-    cashAdvanceTypeId?: string,
-    settingsOverride?: CashAdvanceSettings,
-  ) {
-    const settings = settingsOverride ?? (await this.moduleSettings.getCashAdvanceSettings(companyId, branchUnitId));
-    const existingSnapshot = excludeId
-      ? (await this.prisma.cashAdvance.findFirst({ where: { id: excludeId, companyId }, select: { cashAdvanceTypeSnapshot: true } }))?.cashAdvanceTypeSnapshot
-      : null;
-    const selectedType = cashAdvanceTypeId
-      ? await this.prisma.cashAdvanceType.findFirst({
-          where: { id: parsePositiveBigIntId(cashAdvanceTypeId, 'Cash Advance Type ID'), companyId, ...(excludeId ? {} : { status: 'ACTIVE' }) },
-        })
-      : null;
-    const hasSnapshot = existingSnapshot && typeof existingSnapshot === 'object' && !Array.isArray(existingSnapshot);
-    const snapshotLimit =
-      hasSnapshot && (typeof existingSnapshot.limit === 'string' || typeof existingSnapshot.limit === 'number')
-        ? new Prisma.Decimal(existingSnapshot.limit)
-        : null;
-    const typeLimit = hasSnapshot ? snapshotLimit : (selectedType?.limit ?? null);
-    // Older snapshots retain the existing type/employee fallback policy.
-    const limitSource = hasSnapshot ? existingSnapshot.limitSource : settings.limitSource;
-    if (!partyCodes.length) return [];
-    const parties = await this.prisma.party.findMany({
-      where: { companyId, deletedAt: null, partyCodeNo: { in: [...new Set(partyCodes)] } },
-      select: { id: true, partyCodeNo: true, partyName: true, firstName: true, middleName: true, lastName: true, suffixName: true, cashAdvanceLimit: true },
-    });
-    return Promise.all(
-      parties.map(async (party) => {
-        const fullName = [party.firstName, party.middleName, party.lastName, party.suffixName].filter(Boolean).join(' ').trim();
-        const partyName = party.partyName?.trim() || fullName || 'Unnamed employee';
-        const active = (
-          await this.prisma.cashAdvance.findMany({
-            where: {
-              companyId,
-              partyId: party.id,
-              deletedAt: null,
-              status: { in: [CashAdvanceStatus.FOR_APPROVAL, CashAdvanceStatus.POSTED] },
-              ...(excludeId ? { id: { not: excludeId } } : {}),
-            },
-            select: { id: true, status: true, liquidationDueDate: true, liquidationDueAt: true, amount: true, approvedAmount: true },
-          })
-        ).map((cashAdvance) => ({ cashAdvance }));
-        const usages = await Promise.all(
-          active.map(async ({ cashAdvance }) => {
-            const requested = new Prisma.Decimal(cashAdvance.approvedAmount ?? cashAdvance.amount);
-            if (cashAdvance.status !== CashAdvanceStatus.POSTED) return requested;
-            return requested.isZero() ? new Prisma.Decimal(0) : this.settlement!.getLimitUsage(companyId, cashAdvance.id);
-          }),
-        );
-        const sourceLimit =
-          limitSource === 'EMPLOYEE'
-            ? party.cashAdvanceLimit
-            : limitSource === 'TYPE'
-              ? typeLimit
-              : (typeLimit ?? (settings.allowPartyLimitOverride ? party.cashAdvanceLimit : null));
-        const limit = sourceLimit ?? (settings.defaultLimit === null ? null : new Prisma.Decimal(settings.defaultLimit));
-        const outstanding = usages.reduce((sum, usage) => sum.plus(usage), new Prisma.Decimal(0));
+    const settings = await this.moduleSettings.getCashAdvanceSettings(companyId, branchUnitId);
+    const partyCodes = [...new Set(query.partyCodes.map((code) => code.trim()).filter(Boolean))];
+    const records = await Promise.all(
+      partyCodes.map(async (partyCode) => {
+        const balance = await this.requireLimits().getBalance({
+          companyId,
+          branchUnitId,
+          partyCode,
+          cashAdvanceTypeId: query.cashAdvanceTypeId ? parsePositiveBigIntId(query.cashAdvanceTypeId, 'Cash Advance Type ID') : undefined,
+          amount: 0,
+          excludeId: excludeRow?.id,
+          settings,
+        });
+        const { employee, type } = balance.evaluation;
         return {
-          party,
-          partyName,
-          active,
-          usages,
-          limit,
-          outstanding,
-          limitSource: limitSource === 'TYPE' || limitSource === 'EMPLOYEE' ? limitSource : null,
+          partyId: balance.party.id.toString(),
+          partyCode: balance.party.partyCodeNo,
+          partyName: balance.partyName,
+          baseCurrencyCode: balance.baseCurrencyCode,
+          employee: {
+            limit: employee.limit,
+            utilized: employee.utilized,
+            remaining: employee.remaining,
+            available: employee.available,
+            existingOverLimit: employee.existingOverLimit,
+          },
+          type: {
+            cashAdvanceTypeId: type.cashAdvanceTypeId,
+            cashAdvanceTypeName: type.cashAdvanceTypeName,
+            limit: type.limit,
+            utilized: type.utilized,
+            remaining: type.remaining,
+            available: type.available,
+            existingOverLimit: type.existingOverLimit,
+          },
+          // Lower available balance of the configured limits; null when neither is configured.
+          ...summarizeCashAdvanceLimitCapacity(employee, type),
+          overLimitSubmission: settings.overLimitSubmission,
+          hasActiveAdvance: balance.active.length > 0,
         };
       }),
     );
+    return { records };
   }
 
-  private async assertRequestPolicy(
+  /** Request policy plus the employee and type limits; runs inside the submission transaction. */
+  private assertSubmissionLimits(
+    tx: Prisma.TransactionClient,
+    user: AuthUser,
     companyId: number,
     branchUnitId: number,
-    items: { partyCode?: string; amount?: string }[],
-    excludeId?: bigint,
-    cashAdvanceTypeId?: string,
-  ): Promise<void> {
-    const settings = await this.moduleSettings.getCashAdvanceSettings(companyId, branchUnitId);
-    const selectedType = cashAdvanceTypeId
-      ? await this.prisma.cashAdvanceType.findFirst({
-          where: { id: parsePositiveBigIntId(cashAdvanceTypeId, 'Cash Advance Type ID'), companyId, ...(excludeId ? {} : { status: 'ACTIVE' }) },
-        })
-      : null;
-    if (!selectedType) throw new BadRequestException('Select an active Cash Advance Type.');
-    const requested = new Map<string, Prisma.Decimal>();
-    for (const item of items) {
-      const code = item.partyCode?.trim();
-      if (!code) continue;
-      const amount = new Prisma.Decimal((item.amount ?? '0').replaceAll(',', '') || '0');
-      requested.set(code, (requested.get(code) ?? new Prisma.Decimal(0)).plus(amount));
-    }
-    if (!requested.size) return;
-    const balances = await this.resolveEmployeeBalances(companyId, branchUnitId, [...requested.keys()], excludeId, cashAdvanceTypeId, settings);
-    const now = new Date();
-    const today = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Manila' }).format(now);
-    for (const { party, partyName, active, usages, limit, outstanding } of balances) {
-      const overdue = active.some((row, index) => {
-        if (row.cashAdvance.status !== CashAdvanceStatus.POSTED || !usages[index].gt(0)) return false;
-        if (row.cashAdvance.liquidationDueAt) return row.cashAdvance.liquidationDueAt < now;
-        return Boolean(row.cashAdvance.liquidationDueDate && row.cashAdvance.liquidationDueDate.toISOString().slice(0, 10) < today);
-      });
-      const openReleased = active.some((row, index) => row.cashAdvance.status === CashAdvanceStatus.POSTED && usages[index].gt(0));
-      if ((settings.requestPolicy === 'BLOCK_ANY' && openReleased) || (settings.requestPolicy === 'BLOCK_OVERDUE' && overdue)) {
-        throw new BadRequestException(`${partyName} has an outstanding Cash Advance that blocks another request under the selected policy.`);
-      }
-      if (settings.requestPolicy === 'SPECIAL_APPROVAL' && active.length) {
-        const approvalRule = await this.prisma.approvalRule.findFirst({
-          where: { companyId, moduleScope: CashAdvanceModuleCode, status: 'Active', approverSetup: { status: 'Active', approvers: { some: {} } } },
-          select: { id: true },
-        });
-        if (!approvalRule) throw new BadRequestException(`${partyName} needs an active Cash Advance approval rule for another request.`);
-      }
-      if (limit === null && active.length) throw new BadRequestException(`${partyName} needs a Cash Advance limit before requesting another advance.`);
-      if (limit !== null && outstanding.plus(requested.get(party.partyCodeNo)!).greaterThan(limit)) {
-        throw new BadRequestException(`${partyName} exceeds the Cash Advance limit of ${limit.toFixed(2)}.`);
-      }
-    }
+    targetStatus: CashAdvanceStatus,
+    input: {
+      partyCode?: string;
+      amount?: string;
+      exchangeRate?: string;
+      currencyCode?: string | null;
+      cashAdvanceTypeId?: string | null;
+      excludeId?: bigint;
+      overLimitAcknowledged?: boolean;
+    },
+  ) {
+    if (!input.cashAdvanceTypeId) throw new BadRequestException('Select an active Cash Advance Type.');
+    return this.requireLimits().assertSubmission(tx, {
+      companyId,
+      branchUnitId,
+      partyCode: input.partyCode ?? '',
+      cashAdvanceTypeId: parsePositiveBigIntId(input.cashAdvanceTypeId, 'Cash Advance Type ID'),
+      amount: normalizeDecimalInput(input.amount, '0'),
+      exchangeRate: normalizeDecimalInput(input.exchangeRate, '1'),
+      currencyCode: input.currencyCode,
+      excludeId: input.excludeId,
+      // Submission resolves to FOR_APPROVAL only when an active CA approval workflow exists.
+      approvalWorkflowActive: targetStatus === CashAdvanceStatus.FOR_APPROVAL,
+      overLimitAcknowledged: input.overLimitAcknowledged,
+      userId: user.id,
+    });
+  }
+
+  private requireLimits() {
+    if (!this.limits) throw new Error('CashAdvanceLimitService is not configured.');
+    return this.limits;
   }
 
   private async resolveBranchUnitId(companyId: number, requestedBranchUnitId?: number | string | null): Promise<number> {
@@ -1361,3 +1333,18 @@ export {
   toDueDateOnly,
 } from './cash-advance-due-date.util';
 export type { CashAdvanceDueDateBasis, CashAdvanceTermUnit } from './cash-advance-due-date.util';
+
+function normalizeDecimalInput(value: string | undefined | null, fallback: string) {
+  const normalized = (value ?? '').replaceAll(',', '').trim();
+  return normalized || fallback;
+}
+
+function limitAuditDetails(evaluation: CashAdvanceLimitEvaluationSnapshot | null) {
+  if (!evaluation) return {};
+  return {
+    limitResult: evaluation.result,
+    limitFlagged: evaluation.flagged,
+    employeeLimitExcess: evaluation.employee.excess,
+    typeLimitExcess: evaluation.type.excess,
+  };
+}

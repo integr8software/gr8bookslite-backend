@@ -17,6 +17,15 @@ export class CollectionReceiptDetailResponseDto {
   @ApiProperty()
   description!: string;
 
+  @ApiPropertyOptional({ nullable: true, type: String, description: 'Account (Chart of Accounts ID) saved on the line.' })
+  accountId!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, type: String })
+  accountCode!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, type: String })
+  accountTitle!: string | null;
+
   @ApiPropertyOptional({ nullable: true })
   partyCode!: string | null;
 

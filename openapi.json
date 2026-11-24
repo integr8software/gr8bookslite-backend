@@ -2296,6 +2296,33 @@
         ]
       }
     },
+    "/api/v1/billing/usage-add-ons/availability": {
+      "get": {
+        "operationId": "BillingController_getUsageAddOnAvailability_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/UsageAddOnAvailabilityResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Whether new branches/satellites and users can be purchased",
+        "tags": [
+          "Billing"
+        ]
+      }
+    },
     "/api/v1/billing/add-on-quote": {
       "post": {
         "operationId": "BillingController_getAddOnQuote_v1",
@@ -6032,6 +6059,42 @@
         "summary": "Import term records",
         "tags": [
           "Terms Maintenance"
+        ]
+      }
+    },
+    "/api/v1/maintenance/currency-denominations": {
+      "get": {
+        "operationId": "CurrencyDenominationController_list_v1",
+        "parameters": [
+          {
+            "name": "currencyCode",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CurrencyDenominationListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List active cash denominations for a currency (defaults to the company base currency)",
+        "tags": [
+          "Currency Denominations"
         ]
       }
     },
@@ -13106,6 +13169,33 @@
         ]
       }
     },
+    "/api/v1/system-administration/approval-management/transactions/inbox": {
+      "get": {
+        "operationId": "ApprovalManagementController_findTransactionInbox_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalTransactionsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List pending and completed approval transactions for the mobile inbox",
+        "tags": [
+          "Approval Management"
+        ]
+      }
+    },
     "/api/v1/system-administration/approval-management/transactions/{moduleId}/{referenceId}/history": {
       "get": {
         "operationId": "ApprovalManagementController_findTransactionHistory_v1",
@@ -13138,6 +13228,50 @@
           }
         ],
         "summary": "Get approval action history for a transaction module record",
+        "tags": [
+          "Approval Management"
+        ]
+      }
+    },
+    "/api/v1/system-administration/approval-management/transactions/{moduleId}/{referenceId}/audit-trail": {
+      "get": {
+        "operationId": "ApprovalManagementController_findTransactionAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "moduleId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "referenceId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApprovalTransactionAuditTrailResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get audit trail events for an approval transaction",
         "tags": [
           "Approval Management"
         ]
@@ -13994,7 +14128,7 @@
     },
     "/api/v1/system-administration/module-settings": {
       "get": {
-        "description": "Returns the company default settings or the selected branch override when one exists.",
+        "description": "Returns subscribed modules, branches, and the effective module settings for the company default or the selected branch.",
         "operationId": "ModuleSettingsController_list_v1",
         "parameters": [
           {
@@ -14025,158 +14159,6 @@
           }
         ],
         "summary": "Get module settings",
-        "tags": [
-          "Module Settings"
-        ]
-      }
-    },
-    "/api/v1/system-administration/module-settings/cash-advance": {
-      "put": {
-        "description": "Saves the company default or a branch override when branchUnitId is provided.",
-        "operationId": "ModuleSettingsController_saveCashAdvance_v1",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SaveCashAdvanceSettingsDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Cash Advance module settings saved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SaveCashAdvanceSettingsResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Save Cash Advance module settings",
-        "tags": [
-          "Module Settings"
-        ]
-      }
-    },
-    "/api/v1/system-administration/module-settings/sales-invoice": {
-      "put": {
-        "description": "Saves the company default or a branch override when branchUnitId is provided.",
-        "operationId": "ModuleSettingsController_saveSalesInvoice_v1",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SaveSalesInvoiceSettingsDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Sales Invoice module settings saved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SaveSalesInvoiceSettingsResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Save Sales Invoice module settings",
-        "tags": [
-          "Module Settings"
-        ]
-      }
-    },
-    "/api/v1/system-administration/module-settings/cash-advance/employee-limits": {
-      "get": {
-        "description": "Returns active company employees with their Cash Advance limit, sorted by name.",
-        "operationId": "ModuleSettingsController_listEmployeeLimits_v1",
-        "parameters": [],
-        "responses": {
-          "200": {
-            "description": "Employee Cash Advance limits retrieved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/EmployeeCashAdvanceLimitListResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "List employee Cash Advance limits",
-        "tags": [
-          "Module Settings"
-        ]
-      }
-    },
-    "/api/v1/system-administration/module-settings/cash-advance/employee-limits/{id}": {
-      "put": {
-        "description": "Sets or clears (null) the Cash Advance limit of a company employee. Requires Module Settings update permission.",
-        "operationId": "ModuleSettingsController_saveEmployeeLimit_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "description": "Employee party ID.",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/SaveEmployeeCashAdvanceLimitDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "Employee Cash Advance limit saved.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/SaveEmployeeCashAdvanceLimitResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Save an employee Cash Advance limit",
         "tags": [
           "Module Settings"
         ]
@@ -15013,7 +14995,7 @@
             "name": "cashAdvanceTypeId",
             "required": false,
             "in": "query",
-            "description": "Selected Cash Advance Type ID; required for TYPE-sourced limits.",
+            "description": "Selected Cash Advance Type ID; its type limit is evaluated for the employee.",
             "schema": {
               "type": "string"
             }
@@ -16117,6 +16099,194 @@
         "summary": "Submit cash advance record for approval",
         "tags": [
           "Cash Advances"
+        ]
+      }
+    },
+    "/api/v1/system-administration/module-settings/cash-advance": {
+      "get": {
+        "description": "Returns effective values, system defaults, company values and the source of each value for the company default or a branch.",
+        "operationId": "ModuleSettingsController_getCashAdvance_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "description": "Branch to read; omit for the company default.",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cash Advance settings retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CashAdvanceSettingsLayersResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get Cash Advance settings with their sources",
+        "tags": [
+          "Module Settings"
+        ]
+      },
+      "put": {
+        "description": "Saves the company default, or a branch override when branchUnitId is provided. Omitted fields keep their current value.",
+        "operationId": "ModuleSettingsController_saveCashAdvance_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveCashAdvanceSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Cash Advance module settings saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveCashAdvanceSettingsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save Cash Advance module settings",
+        "tags": [
+          "Module Settings"
+        ]
+      }
+    },
+    "/api/v1/system-administration/module-settings/cash-advance/branch-overrides/{branchUnitId}": {
+      "delete": {
+        "description": "Removes the branch override so the branch inherits every company value.",
+        "operationId": "ModuleSettingsController_resetCashAdvanceBranch_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": true,
+            "in": "path",
+            "description": "Branch to reset.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cash Advance branch settings reset.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveCashAdvanceSettingsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reset Cash Advance branch settings",
+        "tags": [
+          "Module Settings"
+        ]
+      }
+    },
+    "/api/v1/system-administration/module-settings/cash-advance/employee-limits": {
+      "get": {
+        "description": "Returns active company employees with their Cash Advance limit, sorted by name.",
+        "operationId": "ModuleSettingsController_listEmployeeLimits_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Employee Cash Advance limits retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/EmployeeCashAdvanceLimitListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List employee Cash Advance limits",
+        "tags": [
+          "Module Settings"
+        ]
+      }
+    },
+    "/api/v1/system-administration/module-settings/cash-advance/employee-limits/{id}": {
+      "put": {
+        "description": "Sets or clears (null) the Cash Advance limit of a company employee. Requires Cash Advance Settings permission.",
+        "operationId": "ModuleSettingsController_saveEmployeeLimit_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Employee party ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveEmployeeCashAdvanceLimitDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Employee Cash Advance limit saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveEmployeeCashAdvanceLimitResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save an employee Cash Advance limit",
+        "tags": [
+          "Module Settings"
         ]
       }
     },
@@ -21908,6 +22078,44 @@
         ]
       }
     },
+    "/api/v1/system-administration/module-settings/sales-invoice": {
+      "put": {
+        "description": "Saves the company default or a branch override when branchUnitId is provided.",
+        "operationId": "ModuleSettingsController_saveSalesInvoice_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveSalesInvoiceSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sales Invoice module settings saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveSalesInvoiceSettingsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save Sales Invoice module settings",
+        "tags": [
+          "Module Settings"
+        ]
+      }
+    },
     "/api/v1/sales/sales-quotation": {
       "get": {
         "operationId": "SalesQuotationController_findAll_v1",
@@ -26018,6 +26226,88 @@
         ]
       }
     },
+    "/api/v1/cash-disbursement/disbursement-voucher/{id}/checks": {
+      "get": {
+        "operationId": "DisbursementVoucherController_listChecks_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisbursementVoucherCheckReleaseListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List the checks of a disbursement voucher with their release status",
+        "tags": [
+          "Disbursement Voucher"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/disbursement-voucher/{id}/checks/release": {
+      "patch": {
+        "operationId": "DisbursementVoucherController_setCheckRelease_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetDisbursementVoucherCheckReleaseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/DisbursementVoucherCheckReleaseListDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Release a disbursement voucher check, or correct a recorded release (correction reason required). No journal entry is created.",
+        "tags": [
+          "Disbursement Voucher"
+        ]
+      }
+    },
     "/api/v1/cash-disbursement/disbursement-voucher/{id}/view": {
       "post": {
         "operationId": "DisbursementVoucherController_recordView_v1",
@@ -27668,10 +27958,22 @@
         ]
       }
     },
-    "/api/v1/cash-disbursement/count-sheet/sheet-number": {
+    "/api/v1/cash-disbursement/pcf-rf-count-sheet/sheet-number": {
       "get": {
-        "operationId": "CountSheetController_suggestSheetNumber_v1",
+        "operationId": "PcfRfCountSheetController_suggestSheetNumber_v1",
         "parameters": [
+          {
+            "name": "fundType",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "PETTY_CASH",
+                "REVOLVING_FUND"
+              ],
+              "type": "string"
+            }
+          },
           {
             "name": "branchUnitId",
             "required": false,
@@ -27687,7 +27989,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CountSheetSuggestionResponseDto"
+                  "$ref": "#/components/schemas/PcfRfCountSheetSuggestionResponseDto"
                 }
               }
             }
@@ -27698,15 +28000,15 @@
             "bearer": []
           }
         ],
-        "summary": "Suggest a Count Sheet sequence number",
+        "summary": "Suggest a PCF/RF Count Sheet sequence number (PCCS for petty cash, RFCS for revolving fund)",
         "tags": [
-          "Count Sheet"
+          "PCF/RF Count Sheet"
         ]
       }
     },
-    "/api/v1/cash-disbursement/count-sheet/default-bank": {
+    "/api/v1/cash-disbursement/pcf-rf-count-sheet/custodian-default": {
       "get": {
-        "operationId": "CountSheetController_getDefaultBank_v1",
+        "operationId": "PcfRfCountSheetController_getCustodianDefault_v1",
         "parameters": [],
         "responses": {
           "200": {
@@ -27714,7 +28016,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CountSheetDefaultBankResponseDto"
+                  "$ref": "#/components/schemas/PcfRfCountSheetCustodianDefaultResponseDto"
                 }
               }
             }
@@ -27725,19 +28027,19 @@
             "bearer": []
           }
         ],
-        "summary": "Get configured Default Bank from Bank Masterfile",
+        "summary": "Default custodian: the employee party linked to the logged-in user",
         "tags": [
-          "Count Sheet"
+          "PCF/RF Count Sheet"
         ]
       }
     },
-    "/api/v1/cash-disbursement/count-sheet/unreimbursed-pcvs": {
+    "/api/v1/cash-disbursement/pcf-rf-count-sheet/unreleased-checks": {
       "get": {
-        "operationId": "CountSheetController_findUnreimbursedPcvs_v1",
+        "operationId": "PcfRfCountSheetController_findUnreleasedChecks_v1",
         "parameters": [
           {
-            "name": "search",
-            "required": false,
+            "name": "custodianPartyId",
+            "required": true,
             "in": "query",
             "schema": {
               "type": "string"
@@ -27750,7 +28052,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CountSheetVoucherCandidatesResponseDto"
+                  "$ref": "#/components/schemas/PcfRfUnreleasedChecksResponseDto"
                 }
               }
             }
@@ -27761,19 +28063,31 @@
             "bearer": []
           }
         ],
-        "summary": "List unreimbursed PCVs for selection with checkboxes",
+        "summary": "Unreleased checks on Posted/Closed Disbursement Vouchers payable to the custodian",
         "tags": [
-          "Count Sheet"
+          "PCF/RF Count Sheet"
         ]
       }
     },
-    "/api/v1/cash-disbursement/count-sheet/unreimbursed-revolving-funds": {
+    "/api/v1/cash-disbursement/pcf-rf-count-sheet/outstanding-vouchers": {
       "get": {
-        "operationId": "CountSheetController_findUnreimbursedRevolvingFunds_v1",
+        "operationId": "PcfRfCountSheetController_findOutstandingVouchers_v1",
         "parameters": [
           {
-            "name": "search",
-            "required": false,
+            "name": "fundType",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "enum": [
+                "PETTY_CASH",
+                "REVOLVING_FUND"
+              ],
+              "type": "string"
+            }
+          },
+          {
+            "name": "custodianPartyId",
+            "required": true,
             "in": "query",
             "schema": {
               "type": "string"
@@ -27786,7 +28100,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CountSheetVoucherCandidatesResponseDto"
+                  "$ref": "#/components/schemas/PcfRfOutstandingVouchersResponseDto"
                 }
               }
             }
@@ -27797,15 +28111,82 @@
             "bearer": []
           }
         ],
-        "summary": "List unreplenished Revolving Funds for a Count Sheet",
+        "summary": "Approved PCVs (petty cash) or RFs (revolving fund) of the custodian not held by a valid replenishment",
         "tags": [
-          "Count Sheet"
+          "PCF/RF Count Sheet"
         ]
       }
     },
-    "/api/v1/cash-disbursement/count-sheet": {
+    "/api/v1/cash-disbursement/pcf-rf-count-sheet/duplicates": {
       "get": {
-        "operationId": "CountSheetController_findAll_v1",
+        "operationId": "PcfRfCountSheetController_findDuplicates_v1",
+        "parameters": [
+          {
+            "name": "fundType",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PETTY_CASH",
+                "REVOLVING_FUND"
+              ]
+            }
+          },
+          {
+            "name": "custodianPartyId",
+            "required": true,
+            "in": "query",
+            "description": "Custodian employee party ID",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "countDate",
+            "required": true,
+            "in": "query",
+            "schema": {
+              "example": "2026-11-23",
+              "type": "string"
+            }
+          },
+          {
+            "name": "excludeId",
+            "required": false,
+            "in": "query",
+            "description": "The sheet being edited, left out of the result",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PcfRfCountSheetDuplicatesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Submitted (For Approval or Saved) count sheets of the same fund type, custodian and count date, for a warning",
+        "tags": [
+          "PCF/RF Count Sheet"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/pcf-rf-count-sheet": {
+      "get": {
+        "operationId": "PcfRfCountSheetController_findAll_v1",
         "parameters": [
           {
             "name": "page",
@@ -27837,7 +28218,7 @@
             "in": "query",
             "description": "Search term",
             "schema": {
-              "example": "CS-2026",
+              "example": "PRCS-2026",
               "type": "string"
             }
           },
@@ -27912,7 +28293,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CountSheetListResponseDto"
+                  "$ref": "#/components/schemas/PcfRfCountSheetListResponseDto"
                 }
               }
             }
@@ -27923,20 +28304,20 @@
             "bearer": []
           }
         ],
-        "summary": "List Count Sheets with pagination and filters",
+        "summary": "List PCF/RF Count Sheets with pagination and filters",
         "tags": [
-          "Count Sheet"
+          "PCF/RF Count Sheet"
         ]
       },
       "post": {
-        "operationId": "CountSheetController_create_v1",
+        "operationId": "PcfRfCountSheetController_create_v1",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateCountSheetDto"
+                "$ref": "#/components/schemas/CreatePcfRfCountSheetDto"
               }
             }
           }
@@ -27947,7 +28328,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CountSheetResponseDto"
+                  "$ref": "#/components/schemas/PcfRfCountSheetResponseDto"
                 }
               }
             }
@@ -27958,15 +28339,15 @@
             "bearer": []
           }
         ],
-        "summary": "Create a new Count Sheet",
+        "summary": "Create a PCF/RF Count Sheet (unreleased checks and outstanding vouchers are pulled by the server)",
         "tags": [
-          "Count Sheet"
+          "PCF/RF Count Sheet"
         ]
       }
     },
-    "/api/v1/cash-disbursement/count-sheet/{id}": {
+    "/api/v1/cash-disbursement/pcf-rf-count-sheet/{id}": {
       "get": {
-        "operationId": "CountSheetController_findOne_v1",
+        "operationId": "PcfRfCountSheetController_findOne_v1",
         "parameters": [
           {
             "name": "id",
@@ -27983,7 +28364,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CountSheetResponseDto"
+                  "$ref": "#/components/schemas/PcfRfCountSheetResponseDto"
                 }
               }
             }
@@ -27994,13 +28375,13 @@
             "bearer": []
           }
         ],
-        "summary": "Get a single Count Sheet",
+        "summary": "Get a single PCF/RF Count Sheet",
         "tags": [
-          "Count Sheet"
+          "PCF/RF Count Sheet"
         ]
       },
       "put": {
-        "operationId": "CountSheetController_update_v1",
+        "operationId": "PcfRfCountSheetController_update_v1",
         "parameters": [
           {
             "name": "id",
@@ -28016,7 +28397,7 @@
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/UpdateCountSheetDto"
+                "$ref": "#/components/schemas/UpdatePcfRfCountSheetDto"
               }
             }
           }
@@ -28027,7 +28408,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CountSheetResponseDto"
+                  "$ref": "#/components/schemas/PcfRfCountSheetResponseDto"
                 }
               }
             }
@@ -28038,13 +28419,13 @@
             "bearer": []
           }
         ],
-        "summary": "Update an existing Count Sheet",
+        "summary": "Update a Draft or Disapproved PCF/RF Count Sheet. Every save re-pulls checks and vouchers; status FOR_APPROVAL submits it.",
         "tags": [
-          "Count Sheet"
+          "PCF/RF Count Sheet"
         ]
       },
       "delete": {
-        "operationId": "CountSheetController_delete_v1",
+        "operationId": "PcfRfCountSheetController_delete_v1",
         "parameters": [
           {
             "name": "id",
@@ -28061,7 +28442,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CountSheetDeleteResponseDto"
+                  "$ref": "#/components/schemas/PcfRfCountSheetDeleteResponseDto"
                 }
               }
             }
@@ -28072,9 +28453,55 @@
             "bearer": []
           }
         ],
-        "summary": "Delete a Count Sheet",
+        "summary": "Delete a Draft PCF/RF Count Sheet",
         "tags": [
-          "Count Sheet"
+          "PCF/RF Count Sheet"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/pcf-rf-count-sheet/{id}/status": {
+      "patch": {
+        "operationId": "PcfRfCountSheetController_updateStatus_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePcfRfCountSheetStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PcfRfCountSheetResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Recall to Draft, cancel or uncancel a PCF/RF Count Sheet. Approve and disapprove are done in Approval Management.",
+        "tags": [
+          "PCF/RF Count Sheet"
         ]
       }
     },
@@ -29852,6 +30279,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "requestorPartyId",
+            "required": false,
+            "in": "query",
+            "description": "Filter by Requestor employee Party ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestor",
+            "required": false,
+            "in": "query",
+            "description": "Filter by Requestor code or name (contains).",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -29934,6 +30379,42 @@
           }
         ],
         "summary": "List supported purchase request types",
+        "tags": [
+          "Purchase Request"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-request/requestor-context": {
+      "get": {
+        "operationId": "PurchaseRequestController_getRequestorContext_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Requestor context retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseRequestRequestorContextResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get the default Requestor and override rule for a new purchase request",
         "tags": [
           "Purchase Request"
         ]
@@ -30194,6 +30675,44 @@
         "summary": "Permanently delete a draft purchase request",
         "tags": [
           "Purchase Request"
+        ]
+      }
+    },
+    "/api/v1/system-administration/module-settings/purchase-request": {
+      "put": {
+        "description": "Saves the company default or a branch override when branchUnitId is provided.",
+        "operationId": "ModuleSettingsController_savePurchaseRequest_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavePurchaseRequestSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Purchase Request module settings saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavePurchaseRequestSettingsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save Purchase Request module settings",
+        "tags": [
+          "Module Settings"
         ]
       }
     },
@@ -30585,6 +31104,280 @@
         "summary": "Get approval history for a purchase order",
         "tags": [
           "Purchase Order"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-journal": {
+      "get": {
+        "operationId": "PurchaseJournalController_findAll_v1",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Purchase journals retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List purchase journals",
+        "tags": [
+          "Purchase Journal"
+        ]
+      },
+      "post": {
+        "operationId": "PurchaseJournalController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePurchaseJournalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Purchase journal created."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a purchase journal",
+        "tags": [
+          "Purchase Journal"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-journal/transaction-number": {
+      "get": {
+        "operationId": "PurchaseJournalController_suggestTransactionNumber_v1",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Next purchase journal number suggested."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suggest the next purchase journal number",
+        "tags": [
+          "Purchase Journal"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-journal/{id}": {
+      "get": {
+        "operationId": "PurchaseJournalController_findOne_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Purchase journal retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a purchase journal",
+        "tags": [
+          "Purchase Journal"
+        ]
+      },
+      "patch": {
+        "operationId": "PurchaseJournalController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePurchaseJournalDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Purchase journal updated."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a purchase journal",
+        "tags": [
+          "Purchase Journal"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-journal/{id}/status": {
+      "patch": {
+        "operationId": "PurchaseJournalController_updateStatus_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePurchaseJournalStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Purchase journal status updated."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update purchase journal status",
+        "tags": [
+          "Purchase Journal"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-journal/{id}/draft": {
+      "delete": {
+        "operationId": "PurchaseJournalController_deleteDraft_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Draft purchase journal deleted."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Permanently delete a draft purchase journal",
+        "tags": [
+          "Purchase Journal"
         ]
       }
     }
@@ -33826,6 +34619,13 @@
             "items": {
               "$ref": "#/components/schemas/BillingPlanModuleResponseDto"
             }
+          },
+          "systemCodes": {
+            "description": "Enabled, active system codes on the plan (e.g. BOOKS, PAYROLL, CRM).",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           }
         },
         "required": [
@@ -33841,7 +34641,8 @@
           "usageRules",
           "discountTiers",
           "moduleKeys",
-          "modules"
+          "modules",
+          "systemCodes"
         ]
       },
       "BillingCustomerResponseDto": {
@@ -34290,6 +35091,21 @@
           "checkoutSessionId",
           "checkoutUrl",
           "status"
+        ]
+      },
+      "UsageAddOnAvailabilityResponseDto": {
+        "type": "object",
+        "properties": {
+          "branch": {
+            "type": "boolean"
+          },
+          "user": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "branch",
+          "user"
         ]
       },
       "AddOnQuoteDto": {
@@ -39449,6 +40265,63 @@
           }
         }
       },
+      "CurrencyDenominationDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "countryCode": {
+            "type": "string"
+          },
+          "currencyCode": {
+            "type": "string"
+          },
+          "value": {
+            "type": "number"
+          },
+          "kind": {
+            "type": "string",
+            "enum": [
+              "BILL",
+              "COIN"
+            ]
+          },
+          "label": {
+            "type": "string"
+          },
+          "sortOrder": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "countryCode",
+          "currencyCode",
+          "value",
+          "kind",
+          "label",
+          "sortOrder"
+        ]
+      },
+      "CurrencyDenominationListDto": {
+        "type": "object",
+        "properties": {
+          "currencyCode": {
+            "type": "string"
+          },
+          "denominations": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CurrencyDenominationDto"
+            }
+          }
+        },
+        "required": [
+          "currencyCode",
+          "denominations"
+        ]
+      },
       "VehicleTypeResponseDto": {
         "type": "object",
         "properties": {
@@ -44145,11 +45018,9 @@
       "CashAdvanceTypeAccountOptionDto": {
         "type": "object",
         "properties": {
-          "disbursementTypeId": {
-            "type": "string"
-          },
-          "disbursementTypeName": {
-            "type": "string"
+          "accountId": {
+            "type": "string",
+            "description": "Chart of Accounts ID."
           },
           "accountCode": {
             "type": "string"
@@ -44159,8 +45030,7 @@
           }
         },
         "required": [
-          "disbursementTypeId",
-          "disbursementTypeName",
+          "accountId",
           "accountCode",
           "accountTitle"
         ]
@@ -44182,13 +45052,10 @@
       "CashAdvanceTypeResponseDto": {
         "type": "object",
         "properties": {
-          "advanceDisbursementTypeId": {
+          "advanceAccountId": {
             "type": "string",
-            "nullable": true
-          },
-          "advanceDisbursementTypeName": {
-            "type": "string",
-            "nullable": true
+            "nullable": true,
+            "description": "Advance Account (Chart of Accounts ID)."
           },
           "advanceAccountCode": {
             "type": "string",
@@ -44237,7 +45104,15 @@
           },
           "defaultPaymentTypeName": {
             "type": "string",
-            "nullable": true
+            "nullable": true,
+            "description": "Default Disbursement Method name; 'Cash' when defaultDisbursementMethod is CASH."
+          },
+          "defaultDisbursementMethod": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "CASH"
+            ]
           },
           "status": {
             "enum": [
@@ -44280,8 +45155,7 @@
           }
         },
         "required": [
-          "advanceDisbursementTypeId",
-          "advanceDisbursementTypeName",
+          "advanceAccountId",
           "advanceAccountCode",
           "advanceAccountTitle",
           "id",
@@ -44294,6 +45168,7 @@
           "dueDateBasis",
           "defaultPaymentTypeId",
           "defaultPaymentTypeName",
+          "defaultDisbursementMethod",
           "status",
           "term",
           "termUnit",
@@ -44322,10 +45197,10 @@
       "SaveCashAdvanceTypeDto": {
         "type": "object",
         "properties": {
-          "advanceDisbursementTypeId": {
+          "advanceAccountId": {
             "type": "string",
             "nullable": true,
-            "description": "Advance Account Disbursement Type ID. Required for active types."
+            "description": "Advance Account (Chart of Accounts ID, active posting account). Required for active types. Omit to keep the stored value."
           },
           "code": {
             "type": "string",
@@ -44361,7 +45236,15 @@
           "defaultPaymentTypeId": {
             "type": "string",
             "nullable": true,
-            "description": "Default Payment Method (Payment Type ID) prefilled on new Cash Advances of this type."
+            "description": "Default Disbursement Method (Payment Type ID) prefilled on new Cash Advances of this type. Released through a Disbursement Voucher."
+          },
+          "defaultDisbursementMethod": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "CASH"
+            ],
+            "description": "Built-in Default Disbursement Method. CASH (released through a Cash Voucher) clears defaultPaymentTypeId; do not send both. Omit to keep the stored value."
           }
         },
         "required": [
@@ -48693,10 +49576,66 @@
             "items": {
               "$ref": "#/components/schemas/ApprovalTransactionResponseDto"
             }
+          },
+          "historyTransactions": {
+            "description": "Completed approval transactions retained for history views.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalTransactionResponseDto"
+            }
           }
         },
         "required": [
           "transactions"
+        ]
+      },
+      "ApprovalTransactionAuditEventResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "label": {
+            "type": "string"
+          },
+          "actorName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "label",
+          "actorName",
+          "description",
+          "createdAt"
+        ]
+      },
+      "ApprovalTransactionAuditTrailResponseDto": {
+        "type": "object",
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ApprovalTransactionAuditEventResponseDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "events",
+          "total"
         ]
       },
       "CashAdvanceRowApprovalDto": {
@@ -48739,6 +49678,10 @@
             "type": "string",
             "nullable": true,
             "maxLength": 500
+          },
+          "limitExceptionAcknowledged": {
+            "type": "boolean",
+            "description": "Approver confirms the Cash Advance limit exception. Required to approve a Cash Advance submitted above a limit."
           }
         }
       },
@@ -49436,21 +50379,22 @@
           },
           "defaultLimit": {
             "type": "number",
-            "nullable": true
-          },
-          "limitSource": {
             "nullable": true,
+            "description": "Company default employee limit, used when an employee has no limit."
+          },
+          "employeePayableAccountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fallback Employee Payable account (Chart of Accounts ID) for reimbursements when the employee has no Employee Payable Disbursement Type."
+          },
+          "overLimitSubmission": {
             "enum": [
-              "TYPE",
-              "EMPLOYEE"
+              "BLOCK",
+              "ALLOW_WITH_WARNING"
             ],
-            "type": "string"
-          },
-          "allowPartyLimitOverride": {
-            "type": "boolean"
-          },
-          "allowConcurrentRequests": {
-            "type": "boolean"
+            "type": "string",
+            "default": "BLOCK",
+            "description": "Allow Cash Advance Submission Above Limit."
           },
           "allowMultipleRefundDestinations": {
             "type": "boolean"
@@ -49490,11 +50434,23 @@
           "defaultLiquidationHours",
           "allowLiquidationTermOverride",
           "defaultLimit",
-          "limitSource",
-          "allowPartyLimitOverride",
-          "allowConcurrentRequests",
+          "employeePayableAccountId",
+          "overLimitSubmission",
           "allowMultipleRefundDestinations",
           "allowedRefundDocumentTypes"
+        ]
+      },
+      "PurchaseRequestSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "allowRequestorOverride": {
+            "type": "boolean",
+            "default": false,
+            "description": "Allow users to pick a Requestor other than themselves."
+          }
+        },
+        "required": [
+          "allowRequestorOverride"
         ]
       },
       "SalesInvoiceSettingsResponseDto": {
@@ -49550,303 +50506,36 @@
             }
           },
           "cashAdvance": {
-            "$ref": "#/components/schemas/CashAdvanceSettingsResponseDto"
+            "description": "Effective Cash Advance settings for the requested scope.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashAdvanceSettingsResponseDto"
+              }
+            ]
+          },
+          "purchaseRequest": {
+            "description": "Effective Purchase Request settings for the requested scope.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PurchaseRequestSettingsResponseDto"
+              }
+            ]
           },
           "salesInvoice": {
-            "$ref": "#/components/schemas/SalesInvoiceSettingsResponseDto"
+            "description": "Effective Sales Invoice settings for the requested scope.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesInvoiceSettingsResponseDto"
+              }
+            ]
           }
         },
         "required": [
           "modules",
           "branches",
           "cashAdvance",
+          "purchaseRequest",
           "salesInvoice"
-        ]
-      },
-      "SaveCashAdvanceSettingsDto": {
-        "type": "object",
-        "properties": {
-          "defaultDueDateBasis": {
-            "enum": [
-              "CASH_RELEASE",
-              "ACTUAL_ARRIVAL",
-              "ACTIVITY_COMPLETION"
-            ],
-            "type": "string",
-            "default": "CASH_RELEASE"
-          },
-          "requestPolicy": {
-            "enum": [
-              "BLOCK_ANY",
-              "BLOCK_OVERDUE",
-              "SPECIAL_APPROVAL",
-              "WITHIN_LIMIT"
-            ],
-            "type": "string",
-            "default": "WITHIN_LIMIT"
-          },
-          "allowPartialReturns": {
-            "type": "boolean",
-            "default": true
-          },
-          "allowExcessReimbursement": {
-            "type": "boolean",
-            "default": true
-          },
-          "allowMultipleLiquidationJvs": {
-            "type": "boolean",
-            "default": true
-          },
-          "autoSalaryDeduction": {
-            "type": "boolean",
-            "default": false,
-            "description": "Stored for future payroll integration."
-          },
-          "reminderEnabled": {
-            "type": "boolean",
-            "default": false,
-            "description": "Stored for future notification delivery."
-          },
-          "reminderDaysBefore": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 365,
-            "default": 2
-          },
-          "overdueAlertsEnabled": {
-            "type": "boolean",
-            "default": false,
-            "description": "Stored for future notification delivery."
-          },
-          "useBusinessHours": {
-            "type": "boolean",
-            "default": false,
-            "description": "Stored for future work-calendar integration."
-          },
-          "approvalAmountEnabled": {
-            "type": "boolean",
-            "default": false,
-            "description": "Enable approval of amounts per Cash Advance employee row."
-          },
-          "autoCloseEnabled": {
-            "type": "boolean",
-            "default": true,
-            "description": "Automatically close reconciled Cash Advances after final settlement."
-          },
-          "journalVoucherReleaseMode": {
-            "enum": [
-              "COMBINED",
-              "SEPARATE"
-            ],
-            "type": "string",
-            "default": "COMBINED",
-            "description": "How Cash Advance releases are copied into a Journal Voucher."
-          },
-          "branchUnitId": {
-            "type": "number",
-            "minimum": 1,
-            "description": "Branch override; omit for the company default."
-          },
-          "dueOffset": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 8760,
-            "example": 24
-          },
-          "dueOffsetUnit": {
-            "enum": [
-              "HOURS",
-              "DAYS"
-            ],
-            "type": "string"
-          },
-          "defaultLiquidationDueDays": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 3650,
-            "example": 7,
-            "description": "Default number of calendar days from the CA Date when the employee has no Liquidation Term."
-          },
-          "defaultLiquidationHours": {
-            "type": "number",
-            "minimum": 1,
-            "maximum": 8760,
-            "example": 48,
-            "default": 48,
-            "description": "Default elapsed hours to liquidate when the Cash Advance Type has no Liquidation Term. Counted from the due date basis (fund release or travel arrival)."
-          },
-          "allowLiquidationTermOverride": {
-            "type": "boolean",
-            "description": "Allow selecting a different Liquidation Term from the employee default on a Cash Advance."
-          },
-          "defaultLimit": {
-            "type": "number",
-            "nullable": true,
-            "minimum": 0,
-            "example": 5000
-          },
-          "limitSource": {
-            "nullable": true,
-            "enum": [
-              "TYPE",
-              "EMPLOYEE"
-            ],
-            "type": "string",
-            "description": "Use the selected limit source, then the company default. Omit to preserve existing settings."
-          },
-          "allowPartyLimitOverride": {
-            "type": "boolean"
-          },
-          "allowConcurrentRequests": {
-            "type": "boolean"
-          },
-          "allowedRefundDocumentTypes": {
-            "type": "array",
-            "uniqueItems": true,
-            "minItems": 1,
-            "maxItems": 3,
-            "items": {
-              "type": "string",
-              "enum": [
-                "AR",
-                "CR",
-                "OR"
-              ]
-            },
-            "description": "Allowed receipt modules for unused Cash Advance returns. Select at least one."
-          },
-          "allowMultipleRefundDestinations": {
-            "type": "boolean",
-            "description": "Allow partial Cash Advance refunds across AR, CR and OR. Defaults to one receipt module."
-          }
-        },
-        "required": [
-          "dueOffset",
-          "dueOffsetUnit",
-          "allowPartyLimitOverride",
-          "allowConcurrentRequests"
-        ]
-      },
-      "SaveCashAdvanceSettingsResponseDto": {
-        "type": "object",
-        "properties": {
-          "cashAdvance": {
-            "$ref": "#/components/schemas/CashAdvanceSettingsResponseDto"
-          }
-        },
-        "required": [
-          "cashAdvance"
-        ]
-      },
-      "SaveSalesInvoiceSettingsDto": {
-        "type": "object",
-        "properties": {
-          "branchUnitId": {
-            "type": "number",
-            "minimum": 1,
-            "description": "Branch override; omit for the company default."
-          },
-          "allowTermsOverride": {
-            "type": "boolean",
-            "default": false,
-            "description": "Allow changing the payment terms defaulted from the linked Delivery Receipt or the customer on a Sales Invoice."
-          },
-          "vatRegistered": {
-            "type": "boolean",
-            "default": true,
-            "description": "Company is VAT-registered. When false, Sales Invoices carry no output VAT."
-          },
-          "pricesVatInclusive": {
-            "type": "boolean",
-            "default": false,
-            "description": "Selling prices are VAT inclusive unless the customer tax treatment says otherwise."
-          },
-          "allowManualDiscounts": {
-            "type": "boolean",
-            "default": false,
-            "description": "Allow typing line discounts; when off, discounts come from Discount Maintenance only."
-          },
-          "maxLineDiscountPercent": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 100,
-            "default": 0,
-            "description": "Highest line discount as a percent of the line gross; 0 means no limit."
-          }
-        }
-      },
-      "SaveSalesInvoiceSettingsResponseDto": {
-        "type": "object",
-        "properties": {
-          "salesInvoice": {
-            "$ref": "#/components/schemas/SalesInvoiceSettingsResponseDto"
-          }
-        },
-        "required": [
-          "salesInvoice"
-        ]
-      },
-      "EmployeeCashAdvanceLimitResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "description": "Employee party ID."
-          },
-          "code": {
-            "type": "string",
-            "description": "Employee party code."
-          },
-          "name": {
-            "type": "string",
-            "description": "Employee full name, falling back to the party name or code."
-          },
-          "limit": {
-            "type": "number",
-            "nullable": true,
-            "description": "Employee Cash Advance limit, or null when none is set."
-          }
-        },
-        "required": [
-          "id",
-          "code",
-          "name",
-          "limit"
-        ]
-      },
-      "EmployeeCashAdvanceLimitListResponseDto": {
-        "type": "object",
-        "properties": {
-          "records": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/EmployeeCashAdvanceLimitResponseDto"
-            }
-          }
-        },
-        "required": [
-          "records"
-        ]
-      },
-      "SaveEmployeeCashAdvanceLimitDto": {
-        "type": "object",
-        "properties": {
-          "limit": {
-            "type": "number",
-            "nullable": true,
-            "minimum": 0
-          }
-        }
-      },
-      "SaveEmployeeCashAdvanceLimitResponseDto": {
-        "type": "object",
-        "properties": {
-          "record": {
-            "$ref": "#/components/schemas/EmployeeCashAdvanceLimitResponseDto"
-          }
-        },
-        "required": [
-          "record"
         ]
       },
       "OcrFieldRuleDto": {
@@ -50263,10 +50952,10 @@
             "example": "426",
             "description": "Advances To Suppliers ID. Required when moduleCode is ATS."
           },
-          "pettyCashCountSheetId": {
+          "pcfRfCountSheetId": {
             "type": "string",
             "example": "427",
-            "description": "Count Sheet ID. Required when moduleCode is CS."
+            "description": "PCF/RF Count Sheet ID. Required when moduleCode is PCCS (petty cash) or RFCS (revolving fund)."
           },
           "branchUnitId": {
             "type": "number",
@@ -51112,6 +51801,86 @@
           "audio"
         ]
       },
+      "CashAdvanceLimitBalanceDto": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "string",
+            "nullable": true,
+            "description": "Configured limit, or null when none applies (never treated as zero)."
+          },
+          "utilized": {
+            "type": "string",
+            "description": "Utilized balance counted against this limit, in base currency."
+          },
+          "remaining": {
+            "type": "string",
+            "nullable": true,
+            "description": "Signed limit less utilized; negative when already over."
+          },
+          "available": {
+            "type": "string",
+            "nullable": true,
+            "description": "Available balance: remaining floored at zero."
+          },
+          "existingOverLimit": {
+            "type": "string",
+            "description": "Over-limit exposure that already exists (max of zero and the negated remaining)."
+          }
+        },
+        "required": [
+          "limit",
+          "utilized",
+          "remaining",
+          "available",
+          "existingOverLimit"
+        ]
+      },
+      "CashAdvanceTypeLimitBalanceDto": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "string",
+            "nullable": true,
+            "description": "Configured limit, or null when none applies (never treated as zero)."
+          },
+          "utilized": {
+            "type": "string",
+            "description": "Utilized balance counted against this limit, in base currency."
+          },
+          "remaining": {
+            "type": "string",
+            "nullable": true,
+            "description": "Signed limit less utilized; negative when already over."
+          },
+          "available": {
+            "type": "string",
+            "nullable": true,
+            "description": "Available balance: remaining floored at zero."
+          },
+          "existingOverLimit": {
+            "type": "string",
+            "description": "Over-limit exposure that already exists (max of zero and the negated remaining)."
+          },
+          "cashAdvanceTypeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "cashAdvanceTypeName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "limit",
+          "utilized",
+          "remaining",
+          "available",
+          "existingOverLimit",
+          "cashAdvanceTypeId",
+          "cashAdvanceTypeName"
+        ]
+      },
       "CashAdvanceEmployeeBalanceDto": {
         "type": "object",
         "properties": {
@@ -51124,27 +51893,48 @@
           "partyName": {
             "type": "string"
           },
-          "limit": {
+          "baseCurrencyCode": {
+            "type": "string",
+            "description": "Company base currency of every amount."
+          },
+          "employee": {
+            "description": "Employee limit across all Cash Advance Types.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashAdvanceLimitBalanceDto"
+              }
+            ]
+          },
+          "type": {
+            "description": "Type limit for this employee within the selected type.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashAdvanceTypeLimitBalanceDto"
+              }
+            ]
+          },
+          "maximumAvailable": {
             "type": "string",
             "nullable": true,
-            "description": "Applicable Cash Advance limit, or null when none applies."
+            "description": "Maximum additional amount within every configured limit; null when no limit is configured."
           },
-          "outstanding": {
-            "type": "string",
-            "description": "Outstanding advances counted against the limit."
-          },
-          "balance": {
-            "type": "string",
-            "nullable": true,
-            "description": "Cash Advance Balance: limit less outstanding, floored at zero."
-          },
-          "limitSource": {
+          "restrictingLimit": {
             "nullable": true,
             "enum": [
+              "EMPLOYEE",
               "TYPE",
-              "EMPLOYEE"
+              "BOTH"
             ],
-            "type": "string"
+            "type": "string",
+            "description": "Limit that sets the maximum available amount."
+          },
+          "overLimitSubmission": {
+            "enum": [
+              "BLOCK",
+              "ALLOW_WITH_WARNING"
+            ],
+            "type": "string",
+            "description": "Allow Cash Advance Submission Above Limit."
           },
           "hasActiveAdvance": {
             "type": "boolean"
@@ -51154,10 +51944,12 @@
           "partyId",
           "partyCode",
           "partyName",
-          "limit",
-          "outstanding",
-          "balance",
-          "limitSource",
+          "baseCurrencyCode",
+          "employee",
+          "type",
+          "maximumAvailable",
+          "restrictingLimit",
+          "overLimitSubmission",
           "hasActiveAdvance"
         ]
       },
@@ -51185,6 +51977,201 @@
         },
         "required": [
           "eventDate"
+        ]
+      },
+      "CashAdvanceLimitCheckDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "EMPLOYEE",
+              "TYPE"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "type": "string",
+            "nullable": true
+          },
+          "utilized": {
+            "type": "string"
+          },
+          "remaining": {
+            "type": "string",
+            "nullable": true
+          },
+          "available": {
+            "type": "string",
+            "nullable": true
+          },
+          "existingOverLimit": {
+            "type": "string",
+            "description": "Over-limit exposure that existed before this request. Absent in evaluations saved before 2026-11-20."
+          },
+          "remainingAfter": {
+            "type": "string",
+            "nullable": true
+          },
+          "exposureOverLimit": {
+            "type": "string"
+          },
+          "excess": {
+            "type": "string",
+            "description": "Portion of the request above this limit."
+          },
+          "exceeded": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "kind",
+          "limit",
+          "utilized",
+          "remaining",
+          "available",
+          "remainingAfter",
+          "exposureOverLimit",
+          "excess",
+          "exceeded"
+        ]
+      },
+      "CashAdvanceTypeLimitCheckDto": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "enum": [
+              "EMPLOYEE",
+              "TYPE"
+            ],
+            "type": "string"
+          },
+          "limit": {
+            "type": "string",
+            "nullable": true
+          },
+          "utilized": {
+            "type": "string"
+          },
+          "remaining": {
+            "type": "string",
+            "nullable": true
+          },
+          "available": {
+            "type": "string",
+            "nullable": true
+          },
+          "existingOverLimit": {
+            "type": "string",
+            "description": "Over-limit exposure that existed before this request. Absent in evaluations saved before 2026-11-20."
+          },
+          "remainingAfter": {
+            "type": "string",
+            "nullable": true
+          },
+          "exposureOverLimit": {
+            "type": "string"
+          },
+          "excess": {
+            "type": "string",
+            "description": "Portion of the request above this limit."
+          },
+          "exceeded": {
+            "type": "boolean"
+          },
+          "cashAdvanceTypeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "cashAdvanceTypeName": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "kind",
+          "limit",
+          "utilized",
+          "remaining",
+          "available",
+          "remainingAfter",
+          "exposureOverLimit",
+          "excess",
+          "exceeded",
+          "cashAdvanceTypeId",
+          "cashAdvanceTypeName"
+        ]
+      },
+      "CashAdvanceLimitEvaluationDto": {
+        "type": "object",
+        "properties": {
+          "requested": {
+            "type": "string",
+            "description": "Requested amount in base currency."
+          },
+          "employee": {
+            "$ref": "#/components/schemas/CashAdvanceLimitCheckDto"
+          },
+          "type": {
+            "$ref": "#/components/schemas/CashAdvanceTypeLimitCheckDto"
+          },
+          "result": {
+            "enum": [
+              "WITHIN_LIMITS",
+              "EXCEEDS_EMPLOYEE",
+              "EXCEEDS_TYPE",
+              "EXCEEDS_BOTH",
+              "NO_LIMIT"
+            ],
+            "type": "string"
+          },
+          "evaluatedAt": {
+            "type": "string"
+          },
+          "overLimitSubmission": {
+            "enum": [
+              "BLOCK",
+              "ALLOW_WITH_WARNING"
+            ],
+            "type": "string"
+          },
+          "flagged": {
+            "type": "boolean",
+            "description": "Submitted above a limit under the allow-with-warning policy."
+          },
+          "acknowledgedByUserId": {
+            "type": "number",
+            "nullable": true
+          },
+          "currencyCode": {
+            "type": "string"
+          },
+          "baseCurrencyCode": {
+            "type": "string"
+          },
+          "exchangeRate": {
+            "type": "string"
+          },
+          "partyCode": {
+            "type": "string"
+          },
+          "partyName": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "requested",
+          "employee",
+          "type",
+          "result",
+          "evaluatedAt",
+          "overLimitSubmission",
+          "flagged",
+          "acknowledgedByUserId",
+          "currencyCode",
+          "baseCurrencyCode",
+          "exchangeRate",
+          "partyCode",
+          "partyName"
         ]
       },
       "CashAdvanceAccountingEntryDto": {
@@ -51420,6 +52407,10 @@
             "items": {
               "$ref": "#/components/schemas/CashAdvanceAccountingEntryDto"
             }
+          },
+          "overLimitAcknowledged": {
+            "type": "boolean",
+            "description": "Submitter confirms the over-limit warning. Required to submit above a limit when company policy allows it."
           }
         },
         "required": [
@@ -51637,6 +52628,16 @@
             "type": "boolean",
             "description": "An active Cash Voucher or Disbursement Voucher uses this Cash Advance."
           },
+          "limitEvaluation": {
+            "nullable": true,
+            "description": "Employee and type limit evaluation captured at submission; null for drafts and older records.",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashAdvanceLimitEvaluationDto"
+              }
+            ]
+          },
           "displayStatus": {
             "type": "string",
             "description": "Derived status shown on the Cash Advance list."
@@ -51786,6 +52787,19 @@
             "type": "string"
           },
           "remarks": {
+            "type": "string",
+            "nullable": true
+          },
+          "projectId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Project of the liquidation JV, else of the Cash Advance."
+          },
+          "projectCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "projectName": {
             "type": "string",
             "nullable": true
           },
@@ -52578,6 +53592,10 @@
             "items": {
               "$ref": "#/components/schemas/CashAdvanceAccountingEntryDto"
             }
+          },
+          "overLimitAcknowledged": {
+            "type": "boolean",
+            "description": "Submitter confirms the over-limit warning. Required to submit above a limit when company policy allows it."
           }
         },
         "required": [
@@ -52602,10 +53620,322 @@
           "reason": {
             "type": "string",
             "description": "Reason for status transition"
+          },
+          "overLimitAcknowledged": {
+            "type": "boolean",
+            "description": "Submitter confirms the over-limit warning. Required to submit above a limit when company policy allows it."
           }
         },
         "required": [
           "status"
+        ]
+      },
+      "CashAdvanceSettingSourceResponseDto": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "description": "Setting key."
+          },
+          "source": {
+            "enum": [
+              "SYSTEM",
+              "COMPANY",
+              "BRANCH"
+            ],
+            "type": "string",
+            "description": "Layer that supplies the effective value."
+          }
+        },
+        "required": [
+          "key",
+          "source"
+        ]
+      },
+      "CashAdvanceSettingsLayersResponseDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "nullable": true,
+            "description": "Branch being edited; null for the company default."
+          },
+          "effective": {
+            "description": "Values the backend enforces for this scope.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashAdvanceSettingsResponseDto"
+              }
+            ]
+          },
+          "defaults": {
+            "description": "System defaults used when nothing is configured.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashAdvanceSettingsResponseDto"
+              }
+            ]
+          },
+          "company": {
+            "description": "Company values a branch inherits.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CashAdvanceSettingsResponseDto"
+              }
+            ]
+          },
+          "sources": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CashAdvanceSettingSourceResponseDto"
+            }
+          }
+        },
+        "required": [
+          "branchUnitId",
+          "effective",
+          "defaults",
+          "company",
+          "sources"
+        ]
+      },
+      "SaveCashAdvanceSettingsDto": {
+        "type": "object",
+        "properties": {
+          "defaultDueDateBasis": {
+            "enum": [
+              "CASH_RELEASE",
+              "ACTUAL_ARRIVAL",
+              "ACTIVITY_COMPLETION"
+            ],
+            "type": "string",
+            "default": "CASH_RELEASE"
+          },
+          "requestPolicy": {
+            "enum": [
+              "BLOCK_ANY",
+              "BLOCK_OVERDUE",
+              "SPECIAL_APPROVAL",
+              "WITHIN_LIMIT"
+            ],
+            "type": "string",
+            "default": "WITHIN_LIMIT"
+          },
+          "allowPartialReturns": {
+            "type": "boolean",
+            "default": true
+          },
+          "allowExcessReimbursement": {
+            "type": "boolean",
+            "default": true
+          },
+          "allowMultipleLiquidationJvs": {
+            "type": "boolean",
+            "default": true
+          },
+          "autoSalaryDeduction": {
+            "type": "boolean",
+            "default": false,
+            "description": "Stored for future payroll integration."
+          },
+          "reminderEnabled": {
+            "type": "boolean",
+            "default": false,
+            "description": "Stored for future notification delivery."
+          },
+          "reminderDaysBefore": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 365,
+            "default": 2
+          },
+          "overdueAlertsEnabled": {
+            "type": "boolean",
+            "default": false,
+            "description": "Stored for future notification delivery."
+          },
+          "useBusinessHours": {
+            "type": "boolean",
+            "default": false,
+            "description": "Stored for future work-calendar integration."
+          },
+          "approvalAmountEnabled": {
+            "type": "boolean",
+            "default": false,
+            "description": "Enable approval of amounts per Cash Advance employee row."
+          },
+          "autoCloseEnabled": {
+            "type": "boolean",
+            "default": true,
+            "description": "Automatically close reconciled Cash Advances after final settlement."
+          },
+          "journalVoucherReleaseMode": {
+            "enum": [
+              "COMBINED",
+              "SEPARATE"
+            ],
+            "type": "string",
+            "default": "COMBINED",
+            "description": "How Cash Advance releases are copied into a Journal Voucher."
+          },
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Branch override; omit for the company default."
+          },
+          "dueOffset": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 8760,
+            "example": 24,
+            "description": "Omit to keep the current value."
+          },
+          "dueOffsetUnit": {
+            "enum": [
+              "HOURS",
+              "DAYS"
+            ],
+            "type": "string",
+            "description": "Omit to keep the current value."
+          },
+          "defaultLiquidationDueDays": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 3650,
+            "example": 7,
+            "description": "Default number of calendar days from the CA Date when the employee has no Liquidation Term."
+          },
+          "defaultLiquidationHours": {
+            "type": "number",
+            "minimum": 1,
+            "maximum": 8760,
+            "example": 48,
+            "default": 48,
+            "description": "Default elapsed hours to liquidate when the Cash Advance Type has no Liquidation Term. Counted from the due date basis (fund release or travel arrival)."
+          },
+          "allowLiquidationTermOverride": {
+            "type": "boolean",
+            "description": "Allow selecting a different Liquidation Term from the employee default on a Cash Advance."
+          },
+          "defaultLimit": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0,
+            "example": 5000,
+            "description": "Company default employee Cash Advance limit, used when an employee has no limit. Null clears it; omit to keep the current value."
+          },
+          "employeePayableAccountId": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[1-9]\\d*$",
+            "description": "Fallback Employee Payable account (Chart of Accounts ID, active posting account) used for reimbursements when the employee has no Employee Payable Disbursement Type. Null clears it."
+          },
+          "overLimitSubmission": {
+            "enum": [
+              "BLOCK",
+              "ALLOW_WITH_WARNING"
+            ],
+            "type": "string",
+            "default": "BLOCK",
+            "description": "Allow Cash Advance Submission Above Limit. BLOCK rejects submission; ALLOW_WITH_WARNING submits it flagged for approval."
+          },
+          "allowedRefundDocumentTypes": {
+            "type": "array",
+            "uniqueItems": true,
+            "minItems": 1,
+            "maxItems": 3,
+            "items": {
+              "type": "string",
+              "enum": [
+                "AR",
+                "CR",
+                "OR"
+              ]
+            },
+            "description": "Allowed receipt modules for unused Cash Advance returns. Select at least one."
+          },
+          "allowMultipleRefundDestinations": {
+            "type": "boolean",
+            "description": "Allow partial Cash Advance refunds across AR, CR and OR. Defaults to one receipt module."
+          }
+        }
+      },
+      "SaveCashAdvanceSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "cashAdvance": {
+            "$ref": "#/components/schemas/CashAdvanceSettingsResponseDto"
+          },
+          "layers": {
+            "$ref": "#/components/schemas/CashAdvanceSettingsLayersResponseDto"
+          }
+        },
+        "required": [
+          "cashAdvance",
+          "layers"
+        ]
+      },
+      "EmployeeCashAdvanceLimitResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Employee party ID."
+          },
+          "code": {
+            "type": "string",
+            "description": "Employee party code."
+          },
+          "name": {
+            "type": "string",
+            "description": "Employee full name, falling back to the party name or code."
+          },
+          "limit": {
+            "type": "number",
+            "nullable": true,
+            "description": "Employee Cash Advance limit, or null when none is set."
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name",
+          "limit"
+        ]
+      },
+      "EmployeeCashAdvanceLimitListResponseDto": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmployeeCashAdvanceLimitResponseDto"
+            }
+          }
+        },
+        "required": [
+          "records"
+        ]
+      },
+      "SaveEmployeeCashAdvanceLimitDto": {
+        "type": "object",
+        "properties": {
+          "limit": {
+            "type": "number",
+            "nullable": true,
+            "minimum": 0
+          }
+        }
+      },
+      "SaveEmployeeCashAdvanceLimitResponseDto": {
+        "type": "object",
+        "properties": {
+          "record": {
+            "$ref": "#/components/schemas/EmployeeCashAdvanceLimitResponseDto"
+          }
+        },
+        "required": [
+          "record"
         ]
       },
       "AccountsPayableVoucherCopyFromCandidateDetailDto": {
@@ -53982,6 +55312,27 @@
               "$ref": "#/components/schemas/JournalVoucherSourceDetailDto"
             }
           },
+          "projectId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Project ID",
+            "example": "1"
+          },
+          "projectCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "Project Code (used when no Project ID is sent)",
+            "example": "PRJ-01"
+          },
+          "projectName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255,
+            "description": "Project Name snapshot",
+            "example": "Main Office Expansion"
+          },
           "branchUnitId": {
             "type": "number",
             "minimum": 1
@@ -54045,6 +55396,27 @@
             "items": {
               "$ref": "#/components/schemas/JournalVoucherSourceDetailDto"
             }
+          },
+          "projectId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Project ID",
+            "example": "1"
+          },
+          "projectCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "Project Code (used when no Project ID is sent)",
+            "example": "PRJ-01"
+          },
+          "projectName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255,
+            "description": "Project Name snapshot",
+            "example": "Main Office Expansion"
           },
           "branchUnitId": {
             "type": "number",
@@ -59716,6 +61088,54 @@
           "reason"
         ]
       },
+      "SaveSalesInvoiceSettingsDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Branch override; omit for the company default."
+          },
+          "allowTermsOverride": {
+            "type": "boolean",
+            "default": false,
+            "description": "Allow changing the payment terms defaulted from the linked Delivery Receipt or the customer on a Sales Invoice."
+          },
+          "vatRegistered": {
+            "type": "boolean",
+            "default": true,
+            "description": "Company is VAT-registered. When false, Sales Invoices carry no output VAT."
+          },
+          "pricesVatInclusive": {
+            "type": "boolean",
+            "default": false,
+            "description": "Selling prices are VAT inclusive unless the customer tax treatment says otherwise."
+          },
+          "allowManualDiscounts": {
+            "type": "boolean",
+            "default": false,
+            "description": "Allow typing line discounts; when off, discounts come from Discount Maintenance only."
+          },
+          "maxLineDiscountPercent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 0,
+            "description": "Highest line discount as a percent of the line gross; 0 means no limit."
+          }
+        }
+      },
+      "SaveSalesInvoiceSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "salesInvoice": {
+            "$ref": "#/components/schemas/SalesInvoiceSettingsResponseDto"
+          }
+        },
+        "required": [
+          "salesInvoice"
+        ]
+      },
       "SaveSalesQuotationDto": {
         "type": "object",
         "properties": {
@@ -59831,6 +61251,19 @@
           },
           "description": {
             "type": "string"
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Account (Chart of Accounts ID) saved on the line."
+          },
+          "accountCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountTitle": {
+            "type": "string",
+            "nullable": true
           },
           "partyCode": {
             "type": "string",
@@ -60308,13 +61741,30 @@
             "type": "string",
             "nullable": true
           },
+          "description": {
+            "type": "string",
+            "maxLength": 250,
+            "description": "Collection Type name, or the account title when the line has no Collection Type."
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 30,
+            "description": "Account (Chart of Accounts ID) credited by this line, e.g. a Cash Advance refund."
+          },
+          "accountCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "accountTitle": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
           "lineNumber": {
             "type": "number",
             "minimum": 1
-          },
-          "description": {
-            "type": "string",
-            "maxLength": 250
           },
           "particulars": {
             "type": "string",
@@ -60387,8 +61837,8 @@
           }
         },
         "required": [
-          "lineNumber",
           "description",
+          "lineNumber",
           "vatPercent",
           "cwtPercent",
           "netAmount",
@@ -60844,6 +62294,19 @@
           },
           "description": {
             "type": "string"
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Account (Chart of Accounts ID) saved on the line."
+          },
+          "accountCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountTitle": {
+            "type": "string",
+            "nullable": true
           },
           "partyCode": {
             "type": "string",
@@ -61736,8 +63199,24 @@
           "description": {
             "type": "string",
             "maxLength": 250,
-            "example": "Service Revenue",
-            "description": "Collection Type selected in the item row."
+            "description": "Collection Type selected in the item row.",
+            "example": "Service Revenue"
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 30,
+            "description": "Account (Chart of Accounts ID) credited by this line, e.g. a Cash Advance refund."
+          },
+          "accountCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "accountTitle": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
           },
           "particulars": {
             "type": "string",
@@ -62272,6 +63751,19 @@
           "description": {
             "type": "string"
           },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Account (Chart of Accounts ID) saved on the line."
+          },
+          "accountCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountTitle": {
+            "type": "string",
+            "nullable": true
+          },
           "partyCode": {
             "type": "string",
             "nullable": true
@@ -62748,8 +64240,24 @@
           "description": {
             "type": "string",
             "maxLength": 250,
-            "example": "Service Revenue",
-            "description": "Collection Type selected in the item row."
+            "description": "Collection Type selected in the item row.",
+            "example": "Service Revenue"
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 30,
+            "description": "Account (Chart of Accounts ID) credited by this line, e.g. a Cash Advance refund."
+          },
+          "accountCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "accountTitle": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
           },
           "particulars": {
             "type": "string",
@@ -67050,6 +68558,130 @@
           "meta"
         ]
       },
+      "DisbursementVoucherCheckReleaseDto": {
+        "type": "object",
+        "properties": {
+          "checkNo": {
+            "type": "string"
+          },
+          "checkDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankName": {
+            "type": "string"
+          },
+          "payee": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "releaseStatus": {
+            "enum": [
+              "RELEASED",
+              "UNRELEASED"
+            ],
+            "type": "string"
+          },
+          "releasedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "releasedTo": {
+            "type": "string",
+            "nullable": true
+          },
+          "releasedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastCorrectionReason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "checkNo",
+          "bankName",
+          "payee",
+          "amount",
+          "releaseStatus"
+        ]
+      },
+      "DisbursementVoucherCheckReleaseListDto": {
+        "type": "object",
+        "properties": {
+          "dvId": {
+            "type": "string"
+          },
+          "dvNo": {
+            "type": "string"
+          },
+          "canRelease": {
+            "type": "boolean",
+            "description": "True when the DV status allows recording releases (POSTED or CLOSED)."
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/DisbursementVoucherCheckReleaseDto"
+            }
+          }
+        },
+        "required": [
+          "dvId",
+          "dvNo",
+          "canRelease",
+          "checks"
+        ]
+      },
+      "SetDisbursementVoucherCheckReleaseDto": {
+        "type": "object",
+        "properties": {
+          "checkNo": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Check number on this Disbursement Voucher.",
+            "example": "000123"
+          },
+          "status": {
+            "enum": [
+              "RELEASED",
+              "UNRELEASED"
+            ],
+            "type": "string",
+            "description": "RELEASED records a release; UNRELEASED undoes one (correction)."
+          },
+          "releasedAt": {
+            "type": "string",
+            "description": "Release date. Required when status is RELEASED.",
+            "example": "2026-11-22"
+          },
+          "releasedTo": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Person the check was released to. Required when status is RELEASED."
+          },
+          "remarks": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "correctionReason": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Required when changing or undoing a check that is already released (authorized correction)."
+          }
+        },
+        "required": [
+          "checkNo",
+          "status"
+        ]
+      },
       "DisbursementVoucherSingleResponseDto": {
         "type": "object",
         "properties": {
@@ -69662,7 +71294,7 @@
           "status"
         ]
       },
-      "CountSheetSuggestionResponseDto": {
+      "PcfRfCountSheetSuggestionResponseDto": {
         "type": "object",
         "properties": {
           "sheetNo": {
@@ -69689,36 +71321,44 @@
           "inputMode"
         ]
       },
-      "CountSheetDefaultBankResponseDto": {
+      "PcfRfCountSheetCustodianDefaultResponseDto": {
         "type": "object",
         "properties": {
-          "defaultBank": {
+          "partyId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Employee party linked to the logged-in user, if any."
+          },
+          "partyCode": {
             "type": "string",
             "nullable": true
           },
-          "bankAccount": {
-            "type": "object",
-            "additionalProperties": true
+          "partyName": {
+            "type": "string",
+            "nullable": true
           }
-        },
-        "required": [
-          "defaultBank"
-        ]
+        }
       },
-      "CountSheetVoucherCandidateDto": {
+      "PcfRfUnreleasedCheckDto": {
         "type": "object",
         "properties": {
-          "pcvId": {
+          "dvId": {
             "type": "string"
           },
-          "pcvNo": {
+          "dvNo": {
             "type": "string"
           },
-          "pcvDate": {
+          "date": {
             "type": "string",
             "nullable": true
           },
-          "payeeParticulars": {
+          "bankName": {
+            "type": "string"
+          },
+          "checkNo": {
+            "type": "string"
+          },
+          "payee": {
             "type": "string"
           },
           "amount": {
@@ -69726,18 +71366,124 @@
           }
         },
         "required": [
-          "pcvNo",
-          "payeeParticulars",
+          "dvId",
+          "dvNo",
+          "bankName",
+          "checkNo",
+          "payee",
           "amount"
         ]
       },
-      "CountSheetVoucherCandidatesResponseDto": {
+      "PcfRfUnreleasedChecksResponseDto": {
         "type": "object",
         "properties": {
           "records": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CountSheetVoucherCandidateDto"
+              "$ref": "#/components/schemas/PcfRfUnreleasedCheckDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "records",
+          "total"
+        ]
+      },
+      "PcfRfOutstandingVoucherDto": {
+        "type": "object",
+        "properties": {
+          "sourceModule": {
+            "enum": [
+              "PCV",
+              "RF"
+            ],
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "voucherNo": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string"
+          },
+          "payee": {
+            "type": "string"
+          },
+          "particulars": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "sourceModule",
+          "id",
+          "voucherNo",
+          "date",
+          "payee",
+          "particulars",
+          "amount"
+        ]
+      },
+      "PcfRfOutstandingVouchersResponseDto": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PcfRfOutstandingVoucherDto"
+            }
+          },
+          "total": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "records",
+          "total"
+        ]
+      },
+      "PcfRfCountSheetDuplicateDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "sheetNo": {
+            "type": "string"
+          },
+          "countTime": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "FOR_APPROVAL",
+              "SAVED"
+            ]
+          }
+        },
+        "required": [
+          "id",
+          "sheetNo",
+          "countTime",
+          "status"
+        ]
+      },
+      "PcfRfCountSheetDuplicatesResponseDto": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "description": "Submitted sheets for the same fund type, custodian and date",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PcfRfCountSheetDuplicateDto"
             }
           }
         },
@@ -69745,100 +71491,129 @@
           "records"
         ]
       },
-      "CountDenominationItemDto": {
+      "PcfRfCountSheetDenominationDto": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "string"
+          },
           "denomination": {
-            "type": "number",
-            "description": "Denomination value",
-            "example": 1000
+            "type": "number"
+          },
+          "kind": {
+            "nullable": true,
+            "enum": [
+              "BILL",
+              "COIN"
+            ],
+            "type": "string"
           },
           "quantity": {
-            "type": "number",
-            "minimum": 0,
-            "description": "Quantity counted",
-            "example": 3
+            "type": "number"
           },
           "amount": {
-            "type": "number",
-            "description": "Computed amount (denomination * quantity)",
-            "example": 3000
+            "type": "number"
+          },
+          "sortOrder": {
+            "type": "number"
           }
         },
         "required": [
+          "id",
           "denomination",
           "quantity",
-          "amount"
+          "amount",
+          "sortOrder"
         ]
       },
-      "CountCheckItemDto": {
+      "PcfRfCountSheetCheckDto": {
         "type": "object",
         "properties": {
-          "bankPayee": {
+          "id": {
             "type": "string",
-            "maxLength": 150,
-            "description": "Bank / Payee (defaults to default bank if configured)",
-            "example": "BDO - Makati"
+            "nullable": true
           },
-          "checkNo": {
+          "dvId": {
             "type": "string",
-            "maxLength": 50,
-            "description": "Check Number",
-            "example": "000123"
+            "nullable": true
+          },
+          "dvNo": {
+            "type": "string",
+            "nullable": true
           },
           "checkDate": {
             "type": "string",
-            "description": "Check Date",
-            "example": "2026-09-22"
+            "nullable": true
+          },
+          "bankName": {
+            "type": "string"
+          },
+          "checkNo": {
+            "type": "string"
+          },
+          "payee": {
+            "type": "string"
+          },
+          "bankPayee": {
+            "type": "string",
+            "description": "Combined Bank / Payee text kept for rows saved before the DV pull."
           },
           "amount": {
-            "type": "number",
-            "description": "Check Amount",
-            "example": 810
+            "type": "number"
           }
         },
         "required": [
-          "bankPayee",
+          "bankName",
           "checkNo",
+          "payee",
+          "bankPayee",
           "amount"
         ]
       },
-      "CountVoucherItemDto": {
+      "PcfRfCountSheetVoucherDto": {
         "type": "object",
         "properties": {
-          "pcvId": {
+          "id": {
             "type": "string",
-            "description": "PCV ID",
-            "example": "1"
+            "nullable": true
           },
-          "pcvNo": {
-            "type": "string",
-            "maxLength": 80,
-            "description": "PCV Number",
-            "example": "PCV-000012"
+          "sourceModule": {
+            "enum": [
+              "PCV",
+              "RF"
+            ],
+            "type": "string"
           },
-          "pcvDate": {
+          "sourceId": {
             "type": "string",
-            "description": "PCV Date",
-            "example": "2026-09-20"
+            "nullable": true
           },
-          "payeeParticulars": {
+          "voucherNo": {
+            "type": "string"
+          },
+          "date": {
             "type": "string",
-            "description": "Payee / Particulars",
-            "example": "Office Supplies - Bond Paper"
+            "nullable": true
+          },
+          "payee": {
+            "type": "string"
+          },
+          "particulars": {
+            "type": "string"
           },
           "amount": {
-            "type": "number",
-            "description": "PCV Amount",
-            "example": 350
+            "type": "number"
           }
         },
         "required": [
-          "pcvNo",
+          "sourceModule",
+          "voucherNo",
+          "payee",
+          "particulars",
           "amount"
         ]
       },
-      "CountSheetResponseDto": {
+      "PcfRfCountSheetResponseDto": {
         "type": "object",
         "properties": {
           "id": {
@@ -69849,6 +71624,10 @@
           },
           "temporarySheetNo": {
             "type": "string",
+            "nullable": true
+          },
+          "branchUnitId": {
+            "type": "number",
             "nullable": true
           },
           "countDate": {
@@ -69864,24 +71643,36 @@
             ],
             "type": "string"
           },
-          "pettyCashFundId": {
+          "custodianPartyId": {
             "type": "string",
             "nullable": true
           },
-          "pettyCashFundName": {
-            "type": "string"
+          "custodianCodeSnapshot": {
+            "type": "string",
+            "nullable": true,
+            "description": "Custodian party code at the time of the last save"
           },
-          "fundCode": {
-            "type": "string"
+          "custodianNameSnapshot": {
+            "type": "string",
+            "description": "Custodian name at the time of the last save"
           },
-          "custodianName": {
-            "type": "string"
+          "responsibilityCenterId": {
+            "type": "string",
+            "nullable": true
           },
-          "countedBy": {
-            "type": "string"
+          "responsibilityCenterCode": {
+            "type": "string",
+            "nullable": true
           },
-          "location": {
-            "type": "string"
+          "responsibilityCenterName": {
+            "type": "string",
+            "nullable": true
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
           },
           "remarks": {
             "type": "string"
@@ -69889,7 +71680,7 @@
           "totalCashOnHand": {
             "type": "number"
           },
-          "totalChecksOnHand": {
+          "totalUnreleasedChecks": {
             "type": "number"
           },
           "totalCashAndChecks": {
@@ -69908,7 +71699,14 @@
             "type": "number"
           },
           "status": {
-            "type": "string"
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "FOR_APPROVAL",
+              "SAVED",
+              "DISAPPROVED",
+              "CANCELLED"
+            ]
           },
           "createdByUserId": {
             "type": "number",
@@ -69926,52 +71724,42 @@
             "type": "string",
             "nullable": true
           },
-          "preparedByName": {
-            "type": "string"
-          },
-          "preparedByTitle": {
-            "type": "string"
-          },
-          "preparedAt": {
-            "type": "string",
+          "approvedByUserId": {
+            "type": "number",
             "nullable": true
           },
-          "witnessedByName": {
-            "type": "string"
-          },
-          "witnessedByTitle": {
-            "type": "string"
-          },
-          "witnessedAt": {
+          "approvedBy": {
             "type": "string",
             "nullable": true
-          },
-          "approvedByName": {
-            "type": "string"
-          },
-          "approvedByTitle": {
-            "type": "string"
           },
           "approvedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "disapprovedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancelledAt": {
             "type": "string",
             "nullable": true
           },
           "denominations": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CountDenominationItemDto"
+              "$ref": "#/components/schemas/PcfRfCountSheetDenominationDto"
             }
           },
           "checks": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CountCheckItemDto"
+              "$ref": "#/components/schemas/PcfRfCountSheetCheckDto"
             }
           },
           "vouchers": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CountVoucherItemDto"
+              "$ref": "#/components/schemas/PcfRfCountSheetVoucherDto"
             }
           },
           "createdAt": {
@@ -69988,14 +71776,11 @@
           "countDate",
           "countTime",
           "fundType",
-          "pettyCashFundName",
-          "fundCode",
-          "custodianName",
-          "countedBy",
-          "location",
+          "custodianNameSnapshot",
+          "attachments",
           "remarks",
           "totalCashOnHand",
-          "totalChecksOnHand",
+          "totalUnreleasedChecks",
           "totalCashAndChecks",
           "totalOutstandingPcvs",
           "actualPettyCashOnHand",
@@ -70008,7 +71793,7 @@
           "createdAt"
         ]
       },
-      "CountSheetPaginationDto": {
+      "PcfRfCountSheetPaginationDto": {
         "type": "object",
         "properties": {
           "page": {
@@ -70031,17 +71816,17 @@
           "totalPages"
         ]
       },
-      "CountSheetListResponseDto": {
+      "PcfRfCountSheetListResponseDto": {
         "type": "object",
         "properties": {
           "records": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CountSheetResponseDto"
+              "$ref": "#/components/schemas/PcfRfCountSheetResponseDto"
             }
           },
           "pagination": {
-            "$ref": "#/components/schemas/CountSheetPaginationDto"
+            "$ref": "#/components/schemas/PcfRfCountSheetPaginationDto"
           }
         },
         "required": [
@@ -70049,7 +71834,37 @@
           "pagination"
         ]
       },
-      "CreateCountSheetDto": {
+      "PcfRfCountSheetDenominationItemDto": {
+        "type": "object",
+        "properties": {
+          "denomination": {
+            "type": "number",
+            "minimum": 0.01,
+            "description": "Denomination value",
+            "example": 1000
+          },
+          "kind": {
+            "enum": [
+              "BILL",
+              "COIN"
+            ],
+            "type": "string",
+            "description": "Bill or coin (the same value can exist as both)."
+          },
+          "quantity": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1000000,
+            "description": "Whole-number quantity counted",
+            "example": 3
+          }
+        },
+        "required": [
+          "denomination",
+          "quantity"
+        ]
+      },
+      "CreatePcfRfCountSheetDto": {
         "type": "object",
         "properties": {
           "fundType": {
@@ -70058,7 +71873,7 @@
               "REVOLVING_FUND"
             ],
             "type": "string",
-            "default": "PETTY_CASH"
+            "description": "Chosen from the New PCF/RF Count Sheet menu."
           },
           "branchUnitId": {
             "type": "number",
@@ -70069,151 +71884,77 @@
             "type": "string",
             "maxLength": 80,
             "description": "Sheet number. Drafts use a temporary number; submission assigns the final number.",
-            "example": "CSTMP-000001"
+            "example": "PCCSTMP-000001"
           },
           "countDate": {
             "type": "string",
-            "description": "Count Date",
+            "description": "Date of Count (when the physical cash count took place)",
             "example": "2026-09-22"
           },
           "countTime": {
             "type": "string",
-            "maxLength": 30,
-            "description": "Count Time",
-            "example": "2:00 PM"
+            "description": "Time of Count, 24-hour HH:mm. New sheets default to 08:00.",
+            "example": "08:00"
           },
-          "pettyCashFundId": {
+          "custodianPartyId": {
             "type": "string",
-            "description": "Petty Cash Fund ID",
-            "example": "1"
+            "description": "Custodian employee party ID. Defaults to the employee party linked to the logged-in user.",
+            "example": "12"
           },
-          "pettyCashFundName": {
+          "responsibilityCenterId": {
             "type": "string",
-            "maxLength": 150,
-            "description": "Petty Cash Fund Name",
-            "example": "Petty Cash Fund - Main"
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Responsibility Center ID",
+            "example": "3"
           },
-          "fundCode": {
-            "type": "string",
-            "maxLength": 50,
-            "description": "Fund Code",
-            "example": "PCF-001"
-          },
-          "custodianName": {
-            "type": "string",
-            "maxLength": 150,
-            "description": "Custodian Name",
-            "example": "Dandel Crusem"
-          },
-          "countedBy": {
-            "type": "string",
-            "maxLength": 150,
-            "description": "Counted By",
-            "example": "Accounting Department"
-          },
-          "location": {
-            "type": "string",
-            "maxLength": 150,
-            "description": "Location",
-            "example": "Head Office"
+          "authorizedFundAmount": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Authorized fund amount entered by the user. Required (greater than zero) to submit.",
+            "example": 10000
           },
           "remarks": {
             "type": "string",
             "description": "Remarks / Findings",
             "example": "For replenishment"
           },
-          "authorizedFundAmount": {
-            "type": "number",
-            "description": "Authorized Fund Amount",
-            "example": 5000
+          "attachments": {
+            "type": "array",
+            "nullable": true,
+            "maxItems": 50,
+            "description": "Attachment metadata (OCR scan-and-store)",
+            "items": {
+              "type": "object"
+            }
           },
           "status": {
+            "enum": [
+              "DRAFT",
+              "FOR_APPROVAL"
+            ],
             "type": "string",
-            "description": "Status",
-            "example": "Draft"
-          },
-          "preparedByName": {
-            "type": "string",
-            "description": "Prepared By Name"
-          },
-          "preparedByTitle": {
-            "type": "string",
-            "description": "Prepared By Title"
-          },
-          "preparedAt": {
-            "type": "string",
-            "description": "Prepared At"
-          },
-          "witnessedByName": {
-            "type": "string",
-            "description": "Witnessed By Name"
-          },
-          "witnessedByTitle": {
-            "type": "string",
-            "description": "Witnessed By Title"
-          },
-          "witnessedAt": {
-            "type": "string",
-            "description": "Witnessed At"
-          },
-          "approvedByName": {
-            "type": "string",
-            "description": "Approved By Name"
-          },
-          "approvedByTitle": {
-            "type": "string",
-            "description": "Approved By Title"
-          },
-          "approvedAt": {
-            "type": "string",
-            "description": "Approved At"
+            "default": "DRAFT"
           },
           "denominations": {
+            "maxItems": 100,
             "description": "Denominations counted",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CountDenominationItemDto"
-            }
-          },
-          "checks": {
-            "description": "Checks on hand",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CountCheckItemDto"
-            }
-          },
-          "vouchers": {
-            "description": "Outstanding PCVs",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CountVoucherItemDto"
+              "$ref": "#/components/schemas/PcfRfCountSheetDenominationItemDto"
             }
           }
         },
         "required": [
+          "fundType",
           "countDate",
           "countTime",
-          "pettyCashFundName",
-          "fundCode",
-          "custodianName",
-          "countedBy",
-          "location",
-          "denominations",
-          "checks",
-          "vouchers"
+          "denominations"
         ]
       },
-      "UpdateCountSheetDto": {
+      "UpdatePcfRfCountSheetDto": {
         "type": "object",
         "properties": {
-          "fundType": {
-            "enum": [
-              "PETTY_CASH",
-              "REVOLVING_FUND"
-            ],
-            "type": "string",
-            "default": "PETTY_CASH"
-          },
           "branchUnitId": {
             "type": "number",
             "description": "Branch Unit ID",
@@ -70223,129 +71964,86 @@
             "type": "string",
             "maxLength": 80,
             "description": "Sheet number. Drafts use a temporary number; submission assigns the final number.",
-            "example": "CSTMP-000001"
+            "example": "PCCSTMP-000001"
           },
           "countDate": {
             "type": "string",
-            "description": "Count Date",
+            "description": "Date of Count (when the physical cash count took place)",
             "example": "2026-09-22"
           },
           "countTime": {
             "type": "string",
-            "maxLength": 30,
-            "description": "Count Time",
-            "example": "2:00 PM"
+            "description": "Time of Count, 24-hour HH:mm. New sheets default to 08:00.",
+            "example": "08:00"
           },
-          "pettyCashFundId": {
+          "custodianPartyId": {
             "type": "string",
-            "description": "Petty Cash Fund ID",
-            "example": "1"
+            "description": "Custodian employee party ID. Defaults to the employee party linked to the logged-in user.",
+            "example": "12"
           },
-          "pettyCashFundName": {
+          "responsibilityCenterId": {
             "type": "string",
-            "maxLength": 150,
-            "description": "Petty Cash Fund Name",
-            "example": "Petty Cash Fund - Main"
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Responsibility Center ID",
+            "example": "3"
           },
-          "fundCode": {
-            "type": "string",
-            "maxLength": 50,
-            "description": "Fund Code",
-            "example": "PCF-001"
-          },
-          "custodianName": {
-            "type": "string",
-            "maxLength": 150,
-            "description": "Custodian Name",
-            "example": "Dandel Crusem"
-          },
-          "countedBy": {
-            "type": "string",
-            "maxLength": 150,
-            "description": "Counted By",
-            "example": "Accounting Department"
-          },
-          "location": {
-            "type": "string",
-            "maxLength": 150,
-            "description": "Location",
-            "example": "Head Office"
+          "authorizedFundAmount": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Authorized fund amount entered by the user. Required (greater than zero) to submit.",
+            "example": 10000
           },
           "remarks": {
             "type": "string",
             "description": "Remarks / Findings",
             "example": "For replenishment"
           },
-          "authorizedFundAmount": {
-            "type": "number",
-            "description": "Authorized Fund Amount",
-            "example": 5000
+          "attachments": {
+            "type": "array",
+            "nullable": true,
+            "maxItems": 50,
+            "description": "Attachment metadata (OCR scan-and-store)",
+            "items": {
+              "type": "object"
+            }
           },
           "status": {
+            "enum": [
+              "DRAFT",
+              "FOR_APPROVAL"
+            ],
             "type": "string",
-            "description": "Status",
-            "example": "Draft"
-          },
-          "preparedByName": {
-            "type": "string",
-            "description": "Prepared By Name"
-          },
-          "preparedByTitle": {
-            "type": "string",
-            "description": "Prepared By Title"
-          },
-          "preparedAt": {
-            "type": "string",
-            "description": "Prepared At"
-          },
-          "witnessedByName": {
-            "type": "string",
-            "description": "Witnessed By Name"
-          },
-          "witnessedByTitle": {
-            "type": "string",
-            "description": "Witnessed By Title"
-          },
-          "witnessedAt": {
-            "type": "string",
-            "description": "Witnessed At"
-          },
-          "approvedByName": {
-            "type": "string",
-            "description": "Approved By Name"
-          },
-          "approvedByTitle": {
-            "type": "string",
-            "description": "Approved By Title"
-          },
-          "approvedAt": {
-            "type": "string",
-            "description": "Approved At"
+            "default": "DRAFT"
           },
           "denominations": {
+            "maxItems": 100,
             "description": "Denominations counted",
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CountDenominationItemDto"
-            }
-          },
-          "checks": {
-            "description": "Checks on hand",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CountCheckItemDto"
-            }
-          },
-          "vouchers": {
-            "description": "Outstanding PCVs",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/CountVoucherItemDto"
+              "$ref": "#/components/schemas/PcfRfCountSheetDenominationItemDto"
             }
           }
         }
       },
-      "CountSheetDeleteResponseDto": {
+      "UpdatePcfRfCountSheetStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "DRAFT",
+              "CANCELLED",
+              "SAVED"
+            ],
+            "type": "string",
+            "description": "DRAFT recalls a For Approval or Disapproved sheet (or reopens a Saved one when approval is off). CANCELLED cancels. SAVED uncancels."
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "PcfRfCountSheetDeleteResponseDto": {
         "type": "object",
         "properties": {
           "message": {
@@ -73343,6 +75041,18 @@
             "type": "string",
             "nullable": true
           },
+          "requestorPartyId": {
+            "type": "string",
+            "nullable": true
+          },
+          "requestorCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "requestorName": {
+            "type": "string",
+            "nullable": true
+          },
           "partialDelivery": {
             "type": "boolean"
           },
@@ -73511,6 +75221,40 @@
           "purchaseTypes"
         ]
       },
+      "PurchaseRequestRequestorResponseDto": {
+        "type": "object",
+        "properties": {
+          "partyId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Employee Party ID; null when the user has no employee record."
+          },
+          "partyCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "partyName": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "PurchaseRequestRequestorContextResponseDto": {
+        "type": "object",
+        "properties": {
+          "allowRequestorOverride": {
+            "type": "boolean",
+            "description": "Whether the signed-in user may pick another employee as Requestor."
+          },
+          "defaultRequestor": {
+            "$ref": "#/components/schemas/PurchaseRequestRequestorResponseDto"
+          }
+        },
+        "required": [
+          "allowRequestorOverride",
+          "defaultRequestor"
+        ]
+      },
       "PurchaseRequestContainerResponseDto": {
         "type": "object",
         "properties": {
@@ -73642,7 +75386,14 @@
           "deliveryLocation": {
             "type": "string",
             "nullable": true,
-            "maxLength": 255
+            "maxLength": 255,
+            "deprecated": true,
+            "description": "Legacy field; no longer shown on the form."
+          },
+          "requestorPartyId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Requestor employee Party ID. Omit to keep the saved Requestor on update; null or omitted on create uses the signed-in user. Another employee needs the Allow Requestor override module setting."
           },
           "partialDelivery": {
             "type": "boolean",
@@ -73763,7 +75514,14 @@
           "deliveryLocation": {
             "type": "string",
             "nullable": true,
-            "maxLength": 255
+            "maxLength": 255,
+            "deprecated": true,
+            "description": "Legacy field; no longer shown on the form."
+          },
+          "requestorPartyId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Requestor employee Party ID. Omit to keep the saved Requestor on update; null or omitted on create uses the signed-in user. Another employee needs the Allow Requestor override module setting."
           },
           "partialDelivery": {
             "type": "boolean",
@@ -73839,6 +75597,35 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "SavePurchaseRequestSettingsDto": {
+        "type": "object",
+        "properties": {
+          "allowRequestorOverride": {
+            "type": "boolean",
+            "default": false,
+            "description": "Allow users to pick a Requestor other than themselves on a Purchase Request."
+          },
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Branch override; omit for the company default."
+          }
+        },
+        "required": [
+          "allowRequestorOverride"
+        ]
+      },
+      "SavePurchaseRequestSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "purchaseRequest": {
+            "$ref": "#/components/schemas/PurchaseRequestSettingsResponseDto"
+          }
+        },
+        "required": [
+          "purchaseRequest"
         ]
       },
       "PurchaseOrderCopyFromCandidateDetailDto": {
@@ -74824,6 +76611,285 @@
             }
           }
         }
+      },
+      "PurchaseJournalLineDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "Client row id, echoed back for UI row tracking."
+          },
+          "accountCode": {
+            "type": "string",
+            "maxLength": 20,
+            "example": "6100",
+            "description": "Posting account code"
+          },
+          "accountTitle": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 250,
+            "example": "Office Supplies Expense"
+          },
+          "debit": {
+            "type": "number",
+            "minimum": 0,
+            "example": 1000
+          },
+          "credit": {
+            "type": "number",
+            "minimum": 0,
+            "example": 0
+          },
+          "partyCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "partyName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "vatType": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "atcCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 150,
+            "description": "Responsibility center name"
+          },
+          "particulars": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "refNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 120
+          }
+        },
+        "required": [
+          "accountCode",
+          "debit",
+          "credit"
+        ]
+      },
+      "CreatePurchaseJournalDto": {
+        "type": "object",
+        "properties": {
+          "saveAsDraft": {
+            "type": "boolean",
+            "description": "Keep the purchase journal in Draft status."
+          },
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "transNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "Required only when PJ numbering is manual."
+          },
+          "journalDate": {
+            "type": "string"
+          },
+          "postingDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "partyCode": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Supplier party code"
+          },
+          "supplierAddress": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "supplierTin": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "invoiceNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "invoiceDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "referenceNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "PO / RR reference"
+          },
+          "terms": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "dueDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "currency": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 10,
+            "default": "PHP"
+          },
+          "exchangeRate": {
+            "type": "number",
+            "minimum": 0,
+            "default": 1
+          },
+          "responsibilityCenterId": {
+            "type": "string",
+            "nullable": true
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseJournalLineDto"
+            }
+          }
+        },
+        "required": [
+          "journalDate",
+          "partyCode",
+          "lines"
+        ]
+      },
+      "UpdatePurchaseJournalDto": {
+        "type": "object",
+        "properties": {
+          "saveAsDraft": {
+            "type": "boolean",
+            "description": "Keep the purchase journal in Draft status."
+          },
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "transNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "Required only when PJ numbering is manual."
+          },
+          "journalDate": {
+            "type": "string"
+          },
+          "postingDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "partyCode": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Supplier party code"
+          },
+          "supplierAddress": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "supplierTin": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "invoiceNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "invoiceDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "referenceNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "PO / RR reference"
+          },
+          "terms": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "dueDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "currency": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 10,
+            "default": "PHP"
+          },
+          "exchangeRate": {
+            "type": "number",
+            "minimum": 0,
+            "default": 1
+          },
+          "responsibilityCenterId": {
+            "type": "string",
+            "nullable": true
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseJournalLineDto"
+            }
+          }
+        }
+      },
+      "UpdatePurchaseJournalStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "DRAFT",
+              "FOR_APPROVAL",
+              "POSTED",
+              "DISAPPROVED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ]
       }
     }
   }

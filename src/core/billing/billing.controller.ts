@@ -17,7 +17,7 @@ import {
   SubscribeCompanyResponseDto,
 } from './dto/billing-response.dto';
 import { CancelCompanySubscriptionDto } from './dto/cancel-company-subscription.dto';
-import { AddOnChargeDto, AddOnChargeResponseDto, AddOnQuoteDto, AddOnQuoteResponseDto } from './dto/add-on-quote.dto';
+import { AddOnChargeDto, AddOnChargeResponseDto, AddOnQuoteDto, AddOnQuoteResponseDto, UsageAddOnAvailabilityResponseDto } from './dto/add-on-quote.dto';
 import { CreateManualCheckoutSessionDto } from './dto/create-manual-checkout-session.dto';
 import { SubscribeCompanyDto } from './dto/subscribe-company.dto';
 
@@ -71,6 +71,13 @@ export class BillingController {
   @ApiCreatedResponse({ type: ManualCheckoutSessionResponseDto })
   createManualCheckoutSession(@CurrentUser() user: AuthUser, @Body() dto: CreateManualCheckoutSessionDto) {
     return this.billingService.createManualCheckoutSession(user, dto);
+  }
+
+  @Get('usage-add-ons/availability')
+  @ApiOperation({ summary: 'Whether new branches/satellites and users can be purchased' })
+  @ApiOkResponse({ type: UsageAddOnAvailabilityResponseDto })
+  getUsageAddOnAvailability() {
+    return this.billingService.getUsageAddOnAvailability();
   }
 
   @Post('add-on-quote')

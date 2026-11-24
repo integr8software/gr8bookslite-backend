@@ -6,10 +6,12 @@ import { EmployeePartyLookupModule } from '../../maintenance/party-maintenance/l
 import { ModuleSettingsModule } from '../../system-administration/module-settings/module-settings.module';
 import { PurchaseRequestController } from './purchase-request.controller';
 import { PurchaseRequestService } from './purchase-request.service';
+import { PurchaseRequestSettingsController } from './settings/purchase-request-settings.controller';
+import { PurchaseRequestSettingsService } from './settings/purchase-request-settings.service';
 
 @Module({
   imports: [PrismaModule, AccessControlModule, AuthModule, EmployeePartyLookupModule, ModuleSettingsModule],
-  controllers: [PurchaseRequestController],
-  providers: [PurchaseRequestService],
+  controllers: [PurchaseRequestController, PurchaseRequestSettingsController],
+  providers: [PurchaseRequestService, PurchaseRequestSettingsService],
 })
 export class PurchaseRequestModule {}

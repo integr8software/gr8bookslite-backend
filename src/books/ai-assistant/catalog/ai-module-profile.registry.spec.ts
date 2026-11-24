@@ -4,7 +4,8 @@ import { AiToolRegistry } from '../tools/ai-tool.registry';
 
 describe('AiModuleProfileRegistry', () => {
   it('has exactly one profile for every backend module catalog entry', () => {
-    const catalogCodes = ModuleCatalog.filter((module) => !module.system || module.system === 'BOOKS')
+    // Numbering-only modules key a number sequence and are never opened, so they have no profile.
+    const catalogCodes = ModuleCatalog.filter((module) => (!module.system || module.system === 'BOOKS') && !module.numberingOnly)
       .map((module) => module.code)
       .sort();
     const profileCodes = AiModuleProfiles.map((profile) => profile.moduleCode).sort();

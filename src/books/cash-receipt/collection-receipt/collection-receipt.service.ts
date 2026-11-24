@@ -56,6 +56,7 @@ const CustomerPartyTypes = new Set<PartyType>([PartyType.CUSTOMER, PartyType.MEM
 type PrismaWriteClient = BooksPrismaService['persistence'] | Prisma.TransactionClient;
 
 type ResolvedDetailLine = {
+  account: { id: bigint; accountCode: string; accountTitle: string } | null;
   input: CollectionReceiptDetailDto;
   responsibilityCenter: ResponsibilityCenter | null;
 };
@@ -722,7 +723,15 @@ export class CollectionReceiptService {
   }
 
   private async resolveDetailLine(tx: PrismaWriteClient, companyId: number, input: CollectionReceiptDetailDto): Promise<ResolvedDetailLine> {
+    // A line may carry its own account (for example a Cash Advance refund, or the account of its Collection Type).
+    const account = await this.resolvePostingAccount(tx, companyId, {
+      accountCode: input.accountCode,
+      accountId: input.accountId,
+      label: `Item line ${input.lineNumber} account`,
+    });
+    if (input.accountId && !account) throw new BadRequestException(`Item line ${input.lineNumber} account was not found.`);
     return {
+      account,
       input,
       responsibilityCenter: await this.resolveResponsibilityCenter(tx, companyId, {
         label: `Item line ${input.lineNumber} responsibility center`,
@@ -757,7 +766,10 @@ export class CollectionReceiptService {
   ) {
     await tx.collectionReceiptDetails.deleteMany({ where: { collectionReceiptId } });
     await tx.collectionReceiptDetails.createMany({
-      data: details.map(({ input, responsibilityCenter }) => ({
+      data: details.map(({ account, input, responsibilityCenter }) => ({
+        accountId: account?.id ?? null,
+        accountCodeSnapshot: account?.accountCode ?? cleanOptional(input.accountCode),
+        accountTitleSnapshot: account?.accountTitle ?? cleanOptional(input.accountTitle),
         branchUnitId,
         cwtCode: cleanOptional(input.cwtCode),
         cwtPercent: roundToDecimal(input.cwtPercent, 4),

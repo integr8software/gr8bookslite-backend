@@ -9,7 +9,7 @@ import {
   resolveTransactionNumberSequenceForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { SalesInvoiceService } from './sales-invoice.service';
-import type { ModuleSettingsService } from '../../system-administration/module-settings/module-settings.service';
+import type { SalesInvoiceSettingsService } from './settings/sales-invoice-settings.service';
 
 jest.mock('../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper', () => ({
   generateTemporaryTransactionNumberForCompanyBranch: jest.fn(),
@@ -78,7 +78,7 @@ describe('SalesInvoiceService', () => {
       createAuditLog: auditLogCreate,
       numberingReferences: jest.fn().mockReturnValue({}),
     } as unknown as CoreLookupService;
-    const service = new SalesInvoiceService(prisma, core, {} as ModuleSettingsService);
+    const service = new SalesInvoiceService(prisma, core, {} as SalesInvoiceSettingsService);
     const user = { id: 5, companyId: 3, role: AppRole.SUPER_ADMIN } as AuthUser;
 
     const result = await service.create(user, {
@@ -135,7 +135,7 @@ describe('SalesInvoiceService', () => {
       createAuditLog: jest.fn().mockResolvedValue({}),
       numberingReferences: jest.fn().mockReturnValue({}),
     } as unknown as CoreLookupService;
-    const service = new SalesInvoiceService(prisma, core, {} as ModuleSettingsService);
+    const service = new SalesInvoiceService(prisma, core, {} as SalesInvoiceSettingsService);
     const user = { id: 5, companyId: 3, role: AppRole.SUPER_ADMIN } as AuthUser;
 
     await expect(
@@ -227,7 +227,7 @@ describe('SalesInvoiceService', () => {
         createAuditLog: jest.fn().mockResolvedValue({}),
         numberingReferences: jest.fn().mockReturnValue({}),
       } as unknown as CoreLookupService;
-      const moduleSettings = { getSalesInvoiceSettings: jest.fn().mockResolvedValue({ allowTermsOverride }) } as unknown as ModuleSettingsService;
+      const moduleSettings = { getSalesInvoiceSettings: jest.fn().mockResolvedValue({ allowTermsOverride }) } as unknown as SalesInvoiceSettingsService;
       return { service: new SalesInvoiceService(prisma, core, moduleSettings), salesInvoiceCreate };
     }
 
@@ -390,7 +390,7 @@ describe('SalesInvoiceService', () => {
         assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
         createAuditLog: jest.fn().mockResolvedValue({}),
       } as unknown as CoreLookupService;
-      const moduleSettings = { getSalesInvoiceSettings: jest.fn() } as unknown as ModuleSettingsService;
+      const moduleSettings = { getSalesInvoiceSettings: jest.fn() } as unknown as SalesInvoiceSettingsService;
       return { service: new SalesInvoiceService(prisma, core, moduleSettings), salesInvoiceUpdate };
     }
 
@@ -492,7 +492,7 @@ describe('SalesInvoiceService', () => {
           allowManualDiscounts: true,
           maxLineDiscountPercent: 0,
         }),
-      } as unknown as ModuleSettingsService;
+      } as unknown as SalesInvoiceSettingsService;
       return { service: new SalesInvoiceService(prisma, core, moduleSettings), salesInvoiceCreate, persistenceUpdate, createAuditLog };
     }
 
