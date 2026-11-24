@@ -27,6 +27,8 @@ export const CashAdvanceCopySourceLabel = 'Employee Advance';
 export const CashAdvanceReimbursementCopySourceLabel = 'Cash Advance Reimbursement';
 
 const CashAdvanceModuleCode = 'CA';
+// Messages name the document in words ("Cash Advance CA000002"), not by module code.
+const CashAdvanceDisplayName = 'Cash Advance';
 const CashAdvanceAllocationLockNamespace = 7094n;
 const ActiveCashVoucherStatuses = [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.POSTED];
 const ActiveDisbursementVoucherStatuses = [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.POSTED];
@@ -143,7 +145,8 @@ export class CashAdvanceCopySourceService {
       .map((record) => {
         const consumedAmount = consumedAmounts.get(record.id.toString()) ?? 0;
         const amount = roundMoney(Number(record.approvedAmount ?? record.amount));
-        const availableAmount = roundMoney(amount - consumedAmount);
+        // A cancelled remainder is no longer releasable (same rule as settlement linkDocument).
+        const availableAmount = roundMoney(Math.max(0, amount - Number(record.cancelledReleaseAmount ?? 0) - consumedAmount));
         const header = record;
         const referencePrefix = CashAdvanceModuleCode;
         const sourceReference = formatCashAdvanceReference(header.transactionNo);
@@ -250,6 +253,7 @@ export class CashAdvanceCopySourceService {
         select: {
           amount: true,
           approvedAmount: true,
+          cancelledReleaseAmount: true,
           branchUnitId: true,
           id: true,
           partyCodeSnapshot: true,
@@ -311,11 +315,11 @@ export class CashAdvanceCopySourceService {
       const { record } = allocation;
 
       if (!CopyableCashAdvanceStatuses.includes(record.cashAdvance.status)) {
-        throw new BadRequestException(`${CashAdvanceModuleCode} ${record.cashAdvance.transactionNo} is not available for voucher copying.`);
+        throw new BadRequestException(`${CashAdvanceDisplayName} ${record.cashAdvance.transactionNo} is not available for voucher copying.`);
       }
 
       if (input.branchUnitId && record.branchUnitId !== input.branchUnitId) {
-        throw new BadRequestException(`${CashAdvanceModuleCode} ${record.cashAdvance.transactionNo} belongs to a different branch.`);
+        throw new BadRequestException(`${CashAdvanceDisplayName} ${record.cashAdvance.transactionNo} belongs to a different branch.`);
       }
 
       if (
@@ -326,7 +330,7 @@ export class CashAdvanceCopySourceService {
             (source.partyId === input.partyId || source.cashAdvance.partyId === input.partyId),
         )
       ) {
-        throw new BadRequestException(`${CashAdvanceModuleCode} ${record.cashAdvance.transactionNo} belongs to a different party.`);
+        throw new BadRequestException(`${CashAdvanceDisplayName} ${record.cashAdvance.transactionNo} belongs to a different party.`);
       }
 
       if (
@@ -339,20 +343,23 @@ export class CashAdvanceCopySourceService {
               source.cashAdvance.partyCodeSnapshot.trim().toLowerCase() === input.partyCode.trim().toLowerCase()),
         )
       ) {
-        throw new BadRequestException(`${CashAdvanceModuleCode} ${record.cashAdvance.transactionNo} belongs to a different party.`);
+        throw new BadRequestException(`${CashAdvanceDisplayName} ${record.cashAdvance.transactionNo} belongs to a different party.`);
       }
 
       if (record.cashAdvance.currencyCode.trim().toUpperCase() !== input.currencyCode.trim().toUpperCase()) {
         throw new BadRequestException(
-          `${CashAdvanceModuleCode} ${record.cashAdvance.transactionNo} uses ${record.cashAdvance.currencyCode}, not ${input.currencyCode}.`,
+          `${CashAdvanceDisplayName} ${record.cashAdvance.transactionNo} uses ${record.cashAdvance.currencyCode}, not ${input.currencyCode}.`,
         );
       }
 
       const consumedAmount = consumedAmounts.get(record.id.toString()) ?? 0;
-      const availableAmount = roundMoney(Number(record.approvedAmount ?? record.amount) - consumedAmount);
+      // A cancelled remainder is no longer releasable (same rule as settlement linkDocument).
+      const availableAmount = roundMoney(
+        Math.max(0, Number(record.approvedAmount ?? record.amount) - Number(record.cancelledReleaseAmount ?? 0) - consumedAmount),
+      );
       if (allocation.amount > availableAmount) {
         throw new BadRequestException(
-          `${CashAdvanceModuleCode} ${record.cashAdvance.transactionNo} only has ${availableAmount.toFixed(2)} employee advance amount remaining.`,
+          `${CashAdvanceDisplayName} ${record.cashAdvance.transactionNo} only has ${availableAmount.toFixed(2)} employee advance amount remaining.`,
         );
       }
     }
@@ -424,7 +431,7 @@ export class CashAdvanceCopySourceService {
       throw new ConflictException({
         statusCode: 409,
         code: CashAdvanceDuplicateReleaseErrorCode,
-        message: `${CashAdvanceModuleCode} ${first.transactionNo} already has ${first.existing.length} release document${first.existing.length === 1 ? '' : 's'} (${first.existing
+        message: `${CashAdvanceDisplayName} ${first.transactionNo} already has ${first.existing.length} release document${first.existing.length === 1 ? '' : 's'} (${first.existing
           .map((release) => `${release.transactionNo} ${release.status}`)
           .join(', ')}). Confirm this is an intentional installment release and give a reason.`,
         cashAdvances: conflicts,

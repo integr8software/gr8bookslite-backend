@@ -14,7 +14,7 @@ import { resolveTransactionNumberForCompanyBranch } from '../../system-administr
 const CashAdvanceTypeInclude = {
   liquidationTerm: true,
   defaultPaymentType: true,
-  advanceDisbursementType: { include: { expenseCoa: true } },
+  advanceAccount: true,
 } satisfies Prisma.CashAdvanceTypeInclude;
 type CashAdvanceTypeRecord = Prisma.CashAdvanceTypeGetPayload<{ include: typeof CashAdvanceTypeInclude }>;
 
@@ -31,23 +31,16 @@ export class CashAdvanceTypeService {
     if (!canAccessModuleAction(user, companyId, 'CATM', PermissionAction.VIEW) && !canAccessModuleAction(user, companyId, 'CA', PermissionAction.VIEW)) {
       throw new ForbiddenException('You do not have permission to view Cash Advance Types.');
     }
-    const accounts = await this.books.persistence.defaultAccount.findMany({
-      where: {
-        companyId,
-        type: 'EXPENSE',
-        status: 'ACTIVE',
-        deletedAt: null,
-        expenseCoa: { companyId, status: 'ACTIVE', deletedAt: null, isPostingAccount: true },
-      },
-      include: { expenseCoa: true },
-      orderBy: { name: 'asc' },
+    const accounts = await this.books.persistence.chartAccount.findMany({
+      where: { companyId, status: 'ACTIVE', deletedAt: null, isPostingAccount: true },
+      select: { id: true, accountCode: true, accountTitle: true },
+      orderBy: { accountCode: 'asc' },
     });
     return {
       options: accounts.map((account) => ({
-        disbursementTypeId: account.id.toString(),
-        disbursementTypeName: account.name,
-        accountCode: account.expenseCoa!.accountCode,
-        accountTitle: account.expenseCoa!.accountTitle,
+        accountId: account.id.toString(),
+        accountCode: account.accountCode,
+        accountTitle: account.accountTitle,
       })),
     };
   }
@@ -78,12 +71,15 @@ export class CashAdvanceTypeService {
         })
       : null;
     if (dto.liquidationTermId && !liquidationTerm) throw new BadRequestException('Select an active Liquidation Term from this company.');
+    if (dto.defaultDisbursementMethod && dto.defaultPaymentTypeId) {
+      throw new BadRequestException('Select either Cash or a Payment Type as the Default Disbursement Method, not both.');
+    }
     const defaultPaymentType = dto.defaultPaymentTypeId
       ? await this.books.persistence.paymentType.findFirst({
-          where: { id: parsePositiveBigIntId(dto.defaultPaymentTypeId, 'Default Payment Method ID'), companyId, deletedAt: null, status: 'ACTIVE' },
+          where: { id: parsePositiveBigIntId(dto.defaultPaymentTypeId, 'Default Disbursement Method ID'), companyId, deletedAt: null, status: 'ACTIVE' },
         })
       : null;
-    if (dto.defaultPaymentTypeId && !defaultPaymentType) throw new BadRequestException('Select an active Default Payment Method from this company.');
+    if (dto.defaultPaymentTypeId && !defaultPaymentType) throw new BadRequestException('Select an active Default Disbursement Method from this company.');
     const existing = id
       ? await this.books.persistence.cashAdvanceType.findFirst({ where: { id: parsePositiveBigIntId(id, 'Cash Advance Type ID'), companyId } })
       : null;
@@ -92,24 +88,30 @@ export class CashAdvanceTypeService {
       where: { companyId, name: { equals: name, mode: 'insensitive' }, ...(existing ? { id: { not: existing.id } } : {}) },
     });
     if (duplicate) throw new BadRequestException('A Cash Advance Type with this name already exists.');
-    const advanceDisbursementTypeId =
-      dto.advanceDisbursementTypeId === undefined
-        ? (existing?.advanceDisbursementTypeId ?? null)
-        : dto.advanceDisbursementTypeId
-          ? parsePositiveBigIntId(dto.advanceDisbursementTypeId, 'Advance Account ID')
+    const advanceAccountId =
+      dto.advanceAccountId === undefined
+        ? (existing?.advanceAccountId ?? null)
+        : dto.advanceAccountId
+          ? parsePositiveBigIntId(dto.advanceAccountId, 'Advance Account ID')
           : null;
-    if (advanceDisbursementTypeId || !existing || existing.status === 'ACTIVE') {
-      await resolveCashAdvanceTypeAccount(this.books.persistence, companyId, advanceDisbursementTypeId);
+    if (advanceAccountId || !existing || existing.status === 'ACTIVE') {
+      await resolveCashAdvanceTypeAccount(this.books.persistence, companyId, advanceAccountId);
     }
     const data = {
-      advanceDisbursementTypeId,
+      advanceAccountId,
       name,
       description: dto.description?.trim() || null,
       liquidationTermId: liquidationTerm?.id ?? null,
       limit: dto.limit == null ? null : new Prisma.Decimal(dto.limit),
       // Omitted fields from older clients keep the stored value.
       ...(dto.dueDateBasis !== undefined ? { dueDateBasis: dto.dueDateBasis } : {}),
-      ...(dto.defaultPaymentTypeId !== undefined ? { defaultPaymentTypeId: defaultPaymentType?.id ?? null } : {}),
+      // Cash and a Payment Type are mutually exclusive; setting one clears the other.
+      ...(dto.defaultDisbursementMethod
+        ? { defaultDisbursementMethod: dto.defaultDisbursementMethod, defaultPaymentTypeId: null }
+        : {
+            ...(dto.defaultDisbursementMethod !== undefined || dto.defaultPaymentTypeId ? { defaultDisbursementMethod: null } : {}),
+            ...(dto.defaultPaymentTypeId !== undefined ? { defaultPaymentTypeId: defaultPaymentType?.id ?? null } : {}),
+          }),
       updatedByUserId: user.id,
     };
     const record = existing
@@ -147,7 +149,7 @@ export class CashAdvanceTypeService {
     ensureModuleAction(user, companyId, 'CATM', PermissionAction.UPDATE, 'You do not have permission to update Cash Advance Types.');
     const existing = await this.books.persistence.cashAdvanceType.findFirst({ where: { id: parsePositiveBigIntId(id, 'Cash Advance Type ID'), companyId } });
     if (!existing) throw new BadRequestException('Cash Advance Type was not found.');
-    if (status === 'ACTIVE') await resolveCashAdvanceTypeAccount(this.books.persistence, companyId, existing.advanceDisbursementTypeId);
+    if (status === 'ACTIVE') await resolveCashAdvanceTypeAccount(this.books.persistence, companyId, existing.advanceAccountId);
     const record = await this.books.persistence.cashAdvanceType.update({
       where: { id: existing.id },
       data: { status, updatedByUserId: user.id },
@@ -166,11 +168,10 @@ export class CashAdvanceTypeService {
   private response(record: CashAdvanceTypeRecord, userNames: Map<number, string>) {
     return {
       ...record,
-      advanceDisbursementType: undefined,
-      advanceDisbursementTypeId: record.advanceDisbursementTypeId?.toString() ?? null,
-      advanceDisbursementTypeName: record.advanceDisbursementType?.name ?? null,
-      advanceAccountCode: record.advanceDisbursementType?.expenseCoa?.accountCode ?? null,
-      advanceAccountTitle: record.advanceDisbursementType?.expenseCoa?.accountTitle ?? null,
+      advanceAccount: undefined,
+      advanceAccountId: record.advanceAccountId?.toString() ?? null,
+      advanceAccountCode: record.advanceAccount?.accountCode ?? null,
+      advanceAccountTitle: record.advanceAccount?.accountTitle ?? null,
       liquidationTerm: undefined,
       defaultPaymentType: undefined,
       id: record.id.toString(),
@@ -180,8 +181,10 @@ export class CashAdvanceTypeService {
       termUnit: record.liquidationTerm?.dateMode ?? null,
       limit: record.limit?.toNumber() ?? null,
       dueDateBasis: record.dueDateBasis === 'CASH_RELEASE' || record.dueDateBasis === 'ACTUAL_ARRIVAL' ? record.dueDateBasis : null,
-      defaultPaymentTypeId: record.defaultPaymentTypeId?.toString() ?? null,
-      defaultPaymentTypeName: record.defaultPaymentType?.name ?? null,
+      defaultDisbursementMethod: record.defaultDisbursementMethod === 'CASH' ? ('CASH' as const) : null,
+      // A Cash default reports the name 'Cash' so Cash Advance prefill and CV/DV routing need no change.
+      defaultPaymentTypeId: record.defaultDisbursementMethod === 'CASH' ? null : (record.defaultPaymentTypeId?.toString() ?? null),
+      defaultPaymentTypeName: record.defaultDisbursementMethod === 'CASH' ? 'Cash' : (record.defaultPaymentType?.name ?? null),
       createdBy: record.createdByUserId === null ? SystemGeneratedAuditLabel : (userNames.get(record.createdByUserId) ?? null),
       updatedBy: (record.updatedByUserId && userNames.get(record.updatedByUserId)) ?? null,
     };

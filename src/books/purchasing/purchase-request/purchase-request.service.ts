@@ -18,7 +18,7 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { generateTemporaryTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { EmployeePartyLookupService } from '../../maintenance/party-maintenance/lookups/employee-party-lookup.service';
-import { ModuleSettingsService } from '../../system-administration/module-settings/module-settings.service';
+import { PurchaseRequestSettingsService } from './settings/purchase-request-settings.service';
 import { CreatePurchaseRequestDto } from './dto/create-purchase-request.dto';
 import { GetPurchaseRequestListQueryDto } from './dto/get-purchase-request-list-query.dto';
 import { PurchaseRequestItemDto } from './dto/purchase-request-item.dto';
@@ -75,7 +75,7 @@ export class PurchaseRequestService {
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
     private readonly employeeParties: EmployeePartyLookupService,
-    private readonly moduleSettings: ModuleSettingsService,
+    private readonly purchaseRequestSettings: PurchaseRequestSettingsService,
   ) {}
 
   async findAll(user: AuthUser, query: GetPurchaseRequestListQueryDto) {
@@ -194,7 +194,7 @@ export class PurchaseRequestService {
     await this.core.assertCompanyAccess(user, companyId);
     const branchUnitId = await this.resolveBranchUnitId(companyId, requestedBranchUnitId);
     const [settings, defaultRequestor] = await Promise.all([
-      this.moduleSettings.getPurchaseRequestSettings(companyId, branchUnitId),
+      this.purchaseRequestSettings.getPurchaseRequestSettings(companyId, branchUnitId),
       this.resolveDefaultRequestor(user, companyId),
     ]);
 
@@ -593,7 +593,7 @@ export class PurchaseRequestService {
     const defaultRequestor = await this.resolveDefaultRequestor(user, companyId);
     if (!requestedId || requestedId === defaultRequestor.requestorPartyId) return defaultRequestor;
 
-    const settings = await this.moduleSettings.getPurchaseRequestSettings(companyId, branchUnitId);
+    const settings = await this.purchaseRequestSettings.getPurchaseRequestSettings(companyId, branchUnitId);
     if (!settings.allowRequestorOverride) {
       throw new ForbiddenException('You are not allowed to choose another Requestor for this Purchase Request.');
     }

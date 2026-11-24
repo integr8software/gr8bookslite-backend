@@ -1,6 +1,7 @@
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { DisbursementVoucherController } from './disbursement-voucher.controller';
 import { DisbursementVoucherService } from './disbursement-voucher.service';
+import type { DisbursementVoucherCheckReleaseService } from './services/disbursement-voucher-check-release.service';
 import type { GetDisbursementVoucherListQueryDto } from './dto/get-disbursement-voucher-list-query.dto';
 
 describe('DisbursementVoucherController', () => {
@@ -12,7 +13,10 @@ describe('DisbursementVoucherController', () => {
     updateStatus: jest.fn(),
     remove: jest.fn(),
   };
-  const controller = new DisbursementVoucherController(service as unknown as DisbursementVoucherService);
+  const controller = new DisbursementVoucherController(
+    service as unknown as DisbursementVoucherService,
+    {} as unknown as DisbursementVoucherCheckReleaseService,
+  );
   const user = { id: 1, companyId: 2 } as AuthUser;
 
   beforeEach(() => jest.clearAllMocks());

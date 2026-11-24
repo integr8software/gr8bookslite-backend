@@ -22,6 +22,7 @@ import { ProjectMaintenanceModule } from './maintenance/project-maintenance/proj
 import { ResponsibilityCenterModule } from './maintenance/responsibility-center/responsibility-center.module';
 import { ServicesMaintenanceModule } from './maintenance/services-maintenance/services-maintenance.module';
 import { TermsMaintenanceModule } from './maintenance/terms-maintenance/terms-maintenance.module';
+import { CurrencyDenominationModule } from './maintenance/currency-denomination/currency-denomination.module';
 import { VehicleTypeModule } from './maintenance/vehicle-type/vehicle-type.module';
 import { UnitOfMeasurementModule } from './maintenance/unit-of-measurement/unit-of-measurement.module';
 import { WarehouseAccessModule } from './maintenance/warehouse-access/warehouse-access.module';
@@ -48,6 +49,7 @@ import { BooksCompanyProvisioningModule } from './company-provisioning/books-com
     FormSignatoriesModule,
     ChartOfAccountsModule,
     TermsMaintenanceModule,
+    CurrencyDenominationModule,
     VehicleTypeModule,
     ProjectMaintenanceModule,
     ItemVariationsModule,

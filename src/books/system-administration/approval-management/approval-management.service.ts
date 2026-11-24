@@ -13,6 +13,7 @@ import {
   DisbursementVoucherStatus,
   JournalVoucherStatus,
   OfficialReceiptStatus,
+  PcfRfCountSheetStatus,
   PettyCashReplenishmentStatus,
   PettyCashVoucherStatus,
   PurchaseRequestStatus,
@@ -32,7 +33,7 @@ import {
   resolveTransactionNumberSequenceForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { ApprovalTransactionActionDto } from './dto/approval-transaction-action.dto';
-import { ModuleSettingsService } from '../module-settings/module-settings.service';
+import { CashAdvanceSettingsService } from '../../cash-disbursement/cash-advance/settings/cash-advance-settings.service';
 import { UpsertApprovalWorkflowDto } from './dto/upsert-approval-workflow.dto';
 import { ApprovalRuleInclude, ApprovalRulePayload, mapApprovalRulesToWorkflows } from './mappers/approval-workflow.mapper';
 import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
@@ -55,7 +56,7 @@ export class ApprovalManagementService {
   constructor(
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
-    private readonly moduleSettings: ModuleSettingsService,
+    private readonly moduleSettings: CashAdvanceSettingsService,
     private readonly cashAdvanceSettlement: CashAdvanceSettlementService,
   ) {}
 
@@ -314,6 +315,7 @@ export class ApprovalManagementService {
       ...(await this.findPendingPettyCashReplenishments(companyId)),
       ...(await this.findPendingRevolvingFunds(companyId)),
       ...(await this.findPendingRevolvingFundReplenishments(companyId)),
+      ...(await this.findPendingPcfRfCountSheets(companyId)),
       ...(await this.findPendingAdvancesToSuppliers(companyId)),
       ...(await this.findPendingCashAdvances(companyId)),
       ...(this.prisma.purchaseRequest ? await this.findPendingPurchaseRequests(companyId) : []),
@@ -637,8 +639,13 @@ export class ApprovalManagementService {
       if (isCashAdvance) {
         const source = await tx.cashAdvance.findFirst({
           where: { id: context.header.referenceId, companyId, deletedAt: null },
-          select: { branchUnitId: true },
+          select: { branchUnitId: true, limitEvaluation: true },
         });
+        // A request submitted above a limit (allow-with-warning policy) needs the approver's explicit acknowledgement.
+        const limitException = readFlaggedLimitException(source?.limitEvaluation);
+        if (limitException && !dto.limitExceptionAcknowledged) {
+          throw new BadRequestException('This Cash Advance exceeds a Cash Advance limit. Review and acknowledge the limit exception before approving.');
+        }
         const settings = await this.moduleSettings.getCashAdvanceSettings(companyId, source?.branchUnitId);
         if (settings.approvalAmountEnabled && !dto.cashAdvanceRows?.length) {
           throw new BadRequestException('Enter an Approved Amount for every Cash Advance employee row.');
@@ -676,6 +683,7 @@ export class ApprovalManagementService {
         if (!approvedAmount.gt(0))
           throw new BadRequestException('Total Approved Amount must be greater than zero. Disapprove the request if no amount is authorized.');
         amountAudit = {
+          ...(limitException ? { limitException: { ...limitException, acknowledgedByUserId: user.id } } : {}),
           requestedAmount: context.amount.toFixed(2),
           approvedAmount: approvedAmount.toFixed(2),
           cashAdvanceRows: details.map((detail, index) => ({
@@ -1174,6 +1182,17 @@ export class ApprovalManagementService {
         transactionDate: fund.documentDate,
       }),
     );
+  }
+
+  private async findPendingPcfRfCountSheets(companyId: number) {
+    const db = this.approvalDb(this.prisma);
+    const sheets = (await db.pcfRfCountSheet.findMany({
+      where: { companyId, deletedAt: null, status: PcfRfCountSheetStatus.FOR_APPROVAL },
+      select: PcfRfCountSheetApprovalSelect,
+      orderBy: [{ countDate: 'desc' }, { id: 'desc' }],
+    })) as PcfRfCountSheetApprovalSource[];
+
+    return sheets.map((sheet) => mapPcfRfCountSheetApprovalHeader(sheet));
   }
 
   private async findPendingRevolvingFundReplenishments(companyId: number) {
@@ -2360,6 +2379,12 @@ export class ApprovalManagementService {
             transactionDate: source.documentDate,
           }
         : null;
+    } else if (directSource?.referenceType === PcfRfCountSheetReferenceType) {
+      const [source] = (await db.pcfRfCountSheet.findMany({
+        where: { companyId, deletedAt: null, id: directSource.referenceId },
+        select: PcfRfCountSheetApprovalSelect,
+      })) as PcfRfCountSheetApprovalSource[];
+      header = source ? mapPcfRfCountSheetApprovalHeader(source) : null;
     } else if (directSource?.referenceType === RevolvingFundReplenishmentReferenceType) {
       const replenishment = (await db.revolvingFundReplenishment.findMany({
         where: {
@@ -2941,6 +2966,7 @@ const PettyCashVoucherReferenceType = 'PCV';
 const PettyCashReplenishmentReferenceType = 'PCR';
 const RevolvingFundReferenceType = 'RF';
 const RevolvingFundReplenishmentReferenceType = 'RFR';
+const PcfRfCountSheetReferenceType = 'PRCS';
 const AdvancesToSuppliersReferenceType = 'ATS';
 const AcknowledgementReceiptReferenceType = 'AR';
 const OfficialReceiptReferenceType = 'OR';
@@ -2990,6 +3016,8 @@ function getApprovalAuditTarget(referenceType: string): { entityType: string; mo
       return { entityType: 'RevolvingFund', module: 'Revolving Fund' };
     case RevolvingFundReplenishmentReferenceType:
       return { entityType: 'RevolvingFundReplenishment', module: 'Revolving Fund Replenishment' };
+    case PcfRfCountSheetReferenceType:
+      return { entityType: 'PcfRfCountSheet', module: 'PCF/RF Count Sheet' };
     case 'RFP':
       return { entityType: 'RequestForPayment', module: 'Request for Payment' };
     case JournalVoucherReferenceType:
@@ -3070,6 +3098,7 @@ const SupportedApprovalSourceScopes = [
   'PCR',
   'RF',
   'RFR',
+  'PRCS',
   'ATS',
   'CA',
   'SALE',
@@ -3088,6 +3117,7 @@ const JournalBackedApprovalSourceScopes = SupportedApprovalSourceScopes.filter(
     scope !== PettyCashReplenishmentReferenceType &&
     scope !== RevolvingFundReferenceType &&
     scope !== RevolvingFundReplenishmentReferenceType &&
+    scope !== PcfRfCountSheetReferenceType &&
     scope !== AdvancesToSuppliersReferenceType &&
     scope !== CashAdvanceReferenceType &&
     scope !== SalesOrderReferenceType &&
@@ -3196,6 +3226,7 @@ type ApprovalManagementPrismaClient = {
   provisionalReceipt: SourceDelegate & { findFirst: (args: Record<string, unknown>) => Promise<Record<string, unknown> | null> };
   revolvingFund: QueryableSourceDelegate;
   revolvingFundReplenishment: QueryableSourceDelegate;
+  pcfRfCountSheet: QueryableSourceDelegate;
   serviceInvoice: SourceDelegate;
   salesInvoice: SourceDelegate & QueryableSourceDelegate;
 };
@@ -3257,6 +3288,52 @@ type PettyCashReplenishmentApprovalSource = {
   status: PettyCashReplenishmentStatus;
   transactionNo: string;
 };
+
+const PcfRfCountSheetApprovalSelect = {
+  authorizedFundAmount: true,
+  branchUnitId: true,
+  companyId: true,
+  countDate: true,
+  createdAt: true,
+  id: true,
+  remarks: true,
+  sheetNo: true,
+  status: true,
+} as const;
+
+type PcfRfCountSheetApprovalSource = {
+  authorizedFundAmount: Prisma.Decimal;
+  branchUnitId: number | null;
+  companyId: number;
+  countDate: Date;
+  createdAt: Date;
+  id: bigint;
+  remarks: string | null;
+  sheetNo: string;
+  status: PcfRfCountSheetStatus;
+};
+
+/**
+ * Approval rule amounts for a count sheet use the authorized fund amount (the size of the fund being counted).
+ * Only a FOR_APPROVAL sheet is pending; a recalled or cancelled sheet reports its own status so actions are refused.
+ */
+function mapPcfRfCountSheetApprovalHeader(sheet: PcfRfCountSheetApprovalSource): JournalEntryHeaderPayload {
+  return {
+    branchUnitId: sheet.branchUnitId ?? null,
+    companyId: sheet.companyId,
+    createdAt: sheet.createdAt,
+    id: sheet.id,
+    isJournalEntryBacked: false,
+    jeno: 0n,
+    remarks: sheet.remarks,
+    referenceId: sheet.id,
+    referenceNo: sheet.sheetNo,
+    referenceType: PcfRfCountSheetReferenceType,
+    status: sheet.status === PcfRfCountSheetStatus.FOR_APPROVAL ? ApprovalStatusForApproval : sheet.status,
+    totalDebit: sheet.authorizedFundAmount,
+    transactionDate: sheet.countDate,
+  };
+}
 
 type RevolvingFundApprovalSource = {
   amount: Prisma.Decimal;
@@ -3612,6 +3689,16 @@ function getApprovedSourceTransactionData(referenceType: string, userId: number,
     };
   }
 
+  if (referenceType === PcfRfCountSheetReferenceType) {
+    // A count sheet has no posting; approval only finalizes it.
+    return {
+      approvedAt: now,
+      approvedByUserId: userId,
+      status: PcfRfCountSheetStatus.SAVED,
+      updatedByUserId: userId,
+    };
+  }
+
   if (
     referenceType === 'PCV' ||
     referenceType === 'PCR' ||
@@ -3795,6 +3882,8 @@ function getPostedSourceStatus(referenceType: string) {
       return RevolvingFundStatus.SAVED;
     case 'RFR':
       return RevolvingFundReplenishmentStatus.SAVED;
+    case 'PRCS':
+      return PcfRfCountSheetStatus.SAVED;
     case 'ATS':
       return AdvancesToSuppliers.POSTED;
     case 'CA':
@@ -3848,6 +3937,8 @@ function getDisapprovedSourceStatus(referenceType: string) {
       return RevolvingFundStatus.DISAPPROVED;
     case 'RFR':
       return RevolvingFundReplenishmentStatus.DISAPPROVED;
+    case 'PRCS':
+      return PcfRfCountSheetStatus.DISAPPROVED;
     case 'ATS':
       return AdvancesToSuppliers.DISAPPROVED;
     case 'CA':
@@ -4083,6 +4174,14 @@ async function updateSourceTransaction(db: ApprovalManagementPrismaClient, heade
         },
         data,
       });
+    case 'PRCS':
+      return db.pcfRfCountSheet.updateMany({
+        where: {
+          companyId: header.companyId,
+          id: header.referenceId,
+        },
+        data,
+      });
     case 'RFR':
       return db.revolvingFundReplenishment.updateMany({
         where: {
@@ -4294,4 +4393,16 @@ function isTerminalApprovalStatus(status: string) {
 function getBatchTransNo(value: string) {
   const lineMatch = value.trim().match(/^(.*?)-L\d+$/i);
   return lineMatch?.[1] ? lineMatch[1] : value.trim();
+}
+
+/** Over-limit details persisted at submission; null when the request was within limits or predates limit evaluation. */
+function readFlaggedLimitException(value: Prisma.JsonValue | null | undefined) {
+  if (!value || typeof value !== 'object' || Array.isArray(value) || value.flagged !== true) return null;
+  const employee = value.employee && typeof value.employee === 'object' && !Array.isArray(value.employee) ? value.employee : {};
+  const type = value.type && typeof value.type === 'object' && !Array.isArray(value.type) ? value.type : {};
+  return {
+    result: typeof value.result === 'string' ? value.result : null,
+    employeeExcess: typeof employee.excess === 'string' ? employee.excess : null,
+    typeExcess: typeof type.excess === 'string' ? type.excess : null,
+  };
 }
