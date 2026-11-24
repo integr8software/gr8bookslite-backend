@@ -322,7 +322,9 @@ describe('CashAdvanceSettlementService guards', () => {
       pendingLiquidation: false,
       advanceBalance: new Prisma.Decimal(1500),
       payableBalance: new Prisma.Decimal(0),
-      reimbursementJournal: { id: '71', number: 'JV000071', date: new Date('2026-11-09'), remarks: 'Cash Advance for field work\nUnused funds returned' },
+      // An under-spent liquidation has no employee payable, so there is no reimbursement JV.
+      reimbursementJournal: undefined,
+      liquidationJournal: { id: '71', number: 'JV000071', remarks: 'Cash Advance for field work\nUnused funds returned' },
       documents: [],
     };
     const stateSpy = jest.spyOn(service as never, 'state').mockResolvedValue(state as never);
@@ -1699,6 +1701,7 @@ describe('CashAdvanceSettlementService guards', () => {
         cvId: null,
         transactionNo: 'JV000002',
         documentDate: date,
+        remarks: 'Cash Advance for Purchasing 512 GB HDD',
         status: 'POSTED',
         details: detailRows([{ source: 'JV', grossAmount: 500 }]),
       },
@@ -1708,6 +1711,7 @@ describe('CashAdvanceSettlementService guards', () => {
         cvId: null,
         transactionNo: 'JV000001',
         documentDate: date,
+        remarks: 'Internet expense',
         status: 'POSTED',
         details: detailRows([{ source: 'JV', grossAmount: 1200 }]),
       },
@@ -1737,7 +1741,10 @@ describe('CashAdvanceSettlementService guards', () => {
     });
     expect(afterSecondRelease.outcome).toBe('For Refund');
     expect(afterSecondRelease.canClose).toBe(false);
-    expect((await service.findSettlementCandidates(accountant, { purpose: 'REFUND', documentType: 'AR' })).records).toMatchObject([{ availableAmount: 500 }]);
+    // The refund copies the latest liquidation JV's Remarks, not the reimbursement JV's.
+    expect((await service.findSettlementCandidates(accountant, { purpose: 'REFUND', documentType: 'AR' })).records).toMatchObject([
+      { availableAmount: 500, remarks: 'Cash Advance for Purchasing 512 GB HDD' },
+    ]);
     documents.mockResolvedValue([
       {
         id: '1',
