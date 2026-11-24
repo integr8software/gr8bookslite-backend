@@ -2,6 +2,7 @@ import { ApiProperty } from '@nestjs/swagger';
 // Module-owned settings shapes are referenced only to describe the runtime payload; the
 // owning module computes them through a registered contributor.
 import { CashAdvanceSettingsResponseDto } from '../../cash-disbursement/cash-advance/settings/dto/cash-advance-settings-response.dto';
+import { PurchaseRequestSettingsResponseDto } from '../../purchasing/purchase-request/settings/dto/purchase-request-settings-response.dto';
 
 export class ModuleSettingsModuleResponseDto {
   @ApiProperty()
@@ -34,4 +35,7 @@ export class ModuleSettingsResponseDto {
 
   @ApiProperty({ type: () => CashAdvanceSettingsResponseDto, description: 'Effective Cash Advance settings for the requested scope.' })
   cashAdvance!: CashAdvanceSettingsResponseDto;
+
+  @ApiProperty({ type: () => PurchaseRequestSettingsResponseDto, description: 'Effective Purchase Request settings for the requested scope.' })
+  purchaseRequest!: PurchaseRequestSettingsResponseDto;
 }

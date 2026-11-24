@@ -25,4 +25,14 @@ export class GetPurchaseRequestListQueryDto {
   @IsOptional()
   @IsString()
   search?: string;
+
+  @ApiPropertyOptional({ description: 'Filter by Requestor employee Party ID.' })
+  @IsOptional()
+  @IsString()
+  requestorPartyId?: string;
+
+  @ApiPropertyOptional({ description: 'Filter by Requestor code or name (contains).' })
+  @IsOptional()
+  @IsString()
+  requestor?: string;
 }

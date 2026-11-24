@@ -64,11 +64,20 @@ export class CreatePurchaseRequestDto {
   @MaxLength(500)
   deliveryAddress?: string | null;
 
-  @ApiPropertyOptional({ maxLength: 255 })
+  @ApiPropertyOptional({ maxLength: 255, deprecated: true, description: 'Legacy field; no longer shown on the form.' })
   @IsOptional()
   @IsString()
   @MaxLength(255)
   deliveryLocation?: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    description:
+      'Requestor employee Party ID. Omit to keep the saved Requestor on update; null or omitted on create uses the signed-in user. Another employee needs the Allow Requestor override module setting.',
+  })
+  @IsOptional()
+  @IsString()
+  requestorPartyId?: string | null;
 
   @ApiPropertyOptional({ default: false })
   @IsOptional()
