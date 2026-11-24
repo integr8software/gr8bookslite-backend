@@ -1,7 +1,6 @@
 import { assertLocalDatabase } from '../../scripts/assertLocalDatabase';
 import { runSeedTask } from '../../scripts/runSeedTask';
 import { seedAddressReferences } from './seedAddressReferences';
-import { seedMasterDefaultRoles } from './seedMasterDefaultRoles';
 import { seedModules } from './seedModules';
 import { seedModuleSystems } from './seedModuleSystems';
 import { seedSubscriptionPlans } from './seedSubscriptionPlans';
@@ -14,7 +13,6 @@ export async function seedCore() {
   await seedModules();
   await seedModuleSystems();
   await seedSubscriptionPlans();
-  await seedMasterDefaultRoles();
   console.log('Core domain seed complete.');
 }
 
