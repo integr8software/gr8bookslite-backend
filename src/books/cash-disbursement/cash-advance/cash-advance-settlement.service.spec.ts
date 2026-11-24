@@ -1350,6 +1350,56 @@ describe('CashAdvanceSettlementService guards', () => {
     expect(result.documents[0].effective).toBe(false);
   });
 
+  it('shows Fully Released once the released amount plus the cancelled remainder covers the approved amount', async () => {
+    const { service, tx } = setup();
+    tx.cashAdvance.findFirst.mockResolvedValue({ ...advance, cancelledReleaseAmount: new Prisma.Decimal(4000) });
+    jest
+      .spyOn(service as never, 'documents')
+      .mockResolvedValue([
+        { id: '1', type: 'CV', documentId: '31', purpose: 'ADVANCE_RELEASE', effective: true, amount: new Prisma.Decimal(6000), status: 'POSTED' },
+      ] as never);
+    const result = await service.summary(user, '19');
+    expect(result.releaseStatus).toBe('Fully Released');
+  });
+
+  it('rejects a new settlement on a closed Cash Advance with a clear message', async () => {
+    const { service, tx } = setup();
+    tx.cashAdvance.findFirst.mockResolvedValue({ ...advance, status: CashAdvanceStatus.CLOSED });
+    tx.cashAdvanceSettlementDocument.findUnique.mockResolvedValue(null);
+    await expect(
+      service.reserveCopiedSettlement(tx as never, user, {
+        advanceId: 19n,
+        documentType: 'DV',
+        documentId: 55n,
+        purpose: CashAdvanceSettlementDocumentPurpose.REIMBURSEMENT,
+      }),
+    ).rejects.toThrow('CA-0019 is already closed');
+  });
+
+  it('re-validates a document already linked to a Cash Advance that auto-closed after it', async () => {
+    const { service, tx } = setup();
+    tx.cashAdvance.findFirst.mockResolvedValue({ ...advance, status: CashAdvanceStatus.CLOSED });
+    tx.cashAdvanceSettlementDocument.findUnique.mockResolvedValue({ cashAdvanceId: 19n, purpose: CashAdvanceSettlementDocumentPurpose.REFUND });
+    jest.spyOn(service as never, 'state').mockResolvedValue({
+      finalPosted: true,
+      advanceBalance: new Prisma.Decimal(0),
+      payableBalance: new Prisma.Decimal(0),
+      documents: [],
+    } as never);
+    const error = await service
+      .reserveCopiedSettlement(tx as never, user, {
+        advanceId: 19n,
+        documentType: 'AR',
+        documentId: 31n,
+        purpose: CashAdvanceSettlementDocumentPurpose.REFUND,
+      })
+      .then(
+        () => null,
+        (caught: unknown) => caught as Error,
+      );
+    expect(error?.message ?? '').not.toMatch(/must be approved|already closed/);
+  });
+
   it('reserves a copied refund and keeps the posted balance validation tied to its journal', async () => {
     const { service, tx } = setup();
     jest.spyOn(service as never, 'state').mockResolvedValue({

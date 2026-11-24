@@ -145,7 +145,8 @@ export class CashAdvanceCopySourceService {
       .map((record) => {
         const consumedAmount = consumedAmounts.get(record.id.toString()) ?? 0;
         const amount = roundMoney(Number(record.approvedAmount ?? record.amount));
-        const availableAmount = roundMoney(amount - consumedAmount);
+        // A cancelled remainder is no longer releasable (same rule as settlement linkDocument).
+        const availableAmount = roundMoney(Math.max(0, amount - Number(record.cancelledReleaseAmount ?? 0) - consumedAmount));
         const header = record;
         const referencePrefix = CashAdvanceModuleCode;
         const sourceReference = formatCashAdvanceReference(header.transactionNo);
@@ -252,6 +253,7 @@ export class CashAdvanceCopySourceService {
         select: {
           amount: true,
           approvedAmount: true,
+          cancelledReleaseAmount: true,
           branchUnitId: true,
           id: true,
           partyCodeSnapshot: true,
@@ -351,7 +353,10 @@ export class CashAdvanceCopySourceService {
       }
 
       const consumedAmount = consumedAmounts.get(record.id.toString()) ?? 0;
-      const availableAmount = roundMoney(Number(record.approvedAmount ?? record.amount) - consumedAmount);
+      // A cancelled remainder is no longer releasable (same rule as settlement linkDocument).
+      const availableAmount = roundMoney(
+        Math.max(0, Number(record.approvedAmount ?? record.amount) - Number(record.cancelledReleaseAmount ?? 0) - consumedAmount),
+      );
       if (allocation.amount > availableAmount) {
         throw new BadRequestException(
           `${CashAdvanceDisplayName} ${record.cashAdvance.transactionNo} only has ${availableAmount.toFixed(2)} employee advance amount remaining.`,

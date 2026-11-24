@@ -1492,6 +1492,10 @@ model JournalVoucher {
   documentDate DateTime @map("document_date") @db.Date
   remarks      String?  @db.VarChar(500)
 
+  projectId           BigInt? @map("project_id")
+  projectCodeSnapshot String? @map("project_code_snapshot") @db.VarChar(80)
+  projectNameSnapshot String? @map("project_name_snapshot") @db.VarChar(255)
+
   cvId BigInt? @map("cv_id")
   dvId BigInt? @map("dv_id")
 
@@ -1518,6 +1522,7 @@ model JournalVoucher {
   updatedAt           DateTime  @updatedAt @map("updated_at")
 
   details             JournalVoucherDetail[]
+  project             ProjectMaintenance?    @relation("JournalVoucherProject", fields: [projectId], references: [id], onDelete: SetNull)
   cashVoucher         CashVoucher?           @relation(fields: [cvId], references: [id], onDelete: SetNull)
   disbursementVoucher DisbursementVoucher?   @relation(fields: [dvId], references: [id], onDelete: SetNull)
 
@@ -1526,6 +1531,7 @@ model JournalVoucher {
   @@index([companyId, documentDate], map: "journal_vouchers_company_document_date_idx")
   @@index([cvId], map: "journal_vouchers_cv_id_idx")
   @@index([dvId], map: "journal_vouchers_dv_id_idx")
+  @@index([projectId], map: "journal_vouchers_project_id_idx")
   @@map("journal_vouchers")
 }
 

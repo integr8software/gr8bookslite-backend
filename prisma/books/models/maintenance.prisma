@@ -500,6 +500,7 @@ model ProjectMaintenance {
   requestForPayments          RequestForPayment[]          @relation("RequestForPaymentProject")
   pettyCashVouchers           PettyCashVoucher[]           @relation("PettyCashVoucherProject")
   cashVouchers                CashVoucher[]                @relation("CashVoucherProject")
+  journalVouchers             JournalVoucher[]             @relation("JournalVoucherProject")
   disbursementVouchers        DisbursementVoucher[]        @relation("DisbursementVoucherProject")
   pettyCashReplenishments     PettyCashReplenishment[]     @relation("PettyCashReplenishmentProject")
   revolvingFunds              RevolvingFund[]              @relation("RevolvingFundProject")

@@ -52458,6 +52458,19 @@
             "type": "string",
             "nullable": true
           },
+          "projectId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Project of the liquidation JV, else of the Cash Advance."
+          },
+          "projectCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "projectName": {
+            "type": "string",
+            "nullable": true
+          },
           "employeePayableAmount": {
             "type": "number"
           },
@@ -54967,6 +54980,27 @@
               "$ref": "#/components/schemas/JournalVoucherSourceDetailDto"
             }
           },
+          "projectId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Project ID",
+            "example": "1"
+          },
+          "projectCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "Project Code (used when no Project ID is sent)",
+            "example": "PRJ-01"
+          },
+          "projectName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255,
+            "description": "Project Name snapshot",
+            "example": "Main Office Expansion"
+          },
           "branchUnitId": {
             "type": "number",
             "minimum": 1
@@ -55030,6 +55064,27 @@
             "items": {
               "$ref": "#/components/schemas/JournalVoucherSourceDetailDto"
             }
+          },
+          "projectId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Project ID",
+            "example": "1"
+          },
+          "projectCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80,
+            "description": "Project Code (used when no Project ID is sent)",
+            "example": "PRJ-01"
+          },
+          "projectName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255,
+            "description": "Project Name snapshot",
+            "example": "Main Office Expansion"
           },
           "branchUnitId": {
             "type": "number",

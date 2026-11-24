@@ -119,6 +119,15 @@ export class CashAdvanceSettlementCandidateDto {
   @ApiPropertyOptional({ type: String, nullable: true })
   remarks?: string | null;
 
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Project of the liquidation JV, else of the Cash Advance.' })
+  projectId?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  projectCode?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  projectName?: string | null;
+
   @ApiPropertyOptional()
   employeePayableAmount?: number;
 
