@@ -3,6 +3,7 @@ import { ApiProperty } from '@nestjs/swagger';
 // owning module computes them through a registered contributor.
 import { CashAdvanceSettingsResponseDto } from '../../cash-disbursement/cash-advance/settings/dto/cash-advance-settings-response.dto';
 import { PurchaseRequestSettingsResponseDto } from '../../purchasing/purchase-request/settings/dto/purchase-request-settings-response.dto';
+import { SalesInvoiceSettingsResponseDto } from '../../sales/sales-invoice/settings/dto/sales-invoice-settings-response.dto';
 
 export class ModuleSettingsModuleResponseDto {
   @ApiProperty()
@@ -38,4 +39,7 @@ export class ModuleSettingsResponseDto {
 
   @ApiProperty({ type: () => PurchaseRequestSettingsResponseDto, description: 'Effective Purchase Request settings for the requested scope.' })
   purchaseRequest!: PurchaseRequestSettingsResponseDto;
+
+  @ApiProperty({ type: () => SalesInvoiceSettingsResponseDto, description: 'Effective Sales Invoice settings for the requested scope.' })
+  salesInvoice!: SalesInvoiceSettingsResponseDto;
 }

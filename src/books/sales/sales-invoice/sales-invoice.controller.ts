@@ -1,9 +1,11 @@
-import { Body, Controller, Get, Param, Patch, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { SaveSalesInvoiceDto } from './dto/save-sales-invoice.dto';
+import { VoidSalesInvoiceDto } from './dto/void-sales-invoice.dto';
+import { SalesInvoiceNumberRegisterQueryDto, SalesInvoiceNumberRegisterResponseDto } from './dto/sales-invoice-number-register.dto';
 import {
   SalesInvoiceAuditTrailResponseDto,
   SalesInvoiceContainerResponseDto,
@@ -25,6 +27,13 @@ export class SalesInvoiceController {
   @ApiOkResponse({ description: 'Sales invoices retrieved.', type: SalesInvoiceListResponseDto })
   findAll(@CurrentUser() user: AuthUser) {
     return this.salesInvoiceService.findAll(user);
+  }
+
+  @Get('number-register')
+  @ApiOperation({ summary: 'List issued and voided SI numbers for a branch, with gaps in the series' })
+  @ApiOkResponse({ description: 'SI number register retrieved.', type: SalesInvoiceNumberRegisterResponseDto })
+  getNumberRegister(@CurrentUser() user: AuthUser, @Query() query: SalesInvoiceNumberRegisterQueryDto) {
+    return this.salesInvoiceService.getNumberRegister(user, query.branchUnitId);
   }
 
   @Get(':id')
@@ -67,5 +76,12 @@ export class SalesInvoiceController {
   @ApiOkResponse({ description: 'Sales invoice status updated.', type: SaveSalesInvoiceResponseDto })
   updateStatus(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body('status') status: string) {
     return this.salesInvoiceService.updateStatus(user, id, status);
+  }
+
+  @Patch(':id/void')
+  @ApiOperation({ summary: 'Void an issued sales invoice with a reason' })
+  @ApiOkResponse({ description: 'Sales invoice voided.', type: SaveSalesInvoiceResponseDto })
+  voidInvoice(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: VoidSalesInvoiceDto) {
+    return this.salesInvoiceService.voidInvoice(user, id, dto.reason);
   }
 }

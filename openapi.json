@@ -21806,6 +21806,44 @@
         ]
       }
     },
+    "/api/v1/sales/sales-invoice/number-register": {
+      "get": {
+        "operationId": "SalesInvoiceController_getNumberRegister_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": true,
+            "in": "query",
+            "description": "Branch whose SI series is listed.",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "SI number register retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SalesInvoiceNumberRegisterResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List issued and voided SI numbers for a branch, with gaps in the series",
+        "tags": [
+          "Sales Invoice"
+        ]
+      }
+    },
     "/api/v1/sales/sales-invoice/{id}": {
       "get": {
         "operationId": "SalesInvoiceController_findOne_v1",
@@ -21991,6 +22029,90 @@
         "summary": "Update a sales invoice status",
         "tags": [
           "Sales Invoice"
+        ]
+      }
+    },
+    "/api/v1/sales/sales-invoice/{id}/void": {
+      "patch": {
+        "operationId": "SalesInvoiceController_voidInvoice_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/VoidSalesInvoiceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sales invoice voided.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveSalesInvoiceResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Void an issued sales invoice with a reason",
+        "tags": [
+          "Sales Invoice"
+        ]
+      }
+    },
+    "/api/v1/system-administration/module-settings/sales-invoice": {
+      "put": {
+        "description": "Saves the company default or a branch override when branchUnitId is provided.",
+        "operationId": "ModuleSettingsController_saveSalesInvoice_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveSalesInvoiceSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Sales Invoice module settings saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveSalesInvoiceSettingsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save Sales Invoice module settings",
+        "tags": [
+          "Module Settings"
         ]
       }
     },
@@ -30157,6 +30279,24 @@
             "schema": {
               "type": "string"
             }
+          },
+          {
+            "name": "requestorPartyId",
+            "required": false,
+            "in": "query",
+            "description": "Filter by Requestor employee Party ID.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestor",
+            "required": false,
+            "in": "query",
+            "description": "Filter by Requestor code or name (contains).",
+            "schema": {
+              "type": "string"
+            }
           }
         ],
         "responses": {
@@ -30239,6 +30379,42 @@
           }
         ],
         "summary": "List supported purchase request types",
+        "tags": [
+          "Purchase Request"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-request/requestor-context": {
+      "get": {
+        "operationId": "PurchaseRequestController_getRequestorContext_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Requestor context retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseRequestRequestorContextResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get the default Requestor and override rule for a new purchase request",
         "tags": [
           "Purchase Request"
         ]
@@ -30499,6 +30675,44 @@
         "summary": "Permanently delete a draft purchase request",
         "tags": [
           "Purchase Request"
+        ]
+      }
+    },
+    "/api/v1/system-administration/module-settings/purchase-request": {
+      "put": {
+        "description": "Saves the company default or a branch override when branchUnitId is provided.",
+        "operationId": "ModuleSettingsController_savePurchaseRequest_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SavePurchaseRequestSettingsDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Purchase Request module settings saved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SavePurchaseRequestSettingsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save Purchase Request module settings",
+        "tags": [
+          "Module Settings"
         ]
       }
     },
@@ -34407,8 +34621,8 @@
             }
           },
           "systemCodes": {
-            "type": "array",
             "description": "Enabled, active system codes on the plan (e.g. BOOKS, PAYROLL, CRM).",
+            "type": "array",
             "items": {
               "type": "string"
             }
@@ -50226,6 +50440,56 @@
           "allowedRefundDocumentTypes"
         ]
       },
+      "PurchaseRequestSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "allowRequestorOverride": {
+            "type": "boolean",
+            "default": false,
+            "description": "Allow users to pick a Requestor other than themselves."
+          }
+        },
+        "required": [
+          "allowRequestorOverride"
+        ]
+      },
+      "SalesInvoiceSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "allowTermsOverride": {
+            "type": "boolean",
+            "default": false,
+            "description": "Users may change the payment terms defaulted from the linked Delivery Receipt or customer."
+          },
+          "vatRegistered": {
+            "type": "boolean",
+            "default": true,
+            "description": "Company is VAT-registered. When false, Sales Invoices carry no output VAT."
+          },
+          "pricesVatInclusive": {
+            "type": "boolean",
+            "default": false,
+            "description": "Selling prices are VAT inclusive unless the customer tax treatment says otherwise."
+          },
+          "allowManualDiscounts": {
+            "type": "boolean",
+            "default": false,
+            "description": "Allow typing line discounts; when off, discounts come from Discount Maintenance only."
+          },
+          "maxLineDiscountPercent": {
+            "type": "number",
+            "default": 0,
+            "description": "Highest line discount as a percent of the line gross; 0 means no limit."
+          }
+        },
+        "required": [
+          "allowTermsOverride",
+          "vatRegistered",
+          "pricesVatInclusive",
+          "allowManualDiscounts",
+          "maxLineDiscountPercent"
+        ]
+      },
       "ModuleSettingsResponseDto": {
         "type": "object",
         "properties": {
@@ -50248,12 +50512,30 @@
                 "$ref": "#/components/schemas/CashAdvanceSettingsResponseDto"
               }
             ]
+          },
+          "purchaseRequest": {
+            "description": "Effective Purchase Request settings for the requested scope.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PurchaseRequestSettingsResponseDto"
+              }
+            ]
+          },
+          "salesInvoice": {
+            "description": "Effective Sales Invoice settings for the requested scope.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/SalesInvoiceSettingsResponseDto"
+              }
+            ]
           }
         },
         "required": [
           "modules",
           "branches",
-          "cashAdvance"
+          "cashAdvance",
+          "purchaseRequest",
+          "salesInvoice"
         ]
       },
       "OcrFieldRuleDto": {
@@ -60634,6 +60916,84 @@
           "invoices"
         ]
       },
+      "SalesInvoiceNumberRegisterRowDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "transactionNo": {
+            "type": "string"
+          },
+          "invoiceDate": {
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "Issued",
+              "Voided"
+            ],
+            "type": "string"
+          },
+          "documentStatus": {
+            "type": "string",
+            "description": "Sales Invoice document status."
+          },
+          "issuedAt": {
+            "type": "string"
+          },
+          "voidedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "voidedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "voidReason": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "transactionNo",
+          "invoiceDate",
+          "customerName",
+          "status",
+          "documentStatus",
+          "issuedAt"
+        ]
+      },
+      "SalesInvoiceNumberRegisterResponseDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number"
+          },
+          "rows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SalesInvoiceNumberRegisterRowDto"
+            }
+          },
+          "gaps": {
+            "description": "Numbers missing between the lowest and highest issued SI No.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "branchUnitId",
+          "rows",
+          "gaps"
+        ]
+      },
       "SalesInvoiceContainerResponseDto": {
         "type": "object",
         "properties": {
@@ -60712,6 +61072,68 @@
         "required": [
           "invoice",
           "message"
+        ]
+      },
+      "VoidSalesInvoiceDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "minLength": 3,
+            "maxLength": 500,
+            "description": "Why the issued Sales Invoice is voided. Kept in the void audit."
+          }
+        },
+        "required": [
+          "reason"
+        ]
+      },
+      "SaveSalesInvoiceSettingsDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Branch override; omit for the company default."
+          },
+          "allowTermsOverride": {
+            "type": "boolean",
+            "default": false,
+            "description": "Allow changing the payment terms defaulted from the linked Delivery Receipt or the customer on a Sales Invoice."
+          },
+          "vatRegistered": {
+            "type": "boolean",
+            "default": true,
+            "description": "Company is VAT-registered. When false, Sales Invoices carry no output VAT."
+          },
+          "pricesVatInclusive": {
+            "type": "boolean",
+            "default": false,
+            "description": "Selling prices are VAT inclusive unless the customer tax treatment says otherwise."
+          },
+          "allowManualDiscounts": {
+            "type": "boolean",
+            "default": false,
+            "description": "Allow typing line discounts; when off, discounts come from Discount Maintenance only."
+          },
+          "maxLineDiscountPercent": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 100,
+            "default": 0,
+            "description": "Highest line discount as a percent of the line gross; 0 means no limit."
+          }
+        }
+      },
+      "SaveSalesInvoiceSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "salesInvoice": {
+            "$ref": "#/components/schemas/SalesInvoiceSettingsResponseDto"
+          }
+        },
+        "required": [
+          "salesInvoice"
         ]
       },
       "SaveSalesQuotationDto": {
@@ -62518,6 +62940,10 @@
               "$ref": "#/components/schemas/CollectionReceiptSourceReferenceDto"
             }
           },
+          "invoiceCwtAmount": {
+            "type": "number",
+            "description": "CWT already deducted on the Sales Invoice (Sales Invoice source only)."
+          },
           "details": {
             "type": "array",
             "items": {
@@ -62559,11 +62985,190 @@
           "pagination"
         ]
       },
+      "CollectionReceiptWithCwtReferencesResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "transactionNo": {
+            "type": "string"
+          },
+          "temporaryId": {
+            "type": "string",
+            "nullable": true
+          },
+          "documentDate": {
+            "type": "string"
+          },
+          "dueDate": {
+            "type": "string"
+          },
+          "receiptNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "referenceNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "partyId": {
+            "type": "string",
+            "nullable": true
+          },
+          "customerCode": {
+            "type": "string"
+          },
+          "customerName": {
+            "type": "string"
+          },
+          "billToName": {
+            "type": "string",
+            "nullable": true
+          },
+          "paymentId": {
+            "type": "string",
+            "nullable": true
+          },
+          "isMultiCheckNumber": {
+            "type": "boolean"
+          },
+          "bankName": {
+            "type": "string",
+            "nullable": true
+          },
+          "fromBank": {
+            "type": "string",
+            "nullable": true
+          },
+          "fromAccountNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "toBank": {
+            "type": "string",
+            "nullable": true
+          },
+          "toAccountNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "paymentType": {
+            "type": "string",
+            "nullable": true
+          },
+          "currency": {
+            "type": "string"
+          },
+          "exchangeRate": {
+            "type": "number"
+          },
+          "netAmount": {
+            "type": "number"
+          },
+          "vatAmount": {
+            "type": "number"
+          },
+          "wvatAmount": {
+            "type": "number"
+          },
+          "ewtAmount": {
+            "type": "number"
+          },
+          "discountAmount": {
+            "type": "number"
+          },
+          "grossAmount": {
+            "type": "number"
+          },
+          "receivableAccountId": {
+            "type": "string"
+          },
+          "receivableAccountCode": {
+            "type": "string"
+          },
+          "receivableAccountTitle": {
+            "type": "string"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "FOR_APPROVAL",
+              "DISAPPROVED",
+              "POSTED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionReceiptDetailResponseDto"
+            }
+          },
+          "journalEntries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CollectionReceiptJournalEntryResponseDto"
+            }
+          },
+          "createdBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "type": "string"
+          },
+          "invoiceCwtReferences": {
+            "description": "Referenced Sales Invoices whose CWT was already deducted on the invoice.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "transactionNo",
+          "documentDate",
+          "dueDate",
+          "customerCode",
+          "customerName",
+          "isMultiCheckNumber",
+          "currency",
+          "exchangeRate",
+          "netAmount",
+          "vatAmount",
+          "wvatAmount",
+          "ewtAmount",
+          "discountAmount",
+          "grossAmount",
+          "receivableAccountId",
+          "receivableAccountCode",
+          "receivableAccountTitle",
+          "status",
+          "details",
+          "journalEntries",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
       "CollectionReceiptContainerResponseDto": {
         "type": "object",
         "properties": {
           "receipt": {
-            "$ref": "#/components/schemas/CollectionReceiptResponseDto"
+            "$ref": "#/components/schemas/CollectionReceiptWithCwtReferencesResponseDto"
           },
           "permissions": {
             "$ref": "#/components/schemas/CollectionReceiptPermissionsResponseDto"
@@ -62948,7 +63553,7 @@
         "type": "object",
         "properties": {
           "receipt": {
-            "$ref": "#/components/schemas/CollectionReceiptResponseDto"
+            "$ref": "#/components/schemas/CollectionReceiptWithCwtReferencesResponseDto"
           },
           "permissions": {
             "$ref": "#/components/schemas/CollectionReceiptPermissionsResponseDto"
@@ -74436,6 +75041,18 @@
             "type": "string",
             "nullable": true
           },
+          "requestorPartyId": {
+            "type": "string",
+            "nullable": true
+          },
+          "requestorCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "requestorName": {
+            "type": "string",
+            "nullable": true
+          },
           "partialDelivery": {
             "type": "boolean"
           },
@@ -74604,6 +75221,40 @@
           "purchaseTypes"
         ]
       },
+      "PurchaseRequestRequestorResponseDto": {
+        "type": "object",
+        "properties": {
+          "partyId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Employee Party ID; null when the user has no employee record."
+          },
+          "partyCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "partyName": {
+            "type": "string",
+            "nullable": true
+          }
+        }
+      },
+      "PurchaseRequestRequestorContextResponseDto": {
+        "type": "object",
+        "properties": {
+          "allowRequestorOverride": {
+            "type": "boolean",
+            "description": "Whether the signed-in user may pick another employee as Requestor."
+          },
+          "defaultRequestor": {
+            "$ref": "#/components/schemas/PurchaseRequestRequestorResponseDto"
+          }
+        },
+        "required": [
+          "allowRequestorOverride",
+          "defaultRequestor"
+        ]
+      },
       "PurchaseRequestContainerResponseDto": {
         "type": "object",
         "properties": {
@@ -74735,7 +75386,14 @@
           "deliveryLocation": {
             "type": "string",
             "nullable": true,
-            "maxLength": 255
+            "maxLength": 255,
+            "deprecated": true,
+            "description": "Legacy field; no longer shown on the form."
+          },
+          "requestorPartyId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Requestor employee Party ID. Omit to keep the saved Requestor on update; null or omitted on create uses the signed-in user. Another employee needs the Allow Requestor override module setting."
           },
           "partialDelivery": {
             "type": "boolean",
@@ -74856,7 +75514,14 @@
           "deliveryLocation": {
             "type": "string",
             "nullable": true,
-            "maxLength": 255
+            "maxLength": 255,
+            "deprecated": true,
+            "description": "Legacy field; no longer shown on the form."
+          },
+          "requestorPartyId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Requestor employee Party ID. Omit to keep the saved Requestor on update; null or omitted on create uses the signed-in user. Another employee needs the Allow Requestor override module setting."
           },
           "partialDelivery": {
             "type": "boolean",
@@ -74932,6 +75597,35 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "SavePurchaseRequestSettingsDto": {
+        "type": "object",
+        "properties": {
+          "allowRequestorOverride": {
+            "type": "boolean",
+            "default": false,
+            "description": "Allow users to pick a Requestor other than themselves on a Purchase Request."
+          },
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Branch override; omit for the company default."
+          }
+        },
+        "required": [
+          "allowRequestorOverride"
+        ]
+      },
+      "SavePurchaseRequestSettingsResponseDto": {
+        "type": "object",
+        "properties": {
+          "purchaseRequest": {
+            "$ref": "#/components/schemas/PurchaseRequestSettingsResponseDto"
+          }
+        },
+        "required": [
+          "purchaseRequest"
         ]
       },
       "PurchaseOrderCopyFromCandidateDetailDto": {

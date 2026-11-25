@@ -121,6 +121,7 @@ describe('CollectionReceiptCopySourceService', () => {
             { id: 'output-tax', accountCode: '2010002005', accountTitle: 'Output VAT', credit: '21,001.80' },
           ],
           resCenter: 'CORP',
+          ewtAmount: '3,750.00',
         },
         grossAmount: 200000,
         id: 40n,
@@ -143,6 +144,8 @@ describe('CollectionReceiptCopySourceService', () => {
       accountTitle: 'Accounts Payable - Trade',
       amount: 196016.8,
       responsibilityCenter: 'CORP',
+      // CWT already deducted on the invoice; the collection must not withhold it again.
+      invoiceCwtAmount: 3750,
       details: [],
     });
   });
