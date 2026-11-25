@@ -60,6 +60,12 @@ export class ServiceMaintenanceOptionResponseDto {
 
   @ApiProperty({ enum: ChartAccountStatus })
   status!: ChartAccountStatus;
+
+  @ApiProperty({ description: 'Revenue account credited when this service is invoiced.' })
+  revenueAccountCode!: string;
+
+  @ApiProperty()
+  revenueAccountTitle!: string;
 }
 
 export class ServiceMaintenanceStatisticsResponseDto {

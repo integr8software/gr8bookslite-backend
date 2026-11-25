@@ -8149,9 +8149,9 @@
             "schema": {
               "type": "string",
               "enum": [
-                "EMPLOYEE",
                 "VENDOR",
                 "CUSTOMER",
+                "EMPLOYEE",
                 "MEMBER"
               ]
             }
@@ -46614,6 +46614,13 @@
               "INACTIVE"
             ],
             "type": "string"
+          },
+          "revenueAccountCode": {
+            "type": "string",
+            "description": "Revenue account credited when this service is invoiced."
+          },
+          "revenueAccountTitle": {
+            "type": "string"
           }
         },
         "required": [
@@ -46621,7 +46628,9 @@
           "serviceName",
           "name",
           "serviceType",
-          "status"
+          "status",
+          "revenueAccountCode",
+          "revenueAccountTitle"
         ]
       },
       "ServiceMaintenanceOptionsResponseDto": {
@@ -56960,6 +56969,10 @@
       "CreateServiceInvoiceDto": {
         "type": "object",
         "properties": {
+          "submitForApproval": {
+            "type": "boolean",
+            "description": "Save and submit: the invoice becomes FOR_APPROVAL when an active SVI approval rule matches its amount. Omitted or false keeps it DRAFT."
+          },
           "attachments": {
             "type": "array",
             "items": {
@@ -57163,6 +57176,10 @@
       "UpdateServiceInvoiceDto": {
         "type": "object",
         "properties": {
+          "submitForApproval": {
+            "type": "boolean",
+            "description": "Save and submit: the invoice becomes FOR_APPROVAL when an active SVI approval rule matches its amount. Omitted or false keeps it DRAFT."
+          },
           "attachments": {
             "type": "array",
             "items": {
