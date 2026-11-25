@@ -321,8 +321,13 @@ export class CollectionReceiptListResponseDto {
   permissions!: CollectionReceiptPermissionsResponseDto;
 }
 
+export class CollectionReceiptWithCwtReferencesResponseDto extends CollectionReceiptResponseDto {
+  @ApiPropertyOptional({ type: String, isArray: true, description: 'Referenced Sales Invoices whose CWT was already deducted on the invoice.' })
+  invoiceCwtReferences?: string[];
+}
+
 export class CollectionReceiptContainerResponseDto {
-  @ApiProperty({ type: CollectionReceiptResponseDto })
+  @ApiProperty({ type: CollectionReceiptWithCwtReferencesResponseDto })
   receipt!: CollectionReceiptResponseDto;
 
   @ApiProperty({ type: CollectionReceiptPermissionsResponseDto })

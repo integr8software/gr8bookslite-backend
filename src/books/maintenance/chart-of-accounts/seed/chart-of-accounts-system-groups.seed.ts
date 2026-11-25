@@ -220,7 +220,8 @@ export const StandardDefaultAccountMappings = [
   {
     moduleCode: 'TXM',
     accountRole: 'CREDITABLE_WITHHOLDING_TAX_ACCOUNT',
-    accountCode: '2010002001',
+    // Sales CWT withheld by customers is a receivable (asset), not the 2010002001 liability.
+    accountCode: '1010104008',
     requiredLevel: ChartAccountLevel.SPECIFIC,
     usageType: DefaultAccountUsageType.POSTING,
     description: 'Default creditable withholding tax account for tax posting.',

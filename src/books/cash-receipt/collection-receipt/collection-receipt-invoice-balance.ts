@@ -25,6 +25,29 @@ function receivableAmount(invoice: { formValues: Prisma.JsonValue; grossAmount: 
   return invoice.grossAmount;
 }
 
+/** CWT already deducted on the Sales Invoice (formValues.ewtAmount). */
+export function salesInvoiceCwtAmount(formValues: Prisma.JsonValue) {
+  const values = formValues && typeof formValues === 'object' && !Array.isArray(formValues) ? formValues : {};
+  const raw = (values as Record<string, unknown>).ewtAmount;
+  const amount = Number(typeof raw === 'number' ? raw : typeof raw === 'string' ? raw.replace(/,/g, '') : 0);
+  return Number.isFinite(amount) ? amount : 0;
+}
+
+/** Sales Invoice numbers among `references` whose CWT was already deducted on the invoice. */
+export async function findSalesInvoicesWithCwt(
+  db: Pick<Prisma.TransactionClient, 'salesInvoice'>,
+  companyId: number,
+  branchUnitId: number,
+  references: string[],
+) {
+  if (!references.length) return [];
+  const invoices = await db.salesInvoice.findMany({
+    where: { companyId, branchUnitId, deletedAt: null, transactionNo: { in: references } },
+    select: { transactionNo: true, formValues: true },
+  });
+  return invoices.filter((invoice) => salesInvoiceCwtAmount(invoice.formValues) > 0).map((invoice) => invoice.transactionNo);
+}
+
 export async function assertCollectionReceiptInvoiceBalance(db: Prisma.TransactionClient, companyId: number, receiptId: bigint) {
   const receipt = await db.collectionReceipt.findFirst({
     where: { companyId, id: receiptId, deletedAt: null },
@@ -40,6 +63,18 @@ export async function assertCollectionReceiptInvoiceBalance(db: Prisma.Transacti
     orderBy: { id: 'asc' },
   });
   if (!invoices.length) return;
+  // The SI already deducted CWT (AR is net of it), so the collection must not withhold it again.
+  for (const invoice of invoices) {
+    if (salesInvoiceCwtAmount(invoice.formValues) <= 0) continue;
+    const withheld = currentDetails.find(
+      (detail) => detail.referenceNo === invoice.transactionNo && (Number(detail.cwtPercent ?? 0) > 0 || Number(detail.ewtAmount ?? 0) > 0),
+    );
+    if (withheld) {
+      throw new BadRequestException(
+        `CWT is already recorded on Sales Invoice ${invoice.transactionNo}; remove the CWT code from this Collection Receipt line.`,
+      );
+    }
+  }
   for (const invoice of invoices) {
     await db.$queryRaw(Prisma.sql`SELECT "id" FROM "sales_invoices" WHERE "id" = ${invoice.id} FOR UPDATE`);
   }

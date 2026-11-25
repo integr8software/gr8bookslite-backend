@@ -40,7 +40,7 @@ import { GetCollectionReceiptListQueryDto } from './dto/get-collection-receipt-l
 import { CollectionReceiptDetailDto } from './dto/collection-receipt-detail.dto';
 import { CollectionReceiptJournalEntryDto } from './dto/collection-receipt-journal-entry.dto';
 import { UpdateCollectionReceiptStatusDto } from './dto/update-collection-receipt-status.dto';
-import { assertCollectionReceiptInvoiceBalance } from './collection-receipt-invoice-balance';
+import { assertCollectionReceiptInvoiceBalance, findSalesInvoicesWithCwt } from './collection-receipt-invoice-balance';
 import { assertFirstInvoiceForCollection } from '../../sales/sales-flow-fifo';
 import { UpdateCollectionReceiptDto } from './dto/update-collection-receipt.dto';
 import { mapCollectionReceipt } from './mappers/collection-receipt.mapper';
@@ -121,9 +121,12 @@ export class CollectionReceiptService {
     this.ensureCan(user, companyId, PermissionAction.VIEW);
     const branchUnitId = requestedBranchUnitId ? await this.resolveBranchUnitId(companyId, requestedBranchUnitId) : undefined;
     const receipt = await this.findReceiptOrThrow(companyId, parsePositiveBigIntId(id), branchUnitId);
+    const references = [...new Set((receipt.details ?? []).map((detail) => detail.referenceNo).filter((value): value is string => Boolean(value)))];
+    // Lines collecting a Sales Invoice that already deducted CWT keep the CWT code locked in the form.
+    const invoiceCwtReferences = await findSalesInvoicesWithCwt(this.prisma, companyId, receipt.branchUnitId, references);
 
     return {
-      receipt: (await this.mapReceiptsWithAuditUsers([receipt]))[0],
+      receipt: { ...(await this.mapReceiptsWithAuditUsers([receipt]))[0], invoiceCwtReferences },
       permissions: this.getPermissions(user, companyId),
     };
   }

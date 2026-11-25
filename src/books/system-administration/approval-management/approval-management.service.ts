@@ -39,6 +39,7 @@ import { ApprovalRuleInclude, ApprovalRulePayload, mapApprovalRulesToWorkflows }
 import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
 import { assertReceiptReadyForPosting } from '../../inventory/delivery-receipt/delivery-receipt-sales-order-balance';
 import { assertSalesInvoiceReceiptBalance } from '../../sales/sales-invoice/sales-invoice-receipt-balance';
+import { assertSalesInvoiceEntriesBalanced, setSalesInvoiceJournalStatus } from '../../sales/sales-invoice/sales-invoice-journal';
 import { assertCollectionReceiptInvoiceBalance } from '../../cash-receipt/collection-receipt/collection-receipt-invoice-balance';
 import {
   assertFirstQuotationForOrder,
@@ -732,7 +733,37 @@ export class ApprovalManagementService {
       });
 
       if (willComplete) {
+        const invoiceNumberBefore =
+          context.header.referenceType === 'SALE'
+            ? (await tx.salesInvoice.findFirst({ where: { companyId, id: context.header.referenceId }, select: { transactionNo: true } }))?.transactionNo
+            : undefined;
         await this.syncApprovedSourceTransaction(tx, context.header, user.id, now);
+        if (invoiceNumberBefore !== undefined) {
+          const approvedInvoice = await tx.salesInvoice.findFirst({ where: { companyId, id: context.header.referenceId }, select: { transactionNo: true } });
+          await setSalesInvoiceJournalStatus(tx, companyId, context.header.referenceId, 'Posted', approvedInvoice?.transactionNo);
+          // Issuance audit: the official SI No from the configured series replaces the temporary number.
+          const issued = await tx.salesInvoice.findFirst({
+            where: { companyId, id: context.header.referenceId },
+            select: { transactionNo: true, status: true },
+          });
+          if (issued && issued.transactionNo !== invoiceNumberBefore) {
+            await this.core.createAuditLog({
+              data: {
+                actorUserId: user.id,
+                companyId,
+                action: 'NUMBER_ISSUED',
+                entityType: 'SalesInvoice',
+                entityId: context.header.referenceId.toString(),
+                metadata: {
+                  description: `SI No ${issued.transactionNo} issued (was ${invoiceNumberBefore}).`,
+                  module: 'Sales Invoice',
+                  referenceNo: issued.transactionNo,
+                  status: issued.status,
+                },
+              },
+            });
+          }
+        }
         const settlementType = context.header.referenceType;
         if (settlementType === 'CV' || settlementType === 'DV' || settlementType === 'AR' || settlementType === 'CR' || settlementType === 'OR')
           await this.cashAdvanceSettlement.validateLinkedSettlement(tx, user, settlementType, context.header.referenceId);
@@ -2782,6 +2813,12 @@ export class ApprovalManagementService {
       await assertFirstOrderForReceipt(client as Prisma.TransactionClient, header.companyId, header.referenceId);
     }
     if (header.referenceType === 'SALE') {
+      // Approval posts the invoice: the accounting entries must be balanced with account codes.
+      const invoiceForPosting = await db.salesInvoice.findFirst({
+        where: { companyId: header.companyId, id: header.referenceId },
+        select: { formValues: true },
+      });
+      assertSalesInvoiceEntriesBalanced(invoiceForPosting?.formValues);
       await assertSalesInvoiceReceiptBalance(client as Prisma.TransactionClient, header.companyId, header.referenceId);
       await assertFirstReceiptForInvoice(client as Prisma.TransactionClient, header.companyId, header.referenceId);
     }
