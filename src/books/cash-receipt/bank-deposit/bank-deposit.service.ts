@@ -31,6 +31,14 @@ type EligibleSource = {
   currencyCode: string;
 };
 
+type SourceWarning = {
+  sourceType: BankDepositSourceType;
+  sourceDetailId: string;
+  sourceTransactionId: string;
+  sourceTransactionNo: string;
+  reason: 'MISSING_CHECK_NUMBER';
+};
+
 @Injectable()
 export class BankDepositService {
   private get prisma() {
@@ -69,10 +77,10 @@ export class BankDepositService {
       select: { sourceType: true, sourceDetailId: true },
     });
     const reservedKeys = new Set(reserved.map((item) => `${item.sourceType}:${item.sourceDetailId}`));
-    const sources = (await this.readPostedReceiptSources(companyId, branchUnitId)).filter(
-      (source) => !reservedKeys.has(`${source.sourceType}:${source.sourceDetailId}`),
-    );
-    return { sources, total: sources.length };
+    const availability = await this.readPostedReceiptSources(companyId, branchUnitId);
+    const sources = availability.sources.filter((source) => !reservedKeys.has(`${source.sourceType}:${source.sourceDetailId}`));
+    const warnings = availability.warnings.filter((source) => !reservedKeys.has(`${source.sourceType}:${source.sourceDetailId}`));
+    return { sources, total: sources.length, warnings };
   }
 
   async create(user: AuthUser, dto: SaveBankDepositDto) {
@@ -192,6 +200,7 @@ export class BankDepositService {
 
   private async readPostedReceiptSources(companyId: number, branchUnitId?: number, requested?: SaveBankDepositDto['sources']) {
     const sources: EligibleSource[] = [];
+    const warnings: SourceWarning[] = [];
     for (const sourceModel of SourceModels) {
       const detailIds = requested?.filter((source) => source.sourceType === sourceModel.type).map((source) => parsePositiveBigIntId(source.sourceDetailId));
       if (requested && !detailIds?.length) continue;
@@ -221,6 +230,15 @@ export class BankDepositService {
           const isCheck = /check|cheque/i.test(effectivePaymentMethod);
           const isCashOrCheck = Boolean(checkNo) || isCash;
           const amount = Number(detail.totalReceived ?? detail.grossAmount ?? 0);
+          if (isCheck && !checkNo && amount > 0) {
+            warnings.push({
+              sourceType: sourceModel.type,
+              sourceDetailId: String(detail.id),
+              sourceTransactionId: String(receipt.id),
+              sourceTransactionNo: receipt.transactionNo,
+              reason: 'MISSING_CHECK_NUMBER',
+            });
+          }
           if (!isCashOrCheck || (isCheck && !checkNo) || amount <= 0) continue;
           sources.push({
             sourceType: sourceModel.type,
@@ -239,7 +257,7 @@ export class BankDepositService {
         }
       }
     }
-    return sources;
+    return { sources, warnings };
   }
 
   private async resolveAndValidateSources(companyId: number, branchUnitId: number, requested: SaveBankDepositDto['sources']) {
@@ -251,7 +269,7 @@ export class BankDepositService {
       unique.add(key);
       if (!SourceModels.some((item) => item.type === source.sourceType)) throw new BadRequestException('Unsupported receipt source type.');
     }
-    const available = await this.readPostedReceiptSources(companyId, branchUnitId, requested);
+    const { sources: available } = await this.readPostedReceiptSources(companyId, branchUnitId, requested);
     return requested.map((source) => {
       const resolved = available.find((item) => item.sourceType === source.sourceType && item.sourceDetailId === source.sourceDetailId);
       if (!resolved) throw new ConflictException('A selected receipt item is no longer posted or eligible for deposit. Refresh the source list.');

@@ -19,6 +19,12 @@ Backend API routes are under `/api/v1/cash-receipt/bank-deposit`. Deposit header
 
 Saving and posting validate only the selected receipt detail IDs. The eligible-source list still reads all posted receipt lines for the selected branch and may need pagination as data grows.
 
+## Incomplete check receipts
+
+The payment method label alone does not make a check line eligible. A posted check line must have a saved, nonblank `checkNo` and a positive received amount. The eligible-sources response includes a `warnings` array identifying otherwise available check lines with `reason: MISSING_CHECK_NUMBER`; these remain excluded from selectable `sources`. The frontend links each warning to its source receipt. This does not change or fabricate data in posted receipts.
+
+Regression: `pnpm test -- --runInBand --runTestsByPath src/books/cash-receipt/bank-deposit/bank-deposit.service.spec.ts` checks valid checks, missing check numbers, cash compatibility, source reservations, payment method exclusions, and save-time validation.
+
 ## Not implemented / requires review
 
 - No journal entry is created when a deposit is posted. The accounting transfer treatment needs approval because receipt posting may already debit cash, checks on hand, or a bank account.
