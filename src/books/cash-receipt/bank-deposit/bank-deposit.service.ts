@@ -190,13 +190,24 @@ export class BankDepositService {
     return { deposit: this.mapDeposit(updated) };
   }
 
-  private async readPostedReceiptSources(companyId: number, branchUnitId?: number) {
+  private async readPostedReceiptSources(companyId: number, branchUnitId?: number, requested?: SaveBankDepositDto['sources']) {
     const sources: EligibleSource[] = [];
     for (const sourceModel of SourceModels) {
+      const detailIds = requested?.filter((source) => source.sourceType === sourceModel.type).map((source) => parsePositiveBigIntId(source.sourceDetailId));
+      if (requested && !detailIds?.length) continue;
       const model = (this.prisma as any)[sourceModel.model];
       const receipts = await model.findMany({
-        where: { companyId, ...(branchUnitId ? { branchUnitId } : {}), status: 'POSTED', deletedAt: null },
-        include: { payment: { select: { name: true } }, details: true },
+        where: {
+          companyId,
+          ...(branchUnitId ? { branchUnitId } : {}),
+          status: 'POSTED',
+          deletedAt: null,
+          ...(detailIds ? { details: { some: { id: { in: detailIds } } } } : {}),
+        },
+        include: {
+          payment: { select: { name: true } },
+          details: detailIds ? { where: { id: { in: detailIds } } } : true,
+        },
         orderBy: [{ documentDate: 'asc' }, { id: 'asc' }],
       });
       for (const receipt of receipts) {
@@ -240,7 +251,7 @@ export class BankDepositService {
       unique.add(key);
       if (!SourceModels.some((item) => item.type === source.sourceType)) throw new BadRequestException('Unsupported receipt source type.');
     }
-    const available = await this.readPostedReceiptSources(companyId, branchUnitId);
+    const available = await this.readPostedReceiptSources(companyId, branchUnitId, requested);
     return requested.map((source) => {
       const resolved = available.find((item) => item.sourceType === source.sourceType && item.sourceDetailId === source.sourceDetailId);
       if (!resolved) throw new ConflictException('A selected receipt item is no longer posted or eligible for deposit. Refresh the source list.');

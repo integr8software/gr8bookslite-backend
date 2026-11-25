@@ -17,6 +17,8 @@ Amounts are whole receipt detail lines; partial deposits are not implemented. Po
 
 Backend API routes are under `/api/v1/cash-receipt/bank-deposit`. Deposit headers and source snapshots live in `bank_deposits` and `bank_deposit_details`; the source receipt ID and detail ID are recorded as polymorphic identifiers because the four receipt types use separate tables. Company, branch, active bank account, and `BD` module permissions are validated by the service. A branch-scoped PostgreSQL advisory lock serializes source reservation checks during create, update, and post.
 
+Saving and posting validate only the selected receipt detail IDs. The eligible-source list still reads all posted receipt lines for the selected branch and may need pagination as data grows.
+
 ## Not implemented / requires review
 
 - No journal entry is created when a deposit is posted. The accounting transfer treatment needs approval because receipt posting may already debit cash, checks on hand, or a bank account.
