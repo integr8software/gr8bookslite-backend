@@ -1,5 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
-import { Prisma, ServiceInvoiceStatus } from '#gr8neo/prisma/books';
+import { PartyClassification, Prisma, ServiceInvoiceStatus } from '#gr8neo/prisma/books';
 import { ServiceInvoiceService } from './service-invoice.service';
 import { ServiceInvoiceAccountingService } from './services/service-invoice-accounting.service';
 
@@ -11,6 +11,7 @@ type ServiceInvoiceServiceInternals = {
     referenceNo?: string | null,
   ) => Promise<void>;
   ensureStatusTransitionAllowed: (currentStatus: ServiceInvoiceStatus, targetStatus: ServiceInvoiceStatus) => void;
+  getPartyName: (party: Record<string, unknown>, fallback?: string | null) => string;
   normalizeStatus: (status: string) => ServiceInvoiceStatus;
   resolveNextJournalEntryNo: (tx: Prisma.TransactionClient, companyId: number) => Promise<bigint>;
   replaceDetails: (tx: Prisma.TransactionClient, invoiceId: bigint, companyId: number, branchUnitId: number, details: []) => Promise<void>;
@@ -30,6 +31,7 @@ describe('ServiceInvoiceService', () => {
     { persistence: {} } as never,
     {} as never,
     {} as ServiceInvoiceAccountingService,
+    {} as never,
   ) as unknown as ServiceInvoiceServiceInternals;
 
   it('allows only service invoice lifecycle transitions supported by the workflow', () => {
@@ -49,6 +51,47 @@ describe('ServiceInvoiceService', () => {
 
     expect(() => service.ensureStatusTransitionAllowed(ServiceInvoiceStatus.POSTED, ServiceInvoiceStatus.DRAFT)).toThrow(BadRequestException);
     expect(() => service.ensureStatusTransitionAllowed(ServiceInvoiceStatus.CANCELLED, ServiceInvoiceStatus.FOR_APPROVAL)).toThrow(BadRequestException);
+  });
+
+  it('routes a submitted invoice to approval only when an SVI approval rule applies', async () => {
+    const resolveServiceInvoiceSubmissionStatus = jest.fn();
+    const submitting = new ServiceInvoiceService(
+      { persistence: {} } as never,
+      {} as never,
+      {} as ServiceInvoiceAccountingService,
+      { resolveServiceInvoiceSubmissionStatus } as never,
+    ) as unknown as {
+      applySubmissionStatus: (tx: unknown, id: bigint, companyId: number, gross: number, userId: number, submit?: boolean) => Promise<void>;
+    };
+    const tx = { serviceInvoice: { update: jest.fn() } };
+
+    await submitting.applySubmissionStatus(tx, 5n, 7, 549.36, 3, false);
+    expect(resolveServiceInvoiceSubmissionStatus).not.toHaveBeenCalled();
+
+    resolveServiceInvoiceSubmissionStatus.mockResolvedValueOnce(ServiceInvoiceStatus.DRAFT);
+    await submitting.applySubmissionStatus(tx, 5n, 7, 549.36, 3, true);
+    expect(tx.serviceInvoice.update).not.toHaveBeenCalled();
+
+    resolveServiceInvoiceSubmissionStatus.mockResolvedValueOnce(ServiceInvoiceStatus.FOR_APPROVAL);
+    await submitting.applySubmissionStatus(tx, 5n, 7, 549.36, 3, true);
+    expect(tx.serviceInvoice.update).toHaveBeenCalledWith({ where: { id: 5n }, data: { status: ServiceInvoiceStatus.FOR_APPROVAL, updatedByUserId: 3 } });
+  });
+
+  it('uses the person name for individual customers and the party name for companies', () => {
+    const individual = {
+      classification: PartyClassification.INDIVIDUAL,
+      firstName: 'Ralph Vincent',
+      middleName: null,
+      lastName: 'Hontiveros',
+      suffixName: null,
+      partyName: 'Demon Slayer Corps.',
+      tradeName: 'Demon Slayer Corps.',
+      partyCodeNo: 'PM000003',
+    };
+    const company = { ...individual, classification: PartyClassification.NON_INDIVIDUAL, partyName: 'Acme Corp.' };
+
+    expect(service.getPartyName(individual)).toBe('Ralph Vincent Hontiveros');
+    expect(service.getPartyName(company)).toBe('Acme Corp.');
   });
 
   it('normalizes UI status labels into persisted service invoice statuses', () => {

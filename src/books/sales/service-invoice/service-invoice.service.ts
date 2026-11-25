@@ -4,6 +4,7 @@ import {
   ChartAccountStatus,
   Party,
   PartyAddress,
+  PartyClassification,
   PartyStatus,
   PartyType,
   Prisma,
@@ -22,6 +23,7 @@ import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../c
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
+import { ApprovalManagementService } from '../../system-administration/approval-management/approval-management.service';
 import {
   findTransactionNumberForCompanyBranch,
   resolveTransactionNumberForCompanyBranch,
@@ -41,6 +43,7 @@ import type { ServiceInvoiceWithDetails } from './types/service-invoice-with-det
 
 const ServiceInvoiceModuleCode = 'SVI';
 const ServiceInvoiceReferenceType = 'SI';
+const ServiceInvoiceApprovalScope = 'SVI';
 const JournalEntryNumberAdvisoryLockNamespace = 9081;
 const CustomerPartyTypes = new Set<PartyType>([PartyType.CUSTOMER, PartyType.MEMBER]);
 
@@ -68,6 +71,7 @@ export class ServiceInvoiceService {
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
     private readonly accountingService: ServiceInvoiceAccountingService,
+    private readonly approvalManagement: ApprovalManagementService,
   ) {}
 
   private async assertApprovedServiceQuotationReference(tx: Prisma.TransactionClient, companyId: number, branchUnitId: number, referenceNo?: string | null) {
@@ -134,8 +138,14 @@ export class ServiceInvoiceService {
     const companyId = this.getActiveCompanyId(user);
     await this.ensureCompanyAccess(user, companyId);
     const record = await this.findInvoiceOrThrow(companyId, parsePositiveBigIntId(id));
+    // Approval Management keys direct-source approvals as `SVI-<id>` under module scope SVI.
     const approval = await this.prisma.approvalTransaction.findFirst({
-      where: { companyId, moduleScope: ServiceInvoiceReferenceType, referenceNo: record.transactionNo },
+      where: {
+        companyId,
+        moduleScope: ServiceInvoiceApprovalScope,
+        referenceNo: { in: [`${ServiceInvoiceApprovalScope}-${record.id.toString()}`, record.transactionNo] },
+      },
+      orderBy: { createdAt: 'desc' },
       include: { approvers: { orderBy: { sequence: 'asc' } } },
     });
     const approverUserIds = approval?.approvers.map((item) => item.userId).filter((uid): uid is number => typeof uid === 'number') ?? [];
@@ -269,6 +279,7 @@ export class ServiceInvoiceService {
 
         await this.replaceDetails(tx, created.id, companyId, branchUnitId, references.details);
         await this.replaceJournalEntries(tx, created.id, companyId, branchUnitId, normalized.currencyCode, normalized.exchangeRate, references.journalEntries);
+        await this.applySubmissionStatus(tx, created.id, companyId, normalized.grossAmount, user.id, dto.submitForApproval);
 
         const saved = await tx.serviceInvoice.findUniqueOrThrow({ where: { id: created.id }, include: ServiceInvoiceInclude });
         return (await this.attachJournalEntries([saved], tx))[0];
@@ -376,6 +387,7 @@ export class ServiceInvoiceService {
           normalized.exchangeRate,
           references.journalEntries,
         );
+        await this.applySubmissionStatus(tx, serviceInvoiceId, companyId, normalized.grossAmount, user.id, fullDto.submitForApproval);
 
         const saved = await tx.serviceInvoice.findUniqueOrThrow({ where: { id: serviceInvoiceId }, include: ServiceInvoiceInclude });
         return (await this.attachJournalEntries([saved], tx))[0];
@@ -1052,6 +1064,24 @@ export class ServiceInvoiceService {
     };
   }
 
+  // Save and submit: route to Approval Management when an SVI approval rule applies (same rule as Service Quotation).
+  private async applySubmissionStatus(
+    tx: Prisma.TransactionClient,
+    invoiceId: bigint,
+    companyId: number,
+    grossAmount: number | Prisma.Decimal,
+    userId: number,
+    submitForApproval?: boolean,
+  ) {
+    if (!submitForApproval) return;
+    const status = await this.approvalManagement.resolveServiceInvoiceSubmissionStatus(tx, {
+      companyId,
+      grossAmount: new Prisma.Decimal(grossAmount),
+    });
+    if (status === ServiceInvoiceStatus.DRAFT) return;
+    await tx.serviceInvoice.update({ where: { id: invoiceId }, data: { status, updatedByUserId: userId } });
+  }
+
   private requireCompleteUpdateDto(dto: UpdateServiceInvoiceDto): CreateServiceInvoiceDto {
     const requiredFields: Array<keyof CreateServiceInvoiceDto> = [
       'customerCode',
@@ -1104,13 +1134,19 @@ export class ServiceInvoiceService {
     return date;
   }
 
+  // Same rule as the party lookup (PartyLookupService.getPartyOptionName): individuals use their own name,
+  // so a person whose partyName/tradeName holds a company name keeps the name shown on the quotation.
   private getPartyName(party: Party, fallback?: string | null) {
     const individualName = [party.firstName, party.middleName, party.lastName, party.suffixName]
       .map((value) => value?.trim())
       .filter(Boolean)
       .join(' ');
 
-    return cleanOptional(party.partyName) ?? cleanOptional(party.tradeName) ?? cleanOptional(individualName) ?? cleanOptional(fallback) ?? party.partyCodeNo;
+    if (party.classification === PartyClassification.NON_INDIVIDUAL) {
+      return cleanOptional(party.partyName) ?? cleanOptional(party.tradeName) ?? cleanOptional(fallback) ?? party.partyCodeNo;
+    }
+
+    return cleanOptional(individualName) ?? cleanOptional(party.partyName) ?? cleanOptional(fallback) ?? party.partyCodeNo;
   }
 
   private getPartyAddress(party: PartyWithAddresses) {
