@@ -1,5 +1,6 @@
+import { getPrimaryModulePermission } from '../../constants/module-permission-catalog.constant';
 import { Injectable } from '@nestjs/common';
-import { Prisma, SubscriptionStatus } from '#gr8neo/prisma/core';
+import { CompanySubscriptionAddOnStatus, Prisma, SubscriptionStatus } from '#gr8neo/prisma/core';
 import { CorePrismaService } from '../../../prisma/core-prisma.service';
 import { PermissionAction } from '../../enums/permission-action.enum';
 import type { EnabledModuleRecord, EntitledModuleRecord, PlanModuleEntitlementSource } from './entitlement.types';
@@ -12,7 +13,33 @@ export const UsableCompanySubscriptionStatuses = [
   SubscriptionStatus.UNPAID,
 ];
 
+/** Module add-ons granted to the subscription; they entitle modules on top of the plan systems. */
+export const ActiveCompanyAddOnsInclude = {
+  where: { status: CompanySubscriptionAddOnStatus.ACTIVE, addOn: { isActive: true } },
+  include: {
+    addOn: {
+      include: {
+        modules: {
+          where: { module: { isActive: true } },
+          include: {
+            module: {
+              include: {
+                permissions: {
+                  where: { isActive: true },
+                  orderBy: { id: 'asc' as const },
+                },
+              },
+            },
+          },
+          orderBy: { id: 'asc' as const },
+        },
+      },
+    },
+  },
+} satisfies Prisma.CompanySubscription$addOnsArgs;
+
 const CompanyPlanModulesInclude = {
+  addOns: ActiveCompanyAddOnsInclude,
   plan: {
     include: {
       systems: {
@@ -125,8 +152,11 @@ export class EntitlementService {
   hasModulePermission(module: EnabledModuleRecord, permissionSet: Set<string>, hasAdminModuleAccess: boolean): boolean {
     return (
       hasAdminModuleAccess ||
-      module.permissions.some((permission) =>
-        Object.values(PermissionAction).some((action) => permissionSet.has(this.buildPermissionKey(permission.code, action))),
+      // Only the module's primary permission opens module navigation; extra rows such as
+      // CA_SETTINGS grant their own capability without exposing the transaction module.
+      [getPrimaryModulePermission(module)].some(
+        (permission) =>
+          permission !== undefined && Object.values(PermissionAction).some((action) => permissionSet.has(this.buildPermissionKey(permission.code, action))),
       )
     );
   }
@@ -218,7 +248,9 @@ export class EntitlementService {
       orderBy: [{ startsAt: 'desc' }, { createdAt: 'desc' }],
     });
 
-    return subscription?.plan.systems.flatMap((planSystem) => planSystem.system.modules) ?? [];
+    if (!subscription) return [];
+
+    return [...subscription.plan.systems.flatMap((planSystem) => planSystem.system.modules), ...subscription.addOns.flatMap((grant) => grant.addOn.modules)];
   }
 
   private getLatestSubscriptionPlanModules<TEnabledModule extends EntitledModuleRecord>(source: PlanModuleEntitlementSource<TEnabledModule>): TEnabledModule[] {
@@ -228,7 +260,10 @@ export class EntitlementService {
       return [];
     }
 
-    return subscription.plan.systems.flatMap((planSystem) => (planSystem.system.modules ?? []).filter((item) => this.isEnabledModuleUsable(item)));
+    const planModules = subscription.plan.systems.flatMap((planSystem) => planSystem.system.modules ?? []);
+    const addOnModules = (subscription.addOns ?? []).flatMap((grant) => grant.addOn.modules ?? []);
+
+    return [...planModules, ...addOnModules].filter((item) => this.isEnabledModuleUsable(item));
   }
 
   private dedupeModules<TEnabledModule extends EntitledModuleRecord>(modules: TEnabledModule[]): TEnabledModule[] {

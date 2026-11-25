@@ -40,7 +40,7 @@ import { GetCollectionReceiptListQueryDto } from './dto/get-collection-receipt-l
 import { CollectionReceiptDetailDto } from './dto/collection-receipt-detail.dto';
 import { CollectionReceiptJournalEntryDto } from './dto/collection-receipt-journal-entry.dto';
 import { UpdateCollectionReceiptStatusDto } from './dto/update-collection-receipt-status.dto';
-import { assertCollectionReceiptInvoiceBalance } from './collection-receipt-invoice-balance';
+import { assertCollectionReceiptInvoiceBalance, findSalesInvoicesWithCwt } from './collection-receipt-invoice-balance';
 import { assertFirstInvoiceForCollection } from '../../sales/sales-flow-fifo';
 import { UpdateCollectionReceiptDto } from './dto/update-collection-receipt.dto';
 import { mapCollectionReceipt } from './mappers/collection-receipt.mapper';
@@ -56,6 +56,7 @@ const CustomerPartyTypes = new Set<PartyType>([PartyType.CUSTOMER, PartyType.MEM
 type PrismaWriteClient = BooksPrismaService['persistence'] | Prisma.TransactionClient;
 
 type ResolvedDetailLine = {
+  account: { id: bigint; accountCode: string; accountTitle: string } | null;
   input: CollectionReceiptDetailDto;
   responsibilityCenter: ResponsibilityCenter | null;
 };
@@ -120,9 +121,12 @@ export class CollectionReceiptService {
     this.ensureCan(user, companyId, PermissionAction.VIEW);
     const branchUnitId = requestedBranchUnitId ? await this.resolveBranchUnitId(companyId, requestedBranchUnitId) : undefined;
     const receipt = await this.findReceiptOrThrow(companyId, parsePositiveBigIntId(id), branchUnitId);
+    const references = [...new Set((receipt.details ?? []).map((detail) => detail.referenceNo).filter((value): value is string => Boolean(value)))];
+    // Lines collecting a Sales Invoice that already deducted CWT keep the CWT code locked in the form.
+    const invoiceCwtReferences = await findSalesInvoicesWithCwt(this.prisma, companyId, receipt.branchUnitId, references);
 
     return {
-      receipt: (await this.mapReceiptsWithAuditUsers([receipt]))[0],
+      receipt: { ...(await this.mapReceiptsWithAuditUsers([receipt]))[0], invoiceCwtReferences },
       permissions: this.getPermissions(user, companyId),
     };
   }
@@ -719,7 +723,15 @@ export class CollectionReceiptService {
   }
 
   private async resolveDetailLine(tx: PrismaWriteClient, companyId: number, input: CollectionReceiptDetailDto): Promise<ResolvedDetailLine> {
+    // A line may carry its own account (for example a Cash Advance refund, or the account of its Collection Type).
+    const account = await this.resolvePostingAccount(tx, companyId, {
+      accountCode: input.accountCode,
+      accountId: input.accountId,
+      label: `Item line ${input.lineNumber} account`,
+    });
+    if (input.accountId && !account) throw new BadRequestException(`Item line ${input.lineNumber} account was not found.`);
     return {
+      account,
       input,
       responsibilityCenter: await this.resolveResponsibilityCenter(tx, companyId, {
         label: `Item line ${input.lineNumber} responsibility center`,
@@ -754,7 +766,10 @@ export class CollectionReceiptService {
   ) {
     await tx.collectionReceiptDetails.deleteMany({ where: { collectionReceiptId } });
     await tx.collectionReceiptDetails.createMany({
-      data: details.map(({ input, responsibilityCenter }) => ({
+      data: details.map(({ account, input, responsibilityCenter }) => ({
+        accountId: account?.id ?? null,
+        accountCodeSnapshot: account?.accountCode ?? cleanOptional(input.accountCode),
+        accountTitleSnapshot: account?.accountTitle ?? cleanOptional(input.accountTitle),
         branchUnitId,
         cwtCode: cleanOptional(input.cwtCode),
         cwtPercent: roundToDecimal(input.cwtPercent, 4),

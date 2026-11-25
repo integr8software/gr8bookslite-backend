@@ -33,6 +33,28 @@ export class GetCashAdvanceVoucherSourceQueryDto {
   documentId: string;
 }
 
+export class GetCashAdvanceProcessSourcesQueryDto {
+  @ApiProperty({ enum: ['CV', 'DV', 'JV', 'AR', 'CR', 'OR'] })
+  @IsIn(['CV', 'DV', 'JV', 'AR', 'CR', 'OR'])
+  documentType!: 'CV' | 'DV' | 'JV' | 'AR' | 'CR' | 'OR';
+
+  @ApiProperty()
+  @Matches(/^[1-9]\d*$/)
+  documentId!: string;
+}
+
+export class CashAdvanceProcessSourceDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() no!: string;
+  @ApiProperty({ enum: ['ADVANCE_RELEASE', 'LIQUIDATION', 'REFUND', 'REIMBURSEMENT'] })
+  role!: 'ADVANCE_RELEASE' | 'LIQUIDATION' | 'REFUND' | 'REIMBURSEMENT';
+}
+
+export class CashAdvanceProcessSourcesResponseDto {
+  @ApiProperty({ type: [CashAdvanceProcessSourceDto] })
+  sources!: CashAdvanceProcessSourceDto[];
+}
+
 export class GetCashAdvanceSettlementCandidatesQueryDto {
   @ApiProperty({ enum: ['REFUND', 'REIMBURSEMENT'] })
   @IsIn(['REFUND', 'REIMBURSEMENT'])
@@ -96,6 +118,15 @@ export class CashAdvanceSettlementCandidateDto {
 
   @ApiPropertyOptional({ type: String, nullable: true })
   remarks?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Project of the liquidation JV, else of the Cash Advance.' })
+  projectId?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  projectCode?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true })
+  projectName?: string | null;
 
   @ApiPropertyOptional()
   employeePayableAmount?: number;

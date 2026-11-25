@@ -132,6 +132,62 @@ describe('workspace-billing-subscription.mapper', () => {
     expect(mapped.invoices[0]?.invoiceNo).toBe('GBN-INV-100');
   });
 
+  it('adds granted module add-ons on top of the plan price and lists them', () => {
+    const mapped = mapWorkspaceBillingCompanySubscription(
+      {
+        id: 10,
+        name: 'Gr8Books HQ',
+        baseCurrencyCode: 'PHP',
+        isActive: true,
+        status: CompanyStatus.ACTIVE,
+        createdAt: new Date('2025-06-01T00:00:00.000Z'),
+        _count: { units: 0, memberships: 0 },
+        createdByUser: null,
+        billingPaymentMethods: [],
+        billingPaymentAttempts: [],
+        subscriptions: [
+          {
+            id: 42,
+            status: SubscriptionStatus.ACTIVE,
+            billingCycle: BillingCycle.YEARLY,
+            billingMode: BillingMode.MANUAL,
+            externalPaymentMethodId: null,
+            cancelAtPeriodEnd: false,
+            startsAt: new Date('2026-01-01T00:00:00.000Z'),
+            nextBillingAt: new Date('2027-01-01T00:00:00.000Z'),
+            endsAt: new Date('2027-01-01T00:00:00.000Z'),
+            trialEndsAt: null,
+            plan: {
+              id: 3,
+              code: 'PLAN',
+              name: 'Plan',
+              currency: 'PHP',
+              prices: [{ billingCycle: BillingCycle.YEARLY, priceInCents: 600000, compareAtInCents: null }],
+              usageRules: [],
+              discountTiers: [],
+            },
+            planPrice: null,
+            addOns: [
+              {
+                addOnId: 7,
+                billingCycle: BillingCycle.YEARLY,
+                priceInCents: 1000000,
+                addOn: { name: 'Advanced Reporting', prices: [] },
+              },
+            ],
+            paymentMethods: [],
+            invoices: [],
+          },
+        ],
+      } as never,
+      fixedNow,
+    );
+
+    expect(mapped.moduleAddOns).toEqual([{ addOnId: 7, name: 'Advanced Reporting', billingAmountInCents: 1000000 }]);
+    expect(mapped.pricing.addOnTotalInCents).toBe(1000000);
+    expect(mapped.pricing.totalDueInCents).toBe(1600000);
+  });
+
   it('maps paid manual renewal invoices and payment attempts with GCash provider details and updated 1-year period', () => {
     const rawWebhookPayload = {
       data: {
@@ -267,6 +323,84 @@ describe('workspace-billing-subscription.mapper', () => {
     expect(mapped.payments).toHaveLength(1);
     expect(mapped.payments[0]?.paymentReference).toBe('pay_uafkxuwFBFS53vS4J5igritS');
     expect(mapped.payments[0]?.paymentMethodDisplay).toBe('GCash (Hosted checkout)');
+    expect(mapped.payments[0]?.status).toBe('PAID');
+  });
+
+  it('lists a paid add-on without moving the subscription period', () => {
+    const mapped = mapWorkspaceBillingCompanySubscription(
+      {
+        id: 1,
+        name: 'Jisun Corporation',
+        baseCurrencyCode: 'PHP',
+        isActive: true,
+        status: CompanyStatus.ACTIVE,
+        createdAt: new Date('2026-10-01T00:00:00.000Z'),
+        _count: { units: 0, memberships: 1 },
+        createdByUser: null,
+        billingPaymentMethods: [],
+        billingPaymentAttempts: [],
+        subscriptions: [
+          {
+            id: 1,
+            status: SubscriptionStatus.ACTIVE,
+            billingCycle: BillingCycle.MONTHLY,
+            billingMode: BillingMode.MANUAL,
+            externalPaymentMethodId: null,
+            cancelAtPeriodEnd: false,
+            startsAt: new Date('2026-10-25T00:00:00.000Z'),
+            currentPeriodStartAt: new Date('2026-10-25T00:00:00.000Z'),
+            nextBillingAt: new Date('2026-11-25T00:00:00.000Z'),
+            endsAt: new Date('2026-11-25T00:00:00.000Z'),
+            trialEndsAt: null,
+            plan: {
+              id: 2,
+              code: 'PLAN',
+              name: 'Plan',
+              currency: 'PHP',
+              prices: [{ billingCycle: BillingCycle.MONTHLY, priceInCents: 100000, compareAtInCents: null }],
+              usageRules: [],
+              discountTiers: [],
+            },
+            planPrice: { billingCycle: BillingCycle.MONTHLY, priceInCents: 100000, compareAtInCents: null },
+            paymentMethods: [],
+            invoices: [
+              {
+                id: 9,
+                invoiceNumber: 'GBN-INV-9',
+                externalInvoiceId: null,
+                externalPaymentIntentId: null,
+                billingProvider: BillingProvider.PAYMONGO,
+                status: SubscriptionInvoiceStatus.PAID,
+                purpose: BillingPaymentPurpose.ADDITIONAL_USER,
+                billingMode: BillingMode.MANUAL,
+                billingReason: 'additional_user',
+                planCode: 'PLAN',
+                planName: 'Plan',
+                billingCycle: BillingCycle.MONTHLY,
+                description: 'Additional user (prorated Nov 17 – Nov 25)',
+                totalAmountInCents: 2600,
+                amountDueInCents: 2600,
+                amountPaidInCents: 2600,
+                currency: 'PHP',
+                issuedAt: new Date('2026-11-17T00:00:00.000Z'),
+                dueAt: new Date('2026-11-17T00:00:00.000Z'),
+                paidAt: new Date('2026-11-17T00:05:00.000Z'),
+                periodStartAt: new Date('2026-11-17T00:00:00.000Z'),
+                periodEndAt: new Date('2026-11-25T00:00:00.000Z'),
+                rawProviderPayload: null,
+                paymentAttempts: [],
+              },
+            ],
+          },
+        ],
+      } as never,
+      new Date('2026-11-17T01:00:00.000Z'),
+    );
+
+    expect(mapped.subscriptionEndDate).toBe('2026-11-25');
+    expect(mapped.invoices[0]?.category).toBe('ADDITIONAL_USER');
+    expect(mapped.invoices[0]?.billingPeriodStart).toBe('2026-11-17');
+    expect(mapped.invoices[0]?.billingPeriodEnd).toBe('2026-11-25');
     expect(mapped.payments[0]?.status).toBe('PAID');
   });
 

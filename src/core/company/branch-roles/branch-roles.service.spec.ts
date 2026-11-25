@@ -76,6 +76,44 @@ describe('BranchRolesService permission architecture', () => {
     expect(entitlementService.getCompanyAllowedModules).toHaveBeenCalledWith(20);
   });
 
+  it('lists Cash Advance Settings as a separate leaf with only the update action', async () => {
+    const { entitlementService, service } = createService();
+    entitlementService.getCompanyAllowedModules.mockResolvedValue([
+      {
+        id: 3,
+        code: 'CA',
+        name: 'Cash Advance',
+        permissions: [
+          { code: 'CA', name: 'Cash Advance' },
+          { code: 'CA_SETTINGS', name: 'Cash Advance Settings' },
+        ],
+      },
+    ]);
+
+    await expect(service.getPermissionCatalog(superAdmin, 10)).resolves.toEqual({
+      modules: [
+        {
+          code: 'other-modules',
+          name: 'Other Modules',
+          submodules: [
+            {
+              code: 'CA',
+              name: 'Cash Advance',
+              permissionCode: 'CA',
+              actions: ['view', 'create', 'update', 'cancel', 'uncancel', 'export'],
+            },
+            {
+              code: 'CA_SETTINGS',
+              name: 'Cash Advance Settings',
+              permissionCode: 'CA_SETTINGS',
+              actions: ['update'],
+            },
+          ],
+        },
+      ],
+    });
+  });
+
   it('lists only roles scoped to the requested branch unit', async () => {
     const { prisma, service } = createService({
       companyRole: {

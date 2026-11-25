@@ -6,7 +6,7 @@ import { PartyLookupService } from './party-lookup.service';
 
 describe('PartyLookupService', () => {
   const prisma = {
-    cashAdvanceDetail: {
+    cashAdvance: {
       groupBy: jest.fn(),
     },
     party: {
@@ -35,7 +35,7 @@ describe('PartyLookupService', () => {
 
   beforeEach(() => {
     jest.clearAllMocks();
-    prisma.cashAdvanceDetail.groupBy.mockResolvedValue([]);
+    prisma.cashAdvance.groupBy.mockResolvedValue([]);
     prisma.party.findMany.mockResolvedValue([basicParty]);
   });
 
@@ -100,7 +100,7 @@ describe('PartyLookupService', () => {
   });
 
   it('includes active cash advance totals and the remaining available amount', async () => {
-    prisma.cashAdvanceDetail.groupBy.mockResolvedValue([
+    prisma.cashAdvance.groupBy.mockResolvedValue([
       {
         partyId: 51n,
         _sum: { amount: new Prisma.Decimal('400.25') },
@@ -120,7 +120,7 @@ describe('PartyLookupService', () => {
   });
 
   it('adds approved commitments and pending requests for the same employee', async () => {
-    prisma.cashAdvanceDetail.groupBy.mockResolvedValue([
+    prisma.cashAdvance.groupBy.mockResolvedValue([
       { partyId: 51n, _sum: { amount: new Prisma.Decimal('1000'), approvedAmount: new Prisma.Decimal('300') } },
       { partyId: 51n, _sum: { amount: new Prisma.Decimal('100'), approvedAmount: null } },
     ]);
@@ -174,17 +174,11 @@ describe('PartyLookupService', () => {
         customerAdvanceAccountId: null,
         defaultPayableAccountId: null,
         vendorAdvanceAccountId: null,
-        employeeAdvanceAccountId: null,
-        employeeAdvanceDisbursementTypeId: 901n,
         employeePayableDisbursementTypeId: 902n,
         defaultReceivableAccount: null,
         customerAdvanceAccount: null,
         defaultPayableAccount: null,
         vendorAdvanceAccount: null,
-        employeeAdvanceAccount: null,
-        employeeAdvanceDisbursementType: {
-          expenseCoa: { id: 801n, accountCode: '1010103004', accountTitle: 'Advances to Employees' },
-        },
         employeePayableDisbursementType: {
           expenseCoa: { id: 82n, accountCode: '2010004005', accountTitle: 'Due to Employees' },
         },
@@ -223,10 +217,8 @@ describe('PartyLookupService', () => {
       expect.objectContaining({
         cashAdvanceLimit: '1500.5',
         cashAdvanceBalance: '1500.5',
-        employeeAdvanceAccount: '901',
         employeePayableAccount: '902',
         accountingAccounts: expect.objectContaining({
-          employeeAdvanceAccount: { id: '801', accountCode: '1010103004', accountTitle: 'Advances to Employees' },
           employeePayableAccount: { id: '82', accountCode: '2010004005', accountTitle: 'Due to Employees' },
         }),
         defaultResponsibilityCenterId: '101',

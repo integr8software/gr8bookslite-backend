@@ -211,7 +211,6 @@ export class PartyLookupService {
       customerAdvanceAccount: party.customerAdvanceAccountId?.toString() ?? '',
       defaultPayableAccount: party.defaultPayableAccountId?.toString() ?? '',
       vendorAdvanceAccount: party.vendorAdvanceAccountId?.toString() ?? '',
-      employeeAdvanceAccount: party.employeeAdvanceDisbursementTypeId?.toString() ?? '',
       employeePayableAccount: party.employeePayableDisbursementTypeId?.toString() ?? '',
       cashAdvanceLimit: basicOption.cashAdvanceLimit,
       cashAdvanceBalance: basicOption.cashAdvanceBalance,
@@ -220,15 +219,10 @@ export class PartyLookupService {
         customerAdvanceAccount: this.mapChartAccountSummary(party.customerAdvanceAccount),
         defaultPayableAccount: this.mapChartAccountSummary(party.defaultPayableAccount),
         vendorAdvanceAccount: this.mapChartAccountSummary(party.vendorAdvanceAccount),
-        employeeAdvanceAccount: this.mapChartAccountSummary(party.employeeAdvanceDisbursementType?.expenseCoa ?? null),
         employeePayableAccount: this.mapChartAccountSummary(party.employeePayableDisbursementType?.expenseCoa ?? null),
       },
       termId: party.termId?.toString() ?? '',
       termName: party.term?.name ?? '',
-      liquidationTermId: party.liquidationTermId?.toString() ?? '',
-      liquidationTermName: party.liquidationTerm?.name ?? '',
-      liquidationTermPeriod: party.liquidationTerm?.period ?? 0,
-      liquidationTermDatemode: party.liquidationTerm?.dateMode ?? '',
       defaultResponsibilityCenterId: party.defaultResponsibilityCenterId?.toString() ?? '',
       defaultResponsibilityCenterName: party.defaultResponsibilityCenter?.name ?? '',
       defaultPaymentTypeId: party.defaultPaymentTypeId?.toString() ?? '',
@@ -251,11 +245,12 @@ export class PartyLookupService {
   }
 
   private async findActiveCashAdvanceByParty(companyId: number) {
-    const activeAdvances = await this.prisma.cashAdvanceDetail.groupBy({
+    const activeAdvances = await this.prisma.cashAdvance.groupBy({
       by: ['partyId', 'approvedAmount'],
       where: {
         companyId,
-        cashAdvance: { deletedAt: null, status: { in: [CashAdvanceStatus.FOR_APPROVAL, CashAdvanceStatus.POSTED] } },
+        deletedAt: null,
+        status: { in: [CashAdvanceStatus.FOR_APPROVAL, CashAdvanceStatus.POSTED] },
       },
       _sum: { amount: true, approvedAmount: true },
     });

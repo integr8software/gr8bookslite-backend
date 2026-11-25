@@ -6,6 +6,7 @@ import { GeneralJournalModule } from './general-journal/general-journal.module';
 import { DeliveryReceiptModule } from './inventory/delivery-receipt/delivery-receipt.module';
 import { WarehouseStockModule } from './inventory/warehouse-stock/warehouse-stock.module';
 import { BankMasterfileModule } from './maintenance/bank-masterfile/bank-masterfile.module';
+import { CashAdvanceTypeModule } from './maintenance/cash-advance-type/cash-advance-type.module';
 import { ChartOfAccountsModule } from './maintenance/chart-of-accounts/chart-of-accounts.module';
 import { CollectionTypeModule } from './maintenance/collection-type/collection-type.module';
 import { CreditDebitMaintenanceModule } from './maintenance/credit-debit-maintenance/credit-debit-maintenance.module';
@@ -21,6 +22,8 @@ import { ProjectMaintenanceModule } from './maintenance/project-maintenance/proj
 import { ResponsibilityCenterModule } from './maintenance/responsibility-center/responsibility-center.module';
 import { ServicesMaintenanceModule } from './maintenance/services-maintenance/services-maintenance.module';
 import { TermsMaintenanceModule } from './maintenance/terms-maintenance/terms-maintenance.module';
+import { CurrencyDenominationModule } from './maintenance/currency-denomination/currency-denomination.module';
+import { VehicleTypeModule } from './maintenance/vehicle-type/vehicle-type.module';
 import { UnitOfMeasurementModule } from './maintenance/unit-of-measurement/unit-of-measurement.module';
 import { WarehouseAccessModule } from './maintenance/warehouse-access/warehouse-access.module';
 import { WarehouseMaintenanceModule } from './maintenance/warehouse-maintenance/warehouse-maintenance.module';
@@ -46,6 +49,8 @@ import { BooksCompanyProvisioningModule } from './company-provisioning/books-com
     FormSignatoriesModule,
     ChartOfAccountsModule,
     TermsMaintenanceModule,
+    CurrencyDenominationModule,
+    VehicleTypeModule,
     ProjectMaintenanceModule,
     ItemVariationsModule,
     ItemCategoryModule,
@@ -54,6 +59,7 @@ import { BooksCompanyProvisioningModule } from './company-provisioning/books-com
     DiscountMaintenanceModule,
     PartyMaintenanceModule,
     BankMasterfileModule,
+    CashAdvanceTypeModule,
     DisbursementTypeModule,
     CollectionTypeModule,
     ServicesMaintenanceModule,

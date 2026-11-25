@@ -52,6 +52,19 @@ describe('EntitlementService', () => {
     ).toEqual(['TM']);
   });
 
+  it('adds granted add-on modules on top of plan modules without duplicates', () => {
+    const service = new EntitlementService();
+    const source = buildSource({
+      planSystems: [{ modules: [buildPlanModule(5, 'TM')] }],
+      addOns: [
+        { addOn: { modules: [buildPlanModule(5, 'TM'), buildPlanModule(11, 'FIN_REPORTS')] } },
+        { addOn: { modules: [buildPlanModule(12, 'WEBHOOKS', false)] } },
+      ],
+    });
+
+    expect(service.getEnabledModuleCodes(source)).toEqual(['TM', 'FIN_REPORTS']);
+  });
+
   it('returns empty modules when no usable plan exists', () => {
     const service = new EntitlementService();
 
@@ -99,13 +112,24 @@ describe('EntitlementService', () => {
     expect(service.getPermittedEnabledModules(enabledModules, new Set(['TM:view']), false)).toEqual([enabledModules[0]]);
     expect(service.getPermittedEnabledModules(enabledModules, new Set(), true)).toEqual(enabledModules);
   });
+
+  it('does not open a module through an additional permission row such as CA_SETTINGS', () => {
+    const service = new EntitlementService();
+    const cashAdvance = buildPlanModule(7, 'CA');
+    cashAdvance.module.permissions = [{ code: 'CA' }, { code: 'CA_SETTINGS' }];
+
+    expect(service.getPermittedEnabledModules([cashAdvance], new Set(['CA_SETTINGS:view', 'CA_SETTINGS:update']), false)).toEqual([]);
+    expect(service.getPermittedEnabledModules([cashAdvance], new Set(['CA:view']), false)).toEqual([cashAdvance]);
+  });
 });
 
 function buildSource({
   planSystems = [{ modules: [buildPlanModule(5, 'TM')] }],
+  addOns = [],
   noPlan = false,
 }: {
   planSystems?: Array<{ modules: Array<ReturnType<typeof buildPlanModule>> }>;
+  addOns?: Array<{ addOn: { modules: Array<ReturnType<typeof buildPlanModule>> } }>;
   noPlan?: boolean;
 } = {}) {
   return {
@@ -114,6 +138,7 @@ function buildSource({
         ? []
         : [
             {
+              addOns,
               plan: {
                 systems: planSystems.map((planSystem) => ({
                   system: {

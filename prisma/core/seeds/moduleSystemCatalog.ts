@@ -67,6 +67,7 @@ export const AccountingSidebarTemplate = [
       link('financial-maintenance-collection-type', 'CTM', 'receipt'),
       link('financial-maintenance-services-maintenance', 'SM', 'receipt'),
       link('financial-maintenance-credit-debit-maintenance', 'CDM', 'receipt'),
+      link('financial-maintenance-cash-advance-type', 'CATM', 'cashOut'),
       link('financial-maintenance-payment-type', 'PT', 'creditCard'),
       link('financial-maintenance-discount-maintenance', 'DSM', 'promotion'),
       link('financial-maintenance-terms-maintenance', 'TM', 'calendar'),
@@ -104,7 +105,7 @@ export const AccountingSidebarTemplate = [
       link('cash-disbursement-petty-cash-replenishment', 'PCR', 'cashOut'),
       link('cash-disbursement-revolving-fund', 'RF', 'cashOut'),
       link('cash-disbursement-revolving-fund-replenishment', 'RFR', 'cashOut'),
-      link('cash-disbursement-count-sheet', 'CS', 'cashOut', 'Count Sheet'),
+      link('cash-disbursement-pcf-rf-count-sheet', 'PRCS', 'cashOut', 'PCF/RF Count Sheet'),
     ],
   },
   {
@@ -335,13 +336,16 @@ export const CrmSidebarTemplate = [
   },
 ] as const satisfies readonly ModuleSystemSidebarSeedItem[];
 
+// Numbering-only modules key a number sequence; they are never entitled, so they never reach navigation.
+const BooksPlanModuleCodes = ModuleCatalog.filter((m) => (!m.system || m.system === 'BOOKS') && !m.numberingOnly).map((m) => m.code);
+
 export const ModuleSystemCatalog = [
   {
     code: 'BOOKS',
     name: 'Books',
     description: 'Financial management, accounting, trading, and inventory workflows.',
     sortOrder: 10,
-    moduleCodes: ModuleCatalog.filter((m) => !m.system || m.system === 'BOOKS').map((m) => m.code),
+    moduleCodes: BooksPlanModuleCodes,
     sidebar: AccountingAndInventorySidebarTemplate,
   },
   {
@@ -373,7 +377,7 @@ export const ModuleSystemCatalog = [
     name: 'Accounting and Inventory',
     description: 'Accounting with trading, inventory, sales, and purchasing workflows.',
     sortOrder: 110,
-    moduleCodes: ModuleCatalog.filter((m) => !m.system || m.system === 'BOOKS').map((m) => m.code),
+    moduleCodes: BooksPlanModuleCodes,
     sidebar: AccountingAndInventorySidebarTemplate,
   },
 ] as const;

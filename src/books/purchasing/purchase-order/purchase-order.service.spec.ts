@@ -109,6 +109,7 @@ describe('PurchaseOrderService business logic', () => {
       where: {
         companyId: 7,
         deletedAt: null,
+        dateMode: { not: 'HOUR' },
         name: { equals: 'Net 15', mode: 'insensitive' },
       },
     });

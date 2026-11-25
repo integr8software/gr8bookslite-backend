@@ -42,7 +42,7 @@ Core term fields:
 - `id`: public string form of the term id.
 - `name`: unique display name per company.
 - `description`: optional explanatory text.
-- `dateMode`: Prisma `TermDateMode`; used with `period` to calculate dates.
+- `dateMode`: Prisma `TermDateMode` (`DAY`, `MONTH`, `YEAR`, `HOUR`); used with `period` to calculate dates. `HOUR` terms (elapsed hours) are only for Cash Advance liquidation: credit-term consumers reject them and `GET /maintenance/terms-maintenance/options` omits them unless `includeHours=true` or `dateMode=HOUR` is passed.
 - `period`: numeric term duration.
 - `status`: Prisma `TermStatus`.
 - `createdBy`, `createdAt`, `updatedBy`, `updatedAt`: audit metadata.

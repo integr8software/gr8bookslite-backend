@@ -23,6 +23,7 @@ import {
   mapWorkspaceBillingCompanySubscription,
   mapWorkspaceBillingPaymentMethod,
 } from './mappers/workspace-billing-subscription.mapper';
+import { UsageAddOnPriceQuery } from './utils/billing-quote.util';
 import { WorkspaceBillingSubscriptionCompanyInclude } from './prisma/workspace-billing-subscription.include';
 
 @Injectable()
@@ -53,7 +54,8 @@ export class WorkspaceBillingSubscriptionsService {
     });
 
     const now = new Date();
-    const mappedCompanies = companies.map((company) => mapWorkspaceBillingCompanySubscription(company, now));
+    const usageAddOns = await this.prisma.addOn.findMany(UsageAddOnPriceQuery);
+    const mappedCompanies = companies.map((company) => mapWorkspaceBillingCompanySubscription(company, now, usageAddOns));
     const summary = buildWorkspaceBillingSubscriptionSummary(mappedCompanies);
 
     const paymentMethodsByExternalId = new Map<string, WorkspaceBillingPaymentMethodItemResponseDto>();
@@ -169,7 +171,7 @@ export class WorkspaceBillingSubscriptionsService {
     }
 
     const updatedCompany = await this.findCompanyWithSubscriptionOrThrow(companyId);
-    return mapWorkspaceBillingCompanySubscription(updatedCompany);
+    return mapWorkspaceBillingCompanySubscription(updatedCompany, new Date(), await this.prisma.addOn.findMany(UsageAddOnPriceQuery));
   }
 
   async unlinkPaymentMethod(user: AuthUser, companyId: number): Promise<WorkspaceBillingCompanySubscriptionItemResponseDto> {
@@ -221,7 +223,7 @@ export class WorkspaceBillingSubscriptionsService {
     });
 
     const updatedCompany = await this.findCompanyWithSubscriptionOrThrow(companyId);
-    return mapWorkspaceBillingCompanySubscription(updatedCompany, now);
+    return mapWorkspaceBillingCompanySubscription(updatedCompany, now, await this.prisma.addOn.findMany(UsageAddOnPriceQuery));
   }
 
   async cancelSubscription(user: AuthUser, companyId: number): Promise<WorkspaceBillingCompanySubscriptionItemResponseDto> {
@@ -246,7 +248,7 @@ export class WorkspaceBillingSubscriptionsService {
     });
 
     const updatedCompany = await this.findCompanyWithSubscriptionOrThrow(companyId);
-    return mapWorkspaceBillingCompanySubscription(updatedCompany);
+    return mapWorkspaceBillingCompanySubscription(updatedCompany, new Date(), await this.prisma.addOn.findMany(UsageAddOnPriceQuery));
   }
 
   async reactivateSubscription(user: AuthUser, companyId: number): Promise<WorkspaceBillingCompanySubscriptionItemResponseDto> {
@@ -273,7 +275,7 @@ export class WorkspaceBillingSubscriptionsService {
     });
 
     const updatedCompany = await this.findCompanyWithSubscriptionOrThrow(companyId);
-    return mapWorkspaceBillingCompanySubscription(updatedCompany);
+    return mapWorkspaceBillingCompanySubscription(updatedCompany, new Date(), await this.prisma.addOn.findMany(UsageAddOnPriceQuery));
   }
 
   private async findCompanyWithSubscriptionOrThrow(companyId: number) {

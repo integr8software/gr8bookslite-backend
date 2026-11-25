@@ -14,6 +14,7 @@ import { TransactionNumberSequencesModule } from '../../../books/system-administ
 import { DisbursementVoucherController } from './disbursement-voucher.controller';
 import { DisbursementVoucherService } from './disbursement-voucher.service';
 import { DisbursementVoucherAccountingService } from './services/disbursement-voucher-accounting.service';
+import { DisbursementVoucherCheckReleaseService } from './services/disbursement-voucher-check-release.service';
 
 @Module({
   imports: [
@@ -31,7 +32,7 @@ import { DisbursementVoucherAccountingService } from './services/disbursement-vo
     TransactionNumberSequencesModule,
   ],
   controllers: [DisbursementVoucherController],
-  providers: [DisbursementVoucherService, DisbursementVoucherAccountingService],
+  providers: [DisbursementVoucherService, DisbursementVoucherAccountingService, DisbursementVoucherCheckReleaseService],
   exports: [DisbursementVoucherService, DisbursementVoucherAccountingService],
 })
 export class DisbursementVoucherModule {}

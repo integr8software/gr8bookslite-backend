@@ -1,3 +1,4 @@
+import { resolveCashAdvanceReleaseAccount } from '../cash-advance/copy-from/cash-advance-release-account';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import {
@@ -287,7 +288,7 @@ export class DisbursementVoucherService {
           referenceModule: effectiveDto.referenceModule,
           target: 'disbursement-voucher',
         });
-        await this.cashAdvanceCopySourceService.validateCopiedDetails(tx, {
+        const cashAdvanceReleaseConfirmations = await this.cashAdvanceCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
           companyId,
           currencyCode: normalized.currencyCode,
@@ -296,6 +297,7 @@ export class DisbursementVoucherService {
           partyId: references.party?.id ?? null,
           referenceModule: effectiveDto.referenceModule,
           target: 'disbursement-voucher',
+          releaseConfirmation: dto.cashAdvanceReleaseConfirmation,
         });
         await this.journalVoucherCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
@@ -405,6 +407,8 @@ export class DisbursementVoucherService {
           where: { id: created.id },
           include: DisbursementVoucherInclude,
         });
+        await this.cashAdvanceCopySourceService.recordReleaseConfirmations(tx, user, cashAdvanceReleaseConfirmations, 'DV', saved.id, saved.transactionNo);
+        await this.cashAdvanceSettlementService.stampReleaseDueDates(tx, 'DV', created.id);
 
         await this.writeAuditEvent(
           user,
@@ -548,7 +552,7 @@ export class DisbursementVoucherService {
           referenceModule,
           target: 'disbursement-voucher',
         });
-        await this.cashAdvanceCopySourceService.validateCopiedDetails(tx, {
+        const cashAdvanceReleaseConfirmations = await this.cashAdvanceCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
           companyId,
           currencyCode: normalized.currencyCode,
@@ -558,6 +562,7 @@ export class DisbursementVoucherService {
           partyId: references.party?.id ?? current.partyId,
           referenceModule,
           target: 'disbursement-voucher',
+          releaseConfirmation: dto.cashAdvanceReleaseConfirmation,
         });
         await this.journalVoucherCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
@@ -689,6 +694,8 @@ export class DisbursementVoucherService {
           where: { id: voucherId },
           include: DisbursementVoucherInclude,
         });
+        await this.cashAdvanceCopySourceService.recordReleaseConfirmations(tx, user, cashAdvanceReleaseConfirmations, 'DV', saved.id, saved.transactionNo);
+        await this.cashAdvanceSettlementService.stampReleaseDueDates(tx, 'DV', voucherId);
 
         await this.writeAuditEvent(
           user,
@@ -1118,7 +1125,7 @@ export class DisbursementVoucherService {
               ? [
                   {
                     disbursementVoucherDetailId,
-                    cashAdvanceDetailId: BigInt(line.sourceDetailId!),
+                    cashAdvanceId: BigInt(line.sourceDetailId!),
                     amountApplied: new Prisma.Decimal(String(roundCurrency(line.amountApplied))),
                   },
                 ]
@@ -1362,7 +1369,16 @@ export class DisbursementVoucherService {
 
     const details: ResolvedDetailLine[] = [];
     if (dto.details && dto.details.length > 0) {
-      for (const line of dto.details) {
+      for (const originalLine of dto.details) {
+        const savedAdvance = await resolveCashAdvanceReleaseAccount(tx, companyId, dto.referenceModule, originalLine);
+        const line = savedAdvance
+          ? {
+              ...originalLine,
+              accountId: savedAdvance.disbursementAccountId!.toString(),
+              accountCode: savedAdvance.accountCodeSnapshot,
+              accountTitle: savedAdvance.accountTitleSnapshot ?? originalLine.accountTitle,
+            }
+          : originalLine;
         const account = await this.resolvePostingAccount(tx, companyId, {
           accountCode: line.accountCode,
           accountId: line.accountId,
@@ -1383,8 +1399,17 @@ export class DisbursementVoucherService {
 
         const disbursementTypeId = parseOptionalPositiveBigIntId(line.disbursementTypeId);
         const disbursementTypeName = cleanOptional(line.disbursementTypeSnapshot);
-        const disbursementType =
-          disbursementTypeId || disbursementTypeName
+        // Cash Advance release and reimbursement lines keep their own account; a type on them is only a label.
+        const isCashAdvanceLine = Boolean(savedAdvance) || /^CA-REIMBURSEMENT:/i.test(cleanOptional(line.referenceId) ?? '');
+        // The Cash Advance's own saved type (legacy records) is reused as-is, even if maintenance changed it since.
+        const keepsSavedType =
+          Boolean(savedAdvance?.disbursementType) &&
+          ((!disbursementTypeId && !disbursementTypeName) ||
+            (disbursementTypeId !== null && disbursementTypeId === savedAdvance!.disbursementTypeId) ||
+            (!disbursementTypeId && disbursementTypeName === savedAdvance!.disbursementTypeSnapshot));
+        const disbursementType = keepsSavedType
+          ? savedAdvance!.disbursementType
+          : disbursementTypeId || disbursementTypeName
             ? await tx.defaultAccount.findFirst({
                 where: {
                   companyId,
@@ -1392,12 +1417,14 @@ export class DisbursementVoucherService {
                   deletedAt: null,
                   status: 'ACTIVE',
                   ...(disbursementTypeId ? { id: disbursementTypeId } : { name: disbursementTypeName! }),
-                  OR: [{ expenseCoa: { accountCode: account?.accountCode } }, { revenueCoa: { accountCode: account?.accountCode } }],
+                  ...(isCashAdvanceLine
+                    ? {}
+                    : { OR: [{ expenseCoa: { accountCode: account?.accountCode } }, { revenueCoa: { accountCode: account?.accountCode } }] }),
                 },
               })
             : null;
         const serviceType =
-          !disbursementType && !disbursementTypeId && disbursementTypeName
+          !isCashAdvanceLine && !disbursementType && !disbursementTypeId && disbursementTypeName
             ? await tx.serviceMaintenance.findFirst({
                 where: { companyId, serviceName: disbursementTypeName, deletedAt: null, status: 'ACTIVE', revenueCoa: { accountCode: account?.accountCode } },
               })

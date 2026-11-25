@@ -4,6 +4,7 @@ import { Type } from 'class-transformer';
 import { IsArray, IsDateString, IsEnum, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 import { CashVoucherDetailDto } from './cash-voucher-detail.dto';
 import { JournalEntryDto } from './journal-entry.dto';
+import { CashAdvanceReleaseConfirmationDto } from '../../cash-advance/copy-from/dto/cash-advance-release-confirmation.dto';
 
 export class CreateCashVoucherDto {
   @ApiPropertyOptional({ description: 'Branch Unit ID', example: 1 })
@@ -222,4 +223,13 @@ export class CreateCashVoucherDto {
   @ValidateNested({ each: true })
   @Type(() => JournalEntryDto)
   journalEntries?: JournalEntryDto[];
+
+  @ApiPropertyOptional({
+    type: () => CashAdvanceReleaseConfirmationDto,
+    description: 'Required when an Employee Advance already has another active release; confirms this is an intentional installment.',
+  })
+  @ValidateNested()
+  @Type(() => CashAdvanceReleaseConfirmationDto)
+  @IsOptional()
+  cashAdvanceReleaseConfirmation?: CashAdvanceReleaseConfirmationDto;
 }

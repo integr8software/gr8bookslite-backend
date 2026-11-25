@@ -10,6 +10,13 @@ import { GlobalExceptionFilter } from './common/filters/global-exception.filter'
 export function configureApp(app: INestApplication) {
   const configService = app.get(ConfigService);
 
+  const captureRawBody = (request: Request, _response: Response, buffer: Buffer) => {
+    (request as Request & { rawBody?: Buffer }).rawBody = buffer;
+  };
+  app.use('/api/v1/purchasing/purchase-request', express.json({ limit: '15mb', verify: captureRawBody }));
+  app.use(express.json({ verify: captureRawBody }));
+  app.use(express.urlencoded({ extended: true, verify: captureRawBody }));
+
   configureVpsStorageStaticServing(app, configService);
   app.enableCors(createCorsOptions(configService));
   app.use(applySecurityHeaders as NestMiddleware['use']);

@@ -95,7 +95,7 @@ describe('PartyMaintenanceService party ownership', () => {
     await expect(callPrivate(service, 'ensurePaymentTypeBelongsToCompany', 11, 99n)).rejects.toThrow('Selected payment type does not exist.');
   });
 
-  it('requires both accounting defaults for Employee parties', () => {
+  it('requires only the payable accounting default for Employee parties', () => {
     const { service } = createService();
     const validateParty = (service as unknown as { validateParty: (party: unknown) => void }).validateParty.bind(service);
     const employee = {
@@ -104,16 +104,14 @@ describe('PartyMaintenanceService party ownership', () => {
       classification: PartyClassification.INDIVIDUAL,
       firstName: 'Jane',
       lastName: 'Smith',
-      employeeAdvanceAccount: null,
       employeePayableAccount: null,
     };
 
-    expect(() => validateParty(employee)).toThrow('Default Employee Advance Account is required.');
-    expect(() => validateParty({ ...employee, employeeAdvanceAccount: '901' })).toThrow('Default Employee Payable Account is required.');
-    expect(() => validateParty({ ...employee, employeeAdvanceAccount: '901', employeePayableAccount: '82' })).not.toThrow();
+    expect(() => validateParty(employee)).toThrow('Default Employee Payable Account is required.');
+    expect(() => validateParty({ ...employee, employeePayableAccount: '82' })).not.toThrow();
   });
 
-  it.each(['employeeAdvanceAccount', 'employeePayableAccount'])('validates %s as a Disbursement Type linked to any company posting account', async (field) => {
+  it.each(['employeePayableAccount'])('validates %s as a Disbursement Type linked to any company posting account', async (field) => {
     const prisma = {
       chartAccount: { findMany: jest.fn().mockResolvedValue([]) },
       defaultAccount: { findFirst: jest.fn().mockResolvedValue({ id: 902n }) },

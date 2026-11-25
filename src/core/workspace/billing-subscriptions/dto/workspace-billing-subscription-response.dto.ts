@@ -48,6 +48,17 @@ export class WorkspaceBillingAddOnQuoteResponseDto {
   reductionTiers!: WorkspaceBillingAddOnReductionTierResponseDto[];
 }
 
+export class WorkspaceBillingModuleAddOnResponseDto {
+  @ApiProperty()
+  addOnId!: number;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty()
+  billingAmountInCents!: number;
+}
+
 export class WorkspaceBillingCompanyPlanResponseDto {
   @ApiProperty({ nullable: true })
   id!: number | null;
@@ -258,8 +269,11 @@ export class WorkspaceBillingCompanySubscriptionItemResponseDto {
   @ApiProperty({ nullable: true })
   subscriptionEndDate!: string | null;
 
-  @ApiProperty()
+  @ApiProperty({ description: 'Active branches and satellites.' })
   branchCount!: number;
+
+  @ApiProperty({ description: 'Active satellites (included in branchCount).' })
+  satelliteCount!: number;
 
   @ApiProperty()
   userCount!: number;
@@ -273,6 +287,9 @@ export class WorkspaceBillingCompanySubscriptionItemResponseDto {
   @ApiProperty({ type: () => [WorkspaceBillingAddOnQuoteResponseDto] })
   addOns!: WorkspaceBillingAddOnQuoteResponseDto[];
 
+  @ApiProperty({ type: () => [WorkspaceBillingModuleAddOnResponseDto] })
+  moduleAddOns!: WorkspaceBillingModuleAddOnResponseDto[];
+
   @ApiProperty({ type: () => WorkspaceBillingCompanyRenewalResponseDto })
   renewal!: WorkspaceBillingCompanyRenewalResponseDto;
 
@@ -284,6 +301,9 @@ export class WorkspaceBillingCompanySubscriptionItemResponseDto {
 
   @ApiProperty()
   outstandingInCents!: number;
+
+  @ApiProperty({ description: 'Unpaid renewal add-on charges (branches, satellites, users, module add-ons) payable via a RENEWAL_ADDON checkout.' })
+  openAddOnDueInCents!: number;
 
   @ApiProperty({ type: () => [WorkspaceBillingInvoiceItemResponseDto] })
   invoices!: WorkspaceBillingInvoiceItemResponseDto[];

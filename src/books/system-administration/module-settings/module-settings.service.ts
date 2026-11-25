@@ -1,59 +1,42 @@
 import { BadRequestException, Injectable } from '@nestjs/common';
-import type { Prisma } from '#gr8neo/prisma/books';
+import { Prisma } from '#gr8neo/prisma/books';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
-import { PermissionAction } from '../../../common/enums/permission-action.enum';
-import { ensureModuleAction } from '../../../common/utils/module-permissions.util';
 import { EntitlementService } from '../../../common/access/entitlements/entitlement.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
-import {
-  CashAdvanceRefundDocumentTypes,
-  SaveCashAdvanceSettingsDto,
-  type CashAdvanceJvReleaseMode,
-  type CashAdvanceRefundDocumentType,
-} from './save-cash-advance-settings.dto';
 
-export const DefaultCashAdvanceSettings = {
-  approvalAmountEnabled: false,
-  autoCloseEnabled: true,
-  journalVoucherReleaseMode: 'COMBINED' as const,
-  dueOffset: 24,
-  dueOffsetUnit: 'HOURS' as const,
-  defaultLiquidationDueDays: 7,
-  allowLiquidationTermOverride: false,
-  defaultLimit: null as number | null,
-  allowPartyLimitOverride: true,
-  allowConcurrentRequests: false,
-  allowMultipleRefundDestinations: false,
-  allowedRefundDocumentTypes: ['AR'] as CashAdvanceRefundDocumentType[],
+export type ModuleSettingValues = Record<string, unknown>;
+
+/** The persisted layers for one module: the company default row and an optional branch override row. */
+export type ModuleSettingLayers = {
+  company: ModuleSettingValues;
+  branch: ModuleSettingValues | null;
 };
 
-export type CashAdvanceSettings = {
-  approvalAmountEnabled: boolean;
-  autoCloseEnabled: boolean;
-  journalVoucherReleaseMode: CashAdvanceJvReleaseMode;
-  dueOffset: number;
-  dueOffsetUnit: 'HOURS' | 'DAYS';
-  defaultLiquidationDueDays: number;
-  allowLiquidationTermOverride: boolean;
-  defaultLimit: number | null;
-  allowPartyLimitOverride: boolean;
-  allowConcurrentRequests: boolean;
-  allowMultipleRefundDestinations: boolean;
-  allowedRefundDocumentTypes: CashAdvanceRefundDocumentType[];
-};
+export type ModuleSettingClient = Pick<Prisma.TransactionClient, 'moduleSetting'>;
 
+/** Supplies a module's effective settings for the shared Module Settings response. */
+export type ModuleSettingsContributor = (companyId: number, branchUnitId: number | null) => Promise<unknown>;
+
+/**
+ * Shared Module Settings infrastructure: module discovery, branch scope, layered JSON
+ * persistence, and contributor registration. Module-specific rules, defaults, validation
+ * and permissions belong to the owning module (e.g. Cash Advance `settings/`).
+ */
 @Injectable()
 export class ModuleSettingsService {
+  private readonly contributors = new Map<string, ModuleSettingsContributor>();
+
   constructor(
     private readonly books: BooksPrismaService,
     private readonly core: CoreLookupService,
     private readonly entitlements: EntitlementService,
   ) {}
 
-  private get companySettings() {
-    return this.books.persistence.moduleSetting;
+  /** Registers a module's effective settings under `key` in `GET /module-settings`. */
+  registerContributor(key: string, contributor: ModuleSettingsContributor) {
+    this.contributors.set(key, contributor);
   }
 
   async list(user: AuthUser, requestedBranchUnitId?: string) {
@@ -76,98 +59,42 @@ export class ModuleSettingsService {
       orderBy: [{ name: 'asc' }, { id: 'asc' }],
       select: { id: true, name: true, code: true },
     });
-    return { modules, branches, cashAdvance: await this.getCashAdvanceSettings(companyId, branchUnitId) };
+    const contributed = await Promise.all(
+      [...this.contributors.entries()].map(async ([key, contributor]) => [key, await contributor(companyId, branchUnitId)] as const),
+    );
+    return { modules, branches, ...Object.fromEntries(contributed) };
   }
 
-  async getCashAdvanceSettings(
+  async readLayers(
     companyId: number,
-    branchUnitId?: number | null,
-    { moduleSetting }: Pick<Prisma.TransactionClient, 'moduleSetting'> = this.books.persistence,
-  ): Promise<CashAdvanceSettings> {
-    const companyWhere = { companyId, branchUnitId: null, moduleCode: 'CA' };
-    const branch = branchUnitId ? await moduleSetting.findFirst({ where: { ...companyWhere, branchUnitId } }) : null;
-    const settings = settingValues((branch ?? (await moduleSetting.findFirst({ where: companyWhere })))?.settings);
-    const companyFallback =
-      branch &&
-      (typeof settings.autoCloseEnabled !== 'boolean' ||
-        (settings.journalVoucherReleaseMode !== 'COMBINED' && settings.journalVoucherReleaseMode !== 'SEPARATE'))
-        ? settingValues((await moduleSetting.findFirst({ where: companyWhere }))?.settings)
-        : {};
-    const autoClose = branch && typeof settings.autoCloseEnabled !== 'boolean' ? companyFallback.autoCloseEnabled : settings.autoCloseEnabled;
-    const journalVoucherReleaseMode =
-      branch && settings.journalVoucherReleaseMode !== 'COMBINED' && settings.journalVoucherReleaseMode !== 'SEPARATE'
-        ? companyFallback.journalVoucherReleaseMode
-        : settings.journalVoucherReleaseMode;
-    return {
-      approvalAmountEnabled: settings.approvalAmountEnabled === true,
-      autoCloseEnabled: typeof autoClose === 'boolean' ? autoClose : DefaultCashAdvanceSettings.autoCloseEnabled,
-      journalVoucherReleaseMode: journalVoucherReleaseMode === 'SEPARATE' ? 'SEPARATE' : 'COMBINED',
-      dueOffset:
-        typeof settings.dueOffset === 'number' && Number.isInteger(settings.dueOffset) && settings.dueOffset > 0 && settings.dueOffset <= 8760
-          ? settings.dueOffset
-          : DefaultCashAdvanceSettings.dueOffset,
-      dueOffsetUnit: settings.dueOffsetUnit === 'DAYS' ? 'DAYS' : 'HOURS',
-      defaultLiquidationDueDays:
-        typeof settings.defaultLiquidationDueDays === 'number' &&
-        Number.isInteger(settings.defaultLiquidationDueDays) &&
-        settings.defaultLiquidationDueDays >= 0 &&
-        settings.defaultLiquidationDueDays <= 3650
-          ? settings.defaultLiquidationDueDays
-          : DefaultCashAdvanceSettings.defaultLiquidationDueDays,
-      allowLiquidationTermOverride:
-        typeof settings.allowLiquidationTermOverride === 'boolean'
-          ? settings.allowLiquidationTermOverride
-          : DefaultCashAdvanceSettings.allowLiquidationTermOverride,
-      defaultLimit:
-        typeof settings.defaultLimit === 'number' && Number.isFinite(settings.defaultLimit) && settings.defaultLimit >= 0 ? settings.defaultLimit : null,
-      allowPartyLimitOverride: typeof settings.allowPartyLimitOverride === 'boolean' ? settings.allowPartyLimitOverride : true,
-      allowConcurrentRequests:
-        typeof settings.allowConcurrentRequests === 'boolean' ? settings.allowConcurrentRequests : DefaultCashAdvanceSettings.allowConcurrentRequests,
-      allowMultipleRefundDestinations: typeof settings.allowMultipleRefundDestinations === 'boolean' ? settings.allowMultipleRefundDestinations : false,
-      allowedRefundDocumentTypes:
-        Array.isArray(settings.allowedRefundDocumentTypes) &&
-        settings.allowedRefundDocumentTypes.length > 0 &&
-        settings.allowedRefundDocumentTypes.every((type) => CashAdvanceRefundDocumentTypes.some((allowed) => allowed === type))
-          ? [...new Set(settings.allowedRefundDocumentTypes as CashAdvanceRefundDocumentType[])]
-          : [...DefaultCashAdvanceSettings.allowedRefundDocumentTypes],
-    };
+    branchUnitId: number | null | undefined,
+    moduleCode: string,
+    { moduleSetting }: ModuleSettingClient = this.books.persistence,
+  ): Promise<ModuleSettingLayers> {
+    const companyWhere = { companyId, branchUnitId: null, moduleCode };
+    const [company, branch] = await Promise.all([
+      moduleSetting.findFirst({ where: companyWhere, orderBy: { id: 'asc' } }),
+      branchUnitId ? moduleSetting.findFirst({ where: { ...companyWhere, branchUnitId }, orderBy: { id: 'asc' } }) : null,
+    ]);
+    return { company: settingValues(company?.settings), branch: branch ? settingValues(branch.settings) : null };
   }
 
-  async saveCashAdvanceSettings(user: AuthUser, dto: SaveCashAdvanceSettingsDto) {
-    const companyId = this.getCompanyId(user);
-    await this.core.assertCompanyAccess(user, companyId);
-    ensureModuleAction(user, companyId, 'MS', PermissionAction.UPDATE, 'You do not have permission to update Module Settings.');
-    const branchUnitId = dto.branchUnitId ?? null;
-    if (branchUnitId !== null) await this.assertBranch(companyId, branchUnitId);
-    const current =
-      dto.autoCloseEnabled === undefined || dto.allowedRefundDocumentTypes === undefined || dto.journalVoucherReleaseMode === undefined
-        ? await this.getCashAdvanceSettings(companyId, branchUnitId)
-        : null;
-    const settings: CashAdvanceSettings = {
-      approvalAmountEnabled: dto.approvalAmountEnabled ?? false,
-      autoCloseEnabled: dto.autoCloseEnabled ?? current?.autoCloseEnabled ?? DefaultCashAdvanceSettings.autoCloseEnabled,
-      journalVoucherReleaseMode: dto.journalVoucherReleaseMode ?? current?.journalVoucherReleaseMode ?? DefaultCashAdvanceSettings.journalVoucherReleaseMode,
-      dueOffset: dto.dueOffset,
-      dueOffsetUnit: dto.dueOffsetUnit,
-      defaultLiquidationDueDays: dto.defaultLiquidationDueDays ?? DefaultCashAdvanceSettings.defaultLiquidationDueDays,
-      allowLiquidationTermOverride: dto.allowLiquidationTermOverride ?? DefaultCashAdvanceSettings.allowLiquidationTermOverride,
-      defaultLimit: dto.defaultLimit ?? null,
-      allowPartyLimitOverride: dto.allowPartyLimitOverride,
-      allowConcurrentRequests: dto.allowConcurrentRequests,
-      allowMultipleRefundDestinations: dto.allowMultipleRefundDestinations ?? false,
-      allowedRefundDocumentTypes:
-        dto.allowedRefundDocumentTypes ?? current?.allowedRefundDocumentTypes ?? DefaultCashAdvanceSettings.allowedRefundDocumentTypes,
-    };
-    const existing = await this.companySettings.findFirst({ where: { companyId, branchUnitId, moduleCode: 'CA' }, select: { id: true } });
+  async writeLayer(companyId: number, branchUnitId: number | null, moduleCode: string, settings: Prisma.InputJsonObject, userId: number) {
+    const moduleSetting = this.books.persistence.moduleSetting;
+    const existing = await moduleSetting.findFirst({ where: { companyId, branchUnitId, moduleCode }, orderBy: { id: 'asc' }, select: { id: true } });
     if (existing) {
-      await this.companySettings.update({ where: { id: existing.id }, data: { settings, updatedByUserId: user.id } });
+      await moduleSetting.update({ where: { id: existing.id }, data: { settings, updatedByUserId: userId } });
     } else {
-      await this.companySettings.create({ data: { companyId, branchUnitId, moduleCode: 'CA', settings, updatedByUserId: user.id } });
+      await moduleSetting.create({ data: { companyId, branchUnitId, moduleCode, settings, updatedByUserId: userId } });
     }
-    return { cashAdvance: settings };
   }
 
-  private async assertBranch(companyId: number, branchUnitId: number): Promise<void> {
+  /** Removes a branch override so the branch inherits the company values again. */
+  async removeBranchLayer(companyId: number, branchUnitId: number, moduleCode: string) {
+    await this.books.persistence.moduleSetting.deleteMany({ where: { companyId, branchUnitId, moduleCode } });
+  }
+
+  async assertBranch(companyId: number, branchUnitId: number): Promise<void> {
     if (!Number.isSafeInteger(branchUnitId) || branchUnitId < 1) throw new BadRequestException('Select an active branch.');
     const branch = await this.core.findFirstCompanyUnit({
       where: {
@@ -187,6 +114,6 @@ export class ModuleSettingsService {
   }
 }
 
-function settingValues(settings?: Prisma.JsonValue) {
+function settingValues(settings?: Prisma.JsonValue | null): ModuleSettingValues {
   return settings && typeof settings === 'object' && !Array.isArray(settings) ? settings : {};
 }

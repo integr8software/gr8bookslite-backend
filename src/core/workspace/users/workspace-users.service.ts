@@ -1,7 +1,8 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, HttpStatus, Injectable, Logger, NotFoundException, Optional } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import {
   AccessScopeLevel,
+  BillingPaymentPurpose,
   CompanyStatus,
   CompanyUnitType,
   MembershipRole,
@@ -21,6 +22,7 @@ import { CorePrismaService } from '../../../prisma/core-prisma.service';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { AuthService } from '../../auth/auth.service';
 import { AuthMailService } from '../../auth/services/auth-mail.service';
+import { BillingService } from '../../billing/billing.service';
 import { BooksCompanyProvisioningService } from '../../../books/company-provisioning/books-company-provisioning.service';
 import { WorkspaceAuditLogsService } from '../../../core/workspace/audit-logs/workspace-audit-logs.service';
 import { CreateWorkspaceUserDto } from './dto/create-workspace-user.dto';
@@ -47,6 +49,7 @@ export class WorkspaceUsersService {
     private readonly authMailService: AuthMailService,
     private readonly auditLogsService: WorkspaceAuditLogsService,
     private readonly booksCompanyProvisioningService: BooksCompanyProvisioningService,
+    private readonly billingService: BillingService,
     @Optional() private readonly booksPrismaProvider?: BooksPrismaService,
   ) {}
 
@@ -109,7 +112,26 @@ export class WorkspaceUsersService {
       throw new ConflictException('Email is already in use.');
     }
 
+    // Each company this user joins may charge a prorated add-on seat; the payment is consumed with the create.
+    const addOnPaymentAttemptIds: number[] = [];
+
+    for (const assignment of assignments) {
+      const paymentAttemptId = await this.billingService.requireAddOnPayment(user, {
+        companyId: assignment.companyId,
+        purpose: BillingPaymentPurpose.ADDITIONAL_USER,
+        paymentAttemptId: dto.addOnPayments?.find((payment) => payment.companyId === assignment.companyId)?.paymentAttemptId,
+      });
+
+      if (paymentAttemptId) {
+        addOnPaymentAttemptIds.push(paymentAttemptId);
+      }
+    }
+
     const createdUser = await this.prisma.$transaction(async (tx) => {
+      for (const paymentAttemptId of addOnPaymentAttemptIds) {
+        await this.billingService.claimAddOnPaymentAttempt(tx, paymentAttemptId);
+      }
+
       const workspaceUser = await tx.user.create({
         data: {
           email: normalizedEmail,
@@ -182,6 +204,22 @@ export class WorkspaceUsersService {
       if (userWithNewEmail) {
         throw new ConflictException('Email is already in use.');
       }
+    }
+
+    // Joining another company adds a seat, so it is blocked while the User add-on is inactive.
+    const currentCompanyIds = (
+      await this.prisma.membership.findMany({
+        where: { userId, status: { not: MembershipStatus.REMOVED } },
+        select: { companyId: true },
+      })
+    ).map(({ companyId }) => companyId);
+
+    if (assignments.some(({ companyId }) => !currentCompanyIds.includes(companyId)) && !(await this.billingService.getUsageAddOnAvailability()).user) {
+      throw new ForbiddenException({
+        statusCode: HttpStatus.FORBIDDEN,
+        code: 'ADDON_UNAVAILABLE',
+        message: 'Additional users are not available for purchase right now.',
+      });
     }
 
     const updatedUser = await this.prisma.$transaction(async (tx) => {

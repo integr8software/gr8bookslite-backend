@@ -21,6 +21,7 @@ const TransactionNumberRecordSources: Record<string, { delegate: string; numberF
   BI: { delegate: 'billingInvoice', numberField: 'transactionNo', branchScoped: true },
   BS: { delegate: 'billingStatement', numberField: 'transactionNo', branchScoped: true },
   CA: { delegate: 'cashAdvance', numberField: 'transNo', branchScoped: false },
+  CATM: { delegate: 'cashAdvanceType', numberField: 'code', branchScoped: false },
   CM: { delegate: 'creditMemo', numberField: 'transactionNo', branchScoped: true },
   CR: { delegate: 'collectionReceipt', numberField: 'transactionNo', branchScoped: true },
   CV: { delegate: 'cashVoucher', numberField: 'voucherNo', branchScoped: false },
@@ -31,6 +32,9 @@ const TransactionNumberRecordSources: Record<string, { delegate: string; numberF
   PCV: { delegate: 'pettyCashVoucher', numberField: 'transactionNo', branchScoped: false },
   PCR: { delegate: 'pettyCashReplenishment', numberField: 'transactionNo', branchScoped: false },
   PM: { delegate: 'party', numberField: 'partyCodeNo', branchScoped: false },
+  // PCF/RF Count Sheet (module PRCS) is numbered per fund type; both share the company-wide unique sheet number.
+  PCCS: { delegate: 'pcfRfCountSheet', numberField: 'sheetNo', branchScoped: false },
+  RFCS: { delegate: 'pcfRfCountSheet', numberField: 'sheetNo', branchScoped: false },
   PO: { delegate: 'purchaseOrder', numberField: 'transNo', branchScoped: true },
   PR: { delegate: 'purchaseRequest', numberField: 'transNo', branchScoped: true },
   PVR: { delegate: 'provisionalReceipt', numberField: 'transactionNo', branchScoped: true },
@@ -75,6 +79,7 @@ export class TransactionNumberSequencesService {
       sequences: modules.map((module) =>
         mapModuleTransactionNumberSetup({
           activeBranchIds,
+          branchScoped: TransactionNumberRecordSources[module.code]?.branchScoped ?? true,
           module,
           sequences: sequencesByModuleId.get(module.id) ?? [],
         }),
@@ -122,6 +127,10 @@ export class TransactionNumberSequencesService {
 
     if (!module) {
       throw new NotFoundException('Transaction module not found.');
+    }
+
+    if (TransactionNumberRecordSources[module.code]?.branchScoped === false && dto.scope !== 'all') {
+      throw new BadRequestException(`${module.name} numbering must cover all branches.`);
     }
 
     const branchUnitIds = dto.scope === 'all' ? branches.map((branch) => branch.id) : await this.resolveBranchUnitIds(companyId, dto.branchUnitIds);
@@ -177,6 +186,7 @@ export class TransactionNumberSequencesService {
       message: 'Transaction number setup updated.',
       sequence: mapModuleTransactionNumberSetup({
         activeBranchIds: branches.map((branch) => branch.id),
+        branchScoped: TransactionNumberRecordSources[module.code]?.branchScoped ?? true,
         module,
         sequences: updatedSequences,
       }),
@@ -188,9 +198,12 @@ export class TransactionNumberSequencesService {
     await this.ensureCompanyAdminAccess(user, companyId);
     const module = await this.core.findFirstModule({
       where: { OR: RegistryModuleTypeWhere, id: moduleId, isActive: true },
-      select: { code: true },
+      select: { code: true, name: true },
     });
     if (!module) throw new NotFoundException('Transaction module not found.');
+    if (TransactionNumberRecordSources[module.code]?.branchScoped === false && dto.scope !== 'all') {
+      throw new BadRequestException(`${module.name} numbering must cover all branches.`);
+    }
 
     const branchUnitIds =
       dto.scope === 'all' ? (await this.findBranches(companyId)).map((branch) => branch.id) : await this.resolveBranchUnitIds(companyId, dto.branchUnitIds);
@@ -301,6 +314,7 @@ export class TransactionNumberSequencesService {
       message: 'Transaction number sequence reset.',
       sequence: mapModuleTransactionNumberSetup({
         activeBranchIds: branches.map((branch) => branch.id),
+        branchScoped: TransactionNumberRecordSources[module.code]?.branchScoped ?? true,
         module,
         sequences: result,
       }),

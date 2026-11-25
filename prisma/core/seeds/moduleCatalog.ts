@@ -1,5 +1,10 @@
 import { ModuleCategory } from '#gr8neo/prisma/core';
 
+export type ModuleCatalogPermission = {
+  code: string;
+  name: string;
+};
+
 export type ModuleCatalogEntry = {
   code: string;
   name: string;
@@ -7,12 +12,25 @@ export type ModuleCatalogEntry = {
   type?: string[];
   category?: ModuleCategory;
   system?: string;
+  /**
+   * Permission rows owned by this module besides its primary permission (same code as
+   * the module). They are assigned independently and never open module navigation.
+   */
+  extraPermissions?: ModuleCatalogPermission[];
+  /**
+   * The module only keys a transaction number sequence (for example one of several document types
+   * inside one transaction module). It gets no permission row and no navigation; access comes from
+   * the owning module.
+   */
+  numberingOnly?: boolean;
 };
 
 const Dashboard = ['dashboard'];
 const Maintenance = ['maintenance'];
 const MaintenanceRegistry = ['maintenance', 'registry'];
+const Transaction = ['transaction'];
 const TransactionRegistry = ['transaction', 'registry'];
+const NumberingRegistry = ['registry'];
 const ReportModule = ['report'];
 
 export const ModuleCatalog: ModuleCatalogEntry[] = [
@@ -44,6 +62,12 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     name: 'Expense/Disbursement Type Maintenance',
     icon: 'fileCog',
     type: Maintenance,
+  },
+  {
+    code: 'CATM',
+    name: 'Cash Advance Type Maintenance',
+    icon: 'cashOut',
+    type: MaintenanceRegistry,
   },
   {
     code: 'CTM',
@@ -260,6 +284,8 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     name: 'Cash Advance',
     icon: 'cashOut',
     type: TransactionRegistry,
+    // One permission grants viewing, editing, and saving Cash Advance settings.
+    extraPermissions: [{ code: 'CA_SETTINGS', name: 'Cash Advance Settings' }],
   },
   {
     code: 'PCV',
@@ -274,10 +300,24 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     type: TransactionRegistry,
   },
   {
-    code: 'CS',
-    name: 'Count Sheet',
+    code: 'PRCS',
+    name: 'PCF/RF Count Sheet',
     icon: 'cashOut',
-    type: TransactionRegistry,
+    type: Transaction,
+  },
+  {
+    code: 'PCCS',
+    name: 'Petty Cash Count Sheet',
+    icon: 'cashOut',
+    type: NumberingRegistry,
+    numberingOnly: true,
+  },
+  {
+    code: 'RFCS',
+    name: 'Revolving Fund Count Sheet',
+    icon: 'cashOut',
+    type: NumberingRegistry,
+    numberingOnly: true,
   },
   {
     code: 'RF',

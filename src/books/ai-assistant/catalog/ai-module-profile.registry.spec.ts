@@ -4,7 +4,8 @@ import { AiToolRegistry } from '../tools/ai-tool.registry';
 
 describe('AiModuleProfileRegistry', () => {
   it('has exactly one profile for every backend module catalog entry', () => {
-    const catalogCodes = ModuleCatalog.filter((module) => !module.system || module.system === 'BOOKS')
+    // Numbering-only modules key a number sequence and are never opened, so they have no profile.
+    const catalogCodes = ModuleCatalog.filter((module) => (!module.system || module.system === 'BOOKS') && !module.numberingOnly)
       .map((module) => module.code)
       .sort();
     const profileCodes = AiModuleProfiles.map((profile) => profile.moduleCode).sort();
@@ -39,6 +40,8 @@ describe('AiModuleProfileRegistry', () => {
 
   it('matches the most specific module when names overlap', () => {
     expect(findAiModuleProfile('open cash advance')?.moduleCode).toBe('CA');
+    expect(findAiModuleProfile('open cash advance type')?.moduleCode).toBe('CATM');
+    expect(findAiModuleProfile('explain cash advance types')?.moduleCode).toBe('CATM');
     expect(findAiModuleProfile('explain petty cash replenishment')?.moduleCode).toBe('PCR');
   });
 
