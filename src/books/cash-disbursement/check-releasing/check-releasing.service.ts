@@ -27,7 +27,7 @@ const toDateText = (value: Date | null | undefined) => (value ? value.toISOStrin
 const voucherInclude = {
   details: {
     orderBy: { lineNumber: 'asc' },
-    include: { sourceAllocations: { select: { cashAdvance: { select: { transactionNo: true } } } } },
+    include: { cashAdvance: { select: { transactionNo: true } } },
   },
   checkReleases: true,
   cashAdvance: { select: { transactionNo: true } },
@@ -117,10 +117,9 @@ export class CheckReleasingService {
   private toRecords(voucher: Prisma.DisbursementVoucherGetPayload<{ include: typeof voucherInclude }>): CheckReleasingRecordDto[] {
     const cashAdvanceNos = [
       ...new Set(
-        [
-          voucher.cashAdvance?.transactionNo,
-          ...voucher.details.flatMap((line) => line.sourceAllocations.map((allocation) => allocation.cashAdvance?.transactionNo)),
-        ].filter((value): value is string => Boolean(value)),
+        [voucher.cashAdvance?.transactionNo, ...voucher.details.map((line) => line.cashAdvance?.transactionNo)].filter((value): value is string =>
+          Boolean(value),
+        ),
       ),
     ];
     return listDisbursementVoucherChecks(voucher).map((check) => {

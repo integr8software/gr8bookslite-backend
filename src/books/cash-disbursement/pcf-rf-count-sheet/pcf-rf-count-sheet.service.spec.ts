@@ -212,7 +212,8 @@ describe('PcfRfCountSheetService', () => {
     expect(Number(data.actualPettyCashOnHand)).toBe(4250);
     expect(Number(data.overShortAmount)).toBe(-750);
     expect(data.checks.create[0]).toMatchObject({ dvId: 41n, dvNo: 'DV000041', checkNo: '000123' });
-    expect(data.vouchers.create[0]).toMatchObject({ sourceModule: 'PCV', pcvId: 9n, pcvNo: 'PCV000009' });
+    expect(data.vouchers.create[0]).toMatchObject({ pettyCashVoucherId: 9n, revolvingFundId: null, pcvNo: 'PCV000009' });
+    expect(data.vouchers.create[0]).not.toHaveProperty('sourceModule');
   });
 
   it('leaves the responsibility center empty when none is chosen', async () => {

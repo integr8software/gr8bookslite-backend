@@ -5,9 +5,6 @@ export class RequestForPaymentVoucherCandidateLineDto {
   @ApiProperty({ example: '34' })
   id: string;
 
-  @ApiProperty({ description: 'Value for the voucher line referenceId', example: 'RFP-DETAIL:34' })
-  referenceId: string;
-
   @ApiProperty({ example: 1 })
   lineNumber: number;
 

@@ -35,9 +35,9 @@ export type RequestForPaymentConsumer = { type: RequestForPaymentConsumerType; i
 
 export type RequestForPaymentLineConsumption = { reserved: number; paid: number };
 
-type ReadClient = Pick<Prisma.TransactionClient, 'cashVoucherSourceAllocation' | 'disbursementVoucherSourceAllocation' | 'pettyCashVoucherDetail'>;
+type ReadClient = Pick<Prisma.TransactionClient, 'cashVoucherDetail' | 'disbursementVoucherDetail' | 'pettyCashVoucherDetail'>;
 
-/** Reserved and paid amounts per Request for Payment line id. */
+/** Reserved and paid amounts per Request for Payment line id. Each consuming voucher line uses its own net payable amount. */
 export async function getRequestForPaymentLineConsumption(
   client: ReadClient,
   companyId: number,
@@ -49,27 +49,22 @@ export async function getRequestForPaymentLineConsumption(
 
   const sourceLine = { requestForPaymentId: { in: requestForPaymentIds } };
   const excludeId = (type: RequestForPaymentConsumerType) => (exclude?.type === type && exclude.id ? { id: { not: exclude.id } } : {});
-  const [cashAllocations, disbursementAllocations, pettyCashLines] = await Promise.all([
-    client.cashVoucherSourceAllocation.findMany({
+  const [cashLines, disbursementLines, pettyCashLines] = await Promise.all([
+    client.cashVoucherDetail.findMany({
       where: {
+        companyId,
         requestForPaymentDetail: sourceLine,
-        cashVoucherDetail: { companyId, voucher: { deletedAt: null, status: { in: RfpReservingCashVoucherStatuses }, ...excludeId('CV') } },
+        voucher: { deletedAt: null, status: { in: RfpReservingCashVoucherStatuses }, ...excludeId('CV') },
       },
-      select: { requestForPaymentDetailId: true, amountApplied: true, cashVoucherDetail: { select: { voucher: { select: { status: true } } } } },
+      select: { requestForPaymentDetailId: true, netPayableAmount: true, voucher: { select: { status: true } } },
     }),
-    client.disbursementVoucherSourceAllocation.findMany({
+    client.disbursementVoucherDetail.findMany({
       where: {
+        companyId,
         requestForPaymentDetail: sourceLine,
-        disbursementVoucherDetail: {
-          companyId,
-          voucher: { deletedAt: null, status: { in: RfpReservingDisbursementVoucherStatuses }, ...excludeId('DV') },
-        },
+        voucher: { deletedAt: null, status: { in: RfpReservingDisbursementVoucherStatuses }, ...excludeId('DV') },
       },
-      select: {
-        requestForPaymentDetailId: true,
-        amountApplied: true,
-        disbursementVoucherDetail: { select: { voucher: { select: { status: true } } } },
-      },
+      select: { requestForPaymentDetailId: true, netPayableAmount: true, voucher: { select: { status: true } } },
     }),
     client.pettyCashVoucherDetail.findMany({
       where: {
@@ -91,15 +86,11 @@ export async function getRequestForPaymentLineConsumption(
       paid: paid ? roundMoney(current.paid + value) : current.paid,
     });
   };
-  for (const allocation of cashAllocations) {
-    add(allocation.requestForPaymentDetailId, allocation.amountApplied, PaidCashVoucherStatuses.includes(allocation.cashVoucherDetail.voucher.status));
+  for (const line of cashLines) {
+    add(line.requestForPaymentDetailId, line.netPayableAmount, PaidCashVoucherStatuses.includes(line.voucher.status));
   }
-  for (const allocation of disbursementAllocations) {
-    add(
-      allocation.requestForPaymentDetailId,
-      allocation.amountApplied,
-      PaidDisbursementVoucherStatuses.includes(allocation.disbursementVoucherDetail.voucher.status),
-    );
+  for (const line of disbursementLines) {
+    add(line.requestForPaymentDetailId, line.netPayableAmount, PaidDisbursementVoucherStatuses.includes(line.voucher.status));
   }
   for (const line of pettyCashLines) {
     add(line.requestForPaymentDetailId, line.netPayableAmount, PaidPettyCashVoucherStatuses.includes(line.pettyCashVoucher.status));
@@ -137,16 +128,4 @@ export function summarizeRequestForPaymentBalance(
   reservedAmount = roundMoney(reservedAmount);
   paidAmount = roundMoney(paidAmount);
   return { totalAmount, reservedAmount, paidAmount, balanceAmount: roundMoney(Math.max(0, totalAmount - reservedAmount)), lines };
-}
-
-/** CV/DV lines carry the Request for Payment line in referenceId as RFP-DETAIL:<id>. */
-export const RequestForPaymentDetailReferencePrefix = 'RFP-DETAIL:';
-
-export function formatRequestForPaymentDetailReference(detailId: bigint | string) {
-  return `${RequestForPaymentDetailReferencePrefix}${detailId.toString()}`;
-}
-
-export function parseRequestForPaymentDetailReference(reference: string | null | undefined): bigint | null {
-  const match = /^RFP-DETAIL:(\d+)$/i.exec(reference?.trim() ?? '');
-  return match ? BigInt(match[1]) : null;
 }

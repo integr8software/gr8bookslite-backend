@@ -8,7 +8,6 @@ import {
   PurchaseOrderStatus,
 } from '#gr8neo/prisma/books';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
-import { AdvanceToSupplierCopySourceLabel, formatAdvanceToSupplierReference } from './copy-from/advance-to-supplier-copy-source.service';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
@@ -555,15 +554,13 @@ export class AdvancesToSuppliersService {
   }
 
   private async assertStatusChangeAllowedWhenUsed(companyId: number, recordId: bigint, transactionNo: string, targetStatus: AdvancesToSuppliers) {
-    const references = [recordId.toString(), transactionNo, formatAdvanceToSupplierReference(transactionNo)];
     const [cashUsage, disbursementUsage] = await Promise.all([
       this.prisma.cashVoucherDetail.findFirst({
         where: {
           companyId,
-          referenceId: { in: references },
+          advancesToSupplierId: recordId,
           voucher: {
             deletedAt: null,
-            referenceModule: AdvanceToSupplierCopySourceLabel,
             status: { in: [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.POSTED] },
           },
         },
@@ -572,10 +569,9 @@ export class AdvancesToSuppliersService {
       this.prisma.disbursementVoucherDetail.findFirst({
         where: {
           companyId,
-          referenceId: { in: references },
+          advancesToSupplierId: recordId,
           voucher: {
             deletedAt: null,
-            referenceModule: AdvanceToSupplierCopySourceLabel,
             status: { in: [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.POSTED] },
           },
         },

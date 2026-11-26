@@ -585,25 +585,26 @@ export class RequestForPaymentService {
     const sourceKeys = new Set<string>();
     const sourceSnapshots = await Promise.all(
       details.map(async (detail) => {
-        const { sourceModule, sourceRecordId, sourceDetailId } = detail;
-        if (!sourceModule && !sourceRecordId && !sourceDetailId) return null;
-        if (!sourceModule || !sourceRecordId || !sourceDetailId) {
-          throw new BadRequestException('Copied request lines require a source module, document ID, and line ID.');
+        if (detail.purchaseOrderEntryId && detail.accountsPayableVoucherDetailId) {
+          throw new BadRequestException('A Request for Payment line can copy from one source line only.');
         }
-        if (sourceModule !== 'PO' && sourceModule !== 'APV') throw new BadRequestException('Unsupported Copy From source.');
+        const sourceModule = detail.purchaseOrderEntryId ? ('PO' as const) : detail.accountsPayableVoucherDetailId ? ('APV' as const) : null;
+        if (!sourceModule) return null;
         if (branchUnitId === null) throw new BadRequestException('Select a branch before copying a source document.');
-        const recordId = parsePositiveBigIntId(sourceRecordId, 'Source Document ID');
-        const lineId = parsePositiveBigIntId(sourceDetailId, 'Source Line ID');
+        const lineId =
+          sourceModule === 'PO'
+            ? parsePositiveBigIntId(detail.purchaseOrderEntryId!, 'Purchase Order line ID')
+            : parsePositiveBigIntId(detail.accountsPayableVoucherDetailId!, 'Accounts Payable Voucher line ID');
         const sourceKey = `${sourceModule}:${lineId}`;
         if (sourceKeys.has(sourceKey)) throw new BadRequestException('A source line can only be copied once into a Request for Payment.');
         sourceKeys.add(sourceKey);
-        const previous = previousDetails.find(
-          (line) => line.sourceModule === sourceModule && line.sourceRecordId === recordId && line.sourceDetailId === lineId,
+        const previous = previousDetails.find((line) =>
+          sourceModule === 'PO' ? line.purchaseOrderEntryId === lineId : line.accountsPayableVoucherDetailId === lineId,
         );
         if (previous)
           return {
             sourceModule,
-            sourceRecordId: recordId,
+            sourceRecordId: (sourceModule === 'PO' ? previous.purchaseOrderId : previous.accountsPayableVoucherId)!,
             sourceDetailId: lineId,
             sourceTransactionNoSnapshot: previous.sourceTransactionNoSnapshot,
             sourcePartyCodeSnapshot: previous.sourcePartyCodeSnapshot,
@@ -613,13 +614,13 @@ export class RequestForPaymentService {
           };
         if (sourceModule === 'PO') {
           const source = await tx.purchaseOrder.findFirst({
-            where: { id: recordId, companyId, branchUnitId, deletedAt: null, status: PurchaseOrderStatus.POSTED },
+            where: { companyId, branchUnitId, deletedAt: null, status: PurchaseOrderStatus.POSTED, entries: { some: { id: lineId } } },
             include: { entries: { where: { id: lineId } } },
           });
           if (!source || source.entries.length !== 1) throw new BadRequestException('The selected Purchase Order line is no longer available.');
           return {
             sourceModule,
-            sourceRecordId: recordId,
+            sourceRecordId: source.id,
             sourceDetailId: lineId,
             sourceTransactionNoSnapshot: source.transNo,
             sourcePartyCodeSnapshot: source.partyCodeSnapshot,
@@ -630,7 +631,7 @@ export class RequestForPaymentService {
         }
         const source = await tx.accountsPayableVoucher.findFirst({
           where: {
-            apvId: recordId,
+            details: { some: { id: lineId } },
             companyId,
             branchUnitId,
             deletedAt: null,
@@ -641,7 +642,7 @@ export class RequestForPaymentService {
         if (!source || source.details.length !== 1) throw new BadRequestException('The selected Accounts Payable Voucher line is no longer available.');
         return {
           sourceModule,
-          sourceRecordId: recordId,
+          sourceRecordId: source.apvId,
           sourceDetailId: lineId,
           sourceTransactionNoSnapshot: source.transactionNo,
           sourcePartyCodeSnapshot: source.partyCodeSnapshot,
@@ -694,7 +695,11 @@ export class RequestForPaymentService {
           lineNumber: detail.lineNumber ?? index + 1,
           date: detail.date ? new Date(detail.date) : null,
           particulars: cleanOptional(detail.particulars),
-          ...source,
+          sourceTransactionNoSnapshot: source?.sourceTransactionNoSnapshot ?? null,
+          sourcePartyCodeSnapshot: source?.sourcePartyCodeSnapshot ?? null,
+          sourcePartyNameSnapshot: source?.sourcePartyNameSnapshot ?? null,
+          sourceCurrencyCodeSnapshot: source?.sourceCurrencyCodeSnapshot ?? null,
+          sourceAmountSnapshot: source?.sourceAmountSnapshot ?? null,
           // Copy From links by id: the validated source document and line get real foreign keys.
           purchaseOrderId: source?.sourceModule === 'PO' ? source.sourceRecordId : null,
           purchaseOrderEntryId: source?.sourceModule === 'PO' ? source.sourceDetailId : null,
@@ -958,9 +963,10 @@ export class RequestForPaymentService {
         id: detail.id.toString(),
         lineNumber: detail.lineNumber,
         date: detail.date?.toISOString().slice(0, 10),
-        sourceModule: detail.sourceModule,
-        sourceRecordId: detail.sourceRecordId?.toString() ?? null,
-        sourceDetailId: detail.sourceDetailId?.toString() ?? null,
+        purchaseOrderId: detail.purchaseOrderId?.toString() ?? null,
+        purchaseOrderEntryId: detail.purchaseOrderEntryId?.toString() ?? null,
+        accountsPayableVoucherId: detail.accountsPayableVoucherId?.toString() ?? null,
+        accountsPayableVoucherDetailId: detail.accountsPayableVoucherDetailId?.toString() ?? null,
         sourceTransactionNoSnapshot: detail.sourceTransactionNoSnapshot,
         sourcePartyCodeSnapshot: detail.sourcePartyCodeSnapshot,
         sourcePartyNameSnapshot: detail.sourcePartyNameSnapshot,

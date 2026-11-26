@@ -1,11 +1,13 @@
 import { resolveCashAdvanceReleaseAccount } from '../cash-advance/copy-from/cash-advance-release-account';
-import { resolvePaymentVoucherSourceLinks } from '../shared/payment-voucher-source-link.util';
-import { resolveCashVoucherPaymentType } from '../shared/payment-voucher-payment-type.util';
 import {
-  getPaymentVoucherRequestForPaymentLines,
-  RequestForPaymentCopySourceLabel,
-  RequestForPaymentCopySourceService,
-} from '../request-for-payment/copy-from/request-for-payment-copy-source.service';
+  parsePaymentVoucherLineSource,
+  pickPaymentVoucherLineSource,
+  resolvePaymentVoucherSourceLinks,
+  resolvePaymentVoucherSourceModule,
+  type PaymentVoucherSourceModule,
+} from '../shared/payment-voucher-source';
+import { resolveCashVoucherPaymentType } from '../shared/payment-voucher-payment-type.util';
+import { RequestForPaymentCopySourceService } from '../request-for-payment/copy-from/request-for-payment-copy-source.service';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import {
@@ -35,17 +37,10 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { assertBankCheckNumbersAvailable } from '../../maintenance/bank-masterfile/bank-masterfile.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { resolveTaxId } from '../../../common/utils/tax.util';
-import {
-  AccountsPayableVoucherCopySourceLabel,
-  AccountsPayableVoucherCopySourceService,
-} from '../../accounts-payable/accounts-payable-voucher/copy-from/accounts-payable-voucher-copy-source.service';
+import { AccountsPayableVoucherCopySourceService } from '../../accounts-payable/accounts-payable-voucher/copy-from/accounts-payable-voucher-copy-source.service';
 import { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
 import { AdvanceToSupplierCopySourceService } from '../advances-to-suppliers/copy-from/advance-to-supplier-copy-source.service';
-import {
-  CashAdvanceCopySourceService,
-  CashAdvanceCopySourceLabel,
-  CashAdvanceReimbursementCopySourceLabel,
-} from '../cash-advance/copy-from/cash-advance-copy-source.service';
+import { CashAdvanceCopySourceService } from '../cash-advance/copy-from/cash-advance-copy-source.service';
 import { CashAdvanceSettlementService } from '../cash-advance/cash-advance-settlement.service';
 import { CashAdvanceSettlementDocumentPurpose } from '#gr8neo/prisma/books';
 import { PettyCashReplenishmentCopySourceService } from '../petty-cash-replenishment/copy-from/petty-cash-replenishment-copy-source.service';
@@ -316,7 +311,10 @@ export class CashVoucherService {
             this.core.numberingReferences(),
           )
         : null;
-    const details = this.normalizeAccountsPayableVoucherCopiedDetails(dto.details ?? [], normalized.amount, dto.referenceModule, dto.voucherReferenceNo);
+    const lineSources = (dto.details ?? []).map(parsePaymentVoucherLineSource);
+    const cashAdvanceReimbursementId = parseOptionalPositiveBigIntId(dto.cashAdvanceReimbursementId);
+    const sourceModule = resolvePaymentVoucherSourceModule(lineSources, cashAdvanceReimbursementId);
+    const details = this.normalizeAccountsPayableVoucherCopiedDetails(dto.details ?? [], normalized.amount, sourceModule);
     const effectiveDto = { ...dto, details };
 
     if (this.requiresSubmissionValidation(targetStatus)) {
@@ -359,7 +357,6 @@ export class CashVoucherService {
           details,
           partyCode: references.party?.partyCodeNo || dto.partyCode?.trim() || '',
           partyId: references.party?.id ?? null,
-          referenceModule: effectiveDto.referenceModule,
           target: 'cash-voucher',
         });
         await this.advanceToSupplierCopySourceService.validateCopiedDetails(tx, {
@@ -369,7 +366,6 @@ export class CashVoucherService {
           details,
           partyCode: references.party?.partyCodeNo || dto.partyCode?.trim() || '',
           partyId: references.party?.id ?? null,
-          referenceModule: effectiveDto.referenceModule,
           target: 'cash-voucher',
         });
         const cashAdvanceReleaseConfirmations = await this.cashAdvanceCopySourceService.validateCopiedDetails(tx, {
@@ -379,7 +375,6 @@ export class CashVoucherService {
           details,
           partyCode: references.party?.partyCodeNo || dto.partyCode?.trim() || '',
           partyId: references.party?.id ?? null,
-          referenceModule: effectiveDto.referenceModule,
           target: 'cash-voucher',
           releaseConfirmation: dto.cashAdvanceReleaseConfirmation,
         });
@@ -398,7 +393,6 @@ export class CashVoucherService {
           details,
           partyCode: references.party?.partyCodeNo || dto.partyCode?.trim() || '',
           partyId: references.party?.id ?? null,
-          referenceModule: effectiveDto.referenceModule,
           target: 'cash-voucher',
         });
         await this.revolvingFundReplenishmentCopySourceService.validateCopiedDetails(tx, {
@@ -408,7 +402,6 @@ export class CashVoucherService {
           details,
           partyCode: references.party?.partyCodeNo || dto.partyCode?.trim() || '',
           partyId: references.party?.id ?? null,
-          referenceModule: effectiveDto.referenceModule,
           target: 'cash-voucher',
         });
         await this.requestForPaymentCopySourceService.validateCopiedDetails(tx, {
@@ -417,7 +410,6 @@ export class CashVoucherService {
           currencyCode: normalized.currencyCode,
           details,
           partyId: references.party?.id ?? null,
-          referenceModule: effectiveDto.referenceModule,
         });
         const paymentType = await resolveCashVoucherPaymentType(tx, companyId, {
           paymentTypeId: effectiveDto.paymentTypeId,
@@ -434,18 +426,11 @@ export class CashVoucherService {
             temporaryTransactionNo,
             documentDate: normalized.documentDate,
             paymentDueDate: normalized.paymentDueDate,
-            referenceId: parseOptionalPositiveBigIntId(
-              effectiveDto.referenceId ?? effectiveDto.details?.find((line) => /^\d+$/.test(line.referenceId ?? ''))?.referenceId,
-            ),
             referenceNoSnapshot: cleanOptional(effectiveDto.referenceNoSnapshot ?? effectiveDto.referenceNo),
-            referenceModule: cleanOptional(effectiveDto.referenceModule),
             voucherReferenceNoSnapshot: cleanOptional(effectiveDto.voucherReferenceNo),
             invoiceReferenceNoSnapshot: cleanOptional(effectiveDto.invoiceReferenceNo),
             // Copy From links by id: the copied source document as a real foreign key.
-            ...(await resolvePaymentVoucherSourceLinks(tx, companyId, {
-              referenceModule: effectiveDto.referenceModule,
-              referenceNos: [effectiveDto.voucherReferenceNo, effectiveDto.referenceNoSnapshot ?? effectiveDto.referenceNo],
-            })),
+            ...(await resolvePaymentVoucherSourceLinks(tx, companyId, lineSources, cashAdvanceReimbursementId)),
             paymentMethod: paymentType.paymentMethod,
             paymentTypeId: paymentType.paymentTypeId,
             partyCodeSnapshot: references.party?.partyCodeNo || dto.partyCode?.trim() || '',
@@ -468,16 +453,7 @@ export class CashVoucherService {
         });
         await this.applySubmissionAuditData(tx, created.id, targetStatus, user.id ? Number(user.id) : null);
 
-        await this.replaceDetails(
-          tx,
-          created.id,
-          companyId,
-          branchUnitId,
-          references.details,
-          this.isAccountsPayableVoucherCopyPayload(effectiveDto.details ?? [], effectiveDto.referenceModule, effectiveDto.voucherReferenceNo)
-            ? AccountsPayableVoucherCopySourceLabel
-            : effectiveDto.referenceModule,
-        );
+        await this.replaceDetails(tx, created.id, companyId, branchUnitId, references.details);
         await this.replaceJournalEntries(
           tx,
           created.id,
@@ -490,13 +466,9 @@ export class CashVoucherService {
           targetStatus,
         );
 
-        if (effectiveDto.referenceModule === CashAdvanceReimbursementCopySourceLabel) {
-          const sourceIds = [
-            ...new Set((effectiveDto.details ?? []).map((line) => /^CA-REIMBURSEMENT:(\d+)$/i.exec(line.referenceId ?? '')?.[1]).filter(Boolean)),
-          ];
-          if (sourceIds.length !== 1) throw new BadRequestException('Copy exactly one Cash Advance reimbursement source.');
+        if (cashAdvanceReimbursementId) {
           await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
-            advanceId: BigInt(sourceIds[0]!),
+            advanceId: cashAdvanceReimbursementId,
             documentType: 'CV',
             documentId: created.id,
             purpose: CashAdvanceSettlementDocumentPurpose.REIMBURSEMENT,
@@ -570,14 +542,16 @@ export class CashVoucherService {
             this.core.numberingReferences(),
           )))
         : null;
-    const referenceModule = dto.referenceModule ?? current.referenceModule;
-    const details = this.normalizeAccountsPayableVoucherCopiedDetails(
-      dto.details ?? [],
-      normalized.amount,
-      referenceModule,
-      dto.voucherReferenceNo ?? current.voucherReferenceNoSnapshot,
-    );
-    const effectiveDto = { ...dto, details };
+    const currentReimbursementId =
+      current.cashAdvanceSettlementDocument?.purpose === CashAdvanceSettlementDocumentPurpose.REIMBURSEMENT
+        ? current.cashAdvanceSettlementDocument.cashAdvanceId
+        : null;
+    const cashAdvanceReimbursementId =
+      dto.cashAdvanceReimbursementId !== undefined ? parseOptionalPositiveBigIntId(dto.cashAdvanceReimbursementId) : currentReimbursementId;
+    const lineSources = dto.details ? dto.details.map(parsePaymentVoucherLineSource) : current.details.map(pickPaymentVoucherLineSource);
+    const sourceModule = resolvePaymentVoucherSourceModule(lineSources, cashAdvanceReimbursementId);
+    const details = this.normalizeAccountsPayableVoucherCopiedDetails(dto.details ?? [], normalized.amount, sourceModule);
+    const effectiveDto = { ...dto, details, cashAdvanceReimbursementId: cashAdvanceReimbursementId?.toString() ?? null };
 
     if (this.requiresSubmissionValidation(targetStatus)) {
       this.validateSubmittedHeader({
@@ -641,7 +615,6 @@ export class CashVoucherService {
           details,
           partyCode: references.party?.partyCodeNo || effectiveDto.partyCode?.trim() || current.partyCodeSnapshot,
           partyId: references.party?.id ?? current.partyId,
-          referenceModule,
           target: 'cash-voucher',
         });
         await this.advanceToSupplierCopySourceService.validateCopiedDetails(tx, {
@@ -652,7 +625,6 @@ export class CashVoucherService {
           details,
           partyCode: references.party?.partyCodeNo || effectiveDto.partyCode?.trim() || current.partyCodeSnapshot,
           partyId: references.party?.id ?? current.partyId,
-          referenceModule,
           target: 'cash-voucher',
         });
         const cashAdvanceReleaseConfirmations = await this.cashAdvanceCopySourceService.validateCopiedDetails(tx, {
@@ -663,7 +635,6 @@ export class CashVoucherService {
           details,
           partyCode: references.party?.partyCodeNo || effectiveDto.partyCode?.trim() || current.partyCodeSnapshot,
           partyId: references.party?.id ?? current.partyId,
-          referenceModule,
           target: 'cash-voucher',
           releaseConfirmation: dto.cashAdvanceReleaseConfirmation,
         });
@@ -684,7 +655,6 @@ export class CashVoucherService {
           details,
           partyCode: references.party?.partyCodeNo || effectiveDto.partyCode?.trim() || current.partyCodeSnapshot,
           partyId: references.party?.id ?? current.partyId,
-          referenceModule,
           target: 'cash-voucher',
         });
         await this.revolvingFundReplenishmentCopySourceService.validateCopiedDetails(tx, {
@@ -695,7 +665,6 @@ export class CashVoucherService {
           details,
           partyCode: references.party?.partyCodeNo || effectiveDto.partyCode?.trim() || current.partyCodeSnapshot,
           partyId: references.party?.id ?? current.partyId,
-          referenceModule,
           target: 'cash-voucher',
         });
         await this.requestForPaymentCopySourceService.validateCopiedDetails(tx, {
@@ -705,7 +674,6 @@ export class CashVoucherService {
           currencyCode: normalized.currencyCode,
           details: dto.details ? details : [],
           partyId: references.party?.id ?? current.partyId,
-          referenceModule,
         });
         const previousRequestIds = await this.requestForPaymentCopySourceService.findRequestIdsForVoucher(tx, 'CV', voucherId);
         const paymentType =
@@ -725,28 +693,15 @@ export class CashVoucherService {
             temporaryTransactionNo,
             documentDate: normalized.documentDate,
             paymentDueDate: normalized.paymentDueDate,
-            referenceId:
-              dto.referenceId !== undefined || effectiveDto.details?.some((line) => /^\d+$/.test(line.referenceId ?? ''))
-                ? parseOptionalPositiveBigIntId(
-                    effectiveDto.referenceId ?? effectiveDto.details?.find((line) => /^\d+$/.test(line.referenceId ?? ''))?.referenceId,
-                  )
-                : current.referenceId,
             referenceNoSnapshot:
               dto.referenceNoSnapshot !== undefined || dto.referenceNo !== undefined
                 ? cleanOptional(dto.referenceNoSnapshot ?? dto.referenceNo)
                 : current.referenceNoSnapshot,
-            referenceModule: dto.referenceModule !== undefined ? cleanOptional(dto.referenceModule) : current.referenceModule,
             voucherReferenceNoSnapshot: dto.voucherReferenceNo !== undefined ? cleanOptional(dto.voucherReferenceNo) : current.voucherReferenceNoSnapshot,
             invoiceReferenceNoSnapshot: dto.invoiceReferenceNo !== undefined ? cleanOptional(dto.invoiceReferenceNo) : current.invoiceReferenceNoSnapshot,
-            ...(await resolvePaymentVoucherSourceLinks(tx, companyId, {
-              referenceModule: dto.referenceModule !== undefined ? dto.referenceModule : current.referenceModule,
-              referenceNos: [
-                dto.voucherReferenceNo !== undefined ? dto.voucherReferenceNo : current.voucherReferenceNoSnapshot,
-                dto.referenceNoSnapshot !== undefined || dto.referenceNo !== undefined
-                  ? (dto.referenceNoSnapshot ?? dto.referenceNo)
-                  : current.referenceNoSnapshot,
-              ],
-            })),
+            ...(dto.details || dto.cashAdvanceReimbursementId !== undefined
+              ? await resolvePaymentVoucherSourceLinks(tx, companyId, lineSources, cashAdvanceReimbursementId)
+              : {}),
             paymentMethod: paymentType.paymentMethod,
             paymentTypeId: paymentType.paymentTypeId,
             partyCodeSnapshot: dto.partyCode ? dto.partyCode.trim() : references.party?.partyCodeNo || current.partyCodeSnapshot,
@@ -783,21 +738,7 @@ export class CashVoucherService {
         await this.applySubmissionAuditData(tx, voucherId, targetStatus, user.id ? Number(user.id) : null);
 
         if (dto.details && dto.details.length > 0) {
-          const sourceReferenceModule = effectiveDto.referenceModule ?? current.referenceModule;
-          await this.replaceDetails(
-            tx,
-            voucherId,
-            companyId,
-            branchUnitId,
-            references.details,
-            this.isAccountsPayableVoucherCopyPayload(
-              effectiveDto.details ?? [],
-              sourceReferenceModule,
-              effectiveDto.voucherReferenceNo ?? current.voucherReferenceNoSnapshot,
-            )
-              ? AccountsPayableVoucherCopySourceLabel
-              : sourceReferenceModule,
-          );
+          await this.replaceDetails(tx, voucherId, companyId, branchUnitId, references.details);
         }
 
         if (dto.journalEntries && dto.journalEntries.length > 0) {
@@ -820,7 +761,13 @@ export class CashVoucherService {
         });
         await this.cashAdvanceCopySourceService.recordReleaseConfirmations(tx, user, cashAdvanceReleaseConfirmations, 'CV', saved.id, saved.transactionNo);
 
-        await this.cashAdvanceSettlementService.validateLinkedSettlement(tx, user, 'CV', voucherId, saved.referenceModule);
+        await this.cashAdvanceSettlementService.validateLinkedSettlement(
+          tx,
+          user,
+          'CV',
+          voucherId,
+          Boolean(currentReimbursementId || cashAdvanceReimbursementId),
+        );
         await this.requestForPaymentCopySourceService.syncForVoucher(tx, 'CV', voucherId, previousRequestIds);
 
         await this.writeAuditEvent(
@@ -916,7 +863,7 @@ export class CashVoucherService {
       // Posting closes a fully paid Request for Payment; cancelling or disapproving reopens it.
       await this.requestForPaymentCopySourceService.syncForVoucher(tx, 'CV', voucherId);
       if (targetStatus === CashVoucherStatus.POSTED) {
-        await this.cashAdvanceSettlementService.validateLinkedSettlement(tx, user, 'CV', voucherId, updated.referenceModule);
+        await this.cashAdvanceSettlementService.validateLinkedSettlement(tx, user, 'CV', voucherId);
       }
 
       await this.writeAuditEvent(
@@ -1175,14 +1122,7 @@ export class CashVoucherService {
     }));
   }
 
-  private async replaceDetails(
-    tx: Prisma.TransactionClient,
-    voucherId: bigint,
-    companyId: number,
-    branchUnitId: number | null,
-    details: ResolvedDetailLine[],
-    referenceModule?: string | null,
-  ) {
+  private async replaceDetails(tx: Prisma.TransactionClient, voucherId: bigint, companyId: number, branchUnitId: number | null, details: ResolvedDetailLine[]) {
     await tx.cashVoucherDetail.deleteMany({
       where: { cvId: voucherId },
     });
@@ -1225,102 +1165,13 @@ export class CashVoucherService {
           partyNameSnapshot: cleanOptional(line.input.partyName) || (line.party ? this.getPartyName(line.party) : null),
           responsibilityCenterId: line.responsibilityCenter?.id ?? parseOptionalPositiveBigIntId(line.input.responsibilityCenterId) ?? null,
           responsibilityCenterSnapshot: cleanOptional(line.input.responsibilityCenter) || line.responsibilityCenter?.name || null,
-          referenceId: cleanOptional(line.input.referenceId),
           checkDate: line.input.checkDate ? new Date(line.input.checkDate) : null,
           checkNo: cleanOptional(line.input.checkNo),
           checkStatus: cleanOptional(line.input.checkStatus),
+          ...parsePaymentVoucherLineSource(line.input),
         })),
       ),
     });
-
-    if (cleanOptional(referenceModule)?.toLowerCase() === CashAdvanceCopySourceLabel.toLowerCase()) {
-      const sourceLines = details
-        .map((line, index) => ({
-          lineNumber: line.input.lineNumber || index + 1,
-          sourceDetailId: cleanOptional(line.input.cashAdvanceDetailId) ?? /^CA-DETAIL:(\d+)$/i.exec(line.input.referenceId ?? '')?.[1] ?? null,
-          amountApplied: Number(line.input.netPayableAmount || line.input.debit || line.input.grossAmount || 0),
-        }))
-        .filter((line) => line.sourceDetailId && /^\d+$/.test(line.sourceDetailId) && line.amountApplied > 0);
-      if (sourceLines.length) {
-        const savedLines = await tx.cashVoucherDetail.findMany({
-          where: { cvId: voucherId, lineNumber: { in: sourceLines.map((line) => line.lineNumber) } },
-          select: { id: true, lineNumber: true },
-        });
-        const savedByLineNumber = new Map(savedLines.map((line) => [line.lineNumber, line.id]));
-        await tx.cashVoucherSourceAllocation.createMany({
-          data: sourceLines.flatMap((line) => {
-            const cashVoucherDetailId = savedByLineNumber.get(line.lineNumber);
-            return cashVoucherDetailId
-              ? [
-                  {
-                    cashVoucherDetailId,
-                    cashAdvanceId: BigInt(line.sourceDetailId!),
-                    amountApplied: new Prisma.Decimal(String(roundCurrency(line.amountApplied))),
-                  },
-                ]
-              : [];
-          }),
-        });
-      }
-    }
-
-    if (cleanOptional(referenceModule)?.toLowerCase() === RequestForPaymentCopySourceLabel.toLowerCase()) {
-      const sourceLines = getPaymentVoucherRequestForPaymentLines(
-        details.map((line, index) => ({ ...line.input, lineNumber: line.input.lineNumber || index + 1 })),
-      );
-      if (sourceLines.length) {
-        const savedLines = await tx.cashVoucherDetail.findMany({
-          where: { cvId: voucherId, lineNumber: { in: sourceLines.map((line) => line.lineNumber!) } },
-          select: { id: true, lineNumber: true },
-        });
-        const savedByLineNumber = new Map(savedLines.map((line) => [line.lineNumber, line.id]));
-        await tx.cashVoucherSourceAllocation.createMany({
-          data: sourceLines.flatMap((line) => {
-            const cashVoucherDetailId = savedByLineNumber.get(line.lineNumber!);
-            return cashVoucherDetailId
-              ? [
-                  {
-                    cashVoucherDetailId,
-                    requestForPaymentDetailId: line.requestForPaymentDetailId,
-                    amountApplied: new Prisma.Decimal(String(roundCurrency(line.amount))),
-                  },
-                ]
-              : [];
-          }),
-        });
-      }
-    }
-
-    if (cleanOptional(referenceModule)?.toLowerCase() === AccountsPayableVoucherCopySourceLabel.toLowerCase()) {
-      const sourceLines = details
-        .map((line, index) => ({
-          lineNumber: line.input.lineNumber || index + 1,
-          sourceDetailId: cleanOptional(line.input.referenceId),
-          amountApplied: Number(line.input.netPayableAmount || line.input.debit || line.input.grossAmount || 0),
-        }))
-        .filter((line) => line.sourceDetailId && /^\d+$/.test(line.sourceDetailId) && line.amountApplied > 0);
-      if (sourceLines.length) {
-        const savedLines = await tx.cashVoucherDetail.findMany({
-          where: { cvId: voucherId, lineNumber: { in: sourceLines.map((line) => line.lineNumber) } },
-          select: { id: true, lineNumber: true },
-        });
-        const savedByLineNumber = new Map(savedLines.map((line) => [line.lineNumber, line.id]));
-        await tx.cashVoucherSourceAllocation.createMany({
-          data: sourceLines.flatMap((line) => {
-            const cashVoucherDetailId = savedByLineNumber.get(line.lineNumber);
-            return cashVoucherDetailId
-              ? [
-                  {
-                    cashVoucherDetailId,
-                    accountsPayableVoucherDetailId: BigInt(line.sourceDetailId!),
-                    amountApplied: new Prisma.Decimal(String(roundCurrency(line.amountApplied))),
-                  },
-                ]
-              : [];
-          }),
-        });
-      }
-    }
   }
 
   private async replaceJournalEntries(
@@ -1422,10 +1273,9 @@ export class CashVoucherService {
   private normalizeAccountsPayableVoucherCopiedDetails(
     details: CashVoucherDetailDto[],
     voucherAmount: number,
-    referenceModule?: string | null,
-    voucherReferenceNo?: string | null,
+    sourceModule: PaymentVoucherSourceModule | null,
   ): CashVoucherDetailDto[] {
-    if (!this.isAccountsPayableVoucherCopyPayload(details, referenceModule, voucherReferenceNo) || voucherAmount <= 0 || details.length === 0) {
+    if (sourceModule !== 'ACCOUNTS_PAYABLE_VOUCHER' || voucherAmount <= 0 || details.length === 0) {
       return details;
     }
 
@@ -1441,7 +1291,7 @@ export class CashVoucherService {
     const ratio = voucherAmount / sourceDisburseAmount;
 
     return details.map((detail) => {
-      if (!cleanOptional(detail.referenceId)) {
+      if (!detail.accountsPayableVoucherId) {
         return detail;
       }
 
@@ -1459,25 +1309,7 @@ export class CashVoucherService {
   }
 
   private isAccountsPayableVoucherCopiedSourceDetail(detail: CashVoucherDetailDto) {
-    return Boolean(cleanOptional(detail.referenceId)) && isSourceDetailRow(detail);
-  }
-
-  private isAccountsPayableVoucherCopyPayload(details: CashVoucherDetailDto[], referenceModule?: string | null, voucherReferenceNo?: string | null) {
-    const normalizedReferenceModule = cleanOptional(referenceModule)?.toLowerCase();
-    if (normalizedReferenceModule) {
-      return normalizedReferenceModule === AccountsPayableVoucherCopySourceLabel.toLowerCase();
-    }
-
-    const normalizedVoucherReferenceNo = cleanOptional(voucherReferenceNo)?.toUpperCase() ?? '';
-    if (normalizedVoucherReferenceNo.includes('APV-')) {
-      return true;
-    }
-
-    return details.some((detail) => {
-      const referenceId = cleanOptional(detail.referenceId);
-
-      return Boolean(referenceId && /^\d+$/.test(referenceId) && this.isAccountsPayableVoucherCopiedSourceDetail(detail));
-    });
+    return Boolean(detail.accountsPayableVoucherId) && isSourceDetailRow(detail);
   }
 
   private scaleCopiedAmount(value: number | undefined, ratio: number) {
@@ -1526,7 +1358,7 @@ export class CashVoucherService {
     const details: ResolvedDetailLine[] = [];
     if (dto.details && dto.details.length > 0) {
       for (const originalLine of dto.details) {
-        const savedAdvance = await resolveCashAdvanceReleaseAccount(tx, companyId, dto.referenceModule, originalLine);
+        const savedAdvance = await resolveCashAdvanceReleaseAccount(tx, companyId, originalLine);
         const line = savedAdvance
           ? {
               ...originalLine,
@@ -1556,7 +1388,7 @@ export class CashVoucherService {
         const disbursementTypeId = parseOptionalPositiveBigIntId(line.disbursementTypeId);
         const disbursementTypeName = cleanOptional(line.disbursementTypeSnapshot);
         // Cash Advance release and reimbursement lines keep their own account; a type on them is only a label.
-        const isCashAdvanceLine = Boolean(savedAdvance) || /^CA-REIMBURSEMENT:/i.test(cleanOptional(line.referenceId) ?? '');
+        const isCashAdvanceLine = Boolean(savedAdvance) || Boolean(dto.cashAdvanceReimbursementId);
         // The Cash Advance's own saved type (legacy records) is reused as-is, even if maintenance changed it since.
         const keepsSavedType =
           Boolean(savedAdvance?.disbursementType) &&
@@ -1631,7 +1463,7 @@ export class CashVoucherService {
 
     // Reimbursement accounting resolves active company posting accounts already.
     // Keep the header payment account aligned with its generated journal credit.
-    if (!creditAccount && dto.referenceModule === CashAdvanceReimbursementCopySourceLabel) {
+    if (!creditAccount && dto.cashAdvanceReimbursementId) {
       const credits = journalEntries.filter(({ input }) => Number(input.credit) > 0);
       const accountIds = new Set(credits.map(({ account }) => account?.id));
       if (credits.length && accountIds.size === 1 && credits[0].account?.accountType === ChartAccountType.ASSET) {

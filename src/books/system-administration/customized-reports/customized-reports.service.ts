@@ -1,3 +1,4 @@
+import { derivePaymentVoucherSourceModule, PaymentVoucherSourceModuleLabels } from '../../cash-disbursement/shared/payment-voucher-source';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { Prisma } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -553,7 +554,7 @@ export class CustomizedReportsService {
     const voucherId = this.parseTransactionId(dto.disbursementVoucherId, 'disbursementVoucherId');
     const voucher = await this.prisma.disbursementVoucher.findFirst({
       where: { id: voucherId, companyId, deletedAt: null },
-      include: { party: true, details: { orderBy: { lineNumber: 'asc' } } },
+      include: { party: true, details: { orderBy: { lineNumber: 'asc' } }, cashAdvanceSettlementDocument: { select: { purpose: true, cashAdvanceId: true } } },
     });
     if (!voucher) throw new NotFoundException('Disbursement voucher not found.');
     if (dto.branchUnitId && dto.branchUnitId !== voucher.branchUnitId) {
@@ -605,7 +606,12 @@ export class CustomizedReportsService {
         checkDmDate: paymentText('checkDate'),
         status: voucher.status,
         partyName,
-        referenceModule: voucher.referenceModule ?? '',
+        referenceModule: (() => {
+          const reimbursementId =
+            voucher.cashAdvanceSettlementDocument?.purpose === 'REIMBURSEMENT' ? voucher.cashAdvanceSettlementDocument.cashAdvanceId : null;
+          const module = derivePaymentVoucherSourceModule(voucher.details, reimbursementId);
+          return module ? PaymentVoucherSourceModuleLabels[module] : '';
+        })(),
         refNo: voucher.voucherReferenceNoSnapshot ?? '',
         invoiceReferenceNo: voucher.invoiceReferenceNoSnapshot ?? '',
         paymentType: voucher.paymentMethod,
@@ -1236,7 +1242,7 @@ export class CustomizedReportsService {
     const items = record.details.map((detail) => ({
       lineNo: detail.lineNumber,
       date: detail.date?.toISOString().slice(0, 10) ?? '',
-      sourceModule: detail.sourceModule ?? '',
+      sourceModule: detail.purchaseOrderEntryId ? 'PO' : detail.accountsPayableVoucherDetailId ? 'APV' : '',
       sourceTransactionNo: detail.sourceTransactionNoSnapshot ?? '',
       particulars: detail.particulars ?? '',
       costCenter: detail.responsibilityCenterSnapshot ?? '',

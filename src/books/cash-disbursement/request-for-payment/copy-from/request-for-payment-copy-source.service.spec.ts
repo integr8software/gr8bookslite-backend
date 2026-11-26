@@ -33,11 +33,11 @@ function request(overrides: Partial<RequestRow> = {}): RequestRow {
   };
 }
 
-function cvAllocation(lineId: bigint, amount: number, status: CashVoucherStatus) {
-  return { requestForPaymentDetailId: lineId, amountApplied: new Prisma.Decimal(amount), cashVoucherDetail: { voucher: { status } } };
+function cvLine(lineId: bigint, amount: number, status: CashVoucherStatus) {
+  return { requestForPaymentDetailId: lineId, netPayableAmount: new Prisma.Decimal(amount), voucher: { status } };
 }
 
-function makeTx(rfp: RequestRow, options: { cv?: ReturnType<typeof cvAllocation>[]; pcv?: unknown[] } = {}) {
+function makeTx(rfp: RequestRow, options: { cv?: ReturnType<typeof cvLine>[]; pcv?: unknown[] } = {}) {
   const calls: string[] = [];
   const tx = {
     $executeRaw: jest.fn(async () => {
@@ -53,13 +53,13 @@ function makeTx(rfp: RequestRow, options: { cv?: ReturnType<typeof cvAllocation>
       findFirst: jest.fn(async () => rfp),
       update: jest.fn(),
     },
-    cashVoucherSourceAllocation: {
+    cashVoucherDetail: {
       findMany: jest.fn(async () => {
         calls.push('consumption');
         return options.cv ?? [];
       }),
     },
-    disbursementVoucherSourceAllocation: { findMany: jest.fn(async () => []) },
+    disbursementVoucherDetail: { findMany: jest.fn(async () => []) },
     pettyCashVoucherDetail: { findMany: jest.fn(async () => options.pcv ?? []) },
   };
   return { tx, calls };
@@ -106,7 +106,7 @@ describe('RequestForPaymentCopySourceService.validateLines', () => {
   });
 
   it('rejects any second voucher when Allow Partial Payments is off', async () => {
-    const { tx } = makeTx(request(), { cv: [cvAllocation(101n, 1, CashVoucherStatus.DRAFT)] });
+    const { tx } = makeTx(request(), { cv: [cvLine(101n, 1, CashVoucherStatus.DRAFT)] });
     await expect(
       service.validateLines(tx as never, {
         companyId: 7,
@@ -121,7 +121,7 @@ describe('RequestForPaymentCopySourceService.validateLines', () => {
 
   it('subtracts reservations by other vouchers and rejects an amount above the line balance', async () => {
     const { tx } = makeTx(request({ allowPartialPayments: true }), {
-      cv: [cvAllocation(101n, 250, CashVoucherStatus.FOR_APPROVAL)],
+      cv: [cvLine(101n, 250, CashVoucherStatus.FOR_APPROVAL)],
       pcv: [{ requestForPaymentDetailId: 101n, netPayableAmount: new Prisma.Decimal(100), pettyCashVoucher: { status: 'SAVED' } }],
     });
     // 600 - 250 (CV) - 100 (PCV) = 250 left on line 1.
@@ -141,8 +141,8 @@ describe('RequestForPaymentCopySourceService.validateLines', () => {
       currentTargetId: 55n,
       lines: [{ requestForPaymentDetailId: 101n, amount: 10 }],
     });
-    const where = (tx.cashVoucherSourceAllocation.findMany.mock.calls[0] as unknown as [{ where: { cashVoucherDetail: { voucher: unknown } } }])[0].where;
-    expect(where.cashVoucherDetail.voucher).toEqual(
+    const where = (tx.cashVoucherDetail.findMany.mock.calls[0] as unknown as [{ where: { voucher: unknown } }])[0].where;
+    expect(where.voucher).toEqual(
       expect.objectContaining({
         id: { not: 55n },
         status: { in: expect.not.arrayContaining([CashVoucherStatus.CANCELLED, CashVoucherStatus.DISAPPROVED]) },
@@ -160,13 +160,13 @@ describe('RequestForPaymentCopySourceService.validateLines', () => {
 
 describe('RequestForPaymentCopySourceService.syncRequestForPaymentStatus', () => {
   it('closes a request that posted vouchers pay in full', async () => {
-    const { tx } = makeTx(request(), { cv: [cvAllocation(101n, 600, CashVoucherStatus.POSTED), cvAllocation(102n, 400, CashVoucherStatus.POSTED)] });
+    const { tx } = makeTx(request(), { cv: [cvLine(101n, 600, CashVoucherStatus.POSTED), cvLine(102n, 400, CashVoucherStatus.POSTED)] });
     await service.syncRequestForPaymentStatus(tx as never, 12n);
     expect(tx.requestForPayment.update).toHaveBeenCalledWith({ where: { id: 12n }, data: { status: RequestForPaymentStatus.CLOSED } });
   });
 
   it('keeps a request open while a draft voucher only reserves it', async () => {
-    const { tx } = makeTx(request(), { cv: [cvAllocation(101n, 600, CashVoucherStatus.DRAFT), cvAllocation(102n, 400, CashVoucherStatus.DRAFT)] });
+    const { tx } = makeTx(request(), { cv: [cvLine(101n, 600, CashVoucherStatus.DRAFT), cvLine(102n, 400, CashVoucherStatus.DRAFT)] });
     await service.syncRequestForPaymentStatus(tx as never, 12n);
     expect(tx.requestForPayment.update).not.toHaveBeenCalled();
   });
@@ -180,12 +180,12 @@ describe('RequestForPaymentCopySourceService.syncRequestForPaymentStatus', () =>
 });
 
 describe('getPaymentVoucherRequestForPaymentLines', () => {
-  it('reads RFP-DETAIL references and prefers the net payable amount', () => {
+  it('reads the typed RFP line id, ignores lines without one, and prefers the net payable amount', () => {
     expect(
       getPaymentVoucherRequestForPaymentLines([
-        { referenceId: 'RFP-DETAIL:101', netPayableAmount: 540, debit: 600 },
-        { referenceId: '88', debit: 100 },
-        { referenceId: 'RFP-DETAIL:102', debit: 0 },
+        { requestForPaymentDetailId: '101', netPayableAmount: 540, debit: 600 },
+        { debit: 100 },
+        { requestForPaymentDetailId: '102', debit: 0 },
       ]),
     ).toEqual([{ requestForPaymentDetailId: 101n, amount: 540, lineNumber: 1 }]);
   });

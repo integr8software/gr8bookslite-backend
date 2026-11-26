@@ -55410,6 +55410,11 @@
             "type": "string",
             "example": "JV:JV-000001:L1"
           },
+          "journalEntryDetailId": {
+            "type": "string",
+            "example": "42",
+            "description": "Posted GL line ID; CV/DV lines copy it as journalEntryDetailId"
+          },
           "source": {
             "type": "string",
             "example": "Journal Voucher"
@@ -55498,6 +55503,7 @@
         },
         "required": [
           "id",
+          "journalEntryDetailId",
           "source",
           "sourceNo",
           "transactionNo",
@@ -67321,6 +67327,47 @@
       "CashVoucherDetailResponseDto": {
         "type": "object",
         "properties": {
+          "sourceReferenceNo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Number of the linked source document (derived from the line link, not stored)",
+            "example": "APV-2026-000001"
+          },
+          "accountsPayableVoucherId": {
+            "type": "string",
+            "description": "Copied Accounts Payable Voucher ID (APV balances are kept per voucher)",
+            "nullable": true
+          },
+          "requestForPaymentDetailId": {
+            "type": "string",
+            "description": "Copied Request for Payment line ID",
+            "nullable": true
+          },
+          "cashAdvanceId": {
+            "type": "string",
+            "description": "Released Cash Advance ID",
+            "nullable": true
+          },
+          "advancesToSupplierId": {
+            "type": "string",
+            "description": "Copied Advances to Supplier ID",
+            "nullable": true
+          },
+          "pettyCashReplenishmentId": {
+            "type": "string",
+            "description": "Copied Petty Cash Replenishment ID",
+            "nullable": true
+          },
+          "revolvingFundReplenishmentId": {
+            "type": "string",
+            "description": "Copied Revolving Fund Replenishment ID",
+            "nullable": true
+          },
+          "journalEntryDetailId": {
+            "type": "string",
+            "description": "Copied Journal Voucher GL line ID (journal entry detail)",
+            "nullable": true
+          },
           "id": {
             "type": "string",
             "description": "Detail Primary Key ID",
@@ -67470,18 +67517,6 @@
             "description": "Responsibility Center Name / Snapshot",
             "example": "Admin Dept"
           },
-          "referenceId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Reference No shown on the voucher detail",
-            "example": "CA:CA000001"
-          },
-          "cashAdvanceDetailId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Copy From source: the Cash Advance ID (one source per Cash Advance). Name kept for client compatibility.",
-            "example": "123"
-          },
           "checkDate": {
             "type": "string",
             "nullable": true,
@@ -67554,23 +67589,31 @@
             "description": "Payment Due Date (YYYY-MM-DD)",
             "example": "2026-06-11"
           },
-          "referenceId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Reference ID",
-            "example": "123"
-          },
           "referenceNo": {
             "type": "string",
             "nullable": true,
             "description": "Reference No Snapshot",
             "example": "REF-001"
           },
-          "referenceModule": {
+          "sourceModule": {
+            "nullable": true,
+            "enum": [
+              "ACCOUNTS_PAYABLE_VOUCHER",
+              "REQUEST_FOR_PAYMENT",
+              "EMPLOYEE_ADVANCE",
+              "CASH_ADVANCE_REIMBURSEMENT",
+              "ADVANCES_TO_SUPPLIERS",
+              "PETTY_CASH_REPLENISHMENT",
+              "REVOLVING_FUND_REPLENISHMENT",
+              "JOURNAL_VOUCHER"
+            ],
+            "type": "string",
+            "description": "Copy From module, derived from the line source links (not stored)"
+          },
+          "cashAdvanceReimbursementId": {
             "type": "string",
             "nullable": true,
-            "description": "Source Reference Module",
-            "example": "Accounts Payable Voucher"
+            "description": "Cash Advance this voucher reimburses"
           },
           "voucherReferenceNo": {
             "type": "string",
@@ -67929,6 +67972,48 @@
       "CashVoucherDetailDto": {
         "type": "object",
         "properties": {
+          "accountsPayableVoucherId": {
+            "type": "string",
+            "description": "Copied Accounts Payable Voucher ID (APV balances are kept per voucher)",
+            "example": "12",
+            "nullable": true
+          },
+          "requestForPaymentDetailId": {
+            "type": "string",
+            "description": "Copied Request for Payment line ID",
+            "example": "12",
+            "nullable": true
+          },
+          "cashAdvanceId": {
+            "type": "string",
+            "description": "Released Cash Advance ID (Employee Advance Copy From)",
+            "example": "12",
+            "nullable": true
+          },
+          "advancesToSupplierId": {
+            "type": "string",
+            "description": "Copied Advances to Supplier ID",
+            "example": "12",
+            "nullable": true
+          },
+          "pettyCashReplenishmentId": {
+            "type": "string",
+            "description": "Copied Petty Cash Replenishment ID",
+            "example": "12",
+            "nullable": true
+          },
+          "revolvingFundReplenishmentId": {
+            "type": "string",
+            "description": "Copied Revolving Fund Replenishment ID",
+            "example": "12",
+            "nullable": true
+          },
+          "journalEntryDetailId": {
+            "type": "string",
+            "description": "Copied Journal Voucher GL line ID (journal entry detail)",
+            "example": "12",
+            "nullable": true
+          },
           "id": {
             "type": "string",
             "description": "Line Detail ID",
@@ -68100,19 +68185,6 @@
             "description": "Responsibility Center Name / Snapshot",
             "example": "Admin Dept"
           },
-          "referenceId": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 120,
-            "description": "Reference No shown on the voucher detail",
-            "example": "CA:CA000001"
-          },
-          "cashAdvanceDetailId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Copy From source: the Cash Advance ID (one source per Cash Advance). Name kept for client compatibility.",
-            "example": "123"
-          },
           "checkDate": {
             "type": "string",
             "nullable": true,
@@ -68266,13 +68338,6 @@
             "description": "Reference No Snapshot",
             "example": "REF-001"
           },
-          "referenceId": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 40,
-            "description": "Source Reference ID",
-            "example": "123"
-          },
           "referenceNo": {
             "type": "string",
             "nullable": true,
@@ -68280,12 +68345,12 @@
             "description": "Reference No (legacy snapshot alias)",
             "example": "REF-001"
           },
-          "referenceModule": {
+          "cashAdvanceReimbursementId": {
             "type": "string",
             "nullable": true,
-            "maxLength": 80,
-            "description": "Source Reference Module",
-            "example": "Accounts Payable Voucher"
+            "pattern": "^[1-9]\\d*$",
+            "description": "Cash Advance this voucher reimburses (Cash Advance Reimbursement Copy From). Recorded as the REIMBURSEMENT settlement document.",
+            "example": "12"
           },
           "voucherReferenceNo": {
             "type": "string",
@@ -68536,13 +68601,6 @@
             "description": "Reference No Snapshot",
             "example": "REF-001"
           },
-          "referenceId": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 40,
-            "description": "Source Reference ID",
-            "example": "123"
-          },
           "referenceNo": {
             "type": "string",
             "nullable": true,
@@ -68550,12 +68608,12 @@
             "description": "Reference No (legacy snapshot alias)",
             "example": "REF-001"
           },
-          "referenceModule": {
+          "cashAdvanceReimbursementId": {
             "type": "string",
             "nullable": true,
-            "maxLength": 80,
-            "description": "Source Reference Module",
-            "example": "Accounts Payable Voucher"
+            "pattern": "^[1-9]\\d*$",
+            "description": "Cash Advance this voucher reimburses (Cash Advance Reimbursement Copy From). Recorded as the REIMBURSEMENT settlement document.",
+            "example": "12"
           },
           "voucherReferenceNo": {
             "type": "string",
@@ -68955,6 +69013,47 @@
       "DisbursementVoucherDetailResponseDto": {
         "type": "object",
         "properties": {
+          "sourceReferenceNo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Number of the linked source document (derived from the line link, not stored)",
+            "example": "APV-2026-000001"
+          },
+          "accountsPayableVoucherId": {
+            "type": "string",
+            "description": "Copied Accounts Payable Voucher ID (APV balances are kept per voucher)",
+            "nullable": true
+          },
+          "requestForPaymentDetailId": {
+            "type": "string",
+            "description": "Copied Request for Payment line ID",
+            "nullable": true
+          },
+          "cashAdvanceId": {
+            "type": "string",
+            "description": "Released Cash Advance ID",
+            "nullable": true
+          },
+          "advancesToSupplierId": {
+            "type": "string",
+            "description": "Copied Advances to Supplier ID",
+            "nullable": true
+          },
+          "pettyCashReplenishmentId": {
+            "type": "string",
+            "description": "Copied Petty Cash Replenishment ID",
+            "nullable": true
+          },
+          "revolvingFundReplenishmentId": {
+            "type": "string",
+            "description": "Copied Revolving Fund Replenishment ID",
+            "nullable": true
+          },
+          "journalEntryDetailId": {
+            "type": "string",
+            "description": "Copied Journal Voucher GL line ID (journal entry detail)",
+            "nullable": true
+          },
           "id": {
             "type": "string",
             "description": "Detail Primary Key ID",
@@ -69104,18 +69203,6 @@
             "description": "Responsibility Center Name / Snapshot",
             "example": "Admin Dept"
           },
-          "referenceId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Reference No shown on the voucher detail",
-            "example": "CA:CA000001"
-          },
-          "cashAdvanceDetailId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Copy From source: the Cash Advance ID (one source per Cash Advance). Name kept for client compatibility.",
-            "example": "123"
-          },
           "checkDate": {
             "type": "string",
             "nullable": true,
@@ -69187,23 +69274,31 @@
             "description": "Payment Due Date (YYYY-MM-DD)",
             "example": "2026-06-11"
           },
-          "referenceId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Reference ID",
-            "example": "123"
-          },
           "referenceNo": {
             "type": "string",
             "nullable": true,
             "description": "Reference No Snapshot",
             "example": "REF-001"
           },
-          "referenceModule": {
+          "sourceModule": {
+            "nullable": true,
+            "enum": [
+              "ACCOUNTS_PAYABLE_VOUCHER",
+              "REQUEST_FOR_PAYMENT",
+              "EMPLOYEE_ADVANCE",
+              "CASH_ADVANCE_REIMBURSEMENT",
+              "ADVANCES_TO_SUPPLIERS",
+              "PETTY_CASH_REPLENISHMENT",
+              "REVOLVING_FUND_REPLENISHMENT",
+              "JOURNAL_VOUCHER"
+            ],
+            "type": "string",
+            "description": "Copy From module, derived from the line source links (not stored)"
+          },
+          "cashAdvanceReimbursementId": {
             "type": "string",
             "nullable": true,
-            "description": "Source Reference Module",
-            "example": "Accounts Payable Voucher"
+            "description": "Cash Advance this voucher reimburses"
           },
           "voucherReferenceNo": {
             "type": "string",
@@ -69686,6 +69781,48 @@
       "DisbursementVoucherDetailDto": {
         "type": "object",
         "properties": {
+          "accountsPayableVoucherId": {
+            "type": "string",
+            "description": "Copied Accounts Payable Voucher ID (APV balances are kept per voucher)",
+            "example": "12",
+            "nullable": true
+          },
+          "requestForPaymentDetailId": {
+            "type": "string",
+            "description": "Copied Request for Payment line ID",
+            "example": "12",
+            "nullable": true
+          },
+          "cashAdvanceId": {
+            "type": "string",
+            "description": "Released Cash Advance ID (Employee Advance Copy From)",
+            "example": "12",
+            "nullable": true
+          },
+          "advancesToSupplierId": {
+            "type": "string",
+            "description": "Copied Advances to Supplier ID",
+            "example": "12",
+            "nullable": true
+          },
+          "pettyCashReplenishmentId": {
+            "type": "string",
+            "description": "Copied Petty Cash Replenishment ID",
+            "example": "12",
+            "nullable": true
+          },
+          "revolvingFundReplenishmentId": {
+            "type": "string",
+            "description": "Copied Revolving Fund Replenishment ID",
+            "example": "12",
+            "nullable": true
+          },
+          "journalEntryDetailId": {
+            "type": "string",
+            "description": "Copied Journal Voucher GL line ID (journal entry detail)",
+            "example": "12",
+            "nullable": true
+          },
           "id": {
             "type": "string",
             "description": "Line Detail ID",
@@ -69857,19 +69994,6 @@
             "description": "Responsibility Center Name / Snapshot",
             "example": "Admin Dept"
           },
-          "referenceId": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 120,
-            "description": "Reference No shown on the voucher detail",
-            "example": "CA:CA000001"
-          },
-          "cashAdvanceDetailId": {
-            "type": "string",
-            "nullable": true,
-            "description": "Copy From source: the Cash Advance ID (one source per Cash Advance). Name kept for client compatibility.",
-            "example": "123"
-          },
           "checkDate": {
             "type": "string",
             "nullable": true,
@@ -69996,13 +70120,6 @@
             "description": "Reference No Snapshot",
             "example": "REF-001"
           },
-          "referenceId": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 40,
-            "description": "Source Reference ID",
-            "example": "123"
-          },
           "referenceNo": {
             "type": "string",
             "nullable": true,
@@ -70010,12 +70127,12 @@
             "description": "Reference No (legacy snapshot alias)",
             "example": "REF-001"
           },
-          "referenceModule": {
+          "cashAdvanceReimbursementId": {
             "type": "string",
             "nullable": true,
-            "maxLength": 80,
-            "description": "Source Reference Module",
-            "example": "Accounts Payable Voucher"
+            "pattern": "^[1-9]\\d*$",
+            "description": "Cash Advance this voucher reimburses (Cash Advance Reimbursement Copy From). Recorded as the REIMBURSEMENT settlement document.",
+            "example": "12"
           },
           "voucherReferenceNo": {
             "type": "string",
@@ -70280,13 +70397,6 @@
             "description": "Reference No Snapshot",
             "example": "REF-001"
           },
-          "referenceId": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 40,
-            "description": "Source Reference ID",
-            "example": "123"
-          },
           "referenceNo": {
             "type": "string",
             "nullable": true,
@@ -70294,12 +70404,12 @@
             "description": "Reference No (legacy snapshot alias)",
             "example": "REF-001"
           },
-          "referenceModule": {
+          "cashAdvanceReimbursementId": {
             "type": "string",
             "nullable": true,
-            "maxLength": 80,
-            "description": "Source Reference Module",
-            "example": "Accounts Payable Voucher"
+            "pattern": "^[1-9]\\d*$",
+            "description": "Cash Advance this voucher reimburses (Cash Advance Reimbursement Copy From). Recorded as the REIMBURSEMENT settlement document.",
+            "example": "12"
           },
           "voucherReferenceNo": {
             "type": "string",
@@ -75201,23 +75311,17 @@
             "type": "string",
             "example": "2026-09-14"
           },
-          "sourceModule": {
-            "enum": [
-              "PO",
-              "APV"
-            ],
+          "purchaseOrderEntryId": {
             "type": "string",
-            "description": "Copied source module"
-          },
-          "sourceRecordId": {
-            "type": "string",
-            "example": "42",
-            "description": "Source document primary key"
-          },
-          "sourceDetailId": {
-            "type": "string",
+            "pattern": "^[1-9]\\d*$",
             "example": "81",
-            "description": "Source line primary key"
+            "description": "Copied Purchase Order line ID (Copy From PO). At most one source per line."
+          },
+          "accountsPayableVoucherDetailId": {
+            "type": "string",
+            "pattern": "^[1-9]\\d*$",
+            "example": "81",
+            "description": "Copied Accounts Payable Voucher line ID (Copy From APV). At most one source per line."
           },
           "particulars": {
             "type": "string",
@@ -75320,6 +75424,16 @@
             "type": "string",
             "maxLength": 500,
             "example": "Urgent request"
+          },
+          "purchaseOrderId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Copied Purchase Order (header of purchaseOrderEntryId)"
+          },
+          "accountsPayableVoucherId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Copied Accounts Payable Voucher (header of accountsPayableVoucherDetailId)"
           },
           "sourceTransactionNoSnapshot": {
             "type": "string",
@@ -75661,11 +75775,6 @@
             "type": "string",
             "example": "34"
           },
-          "referenceId": {
-            "type": "string",
-            "description": "Value for the voucher line referenceId",
-            "example": "RFP-DETAIL:34"
-          },
           "lineNumber": {
             "type": "number",
             "example": 1
@@ -75778,7 +75887,6 @@
         },
         "required": [
           "id",
-          "referenceId",
           "lineNumber",
           "vatPercent",
           "vatAmount",
@@ -76015,23 +76123,17 @@
             "type": "string",
             "example": "2026-09-14"
           },
-          "sourceModule": {
-            "enum": [
-              "PO",
-              "APV"
-            ],
+          "purchaseOrderEntryId": {
             "type": "string",
-            "description": "Copied source module"
-          },
-          "sourceRecordId": {
-            "type": "string",
-            "example": "42",
-            "description": "Source document primary key"
-          },
-          "sourceDetailId": {
-            "type": "string",
+            "pattern": "^[1-9]\\d*$",
             "example": "81",
-            "description": "Source line primary key"
+            "description": "Copied Purchase Order line ID (Copy From PO). At most one source per line."
+          },
+          "accountsPayableVoucherDetailId": {
+            "type": "string",
+            "pattern": "^[1-9]\\d*$",
+            "example": "81",
+            "description": "Copied Accounts Payable Voucher line ID (Copy From APV). At most one source per line."
           },
           "particulars": {
             "type": "string",

@@ -23,72 +23,62 @@ describe('DisbursementVoucherService', () => {
       'Only an unposted draft disbursement voucher can be edited.',
     );
   });
-  it('saves the displayed CA reference and an exact Cash Advance source allocation', async () => {
+  it('saves the Cash Advance on the line itself and stores no line reference text', async () => {
     const detailCreateMany = jest.fn().mockResolvedValue({ count: 1 });
-    const allocationCreateMany = jest.fn().mockResolvedValue({ count: 1 });
     const tx = {
       disbursementVoucherDetail: {
         deleteMany: jest.fn(),
         createMany: detailCreateMany,
-        findMany: jest.fn().mockResolvedValue([{ id: 50n, lineNumber: 1 }]),
       },
-      disbursementVoucherSourceAllocation: { createMany: allocationCreateMany },
     };
     const service = createService() as unknown as {
-      replaceDetails: (
-        tx: unknown,
-        voucherId: bigint,
-        companyId: number,
-        branchUnitId: number | null,
-        details: unknown[],
-        referenceModule: string,
-      ) => Promise<void>;
+      replaceDetails: (tx: unknown, voucherId: bigint, companyId: number, branchUnitId: number | null, details: unknown[]) => Promise<void>;
     };
 
-    await service.replaceDetails(
-      tx,
-      5n,
-      1,
-      null,
-      [
-        {
-          account: null,
-          disbursementType: null,
-          input: {
-            lineNumber: 1,
-            accountCode: '1130-CA',
-            accountTitle: 'Employee Advance',
-            referenceId: 'CA:CA000001',
-            cashAdvanceDetailId: '10',
-            debit: 100,
-            credit: 0,
-            netPayableAmount: 100,
-          },
-          party: null,
-          responsibilityCenter: null,
+    await service.replaceDetails(tx, 5n, 1, null, [
+      {
+        account: null,
+        disbursementType: null,
+        input: {
+          lineNumber: 1,
+          accountCode: '1130-CA',
+          accountTitle: 'Employee Advance',
+          cashAdvanceId: '10',
+          debit: 100,
+          credit: 0,
+          netPayableAmount: 100,
         },
-      ],
-      'Employee Advance',
-    );
+        party: null,
+        responsibilityCenter: null,
+      },
+    ]);
 
-    expect(detailCreateMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: [expect.objectContaining({ referenceId: 'CA:CA000001' })],
-      }),
-    );
-    expect(allocationCreateMany).toHaveBeenCalledWith({
-      data: [expect.objectContaining({ disbursementVoucherDetailId: 50n, cashAdvanceId: 10n, amountApplied: new Prisma.Decimal(100) })],
+    expect(detailCreateMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          cashAdvanceId: 10n,
+          accountsPayableVoucherId: null,
+          requestForPaymentDetailId: null,
+          pettyCashReplenishmentId: null,
+          journalEntryDetailId: null,
+        }),
+      ],
     });
+    expect(detailCreateMany.mock.calls[0][0].data[0]).not.toHaveProperty('referenceNo');
   });
 
-  it('does not allocate Cash Advance detail IDs as Accounts Payable Voucher details', () => {
+  it('scales only lines that carry an APV id when the voucher pays part of an APV copy', () => {
     const service = createService() as unknown as {
-      isAccountsPayableVoucherCopyPayload: (details: { referenceId: string; debit: number }[], referenceModule: string, voucherReferenceNo: string) => boolean;
+      normalizeAccountsPayableVoucherCopiedDetails: (details: unknown[], amount: number, sourceModule: string | null) => Array<{ debit?: number }>;
     };
-    const details = [{ referenceId: '42', debit: 100 }];
+    const details = [
+      { accountsPayableVoucherId: '42', debit: 200, netPayableAmount: 200 },
+      { debit: 50, netPayableAmount: 50 },
+    ];
 
-    expect(service.isAccountsPayableVoucherCopyPayload(details, 'Employee Advance', 'CA-2026-000001')).toBe(false);
-    expect(service.isAccountsPayableVoucherCopyPayload(details, 'Accounts Payable Voucher', 'APV-2026-000001')).toBe(true);
+    // Only lines with the typed APV id are scaled.
+    expect(service.normalizeAccountsPayableVoucherCopiedDetails(details, 100, 'ACCOUNTS_PAYABLE_VOUCHER').map((line) => line.debit)).toEqual([100, 50]);
+    expect(service.normalizeAccountsPayableVoucherCopiedDetails(details, 100, 'EMPLOYEE_ADVANCE')).toBe(details);
   });
 
   it('posts new submissions when DV has no active approval workflow', async () => {
@@ -349,7 +339,7 @@ describe('Cash Advance reimbursement payment account', () => {
       .spyOn(internals, 'resolvePostingAccount')
       .mockImplementation(async (_tx, _companyId, input: { accountCode: string }) => (input.accountCode === 'CUSTOM-CASH' ? cash : debit));
     const result = await service['resolveVoucherReferences']({} as never, 7, {
-      referenceModule: 'Cash Advance Reimbursement',
+      cashAdvanceReimbursementId: '19',
       journalEntries: [
         { lineNumber: 1, accountCode: 'PAYABLE', accountTitle: 'Employee payable', debit: 7410.71, credit: 0 },
         { lineNumber: 2, accountCode: 'CUSTOM-CASH', accountTitle: 'Configured payment account', debit: 0, credit: 7410.71 },
@@ -367,7 +357,7 @@ describe('Cash Advance reimbursement payment account', () => {
       .spyOn(internals, 'resolvePostingAccount')
       .mockImplementation(async (_tx, _companyId, input: { accountCode: string }) => ({ id: input.accountCode === 'CASH1' ? 10n : 11n, accountType: 'ASSET' }));
     const result = await service['resolveVoucherReferences']({} as never, 7, {
-      referenceModule: 'Cash Advance Reimbursement',
+      cashAdvanceReimbursementId: '19',
       journalEntries: [
         { lineNumber: 1, accountCode: 'CASH1', debit: 0, credit: 100 },
         { lineNumber: 2, accountCode: 'CASH2', debit: 0, credit: 200 },

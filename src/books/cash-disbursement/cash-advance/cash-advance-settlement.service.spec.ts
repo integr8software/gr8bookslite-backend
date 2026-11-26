@@ -109,6 +109,15 @@ function detailRows(rows: Array<{ source: string; grossAmount: number; voucherNo
   }));
 }
 
+const settlementFk = (type: string, id: bigint) =>
+  ({
+    CV: { cashVoucherId: id },
+    DV: { disbursementVoucherId: id },
+    OR: { officialReceiptId: id },
+    AR: { acknowledgementReceiptId: id },
+    CR: { collectionReceiptId: id },
+  })[type]!;
+
 describe('CashAdvanceSettlementService guards', () => {
   it.each([
     { permissions: ['CA:view', 'CV:create', 'JV:view'], cash: true, check: false },
@@ -578,7 +587,7 @@ describe('CashAdvanceSettlementService guards', () => {
         transactionNo: 'CV-31',
         status: 'POSTED',
         amount: new Prisma.Decimal(10000),
-        details: [{ debit: new Prisma.Decimal(10000), referenceId: 'CA:CA-0019', sourceAllocations: [] }],
+        details: [{ debit: new Prisma.Decimal(10000), referenceId: 'CA:CA-0019', cashAdvanceId: null }],
       },
     ] as never);
     const summary = await service.summary(user, '19');
@@ -898,7 +907,7 @@ describe('CashAdvanceSettlementService guards', () => {
   it.each(['CR', 'OR'] as const)('counts a posted %s refund only after its journal is posted', async (documentType) => {
     const { service, tx } = setup();
     tx.cashAdvanceSettlementDocument.findMany.mockResolvedValue([
-      { id: 51n, cashAdvanceId: 19n, companyId: 7, documentType, documentId: 41n, purpose: CashAdvanceSettlementDocumentPurpose.REFUND },
+      { id: 51n, cashAdvanceId: 19n, companyId: 7, ...settlementFk(documentType, 41n), purpose: CashAdvanceSettlementDocumentPurpose.REFUND },
     ] as never);
     (documentType === 'CR' ? tx.collectionReceipt : tx.officialReceipt).findFirst.mockResolvedValue({
       transactionNo: `${documentType}-41`,
@@ -957,7 +966,7 @@ describe('CashAdvanceSettlementService guards', () => {
       purpose: CashAdvanceSettlementDocumentPurpose.REFUND,
     });
     expect(tx.cashAdvanceSettlementDocument.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ documentType, documentId: 41n, cashAdvanceId: 19n }),
+      data: expect.objectContaining({ ...settlementFk(documentType, 41n), cashAdvanceId: 19n }),
     });
     tx.chartAccount.count.mockResolvedValue(0);
     await expect(
@@ -1105,7 +1114,8 @@ describe('CashAdvanceSettlementService guards', () => {
                 {
                   debit: new Prisma.Decimal(3000),
                   referenceId: 'CA:CA-0019',
-                  sourceAllocations: [{ cashAdvanceId: 19n, amountApplied: new Prisma.Decimal(3000) }],
+                  cashAdvanceId: 19n,
+                  netPayableAmount: new Prisma.Decimal(3000),
                 },
               ],
             },
@@ -1118,7 +1128,8 @@ describe('CashAdvanceSettlementService guards', () => {
                 {
                   debit: new Prisma.Decimal(7000),
                   referenceId: 'CA:CA-0019',
-                  sourceAllocations: [{ cashAdvanceId: 19n, amountApplied: new Prisma.Decimal(7000) }],
+                  cashAdvanceId: 19n,
+                  netPayableAmount: new Prisma.Decimal(7000),
                 },
               ],
             },
@@ -1250,12 +1261,14 @@ describe('CashAdvanceSettlementService guards', () => {
         {
           debit: new Prisma.Decimal(10000),
           referenceId: 'CA:CA-0019',
-          sourceAllocations: [{ cashAdvanceId: 19n, amountApplied: new Prisma.Decimal(10000) }],
+          cashAdvanceId: 19n,
+          netPayableAmount: new Prisma.Decimal(10000),
         },
         {
           debit: new Prisma.Decimal(5000),
           referenceId: 'CA:OTHER',
-          sourceAllocations: [{ cashAdvanceId: 52n, amountApplied: new Prisma.Decimal(5000) }],
+          cashAdvanceId: 52n,
+          netPayableAmount: new Prisma.Decimal(5000),
         },
       ],
     };
@@ -1282,7 +1295,7 @@ describe('CashAdvanceSettlementService guards', () => {
         id: 31n,
         status: 'POSTED',
         amount: new Prisma.Decimal(10000),
-        details: [{ debit: new Prisma.Decimal(10000), referenceId: 'CA:CA-0019', sourceAllocations: [] }],
+        details: [{ debit: new Prisma.Decimal(10000), referenceId: 'CA:CA-0019', cashAdvanceId: null }],
       },
     ] as never);
     const result = await service.summary(user, '19');
@@ -1331,9 +1344,7 @@ describe('CashAdvanceSettlementService guards', () => {
 
   it('does not release money when a voucher is only approved', async () => {
     const { service, tx } = setup();
-    tx.cashAdvanceSettlementDocument.findMany.mockResolvedValue([
-      { id: 1n, cashAdvanceId: 19n, companyId: 7, documentType: 'CV', documentId: 31n, purpose: 'ADVANCE_RELEASE' },
-    ]);
+    tx.cashAdvanceSettlementDocument.findMany.mockResolvedValue([{ id: 1n, cashAdvanceId: 19n, companyId: 7, cashVoucherId: 31n, purpose: 'ADVANCE_RELEASE' }]);
     tx.cashVoucher.findFirst.mockImplementation(({ where }: { where: { id?: bigint } }) =>
       where.id
         ? Promise.resolve({ transactionNo: 'CV-31', status: 'FOR_APPROVAL', amount: new Prisma.Decimal(10000), partyId: 9n, branchUnitId: 4 })
@@ -1436,7 +1447,7 @@ describe('CashAdvanceSettlementService guards', () => {
       purpose: CashAdvanceSettlementDocumentPurpose.REFUND,
     });
     expect(tx.cashAdvanceSettlementDocument.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ cashAdvanceId: 19n, documentType: 'AR', documentId: 31n, purpose: 'REFUND' }),
+      data: expect.objectContaining({ cashAdvanceId: 19n, acknowledgementReceiptId: 31n, purpose: 'REFUND' }),
     });
     tx.journalEntryHeader.findFirst.mockResolvedValue({
       totalDebit: new Prisma.Decimal(2000),
@@ -1956,7 +1967,7 @@ describe('CashAdvanceSettlementService guards', () => {
     }
     await reservation;
     expect(tx.cashAdvanceSettlementDocument.create).toHaveBeenCalledWith({
-      data: expect.objectContaining({ cashAdvanceId: 19n, documentType: type, documentId: 41n, purpose: 'REIMBURSEMENT' }),
+      data: expect.objectContaining({ cashAdvanceId: 19n, ...settlementFk(type, 41n), purpose: 'REIMBURSEMENT' }),
     });
   });
 

@@ -11,8 +11,8 @@ The Books Prisma schema at `prisma/books/models/accounting.prisma` defines the f
 | Record | Storage and constraints |
 | --- | --- |
 | `CashAdvance` | One record per request and per **Advance Recipient** (decision 2026-11-18; there is no detail table). Company and transaction number are unique together. Stores branch, temporary number, dates, status, the Advance Recipient (`partyId`/`party*Snapshot`, the employee accountable for the funds), the Requestor (`requestorPartyId`/`requestor*Snapshot`), the Employee Advance account taken from the Cash Advance Type (records before 2026-11-23 also keep a Disbursement Type snapshot), responsibility center, particulars, currency and exchange rate, requested and optional approved amounts, release cancellation amount, and audit dates. The record ID identifies Copy From allocations and the approval amount row. |
-| `CashVoucherSourceAllocation` and `DisbursementVoucherSourceAllocation` | Links voucher details to a Cash Advance (`cashAdvanceId`) with amounts applied. The same Cash Advance is unique per destination detail. A combined voucher can have allocations from multiple requests. |
-| `CashAdvanceSettlementDocument` | Explicit links for `ADVANCE_RELEASE`, `REFUND`, and `REIMBURSEMENT`. Unique document type and ID, with typed voucher/receipt foreign keys and a CA/purpose index. |
+| `CashVoucherDetail.cashAdvanceId` and `DisbursementVoucherDetail.cashAdvanceId` | Direct line link to the released Cash Advance (`onDelete: Restrict`, decision 2026-11-26; the former `*_source_allocations` tables are dropped). The line's `netPayableAmount` is the amount released. A line links at most one source (CHECK); a combined voucher has lines for several requests. `JournalVoucherDetail.cashAdvanceId` is the same link for liquidation lines (column only; JV services do not write it yet). |
+| `CashAdvanceSettlementDocument` | Explicit links for `ADVANCE_RELEASE`, `REFUND`, and `REIMBURSEMENT`. Typed voucher/receipt foreign keys only (each unique; exactly one set, CHECK); `document_type`/`document_id` were dropped 2026-11-26 and the service derives the type from the set key (`withSettlementDocumentRef`). CA/purpose index. |
 | `JournalVoucher` and journal entries | A liquidation JV references one or more CV/DV releases from the same CA. Its source details preserve every release; `cvId` and `dvId` retain the first source of each type for legacy callers. Settlement locates posted journal evidence through the document reference type and ID. |
 
 JWT-protected version 1 API under `/cash-disbursement/cash-advance`. Paths below are relative to that controller. The backend owner is `src/books/cash-disbursement/cash-advance/`.
@@ -87,7 +87,7 @@ Labelled "Default Payment Method" before 2026-11-22. `CashAdvanceType.defaultPay
 
 ### Duplicate fund release guard
 
-Over-release beyond the approved amount was already rejected. Now, any Employee Advance Copy From save of a CV/DV (draft included) checks the other active release documents for the same CA header: draft, for-approval, or posted CV/DV, matched by source allocation or by legacy reference row.
+Over-release beyond the approved amount was already rejected. Now, any Employee Advance Copy From save of a CV/DV (draft included) checks the other active release documents for the same CA header: draft, for-approval, or posted CV/DV, matched by the line's `cashAdvanceId` or, for lines without one, by legacy reference row.
 
 - **Conflict.** If any exist and this voucher has no stored confirmation, the save fails with HTTP 409 `code: CA_DUPLICATE_RELEASE`. The response lists the existing releases. `likelyDuplicate` is set when an existing release has the same amount and is unposted or was created today.
 - **Confirming.** The client resends with `cashAdvanceReleaseConfirmation: { reason (10â€“500 chars), acknowledgedDocumentIds: ['CV:<id>', ...] }`. The acknowledged set must equal the current set of releases; otherwise the user is asked again.
@@ -119,7 +119,7 @@ flowchart LR
 
 | Step | Source and posting requirements |
 | --- | --- |
-| Release | Copy **Employee Advance** into a Cash Voucher (CV) or Disbursement Voucher (DV). Post a debit to Employee Advance and credit cash or bank. Use the persisted source allocation or explicit settlement link. Combined vouchers count only the supported allocated release for each CA. |
+| Release | Copy **Employee Advance** into a Cash Voucher (CV) or Disbursement Voucher (DV). Post a debit to Employee Advance and credit cash or bank. Use the line's `cashAdvanceId` or the explicit settlement link. Combined vouchers count only the lines linked to each CA. |
 | Liquidate | Copy the posted release into a JV with matching company, branch, currency, and rate. The JV must have a posted, balanced journal and usable employee advance/payable lines. Copied release details identify funding. Manual `JV` expense details record spending. A combined release whose journal totals cannot be attributed to one CA is excluded from automatic JV attribution. |
 | Refund | For underspending, copy the CA into an enabled Acknowledgement, Collection, or Official Receipt (AR, CR, OR). The posted receipt debits cash or bank and credits Employee Advance. Module Settings controls enabled types and whether multiple receipt types can be used on one CA. |
 | Reimburse | For overspending, open the posted liquidation JV and create a reimbursement Cash Voucher (CV) or Disbursement Voucher (DV), according to the payment method. The posted reimbursement pays the employee payable; the Cash Advance closes when the remaining release commitment and balances reconcile. Its payment never increases Released. |
@@ -142,7 +142,7 @@ For each list row, `canManuallyClose` is true only when Auto Close is off for th
 
 ### Linked accounting entries screen
 
-`GET /:id/accounting-entries` returns document tabs and actual posted journal rows for linked releases, liquidations, reimbursements, and refunds. It discovers explicit settlement links and CV/DV source allocations independently of settlement effectiveness, so a posted source with a missing journal remains visible for reconciliation. Liquidation discovery retains the existing foreign-key and legacy source-detail linkage rules.
+`GET /:id/accounting-entries` returns document tabs and actual posted journal rows for linked releases, liquidations, reimbursements, and refunds. It discovers explicit settlement links and CV/DV lines linked by `cashAdvanceId` independently of settlement effectiveness, so a posted source with a missing journal remains visible for reconciliation. Liquidation discovery retains the existing foreign-key and legacy source-detail linkage rules.
 
 The endpoint requires CA View, company access, and branch membership; each journal additionally requires its source module's View permission. Document and journal queries stay in the owning CA company and branch. It returns saved account snapshots, particulars, journal currency, and decimal-string row totals/absolute variance. No journal rows are returned for unposted/cancelled documents or unavailable/forbidden sources. Shared release vouchers and their liquidations expose the full journal with a shared-voucher indicator rather than allocating balancing lines. The frontend replaces Memorandum Entries with this read-only view. This endpoint does not change posting, settlement calculations, reports, or schema.
 

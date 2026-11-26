@@ -266,18 +266,15 @@ describe('RequestForPaymentService', () => {
     const internals = service as RequestForPaymentServiceInternals & {
       replaceDetails: (...args: unknown[]) => Promise<void>;
     };
-    await internals.replaceDetails(tx, 7, 2, 40n, [{ sourceModule: 'PO', sourceRecordId: '12', sourceDetailId: '34', amount: 75 }]);
+    await internals.replaceDetails(tx, 7, 2, 40n, [{ purchaseOrderEntryId: '34', amount: 75 }]);
     expect(tx.purchaseOrder.findFirst).toHaveBeenCalledWith(
       expect.objectContaining({
-        where: expect.objectContaining({ companyId: 7, branchUnitId: 2, id: 12n }),
+        where: expect.objectContaining({ companyId: 7, branchUnitId: 2, entries: { some: { id: 34n } } }),
       }),
     );
     expect(tx.requestForPaymentDetail.createMany).toHaveBeenCalledWith({
       data: [
         expect.objectContaining({
-          sourceModule: 'PO',
-          sourceRecordId: 12n,
-          sourceDetailId: 34n,
           sourceTransactionNoSnapshot: 'PO-001',
           sourcePartyCodeSnapshot: 'SUP-001',
           sourcePartyNameSnapshot: 'Supplier',
@@ -292,9 +289,7 @@ describe('RequestForPaymentService', () => {
       ],
     });
     expect(tx.party.findFirst).not.toHaveBeenCalled();
-    await expect(internals.replaceDetails(tx, 7, 2, 40n, [{ sourceModule: 'PO', sourceRecordId: '12', sourceDetailId: '34', amount: 101 }])).rejects.toThrow(
-      BadRequestException,
-    );
+    await expect(internals.replaceDetails(tx, 7, 2, 40n, [{ purchaseOrderEntryId: '34', amount: 101 }])).rejects.toThrow(BadRequestException);
   });
 
   it('keeps the original Copy From snapshot when a draft request is edited', async () => {
@@ -302,9 +297,8 @@ describe('RequestForPaymentService', () => {
       requestForPaymentDetail: {
         findMany: jest.fn().mockResolvedValue([
           {
-            sourceModule: 'PO',
-            sourceRecordId: 12n,
-            sourceDetailId: 34n,
+            purchaseOrderId: 12n,
+            purchaseOrderEntryId: 34n,
             sourceTransactionNoSnapshot: 'PO-ORIGINAL',
             sourcePartyCodeSnapshot: 'SUP-001',
             sourcePartyNameSnapshot: 'Original Supplier',
@@ -321,7 +315,7 @@ describe('RequestForPaymentService', () => {
     const internals = service as RequestForPaymentServiceInternals & {
       replaceDetails: (...args: unknown[]) => Promise<void>;
     };
-    await internals.replaceDetails(tx, 7, 2, 40n, [{ sourceModule: 'PO', sourceRecordId: '12', sourceDetailId: '34', amount: 75 }]);
+    await internals.replaceDetails(tx, 7, 2, 40n, [{ purchaseOrderEntryId: '34', amount: 75 }]);
     expect(tx.purchaseOrder.findFirst).not.toHaveBeenCalled();
     expect(tx.requestForPaymentDetail.createMany).toHaveBeenCalledWith({
       data: [
@@ -343,6 +337,7 @@ describe('RequestForPaymentService', () => {
       requestForPayment: { findUniqueOrThrow: jest.fn().mockResolvedValue({ partyCodeSnapshot: 'SUP-001', currencyCode: 'PHP' }) },
       accountsPayableVoucher: {
         findFirst: jest.fn().mockResolvedValue({
+          apvId: 5n,
           transactionNo: 'APV-001',
           partyCodeSnapshot: 'SUP-001',
           partyNameSnapshot: 'Supplier',
@@ -356,29 +351,24 @@ describe('RequestForPaymentService', () => {
           ]),
       },
       $executeRaw: jest.fn(),
-      cashVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
-      disbursementVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
+      cashVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
+      disbursementVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
       pettyCashVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const internals = service as RequestForPaymentServiceInternals & {
       replaceDetails: (...args: unknown[]) => Promise<void>;
     };
-    await internals.replaceDetails(tx, 7, 2, 40n, [{ sourceModule: 'APV', sourceRecordId: '5', sourceDetailId: '8', amount: 150 }]);
+    await internals.replaceDetails(tx, 7, 2, 40n, [{ accountsPayableVoucherDetailId: '8', amount: 150 }]);
     expect(tx.requestForPaymentDetail.createMany).toHaveBeenCalledWith({
       data: [
         expect.objectContaining({
-          sourceModule: 'APV',
-          sourceRecordId: 5n,
-          sourceDetailId: 8n,
           accountsPayableVoucherId: 5n,
           accountsPayableVoucherDetailId: 8n,
         }),
       ],
     });
     tx.requestForPayment.findUniqueOrThrow.mockResolvedValue({ partyCodeSnapshot: 'OTHER', currencyCode: 'PHP' });
-    await expect(internals.replaceDetails(tx, 7, 2, 40n, [{ sourceModule: 'APV', sourceRecordId: '5', sourceDetailId: '8', amount: 150 }])).rejects.toThrow(
-      BadRequestException,
-    );
+    await expect(internals.replaceDetails(tx, 7, 2, 40n, [{ accountsPayableVoucherDetailId: '8', amount: 150 }])).rejects.toThrow(BadRequestException);
   });
 
   it('rejects copying more of an APV than vouchers, other requests and Petty Cash Vouchers left', async () => {
@@ -395,6 +385,7 @@ describe('RequestForPaymentService', () => {
       requestForPayment: { findUniqueOrThrow: jest.fn().mockResolvedValue({ partyCodeSnapshot: 'SUP-001', currencyCode: 'PHP' }) },
       accountsPayableVoucher: {
         findFirst: jest.fn().mockResolvedValue({
+          apvId: 5n,
           transactionNo: 'APV-001',
           partyCodeSnapshot: 'SUP-001',
           partyNameSnapshot: 'Supplier',
@@ -408,10 +399,10 @@ describe('RequestForPaymentService', () => {
           ]),
       },
       $executeRaw: jest.fn(),
-      cashVoucherSourceAllocation: {
-        findMany: jest.fn().mockResolvedValue([{ amountApplied: new Prisma.Decimal(50), sourceDetail: { apvId: 5n } }]),
+      cashVoucherDetail: {
+        findMany: jest.fn().mockResolvedValue([{ netPayableAmount: new Prisma.Decimal(50), accountsPayableVoucherId: 5n }]),
       },
-      disbursementVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
+      disbursementVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
       pettyCashVoucherDetail: {
         findMany: jest.fn().mockResolvedValue([{ netPayableAmount: new Prisma.Decimal(40), accountsPayableVoucherId: 5n }]),
       },
@@ -420,7 +411,7 @@ describe('RequestForPaymentService', () => {
       replaceDetails: (...args: unknown[]) => Promise<void>;
     };
     // 200 - 50 (CV) - 60 (another RFP) - 40 (PCV) = 50 left.
-    await expect(internals.replaceDetails(tx, 7, 2, 40n, [{ sourceModule: 'APV', sourceRecordId: '5', sourceDetailId: '8', amount: 51 }])).rejects.toThrow(
+    await expect(internals.replaceDetails(tx, 7, 2, 40n, [{ accountsPayableVoucherDetailId: '8', amount: 51 }])).rejects.toThrow(
       'APV APV-001 only has 50.00 payable amount remaining.',
     );
     expect(tx.$executeRaw).toHaveBeenCalled();

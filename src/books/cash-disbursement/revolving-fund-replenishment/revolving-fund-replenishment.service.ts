@@ -35,14 +35,7 @@ import { UpdateRevolvingFundReplenishmentDto } from './dto/update-revolving-fund
 import { UpdateRevolvingFundReplenishmentStatusDto } from './dto/update-revolving-fund-replenishment-status.dto';
 import { RevolvingFundReplenishmentMapper } from './mappers/revolving-fund-replenishment.mapper';
 import { RevolvingFundReplenishmentInclude } from './prisma/revolving-fund-replenishment.include';
-import {
-  RevolvingFundReplenishmentCopySourceLabel,
-  formatRevolvingFundReplenishmentReference,
-} from './copy-from/revolving-fund-replenishment-copy-source.service';
-export {
-  RevolvingFundReplenishmentCopySourceLabel,
-  formatRevolvingFundReplenishmentReference,
-} from './copy-from/revolving-fund-replenishment-copy-source.service';
+export { RevolvingFundReplenishmentCopySourceLabel } from './copy-from/revolving-fund-replenishment-copy-source.service';
 export const RevolvingFundReplenishmentModuleCode = 'RFR';
 type PartyWithAddresses = Party & { addresses: PartyAddress[] };
 type PrismaWriteClient = BooksPrismaService['persistence'] | Prisma.TransactionClient;
@@ -838,15 +831,13 @@ export class RevolvingFundReplenishmentService {
     if (!ProtectedRevolvingFundReplenishmentStatuses.includes(targetStatus)) {
       return;
     }
-    const references = [recordId.toString(), formatRevolvingFundReplenishmentReference(transactionNo)];
     const [cashUsage, disbursementUsage] = await Promise.all([
       this.prisma.cashVoucherDetail.findFirst({
         where: {
           companyId,
-          referenceId: { in: references },
+          revolvingFundReplenishmentId: recordId,
           voucher: {
             deletedAt: null,
-            referenceModule: RevolvingFundReplenishmentCopySourceLabel,
             status: { not: CashVoucherStatus.CANCELLED },
           },
         },
@@ -855,10 +846,9 @@ export class RevolvingFundReplenishmentService {
       this.prisma.disbursementVoucherDetail.findFirst({
         where: {
           companyId,
-          referenceId: { in: references },
+          revolvingFundReplenishmentId: recordId,
           voucher: {
             deletedAt: null,
-            referenceModule: RevolvingFundReplenishmentCopySourceLabel,
             status: { not: DisbursementVoucherStatus.CANCELLED },
           },
         },

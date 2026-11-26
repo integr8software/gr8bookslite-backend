@@ -36,9 +36,8 @@ import { UpdatePettyCashReplenishmentDto } from './dto/update-petty-cash-repleni
 import { UpdatePettyCashReplenishmentStatusDto } from './dto/update-petty-cash-replenishment-status.dto';
 import { PettyCashReplenishmentMapper } from './mappers/petty-cash-replenishment.mapper';
 import { PettyCashReplenishmentInclude } from './prisma/petty-cash-replenishment.include';
-import { PettyCashReplenishmentCopySourceLabel, formatPettyCashReplenishmentReference } from './copy-from/petty-cash-replenishment-copy-source.service';
 
-export { PettyCashReplenishmentCopySourceLabel, formatPettyCashReplenishmentReference } from './copy-from/petty-cash-replenishment-copy-source.service';
+export { PettyCashReplenishmentCopySourceLabel } from './copy-from/petty-cash-replenishment-copy-source.service';
 
 export const PettyCashReplenishmentModuleCode = 'PCR';
 
@@ -1021,15 +1020,13 @@ export class PettyCashReplenishmentService {
       return;
     }
 
-    const references = [recordId.toString(), formatPettyCashReplenishmentReference(transactionNo)];
     const [cashUsage, disbursementUsage] = await Promise.all([
       this.prisma.cashVoucherDetail.findFirst({
         where: {
           companyId,
-          referenceId: { in: references },
+          pettyCashReplenishmentId: recordId,
           voucher: {
             deletedAt: null,
-            referenceModule: PettyCashReplenishmentCopySourceLabel,
             status: { not: CashVoucherStatus.CANCELLED },
           },
         },
@@ -1038,10 +1035,9 @@ export class PettyCashReplenishmentService {
       this.prisma.disbursementVoucherDetail.findFirst({
         where: {
           companyId,
-          referenceId: { in: references },
+          pettyCashReplenishmentId: recordId,
           voucher: {
             deletedAt: null,
-            referenceModule: PettyCashReplenishmentCopySourceLabel,
             status: { not: DisbursementVoucherStatus.CANCELLED },
           },
         },

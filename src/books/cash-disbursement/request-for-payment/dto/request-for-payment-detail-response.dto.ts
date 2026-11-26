@@ -3,6 +3,12 @@ import { RequestForPaymentDetailDto } from './request-for-payment-detail.dto';
 
 /** Copy From snapshots are resolved by the server and exposed only in responses. */
 export class RequestForPaymentDetailResponseDto extends RequestForPaymentDetailDto {
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Copied Purchase Order (header of purchaseOrderEntryId)' })
+  purchaseOrderId?: string | null;
+
+  @ApiPropertyOptional({ type: String, nullable: true, description: 'Copied Accounts Payable Voucher (header of accountsPayableVoucherDetailId)' })
+  accountsPayableVoucherId?: string | null;
+
   @ApiPropertyOptional({ description: 'Source transaction number captured when copied' })
   sourceTransactionNoSnapshot?: string | null;
 

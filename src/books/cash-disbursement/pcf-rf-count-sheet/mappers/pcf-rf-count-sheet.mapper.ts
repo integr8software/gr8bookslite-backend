@@ -56,8 +56,9 @@ export class PcfRfCountSheetMapper {
       })),
       vouchers: (record.vouchers ?? []).map((v) => ({
         id: v.id.toString(),
-        sourceModule: v.sourceModule === 'RF' ? 'RF' : 'PCV',
-        sourceId: v.pcvId?.toString() ?? null,
+        // Derived from the typed links; a row whose source was deleted falls back to the sheet's fund type.
+        sourceModule: v.revolvingFundId ? 'RF' : v.pettyCashVoucherId ? 'PCV' : record.fundType === 'REVOLVING_FUND' ? 'RF' : 'PCV',
+        sourceId: (v.pettyCashVoucherId ?? v.revolvingFundId)?.toString() ?? null,
         voucherNo: v.pcvNo,
         date: toDateText(v.pcvDate),
         // Rows saved before the pull only have the combined Payee / Particulars text.

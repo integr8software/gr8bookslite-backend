@@ -63,8 +63,8 @@ describe('PcfRfCountSheetMapper', () => {
         {
           id: 3n,
           countSheetId: 12n,
-          sourceModule: 'PCV',
-          pcvId: 9n,
+          pettyCashVoucherId: 9n,
+          revolvingFundId: null,
           pcvNo: 'PCV000009',
           pcvDate: new Date('2026-10-07T00:00:00.000Z'),
           payee: 'Office Depot',
@@ -127,8 +127,8 @@ describe('PcfRfCountSheetMapper', () => {
         {
           id: 3n,
           countSheetId: 12n,
-          sourceModule: 'PCV',
-          pcvId: null,
+          pettyCashVoucherId: null,
+          revolvingFundId: null,
           pcvNo: 'PCV-1',
           pcvDate: null,
           payee: null,

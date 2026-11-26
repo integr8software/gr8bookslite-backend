@@ -260,6 +260,8 @@ model AccountsPayableVoucher {
   pettyCashVoucherDetailsPcvDetailApv  PettyCashVoucherDetail[]          @relation("PcvDetailApv")
   cashVouchersCvSourceApv              CashVoucher[]                     @relation("CvSourceApv")
   disbursementVouchersDvSourceApv      DisbursementVoucher[]             @relation("DvSourceApv")
+  cashVoucherDetails                   CashVoucherDetail[]               @relation("CvDetailApv")
+  disbursementVoucherDetails           DisbursementVoucherDetail[]       @relation("DvDetailApv")
 
   @@unique([companyId, branchUnitId, transactionNo], map: "ap_vouchers_company_branch_transaction_no_key")
   @@index([companyId, branchUnitId, status], map: "ap_vouchers_company_branch_status_idx")
@@ -305,8 +307,6 @@ model AccountsPayableVoucherDetails {
   party                                      Party?                                @relation(fields: [partyId], references: [id], onDelete: SetNull)
   expenseAccount                             ChartAccount                          @relation(fields: [expenseAccountId], references: [id], onDelete: Restrict)
   responsibilityCenter                       ResponsibilityCenter?                 @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
-  cashVoucherAllocations                     CashVoucherSourceAllocation[]
-  disbursementVoucherAllocations             DisbursementVoucherSourceAllocation[]
   purchaseOrderEntryId                       BigInt?                               @map("purchase_order_entry_id")
   purchaseOrderEntry                         PurchaseOrderEntry?                   @relation("ApvDetailPurchaseOrderEntry", fields: [purchaseOrderEntryId], references: [id], onDelete: SetNull, map: "ap_voucher_details_po_entry_fkey")
   requestForPaymentDetailsRfpDetailApvDetail RequestForPaymentDetail[]             @relation("RfpDetailApvDetail")
@@ -381,6 +381,8 @@ model AdvancesToSupplier {
   purchaseOrder                   PurchaseOrder?        @relation("AtsPurchaseOrder", fields: [purchaseOrderId], references: [id], onDelete: SetNull, map: "advances_to_suppliers_purchase_order_fkey")
   cashVouchersCvSourceAts         CashVoucher[]         @relation("CvSourceAts")
   disbursementVouchersDvSourceAts DisbursementVoucher[] @relation("DvSourceAts")
+  cashVoucherDetails              CashVoucherDetail[]         @relation("CvDetailAts")
+  disbursementVoucherDetails      DisbursementVoucherDetail[] @relation("DvDetailAts")
 
   @@unique([companyId, transactionNo], map: "advances_to_suppliers_company_transaction_no_key")
   @@index([branchUnitId])

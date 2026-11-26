@@ -159,7 +159,8 @@ export class JournalVoucherService {
       where: { companyId, branchUnitId, status: { notIn: [JournalVoucherStatus.CANCELLED, JournalVoucherStatus.DISAPPROVED] } },
       select: { id: true, cvId: true, dvId: true, details: { orderBy: { lineNumber: 'asc' } }, status: true },
     });
-    const sourceWhere = { companyId, branchUnitId, referenceModule: 'Employee Advance', deletedAt: null };
+    // Cash Advance release vouchers: at least one line copies a Cash Advance (line cashAdvanceId).
+    const sourceWhere = { companyId, branchUnitId, deletedAt: null, details: { some: { cashAdvanceId: { not: null } } } };
     const [cashVouchers, disbursementVouchers] = await Promise.all([
       this.prisma.cashVoucher.findMany({
         where: { ...sourceWhere, status: CashVoucherStatus.POSTED },
@@ -932,17 +933,17 @@ export class JournalVoucherService {
           source === 'CV'
             ? await tx.cashVoucher.findFirst({
                 where: { companyId, branchUnitId, transactionNo: reference.voucherNo.trim(), status: CashVoucherStatus.POSTED, deletedAt: null },
-                select: { id: true, referenceModule: true },
+                select: { id: true, details: { where: { cashAdvanceId: { not: null } }, select: { id: true }, take: 1 } },
               })
             : await tx.disbursementVoucher.findFirst({
                 where: { companyId, branchUnitId, transactionNo: reference.voucherNo.trim(), status: DisbursementVoucherStatus.POSTED, deletedAt: null },
-                select: { id: true, referenceModule: true },
+                select: { id: true, details: { where: { cashAdvanceId: { not: null } }, select: { id: true }, take: 1 } },
               });
         if (!voucher) throw new BadRequestException(`Referenced ${source === 'CV' ? 'Cash Voucher' : 'Disbursement Voucher'} was not found or is not posted.`);
-        return { source, voucher, voucherNo: reference.voucherNo.trim() };
+        return { source, voucher: { id: voucher.id, isCashAdvanceRelease: voucher.details.length > 0 }, voucherNo: reference.voucherNo.trim() };
       }),
     );
-    if (resolved.length > 1 && resolved.some(({ voucher }) => voucher.referenceModule !== 'Employee Advance')) {
+    if (resolved.length > 1 && resolved.some(({ voucher }) => !voucher.isCashAdvanceRelease)) {
       throw new BadRequestException('Multiple payment vouchers can be copied only from one Cash Advance.');
     }
     if (resolved.length > 1 && (await this.cashAdvanceSettlement.getJournalVoucherReleaseMode(companyId, branchUnitId, tx)) === 'SEPARATE') {
@@ -955,7 +956,7 @@ export class JournalVoucherService {
     for (const { source, voucher, voucherNo } of resolved.sort(
       (a, b) => a.source.localeCompare(b.source) || (a.voucher.id < b.voucher.id ? -1 : a.voucher.id > b.voucher.id ? 1 : 0),
     )) {
-      if (voucher.referenceModule !== 'Employee Advance') continue;
+      if (!voucher.isCashAdvanceRelease) continue;
       const available = await this.ensureCashAdvanceSourceAvailable(tx, companyId, branchUnitId, source, voucher.id, voucherNo, excludedVoucherId);
       const sourceDetails = (details ?? []).filter((detail) => detail.source === source && detail.voucherNo.trim().toLowerCase() === voucherNo.toLowerCase());
       this.ensureCopiedAdvanceAmount(sourceDetails, available);

@@ -3,14 +3,24 @@ import { validate } from 'class-validator';
 import { CreateRequestForPaymentDto } from './create-request-for-payment.dto';
 
 describe('RequestForPaymentDetailDto', () => {
-  it('accepts source identity but rejects client-supplied Copy From snapshots', async () => {
+  it('accepts the typed source line id but rejects client-supplied Copy From snapshots', async () => {
     const input = {
       documentDate: '2026-10-27',
       dateNeeded: '2026-10-28',
-      details: [{ sourceModule: 'PO', sourceRecordId: '12', sourceDetailId: '34', amount: 75 }],
+      details: [{ purchaseOrderEntryId: '34', amount: 75 }],
     };
     const validDto = plainToInstance(CreateRequestForPaymentDto, input);
     expect(await validate(validDto, { whitelist: true, forbidNonWhitelisted: true })).toEqual([]);
+
+    // The generic source module / record / line identity is no longer part of the contract.
+    const legacyDto = plainToInstance(CreateRequestForPaymentDto, {
+      ...input,
+      details: [{ sourceModule: 'PO', sourceRecordId: '12', sourceDetailId: '34', amount: 75 }],
+    });
+    const legacyErrors = await validate(legacyDto, { whitelist: true, forbidNonWhitelisted: true });
+    expect(legacyErrors[0]?.children?.[0]?.children?.map((error) => error.property)).toEqual(
+      expect.arrayContaining(['sourceModule', 'sourceRecordId', 'sourceDetailId']),
+    );
 
     const spoofedDto = plainToInstance(CreateRequestForPaymentDto, {
       ...input,

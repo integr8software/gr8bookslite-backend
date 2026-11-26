@@ -403,7 +403,7 @@ export class OfficialReceiptService {
         });
 
         const refundLink = await tx.cashAdvanceSettlementDocument.findUnique({
-          where: { documentType_documentId: { documentType: 'OR', documentId: officialReceiptId } },
+          where: { officialReceiptId: officialReceiptId },
         });
         const refundAdvance = fullDto.cashAdvanceRefundNo ? await this.findRefundAdvance(tx, companyId, fullDto.cashAdvanceRefundNo) : null;
         if (fullDto.cashAdvanceRefundNo && (!refundAdvance || fullDto.referenceNo?.trim() !== fullDto.cashAdvanceRefundNo.trim()))
@@ -520,7 +520,7 @@ export class OfficialReceiptService {
       });
       if (targetStatus === OfficialReceiptStatus.POSTED) {
         const refundLink = await tx.cashAdvanceSettlementDocument.findUnique({
-          where: { documentType_documentId: { documentType: 'OR', documentId: officialReceiptId } },
+          where: { officialReceiptId: officialReceiptId },
         });
         if (refundLink?.purpose === CashAdvanceSettlementDocumentPurpose.REFUND) {
           await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {

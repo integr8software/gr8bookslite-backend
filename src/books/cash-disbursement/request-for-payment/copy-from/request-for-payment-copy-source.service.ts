@@ -9,11 +9,10 @@ import { getActiveCompanyId } from '../../../../common/utils/module-access.util'
 import { canAccessModuleAction } from '../../../../common/utils/module-permissions.util';
 import { cleanOptional } from '../../../../common/utils/string-normalization.util';
 import { CoreLookupService } from '../../../../core/access/core-lookup.service';
+import { parsePaymentVoucherLineSource } from '../../shared/payment-voucher-source';
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import {
-  formatRequestForPaymentDetailReference,
   getRequestForPaymentLineConsumption,
-  parseRequestForPaymentDetailReference,
   summarizeRequestForPaymentBalance,
   type RequestForPaymentConsumerType,
 } from '../utils/request-for-payment-balance.util';
@@ -21,7 +20,7 @@ import { getAllowedVoucherTypes } from '../utils/request-for-payment-voucher-rul
 import { GetRequestForPaymentVoucherCandidatesQueryDto } from './dto/get-request-for-payment-voucher-candidates-query.dto';
 import type { RequestForPaymentVoucherCandidatesResponseDto } from './dto/request-for-payment-voucher-candidate.dto';
 
-/** Copy From label CV/DV save in referenceModule. */
+/** Display label of the Request for Payment Copy From source. */
 export const RequestForPaymentCopySourceLabel = 'Request for Payment';
 
 const RequestForPaymentModuleCode = 'RFP';
@@ -35,10 +34,10 @@ type PrismaClientLike = BooksPrismaService['persistence'] | Prisma.TransactionCl
 /** A voucher line that pays one Request for Payment line. */
 export type RequestForPaymentVoucherLine = { requestForPaymentDetailId: bigint; amount: number; lineNumber?: number };
 
-/** CV/DV detail input: the RFP line travels in referenceId as RFP-DETAIL:<id>. */
+/** CV/DV detail input: the copied RFP line is the typed requestForPaymentDetailId. */
 export type PaymentVoucherCopiedLine = {
   lineNumber?: number;
-  referenceId?: string | null;
+  requestForPaymentDetailId?: string | null;
   netPayableAmount?: number | Prisma.Decimal | null;
   debit?: number | Prisma.Decimal | null;
   grossAmount?: number | Prisma.Decimal | null;
@@ -166,7 +165,6 @@ export class RequestForPaymentCopySourceService {
           availableAmount: balance.balanceAmount,
           details: record.details.map((detail) => ({
             id: detail.id.toString(),
-            referenceId: formatRequestForPaymentDetailReference(detail.id),
             lineNumber: detail.lineNumber,
             date: detail.date?.toISOString().slice(0, 10) ?? null,
             particulars: detail.particulars,
@@ -203,20 +201,16 @@ export class RequestForPaymentCopySourceService {
     return { records: candidates, pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } };
   }
 
-  /** CV/DV entry point: validates the lines that reference a Request for Payment line (RFP-DETAIL:<id>). */
+  /** CV/DV entry point: validates the lines that copy a Request for Payment line (requestForPaymentDetailId). */
   async validateCopiedDetails(
     tx: Prisma.TransactionClient,
     input: Omit<ValidateRequestForPaymentLinesInput, 'lines' | 'voucherType'> & {
       voucherType: 'CV' | 'DV';
-      referenceModule?: string | null;
       details?: PaymentVoucherCopiedLine[];
     },
   ) {
     const lines = getPaymentVoucherRequestForPaymentLines(input.details);
     if (lines.length === 0) return;
-    if (cleanOptional(input.referenceModule)?.toLowerCase() !== RequestForPaymentCopySourceLabel.toLowerCase()) {
-      throw new BadRequestException(`Lines copied from a Request for Payment require Copy From "${RequestForPaymentCopySourceLabel}".`);
-    }
     await this.validateLines(tx, { ...input, lines });
   }
 
@@ -311,13 +305,13 @@ export class RequestForPaymentCopySourceService {
   async findRequestIdsForVoucher(tx: PrismaClientLike, type: RequestForPaymentConsumerType, voucherId: bigint): Promise<bigint[]> {
     const rows =
       type === 'CV'
-        ? await tx.cashVoucherSourceAllocation.findMany({
-            where: { cashVoucherDetail: { cvId: voucherId }, requestForPaymentDetailId: { not: null } },
+        ? await tx.cashVoucherDetail.findMany({
+            where: { cvId: voucherId, requestForPaymentDetailId: { not: null } },
             select: { requestForPaymentDetail: { select: { requestForPaymentId: true } } },
           })
         : type === 'DV'
-          ? await tx.disbursementVoucherSourceAllocation.findMany({
-              where: { disbursementVoucherDetail: { dvId: voucherId }, requestForPaymentDetailId: { not: null } },
+          ? await tx.disbursementVoucherDetail.findMany({
+              where: { dvId: voucherId, requestForPaymentDetailId: { not: null } },
               select: { requestForPaymentDetail: { select: { requestForPaymentId: true } } },
             })
           : await tx.pettyCashVoucherDetail.findMany({
@@ -363,7 +357,7 @@ export class RequestForPaymentCopySourceService {
 /** RFP lines a Cash or Disbursement Voucher pays, with the amount each takes (net payable first). */
 export function getPaymentVoucherRequestForPaymentLines(details: PaymentVoucherCopiedLine[] = []): RequestForPaymentVoucherLine[] {
   return details.flatMap((line, index) => {
-    const requestForPaymentDetailId = parseRequestForPaymentDetailReference(line.referenceId);
+    const requestForPaymentDetailId = parsePaymentVoucherLineSource({ requestForPaymentDetailId: line.requestForPaymentDetailId }).requestForPaymentDetailId;
     if (!requestForPaymentDetailId) return [];
     const amount = roundMoney(Number(line.netPayableAmount || line.debit || line.grossAmount || 0));
     return amount > 0 ? [{ requestForPaymentDetailId, amount, lineNumber: line.lineNumber || index + 1 }] : [];

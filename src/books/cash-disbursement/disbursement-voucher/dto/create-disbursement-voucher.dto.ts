@@ -1,7 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { DisbursementVoucherStatus } from '#gr8neo/prisma/books';
 import { Type } from 'class-transformer';
-import { IsArray, IsDateString, IsEnum, IsInt, IsNumber, IsObject, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { IsArray, IsDateString, IsEnum, IsInt, IsNumber, IsObject, IsOptional, IsString, Matches, MaxLength, Min, ValidateNested } from 'class-validator';
 import { DisbursementVoucherDetailDto } from './disbursement-voucher-detail.dto';
 import { JournalEntryDto } from './journal-entry.dto';
 import { CashAdvanceReleaseConfirmationDto } from '../../cash-advance/copy-from/dto/cash-advance-release-confirmation.dto';
@@ -96,23 +96,21 @@ export class CreateDisbursementVoucherDto {
   @MaxLength(120)
   referenceNoSnapshot?: string | null;
 
-  @ApiPropertyOptional({ description: 'Source Reference ID', example: '123' })
-  @IsString()
-  @IsOptional()
-  @MaxLength(40)
-  referenceId?: string | null;
-
   @ApiPropertyOptional({ description: 'Reference No (legacy snapshot alias)', example: 'REF-001' })
   @IsString()
   @IsOptional()
   @MaxLength(120)
   referenceNo?: string | null;
 
-  @ApiPropertyOptional({ description: 'Source Reference Module', example: 'Accounts Payable Voucher' })
-  @IsString()
+  @ApiPropertyOptional({
+    description: 'Cash Advance this voucher reimburses (Cash Advance Reimbursement Copy From). Recorded as the REIMBURSEMENT settlement document.',
+    example: '12',
+    type: String,
+    nullable: true,
+  })
   @IsOptional()
-  @MaxLength(80)
-  referenceModule?: string | null;
+  @Matches(/^[1-9]\d*$/)
+  cashAdvanceReimbursementId?: string | null;
 
   @ApiPropertyOptional({ description: 'Voucher Reference No', example: 'APV-2026-0001' })
   @IsString()

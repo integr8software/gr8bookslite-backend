@@ -410,7 +410,7 @@ export class AcknowledgementReceiptService {
         });
 
         const refundLink = await tx.cashAdvanceSettlementDocument.findUnique({
-          where: { documentType_documentId: { documentType: 'AR', documentId: acknowledgementReceiptId } },
+          where: { acknowledgementReceiptId: acknowledgementReceiptId },
         });
         if (refundLink?.purpose === CashAdvanceSettlementDocumentPurpose.REFUND)
           await this.cashAdvanceSettlementService.lockAdvanceForSettlement(tx, refundLink.cashAdvanceId);
@@ -524,7 +524,7 @@ export class AcknowledgementReceiptService {
       });
       if (targetStatus === AcknowledgementReceiptStatus.POSTED) {
         const refundLink = await tx.cashAdvanceSettlementDocument.findUnique({
-          where: { documentType_documentId: { documentType: 'AR', documentId: acknowledgementReceiptId } },
+          where: { acknowledgementReceiptId: acknowledgementReceiptId },
         });
         if (refundLink?.purpose === CashAdvanceSettlementDocumentPurpose.REFUND) {
           await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {

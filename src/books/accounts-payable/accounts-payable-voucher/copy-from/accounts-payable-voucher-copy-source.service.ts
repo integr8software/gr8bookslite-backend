@@ -18,6 +18,7 @@ import { getActiveCompanyId } from '../../../../common/utils/module-access.util'
 import { canAccessModuleAction } from '../../../../common/utils/module-permissions.util';
 import { cleanOptional } from '../../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
+import { parsePaymentVoucherLineSource, type PaymentVoucherLineSourceInput } from '../../../cash-disbursement/shared/payment-voucher-source';
 import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import type { AccountsPayableVoucherCopyFromTarget } from './dto/get-accounts-payable-voucher-copy-from-candidates-query.dto';
 import { GetAccountsPayableVoucherCopyFromCandidatesQueryDto } from './dto/get-accounts-payable-voucher-copy-from-candidates-query.dto';
@@ -49,9 +50,7 @@ type CopiedDetailInput = {
   netPayableAmount?: number | Prisma.Decimal;
   grossAmount?: number | Prisma.Decimal;
   id?: string | bigint | null;
-  refId?: string | null;
-  referenceId?: string | null;
-};
+} & PaymentVoucherLineSourceInput;
 
 type ValidateCopiedDetailsInput = {
   branchUnitId: number | null;
@@ -61,7 +60,6 @@ type ValidateCopiedDetailsInput = {
   details?: CopiedDetailInput[];
   partyCode: string;
   partyId?: bigint | null;
-  referenceModule?: string | null;
   target: AccountsPayableVoucherCopyFromTarget;
 };
 
@@ -213,12 +211,8 @@ export class AccountsPayableVoucherCopySourceService {
   }
 
   async validateCopiedDetails(tx: Prisma.TransactionClient, input: ValidateCopiedDetailsInput) {
-    if (cleanOptional(input.referenceModule) !== AccountsPayableVoucherCopySourceLabel) {
-      return;
-    }
-
-    const allocations = this.getCopiedDetailAmounts(input.details);
-    if (allocations.length === 0) {
+    const lineAllocations = this.getCopiedDetailAmounts(input.details);
+    if (lineAllocations.length === 0) {
       return;
     }
 
@@ -226,23 +220,7 @@ export class AccountsPayableVoucherCopySourceService {
       throw new BadRequestException('Party is required when copying from Accounts Payable Voucher.');
     }
 
-    const legacyApvIds = allocations.filter((allocation) => /^\d+$/.test(allocation.reference)).map((allocation) => BigInt(allocation.reference));
-    const transactionNos = allocations
-      .filter((allocation) => !/^\d+$/.test(allocation.reference))
-      .map((allocation) => parseAccountsPayableVoucherReference(allocation.reference));
-    const resolvedSources = await tx.accountsPayableVoucher.findMany({
-      where: {
-        companyId: input.companyId,
-        deletedAt: null,
-        ...(input.branchUnitId ? { branchUnitId: input.branchUnitId } : {}),
-        OR: [
-          ...(legacyApvIds.length > 0 ? [{ apvId: { in: legacyApvIds } }] : []),
-          ...(transactionNos.length > 0 ? [{ transactionNo: { in: transactionNos } }] : []),
-        ],
-      },
-      select: { apvId: true, transactionNo: true },
-    });
-    const apvIds = [...new Set(resolvedSources.map((source) => source.apvId.toString()))];
+    const apvIds = [...new Set(lineAllocations.map((allocation) => allocation.apvId.toString()))];
     for (const apvId of apvIds) {
       await lockAccountsPayableVoucherAllocation(tx, BigInt(apvId));
     }
@@ -267,17 +245,14 @@ export class AccountsPayableVoucherCopySourceService {
         transactionNo: true,
       },
     });
-    const apvsByReference = new Map(
-      apvs.flatMap((apv) => [[apv.apvId.toString(), apv] as const, [formatAccountsPayableVoucherReference(apv.transactionNo), apv] as const]),
-    );
-
-    if (allocations.some((allocation) => !apvsByReference.has(allocation.reference))) {
-      throw new BadRequestException('One or more Accounts Payable Vouchers were not found.');
-    }
+    const apvsById = new Map(apvs.map((apv) => [apv.apvId.toString(), apv]));
 
     const resolvedAllocations = new Map<string, { apv: (typeof apvs)[number]; grossAmount: number; payableAmount: number }>();
-    for (const allocation of allocations) {
-      const apv = apvsByReference.get(allocation.reference);
+    if (lineAllocations.some((allocation) => !apvsById.has(allocation.apvId.toString()))) {
+      throw new BadRequestException('One or more Accounts Payable Vouchers were not found.');
+    }
+    for (const allocation of lineAllocations) {
+      const apv = apvsById.get(allocation.apvId.toString());
       if (!apv) {
         throw new BadRequestException('One or more Accounts Payable Vouchers were not found.');
       }
@@ -340,22 +315,16 @@ export class AccountsPayableVoucherCopySourceService {
     }
   }
 
+  /** Gross and payable amounts per copied APV (the line's accountsPayableVoucherId). */
   private getCopiedDetailAmounts(details: CopiedDetailInput[] = []) {
-    const amountsByReference = new Map<string, { grossAmount: number; payableAmount: number }>();
+    const amountsByApv = new Map<string, { apvId: bigint; grossAmount: number; payableAmount: number }>();
 
     for (const detail of details) {
-      if (isGeneratedTargetDetailRow(detail)) {
+      const apvId = parsePaymentVoucherLineSource(detail).accountsPayableVoucherId;
+      if (!apvId) {
         continue;
       }
 
-      const reference = cleanOptional(detail.referenceId) ?? cleanOptional(detail.refId);
-      if (!reference) {
-        continue;
-      }
-
-      const normalizedReference = /^\d+$/.test(reference)
-        ? parsePositiveBigIntId(reference, 'detail referenceId').toString()
-        : formatAccountsPayableVoucherReference(parseAccountsPayableVoucherReference(reference));
       const grossAmount = getCopiedDetailAmount(detail);
       const payableAmount = getCopiedDetailPayableAmount({
         ...detail,
@@ -365,14 +334,15 @@ export class AccountsPayableVoucherCopySourceService {
         continue;
       }
 
-      const current = amountsByReference.get(normalizedReference) ?? { grossAmount: 0, payableAmount: 0 };
-      amountsByReference.set(normalizedReference, {
+      const current = amountsByApv.get(apvId.toString()) ?? { apvId, grossAmount: 0, payableAmount: 0 };
+      amountsByApv.set(apvId.toString(), {
+        apvId,
         grossAmount: roundMoney(current.grossAmount + grossAmount),
         payableAmount: roundMoney(current.payableAmount + payableAmount),
       });
     }
 
-    return [...amountsByReference].map(([reference, amounts]) => ({ reference, ...amounts }));
+    return [...amountsByApv.values()];
   }
 
   private ensureCanReadAccountsPayableVoucher(user: AuthUser, companyId: number) {
@@ -386,50 +356,6 @@ export class AccountsPayableVoucherCopySourceService {
 
     throw new ForbiddenException('You do not have permission to prepare accounts payable vouchers.');
   }
-}
-
-function isGeneratedTargetDetailRow(detail: CopiedDetailInput): boolean {
-  const generatedId = String(detail.id ?? '')
-    .trim()
-    .toLowerCase();
-  const accountTitle = (detail.accountTitle ?? detail.accountName ?? '').trim().toLowerCase();
-  const debit = Number(detail.debit || 0);
-  const credit = Number(detail.credit || 0);
-
-  if (generatedId.startsWith('auto-')) {
-    return true;
-  }
-
-  if (
-    accountTitle === 'input vat' ||
-    accountTitle === 'expanded withholding tax' ||
-    accountTitle === 'cash on hand' ||
-    accountTitle === 'cash in bank' ||
-    accountTitle.startsWith('cash in bank - ') ||
-    accountTitle === 'check cashvoucher clearing' ||
-    accountTitle === 'check disbursement clearing' ||
-    accountTitle === 'online payment clearing'
-  ) {
-    return true;
-  }
-
-  return credit > 0 && debit <= 0;
-}
-
-function formatAccountsPayableVoucherReference(transactionNo: string) {
-  return `APV:${transactionNo.trim()}`;
-}
-
-function parseAccountsPayableVoucherReference(reference: string) {
-  const separatorIndex = reference.indexOf(':');
-  const prefix = separatorIndex >= 0 ? reference.slice(0, separatorIndex).trim().toUpperCase() : '';
-  const transactionNo = separatorIndex >= 0 ? reference.slice(separatorIndex + 1).trim() : '';
-
-  if (prefix !== 'APV' || !transactionNo) {
-    throw new BadRequestException('Accounts Payable Voucher detail Reference No must use APV:<transactionNo>.');
-  }
-
-  return transactionNo;
 }
 
 /** Serialises balance checks for one APV across Cash, Disbursement, Petty Cash Vouchers and Requests for Payment. */
@@ -466,27 +392,22 @@ export async function getAccountsPayableVoucherConsumedAmounts(
   }
 
   const excludeId = (target: AccountsPayableVoucherConsumer['target']) => (exclude?.target === target ? { id: { not: exclude.id } } : {});
-  const sourceDetail = { apvId: { in: apvIds } };
-  const [cashAllocations, disbursementAllocations, requestLines, pettyCashLines] = await Promise.all([
-    tx.cashVoucherSourceAllocation.findMany({
+  const [cashLines, disbursementLines, requestLines, pettyCashLines] = await Promise.all([
+    tx.cashVoucherDetail.findMany({
       where: {
-        sourceDetail,
-        cashVoucherDetail: {
-          companyId,
-          voucher: { deletedAt: null, status: { in: ActiveCashVoucherStatuses }, ...excludeId('cash-voucher') },
-        },
+        companyId,
+        accountsPayableVoucherId: { in: apvIds },
+        voucher: { deletedAt: null, status: { in: ActiveCashVoucherStatuses }, ...excludeId('cash-voucher') },
       },
-      select: { amountApplied: true, sourceDetail: { select: { apvId: true } } },
+      select: { netPayableAmount: true, accountsPayableVoucherId: true },
     }),
-    tx.disbursementVoucherSourceAllocation.findMany({
+    tx.disbursementVoucherDetail.findMany({
       where: {
-        sourceDetail,
-        disbursementVoucherDetail: {
-          companyId,
-          voucher: { deletedAt: null, status: { in: ActiveDisbursementVoucherStatuses }, ...excludeId('disbursement-voucher') },
-        },
+        companyId,
+        accountsPayableVoucherId: { in: apvIds },
+        voucher: { deletedAt: null, status: { in: ActiveDisbursementVoucherStatuses }, ...excludeId('disbursement-voucher') },
       },
-      select: { amountApplied: true, sourceDetail: { select: { apvId: true } } },
+      select: { netPayableAmount: true, accountsPayableVoucherId: true },
     }),
     tx.requestForPaymentDetail.findMany({
       where: {
@@ -512,7 +433,7 @@ export async function getAccountsPayableVoucherConsumedAmounts(
     consumedAmounts.gross.set(key, roundMoney((consumedAmounts.gross.get(key) ?? 0) + Number(amount)));
     consumedAmounts.payable.set(key, roundMoney((consumedAmounts.payable.get(key) ?? 0) + Number(amount)));
   };
-  for (const allocation of [...cashAllocations, ...disbursementAllocations]) add(allocation.sourceDetail?.apvId, allocation.amountApplied);
+  for (const line of [...cashLines, ...disbursementLines]) add(line.accountsPayableVoucherId, line.netPayableAmount);
   for (const line of requestLines) add(line.accountsPayableVoucherId, line.amount);
   for (const line of pettyCashLines) add(line.accountsPayableVoucherId, line.netPayableAmount);
 

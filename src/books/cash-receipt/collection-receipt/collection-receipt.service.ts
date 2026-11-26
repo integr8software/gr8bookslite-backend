@@ -397,7 +397,7 @@ export class CollectionReceiptService {
         });
 
         const refundLink = await tx.cashAdvanceSettlementDocument.findUnique({
-          where: { documentType_documentId: { documentType: 'CR', documentId: collectionReceiptId } },
+          where: { collectionReceiptId: collectionReceiptId },
         });
         const refundAdvance = fullDto.cashAdvanceRefundNo ? await this.findRefundAdvance(tx, companyId, fullDto.cashAdvanceRefundNo) : null;
         if (fullDto.cashAdvanceRefundNo && (!refundAdvance || fullDto.referenceNo?.trim() !== fullDto.cashAdvanceRefundNo.trim()))
@@ -530,7 +530,7 @@ export class CollectionReceiptService {
       });
       if (targetStatus === CollectionReceiptStatus.POSTED) {
         const refundLink = await tx.cashAdvanceSettlementDocument.findUnique({
-          where: { documentType_documentId: { documentType: 'CR', documentId: collectionReceiptId } },
+          where: { collectionReceiptId: collectionReceiptId },
         });
         if (refundLink?.purpose === CashAdvanceSettlementDocumentPurpose.REFUND) {
           await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {

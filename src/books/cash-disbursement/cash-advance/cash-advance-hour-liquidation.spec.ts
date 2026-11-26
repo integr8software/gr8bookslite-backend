@@ -126,7 +126,7 @@ describe('Cash Advance hour-based liquidation', () => {
         cashVoucher: {
           findUnique: jest.fn().mockResolvedValue({ status: voucherStatus, postedAt: new Date('2026-11-20T09:00:00.000Z'), updatedAt: new Date() }),
         },
-        cashVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([{ cashAdvanceId: 7n }]) },
+        cashVoucherDetail: { findMany: jest.fn().mockResolvedValue([{ cashAdvanceId: 7n }]) },
         cashAdvance: { findFirst: jest.fn().mockResolvedValue(advance), updateMany: jest.fn() },
       };
       const settings = { getCashAdvanceSettings: jest.fn().mockResolvedValue({ ...DefaultCashAdvanceSettings }) };
@@ -189,7 +189,7 @@ describe('Cash Advance hour-based liquidation', () => {
       const createDvSettlement = (checkReleases: unknown[]) => {
         const tx = {
           disbursementVoucher: { findUnique: jest.fn().mockResolvedValue(dv(checkReleases)) },
-          disbursementVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([{ cashAdvanceId: 7n }]) },
+          disbursementVoucherDetail: { findMany: jest.fn().mockResolvedValue([{ cashAdvanceId: 7n }]) },
           cashAdvance: {
             findFirst: jest.fn().mockResolvedValue({ id: 7n, companyId: 1, branchUnitId: 2, cashAdvanceTypeSnapshot: { dueDateBasis: 'ACTUAL_ARRIVAL' } }),
             updateMany: jest.fn(),

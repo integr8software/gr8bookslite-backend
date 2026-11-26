@@ -20,7 +20,6 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { CancelCashAdvanceReleaseDto, LinkCashAdvanceDocumentDto } from './dto/cash-advance-liquidation.dto';
 import { calculateCashAdvanceSettlement } from './cash-advance-settlement.util';
-import { CashAdvanceCopySourceLabel, CashAdvanceReimbursementCopySourceLabel } from './copy-from/cash-advance-copy-source.service';
 import { GetCashAdvanceSettlementCandidatesQueryDto, type CashAdvanceProcessSourceDto } from './dto/cash-advance-settlement-candidates.dto';
 import { getJournalVoucherTotals } from '../../general-journal/journal-voucher/utils/journal-voucher-totals.util';
 import { CashAdvanceSettingsService } from './settings/cash-advance-settings.service';
@@ -163,7 +162,9 @@ export class CashAdvanceSettlementService {
   }
 
   private async documents(tx: Tx, advanceId: bigint, companyId: number) {
-    const links = await tx.cashAdvanceSettlementDocument.findMany({ where: { cashAdvanceId: advanceId, companyId }, orderBy: { id: 'asc' } });
+    const links = (await tx.cashAdvanceSettlementDocument.findMany({ where: { cashAdvanceId: advanceId, companyId }, orderBy: { id: 'asc' } })).map(
+      withSettlementDocumentRef,
+    );
     return Promise.all(
       links.map(async (link) => {
         const disbursementVoucher =
@@ -260,24 +261,22 @@ export class CashAdvanceSettlementService {
       companyId: advance.companyId,
       deletedAt: null,
       details: {
-        some: {
-          sourceAllocations: { some: { cashAdvanceId: advance.id } },
-        },
+        some: { cashAdvanceId: advance.id },
       },
     };
     const [pendingCashVoucher, pendingDisbursementVoucher, postedCashVouchers, postedDisbursementVouchers] = await Promise.all([
       tx.cashVoucher.findMany({
         where: { ...sourceWhere, status: { in: [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL] } },
-        include: { details: { include: { sourceAllocations: true } } },
+        include: { details: true },
       }),
       tx.disbursementVoucher.findMany({
         where: { ...sourceWhere, status: { in: [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL] } },
-        include: { details: { include: { sourceAllocations: true } } },
+        include: { details: true },
       }),
-      tx.cashVoucher.findMany({ where: { ...sourceWhere, status: CashVoucherStatus.POSTED }, include: { details: { include: { sourceAllocations: true } } } }),
+      tx.cashVoucher.findMany({ where: { ...sourceWhere, status: CashVoucherStatus.POSTED }, include: { details: true } }),
       tx.disbursementVoucher.findMany({
         where: { ...sourceWhere, status: DisbursementVoucherStatus.POSTED },
-        include: { details: { include: { sourceAllocations: true } }, checkReleases: true },
+        include: { details: true, checkReleases: true },
       }),
     ]);
     // Posted release DVs whose checks are not all released yet: not a release, and not an unlinked source either.
@@ -293,15 +292,7 @@ export class CashAdvanceSettlementService {
     const pendingReleaseVoucher = pendingReleaseDocuments.length > 0;
     const linkedDocumentKeys = new Set(documents.map((document) => `${document.type}:${document.documentId}`));
     const sourceAmount = (voucher: (typeof pendingCashVoucher)[number] | (typeof pendingDisbursementVoucher)[number]) =>
-      voucher.details.reduce(
-        (sum, line) =>
-          sum.plus(
-            line.sourceAllocations
-              .filter((allocation) => allocation.cashAdvanceId === advance.id)
-              .reduce((total, allocation) => total.plus(allocation.amountApplied), zero()),
-          ),
-        zero(),
-      );
+      voucher.details.reduce((sum, line) => (line.cashAdvanceId === advance.id ? sum.plus(line.netPayableAmount) : sum), zero());
     // Copy From is the release link; count only this CA's allocation in a combined voucher.
     for (const { type, voucher } of [
       ...postedCashVouchers.map((voucher) => ({ type: 'CV' as const, voucher })),
@@ -548,6 +539,15 @@ export class CashAdvanceSettlementService {
     return (await this.getLiquidationSourceAvailability(tx, companyId, type, sourceId, lock))?.availableAmount ?? zero();
   }
 
+  /** A release voucher copies the Cash Advance into at least one of its lines (line cashAdvanceId). */
+  private async voucherReleasesAdvance(tx: Prisma.TransactionClient, type: 'CV' | 'DV', voucherId: bigint, advanceId: bigint) {
+    const count =
+      type === 'CV'
+        ? await tx.cashVoucherDetail.count({ where: { cvId: voucherId, cashAdvanceId: advanceId } })
+        : await tx.disbursementVoucherDetail.count({ where: { dvId: voucherId, cashAdvanceId: advanceId } });
+    return count > 0;
+  }
+
   async getJournalVoucherReleaseMode(companyId: number, branchUnitId: number, tx: Prisma.TransactionClient) {
     return (await this.moduleSettings.getCashAdvanceSettings(companyId, branchUnitId, tx)).journalVoucherReleaseMode;
   }
@@ -558,10 +558,8 @@ export class CashAdvanceSettlementService {
         companyId,
         deletedAt: null,
         OR: [
-          { settlementDocuments: { some: { documentType: type, documentId: sourceId, purpose: Purpose.ADVANCE_RELEASE } } },
-          type === 'CV'
-            ? { cashVoucherAllocations: { some: { cashVoucherDetail: { cvId: sourceId } } } }
-            : { disbursementVoucherAllocations: { some: { disbursementVoucherDetail: { dvId: sourceId } } } },
+          { settlementDocuments: { some: { ...settlementDocumentForeignKey(type, sourceId), purpose: Purpose.ADVANCE_RELEASE } } },
+          type === 'CV' ? { cashVoucherDetails: { some: { cvId: sourceId } } } : { disbursementVoucherDetails: { some: { dvId: sourceId } } },
         ],
       },
       include: {
@@ -717,9 +715,7 @@ export class CashAdvanceSettlementService {
         deletedAt: null,
         OR: [
           { settlementDocuments: { some: foreignKey } },
-          documentType === 'CV'
-            ? { cashVoucherAllocations: { some: { cashVoucherDetail: { cvId: id } } } }
-            : { disbursementVoucherAllocations: { some: { disbursementVoucherDetail: { dvId: id } } } },
+          documentType === 'CV' ? { cashVoucherDetails: { some: { cvId: id } } } : { disbursementVoucherDetails: { some: { dvId: id } } },
         ],
       },
       select: { id: true, settlementDocuments: { where: foreignKey, select: { purpose: true } } },
@@ -763,9 +759,7 @@ export class CashAdvanceSettlementService {
         deletedAt: null,
         OR: [
           { settlementDocuments: { some: settlementDocumentForeignKey(documentType, id) } },
-          documentType === 'CV'
-            ? { cashVoucherAllocations: { some: { cashVoucherDetail: { cvId: id } } } }
-            : { disbursementVoucherAllocations: { some: { disbursementVoucherDetail: { dvId: id } } } },
+          documentType === 'CV' ? { cashVoucherDetails: { some: { cvId: id } } } : { disbursementVoucherDetails: { some: { dvId: id } } },
         ],
       },
       select: { id: true },
@@ -910,7 +904,7 @@ export class CashAdvanceSettlementService {
     const advance = await this.advance(tx, companyId, input.advanceId.toString(), user);
     await this.lockAdvanceForSettlement(tx, advance.id);
     const existing = await tx.cashAdvanceSettlementDocument.findUnique({
-      where: { documentType_documentId: { documentType: input.documentType, documentId: input.documentId } },
+      where: settlementDocumentForeignKey(input.documentType, input.documentId),
     });
     // A document already linked to this settlement is re-validated on later status/approval actions,
     // after the CA may have auto-closed; new settlements still require a POSTED Cash Advance.
@@ -975,11 +969,7 @@ export class CashAdvanceSettlementService {
     if (['AR', 'CR', 'OR'].includes(input.documentType)) {
       if (!('referenceNo' in document) || document.referenceNo?.trim() !== advance.transactionNo)
         throw new BadRequestException('Refund receipt must reference this Cash Advance number.');
-    } else if (
-      !('referenceModule' in document) ||
-      document.referenceModule !== CashAdvanceReimbursementCopySourceLabel ||
-      (!directJournalNo && !document.voucherReferenceNoSnapshot?.includes(advance.transactionNo))
-    ) {
+    } else if (!('voucherReferenceNoSnapshot' in document) || (!directJournalNo && !document.voucherReferenceNoSnapshot?.includes(advance.transactionNo))) {
       throw new BadRequestException('Reimbursement voucher must use Cash Advance Reimbursement Copy From.');
     }
     const amount = money('amount' in document ? document.amount : document.grossAmount);
@@ -1061,8 +1051,6 @@ export class CashAdvanceSettlementService {
         data: {
           cashAdvanceId: advance.id,
           companyId,
-          documentType: input.documentType,
-          documentId: input.documentId,
           purpose: input.purpose,
           ...settlementDocumentForeignKey(input.documentType, input.documentId),
         },
@@ -1076,12 +1064,12 @@ export class CashAdvanceSettlementService {
     user: AuthUser,
     documentType: 'CV' | 'DV' | 'AR' | 'CR' | 'OR',
     documentId: bigint,
-    referenceModule?: string | null,
+    expectsReimbursement = false,
   ) {
-    const link = await tx.cashAdvanceSettlementDocument.findUnique({ where: { documentType_documentId: { documentType, documentId } } });
+    const link = await tx.cashAdvanceSettlementDocument.findUnique({ where: settlementDocumentForeignKey(documentType, documentId) });
     if (link?.purpose === Purpose.REIMBURSEMENT || link?.purpose === Purpose.REFUND) {
       await this.reserveCopiedSettlement(tx, user, { advanceId: link.cashAdvanceId, documentType, documentId, purpose: link.purpose });
-    } else if (referenceModule === CashAdvanceReimbursementCopySourceLabel) {
+    } else if (expectsReimbursement) {
       throw new BadRequestException('Cash Advance reimbursement link is missing.');
     }
     // Reimbursement and refund vouchers are not fund releases.
@@ -1112,14 +1100,8 @@ export class CashAdvanceSettlementService {
     if (checkState && !checkState.allReleased) return;
     const allocations =
       documentType === 'CV'
-        ? await tx.cashVoucherSourceAllocation.findMany({
-            where: { cashAdvanceId: { not: null }, cashVoucherDetail: { cvId: documentId } },
-            select: { cashAdvanceId: true },
-          })
-        : await tx.disbursementVoucherSourceAllocation.findMany({
-            where: { cashAdvanceId: { not: null }, disbursementVoucherDetail: { dvId: documentId } },
-            select: { cashAdvanceId: true },
-          });
+        ? await tx.cashVoucherDetail.findMany({ where: { cashAdvanceId: { not: null }, cvId: documentId }, select: { cashAdvanceId: true } })
+        : await tx.disbursementVoucherDetail.findMany({ where: { cashAdvanceId: { not: null }, dvId: documentId }, select: { cashAdvanceId: true } });
     const advanceIds = [...new Set(allocations.flatMap((allocation) => (allocation.cashAdvanceId ? [allocation.cashAdvanceId] : [])))];
     const releasedAt = checkState?.lastReleasedAt ?? voucher.postedAt ?? voucher.updatedAt ?? new Date();
     for (const advanceId of advanceIds) {
@@ -1155,7 +1137,7 @@ export class CashAdvanceSettlementService {
   async onDisbursementVoucherChecksChanged(tx: Prisma.TransactionClient, user: AuthUser, dvId: bigint) {
     const voucher = await tx.disbursementVoucher.findUnique({ where: { id: dvId }, select: { companyId: true, status: true } });
     if (!voucher || voucher.status !== DisbursementVoucherStatus.POSTED) return;
-    const link = await tx.cashAdvanceSettlementDocument.findUnique({ where: { documentType_documentId: { documentType: 'DV', documentId: dvId } } });
+    const link = await tx.cashAdvanceSettlementDocument.findUnique({ where: { disbursementVoucherId: dvId } });
     const isSettlementPayment = link?.purpose === Purpose.REIMBURSEMENT || link?.purpose === Purpose.REFUND;
     if (!isSettlementPayment) await this.stampReleaseDueDates(tx, 'DV', dvId);
     const advanceIds = link ? [link.cashAdvanceId] : (await this.findReleaseAdvances(tx, voucher.companyId, 'DV', dvId)).map((advance) => advance.id);
@@ -1171,7 +1153,7 @@ export class CashAdvanceSettlementService {
    * the advance is Closed, or a posted Journal Voucher already liquidates this release DV.
    */
   async assertDisbursementVoucherCheckRevertible(tx: Tx, companyId: number, dvId: bigint) {
-    const link = await tx.cashAdvanceSettlementDocument.findUnique({ where: { documentType_documentId: { documentType: 'DV', documentId: dvId } } });
+    const link = await tx.cashAdvanceSettlementDocument.findUnique({ where: { disbursementVoucherId: dvId } });
     const advances = link
       ? await tx.cashAdvance.findMany({ where: { id: link.cashAdvanceId, companyId, deletedAt: null }, select: { status: true, transactionNo: true } })
       : await this.findReleaseAdvances(tx, companyId, 'DV', dvId);
@@ -1209,12 +1191,14 @@ export class CashAdvanceSettlementService {
   async accountingEntries(user: AuthUser, id: string): Promise<CashAdvanceAccountingEntriesResponseDto> {
     const companyId = await this.access(user, PermissionAction.VIEW);
     const advance = await this.advance(this.prisma, companyId, id, user);
-    const links = await this.prisma.cashAdvanceSettlementDocument.findMany({ where: { companyId, cashAdvanceId: advance.id } });
+    const links = (await this.prisma.cashAdvanceSettlementDocument.findMany({ where: { companyId, cashAdvanceId: advance.id } })).map(
+      withSettlementDocumentRef,
+    );
     const scope = { companyId, branchUnitId: advance.branchUnitId, deletedAt: null };
     // A legacy branchless CA cannot own branch-required receipts or journals.
     const requiredBranch = advance.branchUnitId ?? { in: [] as number[] };
-    const allocationWhere = { details: { some: { sourceAllocations: { some: { cashAdvanceId: advance.id } } } } };
-    const allocationInclude = { details: { include: { sourceAllocations: true } } };
+    const allocationWhere = { details: { some: { cashAdvanceId: advance.id } } };
+    const allocationInclude = { details: true };
     const linkedIds = (type: string) => links.filter((link) => link.documentType === type).map((link) => link.documentId);
     const [cashVouchers, disbursementVouchers, acknowledgements, collections, officials] = await Promise.all([
       this.prisma.cashVoucher.findMany({ where: { ...scope, OR: [{ id: { in: linkedIds('CV') } }, allocationWhere] }, include: allocationInclude }),
@@ -1252,9 +1236,7 @@ export class CashAdvanceSettlementService {
     ]) {
       for (const voucher of vouchers) {
         const link = links.find((item) => item.documentType === type && item.documentId === voucher.id);
-        const shared = voucher.details.some((detail) =>
-          detail.sourceAllocations.some((allocation) => allocation.cashAdvanceId !== null && allocation.cashAdvanceId !== advance.id),
-        );
+        const shared = voucher.details.some((detail) => detail.cashAdvanceId !== null && detail.cashAdvanceId !== advance.id);
         add(type, link?.purpose ?? 'ADVANCE_RELEASE', voucher, shared);
       }
     }
@@ -1271,7 +1253,7 @@ export class CashAdvanceSettlementService {
       if (!documents.has(key))
         documents.set(key, {
           key,
-          type: link.documentType as CashAdvanceAccountingDocumentDto['type'],
+          type: link.documentType,
           documentId: link.documentId.toString(),
           number: null,
           documentDate: null,
@@ -1434,8 +1416,8 @@ export class CashAdvanceSettlementService {
       id: advance.id.toString(),
       transactionNo: advance.transactionNo,
       releaseConfirmations: releaseConfirmations.map((confirmation) => ({
-        documentType: confirmation.documentType,
-        documentId: confirmation.documentId.toString(),
+        documentType: confirmation.cashVoucherId ? 'CV' : 'DV',
+        documentId: (confirmation.cashVoucherId ?? confirmation.disbursementVoucherId)!.toString(),
         reason: confirmation.reason,
         confirmedBy: confirmation.confirmedByUserId ? (confirmerNames.get(confirmation.confirmedByUserId) ?? null) : null,
         confirmedAt: confirmation.confirmedAt.toISOString(),
@@ -1573,7 +1555,7 @@ export class CashAdvanceSettlementService {
       if (refundSettings && !refundSettings.allowedRefundDocumentTypes.some((type) => type === dto.documentType))
         throw new BadRequestException(`${dto.documentType} is not enabled for Cash Advance returns in Module Settings.`);
       const documentId = parsePositiveBigIntId(dto.documentId);
-      const exists = await tx.cashAdvanceSettlementDocument.findUnique({ where: { documentType_documentId: { documentType: dto.documentType, documentId } } });
+      const exists = await tx.cashAdvanceSettlementDocument.findUnique({ where: settlementDocumentForeignKey(dto.documentType, documentId) });
       if (exists) throw new BadRequestException('Document is already linked to a Cash Advance.');
       const doc =
         dto.documentType === 'CV'
@@ -1595,7 +1577,7 @@ export class CashAdvanceSettlementService {
       } else if (
         !('voucherReferenceNoSnapshot' in doc) ||
         !doc.voucherReferenceNoSnapshot?.toLowerCase().includes(advance.transactionNo.toLowerCase()) ||
-        (dto.purpose === Purpose.ADVANCE_RELEASE && doc.referenceModule !== CashAdvanceCopySourceLabel)
+        (dto.purpose === Purpose.ADVANCE_RELEASE && !(await this.voucherReleasesAdvance(tx, dto.documentType as 'CV' | 'DV', documentId, advance.id)))
       ) {
         throw new BadRequestException('Voucher must reference this Cash Advance; releases must use Employee Advance Copy From.');
       }
@@ -1687,8 +1669,6 @@ export class CashAdvanceSettlementService {
         data: {
           cashAdvanceId: advance.id,
           companyId,
-          documentType: dto.documentType,
-          documentId,
           purpose: dto.purpose,
           ...settlementDocumentForeignKey(dto.documentType, documentId),
         },
@@ -1775,6 +1755,31 @@ export class CashAdvanceSettlementService {
       return { status: 'POSTED' };
     });
   }
+}
+
+type SettlementDocumentLinkRow = {
+  cashVoucherId: bigint | null;
+  disbursementVoucherId: bigint | null;
+  officialReceiptId: bigint | null;
+  acknowledgementReceiptId: bigint | null;
+  collectionReceiptId: bigint | null;
+};
+
+/** The linked document's type and id, read from whichever typed foreign key is set. */
+export function withSettlementDocumentRef<T extends SettlementDocumentLinkRow>(
+  link: T,
+): T & { documentType: 'CV' | 'DV' | 'OR' | 'AR' | 'CR'; documentId: bigint } {
+  const ref: { documentType: 'CV' | 'DV' | 'OR' | 'AR' | 'CR'; documentId: bigint | null } = link.cashVoucherId
+    ? { documentType: 'CV', documentId: link.cashVoucherId }
+    : link.disbursementVoucherId
+      ? { documentType: 'DV', documentId: link.disbursementVoucherId }
+      : link.officialReceiptId
+        ? { documentType: 'OR', documentId: link.officialReceiptId }
+        : link.acknowledgementReceiptId
+          ? { documentType: 'AR', documentId: link.acknowledgementReceiptId }
+          : { documentType: 'CR', documentId: link.collectionReceiptId };
+  if (ref.documentId == null) throw new Error('Cash Advance settlement document has no linked document.');
+  return { ...link, documentType: ref.documentType, documentId: ref.documentId };
 }
 
 function settlementDocumentForeignKey(type: string, id: bigint) {

@@ -656,8 +656,6 @@ export class PcfRfCountSheetService {
         sortOrder: index,
       })),
       voucherRows: vouchers.records.map((voucher, index) => ({
-        sourceModule: voucher.sourceModule,
-        pcvId: BigInt(voucher.id),
         // Count sheet vouchers link to their real source document by foreign key.
         pettyCashVoucherId: voucher.sourceModule === 'PCV' ? BigInt(voucher.id) : null,
         revolvingFundId: voucher.sourceModule === 'RF' ? BigInt(voucher.id) : null,

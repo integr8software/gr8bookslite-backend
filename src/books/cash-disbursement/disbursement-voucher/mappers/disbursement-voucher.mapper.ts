@@ -1,3 +1,8 @@
+import {
+  derivePaymentVoucherSourceModule,
+  getPaymentVoucherLineSourceReferenceNo,
+  toPaymentVoucherLineSourceResponse,
+} from '../../shared/payment-voucher-source';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 import type { DisbursementVoucherWithDetails } from '../types/disbursement-voucher-with-details.type';
 
@@ -6,6 +11,7 @@ export function mapDisbursementVoucher(voucher: DisbursementVoucherWithDetails, 
   const partyName = voucher.partyNameSnapshot || voucher.party?.partyName || '';
   const creditAccountCode = voucher.creditAccount?.accountCode || '';
   const creditAccountTitle = voucher.creditAccount?.accountTitle || '';
+  const reimbursementId = voucher.cashAdvanceSettlementDocument?.purpose === 'REIMBURSEMENT' ? voucher.cashAdvanceSettlementDocument.cashAdvanceId : null;
   const sourceDetails = (voucher.details || []).filter((detail) => !isGeneratedDisbursementVoucherDetail(detail));
   const grossAmount = sourceDetails.reduce((sum, detail) => sum + getDisbursementVoucherDetailGrossAmount(detail), 0);
   const netPayableAmount = sourceDetails.reduce((sum, detail) => sum + getDisbursementVoucherDetailDisburseAmount(detail), 0);
@@ -20,9 +26,9 @@ export function mapDisbursementVoucher(voucher: DisbursementVoucherWithDetails, 
     temporaryTransactionNo: voucher.temporaryTransactionNo,
     documentDate: toDateValue(voucher.documentDate),
     paymentDueDate: voucher.paymentDueDate ? toDateValue(voucher.paymentDueDate) : toDateValue(voucher.documentDate),
-    referenceId: voucher.referenceId?.toString() ?? null,
     referenceNo: voucher.referenceNoSnapshot ?? null,
-    referenceModule: voucher.referenceModule ?? null,
+    sourceModule: derivePaymentVoucherSourceModule(voucher.details || [], reimbursementId),
+    cashAdvanceReimbursementId: reimbursementId?.toString() ?? null,
     voucherReferenceNo: voucher.voucherReferenceNoSnapshot ?? null,
     invoiceReferenceNo: voucher.invoiceReferenceNoSnapshot ?? null,
     paymentMethod: voucher.paymentMethod,
@@ -84,8 +90,8 @@ export function mapDisbursementVoucher(voucher: DisbursementVoucherWithDetails, 
       partyName: detail.partyNameSnapshot || detail.party?.partyName || null,
       responsibilityCenterId: detail.responsibilityCenterId?.toString() ?? null,
       responsibilityCenter: detail.responsibilityCenterSnapshot || detail.responsibilityCenter?.name || null,
-      referenceId: detail.referenceId ?? null,
-      cashAdvanceDetailId: detail.sourceAllocations?.find((allocation) => allocation.cashAdvanceId)?.cashAdvanceId?.toString() ?? null,
+      sourceReferenceNo: getPaymentVoucherLineSourceReferenceNo(detail),
+      ...toPaymentVoucherLineSourceResponse(detail),
       checkDate: detail.checkDate ? toDateValue(detail.checkDate) : null,
       checkNo: detail.checkNo ?? null,
       checkStatus: detail.checkStatus ?? null,
@@ -100,8 +106,8 @@ export function mapDisbursementVoucher(voucher: DisbursementVoucherWithDetails, 
       partyCode: detail.partyCodeSnapshot || detail.party?.partyCodeNo || undefined,
       partyName: detail.partyNameSnapshot || detail.party?.partyName || undefined,
       responsibilityCenter: detail.responsibilityCenterSnapshot || detail.responsibilityCenter?.name || undefined,
-      referenceId: detail.referenceId ?? undefined,
-      cashAdvanceDetailId: detail.sourceAllocations?.find((allocation) => allocation.cashAdvanceId)?.cashAdvanceId?.toString() ?? undefined,
+      sourceReferenceNo: getPaymentVoucherLineSourceReferenceNo(detail),
+      ...toPaymentVoucherLineSourceResponse(detail),
       vatType: detail.vatTypeTax?.taxCode ?? undefined,
       atcCode: detail.atcTax?.officialAtcCode ?? detail.atcTax?.taxCode ?? undefined,
       particulars: detail.particulars ?? '',
@@ -112,7 +118,7 @@ export function mapDisbursementVoucher(voucher: DisbursementVoucherWithDetails, 
         code: detail.vatTypeTax?.taxCode ?? '',
         name: detail.vatTypeTax?.taxCode ?? '',
         responsibilityCenter: detail.responsibilityCenterSnapshot || detail.responsibilityCenter?.name || '',
-        referenceId: detail.referenceId ?? '',
+        referenceNo: getPaymentVoucherLineSourceReferenceNo(detail) ?? '',
         vatType: detail.vatTypeTax?.taxCode ?? '',
         grossAmount: Number(detail.grossAmount),
         netOfVatAmount: Number(detail.netOfVatAmount),

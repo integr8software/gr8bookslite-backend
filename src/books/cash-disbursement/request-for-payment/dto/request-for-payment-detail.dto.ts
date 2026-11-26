@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsDateString, IsIn, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
+import { IsDateString, IsIn, IsNumber, IsOptional, IsString, Matches, MaxLength, Min } from 'class-validator';
 
 export class RequestForPaymentDetailDto {
   @ApiPropertyOptional({ example: '1' })
@@ -20,20 +20,15 @@ export class RequestForPaymentDetailDto {
   @IsDateString()
   date?: string;
 
-  @ApiPropertyOptional({ enum: ['PO', 'APV'], description: 'Copied source module' })
+  @ApiPropertyOptional({ example: '81', description: 'Copied Purchase Order line ID (Copy From PO). At most one source per line.' })
   @IsOptional()
-  @IsIn(['PO', 'APV'])
-  sourceModule?: 'PO' | 'APV';
+  @Matches(/^[1-9]\d*$/)
+  purchaseOrderEntryId?: string;
 
-  @ApiPropertyOptional({ example: '42', description: 'Source document primary key' })
+  @ApiPropertyOptional({ example: '81', description: 'Copied Accounts Payable Voucher line ID (Copy From APV). At most one source per line.' })
   @IsOptional()
-  @IsString()
-  sourceRecordId?: string;
-
-  @ApiPropertyOptional({ example: '81', description: 'Source line primary key' })
-  @IsOptional()
-  @IsString()
-  sourceDetailId?: string;
+  @Matches(/^[1-9]\d*$/)
+  accountsPayableVoucherDetailId?: string;
 
   @ApiPropertyOptional({ example: 'Office equipment purchase', maxLength: 500 })
   @IsOptional()

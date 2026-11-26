@@ -93,7 +93,6 @@ describe('DisbursementVoucherAccountingService', () => {
             grossAmount: 3000,
             netOfVatAmount: 3000,
             netPayableAmount: 2000,
-            referenceId: '1',
           },
         ],
       }),

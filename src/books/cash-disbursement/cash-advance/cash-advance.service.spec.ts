@@ -209,7 +209,7 @@ describe('CashAdvanceService', () => {
   });
 
   it('returns a stable row ID and reports active voucher usage', async () => {
-    const findCashUsage = jest.fn().mockResolvedValue([{ referenceId: 'CA-000001' }]);
+    const findCashUsage = jest.fn().mockResolvedValue([{ cashAdvanceId: 91n }]);
     const findDisbursementUsage = jest.fn().mockResolvedValue([]);
     const mappingService = new CashAdvanceService(
       {
@@ -248,6 +248,7 @@ describe('CashAdvanceService', () => {
     expect(findCashUsage).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({
+          cashAdvanceId: { in: [91n] },
           voucher: expect.objectContaining({ status: { in: expect.not.arrayContaining(['CANCELLED']) } }),
         }),
       }),
