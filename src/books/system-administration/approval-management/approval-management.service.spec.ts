@@ -6,6 +6,7 @@ import { resolveTransactionNumberForCompanyBranch } from '../../../books/system-
 import { ApprovalRulePayload } from './mappers/approval-workflow.mapper';
 import { ApprovalManagementService } from './approval-management.service';
 import { CashAdvanceSettingsService } from '../../cash-disbursement/cash-advance/settings/cash-advance-settings.service';
+import type { RealtimeService } from '../../../core/realtime/realtime.service';
 import type { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
 
 jest.mock('../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper', () => ({
@@ -18,6 +19,7 @@ function createService(
   core: unknown = {},
   approvalAmountEnabled = true,
   settlement: unknown = { validateLinkedSettlement: jest.fn().mockResolvedValue(undefined) },
+  realtime: unknown = { emit: jest.fn() },
 ) {
   const booksPrisma = (prisma && typeof prisma === 'object' && 'persistence' in prisma ? prisma : { persistence: prisma }) as BooksPrismaService;
   const coreLookup = {
@@ -42,6 +44,7 @@ function createService(
     coreLookup,
     { getCashAdvanceSettings: jest.fn().mockResolvedValue({ approvalAmountEnabled }) } as unknown as CashAdvanceSettingsService,
     settlement as CashAdvanceSettlementService,
+    realtime as RealtimeService,
   );
 }
 
@@ -1843,6 +1846,78 @@ describe('ApprovalManagementService', () => {
     expect(caDisapproveArgs?.data.disapprovedByUserId).toBe(22);
     expect(caResult).toEqual(expect.objectContaining({ id: 'CA-50', status: 'Disapproved' }));
     expect(journalEntryUpdate).not.toHaveBeenCalled();
+  });
+
+  describe('realtime signals', () => {
+    function realtimeDecisionService(options: { remainingApprover?: boolean; transactionError?: Error } = {}) {
+      const events: string[] = [];
+      const prisma = {
+        $transaction: jest.fn(async (callback: (tx: unknown) => Promise<unknown>) => {
+          if (options.transactionError) throw options.transactionError;
+          const result = await callback(prisma);
+          events.push('committed');
+          return result;
+        }),
+        $executeRaw: jest.fn().mockResolvedValue(1),
+        approvalTransaction: { update: jest.fn() },
+        approvalTransactionApprover: { update: jest.fn() },
+      };
+      const realtime = { emit: jest.fn(() => events.push('emit')) };
+      const service = createService(
+        prisma,
+        { findManyAuditLogs: jest.fn().mockResolvedValue([{ action: 'CREATE', actorUserId: 31 }]) },
+        true,
+        undefined,
+        realtime,
+      );
+      jest.spyOn(service as never, 'getApprovalContextForAction').mockResolvedValue({
+        amount: new Prisma.Decimal(100),
+        header: { referenceType: 'PR', referenceId: 9n },
+        displayReferenceNo: 'PR000009',
+        progress: {
+          id: 'approval-pr',
+          approvers: [{ userId: 22, sequence: 1, status: 'Pending' }, ...(options.remainingApprover ? [{ userId: 12, sequence: 2, status: 'Pending' }] : [])],
+        },
+        rule: createApprovalRule({ ruleType: 'default' }),
+      } as never);
+      for (const sync of ['syncApprovedSourceTransaction', 'syncDisapprovedSourceTransaction', 'syncReturnedSourceTransaction'])
+        jest.spyOn(service as never, sync).mockResolvedValue(undefined as never);
+      jest.spyOn(service as never, 'mapUpdatedApprovalTransaction').mockResolvedValue({} as never);
+      return { service, realtime, events };
+    }
+    const approver = { id: 22, companyId: 7 } as AuthUser;
+
+    it('emits requester and company signals only after the completing approval commits', async () => {
+      const { service, realtime, events } = realtimeDecisionService();
+      await service.approveTransaction(approver, 'PR:9');
+      expect(realtime.emit).toHaveBeenCalledWith('user:31', 'notifications.changed', { source: 'approval' });
+      expect(realtime.emit).toHaveBeenCalledWith('company:7', 'approvals.changed', { moduleScope: 'PR' });
+      expect(events).toEqual(['committed', 'emit', 'emit']);
+    });
+
+    it('emits only approvals.changed when the approval is not yet complete', async () => {
+      const { service, realtime } = realtimeDecisionService({ remainingApprover: true });
+      await service.approveTransaction(approver, 'PR:9');
+      expect(realtime.emit).toHaveBeenCalledTimes(1);
+      expect(realtime.emit).toHaveBeenCalledWith('company:7', 'approvals.changed', { moduleScope: 'PR' });
+    });
+
+    it.each([
+      ['disapproveTransaction', {}],
+      ['returnForRevision', { remarks: 'Fix amount' }],
+    ] as const)('%s emits both signals after commit', async (method, dto) => {
+      const { service, realtime, events } = realtimeDecisionService();
+      await service[method](approver, 'PR:9', dto);
+      expect(realtime.emit).toHaveBeenCalledWith('user:31', 'notifications.changed', { source: 'approval' });
+      expect(realtime.emit).toHaveBeenCalledWith('company:7', 'approvals.changed', { moduleScope: 'PR' });
+      expect(events).toEqual(['committed', 'emit', 'emit']);
+    });
+
+    it.each(['approveTransaction', 'disapproveTransaction', 'returnForRevision'] as const)('%s emits nothing when the transaction rejects', async (method) => {
+      const { service, realtime } = realtimeDecisionService({ transactionError: new Error('rollback') });
+      await expect(service[method](approver, 'PR:9', { remarks: 'x' })).rejects.toThrow('rollback');
+      expect(realtime.emit).not.toHaveBeenCalled();
+    });
   });
 });
 
