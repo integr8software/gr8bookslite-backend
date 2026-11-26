@@ -39,6 +39,21 @@ export class CollectionReceiptDetailResponseDto {
   referenceNo!: string | null;
 
   @ApiPropertyOptional({ nullable: true })
+  billingId!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  billingInvoiceId!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  billingStatementId!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  salesInvoiceId!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
+  serviceInvoiceId!: string | null;
+
+  @ApiPropertyOptional({ nullable: true })
   responsibilityCenterId!: string | null;
 
   @ApiPropertyOptional({ nullable: true })
@@ -188,6 +203,13 @@ export class CollectionReceiptResponseDto {
 
   @ApiPropertyOptional({ nullable: true })
   paymentType!: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    enum: ['CASH', 'BANK_TRANSFER', 'CHECK', 'DIGITAL_WALLET', 'DEBIT_MEMO'],
+    description: 'Payment Type classification; CASH settles to Cash on Hand.',
+  })
+  paymentClassification!: string | null;
 
   @ApiProperty()
   currency!: string;

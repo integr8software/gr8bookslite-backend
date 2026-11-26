@@ -6,9 +6,10 @@ import { AuthModule } from '../../../core/auth/auth.module';
 import { TablePreferencesModule } from '../../../core/table-preferences/table-preferences.module';
 import { PettyCashVoucherController } from './petty-cash-voucher.controller';
 import { PettyCashVoucherService } from './petty-cash-voucher.service';
+import { RequestForPaymentModule } from '../request-for-payment/request-for-payment.module';
 
 @Module({
-  imports: [PrismaModule, AccessControlModule, AuthModule, CompanyCurrencyModule, TablePreferencesModule],
+  imports: [PrismaModule, AccessControlModule, AuthModule, CompanyCurrencyModule, TablePreferencesModule, RequestForPaymentModule],
   controllers: [PettyCashVoucherController],
   providers: [PettyCashVoucherService],
   exports: [PettyCashVoucherService],

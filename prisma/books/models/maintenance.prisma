@@ -93,16 +93,16 @@ model ApprovalTransactionApprover {
 }
 
 model UserNotification {
-  id          String   @id @db.Uuid
-  companyId   Int      @map("company_id")
-  userId      Int      @map("user_id")
-  title       String   @db.VarChar(160)
-  body        String   @db.VarChar(500)
-  moduleScope String   @map("module_scope") @db.VarChar(40)
-  referenceId String   @map("reference_id") @db.VarChar(100)
-  isRead      Boolean  @default(false) @map("is_read")
+  id          String    @id @db.Uuid
+  companyId   Int       @map("company_id")
+  userId      Int       @map("user_id")
+  title       String    @db.VarChar(160)
+  body        String    @db.VarChar(500)
+  moduleScope String    @map("module_scope") @db.VarChar(40)
+  referenceId String    @map("reference_id") @db.VarChar(100)
+  isRead      Boolean   @default(false) @map("is_read")
   readAt      DateTime? @map("read_at")
-  createdAt   DateTime @default(now()) @map("created_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
 
   @@index([companyId, userId, createdAt], map: "user_notifications_company_user_created_at_idx")
   @@index([userId, isRead], map: "user_notifications_user_read_idx")
@@ -156,6 +156,8 @@ model Tax {
   disbursementVoucherAtcDetails        DisbursementVoucherDetail[]        @relation("DisbursementVoucherAtcTax")
   pettyCashVoucherVatDetails           PettyCashVoucherDetail[]           @relation("PettyCashVoucherVatTax")
   pettyCashVoucherAtcDetails           PettyCashVoucherDetail[]           @relation("PettyCashVoucherAtcTax")
+  requestForPaymentVatDetails          RequestForPaymentDetail[]          @relation("RequestForPaymentVatTax")
+  requestForPaymentAtcDetails          RequestForPaymentDetail[]          @relation("RequestForPaymentAtcTax")
   pettyCashReplenishmentVatDetails     PettyCashReplenishmentDetail[]     @relation("PettyCashReplenishmentVatTax")
   pettyCashReplenishmentAtcDetails     PettyCashReplenishmentDetail[]     @relation("PettyCashReplenishmentAtcTax")
   revolvingFundVatDetails              RevolvingFundDetail[]              @relation("RevolvingFundVatTax")
@@ -294,6 +296,7 @@ model ChartAccount {
   disbursementVouchers                     DisbursementVoucher[]
   disbursementVoucherDetails               DisbursementVoucherDetail[]
   pettyCashVoucherExpenseDetails           PettyCashVoucherDetail[]           @relation("PettyCashVoucherDetailDisbursementAccount")
+  requestForPaymentExpenseDetails          RequestForPaymentDetail[]          @relation("RequestForPaymentDetailDisbursementAccount")
   revolvingFundExpenseDetails              RevolvingFundDetail[]              @relation("RevolvingFundDetailDisbursementAccount")
   pettyCashReplenishmentExpenseDetails     PettyCashReplenishmentDetail[]     @relation("PettyCashReplenishmentDetailDisbursementAccount")
   revolvingFundReplenishmentExpenseDetails RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentDetailDisbursementAccount")
@@ -345,6 +348,7 @@ model DefaultAccount {
   accumulatedDepreciationCoa        ChartAccount?                      @relation("DefaultAccountAccumulatedDepreciationCoa", fields: [accumulatedDepreciationCoaId], references: [id], onDelete: Restrict)
   journalVoucherDetails             JournalVoucherDetail[]
   pettyCashVoucherDetails           PettyCashVoucherDetail[]           @relation("PettyCashVoucherDetailDisbursementType")
+  requestForPaymentDetails          RequestForPaymentDetail[]          @relation("RequestForPaymentDetailDisbursementType")
   cashVoucherDetails                CashVoucherDetail[]                @relation("CashVoucherDetailDisbursementType")
   disbursementVoucherDetails        DisbursementVoucherDetail[]        @relation("DisbursementVoucherDetailDisbursementType")
   revolvingFundDetails              RevolvingFundDetail[]              @relation("RevolvingFundDetailDisbursementType")
@@ -536,6 +540,9 @@ model PaymentType {
   acknowledgementReceipts AcknowledgementReceipt[]
   parties                 Party[]                   @relation("PartyDefaultPaymentType")
   cashAdvanceTypes        CashAdvanceType[]         @relation("CashAdvanceTypeDefaultPaymentType")
+  requestsForPayment      RequestForPayment[]       @relation("RfpPaymentType")
+  cashVouchers            CashVoucher[]             @relation("CvPaymentType")
+  disbursementVouchers    DisbursementVoucher[]     @relation("DvPaymentType")
 
   @@unique([companyId, name], map: "payment_types_company_name_key")
   @@index([companyId], map: "payment_types_company_id_idx")
@@ -750,6 +757,7 @@ model Party {
   cashAdvances                               CashAdvance[]                      @relation("CashAdvanceRecipient")
   requestedCashAdvances                      CashAdvance[]                      @relation("CashAdvanceRequestor")
   requestsForPayment                         RequestForPayment[]
+  requestForPaymentDetails                   RequestForPaymentDetail[]          @relation("RequestForPaymentDetailParty")
   advancesToSuppliers                        AdvancesToSupplier[]
   cashVouchers                               CashVoucher[]
   cashVoucherDetails                         CashVoucherDetail[]
@@ -938,27 +946,27 @@ model ModuleSetting {
 }
 
 model CashAdvanceType {
-  id                        BigInt          @id @default(autoincrement())
-  companyId                 Int             @map("company_id")
-  code                      String          @db.VarChar(120)
-  name                      String          @db.VarChar(150)
-  description               String?         @db.VarChar(500)
-  liquidationTermId         BigInt?         @map("liquidation_term_id")
-  liquidationTerm           Term?           @relation(fields: [liquidationTermId], references: [id], onDelete: SetNull)
-  limit                     Decimal?        @db.Decimal(18, 2)
-  dueDateBasis              String?         @map("due_date_basis") @db.VarChar(30)
-  defaultPaymentTypeId      BigInt?         @map("default_payment_type_id")
-  defaultPaymentType        PaymentType?    @relation("CashAdvanceTypeDefaultPaymentType", fields: [defaultPaymentTypeId], references: [id], onDelete: SetNull)
+  id                        BigInt        @id @default(autoincrement())
+  companyId                 Int           @map("company_id")
+  code                      String        @db.VarChar(120)
+  name                      String        @db.VarChar(150)
+  description               String?       @db.VarChar(500)
+  liquidationTermId         BigInt?       @map("liquidation_term_id")
+  liquidationTerm           Term?         @relation(fields: [liquidationTermId], references: [id], onDelete: SetNull)
+  limit                     Decimal?      @db.Decimal(18, 2)
+  dueDateBasis              String?       @map("due_date_basis") @db.VarChar(30)
+  defaultPaymentTypeId      BigInt?       @map("default_payment_type_id")
+  defaultPaymentType        PaymentType?  @relation("CashAdvanceTypeDefaultPaymentType", fields: [defaultPaymentTypeId], references: [id], onDelete: SetNull)
   /// Built-in Default Disbursement Method. 'CASH' (released through a Cash Voucher) replaces defaultPaymentTypeId; null uses defaultPaymentTypeId.
-  defaultDisbursementMethod String?         @map("default_disbursement_method") @db.VarChar(20)
+  defaultDisbursementMethod String?       @map("default_disbursement_method") @db.VarChar(20)
   /// Employee Advance account debited when a Cash Advance of this type is saved. Chosen directly from the Chart of Accounts.
-  advanceAccountId          BigInt?         @map("advance_account_id")
-  advanceAccount            ChartAccount?   @relation("CashAdvanceTypeAdvanceAccount", fields: [advanceAccountId], references: [id], onDelete: Restrict)
-  status                    String          @default("ACTIVE") @db.VarChar(10)
-  createdByUserId           Int?            @map("created_by_user_id")
-  updatedByUserId           Int?            @map("updated_by_user_id")
-  createdAt                 DateTime        @default(now()) @map("created_at")
-  updatedAt                 DateTime        @updatedAt @map("updated_at")
+  advanceAccountId          BigInt?       @map("advance_account_id")
+  advanceAccount            ChartAccount? @relation("CashAdvanceTypeAdvanceAccount", fields: [advanceAccountId], references: [id], onDelete: Restrict)
+  status                    String        @default("ACTIVE") @db.VarChar(10)
+  createdByUserId           Int?          @map("created_by_user_id")
+  updatedByUserId           Int?          @map("updated_by_user_id")
+  createdAt                 DateTime      @default(now()) @map("created_at")
+  updatedAt                 DateTime      @updatedAt @map("updated_at")
   cashAdvances              CashAdvance[]
 
   @@unique([companyId, name])
@@ -1123,6 +1131,7 @@ enum UnitOfMeasurementStatus {
 }
 
 enum PaymentTypeClassification {
+  CASH
   BANK_TRANSFER
   CHECK
   DIGITAL_WALLET

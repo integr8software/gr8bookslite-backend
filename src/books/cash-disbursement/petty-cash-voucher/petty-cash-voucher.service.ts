@@ -21,6 +21,11 @@ import { roundMoney } from '../../../common/utils/money.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { RequestForPaymentCopySourceService } from '../request-for-payment/copy-from/request-for-payment-copy-source.service';
+import {
+  getAccountsPayableVoucherConsumedAmounts,
+  lockAccountsPayableVoucherAllocation,
+} from '../../accounts-payable/accounts-payable-voucher/copy-from/accounts-payable-voucher-copy-source.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { resolveTaxId } from '../../../common/utils/tax.util';
 import {
@@ -61,6 +66,7 @@ export class PettyCashVoucherService {
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
     private readonly companyCurrencyService: CompanyCurrencyService,
+    private readonly requestForPaymentCopySourceService: RequestForPaymentCopySourceService,
   ) {}
 
   async findAll(user: AuthUser, query: GetPettyCashVoucherListQueryDto) {
@@ -418,6 +424,7 @@ export class PettyCashVoucherService {
       if (dto.details && dto.details.length > 0) {
         await this.createDetails(tx, companyId, branchUnitId, created.id, dto.details);
       }
+      await this.requestForPaymentCopySourceService.syncForVoucher(tx, 'PCV', created.id);
 
       const reloaded = await tx.pettyCashVoucher.findUniqueOrThrow({
         where: { id: created.id },
@@ -545,12 +552,14 @@ export class PettyCashVoucherService {
           ...postedAuditData,
         },
       });
+      const previousRequestIds = await this.requestForPaymentCopySourceService.findRequestIdsForVoucher(tx, 'PCV', recordId);
       if (dto.details !== undefined) {
         await tx.pettyCashVoucherDetail.deleteMany({ where: { pcvId: recordId } });
         if (dto.details.length > 0) {
           await this.createDetails(tx, companyId, branchUnitId, recordId, dto.details);
         }
       }
+      await this.requestForPaymentCopySourceService.syncForVoucher(tx, 'PCV', recordId, previousRequestIds);
 
       const reloaded = await tx.pettyCashVoucher.findUniqueOrThrow({
         where: { id: recordId },
@@ -655,6 +664,8 @@ export class PettyCashVoucherService {
         data: statusData,
         include: PettyCashVoucherInclude,
       });
+      // Saving closes a fully paid Request for Payment; cancelling or disapproving reopens it.
+      await this.requestForPaymentCopySourceService.syncForVoucher(tx, 'PCV', recordId);
 
       await this.writeAuditEvent(
         user,
@@ -721,6 +732,89 @@ export class PettyCashVoucherService {
     return { success: true, message: `PettyCashVoucher #${id} deleted successfully.` };
   }
 
+  /**
+   * Lines copied from a Request for Payment or an APV consume that source's balance, the same way
+   * Cash and Disbursement Vouchers do. This voucher's own earlier lines are not counted against it.
+   */
+  private async assertCopiedSourceBalances(tx: Prisma.TransactionClient, companyId: number, voucherId: bigint, details: PettyCashVoucherDetailDto[]) {
+    const lineAmount = (line: PettyCashVoucherDetailDto) => Number(line.netPayableAmount ?? (line.grossAmount ?? 0) - (line.atcAmount ?? 0));
+    const requestLines = details.flatMap((line, index) => {
+      const id = cleanOptional(line.requestForPaymentDetailId);
+      return id
+        ? [
+            {
+              requestForPaymentDetailId: parsePositiveBigIntId(id, 'Request for Payment line ID'),
+              amount: lineAmount(line),
+              lineNumber: line.lineNumber ?? index + 1,
+            },
+          ]
+        : [];
+    });
+    if (requestLines.length) {
+      await this.requestForPaymentCopySourceService.validateLines(tx, { companyId, voucherType: 'PCV', currentTargetId: voucherId, lines: requestLines });
+    }
+
+    const requestedByApv = new Map<string, number>();
+    for (const line of details) {
+      const apvId = cleanOptional(line.accountsPayableVoucherId);
+      if (!apvId) continue;
+      const key = parsePositiveBigIntId(apvId, 'Accounts Payable Voucher ID').toString();
+      requestedByApv.set(key, Math.round(((requestedByApv.get(key) ?? 0) + lineAmount(line)) * 100) / 100);
+    }
+    if (requestedByApv.size === 0) return;
+    const apvIds = [...requestedByApv.keys()].map((id) => BigInt(id)).sort((a, b) => (a < b ? -1 : a > b ? 1 : 0));
+    for (const apvId of apvIds) await lockAccountsPayableVoucherAllocation(tx, apvId);
+    const [consumed, apvs] = await Promise.all([
+      getAccountsPayableVoucherConsumedAmounts(tx, companyId, apvIds, { target: 'petty-cash-voucher', id: voucherId }),
+      tx.accountsPayableVoucher.findMany({
+        where: { apvId: { in: apvIds }, companyId },
+        select: { apvId: true, transactionNo: true, amount: true, details: { select: { totalAmountDue: true } } },
+      }),
+    ]);
+    for (const apv of apvs) {
+      const linePayable = apv.details.reduce((sum, detail) => sum + Number(detail.totalAmountDue), 0);
+      const payable = linePayable > 0 ? linePayable : Number(apv.amount);
+      const available = Math.round((payable - (consumed.payable.get(apv.apvId.toString()) ?? 0)) * 100) / 100;
+      if ((requestedByApv.get(apv.apvId.toString()) ?? 0) > available) {
+        throw new BadRequestException(`APV ${apv.transactionNo} only has ${Math.max(0, available).toFixed(2)} payable amount remaining.`);
+      }
+    }
+  }
+
+  /** Copy From links by id: each source document and line must exist in this company and belong together. */
+  private async resolveCopySourceIds(tx: Prisma.TransactionClient, companyId: number, line: PettyCashVoucherDetailDto, lineNumber: number) {
+    const parseId = (value: string | undefined, label: string) => (cleanOptional(value) ? parsePositiveBigIntId(value!, label) : null);
+    const requestForPaymentId = parseId(line.requestForPaymentId, 'Request for Payment ID');
+    const requestForPaymentDetailId = parseId(line.requestForPaymentDetailId, 'Request for Payment line ID');
+    const accountsPayableVoucherId = parseId(line.accountsPayableVoucherId, 'Accounts Payable Voucher ID');
+    const accountsPayableVoucherDetailId = parseId(line.accountsPayableVoucherDetailId, 'Accounts Payable Voucher line ID');
+
+    if (requestForPaymentId) {
+      const request = await tx.requestForPayment.findFirst({ where: { id: requestForPaymentId, companyId, deletedAt: null }, select: { id: true } });
+      if (!request) throw new BadRequestException(`Line ${lineNumber}: the copied Request for Payment was not found.`);
+    }
+    if (requestForPaymentDetailId) {
+      const detail = await tx.requestForPaymentDetail.findFirst({ where: { id: requestForPaymentDetailId, companyId }, select: { requestForPaymentId: true } });
+      if (!detail || (requestForPaymentId && detail.requestForPaymentId !== requestForPaymentId)) {
+        throw new BadRequestException(`Line ${lineNumber}: the copied Request for Payment line was not found.`);
+      }
+    }
+    if (accountsPayableVoucherId) {
+      const voucher = await tx.accountsPayableVoucher.findFirst({
+        where: { apvId: accountsPayableVoucherId, companyId, deletedAt: null },
+        select: { apvId: true },
+      });
+      if (!voucher) throw new BadRequestException(`Line ${lineNumber}: the copied Accounts Payable Voucher was not found.`);
+    }
+    if (accountsPayableVoucherDetailId) {
+      const detail = await tx.accountsPayableVoucherDetails.findFirst({ where: { id: accountsPayableVoucherDetailId, companyId }, select: { apvId: true } });
+      if (!detail || (accountsPayableVoucherId && detail.apvId !== accountsPayableVoucherId)) {
+        throw new BadRequestException(`Line ${lineNumber}: the copied Accounts Payable Voucher line was not found.`);
+      }
+    }
+    return { requestForPaymentId, requestForPaymentDetailId, accountsPayableVoucherId, accountsPayableVoucherDetailId };
+  }
+
   private async createDetails(
     tx: Prisma.TransactionClient,
     companyId: number,
@@ -728,6 +822,7 @@ export class PettyCashVoucherService {
     voucherId: bigint,
     details: PettyCashVoucherDetailDto[],
   ) {
+    await this.assertCopiedSourceBalances(tx, companyId, voucherId, details);
     for (let i = 0; i < details.length; i++) {
       const line = details[i];
       const lineNumber = line.lineNumber ?? i + 1;
@@ -765,6 +860,7 @@ export class PettyCashVoucherService {
       if (line.responsibilityCenterId) {
         detailRcId = parsePositiveBigIntId(line.responsibilityCenterId, 'Detail RC ID');
       }
+      const copySource = await this.resolveCopySourceIds(tx, companyId, line, lineNumber);
 
       await tx.pettyCashVoucherDetail.create({
         data: {
@@ -772,6 +868,7 @@ export class PettyCashVoucherService {
           companyId,
           branchUnitId,
           lineNumber,
+          ...copySource,
           date: line.date || line.itemDate ? new Date(line.date ?? line.itemDate!) : null,
           partyId: detailParty?.id ?? null,
           partyCodeSnapshot: detailParty?.partyCodeNo ?? line.partyCodeSnapshot ?? line.supplierCode ?? null,

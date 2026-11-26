@@ -20,6 +20,7 @@ import {
   Prisma,
   ProvisionalReceiptStatus,
   RevolvingFundReplenishmentStatus,
+  RequestForPaymentStatus,
   RevolvingFundStatus,
 } from '#gr8neo/prisma/books';
 import { Prisma as CorePrisma } from '#gr8neo/prisma/core';
@@ -316,6 +317,7 @@ export class ApprovalManagementService {
       ...(await this.findPendingPettyCashReplenishments(companyId)),
       ...(await this.findPendingRevolvingFunds(companyId)),
       ...(await this.findPendingRevolvingFundReplenishments(companyId)),
+      ...(await this.findPendingRequestForPayments(companyId)),
       ...(await this.findPendingPcfRfCountSheets(companyId)),
       ...(await this.findPendingAdvancesToSuppliers(companyId)),
       ...(await this.findPendingCashAdvances(companyId)),
@@ -1173,6 +1175,31 @@ export class ApprovalManagementService {
         transactionDate: replenishment.documentDate,
       }),
     );
+  }
+
+  private async findPendingRequestForPayments(companyId: number) {
+    const db = this.approvalDb(this.prisma);
+    const requests = (await db.requestForPayment.findMany({
+      where: {
+        companyId,
+        deletedAt: null,
+        status: RequestForPaymentStatus.FOR_APPROVAL,
+      },
+      select: {
+        amount: true,
+        branchUnitId: true,
+        companyId: true,
+        createdAt: true,
+        documentDate: true,
+        id: true,
+        remarks: true,
+        status: true,
+        transactionNo: true,
+      },
+      orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
+    })) as RequestForPaymentApprovalSource[];
+
+    return requests.map((request) => mapRequestForPaymentApprovalHeader(request));
   }
 
   private async findPendingRevolvingFunds(companyId: number) {
@@ -2453,6 +2480,28 @@ export class ApprovalManagementService {
             transactionDate: source.documentDate,
           }
         : null;
+    } else if (directSource?.referenceType === RequestForPaymentReferenceType) {
+      const requests = (await db.requestForPayment.findMany({
+        where: {
+          companyId,
+          deletedAt: null,
+          id: directSource.referenceId,
+        },
+        select: {
+          amount: true,
+          branchUnitId: true,
+          companyId: true,
+          createdAt: true,
+          documentDate: true,
+          id: true,
+          remarks: true,
+          status: true,
+          transactionNo: true,
+        },
+      })) as RequestForPaymentApprovalSource[];
+      const [source] = requests;
+
+      header = source ? mapRequestForPaymentApprovalHeader(source) : null;
     } else if (directSource?.referenceType === AdvancesToSuppliersReferenceType) {
       const advance = (await db.advancesToSupplier.findMany({
         where: {
@@ -3003,6 +3052,7 @@ const PettyCashVoucherReferenceType = 'PCV';
 const PettyCashReplenishmentReferenceType = 'PCR';
 const RevolvingFundReferenceType = 'RF';
 const RevolvingFundReplenishmentReferenceType = 'RFR';
+const RequestForPaymentReferenceType = 'RFP';
 const PcfRfCountSheetReferenceType = 'PRCS';
 const AdvancesToSuppliersReferenceType = 'ATS';
 const AcknowledgementReceiptReferenceType = 'AR';
@@ -3031,6 +3081,8 @@ function getApprovalAuditTarget(referenceType: string): { entityType: string; mo
       return { entityType: 'Official Receipt', module: 'Official Receipt' };
     case CollectionReceiptReferenceType:
       return { entityType: 'Collection Receipt', module: 'Collection Receipt' };
+    case 'PVR':
+      return { entityType: 'Provisional Receipt', module: 'Provisional Receipt' };
     case PurchaseRequestReferenceType:
       return { entityType: 'PurchaseRequest', module: 'Purchase Request' };
     case PurchaseOrderReferenceType:
@@ -3055,7 +3107,7 @@ function getApprovalAuditTarget(referenceType: string): { entityType: string; mo
       return { entityType: 'RevolvingFundReplenishment', module: 'Revolving Fund Replenishment' };
     case PcfRfCountSheetReferenceType:
       return { entityType: 'PcfRfCountSheet', module: 'PCF/RF Count Sheet' };
-    case 'RFP':
+    case RequestForPaymentReferenceType:
       return { entityType: 'RequestForPayment', module: 'Request for Payment' };
     case JournalVoucherReferenceType:
       return { entityType: 'JournalVoucher', module: 'Journal Voucher' };
@@ -3135,6 +3187,7 @@ const SupportedApprovalSourceScopes = [
   'PCR',
   'RF',
   'RFR',
+  'RFP',
   'PRCS',
   'ATS',
   'CA',
@@ -3154,6 +3207,7 @@ const JournalBackedApprovalSourceScopes = SupportedApprovalSourceScopes.filter(
     scope !== PettyCashReplenishmentReferenceType &&
     scope !== RevolvingFundReferenceType &&
     scope !== RevolvingFundReplenishmentReferenceType &&
+    scope !== RequestForPaymentReferenceType &&
     scope !== PcfRfCountSheetReferenceType &&
     scope !== AdvancesToSuppliersReferenceType &&
     scope !== CashAdvanceReferenceType &&
@@ -3263,6 +3317,7 @@ type ApprovalManagementPrismaClient = {
   provisionalReceipt: SourceDelegate & { findFirst: (args: Record<string, unknown>) => Promise<Record<string, unknown> | null> };
   revolvingFund: QueryableSourceDelegate;
   revolvingFundReplenishment: QueryableSourceDelegate;
+  requestForPayment: QueryableSourceDelegate;
   pcfRfCountSheet: QueryableSourceDelegate;
   serviceInvoice: SourceDelegate;
   salesInvoice: SourceDelegate & QueryableSourceDelegate;
@@ -3371,6 +3426,18 @@ function mapPcfRfCountSheetApprovalHeader(sheet: PcfRfCountSheetApprovalSource):
     transactionDate: sheet.countDate,
   };
 }
+
+type RequestForPaymentApprovalSource = {
+  amount: Prisma.Decimal;
+  branchUnitId?: number | null;
+  companyId: number;
+  createdAt: Date;
+  documentDate: Date;
+  id: bigint;
+  remarks: string | null;
+  status: RequestForPaymentStatus;
+  transactionNo: string;
+};
 
 type RevolvingFundApprovalSource = {
   amount: Prisma.Decimal;
@@ -3654,6 +3721,24 @@ function parseJournalEntryHeaderId(transactionId: string) {
   return BigInt(trimmed);
 }
 
+function mapRequestForPaymentApprovalHeader(request: RequestForPaymentApprovalSource): JournalEntryHeaderPayload {
+  return {
+    branchUnitId: request.branchUnitId ?? null,
+    companyId: request.companyId,
+    createdAt: request.createdAt,
+    id: request.id,
+    isJournalEntryBacked: false,
+    jeno: 0n,
+    remarks: request.remarks,
+    referenceId: request.id,
+    referenceNo: request.transactionNo,
+    referenceType: RequestForPaymentReferenceType,
+    status: ApprovalStatusForApproval,
+    totalDebit: request.amount,
+    transactionDate: request.documentDate,
+  };
+}
+
 function parseDirectApprovalSourceId(transactionId: string) {
   const match = transactionId
     .trim()
@@ -3722,6 +3807,16 @@ function getApprovedSourceTransactionData(referenceType: string, userId: number,
     return {
       status: 'Posted',
       postedAt: now,
+      updatedByUserId: userId,
+    };
+  }
+
+  if (referenceType === RequestForPaymentReferenceType) {
+    // A request has no posting; approval only marks it Approved.
+    return {
+      approvedAt: now,
+      approvedByUserId: userId,
+      status: RequestForPaymentStatus.APPROVED,
       updatedByUserId: userId,
     };
   }
@@ -3858,6 +3953,10 @@ function getReturnedSourceTransactionData(referenceType: string, userId: number,
       return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, ...clearedPosting, status: RevolvingFundStatus.DRAFT };
     case 'RFR':
       return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, ...clearedPosting, status: RevolvingFundReplenishmentStatus.DRAFT };
+    case 'RFP':
+      return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, status: RequestForPaymentStatus.DRAFT };
+    case 'PRCS':
+      return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, status: PcfRfCountSheetStatus.DRAFT };
     case 'ATS':
       return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, ...clearedPosting, status: AdvancesToSuppliers.DRAFT };
     case 'CA':
@@ -3919,6 +4018,8 @@ function getPostedSourceStatus(referenceType: string) {
       return RevolvingFundStatus.SAVED;
     case 'RFR':
       return RevolvingFundReplenishmentStatus.SAVED;
+    case 'RFP':
+      return RequestForPaymentStatus.APPROVED;
     case 'PRCS':
       return PcfRfCountSheetStatus.SAVED;
     case 'ATS':
@@ -3974,6 +4075,8 @@ function getDisapprovedSourceStatus(referenceType: string) {
       return RevolvingFundStatus.DISAPPROVED;
     case 'RFR':
       return RevolvingFundReplenishmentStatus.DISAPPROVED;
+    case 'RFP':
+      return RequestForPaymentStatus.DISAPPROVED;
     case 'PRCS':
       return PcfRfCountSheetStatus.DISAPPROVED;
     case 'ATS':
@@ -4213,6 +4316,14 @@ async function updateSourceTransaction(db: ApprovalManagementPrismaClient, heade
       });
     case 'PRCS':
       return db.pcfRfCountSheet.updateMany({
+        where: {
+          companyId: header.companyId,
+          id: header.referenceId,
+        },
+        data,
+      });
+    case 'RFP':
+      return db.requestForPayment.updateMany({
         where: {
           companyId: header.companyId,
           id: header.referenceId,

@@ -274,6 +274,12 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     type: TransactionRegistry,
   },
   {
+    code: 'CHKR',
+    name: 'Check Releasing',
+    icon: 'cashOut',
+    type: Transaction,
+  },
+  {
     code: 'CA',
     name: 'Cash Advance',
     icon: 'cashOut',

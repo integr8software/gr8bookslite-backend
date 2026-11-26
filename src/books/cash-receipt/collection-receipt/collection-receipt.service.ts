@@ -1,3 +1,4 @@
+import { findDefaultCashPaymentType } from '../../maintenance/payment-type-maintenance/utils/default-cash-payment-type.util';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   ChartAccount,
@@ -757,6 +758,47 @@ export class CollectionReceiptService {
     };
   }
 
+  /** Copy From links by id: each copied source document must exist in this company. */
+  private async resolveCopySourceLinks(tx: Prisma.TransactionClient, companyId: number, input: CollectionReceiptDetailDto) {
+    const parse = (value: string | null | undefined, label: string) => (cleanOptional(value) ? parsePositiveBigIntId(value!, label) : null);
+    const links = {
+      billingId: parse(input.billingId, 'billingId'),
+      billingInvoiceId: parse(input.billingInvoiceId, 'billingInvoiceId'),
+      billingStatementId: parse(input.billingStatementId, 'billingStatementId'),
+      salesInvoiceId: parse(input.salesInvoiceId, 'salesInvoiceId'),
+      serviceInvoiceId: parse(input.serviceInvoiceId, 'serviceInvoiceId'),
+    };
+    const checks: Array<[bigint | null, () => Promise<unknown>, string]> = [
+      [links.billingId, () => tx.billing.findFirst({ where: { companyId, id: links.billingId!, deletedAt: null }, select: { id: true } }), 'Billing'],
+      [
+        links.billingInvoiceId,
+        () => tx.billingInvoice.findFirst({ where: { companyId, id: links.billingInvoiceId!, deletedAt: null }, select: { id: true } }),
+        'Billing Invoice',
+      ],
+      [
+        links.billingStatementId,
+        () => tx.billingStatement.findFirst({ where: { companyId, id: links.billingStatementId!, deletedAt: null }, select: { id: true } }),
+        'Billing Statement',
+      ],
+      [
+        links.salesInvoiceId,
+        () => tx.salesInvoice.findFirst({ where: { companyId, id: links.salesInvoiceId!, deletedAt: null }, select: { id: true } }),
+        'Sales Invoice',
+      ],
+      [
+        links.serviceInvoiceId,
+        () => tx.serviceInvoice.findFirst({ where: { companyId, id: links.serviceInvoiceId!, deletedAt: null }, select: { id: true } }),
+        'Service Invoice',
+      ],
+    ];
+    for (const [id, find, label] of checks) {
+      if (id && !(await find())) {
+        throw new BadRequestException(`Line ${input.lineNumber}: the copied ${label} was not found.`);
+      }
+    }
+    return links;
+  }
+
   private async replaceDetails(
     tx: Prisma.TransactionClient,
     collectionReceiptId: bigint,
@@ -765,8 +807,10 @@ export class CollectionReceiptService {
     details: ResolvedDetailLine[],
   ) {
     await tx.collectionReceiptDetails.deleteMany({ where: { collectionReceiptId } });
+    const sourceLinks = await Promise.all(details.map(({ input }) => this.resolveCopySourceLinks(tx, companyId, input)));
     await tx.collectionReceiptDetails.createMany({
-      data: details.map(({ account, input, responsibilityCenter }) => ({
+      data: details.map(({ account, input, responsibilityCenter }, index) => ({
+        ...sourceLinks[index],
         accountId: account?.id ?? null,
         accountCodeSnapshot: account?.accountCode ?? cleanOptional(input.accountCode),
         accountTitleSnapshot: account?.accountTitle ?? cleanOptional(input.accountTitle),
@@ -1004,7 +1048,10 @@ export class CollectionReceiptService {
     const parsedPaymentId = parseOptionalPositiveBigIntId(paymentId, 'paymentId');
 
     if (!parsedPaymentId) {
-      return null;
+      // No Payment Type sent: the receipt is a cash receipt, linked to the company's Cash Payment Type.
+      const cashPaymentType = await findDefaultCashPaymentType(tx, companyId);
+      if (!cashPaymentType) throw new BadRequestException('Set up a Payment Type classified as Cash first.');
+      return cashPaymentType;
     }
 
     const paymentType = await tx.paymentType.findFirst({

@@ -472,6 +472,7 @@ describe('ApprovalManagementService', () => {
       pettyCashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+      requestForPayment: { findMany: jest.fn().mockResolvedValue([]) },
       pcfRfCountSheet: { findMany: jest.fn().mockResolvedValue([]) },
       salesInvoice: { findMany: jest.fn().mockResolvedValue([invoice]) },
     } as any;
@@ -559,6 +560,7 @@ describe('ApprovalManagementService', () => {
       cashAdvance: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+      requestForPayment: { findMany: jest.fn().mockResolvedValue([]) },
       pcfRfCountSheet: { findMany: jest.fn().mockResolvedValue([]) },
     } as any;
     const service = createService(prisma);
@@ -656,6 +658,7 @@ describe('ApprovalManagementService', () => {
       pettyCashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+      requestForPayment: { findMany: jest.fn().mockResolvedValue([]) },
       pcfRfCountSheet: { findMany: jest.fn().mockResolvedValue([]) },
     } as any;
     const service = createService(prisma);
@@ -783,6 +786,7 @@ describe('ApprovalManagementService', () => {
       cashAdvance: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+      requestForPayment: { findMany: jest.fn().mockResolvedValue([]) },
       pcfRfCountSheet: { findMany: jest.fn().mockResolvedValue([]) },
     } as any;
     const service = createService(prisma);
@@ -851,6 +855,7 @@ describe('ApprovalManagementService', () => {
       cashAdvance: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+      requestForPayment: { findMany: jest.fn().mockResolvedValue([]) },
       pcfRfCountSheet: { findMany: jest.fn().mockResolvedValue([]) },
       pettyCashVoucher: {
         findMany: jest.fn().mockResolvedValue([
@@ -1018,6 +1023,7 @@ describe('ApprovalManagementService', () => {
       cashAdvance: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+      requestForPayment: { findMany: jest.fn().mockResolvedValue([]) },
       pcfRfCountSheet: { findMany: jest.fn().mockResolvedValue([]) },
       pettyCashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
       pettyCashReplenishment: {
@@ -1303,6 +1309,7 @@ describe('ApprovalManagementService', () => {
         pettyCashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
         revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
         revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+        requestForPayment: { findMany: jest.fn().mockResolvedValue([]) },
       });
       const service = createService(prisma);
 
@@ -1413,6 +1420,7 @@ describe('ApprovalManagementService', () => {
         ]),
       },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+      requestForPayment: { findMany: jest.fn().mockResolvedValue([]) },
       pcfRfCountSheet: { findMany: jest.fn().mockResolvedValue([]) },
     } as any;
     const service = createService(prisma);
@@ -1433,6 +1441,83 @@ describe('ApprovalManagementService', () => {
         moduleScope: 'RF',
         referenceId: '12',
         referenceNo: 'RF-000012',
+      }),
+    ]);
+  });
+
+  it('lists requests for payment for approval without a journal entry header', async () => {
+    const rule = createApprovalRule({
+      id: 'rule-rfp',
+      moduleName: 'Request for Payment',
+      moduleScope: 'RFP',
+      routeName: 'Request for Payment Review',
+      ruleType: 'default',
+    });
+    const approvalTransactionCreate = jest.fn((args: ApprovalTransactionCreateArgs) =>
+      Promise.resolve({
+        amount: args.data.amount,
+        approvers: args.data.approvers.create.map((approver) => ({
+          ...approver,
+          approvedAt: null,
+          remarks: null,
+          user: { id: approver.userId, name: approver.userId === 22 ? 'Mara Santos' : 'Nico Reyes' },
+        })),
+        createdAt: new Date('2026-09-14T08:01:00.000Z'),
+        id: 'approval-progress-rfp',
+        moduleScope: args.data.moduleScope,
+        referenceNo: args.data.referenceNo,
+        rule,
+        status: args.data.status,
+      }),
+    );
+    const prisma = {
+      accountsPayableVoucher: { findMany: jest.fn().mockResolvedValue([]) },
+      advancesToSupplier: { findMany: jest.fn().mockResolvedValue([]) },
+      cashAdvance: { findMany: jest.fn().mockResolvedValue([]) },
+      approvalRule: { findMany: jest.fn().mockResolvedValue([rule]) },
+      approvalTransaction: {
+        create: approvalTransactionCreate,
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+      journalEntryHeader: { findMany: jest.fn().mockResolvedValue([]) },
+      pettyCashReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+      pettyCashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
+      revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
+      requestForPayment: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            amount: new Prisma.Decimal('5000.00'),
+            companyId: 7,
+            createdAt: new Date('2026-09-14T08:00:00.000Z'),
+            documentDate: new Date('2026-09-14T00:00:00.000Z'),
+            id: 12n,
+            remarks: 'Supplier payment request',
+            status: 'FOR_APPROVAL',
+            transactionNo: 'RFP-000012',
+          },
+        ]),
+      },
+      revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+      pcfRfCountSheet: { findMany: jest.fn().mockResolvedValue([]) },
+    } as any;
+    const service = createService(prisma);
+
+    const result = await service.findTransactions({ companyId: 7, id: 22 } as AuthUser);
+
+    expect(approvalTransactionCreate.mock.calls[0]?.[0].data).toMatchObject({
+      amount: new Prisma.Decimal('5000'),
+      moduleScope: 'RFP',
+      referenceNo: 'RFP-12',
+      ruleId: 'rule-rfp',
+    });
+    expect(result.transactions).toEqual([
+      expect.objectContaining({
+        amount: '5000',
+        id: 'RFP-12',
+        moduleName: 'Request for Payment',
+        moduleScope: 'RFP',
+        referenceId: '12',
+        referenceNo: 'RFP-000012',
       }),
     ]);
   });
@@ -1637,6 +1722,7 @@ describe('ApprovalManagementService', () => {
       pettyCashVoucher: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFund: { findMany: jest.fn().mockResolvedValue([]) },
       revolvingFundReplenishment: { findMany: jest.fn().mockResolvedValue([]) },
+      requestForPayment: { findMany: jest.fn().mockResolvedValue([]) },
       pcfRfCountSheet: { findMany: jest.fn().mockResolvedValue([]) },
     } as any;
     const service = createService(prisma);

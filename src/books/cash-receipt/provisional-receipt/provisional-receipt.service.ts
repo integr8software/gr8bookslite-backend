@@ -1,3 +1,4 @@
+import { findDefaultCashPaymentType } from '../../maintenance/payment-type-maintenance/utils/default-cash-payment-type.util';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   ChartAccount,
@@ -23,7 +24,9 @@ import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-n
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { assertBankCheckNumbersAvailable } from '../../maintenance/bank-masterfile/bank-masterfile.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
+import { writeAuditEvent } from '../../../common/utils/audit-trail.util';
 import { resolveReceiptNo } from '../shared/receipt-number.util';
+import { resolveReceiptServiceInvoiceId } from '../shared/receipt-source-link.util';
 import {
   findTransactionNumberForCompanyBranch,
   lockNumberSequence,
@@ -254,6 +257,7 @@ export class ProvisionalReceiptService {
             toAccountNo: cleanOptional(dto.toAccountNo),
             receivableAccountId: references.receivableAccount?.id ?? null,
             referenceNo: cleanOptional(dto.referenceNo),
+            serviceInvoiceId: await resolveReceiptServiceInvoiceId(tx, companyId, dto.serviceInvoiceId),
             remarks: cleanOptional(dto.remarks),
             status: ProvisionalReceiptStatus.DRAFT,
             temporaryId,
@@ -268,6 +272,7 @@ export class ProvisionalReceiptService {
         await this.replaceJournalEntries(tx, created.id, companyId, branchUnitId, normalized.currencyCode, normalized.exchangeRate, references.journalEntries);
 
         const saved = await tx.provisionalReceipt.findUniqueOrThrow({ where: { id: created.id }, include: ProvisionalReceiptInclude });
+        await this.recordReceiptAudit(user, companyId, saved, 'CREATE');
         return (await this.attachJournalEntries([saved], tx))[0];
       });
 
@@ -349,6 +354,9 @@ export class ProvisionalReceiptService {
             toAccountNo: cleanOptional(fullDto.toAccountNo),
             receivableAccountId: references.receivableAccount?.id ?? null,
             referenceNo: cleanOptional(fullDto.referenceNo),
+            ...(fullDto.serviceInvoiceId !== undefined
+              ? { serviceInvoiceId: await resolveReceiptServiceInvoiceId(tx, companyId, fullDto.serviceInvoiceId) }
+              : {}),
             remarks: cleanOptional(fullDto.remarks),
             transactionNo,
             updatedByUserId: user.id,
@@ -369,6 +377,7 @@ export class ProvisionalReceiptService {
         );
 
         const saved = await tx.provisionalReceipt.findUniqueOrThrow({ where: { id: provisionalReceiptId }, include: ProvisionalReceiptInclude });
+        await this.recordReceiptAudit(user, companyId, saved, 'UPDATE');
         return (await this.attachJournalEntries([saved], tx))[0];
       });
 
@@ -386,12 +395,13 @@ export class ProvisionalReceiptService {
   async updateStatus(user: AuthUser, id: string, dto: UpdateProvisionalReceiptStatusDto) {
     const companyId = this.getActiveCompanyId(user);
     await this.ensureCompanyAccess(user, companyId);
-    const targetStatus = this.normalizeStatus(dto.status);
-    const requiredAction = targetStatus === ProvisionalReceiptStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE;
+    const requestedStatus = this.normalizeStatus(dto.status);
+    const requiredAction = requestedStatus === ProvisionalReceiptStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE;
 
     this.ensureCan(user, companyId, requiredAction);
     const provisionalReceiptId = parsePositiveBigIntId(id);
     const current = await this.findReceiptOrThrow(companyId, provisionalReceiptId);
+    const targetStatus = await this.resolveSubmissionStatus(companyId, requestedStatus);
 
     if (current.status === targetStatus) {
       return {
@@ -401,7 +411,7 @@ export class ProvisionalReceiptService {
       };
     }
 
-    this.ensureStatusTransitionAllowed(current.status, targetStatus);
+    this.ensureStatusTransitionAllowed(current.status, requestedStatus);
 
     if (targetStatus === ProvisionalReceiptStatus.FOR_APPROVAL || targetStatus === ProvisionalReceiptStatus.POSTED) {
       if (!current.partyCodeSnapshot.trim() || current.partyCodeSnapshot === 'MANUAL') {
@@ -438,12 +448,24 @@ export class ProvisionalReceiptService {
         },
         include: ProvisionalReceiptInclude,
       });
-      if (transactionNo !== current.transactionNo) {
-        await tx.journalEntryHeader.updateMany({
-          where: { companyId, referenceId: provisionalReceiptId, referenceType: ProvisionalReceiptReferenceType },
-          data: { referenceNo: transactionNo },
-        });
-      }
+      // Approval Management reads Provisional Receipts from their journal header, so its status must follow the receipt.
+      await tx.journalEntryHeader.updateMany({
+        where: { companyId, referenceId: provisionalReceiptId, referenceType: ProvisionalReceiptReferenceType },
+        data: {
+          ...(transactionNo !== current.transactionNo ? { referenceNo: transactionNo } : {}),
+          status:
+            targetStatus === ProvisionalReceiptStatus.POSTED
+              ? 'Posted'
+              : targetStatus === ProvisionalReceiptStatus.FOR_APPROVAL
+                ? 'For Approval'
+                : targetStatus === ProvisionalReceiptStatus.DISAPPROVED
+                  ? 'Disapproved'
+                  : targetStatus === ProvisionalReceiptStatus.CANCELLED
+                    ? 'Cancelled'
+                    : 'Draft',
+        },
+      });
+      await this.recordReceiptAudit(user, companyId, updated, 'STATUS_CHANGE');
       return updated;
     });
     const saved = (await this.attachJournalEntries([receipt]))[0];
@@ -903,7 +925,10 @@ export class ProvisionalReceiptService {
     const parsedPaymentId = parseOptionalPositiveBigIntId(paymentId, 'paymentId');
 
     if (!parsedPaymentId) {
-      return null;
+      // No Payment Type sent: the receipt is a cash receipt, linked to the company's Cash Payment Type.
+      const cashPaymentType = await findDefaultCashPaymentType(tx, companyId);
+      if (!cashPaymentType) throw new BadRequestException('Set up a Payment Type classified as Cash first.');
+      return cashPaymentType;
     }
 
     const paymentType = await tx.paymentType.findFirst({
@@ -1019,6 +1044,29 @@ export class ProvisionalReceiptService {
     if (!allowedStatuses[currentStatus].includes(targetStatus)) {
       throw new BadRequestException(`Cannot move provisional receipt from ${currentStatus} to ${targetStatus}.`);
     }
+  }
+
+  private async resolveSubmissionStatus(companyId: number, requestedStatus: ProvisionalReceiptStatus) {
+    if (requestedStatus !== ProvisionalReceiptStatus.FOR_APPROVAL) return requestedStatus;
+    const workflow = await this.prisma.approvalRule.findFirst({
+      where: { companyId, moduleScope: ProvisionalReceiptModuleCode, status: 'Active', approverSetup: { status: 'Active', approvers: { some: {} } } },
+      select: { id: true },
+    });
+    return workflow ? ProvisionalReceiptStatus.FOR_APPROVAL : ProvisionalReceiptStatus.POSTED;
+  }
+
+  private recordReceiptAudit(user: AuthUser, companyId: number, record: { id: bigint; transactionNo: string; status: string }, action: string) {
+    return writeAuditEvent(this.core, {
+      user,
+      companyId,
+      entityType: 'Provisional Receipt',
+      entityId: record.id,
+      action,
+      module: 'Provisional Receipt',
+      referenceNo: record.transactionNo,
+      description: `Provisional Receipt ${record.transactionNo} ${action.toLowerCase().replaceAll('_', ' ')}.`,
+      details: { status: record.status },
+    });
   }
 
   private getStatusAuditData(targetStatus: ProvisionalReceiptStatus, userId: number): Prisma.ProvisionalReceiptUncheckedUpdateInput {

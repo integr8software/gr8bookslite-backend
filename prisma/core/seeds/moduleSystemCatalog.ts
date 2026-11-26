@@ -98,6 +98,7 @@ export const AccountingSidebarTemplate = [
       link('cash-disbursement-request-for-payment', 'RFP', 'cashOut'),
       link('cash-disbursement-cash-voucher', 'CV', 'cashOut'),
       link('cash-disbursement-disbursement-voucher', 'DV', 'cashOut'),
+      link('cash-disbursement-check-releasing', 'CHKR', 'cashOut'),
       link('cash-disbursement-cash-advance', 'CA', 'cashOut'),
       link('cash-disbursement-advances-to-suppliers', 'ATS', 'cashOut'),
       link('cash-disbursement-petty-cash-voucher', 'PCV', 'cashOut'),

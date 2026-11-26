@@ -139,6 +139,9 @@ export class DisbursementVoucherRecordResponseDto {
   @ApiProperty({ description: 'Payment Method', example: 'Check' })
   paymentMethod: string;
 
+  @ApiPropertyOptional({ description: 'Payment Type ID', example: '1' })
+  paymentTypeId?: string | null;
+
   @ApiPropertyOptional({ description: 'Payment-specific bank, check, transfer, or payee fields', type: 'object', additionalProperties: true })
   paymentDetails?: Record<string, unknown> | null;
 

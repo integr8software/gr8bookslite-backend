@@ -47,6 +47,8 @@ describe('AccountsPayableVoucherCopySourceService', () => {
       cashVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
       disbursementVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
       disbursementVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
+      requestForPaymentDetail: { findMany: jest.fn().mockResolvedValue([]) },
+      pettyCashVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
     } as never;
     const service = new AccountsPayableVoucherCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, dummyCore);
     const user = {
@@ -78,6 +80,8 @@ describe('AccountsPayableVoucherCopySourceService', () => {
       disbursementVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
       cashVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
       disbursementVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
+      requestForPaymentDetail: { findMany: jest.fn().mockResolvedValue([]) },
+      pettyCashVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
     } as never;
     const service = new AccountsPayableVoucherCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, dummyCore);
     const user = {
@@ -128,6 +132,8 @@ describe('AccountsPayableVoucherCopySourceService', () => {
       disbursementVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
       cashVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
       disbursementVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([]) },
+      requestForPaymentDetail: { findMany: jest.fn().mockResolvedValue([]) },
+      pettyCashVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) },
     } as never;
     const service = new AccountsPayableVoucherCopySourceService({ persistence: prisma } as unknown as BooksPrismaService, dummyCore);
     const user = {

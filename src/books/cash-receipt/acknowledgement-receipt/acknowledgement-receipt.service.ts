@@ -1,3 +1,4 @@
+import { findDefaultCashPaymentType } from '../../maintenance/payment-type-maintenance/utils/default-cash-payment-type.util';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import {
   ChartAccount,
@@ -29,6 +30,7 @@ import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
 import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
 import { resolveReceiptNo } from '../shared/receipt-number.util';
+import { resolveReceiptServiceInvoiceId } from '../shared/receipt-source-link.util';
 import {
   findTransactionNumberForCompanyBranch,
   lockNumberSequence,
@@ -270,6 +272,7 @@ export class AcknowledgementReceiptService {
             toAccountNo: cleanOptional(dto.toAccountNo),
             receivableAccountId: references.receivableAccount?.id ?? null,
             referenceNo: cleanOptional(dto.referenceNo),
+            serviceInvoiceId: await resolveReceiptServiceInvoiceId(tx, companyId, dto.serviceInvoiceId),
             remarks: cleanOptional(dto.remarks),
             status: AcknowledgementReceiptStatus.DRAFT,
             temporaryId,
@@ -395,6 +398,9 @@ export class AcknowledgementReceiptService {
             toAccountNo: cleanOptional(fullDto.toAccountNo),
             receivableAccountId: references.receivableAccount?.id ?? null,
             referenceNo: cleanOptional(fullDto.referenceNo),
+            ...(fullDto.serviceInvoiceId !== undefined
+              ? { serviceInvoiceId: await resolveReceiptServiceInvoiceId(tx, companyId, fullDto.serviceInvoiceId) }
+              : {}),
             remarks: cleanOptional(fullDto.remarks),
             transactionNo,
             updatedByUserId: user.id,
@@ -1011,7 +1017,10 @@ export class AcknowledgementReceiptService {
     const parsedPaymentId = parseOptionalPositiveBigIntId(paymentId, 'paymentId');
 
     if (!parsedPaymentId) {
-      return null;
+      // No Payment Type sent: the receipt is a cash receipt, linked to the company's Cash Payment Type.
+      const cashPaymentType = await findDefaultCashPaymentType(tx, companyId);
+      if (!cashPaymentType) throw new BadRequestException('Set up a Payment Type classified as Cash first.');
+      return cashPaymentType;
     }
 
     const paymentType = await tx.paymentType.findFirst({

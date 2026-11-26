@@ -126,11 +126,17 @@ export class CreateCashVoucherDto {
   @MaxLength(120)
   invoiceReferenceNo?: string | null;
 
-  @ApiPropertyOptional({ description: 'Payment Method', example: 'Cash', default: 'Cash' })
+  @ApiPropertyOptional({ description: 'Payment Method (Payment Type name snapshot)', example: 'Cash' })
   @IsString()
   @IsOptional()
   @MaxLength(50)
   paymentMethod?: string | null;
+
+  @ApiPropertyOptional({ description: 'Payment Type ID. Must be classified Cash; defaults to the company Cash Payment Type.', example: '1' })
+  @IsString()
+  @IsOptional()
+  @MaxLength(40)
+  paymentTypeId?: string | null;
 
   @ApiPropertyOptional({ description: 'Project ID', example: '1' })
   @IsString()

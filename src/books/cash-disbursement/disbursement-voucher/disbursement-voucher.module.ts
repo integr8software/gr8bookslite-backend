@@ -9,6 +9,7 @@ import { AdvancesToSuppliersModule } from '../advances-to-suppliers/advances-to-
 import { CashAdvanceModule } from '../cash-advance/cash-advance.module';
 import { PettyCashReplenishmentModule } from '../petty-cash-replenishment/petty-cash-replenishment.module';
 import { RevolvingFundReplenishmentModule } from '../revolving-fund-replenishment/revolving-fund-replenishment.module';
+import { RequestForPaymentModule } from '../request-for-payment/request-for-payment.module';
 import { TablePreferencesModule } from '../../../core/table-preferences/table-preferences.module';
 import { TransactionNumberSequencesModule } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequences.module';
 import { DisbursementVoucherController } from './disbursement-voucher.controller';
@@ -28,11 +29,12 @@ import { DisbursementVoucherCheckReleaseService } from './services/disbursement-
     CashAdvanceModule,
     PettyCashReplenishmentModule,
     RevolvingFundReplenishmentModule,
+    RequestForPaymentModule,
     TablePreferencesModule,
     TransactionNumberSequencesModule,
   ],
   controllers: [DisbursementVoucherController],
   providers: [DisbursementVoucherService, DisbursementVoucherAccountingService, DisbursementVoucherCheckReleaseService],
-  exports: [DisbursementVoucherService, DisbursementVoucherAccountingService],
+  exports: [DisbursementVoucherService, DisbursementVoucherAccountingService, DisbursementVoucherCheckReleaseService],
 })
 export class DisbursementVoucherModule {}

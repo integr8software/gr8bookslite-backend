@@ -201,9 +201,10 @@ export class AdvancesToSuppliersService {
     }
 
     const created = await this.prisma.$transaction(async (tx) => {
-      await this.validatePurchaseOrderCopyReference(tx, {
+      const purchaseOrderId = await this.validatePurchaseOrderCopyReference(tx, {
         branchUnitId,
         companyId,
+        purchaseOrderId: dto.purchaseOrderId,
         currencyCode: dto.currency?.trim() || 'PHP',
         partyCode: references.party?.partyCodeNo ?? partyCode,
         partyId: references.party?.id ?? null,
@@ -271,6 +272,7 @@ export class AdvancesToSuppliersService {
           currencyCode: dto.currency?.trim() || 'PHP',
           exchangeRate: this.toDecimal(dto.exchangeRate, '1.0000'),
           poReference: normalizePurchaseOrderReference(dto.poReference),
+          purchaseOrderId,
           totalPoAmount: this.toDecimal(dto.totalPoAmount, '0.00'),
           advancePaymentType: dto.advancePaymentType ?? AdvancesToSuppliersPaymentType.PERCENTAGE,
           advancePaymentPercentage: this.toDecimal(dto.advancePaymentPercentage, '0.00'),
@@ -344,7 +346,8 @@ export class AdvancesToSuppliersService {
               this.core.numberingReferences(),
             )
           : undefined;
-      await this.validatePurchaseOrderCopyReference(tx, {
+      const purchaseOrderId = await this.validatePurchaseOrderCopyReference(tx, {
+        purchaseOrderId: dto.purchaseOrderId ?? existing.purchaseOrderId?.toString(),
         branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId)),
         companyId,
         currencyCode: dto.currency ?? existing.currencyCode,
@@ -381,6 +384,7 @@ export class AdvancesToSuppliersService {
           ...(dto.currency ? { currencyCode: dto.currency.trim() } : {}),
           ...(dto.exchangeRate ? { exchangeRate: this.toDecimal(dto.exchangeRate, '1.0000') } : {}),
           ...(dto.poReference ? { poReference: normalizePurchaseOrderReference(dto.poReference) } : {}),
+          purchaseOrderId,
           ...(dto.totalPoAmount ? { totalPoAmount: this.toDecimal(dto.totalPoAmount, '0.00') } : {}),
           ...(dto.advancePaymentType ? { advancePaymentType: dto.advancePaymentType } : {}),
           ...(dto.advancePaymentPercentage ? { advancePaymentPercentage: this.toDecimal(dto.advancePaymentPercentage, '0.00') } : {}),
@@ -805,13 +809,15 @@ export class AdvancesToSuppliersService {
       partyCode: string;
       partyId?: bigint | null;
       poReference?: string | null;
+      /** Purchase Order id sent by Copy From; must be the same document as poReference. */
+      purchaseOrderId?: string | null;
       requestedAmount: Prisma.Decimal;
       totalPoAmount: Prisma.Decimal;
     },
   ) {
     const poReference = cleanOptional(input.poReference);
     if (!poReference) {
-      return;
+      return null;
     }
 
     const transactionNo = parsePurchaseOrderReference(poReference);
@@ -829,6 +835,11 @@ export class AdvancesToSuppliersService {
 
     if (!source) {
       throw new BadRequestException('Select a valid Purchase Order for this Advances to Suppliers record.');
+    }
+
+    const requestedPurchaseOrderId = cleanOptional(input.purchaseOrderId);
+    if (requestedPurchaseOrderId && source.id.toString() !== requestedPurchaseOrderId) {
+      throw new BadRequestException(`The copied Purchase Order does not match PO reference ${source.transNo}.`);
     }
 
     await this.lockPurchaseOrderAllocation(tx, source.id);
@@ -863,6 +874,8 @@ export class AdvancesToSuppliersService {
     if (Number(input.requestedAmount) > availableAmount) {
       throw new BadRequestException(`PO ${source.transNo} only has ${availableAmount.toFixed(2)} available for supplier advances.`);
     }
+
+    return source.id;
   }
 
   private async getPurchaseOrderConsumedAmount(tx: Prisma.TransactionClient, companyId: number, transactionNo: string, currentTargetId?: bigint) {

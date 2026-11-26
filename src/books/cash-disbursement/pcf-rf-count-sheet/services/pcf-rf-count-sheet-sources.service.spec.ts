@@ -41,6 +41,19 @@ describe('PcfRfCountSheetSourcesService', () => {
     expect(result.total).toBe(3000);
   });
 
+  it('treats cleared and cancelled checks as not outstanding', async () => {
+    const cleared = dv({ id: 44n, transactionNo: 'DV000044', paymentDetails: { checkNo: '000126' } });
+    cleared.checkReleases = [{ checkNo: '000126', status: 'CLEARED' }] as never;
+    const cancelled = dv({ id: 45n, transactionNo: 'DV000045', paymentDetails: { checkNo: '000127' } });
+    cancelled.checkReleases = [{ checkNo: '000127', status: 'CANCELLED' }] as never;
+    const findMany = jest.fn().mockResolvedValue([dv({}), cleared, cancelled]);
+    const service = new PcfRfCountSheetSourcesService({ persistence: { disbursementVoucher: { findMany } } } as never);
+
+    const result = await service.findUnreleasedChecks(7, 12n);
+
+    expect(result.records.map((check) => check.checkNo)).toEqual(['000123']);
+  });
+
   it('keeps a PCV outstanding unless a For Approval, Saved or Closed replenishment holds it', async () => {
     const findMany = jest.fn().mockResolvedValue([
       {

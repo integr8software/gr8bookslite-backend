@@ -4,6 +4,7 @@ import { roundMoney } from '../../../../common/utils/money.util';
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { CheckReleasableStatuses } from '../../disbursement-voucher/services/disbursement-voucher-check-release.service';
 import { listDisbursementVoucherChecks, normalizeCheckNo } from '../../disbursement-voucher/utils/disbursement-voucher-checks.util';
+import { toDisbursementVoucherCheckStatus } from '../../disbursement-voucher/utils/disbursement-voucher-check-status.util';
 
 export type PcfRfFundType = 'PETTY_CASH' | 'REVOLVING_FUND';
 
@@ -55,7 +56,8 @@ export class PcfRfCountSheetSourcesService {
   constructor(private readonly prismaProvider: BooksPrismaService) {}
 
   /**
-   * Unreleased checks: checks on Posted/Closed Disbursement Vouchers payable to the custodian that have no RELEASED record.
+   * Unreleased checks: checks on Posted/Closed Disbursement Vouchers payable to the custodian whose status is UNRELEASED.
+   * Released, cleared and cancelled checks are not outstanding.
    * Draft, For Approval, Disapproved and Cancelled DVs are excluded (a cancelled DV is the void).
    */
   async findUnreleasedChecks(companyId: number, custodianPartyId: bigint, client: PrismaReader = this.prismaProvider.persistence) {
@@ -66,7 +68,9 @@ export class PcfRfCountSheetSourcesService {
     });
     const checks: PcfRfUnreleasedCheck[] = [];
     for (const voucher of vouchers) {
-      const released = new Set(voucher.checkReleases.filter((item) => item.status === 'RELEASED').map((item) => normalizeCheckNo(item.checkNo)));
+      const released = new Set(
+        voucher.checkReleases.filter((item) => toDisbursementVoucherCheckStatus(item.status) !== 'UNRELEASED').map((item) => normalizeCheckNo(item.checkNo)),
+      );
       for (const check of listDisbursementVoucherChecks(voucher)) {
         if (released.has(normalizeCheckNo(check.checkNo))) continue;
         checks.push({

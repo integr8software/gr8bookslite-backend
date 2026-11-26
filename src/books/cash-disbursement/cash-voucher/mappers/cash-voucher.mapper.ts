@@ -26,6 +26,7 @@ export function mapCashVoucher(voucher: CashVoucherWithDetails, userNames: Map<n
     voucherReferenceNo: voucher.voucherReferenceNoSnapshot ?? null,
     invoiceReferenceNo: voucher.invoiceReferenceNoSnapshot ?? null,
     paymentMethod: voucher.paymentMethod,
+    paymentTypeId: voucher.paymentTypeId?.toString() ?? null,
     partyId: voucher.partyId?.toString() ?? null,
     partyCode,
     partyName,

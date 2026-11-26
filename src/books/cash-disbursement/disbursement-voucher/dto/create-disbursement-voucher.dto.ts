@@ -126,11 +126,17 @@ export class CreateDisbursementVoucherDto {
   @MaxLength(120)
   invoiceReferenceNo?: string | null;
 
-  @ApiPropertyOptional({ description: 'Payment Method', example: 'Check' })
+  @ApiPropertyOptional({ description: 'Payment Method (Payment Type name snapshot)', example: 'Check' })
   @IsString()
   @IsOptional()
   @MaxLength(50)
   paymentMethod?: string | null;
+
+  @ApiPropertyOptional({ description: 'Payment Type ID. Payment Type the voucher pays with; the name is saved as Payment Method.', example: '1' })
+  @IsString()
+  @IsOptional()
+  @MaxLength(40)
+  paymentTypeId?: string | null;
 
   @ApiPropertyOptional({ description: 'Payment-specific bank, check, transfer, or payee fields', type: 'object', additionalProperties: true })
   @IsObject()

@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsDateString, IsIn, IsNumber, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsDateString, IsIn, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 
 export class RequestForPaymentDetailDto {
   @ApiPropertyOptional({ example: '1' })
@@ -19,18 +19,6 @@ export class RequestForPaymentDetailDto {
   @IsOptional()
   @IsDateString()
   date?: string;
-
-  @ApiPropertyOptional({ example: 'PO', maxLength: 40 })
-  @IsOptional()
-  @IsString()
-  @MaxLength(40)
-  refType?: string;
-
-  @ApiPropertyOptional({ example: 'PO-2026-0001', maxLength: 120 })
-  @IsOptional()
-  @IsString()
-  @MaxLength(120)
-  refNumber?: string;
 
   @ApiPropertyOptional({ enum: ['PO', 'APV'], description: 'Copied source module' })
   @IsOptional()
@@ -70,6 +58,58 @@ export class RequestForPaymentDetailDto {
   @MaxLength(150)
   responsibilityCenter?: string;
 
+  @ApiPropertyOptional({ example: '12', description: 'Supplier/payee party ID. Defaults to the header payee; ignored on copied lines.' })
+  @IsOptional()
+  @IsString()
+  partyId?: string;
+
+  @ApiPropertyOptional({ example: 'S000041', maxLength: 80, description: 'Supplier/payee code, used when partyId is not supplied' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  supplierCode?: string;
+
+  @ApiPropertyOptional({ example: 'Pacific Office Solutions, Inc.', maxLength: 255 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(255)
+  supplierName?: string;
+
+  @ApiPropertyOptional({ example: '7', description: 'Disbursement Type (EXPENSE default account) ID' })
+  @IsOptional()
+  @IsString()
+  disbursementTypeId?: string;
+
+  @ApiPropertyOptional({ example: 'Office Supplies', maxLength: 250, description: 'Disbursement Type name, used when the ID is not supplied' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(250)
+  disbursementType?: string;
+
+  @ApiPropertyOptional({ example: 3, description: 'Input VAT tax ID' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  vatTypeId?: number;
+
+  @ApiPropertyOptional({ example: 'V3', maxLength: 80, description: 'Input VAT tax code, used when the ID is not supplied' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  vatType?: string;
+
+  @ApiPropertyOptional({ example: 9, description: 'EWT tax ID' })
+  @IsOptional()
+  @Type(() => Number)
+  @IsNumber()
+  atcId?: number;
+
+  @ApiPropertyOptional({ example: 'WC 158', maxLength: 80, description: 'EWT code, used when the ID is not supplied' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(80)
+  atcCode?: string;
+
   @ApiPropertyOptional({ example: 12500, minimum: 0 })
   @IsOptional()
   @Type(() => Number)
@@ -81,14 +121,6 @@ export class RequestForPaymentDetailDto {
   @IsOptional()
   @IsIn(['Inclusive', 'Gross Up', 'None'])
   atcTreatment?: 'Inclusive' | 'Gross Up' | 'None';
-
-  @ApiPropertyOptional({ example: 2, minimum: 0, maximum: 100 })
-  @IsOptional()
-  @Type(() => Number)
-  @IsNumber()
-  @Min(0)
-  @Max(100)
-  atcPercent?: number;
 
   @ApiPropertyOptional({ example: 250, minimum: 0 })
   @IsOptional()

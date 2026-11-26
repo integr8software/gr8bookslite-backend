@@ -209,7 +209,7 @@ export class PettyCashReplenishmentService {
     if (!record) throw new NotFoundException(`PettyCashReplenishment #${id} not found.`);
 
     const logs = await this.core.findManyAuditLogs({
-      where: { companyId, entityType: 'Transaction:PCR', entityId: recordId.toString() },
+      where: { companyId, entityType: { in: ['PettyCashReplenishment', 'Transaction:PCR'] }, entityId: recordId.toString() },
       include: { actorUser: { select: { name: true } } },
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });

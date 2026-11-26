@@ -63,12 +63,14 @@ type ResolvedVoucherReferences = {
   party: PartyWithAddresses;
   responsibilityCenter: ResponsibilityCenter | null;
   term: Term;
+  purchaseOrderId: bigint | null;
 };
 
 type ResolvedDetailLine = {
   expenseAccount: ChartAccount;
   input: AccountsPayableVoucherDetailsDto;
   party: PartyWithAddresses | null;
+  purchaseOrderEntryId: bigint | null;
   responsibilityCenter: ResponsibilityCenter | null;
 };
 
@@ -149,7 +151,7 @@ export class AccountsPayableVoucherService {
     this.ensureCan(user, companyId, PermissionAction.CREATE);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const normalized = await this.normalizeVoucherInput(companyId, dto);
-    const saveStatus = AccountsPayableVoucherStatus.FOR_APPROVAL;
+    const saveStatus = await this.resolveSaveStatus(companyId);
     const legacyTemporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
       this.prisma,
       {
@@ -186,7 +188,11 @@ export class AccountsPayableVoucherService {
           partyCode: references.party.partyCodeNo,
           target: 'accounts-payable-voucher',
         });
-        const transactionNo = temporaryId;
+        // Without an active approval rule the voucher posts on save and takes its official number now.
+        const isPostedOnSave = saveStatus === AccountsPayableVoucherStatus.POSTED;
+        const transactionNo = isPostedOnSave
+          ? await this.resolveTransactionNumberForCreate(tx, { branchUnitId, companyId, requestedTransactionNo: null })
+          : temporaryId;
 
         const created = await tx.accountsPayableVoucher.create({
           data: {
@@ -214,9 +220,11 @@ export class AccountsPayableVoucherService {
             responsibilityCenterId: references.responsibilityCenter?.id ?? null,
             responsibilityCenterSnapshot: references.responsibilityCenter?.name ?? cleanOptional(dto.responsibilityCenter),
             referenceNo: cleanOptional(dto.referenceNo),
+            purchaseOrderId: references.purchaseOrderId,
             remarks: cleanOptional(dto.remarks),
+            ...(isPostedOnSave ? { approvedAt: new Date(), approvedByUserId: user.id } : {}),
             status: saveStatus,
-            temporaryId,
+            temporaryId: isPostedOnSave ? null : temporaryId,
             termId: references.term.id,
             transactionNo,
           },
@@ -282,7 +290,7 @@ export class AccountsPayableVoucherService {
 
     const branchUnitId = current.branchUnitId;
     const normalized = await this.normalizeVoucherInput(companyId, dto);
-    const saveStatus = AccountsPayableVoucherStatus.FOR_APPROVAL;
+    const saveStatus = await this.resolveSaveStatus(companyId);
     const temporaryId =
       current.temporaryId ??
       (await generateTemporaryTransactionNumberForCompanyBranch(
@@ -315,7 +323,14 @@ export class AccountsPayableVoucherService {
           partyCode: references.party.partyCodeNo,
           target: 'accounts-payable-voucher',
         });
-        const transactionNo = temporaryId;
+        // Without an active approval rule the voucher posts on save and takes its official number now.
+        const isPostedOnSave = saveStatus === AccountsPayableVoucherStatus.POSTED;
+        const hasOfficialNumber = !current.temporaryId || current.transactionNo !== current.temporaryId;
+        const transactionNo = isPostedOnSave
+          ? hasOfficialNumber
+            ? current.transactionNo
+            : await this.resolveTransactionNumberForCreate(tx, { branchUnitId, companyId, requestedTransactionNo: null })
+          : temporaryId;
 
         await tx.accountsPayableVoucher.update({
           where: { apvId },
@@ -341,10 +356,11 @@ export class AccountsPayableVoucherService {
             responsibilityCenterId: references.responsibilityCenter?.id ?? null,
             responsibilityCenterSnapshot: references.responsibilityCenter?.name ?? cleanOptional(dto.responsibilityCenter),
             referenceNo: cleanOptional(dto.referenceNo),
+            purchaseOrderId: references.purchaseOrderId,
             remarks: cleanOptional(dto.remarks),
             ...(current.status === saveStatus ? {} : this.getStatusAuditData(saveStatus, user.id)),
             status: saveStatus,
-            temporaryId,
+            temporaryId: isPostedOnSave ? null : temporaryId,
             termId: references.term.id,
             transactionNo,
             updatedByUserId: user.id,
@@ -675,7 +691,12 @@ export class AccountsPayableVoucherService {
       .flatMap((reference) => reference.split(/[;,]/))
       .map((reference) => reference.trim())
       .filter(Boolean);
-    let referencedPurchaseOrders: Array<{ transNo: string; status: PurchaseOrderStatus; entries: Array<{ netAmount: Prisma.Decimal }> }> = [];
+    let referencedPurchaseOrders: Array<{
+      id: bigint;
+      transNo: string;
+      status: PurchaseOrderStatus;
+      entries: Array<{ id: bigint; netAmount: Prisma.Decimal }>;
+    }> = [];
     if (referencedPurchaseOrderNumbers.length > 0) {
       referencedPurchaseOrders = await tx.purchaseOrder.findMany({
         where: {
@@ -685,13 +706,16 @@ export class AccountsPayableVoucherService {
             transNo: { equals: stripPurchaseOrderReference(reference), mode: 'insensitive' as const },
           })),
         },
-        select: { transNo: true, status: true, entries: { select: { netAmount: true } } },
+        select: { id: true, transNo: true, status: true, entries: { select: { id: true, netAmount: true } } },
       });
       if (referencedPurchaseOrders.some((order) => order.status !== PurchaseOrderStatus.POSTED)) {
         throw new BadRequestException('Approve the purchase order before copying it to an AP voucher.');
       }
       await this.validatePurchaseOrderBilling(tx, companyId, dto.details, referencedPurchaseOrders, currentApvId);
     }
+
+    const purchaseOrderId = await this.resolveSourcePurchaseOrderId(tx, companyId, dto.purchaseOrderId, referencedPurchaseOrders);
+    const purchaseOrderEntryIds = new Set(referencedPurchaseOrders.flatMap((order) => order.entries.map((entry) => entry.id.toString())));
 
     const [party, term, creditAccount, responsibilityCenter] = await Promise.all([
       this.resolveParty(tx, companyId, { partyCode: dto.partyCode, partyId: dto.partyId, required: true }),
@@ -723,8 +747,13 @@ export class AccountsPayableVoucherService {
       }
 
       detailLineNumbers.add(input.lineNumber);
+      const purchaseOrderEntryId = cleanOptional(input.purchaseOrderEntryId);
+      if (purchaseOrderEntryId && !purchaseOrderEntryIds.has(purchaseOrderEntryId)) {
+        throw new BadRequestException(`Detail line ${input.lineNumber} is linked to a purchase order line that is not on the referenced purchase order.`);
+      }
       details.push({
         input,
+        purchaseOrderEntryId: purchaseOrderEntryId ? BigInt(purchaseOrderEntryId) : null,
         expenseAccount: await this.resolvePostingAccount(tx, companyId, {
           accountCode: input.expenseAccountCode,
           accountId: input.expenseAccountId,
@@ -768,9 +797,32 @@ export class AccountsPayableVoucherService {
       details,
       journalEntries,
       party,
+      purchaseOrderId,
       responsibilityCenter,
       term,
     };
+  }
+
+  /** The copied Purchase Order: the id sent by Copy From, else the only purchase order the voucher references. */
+  private async resolveSourcePurchaseOrderId(
+    tx: PrismaWriteClient,
+    companyId: number,
+    requestedPurchaseOrderId: string | null | undefined,
+    referencedPurchaseOrders: Array<{ id: bigint }>,
+  ) {
+    const requested = cleanOptional(requestedPurchaseOrderId);
+    if (requested) {
+      const purchaseOrderId = parsePositiveBigIntId(requested, 'purchaseOrderId');
+      const order = await tx.purchaseOrder.findFirst({ where: { companyId, deletedAt: null, id: purchaseOrderId }, select: { id: true, status: true } });
+      if (!order) {
+        throw new BadRequestException('The copied purchase order was not found.');
+      }
+      if (order.status !== PurchaseOrderStatus.POSTED) {
+        throw new BadRequestException('Approve the purchase order before copying it to an AP voucher.');
+      }
+      return order.id;
+    }
+    return referencedPurchaseOrders.length === 1 ? referencedPurchaseOrders[0].id : null;
   }
 
   private async ensureUniqueSupplierInvoice(
@@ -896,8 +948,10 @@ export class AccountsPayableVoucherService {
   ) {
     await tx.accountsPayableVoucherDetails.deleteMany({ where: { apvId } });
     await tx.accountsPayableVoucherDetails.createMany({
-      data: details.map(({ expenseAccount, input, party, responsibilityCenter }) => ({
+      data: details.map(({ expenseAccount, input, party, purchaseOrderEntryId, responsibilityCenter }) => ({
+        purchaseOrderEntryId,
         amount: roundToDecimal(input.amount, 2),
+        grossAmount: roundToDecimal(input.grossAmount ?? input.amount, 2),
         branchUnitId,
         companyId,
         currencyCode,
@@ -1318,6 +1372,20 @@ export class AccountsPayableVoucherService {
     if (!allowedStatuses[currentStatus].includes(targetStatus)) {
       throw new BadRequestException(`Cannot move APV from ${currentStatus} to ${targetStatus}.`);
     }
+  }
+
+  /** For Approval only when an active APV approval rule with approvers exists; otherwise the voucher posts on save. */
+  private async resolveSaveStatus(companyId: number) {
+    const workflow = await this.prisma.approvalRule.findFirst({
+      where: {
+        companyId,
+        moduleScope: AccountsPayableVoucherModuleCode,
+        status: 'Active',
+        approverSetup: { status: 'Active', approvers: { some: {} } },
+      },
+      select: { id: true },
+    });
+    return workflow ? AccountsPayableVoucherStatus.FOR_APPROVAL : AccountsPayableVoucherStatus.POSTED;
   }
 
   private getStatusAuditData(targetStatus: AccountsPayableVoucherStatus, userId: number): Prisma.AccountsPayableVoucherUncheckedUpdateInput {

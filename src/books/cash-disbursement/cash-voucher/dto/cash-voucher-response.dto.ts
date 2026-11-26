@@ -139,6 +139,9 @@ export class CashVoucherRecordResponseDto {
   @ApiProperty({ description: 'Payment Method', example: 'Cash' })
   paymentMethod: string;
 
+  @ApiPropertyOptional({ description: 'Payment Type ID', example: '1' })
+  paymentTypeId?: string | null;
+
   @ApiPropertyOptional({ description: 'Party Primary Key ID', example: '1' })
   partyId?: string | null;
 

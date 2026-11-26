@@ -6,6 +6,13 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { assertDraftCanBeDeleted, assertTransactionStatusChange, PettyCashVoucherService } from './petty-cash-voucher.service';
 import { PettyCashVoucherDetailDto } from './dto/petty-cash-voucher-detail.dto';
+import type { RequestForPaymentCopySourceService } from '../request-for-payment/copy-from/request-for-payment-copy-source.service';
+
+const rfpCopySourceStub = {
+  validateLines: jest.fn(),
+  findRequestIdsForVoucher: jest.fn().mockResolvedValue([]),
+  syncForVoucher: jest.fn(),
+} as unknown as RequestForPaymentCopySourceService;
 
 type PettyCashVoucherServiceInternals = {
   createDetails: (
@@ -44,6 +51,7 @@ describe('PettyCashVoucherService', () => {
     { persistence: {} } as BooksPrismaService,
     {} as CoreLookupService,
     {} as CompanyCurrencyService,
+    rfpCopySourceStub,
   ) as unknown as PettyCashVoucherServiceInternals;
 
   it('treats only submitted statuses as requiring complete data', () => {
@@ -61,6 +69,7 @@ describe('PettyCashVoucherService', () => {
         { persistence: { pettyCashReplenishmentDetail: { findFirst } } } as unknown as BooksPrismaService,
         {} as CoreLookupService,
         {} as CompanyCurrencyService,
+        rfpCopySourceStub,
       ) as unknown as PettyCashVoucherServiceInternals;
 
       await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 301n, 'PCV-301', targetStatus)).resolves.toBeUndefined();
@@ -84,6 +93,7 @@ describe('PettyCashVoucherService', () => {
         } as unknown as BooksPrismaService,
         {} as CoreLookupService,
         {} as CompanyCurrencyService,
+        rfpCopySourceStub,
       ) as unknown as PettyCashVoucherServiceInternals;
 
       await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 301n, 'PCV-301', targetStatus)).rejects.toThrow('PCR-42');
@@ -162,6 +172,7 @@ describe('PettyCashVoucherService', () => {
       prismaWithWorkflow,
       {} as CoreLookupService,
       {} as CompanyCurrencyService,
+      rfpCopySourceStub,
     ) as unknown as PettyCashVoucherServiceInternals;
 
     const prismaWithoutWorkflow = {
@@ -175,6 +186,7 @@ describe('PettyCashVoucherService', () => {
       prismaWithoutWorkflow,
       {} as CoreLookupService,
       {} as CompanyCurrencyService,
+      rfpCopySourceStub,
     ) as unknown as PettyCashVoucherServiceInternals;
 
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashVoucherStatus.FOR_APPROVAL)).resolves.toBe(
@@ -236,7 +248,7 @@ describe('PettyCashVoucherService', () => {
       findManyAuditLogs: jest.fn().mockResolvedValue(auditLogs),
       countAuditLog: jest.fn().mockResolvedValue(1),
     } as unknown as CoreLookupService;
-    const pcvService = new PettyCashVoucherService(prisma, core, {} as CompanyCurrencyService);
+    const pcvService = new PettyCashVoucherService(prisma, core, {} as CompanyCurrencyService, rfpCopySourceStub);
 
     const historyResult = await pcvService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '301');
     expect(historyResult.history.approvers).toHaveLength(1);

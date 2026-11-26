@@ -265,6 +265,7 @@ describe('AccountsPayableVoucherAccountingService', () => {
         apvId: 10n,
         lineNumber: 1,
         amount: 1500 as unknown as AccountsPayableVoucherDetails['amount'],
+        grossAmount: 1500 as unknown as AccountsPayableVoucherDetails['grossAmount'],
         totalAmountDue: 1500 as unknown as AccountsPayableVoucherDetails['totalAmountDue'],
         ...overrides,
       }) as AccountsPayableVoucherDetails;
@@ -324,7 +325,7 @@ describe('AccountsPayableVoucherAccountingService', () => {
       expect(() =>
         service.validatePersistedPayload({
           amount: 1500,
-          details: [createPersistedDetail({ amount: 0 as never })],
+          details: [createPersistedDetail({ amount: 0 as never, grossAmount: 0 as never })],
           journalEntries: [
             createPersistedJournal({ lineNumber: 1, debit: 1500 as never, credit: 0 as never }),
             createPersistedJournal({ lineNumber: 2, debit: 0 as never, credit: 1500 as never }),

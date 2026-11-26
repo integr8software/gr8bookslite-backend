@@ -10,6 +10,7 @@ import { CashAdvanceCopySourceService } from '../cash-advance/copy-from/cash-adv
 import { CashAdvanceSettlementService } from '../cash-advance/cash-advance-settlement.service';
 import { PettyCashReplenishmentCopySourceService } from '../petty-cash-replenishment/copy-from/petty-cash-replenishment-copy-source.service';
 import { RevolvingFundReplenishmentCopySourceService } from '../revolving-fund-replenishment/copy-from/revolving-fund-replenishment-copy-source.service';
+import { RequestForPaymentCopySourceService } from '../request-for-payment/copy-from/request-for-payment-copy-source.service';
 import { DisbursementVoucherService } from './disbursement-voucher.service';
 import { DisbursementVoucherAccountingService } from './services/disbursement-voucher-accounting.service';
 
@@ -328,6 +329,11 @@ function createService(prisma: Record<string, unknown> = {}, core: Record<string
     {} as JournalVoucherCopySourceService,
     {} as PettyCashReplenishmentCopySourceService,
     {} as RevolvingFundReplenishmentCopySourceService,
+    {
+      validateCopiedDetails: jest.fn(),
+      findRequestIdsForVoucher: jest.fn().mockResolvedValue([]),
+      syncForVoucher: jest.fn(),
+    } as unknown as RequestForPaymentCopySourceService,
   );
 }
 

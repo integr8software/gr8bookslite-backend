@@ -32,6 +32,12 @@ export class CreateOfficialReceiptDto {
   @MaxLength(120)
   referenceNo?: string | null;
 
+  @ApiPropertyOptional({ description: 'Service Invoice ID selected through Copy From', example: '15' })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  serviceInvoiceId?: string | null;
+
   @ApiPropertyOptional({ description: 'Cash Advance number selected through refund Copy From', maxLength: 80 })
   @IsOptional()
   @IsString()

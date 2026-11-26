@@ -153,6 +153,9 @@ export class AcknowledgementReceiptResponseDto {
   @ApiPropertyOptional({ nullable: true })
   referenceNo!: string | null;
 
+  @ApiPropertyOptional({ nullable: true, description: 'Service Invoice this receipt was copied from' })
+  serviceInvoiceId!: string | null;
+
   @ApiPropertyOptional({ nullable: true })
   partyId!: string | null;
 
@@ -188,6 +191,13 @@ export class AcknowledgementReceiptResponseDto {
 
   @ApiPropertyOptional({ nullable: true })
   paymentType!: string | null;
+
+  @ApiPropertyOptional({
+    nullable: true,
+    enum: ['CASH', 'BANK_TRANSFER', 'CHECK', 'DIGITAL_WALLET', 'DEBIT_MEMO'],
+    description: 'Payment Type classification; CASH settles to Cash on Hand.',
+  })
+  paymentClassification!: string | null;
 
   @ApiProperty()
   currency!: string;

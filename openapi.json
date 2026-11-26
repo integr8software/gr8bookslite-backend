@@ -7353,6 +7353,7 @@
             "schema": {
               "type": "string",
               "enum": [
+                "CASH",
                 "BANK_TRANSFER",
                 "CHECK",
                 "DIGITAL_WALLET",
@@ -7498,6 +7499,7 @@
             "schema": {
               "type": "string",
               "enum": [
+                "CASH",
                 "BANK_TRANSFER",
                 "CHECK",
                 "DIGITAL_WALLET",
@@ -7557,6 +7559,7 @@
             "schema": {
               "type": "string",
               "enum": [
+                "CASH",
                 "BANK_TRANSFER",
                 "CHECK",
                 "DIGITAL_WALLET",
@@ -8149,9 +8152,9 @@
             "schema": {
               "type": "string",
               "enum": [
-                "EMPLOYEE",
                 "VENDOR",
                 "CUSTOMER",
+                "EMPLOYEE",
                 "MEMBER"
               ]
             }
@@ -14805,7 +14808,14 @@
         "parameters": [],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarehouseStockResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -14834,7 +14844,14 @@
         },
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WarehouseStockResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -25935,6 +25952,180 @@
         ]
       }
     },
+    "/api/v1/cash-disbursement/check-releasing": {
+      "get": {
+        "operationId": "CheckReleasingController_findAll_v1",
+        "parameters": [
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 10,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Search check number, DV number, payee, bank or linked Cash Advance number.",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "UNRELEASED",
+                "RELEASED",
+                "CLEARED",
+                "CANCELLED"
+              ]
+            }
+          },
+          {
+            "name": "bankName",
+            "required": false,
+            "in": "query",
+            "description": "Bank name filter (contains).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "startDate",
+            "required": false,
+            "in": "query",
+            "description": "Check date from (YYYY-MM-DD).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "endDate",
+            "required": false,
+            "in": "query",
+            "description": "Check date to (YYYY-MM-DD).",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "checkDate",
+                "checkNo",
+                "dvNo",
+                "payee",
+                "bankName",
+                "amount",
+                "releaseStatus",
+                "releasedAt"
+              ]
+            }
+          },
+          {
+            "name": "sortOrder",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckReleasingListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List checks issued by Posted or Closed Disbursement Vouchers with their status",
+        "tags": [
+          "Check Releasing"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/check-releasing/status": {
+      "patch": {
+        "operationId": "CheckReleasingController_setStatus_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetCheckReleasingStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/CheckReleasingRecordDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Release, clear, cancel or unrelease one check",
+        "tags": [
+          "Check Releasing"
+        ]
+      }
+    },
     "/api/v1/cash-disbursement/disbursement-voucher": {
       "get": {
         "operationId": "DisbursementVoucherController_findAll_v1",
@@ -29936,6 +30127,122 @@
           }
         ],
         "summary": "List posted Purchase Orders and Accounts Payable Vouchers available to copy into a Request for Payment",
+        "tags": [
+          "Request for Payment"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/request-for-payment/voucher-sources/candidates": {
+      "get": {
+        "operationId": "RequestForPaymentController_findVoucherSourceCandidates_v1",
+        "parameters": [
+          {
+            "name": "voucherType",
+            "required": true,
+            "in": "query",
+            "description": "Voucher that will pay the request",
+            "schema": {
+              "example": "CV",
+              "type": "string",
+              "enum": [
+                "CV",
+                "DV"
+              ]
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Search across RFP number, payee, payment method or remarks",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "description": "Branch unit ID filter",
+            "schema": {
+              "minimum": 1,
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "partyId",
+            "required": false,
+            "in": "query",
+            "description": "Payee (party) ID filter",
+            "schema": {
+              "maxLength": 40,
+              "example": "1",
+              "type": "string"
+            }
+          },
+          {
+            "name": "requestForPaymentId",
+            "required": false,
+            "in": "query",
+            "description": "Request for Payment ID, to load one request (process flow hand-off)",
+            "schema": {
+              "maxLength": 40,
+              "example": "12",
+              "type": "string"
+            }
+          },
+          {
+            "name": "currentTargetId",
+            "required": false,
+            "in": "query",
+            "description": "Voucher being edited; its own allocations stay available to it",
+            "schema": {
+              "maxLength": 40,
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 200,
+              "default": 50,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RequestForPaymentVoucherCandidatesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List approved Requests for Payment that a Cash or Disbursement Voucher can pay, with remaining balances",
         "tags": [
           "Request for Payment"
         ]
@@ -42131,6 +42438,7 @@
           },
           "classification": {
             "enum": [
+              "CASH",
               "BANK_TRANSFER",
               "CHECK",
               "DIGITAL_WALLET",
@@ -42190,6 +42498,9 @@
           "inactivePaymentTypes": {
             "type": "number"
           },
+          "cashPaymentTypes": {
+            "type": "number"
+          },
           "bankTransferPaymentTypes": {
             "type": "number"
           },
@@ -42207,6 +42518,7 @@
           "totalPaymentTypes",
           "activePaymentTypes",
           "inactivePaymentTypes",
+          "cashPaymentTypes",
           "bankTransferPaymentTypes",
           "checkPaymentTypes",
           "digitalWalletPaymentTypes",
@@ -42299,6 +42611,7 @@
           },
           "classification": {
             "enum": [
+              "CASH",
               "BANK_TRANSFER",
               "CHECK",
               "DIGITAL_WALLET",
@@ -42367,6 +42680,7 @@
           },
           "classification": {
             "enum": [
+              "CASH",
               "BANK_TRANSFER",
               "CHECK",
               "DIGITAL_WALLET",
@@ -42453,6 +42767,7 @@
           },
           "classification": {
             "enum": [
+              "CASH",
               "BANK_TRANSFER",
               "CHECK",
               "DIGITAL_WALLET",
@@ -45105,7 +45420,7 @@
           "defaultPaymentTypeName": {
             "type": "string",
             "nullable": true,
-            "description": "Default Disbursement Method name; 'Cash' when defaultDisbursementMethod is CASH."
+            "description": "Default Disbursement Method name; the company's Cash Payment Type name when defaultDisbursementMethod is CASH."
           },
           "defaultDisbursementMethod": {
             "type": "string",
@@ -51385,6 +51700,187 @@
           "reason"
         ]
       },
+      "WarehouseStockItemResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "1:12"
+          },
+          "warehouseId": {
+            "type": "string",
+            "example": "1"
+          },
+          "warehouseCode": {
+            "type": "string",
+            "example": "WH-001"
+          },
+          "warehouseName": {
+            "type": "string",
+            "example": "Main Warehouse"
+          },
+          "itemId": {
+            "type": "string",
+            "example": "12"
+          },
+          "itemCode": {
+            "type": "string",
+            "example": "ITM-0012"
+          },
+          "itemName": {
+            "type": "string",
+            "example": "Bond Paper A4"
+          },
+          "category": {
+            "type": "string",
+            "example": "Office Supplies"
+          },
+          "uom": {
+            "type": "string",
+            "example": "Ream"
+          },
+          "unitCost": {
+            "type": "number",
+            "example": 245.5
+          },
+          "onHand": {
+            "type": "number",
+            "example": 40
+          },
+          "openingQuantity": {
+            "type": "number",
+            "example": 50
+          },
+          "deliveredQuantity": {
+            "type": "number",
+            "example": 10
+          },
+          "onHandExact": {
+            "type": "string",
+            "example": "40.000000",
+            "description": "Exact on-hand quantity as a decimal string"
+          }
+        },
+        "required": [
+          "id",
+          "warehouseId",
+          "warehouseCode",
+          "warehouseName",
+          "itemId",
+          "itemCode",
+          "itemName",
+          "category",
+          "uom",
+          "unitCost",
+          "onHand",
+          "openingQuantity",
+          "deliveredQuantity",
+          "onHandExact"
+        ]
+      },
+      "WarehouseStockMovementResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "DR-15:3"
+          },
+          "warehouseId": {
+            "type": "string",
+            "example": "1"
+          },
+          "itemId": {
+            "type": "string",
+            "example": "12"
+          },
+          "date": {
+            "type": "string",
+            "example": "2026-11-25"
+          },
+          "referenceNumber": {
+            "type": "string",
+            "example": "DR-000015"
+          },
+          "quantityOut": {
+            "type": "number",
+            "example": 10
+          },
+          "quantityOutExact": {
+            "type": "string",
+            "example": "10.000000",
+            "description": "Exact quantity out as a decimal string"
+          },
+          "balance": {
+            "type": "number",
+            "example": 40
+          }
+        },
+        "required": [
+          "id",
+          "warehouseId",
+          "itemId",
+          "date",
+          "referenceNumber",
+          "quantityOut",
+          "quantityOutExact",
+          "balance"
+        ]
+      },
+      "WarehouseStockItemOptionResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "12"
+          },
+          "code": {
+            "type": "string",
+            "example": "ITM-0012"
+          },
+          "name": {
+            "type": "string",
+            "example": "Bond Paper A4"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "WarehouseStockResponseDto": {
+        "type": "object",
+        "properties": {
+          "stocks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WarehouseStockItemResponseDto"
+            }
+          },
+          "movements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WarehouseStockMovementResponseDto"
+            }
+          },
+          "canEditOpening": {
+            "type": "boolean",
+            "example": true
+          },
+          "itemOptions": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WarehouseStockItemOptionResponseDto"
+            }
+          }
+        },
+        "required": [
+          "stocks",
+          "movements",
+          "canEditOpening",
+          "itemOptions"
+        ]
+      },
       "SaveWarehouseStockOpeningDto": {
         "type": "object",
         "properties": {
@@ -54330,6 +54826,9 @@
           "amount": {
             "type": "number"
           },
+          "grossAmount": {
+            "type": "number"
+          },
           "netAmount": {
             "type": "number"
           },
@@ -54399,6 +54898,11 @@
             "type": "string",
             "nullable": true,
             "maxLength": 120
+          },
+          "purchaseOrderEntryId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
           }
         },
         "required": [
@@ -54620,6 +55124,11 @@
             "nullable": true,
             "maxLength": 120
           },
+          "purchaseOrderId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
           "creditAccountId": {
             "type": "string",
             "nullable": true,
@@ -54793,6 +55302,11 @@
             "type": "string",
             "nullable": true,
             "maxLength": 120
+          },
+          "purchaseOrderId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
           },
           "creditAccountId": {
             "type": "string",
@@ -61450,6 +61964,11 @@
             "type": "string",
             "nullable": true
           },
+          "serviceInvoiceId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Service Invoice this receipt was copied from"
+          },
           "partyId": {
             "type": "string",
             "nullable": true
@@ -61494,6 +62013,18 @@
           "paymentType": {
             "type": "string",
             "nullable": true
+          },
+          "paymentClassification": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "CASH",
+              "BANK_TRANSFER",
+              "CHECK",
+              "DIGITAL_WALLET",
+              "DEBIT_MEMO"
+            ],
+            "description": "Payment Type classification; CASH settles to Cash on Hand."
           },
           "currency": {
             "type": "string"
@@ -61946,6 +62477,13 @@
       "CreateOfficialReceiptDto": {
         "type": "object",
         "properties": {
+          "serviceInvoiceId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Service Invoice ID selected through Copy From",
+            "example": "15"
+          },
           "cashAdvanceRefundNo": {
             "type": "string",
             "maxLength": 80,
@@ -62119,6 +62657,13 @@
       "UpdateOfficialReceiptDto": {
         "type": "object",
         "properties": {
+          "serviceInvoiceId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Service Invoice ID selected through Copy From",
+            "example": "15"
+          },
           "cashAdvanceRefundNo": {
             "type": "string",
             "maxLength": 80,
@@ -62321,6 +62866,26 @@
             "nullable": true
           },
           "referenceNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "billingId": {
+            "type": "string",
+            "nullable": true
+          },
+          "billingInvoiceId": {
+            "type": "string",
+            "nullable": true
+          },
+          "billingStatementId": {
+            "type": "string",
+            "nullable": true
+          },
+          "salesInvoiceId": {
+            "type": "string",
+            "nullable": true
+          },
+          "serviceInvoiceId": {
             "type": "string",
             "nullable": true
           },
@@ -62529,6 +63094,18 @@
           "paymentType": {
             "type": "string",
             "nullable": true
+          },
+          "paymentClassification": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "CASH",
+              "BANK_TRANSFER",
+              "CHECK",
+              "DIGITAL_WALLET",
+              "DEBIT_MEMO"
+            ],
+            "description": "Payment Type classification; CASH settles to Cash on Hand."
           },
           "currency": {
             "type": "string"
@@ -63057,6 +63634,18 @@
             "type": "string",
             "nullable": true
           },
+          "paymentClassification": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "CASH",
+              "BANK_TRANSFER",
+              "CHECK",
+              "DIGITAL_WALLET",
+              "DEBIT_MEMO"
+            ],
+            "description": "Payment Type classification; CASH settles to Cash on Hand."
+          },
           "currency": {
             "type": "string"
           },
@@ -63237,6 +63826,36 @@
             "type": "string",
             "nullable": true,
             "maxLength": 120
+          },
+          "billingId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Copy From source document ID"
+          },
+          "billingInvoiceId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Copy From source document ID"
+          },
+          "billingStatementId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Copy From source document ID"
+          },
+          "salesInvoiceId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Copy From source document ID"
+          },
+          "serviceInvoiceId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Copy From source document ID"
           },
           "vatType": {
             "type": "string",
@@ -63941,6 +64560,11 @@
             "type": "string",
             "nullable": true
           },
+          "serviceInvoiceId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Service Invoice this receipt was copied from"
+          },
           "partyId": {
             "type": "string",
             "nullable": true
@@ -63985,6 +64609,18 @@
           "paymentType": {
             "type": "string",
             "nullable": true
+          },
+          "paymentClassification": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "CASH",
+              "BANK_TRANSFER",
+              "CHECK",
+              "DIGITAL_WALLET",
+              "DEBIT_MEMO"
+            ],
+            "description": "Payment Type classification; CASH settles to Cash on Hand."
           },
           "currency": {
             "type": "string"
@@ -64472,6 +65108,13 @@
             "maxLength": 120,
             "example": "SOA-0001"
           },
+          "serviceInvoiceId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Service Invoice ID selected through Copy From",
+            "example": "15"
+          },
           "cashAdvanceRefundNo": {
             "type": "string",
             "maxLength": 80,
@@ -64668,6 +65311,13 @@
             "nullable": true,
             "maxLength": 120,
             "example": "SOA-0001"
+          },
+          "serviceInvoiceId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Service Invoice ID selected through Copy From",
+            "example": "15"
           },
           "cashAdvanceRefundNo": {
             "type": "string",
@@ -65013,6 +65663,11 @@
             "type": "string",
             "nullable": true
           },
+          "serviceInvoiceId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Service Invoice this receipt was copied from"
+          },
           "partyId": {
             "type": "string",
             "nullable": true
@@ -65057,6 +65712,18 @@
           "paymentType": {
             "type": "string",
             "nullable": true
+          },
+          "paymentClassification": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "CASH",
+              "BANK_TRANSFER",
+              "CHECK",
+              "DIGITAL_WALLET",
+              "DEBIT_MEMO"
+            ],
+            "description": "Payment Type classification; CASH settles to Cash on Hand."
           },
           "currency": {
             "type": "string"
@@ -65528,6 +66195,13 @@
             "maxLength": 120,
             "example": "SOA-0001"
           },
+          "serviceInvoiceId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Service Invoice ID selected through Copy From",
+            "example": "15"
+          },
           "partyId": {
             "type": "string",
             "nullable": true,
@@ -65719,6 +66393,13 @@
             "nullable": true,
             "maxLength": 120,
             "example": "SOA-0001"
+          },
+          "serviceInvoiceId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Service Invoice ID selected through Copy From",
+            "example": "15"
           },
           "partyId": {
             "type": "string",
@@ -65955,6 +66636,11 @@
           "poReference": {
             "type": "string",
             "example": "PO-2026-0817"
+          },
+          "purchaseOrderId": {
+            "type": "string",
+            "nullable": true,
+            "example": "42"
           },
           "totalPoAmount": {
             "type": "number",
@@ -66386,6 +67072,11 @@
             "description": "Purchase order reference",
             "example": "PO-2026-0817"
           },
+          "purchaseOrderId": {
+            "type": "string",
+            "description": "Purchase order id copied by Copy From",
+            "example": "42"
+          },
           "totalPoAmount": {
             "type": "string",
             "description": "Purchase order total amount",
@@ -66541,6 +67232,11 @@
             "type": "string",
             "description": "Purchase order reference",
             "example": "PO-2026-0817"
+          },
+          "purchaseOrderId": {
+            "type": "string",
+            "description": "Purchase order id copied by Copy From",
+            "example": "42"
           },
           "totalPoAmount": {
             "type": "string",
@@ -66892,6 +67588,12 @@
             "type": "string",
             "description": "Payment Method",
             "example": "Cash"
+          },
+          "paymentTypeId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Payment Type ID",
+            "example": "1"
           },
           "partyId": {
             "type": "string",
@@ -67603,9 +68305,15 @@
             "type": "string",
             "nullable": true,
             "maxLength": 50,
-            "description": "Payment Method",
-            "example": "Cash",
-            "default": "Cash"
+            "description": "Payment Method (Payment Type name snapshot)",
+            "example": "Cash"
+          },
+          "paymentTypeId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Payment Type ID. Must be classified Cash; defaults to the company Cash Payment Type.",
+            "example": "1"
           },
           "projectId": {
             "type": "string",
@@ -67867,9 +68575,15 @@
             "type": "string",
             "nullable": true,
             "maxLength": 50,
-            "description": "Payment Method",
-            "example": "Cash",
-            "default": "Cash"
+            "description": "Payment Method (Payment Type name snapshot)",
+            "example": "Cash"
+          },
+          "paymentTypeId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Payment Type ID. Must be classified Cash; defaults to the company Cash Payment Type.",
+            "example": "1"
           },
           "projectId": {
             "type": "string",
@@ -68006,6 +68720,236 @@
         },
         "required": [
           "status"
+        ]
+      },
+      "CheckReleasingRecordDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Row key: DV ID and check number."
+          },
+          "dvId": {
+            "type": "string"
+          },
+          "dvNo": {
+            "type": "string"
+          },
+          "dvStatus": {
+            "type": "string"
+          },
+          "branchUnitId": {
+            "type": "number",
+            "nullable": true
+          },
+          "checkNo": {
+            "type": "string"
+          },
+          "checkDate": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankName": {
+            "type": "string"
+          },
+          "payee": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "releaseStatus": {
+            "enum": [
+              "UNRELEASED",
+              "RELEASED",
+              "CLEARED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "allowedStatuses": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "UNRELEASED",
+                "RELEASED",
+                "CLEARED",
+                "CANCELLED"
+              ]
+            }
+          },
+          "releasedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "releasedTo": {
+            "type": "string",
+            "nullable": true
+          },
+          "clearedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancelledAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          },
+          "lastCorrectionReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "cashAdvanceNos": {
+            "description": "Cash Advances released or settled by this DV.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "dvId",
+          "dvNo",
+          "dvStatus",
+          "checkNo",
+          "bankName",
+          "payee",
+          "amount",
+          "releaseStatus",
+          "allowedStatuses",
+          "cashAdvanceNos"
+        ]
+      },
+      "CheckReleasingPaginationDto": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "page",
+          "limit",
+          "total",
+          "totalPages"
+        ]
+      },
+      "CheckReleasingStatusCountsDto": {
+        "type": "object",
+        "properties": {
+          "UNRELEASED": {
+            "type": "number"
+          },
+          "RELEASED": {
+            "type": "number"
+          },
+          "CLEARED": {
+            "type": "number"
+          },
+          "CANCELLED": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "UNRELEASED",
+          "RELEASED",
+          "CLEARED",
+          "CANCELLED"
+        ]
+      },
+      "CheckReleasingListResponseDto": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CheckReleasingRecordDto"
+            }
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/CheckReleasingPaginationDto"
+          },
+          "statusCounts": {
+            "description": "Check counts per status for the current filters (ignoring the status filter).",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/CheckReleasingStatusCountsDto"
+              }
+            ]
+          }
+        },
+        "required": [
+          "records",
+          "pagination",
+          "statusCounts"
+        ]
+      },
+      "SetCheckReleasingStatusDto": {
+        "type": "object",
+        "properties": {
+          "checkNo": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "Check number on this Disbursement Voucher.",
+            "example": "000123"
+          },
+          "status": {
+            "enum": [
+              "UNRELEASED",
+              "RELEASED",
+              "CLEARED",
+              "CANCELLED"
+            ],
+            "type": "string",
+            "description": "RELEASED records a release; CLEARED marks a released check as encashed; CANCELLED voids the check; UNRELEASED undoes a release (correction). CLEARED and CANCELLED are final."
+          },
+          "releasedAt": {
+            "type": "string",
+            "description": "Release date. Required when status is RELEASED.",
+            "example": "2026-11-22"
+          },
+          "clearedAt": {
+            "type": "string",
+            "description": "Date the check cleared at the bank. Required when status is CLEARED.",
+            "example": "2026-11-25"
+          },
+          "releasedTo": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "Person the check was released to. Required when status is RELEASED."
+          },
+          "remarks": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "correctionReason": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Required when undoing or cancelling a check that is already released, and when cancelling any check."
+          },
+          "dvId": {
+            "type": "string",
+            "description": "Disbursement Voucher ID that issued the check."
+          }
+        },
+        "required": [
+          "checkNo",
+          "status",
+          "dvId"
         ]
       },
       "DisbursementVoucherDetailResponseDto": {
@@ -68277,6 +69221,12 @@
             "type": "string",
             "description": "Payment Method",
             "example": "Check"
+          },
+          "paymentTypeId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Payment Type ID",
+            "example": "1"
           },
           "paymentDetails": {
             "type": "object",
@@ -68579,8 +69529,10 @@
           },
           "releaseStatus": {
             "enum": [
+              "UNRELEASED",
               "RELEASED",
-              "UNRELEASED"
+              "CLEARED",
+              "CANCELLED"
             ],
             "type": "string"
           },
@@ -68596,6 +69548,31 @@
             "type": "string",
             "nullable": true
           },
+          "clearedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "clearedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancelledAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "allowedStatuses": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "UNRELEASED",
+                "RELEASED",
+                "CLEARED",
+                "CANCELLED"
+              ]
+            },
+            "description": "Statuses this check can change to."
+          },
           "remarks": {
             "type": "string",
             "nullable": true
@@ -68610,7 +69587,8 @@
           "bankName",
           "payee",
           "amount",
-          "releaseStatus"
+          "releaseStatus",
+          "allowedStatuses"
         ]
       },
       "DisbursementVoucherCheckReleaseListDto": {
@@ -68651,16 +69629,23 @@
           },
           "status": {
             "enum": [
+              "UNRELEASED",
               "RELEASED",
-              "UNRELEASED"
+              "CLEARED",
+              "CANCELLED"
             ],
             "type": "string",
-            "description": "RELEASED records a release; UNRELEASED undoes one (correction)."
+            "description": "RELEASED records a release; CLEARED marks a released check as encashed; CANCELLED voids the check; UNRELEASED undoes a release (correction). CLEARED and CANCELLED are final."
           },
           "releasedAt": {
             "type": "string",
             "description": "Release date. Required when status is RELEASED.",
             "example": "2026-11-22"
+          },
+          "clearedAt": {
+            "type": "string",
+            "description": "Date the check cleared at the bank. Required when status is CLEARED.",
+            "example": "2026-11-25"
           },
           "releasedTo": {
             "type": "string",
@@ -68674,7 +69659,7 @@
           "correctionReason": {
             "type": "string",
             "maxLength": 500,
-            "description": "Required when changing or undoing a check that is already released (authorized correction)."
+            "description": "Required when undoing or cancelling a check that is already released, and when cancelling any check."
           }
         },
         "required": [
@@ -69050,8 +70035,15 @@
             "type": "string",
             "nullable": true,
             "maxLength": 50,
-            "description": "Payment Method",
+            "description": "Payment Method (Payment Type name snapshot)",
             "example": "Check"
+          },
+          "paymentTypeId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Payment Type ID. Payment Type the voucher pays with; the name is saved as Payment Method.",
+            "example": "1"
           },
           "paymentDetails": {
             "type": "object",
@@ -69327,8 +70319,15 @@
             "type": "string",
             "nullable": true,
             "maxLength": 50,
-            "description": "Payment Method",
+            "description": "Payment Method (Payment Type name snapshot)",
             "example": "Check"
+          },
+          "paymentTypeId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Payment Type ID. Payment Type the voucher pays with; the name is saved as Payment Method.",
+            "example": "1"
           },
           "paymentDetails": {
             "type": "object",
@@ -69509,6 +70508,26 @@
             "type": "string",
             "description": "Supplier / Party ID",
             "example": "1"
+          },
+          "requestForPaymentId": {
+            "type": "string",
+            "description": "Copy From: source Request for Payment ID",
+            "example": "12"
+          },
+          "requestForPaymentDetailId": {
+            "type": "string",
+            "description": "Copy From: source Request for Payment line ID",
+            "example": "34"
+          },
+          "accountsPayableVoucherId": {
+            "type": "string",
+            "description": "Copy From: source Accounts Payable Voucher ID",
+            "example": "56"
+          },
+          "accountsPayableVoucherDetailId": {
+            "type": "string",
+            "description": "Copy From: source Accounts Payable Voucher line ID",
+            "example": "78"
           },
           "partyCodeSnapshot": {
             "type": "string",
@@ -74182,16 +75201,6 @@
             "type": "string",
             "example": "2026-09-14"
           },
-          "refType": {
-            "type": "string",
-            "maxLength": 40,
-            "example": "PO"
-          },
-          "refNumber": {
-            "type": "string",
-            "maxLength": 120,
-            "example": "PO-2026-0001"
-          },
           "sourceModule": {
             "enum": [
               "PO",
@@ -74229,6 +75238,55 @@
             "maxLength": 150,
             "example": "Operations"
           },
+          "partyId": {
+            "type": "string",
+            "example": "12",
+            "description": "Supplier/payee party ID. Defaults to the header payee; ignored on copied lines."
+          },
+          "supplierCode": {
+            "type": "string",
+            "maxLength": 80,
+            "example": "S000041",
+            "description": "Supplier/payee code, used when partyId is not supplied"
+          },
+          "supplierName": {
+            "type": "string",
+            "maxLength": 255,
+            "example": "Pacific Office Solutions, Inc."
+          },
+          "disbursementTypeId": {
+            "type": "string",
+            "example": "7",
+            "description": "Disbursement Type (EXPENSE default account) ID"
+          },
+          "disbursementType": {
+            "type": "string",
+            "maxLength": 250,
+            "example": "Office Supplies",
+            "description": "Disbursement Type name, used when the ID is not supplied"
+          },
+          "vatTypeId": {
+            "type": "number",
+            "example": 3,
+            "description": "Input VAT tax ID"
+          },
+          "vatType": {
+            "type": "string",
+            "maxLength": 80,
+            "example": "V3",
+            "description": "Input VAT tax code, used when the ID is not supplied"
+          },
+          "atcId": {
+            "type": "number",
+            "example": 9,
+            "description": "EWT tax ID"
+          },
+          "atcCode": {
+            "type": "string",
+            "maxLength": 80,
+            "example": "WC 158",
+            "description": "EWT code, used when the ID is not supplied"
+          },
           "amount": {
             "type": "number",
             "minimum": 0,
@@ -74242,12 +75300,6 @@
             ],
             "type": "string",
             "default": "None"
-          },
-          "atcPercent": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 100,
-            "example": 2
           },
           "atcAmount": {
             "type": "number",
@@ -74293,6 +75345,36 @@
             "type": "number",
             "nullable": true,
             "description": "Source line amount captured when copied"
+          },
+          "accountCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expense account code resolved from the Disbursement Type"
+          },
+          "accountTitle": {
+            "type": "string",
+            "nullable": true,
+            "description": "Expense account title resolved from the Disbursement Type"
+          },
+          "atcPercent": {
+            "type": "number",
+            "description": "EWT rate read from the Tax catalog"
+          },
+          "vatPercent": {
+            "type": "number",
+            "description": "VAT rate read from the Tax catalog"
+          },
+          "vatAmount": {
+            "type": "number",
+            "description": "Server-calculated VAT amount"
+          },
+          "netOfVatAmount": {
+            "type": "number",
+            "description": "Server-calculated net of VAT amount"
+          },
+          "availableAmount": {
+            "type": "number",
+            "description": "Net payable amount of the line not yet taken by vouchers"
           }
         }
       },
@@ -74332,8 +75414,8 @@
           },
           "dateNeeded": {
             "type": "string",
-            "description": "Date Needed",
-            "example": "2026-09-21"
+            "description": "Date Needed (ISO date and time)",
+            "example": "2026-09-21T09:00:00.000Z"
           },
           "partyId": {
             "type": "string",
@@ -74374,6 +75456,52 @@
             "nullable": true,
             "description": "Payment Type Name Snapshot",
             "example": "Check Payment"
+          },
+          "paymentTypeClassification": {
+            "nullable": true,
+            "enum": [
+              "CASH",
+              "BANK_TRANSFER",
+              "CHECK",
+              "DIGITAL_WALLET",
+              "DEBIT_MEMO"
+            ],
+            "type": "string",
+            "description": "Classification of the Payment Type (CASH routes to a Cash Voucher)"
+          },
+          "allowPartialPayments": {
+            "type": "boolean",
+            "description": "Several Cash and/or Disbursement Vouchers may pay the request",
+            "example": false
+          },
+          "allowedVoucherTypes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "CV",
+                "DV"
+              ]
+            },
+            "description": "Vouchers that may pay the request",
+            "example": [
+              "DV"
+            ]
+          },
+          "reservedAmount": {
+            "type": "number",
+            "description": "Amount taken by vouchers that are not cancelled (Draft and For Approval included)",
+            "example": 0
+          },
+          "paidAmount": {
+            "type": "number",
+            "description": "Amount paid by posted vouchers",
+            "example": 0
+          },
+          "balanceAmount": {
+            "type": "number",
+            "description": "Amount still available to pay",
+            "example": 12500
           },
           "bankId": {
             "type": "string",
@@ -74495,6 +75623,11 @@
           "dateNeeded",
           "partyCode",
           "partyName",
+          "allowPartialPayments",
+          "allowedVoucherTypes",
+          "reservedAmount",
+          "paidAmount",
+          "balanceAmount",
           "currencyCode",
           "exchangeRate",
           "amount",
@@ -74521,6 +75654,351 @@
           "meta"
         ]
       },
+      "RequestForPaymentVoucherCandidateLineDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "34"
+          },
+          "referenceId": {
+            "type": "string",
+            "description": "Value for the voucher line referenceId",
+            "example": "RFP-DETAIL:34"
+          },
+          "lineNumber": {
+            "type": "number",
+            "example": 1
+          },
+          "date": {
+            "type": "string",
+            "nullable": true
+          },
+          "particulars": {
+            "type": "string",
+            "nullable": true
+          },
+          "partyId": {
+            "type": "string",
+            "nullable": true
+          },
+          "supplierCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "supplierName": {
+            "type": "string",
+            "nullable": true
+          },
+          "responsibilityCenterId": {
+            "type": "string",
+            "nullable": true
+          },
+          "responsibilityCenterCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "nullable": true
+          },
+          "disbursementTypeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "disbursementType": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountId": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "accountTitle": {
+            "type": "string",
+            "nullable": true
+          },
+          "vatTypeId": {
+            "type": "number",
+            "nullable": true
+          },
+          "vatType": {
+            "type": "string",
+            "nullable": true
+          },
+          "vatPercent": {
+            "type": "number"
+          },
+          "vatAmount": {
+            "type": "number"
+          },
+          "netOfVatAmount": {
+            "type": "number"
+          },
+          "atcId": {
+            "type": "number",
+            "nullable": true
+          },
+          "atcCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "atcTreatment": {
+            "type": "string",
+            "enum": [
+              "Inclusive",
+              "Gross Up",
+              "None"
+            ]
+          },
+          "atcRate": {
+            "type": "number"
+          },
+          "atcAmount": {
+            "type": "number"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Entered amount"
+          },
+          "grossAmount": {
+            "type": "number"
+          },
+          "netPayableAmount": {
+            "type": "number"
+          },
+          "availableAmount": {
+            "type": "number",
+            "description": "Net payable amount not yet taken by other vouchers"
+          }
+        },
+        "required": [
+          "id",
+          "referenceId",
+          "lineNumber",
+          "vatPercent",
+          "vatAmount",
+          "netOfVatAmount",
+          "atcTreatment",
+          "atcRate",
+          "atcAmount",
+          "amount",
+          "grossAmount",
+          "netPayableAmount",
+          "availableAmount"
+        ]
+      },
+      "RequestForPaymentVoucherCandidateDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "12"
+          },
+          "source": {
+            "type": "string",
+            "example": "Request for Payment"
+          },
+          "sourceNo": {
+            "type": "string",
+            "example": "RFP-2026-000012"
+          },
+          "transactionNo": {
+            "type": "string",
+            "example": "RFP-2026-000012"
+          },
+          "documentDate": {
+            "type": "string",
+            "example": "2026-11-25"
+          },
+          "dateNeeded": {
+            "type": "string",
+            "description": "Date Needed (ISO date and time)",
+            "example": "2026-11-30T09:00:00.000Z"
+          },
+          "branchUnitId": {
+            "type": "number",
+            "nullable": true
+          },
+          "partyId": {
+            "type": "string",
+            "nullable": true
+          },
+          "partyCode": {
+            "type": "string"
+          },
+          "partyName": {
+            "type": "string"
+          },
+          "paymentTypeId": {
+            "type": "string",
+            "nullable": true
+          },
+          "paymentTypeName": {
+            "type": "string",
+            "nullable": true
+          },
+          "paymentTypeClassification": {
+            "nullable": true,
+            "enum": [
+              "CASH",
+              "BANK_TRANSFER",
+              "CHECK",
+              "DIGITAL_WALLET",
+              "DEBIT_MEMO"
+            ],
+            "type": "string"
+          },
+          "allowPartialPayments": {
+            "type": "boolean"
+          },
+          "allowedVoucherTypes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "enum": [
+                "CV",
+                "DV"
+              ]
+            }
+          },
+          "bankId": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankName": {
+            "type": "string",
+            "nullable": true
+          },
+          "bankAccountNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "toBank": {
+            "type": "string",
+            "nullable": true
+          },
+          "toAccountNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "responsibilityCenterId": {
+            "type": "string",
+            "nullable": true
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "nullable": true
+          },
+          "projectId": {
+            "type": "string",
+            "nullable": true
+          },
+          "projectCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "projectName": {
+            "type": "string",
+            "nullable": true
+          },
+          "currency": {
+            "type": "string",
+            "example": "PHP"
+          },
+          "exchangeRate": {
+            "type": "number",
+            "example": 1
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          },
+          "amount": {
+            "type": "number",
+            "description": "Net payable total of the request"
+          },
+          "reservedAmount": {
+            "type": "number",
+            "description": "Taken by vouchers that are not cancelled"
+          },
+          "paidAmount": {
+            "type": "number",
+            "description": "Paid by posted vouchers"
+          },
+          "availableAmount": {
+            "type": "number",
+            "description": "Still available to pay"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequestForPaymentVoucherCandidateLineDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "sourceNo",
+          "transactionNo",
+          "documentDate",
+          "dateNeeded",
+          "partyCode",
+          "partyName",
+          "allowPartialPayments",
+          "allowedVoucherTypes",
+          "currency",
+          "exchangeRate",
+          "amount",
+          "reservedAmount",
+          "paidAmount",
+          "availableAmount",
+          "details"
+        ]
+      },
+      "RequestForPaymentVoucherCandidatesResponseDto": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequestForPaymentVoucherCandidateDto"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "properties": {
+              "page": {
+                "type": "number"
+              },
+              "limit": {
+                "type": "number"
+              },
+              "total": {
+                "type": "number"
+              },
+              "totalPages": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "page",
+              "limit",
+              "total",
+              "totalPages"
+            ]
+          }
+        },
+        "required": [
+          "records",
+          "pagination"
+        ]
+      },
       "RequestForPaymentDetailDto": {
         "type": "object",
         "properties": {
@@ -74536,16 +76014,6 @@
           "date": {
             "type": "string",
             "example": "2026-09-14"
-          },
-          "refType": {
-            "type": "string",
-            "maxLength": 40,
-            "example": "PO"
-          },
-          "refNumber": {
-            "type": "string",
-            "maxLength": 120,
-            "example": "PO-2026-0001"
           },
           "sourceModule": {
             "enum": [
@@ -74584,6 +76052,55 @@
             "maxLength": 150,
             "example": "Operations"
           },
+          "partyId": {
+            "type": "string",
+            "example": "12",
+            "description": "Supplier/payee party ID. Defaults to the header payee; ignored on copied lines."
+          },
+          "supplierCode": {
+            "type": "string",
+            "maxLength": 80,
+            "example": "S000041",
+            "description": "Supplier/payee code, used when partyId is not supplied"
+          },
+          "supplierName": {
+            "type": "string",
+            "maxLength": 255,
+            "example": "Pacific Office Solutions, Inc."
+          },
+          "disbursementTypeId": {
+            "type": "string",
+            "example": "7",
+            "description": "Disbursement Type (EXPENSE default account) ID"
+          },
+          "disbursementType": {
+            "type": "string",
+            "maxLength": 250,
+            "example": "Office Supplies",
+            "description": "Disbursement Type name, used when the ID is not supplied"
+          },
+          "vatTypeId": {
+            "type": "number",
+            "example": 3,
+            "description": "Input VAT tax ID"
+          },
+          "vatType": {
+            "type": "string",
+            "maxLength": 80,
+            "example": "V3",
+            "description": "Input VAT tax code, used when the ID is not supplied"
+          },
+          "atcId": {
+            "type": "number",
+            "example": 9,
+            "description": "EWT tax ID"
+          },
+          "atcCode": {
+            "type": "string",
+            "maxLength": 80,
+            "example": "WC 158",
+            "description": "EWT code, used when the ID is not supplied"
+          },
           "amount": {
             "type": "number",
             "minimum": 0,
@@ -74597,12 +76114,6 @@
             ],
             "type": "string",
             "default": "None"
-          },
-          "atcPercent": {
-            "type": "number",
-            "minimum": 0,
-            "maximum": 100,
-            "example": 2
           },
           "atcAmount": {
             "type": "number",
@@ -74644,7 +76155,8 @@
           },
           "dateNeeded": {
             "type": "string",
-            "example": "2026-09-21"
+            "description": "Date Needed as an ISO date and time. A date-only value means 00:00 Asia/Manila on that day.",
+            "example": "2026-09-21T09:00:00.000Z"
           },
           "partyId": {
             "type": "string",
@@ -74746,6 +76258,11 @@
             "type": "string",
             "maxLength": 500,
             "example": "Payment for approved purchase"
+          },
+          "allowPartialPayments": {
+            "type": "boolean",
+            "description": "When true, several Cash and/or Disbursement Vouchers may pay the request until its balance is zero.",
+            "default": false
           },
           "status": {
             "enum": [
@@ -74789,7 +76306,8 @@
           },
           "dateNeeded": {
             "type": "string",
-            "example": "2026-09-21"
+            "description": "Date Needed as an ISO date and time. A date-only value means 00:00 Asia/Manila on that day.",
+            "example": "2026-09-21T09:00:00.000Z"
           },
           "partyId": {
             "type": "string",
@@ -74891,6 +76409,11 @@
             "type": "string",
             "maxLength": 500,
             "example": "Payment for approved purchase"
+          },
+          "allowPartialPayments": {
+            "type": "boolean",
+            "description": "When true, several Cash and/or Disbursement Vouchers may pay the request until its balance is zero.",
+            "default": false
           },
           "status": {
             "enum": [

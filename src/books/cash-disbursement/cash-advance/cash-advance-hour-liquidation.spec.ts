@@ -170,6 +170,47 @@ describe('Cash Advance hour-based liquidation', () => {
       expect(draft.tx.cashAdvance.updateMany).not.toHaveBeenCalled();
     });
 
+    it('releases a check DV only when all its checks are released, from the last release date', async () => {
+      const dv = (checkReleases: unknown[]) => ({
+        status: 'POSTED',
+        postedAt: new Date('2026-11-20T09:00:00.000Z'),
+        updatedAt: new Date(),
+        amount: '3000.00',
+        documentDate: new Date('2026-11-20T00:00:00.000Z'),
+        creditAccountId: 900n,
+        partyNameSnapshot: 'Ana',
+        paymentDetails: { isMultiCheckNumber: true, bankName: 'BDO' },
+        details: [
+          { accountId: 900n, checkNo: '1001', checkDate: null, credit: 1000, debit: 0, netPayableAmount: 0, partyNameSnapshot: null },
+          { accountId: 900n, checkNo: '1002', checkDate: null, credit: 2000, debit: 0, netPayableAmount: 0, partyNameSnapshot: null },
+        ],
+        checkReleases,
+      });
+      const createDvSettlement = (checkReleases: unknown[]) => {
+        const tx = {
+          disbursementVoucher: { findUnique: jest.fn().mockResolvedValue(dv(checkReleases)) },
+          disbursementVoucherSourceAllocation: { findMany: jest.fn().mockResolvedValue([{ cashAdvanceId: 7n }]) },
+          cashAdvance: {
+            findFirst: jest.fn().mockResolvedValue({ id: 7n, companyId: 1, branchUnitId: 2, cashAdvanceTypeSnapshot: { dueDateBasis: 'ACTUAL_ARRIVAL' } }),
+            updateMany: jest.fn(),
+          },
+        };
+        const settings = { getCashAdvanceSettings: jest.fn().mockResolvedValue({ ...DefaultCashAdvanceSettings }) };
+        return { tx, service: new CashAdvanceSettlementService({ persistence: {} } as unknown as BooksPrismaService, dummyCore, settings as never) };
+      };
+
+      const partial = createDvSettlement([{ checkNo: '1001', status: 'RELEASED', releasedAt: new Date('2026-11-21') }]);
+      await partial.service.stampReleaseDueDates(partial.tx as never, 'DV', 130n);
+      expect(partial.tx.cashAdvance.updateMany).not.toHaveBeenCalled();
+
+      const full = createDvSettlement([
+        { checkNo: '1001', status: 'RELEASED', releasedAt: new Date('2026-11-21') },
+        { checkNo: '1002', status: 'CLEARED', releasedAt: new Date('2026-11-23') },
+      ]);
+      await full.service.stampReleaseDueDates(full.tx as never, 'DV', 130n);
+      expect(full.tx.cashAdvance.updateMany).toHaveBeenCalledWith({ where: { id: 7n, releasedAt: null }, data: { releasedAt: new Date('2026-11-23') } });
+    });
+
     it('never moves the due time for a later installment release', async () => {
       const { tx, service } = createSettlement(null);
       await service.stampReleaseDueDates(tx as never, 'CV', 121n);

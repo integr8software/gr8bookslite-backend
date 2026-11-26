@@ -1,5 +1,5 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
-import { RequestForPaymentStatus } from '#gr8neo/prisma/books';
+import { PaymentTypeClassification, RequestForPaymentStatus } from '#gr8neo/prisma/books';
 import { NavigablePaginationMetaDto } from '../../../../common/dto/pagination-meta.dto';
 import { RequestForPaymentDetailResponseDto } from './request-for-payment-detail-response.dto';
 
@@ -22,7 +22,7 @@ export class RequestForPaymentResponseDto {
   @ApiProperty({ description: 'Document Date', example: '2026-09-14' })
   documentDate: string;
 
-  @ApiProperty({ description: 'Date Needed', example: '2026-09-21' })
+  @ApiProperty({ description: 'Date Needed (ISO date and time)', example: '2026-09-21T09:00:00.000Z' })
   dateNeeded: string;
 
   @ApiPropertyOptional({ description: 'Party ID', example: '1' })
@@ -45,6 +45,24 @@ export class RequestForPaymentResponseDto {
 
   @ApiPropertyOptional({ description: 'Payment Type Name Snapshot', example: 'Check Payment' })
   paymentTypeName?: string | null;
+
+  @ApiPropertyOptional({ description: 'Classification of the Payment Type (CASH routes to a Cash Voucher)', enum: PaymentTypeClassification })
+  paymentTypeClassification?: PaymentTypeClassification | null;
+
+  @ApiProperty({ description: 'Several Cash and/or Disbursement Vouchers may pay the request', example: false })
+  allowPartialPayments: boolean;
+
+  @ApiProperty({ description: 'Vouchers that may pay the request', type: [String], enum: ['CV', 'DV'], example: ['DV'] })
+  allowedVoucherTypes: Array<'CV' | 'DV'>;
+
+  @ApiProperty({ description: 'Amount taken by vouchers that are not cancelled (Draft and For Approval included)', example: 0 })
+  reservedAmount: number;
+
+  @ApiProperty({ description: 'Amount paid by posted vouchers', example: 0 })
+  paidAmount: number;
+
+  @ApiProperty({ description: 'Amount still available to pay', example: 12500 })
+  balanceAmount: number;
 
   @ApiPropertyOptional({ description: 'Bank ID', example: '1' })
   bankId?: string | null;
