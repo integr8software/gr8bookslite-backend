@@ -135,6 +135,13 @@ describe('MasterAnnouncementsService', () => {
       expect(realtime.emit).not.toHaveBeenCalled();
     });
 
+    it('rejects a null title or body instead of throwing a TypeError', async () => {
+      prisma.announcement.findUnique.mockResolvedValue(record());
+
+      await expect(service.update(admin, ID, { title: null } as never)).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.update(admin, ID, { body: null } as never)).rejects.toBeInstanceOf(BadRequestException);
+    });
+
     it('rejects publishAt on a draft', async () => {
       prisma.announcement.findUnique.mockResolvedValue(record());
 
@@ -252,10 +259,12 @@ describe('MasterAnnouncementsService', () => {
       expect(realtime.emit).toHaveBeenCalledWith(['platform'], 'announcements.changed');
     });
 
-    it('rejects an already archived announcement', async () => {
-      prisma.announcement.findUnique.mockResolvedValue(record({ status: AnnouncementStatus.ARCHIVED }));
+    it.each([AnnouncementStatus.ARCHIVED, AnnouncementStatus.DRAFT])('rejects a %s announcement without emitting', async (status) => {
+      prisma.announcement.findUnique.mockResolvedValue(record({ status }));
 
       await expect(service.archive(admin, ID)).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.announcement.update).not.toHaveBeenCalled();
+      expect(realtime.emit).not.toHaveBeenCalled();
     });
   });
 

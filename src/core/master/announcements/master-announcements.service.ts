@@ -66,6 +66,8 @@ export class MasterAnnouncementsService {
     const { before, after } = await this.prisma.$transaction(async (tx) => {
       const existing = await this.load(tx, id);
       if (existing.status === AnnouncementStatus.ARCHIVED) throw new BadRequestException('An archived announcement cannot be edited.');
+      // PartialType makes null pass validation; title and body are required columns.
+      if (dto.title === null || dto.body === null) throw new BadRequestException('title and body cannot be null.');
       const isPublished = existing.status === AnnouncementStatus.PUBLISHED;
       if (dto.publishAt && !isPublished) throw new BadRequestException('publishAt is set when publishing a draft.');
 
@@ -139,7 +141,7 @@ export class MasterAnnouncementsService {
   async archive(user: AuthUser, id: string) {
     const row = await this.prisma.$transaction(async (tx) => {
       const existing = await this.load(tx, id);
-      if (existing.status === AnnouncementStatus.ARCHIVED) throw new BadRequestException('The announcement is already archived.');
+      if (existing.status !== AnnouncementStatus.PUBLISHED) throw new BadRequestException('Only a published announcement can be archived.');
       const updated = await tx.announcement.update({
         where: { id },
         data: { status: AnnouncementStatus.ARCHIVED, updatedById: user.id },
