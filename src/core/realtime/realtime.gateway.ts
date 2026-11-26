@@ -36,7 +36,7 @@ export class RealtimeGateway implements OnGatewayConnection {
     const ticket: unknown = socket.handshake.auth?.ticket;
 
     if (typeof ticket !== 'string' || !ticket) {
-      socket.disconnect(true);
+      this.reject(socket);
       return;
     }
 
@@ -47,7 +47,7 @@ export class RealtimeGateway implements OnGatewayConnection {
       });
 
       if (payload.aud !== RealtimeAudience) {
-        socket.disconnect(true);
+        this.reject(socket);
         return;
       }
 
@@ -65,8 +65,12 @@ export class RealtimeGateway implements OnGatewayConnection {
       await socket.join(rooms);
     } catch (error) {
       this.logger.warn(`Realtime connection rejected: ${error instanceof Error ? error.message : 'unknown error'}`);
-      socket.emit('unauthorized');
-      socket.disconnect(true);
+      this.reject(socket);
     }
+  }
+
+  private reject(socket: Socket) {
+    socket.emit('unauthorized');
+    socket.disconnect(true);
   }
 }
