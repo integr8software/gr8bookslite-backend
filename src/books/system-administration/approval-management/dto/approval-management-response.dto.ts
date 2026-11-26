@@ -174,6 +174,9 @@ export class ApprovalTransactionsResponseDto {
   @ApiProperty({ type: [ApprovalTransactionResponseDto] })
   transactions!: ApprovalTransactionResponseDto[];
 
+  @ApiProperty({ required: false, description: 'Whether the current user can monitor all company approval transactions.' })
+  canMonitorAll?: boolean;
+
   @ApiProperty({ required: false, type: [ApprovalTransactionResponseDto], description: 'Completed approval transactions retained for history views.' })
   historyTransactions?: ApprovalTransactionResponseDto[];
 }

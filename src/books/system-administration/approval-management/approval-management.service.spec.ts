@@ -1,5 +1,6 @@
 import { Prisma } from '#gr8neo/prisma/books';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
+import { AppRole } from '../../../common/enums/app-role.enum';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import type { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { resolveTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
@@ -137,6 +138,15 @@ describe('ApprovalManagementService', () => {
     const service = createService(tx, {}, true, settlement);
     return { service, tx, sourceDelegate, pending, settlement };
   }
+
+  it('blocks a later level-based approver until the first stage approves', async () => {
+    const { service, pending } = paymentApprovalService('CV');
+    pending.rule.approverSetup.type = 'Level-based';
+    pending.rule.approverSetup.approvers.push({ userId: 33, sequence: 2, user: { id: 33, name: 'Next Approver' } });
+    pending.approvers.push({ ...pending.approvers[0], userId: 33, sequence: 2, user: { id: 33, name: 'Next Approver' } });
+
+    await expect(service.approveTransaction({ id: 33, companyId: 7 } as AuthUser, '55')).rejects.toThrow('Waiting for Approver to approve first.');
+  });
 
   it.each(['DV', 'CV'] as const)('approves %s with the identifier emitted by the approval list', async (kind) => {
     if (kind === 'DV') jest.mocked(resolveTransactionNumberForCompanyBranch).mockResolvedValueOnce('DV000002');
@@ -540,7 +550,7 @@ describe('ApprovalManagementService', () => {
         id: 'approval-progress-1',
         moduleScope: args.data.moduleScope,
         referenceNo: args.data.referenceNo,
-        rule: selectedRule,
+        rule: args.data.ruleId === fallbackRule.id ? fallbackRule : selectedRule,
         status: args.data.status,
       }),
     );
@@ -551,6 +561,8 @@ describe('ApprovalManagementService', () => {
       approvalTransaction: {
         create: approvalTransactionCreate,
         findFirst: jest.fn().mockResolvedValue(null),
+        findMany: jest.fn().mockResolvedValue([]),
+        update: jest.fn().mockResolvedValue(undefined),
       },
       journalEntryHeader: { findMany: jest.fn().mockResolvedValue([header]) },
       journalVoucher: { findMany: jest.fn().mockResolvedValue([{ id: 5n, transactionNo: 'JV-0005' }]) },
@@ -592,6 +604,44 @@ describe('ApprovalManagementService', () => {
         status: 'For Approval',
       }),
     ]);
+
+    const waitingApprover = await service.findTransactions({ companyId: 7, id: 33 } as AuthUser);
+    expect(waitingApprover.transactions).toEqual([]);
+
+    const personalInbox = await service.findTransactions({ companyId: 7, id: 33 } as AuthUser, true);
+    expect(personalInbox.canMonitorAll).toBe(false);
+    expect(personalInbox.transactions).toEqual([]);
+    expect(prisma.approvalTransaction.findMany).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: expect.objectContaining({ approvers: { some: { userId: 33, status: { in: ['Approved', 'Disapproved', 'Returned for Revision'] } } } }),
+      }),
+    );
+
+    const monitor = await service.findTransactions({ companyId: 7, id: 99, role: AppRole.SUPER_ADMIN } as AuthUser, true);
+    expect(monitor.canMonitorAll).toBe(true);
+    expect(monitor.transactions).toEqual([expect.objectContaining({ id: '900', canUpdateStatus: false })]);
+
+    const createdProgress = await approvalTransactionCreate.mock.results[0]?.value;
+    prisma.approvalTransaction.findFirst.mockResolvedValue({
+      ...createdProgress,
+      approvers: createdProgress.approvers.map((approver: { userId: number; status: string }) =>
+        approver.userId === 22 ? { ...approver, status: 'Approved' } : approver,
+      ),
+    });
+    const nextApprover = await service.findTransactions({ companyId: 7, id: 33 } as AuthUser);
+    expect(nextApprover.transactions).toEqual([expect.objectContaining({ id: '900', canUpdateStatus: true, currentApproverId: 33 })]);
+
+    fallbackRule.approverSetup.type = 'Level-based';
+    prisma.approvalRule.findMany.mockResolvedValue([fallbackRule]);
+    prisma.approvalTransaction.findFirst.mockResolvedValue(null);
+    const waitingLevelApprover = await service.findTransactions({ companyId: 7, id: 33 } as AuthUser);
+    expect(waitingLevelApprover.transactions).toEqual([]);
+    const firstLevelApprover = await service.findTransactions({ companyId: 7, id: 22 } as AuthUser);
+    expect(firstLevelApprover.transactions).toEqual([expect.objectContaining({ id: '900', canUpdateStatus: true, isSequential: true })]);
+
+    fallbackRule.approverSetup.type = 'No condition';
+    const parallelApprover = await service.findTransactions({ companyId: 7, id: 33 } as AuthUser);
+    expect(parallelApprover.transactions).toEqual([expect.objectContaining({ id: '900', canUpdateStatus: true, isSequential: false })]);
   });
 
   it.each(['Draft', 'For Approval'])('includes %s Billing journals in approval transactions with the Billing number', async (status) => {
