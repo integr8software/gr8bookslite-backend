@@ -10,6 +10,7 @@ import { ModuleSystemsModule } from './master/module-systems/module-systems.modu
 import { MasterAddOnsModule } from './master/add-ons/master-add-ons.module';
 import { MasterPlanAndPackagesModule } from './master/plan-and-packages/master-plan-and-packages.module';
 import { OnboardingModule } from './onboarding/onboarding.module';
+import { RealtimeModule } from './realtime/realtime.module';
 import { UsersModule } from './users/users.module';
 import { WorkspaceAuditLogsModule } from './workspace/audit-logs/workspace-audit-logs.module';
 import { WorkspaceBillingSubscriptionsModule } from './workspace/billing-subscriptions/workspace-billing-subscriptions.module';
@@ -40,6 +41,7 @@ import { TablePreferencesModule } from './table-preferences/table-preferences.mo
     AddressModule,
     ReferenceModule,
     TablePreferencesModule,
+    RealtimeModule,
   ],
   exports: [AuthModule, UsersModule, BillingModule, BooksContextModule],
 })
