@@ -3486,6 +3486,363 @@
         ]
       }
     },
+    "/api/v1/master/announcements": {
+      "get": {
+        "operationId": "MasterAnnouncementsController_list_v1",
+        "parameters": [
+          {
+            "name": "state",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "$ref": "#/components/schemas/AnnouncementDerivedState"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Announcements retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/MasterAnnouncementResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List announcements, newest first, optionally by derived state",
+        "tags": [
+          "Master Announcements"
+        ]
+      },
+      "post": {
+        "operationId": "MasterAnnouncementsController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateMasterAnnouncementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Announcement created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterAnnouncementResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a draft announcement",
+        "tags": [
+          "Master Announcements"
+        ]
+      }
+    },
+    "/api/v1/master/announcements/{id}": {
+      "get": {
+        "operationId": "MasterAnnouncementsController_get_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Announcement retrieved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterAnnouncementResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get an announcement",
+        "tags": [
+          "Master Announcements"
+        ]
+      },
+      "patch": {
+        "operationId": "MasterAnnouncementsController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateMasterAnnouncementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Announcement updated.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterAnnouncementResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a draft or published announcement",
+        "tags": [
+          "Master Announcements"
+        ]
+      }
+    },
+    "/api/v1/master/announcements/{id}/publish": {
+      "post": {
+        "operationId": "MasterAnnouncementsController_publish_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PublishMasterAnnouncementDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Announcement published.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterAnnouncementResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Publish a draft now or at publishAt",
+        "tags": [
+          "Master Announcements"
+        ]
+      }
+    },
+    "/api/v1/master/announcements/{id}/unpublish": {
+      "post": {
+        "operationId": "MasterAnnouncementsController_unpublish_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Announcement unpublished.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterAnnouncementResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Return a scheduled announcement to draft",
+        "tags": [
+          "Master Announcements"
+        ]
+      }
+    },
+    "/api/v1/master/announcements/{id}/archive": {
+      "post": {
+        "operationId": "MasterAnnouncementsController_archive_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Announcement archived.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/MasterAnnouncementResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Archive an announcement (final)",
+        "tags": [
+          "Master Announcements"
+        ]
+      }
+    },
+    "/api/v1/announcements/active": {
+      "get": {
+        "operationId": "AnnouncementsController_findActive_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ActiveAnnouncementsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List announcements visible to the current user, newest first",
+        "tags": [
+          "Announcements"
+        ]
+      }
+    },
+    "/api/v1/announcements/{id}/read": {
+      "patch": {
+        "operationId": "AnnouncementsController_read_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Mark a visible announcement as read",
+        "tags": [
+          "Announcements"
+        ]
+      }
+    },
+    "/api/v1/announcements/{id}/acknowledge": {
+      "patch": {
+        "operationId": "AnnouncementsController_acknowledge_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Acknowledge a visible CRITICAL announcement (also marks it read)",
+        "tags": [
+          "Announcements"
+        ]
+      }
+    },
     "/api/v1/master/default-roles": {
       "get": {
         "operationId": "MasterDefaultRolesController_listDefaultRoles_v1",
@@ -4454,6 +4811,33 @@
         "summary": "Save table preference by module key",
         "tags": [
           "Table Preferences"
+        ]
+      }
+    },
+    "/api/v1/realtime/ticket": {
+      "post": {
+        "operationId": "RealtimeController_issueTicket_v1",
+        "parameters": [],
+        "responses": {
+          "201": {
+            "description": "Realtime ticket issued.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RealtimeTicketResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Issue a 60-second ticket for the realtime socket handshake",
+        "tags": [
+          "Realtime"
         ]
       }
     },
@@ -37294,6 +37678,283 @@
           "addOnId"
         ]
       },
+      "AnnouncementDerivedState": {
+        "type": "string",
+        "enum": [
+          "DRAFT",
+          "SCHEDULED",
+          "LIVE",
+          "EXPIRED",
+          "ARCHIVED"
+        ]
+      },
+      "MasterAnnouncementResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "INFO",
+              "WARNING",
+              "CRITICAL"
+            ],
+            "type": "string"
+          },
+          "companyScope": {
+            "enum": [
+              "ALL",
+              "SELECTED"
+            ],
+            "type": "string"
+          },
+          "recipientScope": {
+            "enum": [
+              "ALL_ACCOUNTS",
+              "ADMINS_ONLY"
+            ],
+            "type": "string"
+          },
+          "companyIds": {
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "PUBLISHED",
+              "ARCHIVED"
+            ],
+            "type": "string"
+          },
+          "state": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/AnnouncementDerivedState"
+              }
+            ]
+          },
+          "publishAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updatedAt": {
+            "type": "string",
+            "nullable": true,
+            "format": "date-time"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "body",
+          "severity",
+          "companyScope",
+          "recipientScope",
+          "companyIds",
+          "status",
+          "state",
+          "publishAt",
+          "expiresAt",
+          "createdAt",
+          "updatedAt"
+        ]
+      },
+      "CreateMasterAnnouncementDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Plain text, no HTML."
+          },
+          "severity": {
+            "enum": [
+              "INFO",
+              "WARNING",
+              "CRITICAL"
+            ],
+            "type": "string"
+          },
+          "companyScope": {
+            "enum": [
+              "ALL",
+              "SELECTED"
+            ],
+            "type": "string"
+          },
+          "recipientScope": {
+            "enum": [
+              "ALL_ACCOUNTS",
+              "ADMINS_ONLY"
+            ],
+            "type": "string"
+          },
+          "companyIds": {
+            "uniqueItems": true,
+            "description": "Required (at least one) when companyScope is SELECTED.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "ISO 8601 datetime (UTC)."
+          }
+        },
+        "required": [
+          "title",
+          "body",
+          "severity",
+          "companyScope",
+          "recipientScope",
+          "expiresAt"
+        ]
+      },
+      "UpdateMasterAnnouncementDto": {
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 160
+          },
+          "body": {
+            "type": "string",
+            "maxLength": 2000,
+            "description": "Plain text, no HTML."
+          },
+          "severity": {
+            "enum": [
+              "INFO",
+              "WARNING",
+              "CRITICAL"
+            ],
+            "type": "string"
+          },
+          "companyScope": {
+            "enum": [
+              "ALL",
+              "SELECTED"
+            ],
+            "type": "string"
+          },
+          "recipientScope": {
+            "enum": [
+              "ALL_ACCOUNTS",
+              "ADMINS_ONLY"
+            ],
+            "type": "string"
+          },
+          "companyIds": {
+            "uniqueItems": true,
+            "description": "Required (at least one) when companyScope is SELECTED.",
+            "type": "array",
+            "items": {
+              "type": "number"
+            }
+          },
+          "expiresAt": {
+            "type": "string",
+            "description": "ISO 8601 datetime (UTC)."
+          },
+          "publishAt": {
+            "type": "string",
+            "description": "Only for a published announcement; a draft gets publishAt from publish."
+          }
+        }
+      },
+      "PublishMasterAnnouncementDto": {
+        "type": "object",
+        "properties": {
+          "publishAt": {
+            "type": "string",
+            "description": "ISO 8601 datetime; defaults to now. A past value means live immediately."
+          }
+        }
+      },
+      "ActiveAnnouncementDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          },
+          "body": {
+            "type": "string"
+          },
+          "severity": {
+            "enum": [
+              "INFO",
+              "WARNING",
+              "CRITICAL"
+            ],
+            "type": "string"
+          },
+          "publishAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "isRead": {
+            "type": "boolean"
+          },
+          "isAcknowledged": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "id",
+          "title",
+          "body",
+          "severity",
+          "publishAt",
+          "expiresAt",
+          "isRead",
+          "isAcknowledged"
+        ]
+      },
+      "ActiveAnnouncementsResponseDto": {
+        "type": "object",
+        "properties": {
+          "announcements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/ActiveAnnouncementDto"
+            }
+          }
+        },
+        "required": [
+          "announcements"
+        ]
+      },
       "MasterDefaultRoleModuleItemDto": {
         "type": "object",
         "properties": {
@@ -37817,6 +38478,24 @@
         },
         "required": [
           "configuration"
+        ]
+      },
+      "RealtimeTicketResponseDto": {
+        "type": "object",
+        "properties": {
+          "ticket": {
+            "type": "string",
+            "description": "Short-lived JWT for the Socket.IO handshake `auth.ticket`."
+          },
+          "expiresIn": {
+            "type": "number",
+            "example": 60,
+            "description": "Ticket lifetime in seconds."
+          }
+        },
+        "required": [
+          "ticket",
+          "expiresIn"
         ]
       },
       "ItemSupplierResponseDto": {
