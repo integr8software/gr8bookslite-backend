@@ -43,4 +43,5 @@ Use `RealtimeService.emit(room | rooms[], event, payload?)`. Always emit after t
 - IIS: install the **WebSocket Protocol** Windows feature on the host.
 - Confirm the ARR reverse-proxy rule forwards `/socket.io/*` to the backend on port 3002. Socket.IO falls back to long-polling if WebSockets are blocked, so this degrades rather than breaks.
 - PM2 stays single-instance (`ecosystem.config.cjs`). Scaling out requires the Redis adapter (`@socket.io/redis-adapter`), because rooms are in-memory per process.
-- No new backend env vars. The frontend needs `NEXT_PUBLIC_REALTIME_URL`.
+- No new backend env var names, but `CORS_ALLOWED_ORIGINS` must include the frontend's https origin. Socket.IO's HTTP long-poll handshake comes straight from the browser (REST traffic previously went server-side through the Next proxy), so a missing origin breaks the handshake.
+- The frontend needs `NEXT_PUBLIC_REALTIME_URL` (backend https origin, no `/api/v1`) set on the host before the build, because `NEXT_PUBLIC_*` values are baked in at build time.
