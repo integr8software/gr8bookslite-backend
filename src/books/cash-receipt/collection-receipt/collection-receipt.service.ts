@@ -324,8 +324,10 @@ export class CollectionReceiptService {
     const collectionReceiptId = parsePositiveBigIntId(id);
     const current = await this.findReceiptOrThrow(companyId, collectionReceiptId);
 
-    if (current.status !== CollectionReceiptStatus.DRAFT) {
-      throw new BadRequestException('Only draft collection receipts can be edited.');
+    // A posted receipt may be edited, but the edit sends it back to approval.
+    const wasPosted = current.status === CollectionReceiptStatus.POSTED;
+    if (current.status !== CollectionReceiptStatus.DRAFT && !wasPosted) {
+      throw new BadRequestException('Only draft or posted collection receipts can be edited.');
     }
 
     if (dto.branchUnitId !== undefined && dto.branchUnitId !== current.branchUnitId) {
@@ -352,13 +354,14 @@ export class CollectionReceiptService {
           companyId,
           currentTransactionNo: current.transactionNo,
           excludedReceiptId: collectionReceiptId,
-          requestedTransactionNo: fullDto.transactionNo,
+          // A posted receipt keeps its official number.
+          requestedTransactionNo: wasPosted ? current.transactionNo : fullDto.transactionNo,
         });
 
         await tx.collectionReceipt.update({
           where: {
             id: collectionReceiptId,
-            ...(dto.expectedUpdatedAt ? { status: CollectionReceiptStatus.DRAFT, updatedAt: new Date(dto.expectedUpdatedAt) } : {}),
+            ...(dto.expectedUpdatedAt ? { status: current.status, updatedAt: new Date(dto.expectedUpdatedAt) } : {}),
           },
           data: {
             billToNameSnapshot: cleanOptional(fullDto.billToName),
@@ -423,7 +426,8 @@ export class CollectionReceiptService {
           });
         }
 
-        const saved = await tx.collectionReceipt.findUniqueOrThrow({ where: { id: collectionReceiptId }, include: CollectionReceiptInclude });
+        const edited = await tx.collectionReceipt.findUniqueOrThrow({ where: { id: collectionReceiptId }, include: CollectionReceiptInclude });
+        const saved = wasPosted ? await this.resubmitEditedPostedReceipt(tx, companyId, edited) : edited;
         await this.recordReceiptAudit(user, companyId, saved, 'UPDATE');
         return (await this.attachJournalEntries([saved], tx))[0];
       }, MaintenanceTransactionOptions);
@@ -1189,6 +1193,46 @@ export class CollectionReceiptService {
     }
 
     return dto as CreateCollectionReceiptDto;
+  }
+
+  /**
+   * An edited posted receipt goes back to For Approval and its journal is unposted until approval.
+   * Without an active CR approval rule there is nobody to approve it, so it is posted again right away.
+   * It keeps its official CR number.
+   */
+  private async resubmitEditedPostedReceipt(
+    tx: Prisma.TransactionClient,
+    companyId: number,
+    receipt: Prisma.CollectionReceiptGetPayload<{ include: typeof CollectionReceiptInclude }>,
+  ) {
+    if (!receipt.partyCodeSnapshot.trim() || receipt.partyCodeSnapshot === 'MANUAL') {
+      throw new BadRequestException('Customer is required before submission.');
+    }
+    const [withJournal] = await this.attachJournalEntries([receipt], tx);
+    this.accountingService.validatePersistedPayload({
+      currencyCode: withJournal.currencyCode,
+      details: withJournal.details,
+      exchangeRate: Number(withJournal.exchangeRate),
+      grossAmount: Number(withJournal.grossAmount),
+      journalEntries: withJournal.journalEntries,
+    });
+    const targetStatus = await this.resolveSubmissionStatus(companyId, CollectionReceiptStatus.FOR_APPROVAL);
+    if (targetStatus === CollectionReceiptStatus.POSTED) {
+      await assertCollectionReceiptInvoiceBalance(tx, companyId, receipt.id);
+      await assertFirstInvoiceForCollection(tx, companyId, receipt.id);
+    }
+    await tx.journalEntryHeader.updateMany({
+      where: { companyId, referenceId: receipt.id, referenceType: CollectionReceiptReferenceType },
+      data: { status: targetStatus === CollectionReceiptStatus.POSTED ? 'Posted' : 'For Approval' },
+    });
+    return tx.collectionReceipt.update({
+      where: { id: receipt.id },
+      data: {
+        status: targetStatus,
+        ...(targetStatus === CollectionReceiptStatus.FOR_APPROVAL ? { postedAt: null, postedByUserId: null } : {}),
+      },
+      include: CollectionReceiptInclude,
+    });
   }
 
   private async resolveSubmissionStatus(companyId: number, requestedStatus: CollectionReceiptStatus) {

@@ -49,6 +49,7 @@ import {
   assertFirstReceiptForInvoice,
   assertFirstInvoiceForCollection,
 } from '../../sales/sales-flow-fifo';
+import { assertNotBackdated, isOfficialNumber } from '../../sales/sales-document-number-order';
 
 @Injectable()
 export class ApprovalManagementService {
@@ -1647,6 +1648,7 @@ export class ApprovalManagementService {
         id: true,
         remarks: true,
         salesOrder: { select: { grossAmount: true } },
+        salesOrderLinks: { select: { salesOrder: { select: { grossAmount: true } } } },
         status: true,
         transactionNo: true,
       },
@@ -1668,7 +1670,7 @@ export class ApprovalManagementService {
           referenceType: 'DR',
           sourceStatus: receipt.status,
           status: ApprovalStatusForApproval,
-          totalDebit: receipt.salesOrder?.grossAmount ?? new Prisma.Decimal(0),
+          totalDebit: deliveryReceiptApprovalAmount(receipt),
           transactionDate: receipt.documentDate,
         }) satisfies JournalEntryHeaderPayload,
     );
@@ -2285,6 +2287,7 @@ export class ApprovalManagementService {
           id: true,
           remarks: true,
           salesOrder: { select: { grossAmount: true } },
+          salesOrderLinks: { select: { salesOrder: { select: { grossAmount: true } } } },
           status: true,
           transactionNo: true,
         },
@@ -2307,7 +2310,7 @@ export class ApprovalManagementService {
             referenceNo: receipt.transactionNo,
             referenceType: 'DR',
             status: ApprovalStatusForApproval,
-            totalDebit: receipt.salesOrder?.grossAmount ?? new Prisma.Decimal(0),
+            totalDebit: deliveryReceiptApprovalAmount(receipt),
             transactionDate: receipt.documentDate,
           }
         : null;
@@ -2811,6 +2814,41 @@ export class ApprovalManagementService {
                   },
                   this.core ? this.core.numberingReferences() : undefined,
                 )));
+      // SI / DR number order = date order: no official number for a date before the last numbered document.
+      // A document that already holds its official number (re-approval after edit) is not checked again.
+      const issuesSalesNumber =
+        typeof sourceSalesTransaction?.transactionNo === 'string' &&
+        (header.referenceType === 'SALE'
+          ? sourceSalesTransaction.transactionNo.includes('TMP-')
+          : header.referenceType === 'DR' &&
+            !isOfficialNumber({
+              transactionNo: sourceSalesTransaction.transactionNo,
+              temporaryId: 'temporaryId' in sourceSalesTransaction ? (sourceSalesTransaction.temporaryId as string | null) : null,
+            }));
+      if (issuesSalesNumber && header.referenceType === 'SALE') {
+        const invoice = await db.salesInvoice.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { invoiceDate: true } });
+        if (invoice) {
+          await assertNotBackdated(client as Prisma.TransactionClient, {
+            kind: 'SI',
+            companyId: header.companyId,
+            branchUnitId,
+            recordId: header.referenceId,
+            documentDate: invoice.invoiceDate as Date,
+          });
+        }
+      }
+      if (issuesSalesNumber && header.referenceType === 'DR') {
+        const receipt = await db.deliveryReceipt.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { documentDate: true } });
+        if (receipt) {
+          await assertNotBackdated(client as Prisma.TransactionClient, {
+            kind: 'DR',
+            companyId: header.companyId,
+            branchUnitId,
+            recordId: header.referenceId,
+            documentDate: receipt.documentDate as Date,
+          });
+        }
+      }
       const sourcePurchaseOrder =
         header.referenceType === 'PO'
           ? await db.purchaseOrder.findFirst({
@@ -3589,9 +3627,17 @@ type DeliveryReceiptApprovalSource = {
   id: bigint;
   remarks: string | null;
   salesOrder: { grossAmount: Prisma.Decimal } | null;
+  salesOrderLinks?: { salesOrder: { grossAmount: Prisma.Decimal } }[];
   status: string;
   transactionNo: string;
 };
+
+/** A DR can deliver many SOs: its approval amount is the total of every linked SO (legacy DRs: the header SO). */
+function deliveryReceiptApprovalAmount(receipt: DeliveryReceiptApprovalSource) {
+  const links = receipt.salesOrderLinks ?? [];
+  if (!links.length) return receipt.salesOrder?.grossAmount ?? new Prisma.Decimal(0);
+  return links.reduce((total, link) => total.plus(link.salesOrder.grossAmount), new Prisma.Decimal(0));
+}
 
 type DisbursementVoucherApprovalSource = {
   amount: Prisma.Decimal;

@@ -19,7 +19,7 @@ describe('SalesQuotationService', () => {
     generateTemporaryNumber.mockReset().mockResolvedValue('SQ-TMP-000001');
   });
 
-  it('keeps an approved quotation number and status when edited', async () => {
+  function approvedQuotationSetup(linkedOrders: unknown[] = [], quoteEntries: unknown[] = [], deliveryReceipts: unknown[] = []) {
     const existing = {
       id: 31n,
       branchUnitId: 4,
@@ -34,10 +34,24 @@ describe('SalesQuotationService', () => {
       entries: [],
     };
     const update = jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...existing, ...data }));
+    const orderUpdate = jest.fn().mockImplementation(({ data }) => Promise.resolve({ id: 7n, companyId: 12, grossAmount: new Prisma.Decimal(100), ...data }));
     const tx = {
-      salesOrder: { findMany: jest.fn().mockResolvedValue([]) },
-      salesQuotation: { update, findUniqueOrThrow: jest.fn().mockResolvedValue(existing) },
-      salesQuotationEntry: { findMany: jest.fn().mockResolvedValue([]), deleteMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      // DRs found for SO 7 carry it as their header SO (untagged lines belong to the header SO).
+      deliveryReceipt: {
+        findMany: jest.fn().mockResolvedValue(deliveryReceipts.map((receipt) => ({ salesOrderId: 7n, ...(receipt as object) }))),
+      },
+      salesOrder: { findMany: jest.fn().mockResolvedValue(linkedOrders), update: orderUpdate },
+      salesOrderEntry: {
+        create: jest.fn().mockResolvedValue({}),
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      salesQuotation: { update, findUniqueOrThrow: jest.fn().mockResolvedValue({ ...existing, status: 'FOR_APPROVAL' }) },
+      // First read: existing ids kept by replaceEntries; second read: the saved lines the linked order follows.
+      salesQuotationEntry: {
+        findMany: jest.fn().mockResolvedValueOnce([]).mockResolvedValue(quoteEntries),
+        deleteMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
     };
     const prisma = {
       persistence: {
@@ -49,12 +63,13 @@ describe('SalesQuotationService', () => {
       assertCompanyAccess: jest.fn().mockResolvedValue(undefined),
       findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 4 }),
     } as unknown as CoreLookupService;
-    const resolveSubmissionStatus = jest.fn();
+    const resolveSubmissionStatus = jest.fn().mockResolvedValue('FOR_APPROVAL');
+    const resolveOrderSubmissionStatus = jest.fn().mockResolvedValue('FOR_APPROVAL');
     const service = new SalesQuotationService(prisma, core, {
       resolveSalesQuotationSubmissionStatus: resolveSubmissionStatus,
+      resolveSalesOrderSubmissionStatus: resolveOrderSubmissionStatus,
     } as unknown as ApprovalManagementService);
-
-    const result = await service.update(user, '31', {
+    const dto = {
       branchUnitId: 4,
       customerName: 'Acme Trading',
       quotationDate: '2026-10-09',
@@ -62,16 +77,127 @@ describe('SalesQuotationService', () => {
       transactionNo: 'SQ-TMP-999999',
       status: 'Draft',
       formValues: { items: [] },
-    });
+    };
+    return { dto, orderUpdate, resolveOrderSubmissionStatus, resolveSubmissionStatus, service, tx, update };
+  }
+
+  const entryLine = (overrides: Record<string, unknown> = {}) => ({
+    barcode: null,
+    branchUnitId: 4,
+    companyId: 12,
+    discountAmount: new Prisma.Decimal(0),
+    discountMaintenanceId: null,
+    discountRate: new Prisma.Decimal(0),
+    discountValueType: 'PERCENTAGE',
+    ewtAmount: new Prisma.Decimal(0),
+    ewtRate: new Prisma.Decimal(0),
+    grossAfterDiscount: new Prisma.Decimal(100),
+    grossAmount: new Prisma.Decimal(100),
+    itemCategory: null,
+    itemCode: 'I000001',
+    itemId: 'item-1',
+    itemName: 'GPU',
+    itemPrice: new Prisma.Decimal(100),
+    lineNo: 1,
+    netAmount: new Prisma.Decimal(100),
+    netOfVatAmount: new Prisma.Decimal(100),
+    quantity: new Prisma.Decimal(1),
+    responsibilityCenter: null,
+    uom: 'PC',
+    vatAmount: new Prisma.Decimal(0),
+    vatInclusive: false,
+    vatType: null,
+    vatable: false,
+    ...overrides,
+  });
+  const linkedOrder = (entries: unknown[]) => ({
+    id: 7n,
+    branchUnitId: 4,
+    transactionNo: 'SO000007',
+    formValues: { sourceQuotationId: '31', sourceQuotationEntryIds: ['61'] },
+    entries,
+  });
+
+  it('sends an edited approved quotation back to approval and keeps its number', async () => {
+    const { dto, resolveSubmissionStatus, service, update } = approvedQuotationSetup();
+
+    const result = await service.update(user, '31', dto);
 
     expect(update).toHaveBeenCalledWith(
       expect.objectContaining({
-        data: expect.objectContaining({ status: 'Approved', transactionNo: 'SQ000001' }),
+        data: expect.objectContaining({ approvedAt: null, status: 'DRAFT', transactionNo: 'SQ000001' }),
       }),
     );
-    expect(resolveSubmissionStatus).not.toHaveBeenCalled();
+    expect(resolveSubmissionStatus).toHaveBeenCalled();
     expect(generateTemporaryNumber).not.toHaveBeenCalled();
-    expect(result.quotation).toMatchObject({ status: 'Approved', transNo: 'SQ000001' });
+    expect(result.quotation).toMatchObject({ status: 'For Approval', transNo: 'SQ000001' });
+  });
+
+  const gpu = entryLine({ id: 61n });
+  const keyboard = entryLine({ id: 62n, lineNo: 2, itemCode: 'I000003', itemId: 'item-3', itemName: 'Keyboard' });
+  const deliveredGpu = { formValues: { lineEntries: [{ sourceSalesOrderEntryId: '6', itemCode: 'I000001', uom: 'PC', quantity: '1' }] } };
+
+  it('adds new quotation lines to the linked Sales Order, keeps delivered lines, and sends it back to approval', async () => {
+    const { dto, orderUpdate, resolveOrderSubmissionStatus, service, tx } = approvedQuotationSetup(
+      [linkedOrder([entryLine({ id: 6n })])],
+      [gpu, keyboard],
+      [deliveredGpu],
+    );
+
+    const result = await service.update(user, '31', dto);
+
+    expect(tx.salesOrderEntry.deleteMany).not.toHaveBeenCalled();
+    expect(tx.salesOrderEntry.update).toHaveBeenCalledWith({ where: { id: 6n }, data: expect.objectContaining({ itemCode: 'I000001', lineNo: 1 }) });
+    expect(tx.salesOrderEntry.create).toHaveBeenCalledWith({ data: expect.objectContaining({ salesOrderId: 7n, itemCode: 'I000003', lineNo: 2 }) });
+    expect(orderUpdate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          approvedAt: null,
+          status: 'DRAFT',
+          formValues: expect.objectContaining({ sourceQuotationEntryIds: ['61', '62'] }),
+        }),
+      }),
+    );
+    expect(resolveOrderSubmissionStatus).toHaveBeenCalled();
+    expect(result.message).toBe('Sales quotation updated. Sales Order SO000007 was updated and sent back to approval.');
+  });
+
+  it('syncs a linked Sales Order that is behind even when the quotation itself has no changes', async () => {
+    const { dto, orderUpdate, service, tx, update } = approvedQuotationSetup([linkedOrder([entryLine({ id: 6n })])]);
+    tx.salesQuotationEntry.findMany.mockReset().mockResolvedValue([gpu, keyboard]);
+
+    const result = await service.update(user, '31', { ...dto, quotationDate: '2026-10-08' });
+
+    expect(update).not.toHaveBeenCalled();
+    expect(tx.salesOrderEntry.create).toHaveBeenCalledWith({ data: expect.objectContaining({ salesOrderId: 7n, itemCode: 'I000003' }) });
+    expect(orderUpdate).toHaveBeenCalled();
+    expect(result.message).toBe('Sales Order SO000007 was updated from this quotation and sent back to approval.');
+  });
+
+  it('leaves the linked Sales Order alone when its lines already match the quotation', async () => {
+    const { dto, orderUpdate, service, tx } = approvedQuotationSetup([linkedOrder([entryLine({ id: 6n })])], [gpu]);
+
+    const result = await service.update(user, '31', dto);
+
+    expect(tx.salesOrderEntry.update).not.toHaveBeenCalled();
+    expect(orderUpdate).not.toHaveBeenCalled();
+    expect(result.message).toBe('Sales quotation updated.');
+  });
+
+  it('rejects removing a quotation line that is already on a Delivery Receipt', async () => {
+    const { dto, service, tx } = approvedQuotationSetup([linkedOrder([entryLine({ id: 6n })])], [keyboard], [deliveredGpu]);
+
+    await expect(service.update(user, '31', dto)).rejects.toThrow(
+      'GPU is already on a Delivery Receipt for Sales Order SO000007, so it cannot be removed from this quotation.',
+    );
+    expect(tx.salesOrderEntry.deleteMany).not.toHaveBeenCalled();
+  });
+
+  it('rejects reducing a quotation line below its delivered qty', async () => {
+    const twoDelivered = { formValues: { lineEntries: [{ sourceSalesOrderEntryId: '6', itemCode: 'I000001', uom: 'PC', quantity: '2' }] } };
+    const { dto, service } = approvedQuotationSetup([linkedOrder([entryLine({ id: 6n, quantity: new Prisma.Decimal(2) })])], [gpu], [twoDelivered]);
+
+    await expect(service.update(user, '31', dto)).rejects.toThrow('GPU qty cannot go below the 2 already on Delivery Receipts for Sales Order SO000007.');
   });
 
   it('creates the quotation in the resolved approval state and maps it to the client contract', async () => {
