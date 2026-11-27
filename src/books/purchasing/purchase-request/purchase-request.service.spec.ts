@@ -2,7 +2,8 @@ import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { ChartAccountStatus } from '#gr8neo/prisma/books';
 import { describe, expect, it, jest } from '@jest/globals';
 import { PurchaseRequestItemDto } from './dto/purchase-request-item.dto';
-import { PurchaseRequestService, reconcilePurchaseRequestEntryIds } from './purchase-request.service';
+import { PurchaseRequestStatus } from '#gr8neo/prisma/books';
+import { PurchaseRequestService, reconcilePurchaseRequestEntryIds, resolvePurchaseRequestSavedTransNo } from './purchase-request.service';
 
 type BuildItemData = (
   companyId: number,
@@ -244,3 +245,46 @@ function createItem(overrides: Partial<PurchaseRequestItemDto> = {}): PurchaseRe
     ...overrides,
   };
 }
+
+describe('resolvePurchaseRequestSavedTransNo', () => {
+  it('keeps the final PR No. of an already-numbered request', () => {
+    expect(resolvePurchaseRequestSavedTransNo({ transNo: 'PR-000012', temporaryId: 'PRTMP-000004' }, 'PRTMP-000004', 'PR-000012')).toBe('PR-000012');
+    expect(resolvePurchaseRequestSavedTransNo({ transNo: 'PR-000012', temporaryId: null }, 'PRTMP-000009', 'PR-000012')).toBe('PR-000012');
+  });
+
+  it('keeps the temporary number while the request has no final number yet', () => {
+    expect(resolvePurchaseRequestSavedTransNo({ transNo: 'PRTMP-000004', temporaryId: 'PRTMP-000004' }, 'PRTMP-000004', 'PRTMP-000004')).toBe('PRTMP-000004');
+  });
+});
+
+describe('PurchaseRequestService edit lock', () => {
+  type AssertEditable = (existing: { id: bigint; status: PurchaseRequestStatus; transNo: string }) => Promise<void>;
+
+  function createService(linkedOrder: { transNo: string } | null = null) {
+    const findOrder = jest.fn<(args: unknown) => Promise<{ transNo: string } | null>>().mockResolvedValue(linkedOrder);
+    const service = new PurchaseRequestService({ persistence: { purchaseOrder: { findFirst: findOrder } } } as never, {} as never, {} as never, {} as never);
+    const assertEditable = (service as unknown as { assertPurchaseRequestEditable: AssertEditable }).assertPurchaseRequestEditable.bind(service);
+    return { assertEditable, findOrder };
+  }
+
+  it('allows editing a Closed request with no Closed Purchase Order', async () => {
+    const { assertEditable, findOrder } = createService();
+
+    await expect(assertEditable({ id: 1n, status: PurchaseRequestStatus.POSTED, transNo: 'PR-000012' })).resolves.toBeUndefined();
+    expect(findOrder).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ status: 'POSTED' }) }));
+  });
+
+  it('rejects editing a request copied to a Closed Purchase Order', async () => {
+    const { assertEditable } = createService({ transNo: 'PO-000003' });
+
+    await expect(assertEditable({ id: 1n, status: PurchaseRequestStatus.POSTED, transNo: 'PR-000012' })).rejects.toThrow(
+      'PR-000012 is already copied to Closed Purchase Order PO-000003 and cannot be edited.',
+    );
+  });
+
+  it('allows editing an unlinked request that is not Closed', async () => {
+    const { assertEditable } = createService();
+
+    await expect(assertEditable({ id: 1n, status: PurchaseRequestStatus.FOR_APPROVAL, transNo: 'PRTMP-000004' })).resolves.toBeUndefined();
+  });
+});
