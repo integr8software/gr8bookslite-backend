@@ -79,15 +79,22 @@ jobs:
             throw "The built backend is $builtSha, expected $env:EXPECTED_SHA."
           }
 
-          $processes = pm2 jlist | ConvertFrom-Json
-          $app = @($processes | Where-Object { $_.name -eq $env:PM2_APP }) | Select-Object -First 1
+          # pm2 copies the process environment into every entry. On Windows that holds
+          # both "username" and "USERNAME", and ConvertFrom-Json (PowerShell 5.1) rejects
+          # keys that differ only by case, which failed every post-deploy health check.
+          Add-Type -AssemblyName System.Web.Extensions
+          $serializer = New-Object System.Web.Script.Serialization.JavaScriptSerializer
+          $serializer.MaxJsonLength = [int]::MaxValue
+          $processes = $serializer.DeserializeObject((pm2 jlist | Out-String))
+          $app = @($processes | Where-Object { $_['name'] -eq $env:PM2_APP }) | Select-Object -First 1
           if ($null -eq $app) {
             throw "PM2 process $env:PM2_APP was not found."
           }
-          if ($app.pm2_env.status -ne "online") {
-            throw "PM2 process $env:PM2_APP is $($app.pm2_env.status), expected online."
+          $pm2Status = $app['pm2_env']['status']
+          if ($pm2Status -ne "online") {
+            throw "PM2 process $env:PM2_APP is $pm2Status, expected online."
           }
-          $startedAt = [DateTimeOffset]::FromUnixTimeMilliseconds([int64]$app.pm2_env.pm_uptime).UtcDateTime
+          $startedAt = [DateTimeOffset]::FromUnixTimeMilliseconds([int64]$app['pm2_env']['pm_uptime']).UtcDateTime
           $deployStartedAt = [DateTime]::Parse("${{ github.event.workflow_run.run_started_at }}").ToUniversalTime()
           if ($startedAt -lt $deployStartedAt) {
             throw "PM2 process $env:PM2_APP was started at $startedAt, before this deploy began ($deployStartedAt); it is still running the old build."
