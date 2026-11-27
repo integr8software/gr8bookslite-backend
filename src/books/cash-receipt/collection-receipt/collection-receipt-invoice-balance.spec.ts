@@ -1,4 +1,4 @@
-import { CollectionReceiptStatus, Prisma } from '#gr8neo/prisma/books';
+import { BillingInvoiceStatus, CollectionReceiptStatus, Prisma } from '#gr8neo/prisma/books';
 import { assertCollectionReceiptInvoiceBalance, findSalesInvoicesWithCwt, salesInvoiceCwtAmount } from './collection-receipt-invoice-balance';
 
 describe('Collection Receipt Sales Invoice balance', () => {
@@ -13,7 +13,35 @@ describe('Collection Receipt Sales Invoice balance', () => {
     salesInvoice: {
       findMany: jest.fn().mockResolvedValue([{ id: 8n, transactionNo: 'SI-1', formValues: {}, grossAmount: new Prisma.Decimal(100) }]),
     },
+    billingInvoice: { findMany: jest.fn().mockResolvedValue([]) },
     $queryRaw: jest.fn().mockResolvedValue([{ id: 8n }]),
+  });
+
+  describe('Billing Invoice', () => {
+    const createBillingDb = (currentAmount: number) => ({
+      collectionReceipt: {
+        findFirst: jest.fn().mockResolvedValue({
+          branchUnitId: 2,
+          details: [{ referenceNo: 'BI-1', grossAmount: new Prisma.Decimal(currentAmount) }],
+        }),
+        findMany: jest.fn().mockResolvedValue([{ details: [{ referenceNo: 'BI-1', grossAmount: new Prisma.Decimal(5000) }] }]),
+      },
+      salesInvoice: { findMany: jest.fn().mockResolvedValue([]) },
+      billingInvoice: { findMany: jest.fn().mockResolvedValue([{ id: 4n, transactionNo: 'BI-1', grossAmount: new Prisma.Decimal(11200) }]) },
+      $queryRaw: jest.fn().mockResolvedValue([{ id: 4n }]),
+    });
+
+    it('allows the unpaid Billing Invoice amount and rejects an excess collection', async () => {
+      const remaining = createBillingDb(6200);
+      await expect(assertCollectionReceiptInvoiceBalance(remaining as unknown as Prisma.TransactionClient, 1, 9n)).resolves.toBeUndefined();
+      expect(remaining.billingInvoice.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({ where: expect.objectContaining({ status: BillingInvoiceStatus.POSTED }) }),
+      );
+      expect(remaining.$queryRaw).toHaveBeenCalledTimes(1);
+      await expect(assertCollectionReceiptInvoiceBalance(createBillingDb(7000) as unknown as Prisma.TransactionClient, 1, 9n)).rejects.toThrow(
+        'Collection exceeds the unpaid balance of Billing Invoice BI-1.',
+      );
+    });
   });
 
   it('allows the unpaid amount and rejects an excess collection', async () => {
@@ -47,6 +75,7 @@ describe('Collection Receipt Sales Invoice balance', () => {
       salesInvoice: {
         findMany: jest.fn().mockResolvedValue([{ id: 8n, transactionNo: 'SI-1', formValues: { ewtAmount: '20.00' }, grossAmount: new Prisma.Decimal(1100) }]),
       },
+      billingInvoice: { findMany: jest.fn().mockResolvedValue([]) },
       $queryRaw: jest.fn().mockResolvedValue([{ id: 8n }]),
     });
 
