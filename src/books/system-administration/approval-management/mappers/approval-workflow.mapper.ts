@@ -30,6 +30,7 @@ export type ApprovalRulePayload = {
   updatedAt: Date;
   approverSetup: {
     id: string;
+    type?: string;
     level: number | null;
     levelName: string;
     approverCondition: string;

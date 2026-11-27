@@ -17,7 +17,13 @@ describe('ServicesMaintenanceService service options', () => {
   it('returns active services using the backend service name', async () => {
     const { prisma, service } = createService();
     prisma.serviceMaintenance.findMany.mockResolvedValue([
-      { id: 18n, serviceName: 'Equipment Installation', serviceType: ServiceMaintenanceType.SALES, status: ChartAccountStatus.ACTIVE },
+      {
+        id: 18n,
+        serviceName: 'Equipment Installation',
+        serviceType: ServiceMaintenanceType.SALES,
+        status: ChartAccountStatus.ACTIVE,
+        revenueCoa: { accountCode: '4020000001', accountTitle: 'Service Revenue' },
+      },
     ]);
 
     const result = await service.findOptions({ companyId: 11, role: AppRole.SUPER_ADMIN } as never, { search: ' installation ' });
@@ -40,6 +46,8 @@ describe('ServicesMaintenanceService service options', () => {
           name: 'Equipment Installation',
           serviceType: ServiceMaintenanceType.SALES,
           status: ChartAccountStatus.ACTIVE,
+          revenueAccountCode: '4020000001',
+          revenueAccountTitle: 'Service Revenue',
         },
       ],
     });
