@@ -16,12 +16,12 @@ type ResolveReferences = (companyId: number, dto: CreatePurchaseOrderDto) => Pro
 
 describe('PurchaseOrderService business logic', () => {
   function createService() {
-    const purchaseRequestEntryFindFirst = jest.fn<(args: unknown) => Promise<{ id: bigint } | null>>();
+    const purchaseRequestEntryFindFirst = jest.fn<(args: unknown) => Promise<{ id: bigint; purchaseRequest: { status: string; transNo: string } } | null>>();
     const responsibilityCenterFindFirst = jest.fn<(args: unknown) => Promise<{ id: bigint; name: string } | null>>();
     const serviceMaintenanceFindFirst = jest.fn<(args: unknown) => Promise<{ id: bigint } | null>>();
     const termFindFirst = jest.fn<(args: unknown) => Promise<{ id: bigint; name: string } | null>>();
     const partyFindFirst = jest.fn<(args: unknown) => Promise<Record<string, unknown> | null>>();
-    const purchaseRequestFindFirst = jest.fn<(args: unknown) => Promise<{ id: bigint } | null>>();
+    const purchaseRequestFindFirst = jest.fn<(args: unknown) => Promise<{ id: bigint; status: string; transNo: string } | null>>();
     const prisma = {
       purchaseRequestEntry: { findFirst: purchaseRequestEntryFindFirst },
       responsibilityCenter: { findFirst: responsibilityCenterFindFirst },
@@ -43,6 +43,7 @@ describe('PurchaseOrderService business logic', () => {
       resolveReferences,
       partyFindFirst,
       purchaseRequestEntryFindFirst,
+      purchaseRequestFindFirst,
       responsibilityCenterFindFirst,
       serviceMaintenanceFindFirst,
       termFindFirst,
@@ -134,7 +135,40 @@ describe('PurchaseOrderService business logic', () => {
     );
     expect(purchaseRequestEntryFindFirst).toHaveBeenCalledWith({
       where: { id: 42n, companyId: 7, purchaseRequestId: 9n },
+      include: { purchaseRequest: { select: { status: true, transNo: true } } },
     });
+  });
+
+  it.each(['DRAFT', 'FOR_APPROVAL', 'RETURNED_FOR_REVISION', 'DISAPPROVED', 'CANCELLED'])(
+    'rejects copying a %s Purchase Request header into a Purchase Order',
+    async (status) => {
+      const { partyFindFirst, purchaseRequestFindFirst, resolveReferences } = createService();
+      partyFindFirst.mockResolvedValue({ id: 2n, partyCodeNo: 'PM-000002' });
+      purchaseRequestFindFirst.mockResolvedValue({ id: 9n, status, transNo: 'PRTMP-000008' });
+
+      await expect(resolveReferences(7, createOrder({ purchaseRequestId: '9' }))).rejects.toThrow(
+        new BadRequestException('PRTMP-000008 is not approved yet. Only approved Purchase Requests can be copied to a Purchase Order.'),
+      );
+    },
+  );
+
+  it('accepts an approved (POSTED) Purchase Request header', async () => {
+    const { partyFindFirst, purchaseRequestFindFirst, resolveReferences } = createService();
+    partyFindFirst.mockResolvedValue({ id: 2n, partyCodeNo: 'PM-000002' });
+    purchaseRequestFindFirst.mockResolvedValue({ id: 9n, status: 'POSTED', transNo: 'PR-000008' });
+
+    await expect(resolveReferences(7, createOrder({ purchaseRequestId: '9' }))).resolves.toMatchObject({
+      purchaseRequest: { id: 9n, status: 'POSTED' },
+    });
+  });
+
+  it('rejects a line copied from an unapproved Purchase Request entry', async () => {
+    const { buildEntries, purchaseRequestEntryFindFirst } = createService();
+    purchaseRequestEntryFindFirst.mockResolvedValue({ id: 42n, purchaseRequest: { status: 'DRAFT', transNo: 'PRTMP-000003' } });
+
+    await expect(buildEntries(7, 3, [createItem({ purchaseRequestEntryId: '42' })], 'Goods')).rejects.toThrow(
+      new BadRequestException('PRTMP-000003 is not approved yet. Only approved Purchase Requests can be copied to a Purchase Order.'),
+    );
   });
 
   it('stores valid service and responsibility-center foreign keys', async () => {
@@ -203,3 +237,48 @@ function createOrder(overrides: Partial<CreatePurchaseOrderDto> = {}): CreatePur
     ...overrides,
   };
 }
+
+describe('PurchaseOrderService.appendNewPurchaseRequestLines', () => {
+  it('appends only new PR lines to a linked For Approval PO at the remaining quantity, keeping its tax setup', async () => {
+    const createMany = jest.fn<(args: { data: Array<Record<string, unknown>> }) => Promise<{ count: number }>>().mockResolvedValue({ count: 1 });
+    const orderUpdate = jest.fn<(args: unknown) => Promise<unknown>>().mockResolvedValue({});
+    const tx = {
+      purchaseRequestEntry: {
+        findMany: jest.fn<() => Promise<unknown[]>>().mockResolvedValue([
+          { id: 1n, qty: 3, cost: 2000, description: 'Tape', itemId: 'i3', itemCode: 'I000003', barcode: null, uom: 'PC', lotNo: null, vatInclusive: false, serviceMaintenanceId: null, responsibilityCenterId: null, responsibilityCenterName: null, purchaseRequest: { transNo: 'PR000001' } },
+          { id: 2n, qty: 1, cost: 150, description: 'Tissue', itemId: 'i4', itemCode: 'I000004', barcode: null, uom: 'PC', lotNo: null, vatInclusive: false, serviceMaintenanceId: null, responsibilityCenterId: null, responsibilityCenterName: null, purchaseRequest: { transNo: 'PR000001' } },
+        ]),
+        findFirst: jest.fn<() => Promise<unknown>>().mockResolvedValue({ id: 2n, purchaseRequest: { status: 'POSTED', transNo: 'PR000001' } }),
+      },
+      purchaseOrder: {
+        findMany: jest.fn<() => Promise<unknown[]>>().mockResolvedValue([
+          {
+            id: 9n,
+            transNo: 'POTMP-000002',
+            status: 'FOR_APPROVAL',
+            branchUnitId: 3,
+            purchaseType: ['Goods'],
+            entries: [{ purchaseRequestEntryId: 1n, lineNo: 1, vatable: true, vatInclusive: true, atcCode: 'WC100', ewt: '1%' }],
+          },
+        ]),
+        update: orderUpdate,
+      },
+      purchaseOrderEntry: {
+        findMany: jest.fn<() => Promise<unknown[]>>().mockResolvedValue([{ purchaseRequestEntryId: 1n, poQty: 2 }]),
+        createMany,
+      },
+      responsibilityCenter: { findFirst: jest.fn() },
+      serviceMaintenance: { findFirst: jest.fn() },
+    };
+    const core = { createAuditLog: jest.fn<() => Promise<unknown>>().mockResolvedValue({}) };
+    const service = new PurchaseOrderService({ persistence: tx } as never, core as never);
+
+    await expect(service.appendNewPurchaseRequestLines(tx as never, 7, 5n, 1)).resolves.toEqual(['POTMP-000002']);
+
+    const created = createMany.mock.calls[0]?.[0].data ?? [];
+    expect(created).toHaveLength(1);
+    expect(created[0]).toMatchObject({ purchaseOrderId: 9n, lineNo: 2, purchaseRequestEntryId: 2n, description: 'Tissue', vatable: true, vatInclusive: true, atcCode: 'WC100', ewt: '1%' });
+    expect(String(created[0]?.poQty)).toBe('1');
+    expect(orderUpdate).toHaveBeenCalled();
+  });
+});

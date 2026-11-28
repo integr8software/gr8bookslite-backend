@@ -5,7 +5,7 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import type { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { resolveTransactionNumberForCompanyBranch } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { ApprovalRulePayload } from './mappers/approval-workflow.mapper';
-import { ApprovalManagementService } from './approval-management.service';
+import { ApprovalManagementService, getExistingOfficialPurchaseNumber } from './approval-management.service';
 import { CashAdvanceSettingsService } from '../../cash-disbursement/cash-advance/settings/cash-advance-settings.service';
 import type { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
 
@@ -2008,3 +2008,16 @@ function createApprovalRule(overrides: Partial<ApprovalRulePayload> = {}): Appro
     ...overrides,
   };
 }
+
+describe('getExistingOfficialPurchaseNumber', () => {
+  it('keeps the official PR/PO number when an edited record is re-approved', () => {
+    expect(getExistingOfficialPurchaseNumber({ transNo: 'PR000001', temporaryId: 'PRTMP-000001' })).toBe('PR000001');
+    expect(getExistingOfficialPurchaseNumber({ transNo: 'PO-000003', temporaryId: null })).toBe('PO-000003');
+  });
+
+  it('returns undefined while the record still carries a temporary number', () => {
+    expect(getExistingOfficialPurchaseNumber({ transNo: 'PRTMP-000001', temporaryId: 'PRTMP-000001' })).toBeUndefined();
+    expect(getExistingOfficialPurchaseNumber({ transNo: 'POTMP-000001', temporaryId: null })).toBeUndefined();
+    expect(getExistingOfficialPurchaseNumber(null)).toBeUndefined();
+  });
+});
