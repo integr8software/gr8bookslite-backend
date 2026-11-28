@@ -37,12 +37,14 @@ type PettyCashVoucherServiceInternals = {
 };
 
 describe('PettyCashVoucherService', () => {
-  it('allows reversal of an approved voucher while keeping draft deletion separate', () => {
-    const approved = { status: PettyCashVoucherStatus.SAVED, postedAt: new Date() };
+  it('lets an approved voucher only be cancelled, uncancels to Draft, and keeps draft deletion separate', () => {
+    const approved = { status: PettyCashVoucherStatus.APPROVED, postedAt: new Date() };
     expect(() => assertTransactionStatusChange(approved, PettyCashVoucherStatus.CANCELLED)).not.toThrow();
-    expect(() => assertTransactionStatusChange(approved, PettyCashVoucherStatus.FOR_APPROVAL)).not.toThrow();
-    expect(() => assertTransactionStatusChange(approved, PettyCashVoucherStatus.DRAFT)).not.toThrow();
-    expect(() => assertTransactionStatusChange({ status: PettyCashVoucherStatus.CANCELLED, postedAt: null }, PettyCashVoucherStatus.SAVED)).not.toThrow();
+    expect(() => assertTransactionStatusChange(approved, PettyCashVoucherStatus.FOR_APPROVAL)).toThrow(BadRequestException);
+    expect(() => assertTransactionStatusChange(approved, PettyCashVoucherStatus.DRAFT)).toThrow(BadRequestException);
+    const cancelled = { status: PettyCashVoucherStatus.CANCELLED, postedAt: null };
+    expect(() => assertTransactionStatusChange(cancelled, PettyCashVoucherStatus.DRAFT)).not.toThrow();
+    expect(() => assertTransactionStatusChange(cancelled, PettyCashVoucherStatus.APPROVED)).toThrow(BadRequestException);
     expect(() => assertDraftCanBeDeleted(approved)).toThrow(BadRequestException);
     expect(() => assertDraftCanBeDeleted({ status: PettyCashVoucherStatus.DRAFT })).not.toThrow();
   });
@@ -56,7 +58,7 @@ describe('PettyCashVoucherService', () => {
 
   it('treats only submitted statuses as requiring complete data', () => {
     expect(service.isSubmittedStatus(PettyCashVoucherStatus.FOR_APPROVAL)).toBe(true);
-    expect(service.isSubmittedStatus(PettyCashVoucherStatus.SAVED)).toBe(true);
+    expect(service.isSubmittedStatus(PettyCashVoucherStatus.APPROVED)).toBe(true);
     expect(service.isSubmittedStatus(PettyCashVoucherStatus.DRAFT)).toBe(false);
     expect(service.isSubmittedStatus(PettyCashVoucherStatus.CANCELLED)).toBe(false);
   });
@@ -193,7 +195,7 @@ describe('PettyCashVoucherService', () => {
       PettyCashVoucherStatus.FOR_APPROVAL,
     );
     await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashVoucherStatus.FOR_APPROVAL)).resolves.toBe(
-      PettyCashVoucherStatus.SAVED,
+      PettyCashVoucherStatus.APPROVED,
     );
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashVoucherStatus.DRAFT)).resolves.toBe(PettyCashVoucherStatus.DRAFT);
   });

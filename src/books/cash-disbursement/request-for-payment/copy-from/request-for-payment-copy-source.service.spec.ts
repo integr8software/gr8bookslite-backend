@@ -122,7 +122,7 @@ describe('RequestForPaymentCopySourceService.validateLines', () => {
   it('subtracts reservations by other vouchers and rejects an amount above the line balance', async () => {
     const { tx } = makeTx(request({ allowPartialPayments: true }), {
       cv: [cvLine(101n, 250, CashVoucherStatus.FOR_APPROVAL)],
-      pcv: [{ requestForPaymentDetailId: 101n, netPayableAmount: new Prisma.Decimal(100), pettyCashVoucher: { status: 'SAVED' } }],
+      pcv: [{ requestForPaymentDetailId: 101n, netPayableAmount: new Prisma.Decimal(100), pettyCashVoucher: { status: 'APPROVED' } }],
     });
     // 600 - 250 (CV) - 100 (PCV) = 250 left on line 1.
     await expect(

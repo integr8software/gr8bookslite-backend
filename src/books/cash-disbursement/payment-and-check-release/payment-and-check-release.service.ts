@@ -16,10 +16,14 @@ import {
   type DisbursementVoucherCheckStatus,
 } from '../disbursement-voucher/utils/disbursement-voucher-check-status.util';
 import { listDisbursementVoucherChecks, normalizeCheckNo } from '../disbursement-voucher/utils/disbursement-voucher-checks.util';
-import type { CheckReleasingRecordDto, GetCheckReleasingListQueryDto, SetCheckReleasingStatusDto } from './dto/check-releasing.dto';
+import type {
+  PaymentAndCheckReleaseRecordDto,
+  GetPaymentAndCheckReleaseListQueryDto,
+  SetPaymentAndCheckReleaseStatusDto,
+} from './dto/payment-and-check-release.dto';
 
-export const CheckReleasingModuleCode = 'CHKR';
-const ViewDenied = 'You do not have permission to view Check Releasing.';
+export const PaymentAndCheckReleaseModuleCode = 'CHKR';
+const ViewDenied = 'You do not have permission to view Payment / Check Release.';
 const UpdateDenied = 'You do not have permission to change check statuses.';
 const DefaultLimit = 10;
 const toDateText = (value: Date | null | undefined) => (value ? value.toISOString().slice(0, 10) : null);
@@ -40,7 +44,7 @@ const voucherInclude = {
  * Status changes go through DisbursementVoucherCheckReleaseService so the rules and audit trail stay in one place.
  */
 @Injectable()
-export class CheckReleasingService {
+export class PaymentAndCheckReleaseService {
   private get prisma() {
     return this.prismaProvider.persistence;
   }
@@ -51,10 +55,10 @@ export class CheckReleasingService {
     private readonly checkRelease: DisbursementVoucherCheckReleaseService,
   ) {}
 
-  async findAll(user: AuthUser, query: GetCheckReleasingListQueryDto) {
+  async findAll(user: AuthUser, query: GetPaymentAndCheckReleaseListQueryDto) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
-    ensureModuleAction(user, companyId, CheckReleasingModuleCode, PermissionAction.VIEW, ViewDenied);
+    ensureModuleAction(user, companyId, PaymentAndCheckReleaseModuleCode, PermissionAction.VIEW, ViewDenied);
 
     const vouchers = await this.prisma.disbursementVoucher.findMany({
       where: {
@@ -103,10 +107,10 @@ export class CheckReleasingService {
     };
   }
 
-  async setStatus(user: AuthUser, dto: SetCheckReleasingStatusDto) {
+  async setStatus(user: AuthUser, dto: SetPaymentAndCheckReleaseStatusDto) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
-    ensureModuleAction(user, companyId, CheckReleasingModuleCode, PermissionAction.UPDATE, UpdateDenied);
+    ensureModuleAction(user, companyId, PaymentAndCheckReleaseModuleCode, PermissionAction.UPDATE, UpdateDenied);
     const dvId = parsePositiveBigIntId(dto.dvId, 'Disbursement Voucher ID');
     await this.checkRelease.applyStatus(user, companyId, dvId, dto);
     const voucher = await this.prisma.disbursementVoucher.findFirstOrThrow({ where: { id: dvId, companyId }, include: voucherInclude });
@@ -114,7 +118,7 @@ export class CheckReleasingService {
     return record!;
   }
 
-  private toRecords(voucher: Prisma.DisbursementVoucherGetPayload<{ include: typeof voucherInclude }>): CheckReleasingRecordDto[] {
+  private toRecords(voucher: Prisma.DisbursementVoucherGetPayload<{ include: typeof voucherInclude }>): PaymentAndCheckReleaseRecordDto[] {
     const cashAdvanceNos = [
       ...new Set(
         [voucher.cashAdvance?.transactionNo, ...voucher.details.map((line) => line.cashAdvance?.transactionNo)].filter((value): value is string =>

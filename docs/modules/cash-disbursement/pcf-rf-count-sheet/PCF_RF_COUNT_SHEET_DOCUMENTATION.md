@@ -84,11 +84,11 @@ The module was still in development on branch `FEAT/CountSheet-CA`, so its branc
 - **Audit:** each change writes a DV audit event ("Check Released" or "Check Release Corrected") with the previous and new values.
 - **No journal entry:** the DV already posted the disbursement, so a release only records the hand-over.
 
-### Check statuses and Check Releasing (decision 2026-11-26)
+### Check statuses and Payment / Check Release (decision 2026-11-26)
 
 - **Statuses:** `UNRELEASED` (no row or undone), `RELEASED`, `CLEARED` (encashed at the bank; needs `clearedAt`, not before the release date) and `CANCELLED` (void; needs a reason). `RELEASED` and `CLEARED` count as released. `CLEARED` and `CANCELLED` are final. Transitions: `UNRELEASED → RELEASED | CANCELLED`; `RELEASED → RELEASED (correction) | CLEARED | UNRELEASED | CANCELLED`. Rules live in `src/books/cash-disbursement/disbursement-voucher/utils/disbursement-voucher-check-status.util.ts`; migration `20261126120000_dv_check_release_statuses` adds `cleared_at`, `cleared_by_user_id`, `cancelled_at`, `cancelled_by_user_id`.
 - **Count sheets** keep pulling `UNRELEASED` checks only; cancelled checks are not outstanding.
-- **Check Releasing module (`CHKR`):** `GET /api/v1/cash-disbursement/check-releasing` lists every check of `POSTED`/`CLOSED` DVs (filters: status, bank, check date, branch, search; status counts) and `PATCH /api/v1/cash-disbursement/check-releasing/status` changes one check (`dvId`, `checkNo`, `status`, ...). It reuses `DisbursementVoucherCheckReleaseService.applyStatus`, so rules and DV audit events are the same as the DV panel; permission is `CHKR` VIEW/UPDATE instead of DV. Checks are not rows (single check in the header, multi-check on lines), so the list expands DVs and pages in memory.
+- **Payment / Check Release module (`CHKR`, named Check Releasing (`check-releasing`) until 2026-11-27):** `GET /api/v1/cash-disbursement/payment-and-check-release` lists every check of `POSTED`/`CLOSED` DVs (filters: status, bank, check date, branch, search; status counts) and `PATCH /api/v1/cash-disbursement/payment-and-check-release/status` changes one check (`dvId`, `checkNo`, `status`, ...). It reuses `DisbursementVoucherCheckReleaseService.applyStatus`, so rules and DV audit events are the same as the DV panel; permission is `CHKR` VIEW/UPDATE instead of DV. Checks are not rows (single check in the header, multi-check on lines), so the list expands DVs and pages in memory.
 - **Cash Advance gate:** see `docs/modules/cash-disbursement/cash-advance/CASH_ADVANCE_DOCUMENTATION.md` ("Check release gate").
 
 ## Tests

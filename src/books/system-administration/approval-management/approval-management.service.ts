@@ -3826,7 +3826,7 @@ function getApprovedSourceTransactionData(referenceType: string, userId: number,
     return {
       approvedAt: now,
       approvedByUserId: userId,
-      status: PcfRfCountSheetStatus.SAVED,
+      status: PcfRfCountSheetStatus.APPROVED,
       updatedByUserId: userId,
     };
   }
@@ -4011,17 +4011,17 @@ function getPostedSourceStatus(referenceType: string) {
     case 'DV':
       return DisbursementVoucherStatus.POSTED;
     case 'PCV':
-      return PettyCashVoucherStatus.SAVED;
+      return PettyCashVoucherStatus.APPROVED;
     case 'PCR':
-      return PettyCashReplenishmentStatus.SAVED;
+      return PettyCashReplenishmentStatus.APPROVED;
     case 'RF':
-      return RevolvingFundStatus.SAVED;
+      return RevolvingFundStatus.APPROVED;
     case 'RFR':
-      return RevolvingFundReplenishmentStatus.SAVED;
+      return RevolvingFundReplenishmentStatus.APPROVED;
     case 'RFP':
       return RequestForPaymentStatus.APPROVED;
     case 'PRCS':
-      return PcfRfCountSheetStatus.SAVED;
+      return PcfRfCountSheetStatus.APPROVED;
     case 'ATS':
       return AdvancesToSuppliers.POSTED;
     case 'CA':

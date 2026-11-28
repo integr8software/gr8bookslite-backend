@@ -19,13 +19,13 @@ export const RfpReservingDisbursementVoucherStatuses = [
 export const RfpReservingPettyCashVoucherStatuses = [
   PettyCashVoucherStatus.DRAFT,
   PettyCashVoucherStatus.FOR_APPROVAL,
-  PettyCashVoucherStatus.SAVED,
+  PettyCashVoucherStatus.APPROVED,
   PettyCashVoucherStatus.CLOSED,
 ];
 
 const PaidCashVoucherStatuses: CashVoucherStatus[] = [CashVoucherStatus.POSTED, CashVoucherStatus.CLOSED];
 const PaidDisbursementVoucherStatuses: DisbursementVoucherStatus[] = [DisbursementVoucherStatus.POSTED, DisbursementVoucherStatus.CLOSED];
-const PaidPettyCashVoucherStatuses: PettyCashVoucherStatus[] = [PettyCashVoucherStatus.SAVED, PettyCashVoucherStatus.CLOSED];
+const PaidPettyCashVoucherStatuses: PettyCashVoucherStatus[] = [PettyCashVoucherStatus.APPROVED, PettyCashVoucherStatus.CLOSED];
 
 /** Voucher kinds that consume a Request for Payment balance. */
 export type RequestForPaymentConsumerType = 'CV' | 'DV' | 'PCV';

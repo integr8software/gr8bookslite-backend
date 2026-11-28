@@ -58,15 +58,21 @@ describe('module system sidebar catalog', () => {
     }
   });
 
-  it('keeps PCF/RF count sheet numbering-only modules out of plans and navigation', () => {
+  it('keeps PCF/RF count sheet and fund code numbering-only modules out of plans and navigation', () => {
     const numberingOnly = ModuleCatalog.filter((module) => module.numberingOnly).map((module) => module.code);
-    expect(numberingOnly).toEqual(['PCCS', 'RFCS']);
+    expect(numberingOnly).toEqual(['PCF', 'RFF', 'PCCS', 'RFCS']);
     expect(ModuleCatalog.find((module) => module.code === 'PRCS')?.type).toEqual(['transaction']);
+    // The removed PRFM fund master stays gone; the 2026-11-27 Fund Maintenance module (FUND) replaces it.
     expect(ModuleCatalog.some((module) => module.code === 'PRFM')).toBe(false);
     for (const system of ModuleSystemCatalog) {
-      expect(system.moduleCodes).not.toEqual(expect.arrayContaining(['PCCS']));
-      expect(system.moduleCodes).not.toEqual(expect.arrayContaining(['RFCS']));
+      for (const code of numberingOnly) expect(system.moduleCodes).not.toEqual(expect.arrayContaining([code]));
       expect(collectModuleCodes(system.sidebar)).not.toContain('PRFM');
     }
+  });
+
+  it('lists Fund Maintenance in the accounting financial maintenance sidebar', () => {
+    const accounting = ModuleSystemCatalog.find((system) => collectModuleCodes(system.sidebar).includes('PCV'));
+    expect(accounting?.moduleCodes).toEqual(expect.arrayContaining(['FUND']));
+    expect(collectModuleCodes(accounting!.sidebar)).toContain('FUND');
   });
 });

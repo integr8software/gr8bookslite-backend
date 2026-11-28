@@ -66,7 +66,7 @@ const baseDto = {
   ],
 } as CreatePcfRfCountSheetDto;
 
-/** Builds the service with a transaction client; approvalRule decides whether a submit goes to FOR_APPROVAL or SAVED. */
+/** Builds the service with a transaction client; approvalRule decides whether a submit goes to FOR_APPROVAL or APPROVED. */
 function setup(
   options: {
     party?: object | null;
@@ -138,7 +138,7 @@ describe('PcfRfCountSheetService', () => {
   it.each([
     ['DRAFT', false, 'DRAFT', 'PCCSTMP-000001', 'PCCSTMP-000001'],
     ['FOR_APPROVAL', true, 'FOR_APPROVAL', 'PCCS000001', null],
-    ['FOR_APPROVAL', false, 'SAVED', 'PCCS000001', null],
+    ['FOR_APPROVAL', false, 'APPROVED', 'PCCS000001', null],
   ] as const)('saves %s (approval rule: %s) as %s with the correct sheet number', async (requested, approvalRule, status, sheetNo, temporarySheetNo) => {
     const { service, create } = setup({ approvalRule });
 
@@ -175,7 +175,7 @@ describe('PcfRfCountSheetService', () => {
 
     await service.create(user, { ...baseDto, status: 'FOR_APPROVAL' });
 
-    expect(create.mock.calls[0][0].data).toMatchObject({ status: 'SAVED', approvedByUserId: 5 });
+    expect(create.mock.calls[0][0].data).toMatchObject({ status: 'APPROVED', approvedByUserId: 5 });
     expect(create.mock.calls[0][0].data.approvedAt).toBeInstanceOf(Date);
   });
 
@@ -304,7 +304,7 @@ describe('PcfRfCountSheetService', () => {
     approvedByUserId: null,
   };
 
-  it.each(['FOR_APPROVAL', 'SAVED', 'CANCELLED'])('refuses to edit a %s sheet', async (status) => {
+  it.each(['FOR_APPROVAL', 'APPROVED', 'CANCELLED'])('refuses to edit a %s sheet', async (status) => {
     const { service, update } = setup({ existing: { ...draft, status } });
     await expect(service.update(user, '1', { remarks: 'Changed' })).rejects.toThrow('Only Draft or Disapproved PCF/RF Count Sheets can be edited.');
     expect(update).not.toHaveBeenCalled();
@@ -368,14 +368,14 @@ describe('PcfRfCountSheetService', () => {
     expect(tx.pcfRfCountSheet.update.mock.calls[0][0].data).toMatchObject({ responsibilityCenterId: null, responsibilityCenterCodeSnapshot: null });
   });
 
-  it.each(['FOR_APPROVAL', 'SAVED'])('refuses to delete a %s sheet', async (status) => {
+  it.each(['FOR_APPROVAL', 'APPROVED'])('refuses to delete a %s sheet', async (status) => {
     const { service, prisma } = setup({ existing: { ...draft, status } });
     await expect(service.delete(user, '1')).rejects.toThrow('Only Draft PCF/RF Count Sheets can be deleted.');
     expect(prisma.pcfRfCountSheet.update).not.toHaveBeenCalled();
   });
 
-  it('cancels a saved sheet with the cancel permission and audits it', async () => {
-    const { service, update, coreLookup } = setup({ existing: { ...draft, status: 'SAVED' } });
+  it('cancels an approved sheet with the cancel permission and audits it', async () => {
+    const { service, update, coreLookup } = setup({ existing: { ...draft, status: 'APPROVED' } });
 
     await service.updateStatus(user, '1', { status: 'CANCELLED' });
 
@@ -386,7 +386,7 @@ describe('PcfRfCountSheetService', () => {
 
   it('lists only submitted sheets of the same fund type, custodian and date as duplicates', async () => {
     const { service, prisma } = setup();
-    prisma.pcfRfCountSheet.findMany.mockResolvedValue([{ id: 2n, sheetNo: 'PCCS000002', countTime: '9:30 AM', status: 'SAVED' }]);
+    prisma.pcfRfCountSheet.findMany.mockResolvedValue([{ id: 2n, sheetNo: 'PCCS000002', countTime: '9:30 AM', status: 'APPROVED' }]);
 
     const result = await service.findDuplicates(user, { fundType: 'PETTY_CASH', custodianPartyId: '12', countDate: '2026-11-22', excludeId: '1' });
 
@@ -395,36 +395,35 @@ describe('PcfRfCountSheetService', () => {
       fundType: 'PETTY_CASH',
       custodianPartyId: 12n,
       countDate: new Date('2026-11-22'),
-      status: { in: ['FOR_APPROVAL', 'SAVED'] },
+      status: { in: ['FOR_APPROVAL', 'APPROVED'] },
       id: { not: 1n },
     });
-    expect(result.records).toEqual([{ id: '2', sheetNo: 'PCCS000002', countTime: '09:30', status: 'SAVED' }]);
+    expect(result.records).toEqual([{ id: '2', sheetNo: 'PCCS000002', countTime: '09:30', status: 'APPROVED' }]);
   });
 });
 
 describe('resolveStatusAction', () => {
-  const { DRAFT, FOR_APPROVAL, SAVED, DISAPPROVED, CANCELLED } = PcfRfCountSheetStatus;
+  const { DRAFT, FOR_APPROVAL, APPROVED, DISAPPROVED, CANCELLED } = PcfRfCountSheetStatus;
 
   it.each([
-    [FOR_APPROVAL, DRAFT, true, PermissionAction.UPDATE],
-    [DISAPPROVED, DRAFT, true, PermissionAction.UPDATE],
-    [SAVED, DRAFT, false, PermissionAction.UPDATE],
-    [SAVED, CANCELLED, true, PermissionAction.CANCEL],
-    [FOR_APPROVAL, CANCELLED, true, PermissionAction.CANCEL],
-    [CANCELLED, SAVED, false, PermissionAction.UNCANCEL],
-  ])('%s -> %s (approval %s) needs %s', (current, target, approvalEnabled, permission) => {
-    expect(resolveStatusAction(current, target, approvalEnabled)).toBe(permission);
+    [FOR_APPROVAL, DRAFT, PermissionAction.UPDATE],
+    [DISAPPROVED, DRAFT, PermissionAction.UPDATE],
+    [APPROVED, CANCELLED, PermissionAction.CANCEL],
+    [FOR_APPROVAL, CANCELLED, PermissionAction.CANCEL],
+    // Uncancel goes back to Draft so the sheet must be approved again.
+    [CANCELLED, DRAFT, PermissionAction.UNCANCEL],
+  ])('%s -> %s needs %s', (current, target, permission) => {
+    expect(resolveStatusAction(current, target)).toBe(permission);
   });
 
   it.each([
-    [SAVED, DRAFT, true, 'This action is available only when approval is disabled.'],
-    [CANCELLED, SAVED, true, 'This action is available only when approval is disabled.'],
-    [DRAFT, CANCELLED, false, 'Cannot cancel a draft. Use Delete Draft instead.'],
-    [DRAFT, SAVED, false, 'Cannot change status from DRAFT to SAVED.'],
-    [CANCELLED, DRAFT, false, 'Cannot change status from CANCELLED to DRAFT.'],
-    [FOR_APPROVAL, SAVED, true, 'Cannot change status from FOR_APPROVAL to SAVED.'],
-  ])('refuses %s -> %s (approval %s)', (current, target, approvalEnabled, message) => {
-    expect(() => resolveStatusAction(current, target, approvalEnabled)).toThrow(message);
+    [APPROVED, DRAFT, 'Cannot change status from APPROVED to DRAFT.'],
+    [CANCELLED, APPROVED, 'Cannot change status from CANCELLED to APPROVED.'],
+    [DRAFT, CANCELLED, 'Cannot cancel a draft. Use Delete Draft instead.'],
+    [DRAFT, APPROVED, 'Cannot change status from DRAFT to APPROVED.'],
+    [FOR_APPROVAL, APPROVED, 'Cannot change status from FOR_APPROVAL to APPROVED.'],
+  ])('refuses %s -> %s', (current, target, message) => {
+    expect(() => resolveStatusAction(current, target)).toThrow(message);
   });
 });
 

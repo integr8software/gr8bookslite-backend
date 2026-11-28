@@ -750,6 +750,47 @@ model PettyCashReplenishmentDetail {
   @@map("petty_cash_replenishment_details")
 }
 
+/// An accountable petty cash or revolving fund. Classification drives the PCV/PCR vs RF/RFR workflow.
+/// Exactly one accountable custodian (an active EMPLOYEE party) per fund. The authorized amount and
+/// balances are derived from fund documents, never stored here.
+model Fund {
+  id           BigInt @id @default(autoincrement())
+  companyId    Int    @map("company_id")
+  branchUnitId Int?   @map("branch_unit_id")
+
+  fundCode       String             @map("fund_code") @db.VarChar(80)
+  fundName       String             @map("fund_name") @db.VarChar(150)
+  classification FundClassification
+
+  custodianPartyId       BigInt  @map("custodian_party_id")
+  responsibilityCenterId BigInt  @map("responsibility_center_id")
+  projectId              BigInt? @map("project_id")
+  currencyCode           String  @default("PHP") @map("currency_code") @db.VarChar(10)
+  fundAccountId          BigInt  @map("fund_account_id")
+
+  remarks     String?    @db.VarChar(500)
+  status      FundStatus @default(PENDING_FUNDING)
+  activatedAt DateTime?  @map("activated_at")
+
+  createdByUserId Int?      @map("created_by_user_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedByUserId Int?      @map("updated_by_user_id")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  deletedAt       DateTime? @map("deleted_at")
+
+  custodianParty       Party                @relation("FundCustodian", fields: [custodianPartyId], references: [id], onDelete: Restrict)
+  responsibilityCenter ResponsibilityCenter @relation("FundResponsibilityCenter", fields: [responsibilityCenterId], references: [id], onDelete: Restrict)
+  project              ProjectMaintenance?  @relation("FundProject", fields: [projectId], references: [id], onDelete: SetNull)
+  fundAccount          ChartAccount         @relation("FundAccount", fields: [fundAccountId], references: [id], onDelete: Restrict)
+
+  @@unique([companyId, fundCode], map: "funds_company_fund_code_key")
+  @@unique([companyId, fundName], map: "funds_company_fund_name_key")
+  @@index([companyId, status], map: "funds_company_status_idx")
+  @@index([companyId, classification], map: "funds_company_classification_idx")
+  @@index([custodianPartyId], map: "funds_custodian_party_id_idx")
+  @@map("funds")
+}
+
 model PcfRfCountSheet {
   id           BigInt @id @default(autoincrement())
   companyId    Int    @map("company_id")
@@ -1835,7 +1876,7 @@ enum CashAdvanceStatus {
 enum PettyCashVoucherStatus {
   DRAFT
   FOR_APPROVAL
-  SAVED
+  APPROVED
   DISAPPROVED
   CANCELLED
   CLOSED
@@ -1844,16 +1885,28 @@ enum PettyCashVoucherStatus {
 enum PettyCashReplenishmentStatus {
   DRAFT
   FOR_APPROVAL
-  SAVED
+  APPROVED
   DISAPPROVED
   CANCELLED
+  CLOSED
+}
+
+enum FundClassification {
+  PETTY_CASH
+  REVOLVING_FUND
+}
+
+enum FundStatus {
+  PENDING_FUNDING
+  ACTIVE
+  SUSPENDED
   CLOSED
 }
 
 enum PcfRfCountSheetStatus {
   DRAFT
   FOR_APPROVAL
-  SAVED
+  APPROVED
   DISAPPROVED
   CANCELLED
 }
@@ -1861,7 +1914,7 @@ enum PcfRfCountSheetStatus {
 enum RevolvingFundStatus {
   DRAFT
   FOR_APPROVAL
-  SAVED
+  APPROVED
   DISAPPROVED
   CANCELLED
   CLOSED
@@ -1870,7 +1923,7 @@ enum RevolvingFundStatus {
 enum RevolvingFundReplenishmentStatus {
   DRAFT
   FOR_APPROVAL
-  SAVED
+  APPROVED
   DISAPPROVED
   CANCELLED
   CLOSED

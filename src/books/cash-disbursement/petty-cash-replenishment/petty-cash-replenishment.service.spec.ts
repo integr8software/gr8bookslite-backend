@@ -41,14 +41,14 @@ type PettyCashReplenishmentServiceInternals = {
 };
 
 describe('PettyCashReplenishmentService', () => {
-  it('allows reversal of an approved replenishment while keeping draft deletion separate', () => {
-    const approved = { status: PettyCashReplenishmentStatus.SAVED, postedAt: new Date() };
+  it('lets an approved replenishment only be cancelled, uncancels to Draft, and keeps draft deletion separate', () => {
+    const approved = { status: PettyCashReplenishmentStatus.APPROVED, postedAt: new Date() };
     expect(() => assertTransactionStatusChange(approved, PettyCashReplenishmentStatus.CANCELLED)).not.toThrow();
-    expect(() => assertTransactionStatusChange(approved, PettyCashReplenishmentStatus.FOR_APPROVAL)).not.toThrow();
-    expect(() => assertTransactionStatusChange(approved, PettyCashReplenishmentStatus.DRAFT)).not.toThrow();
-    expect(() =>
-      assertTransactionStatusChange({ status: PettyCashReplenishmentStatus.CANCELLED, postedAt: null }, PettyCashReplenishmentStatus.SAVED),
-    ).not.toThrow();
+    expect(() => assertTransactionStatusChange(approved, PettyCashReplenishmentStatus.FOR_APPROVAL)).toThrow(BadRequestException);
+    expect(() => assertTransactionStatusChange(approved, PettyCashReplenishmentStatus.DRAFT)).toThrow(BadRequestException);
+    const cancelled = { status: PettyCashReplenishmentStatus.CANCELLED, postedAt: null };
+    expect(() => assertTransactionStatusChange(cancelled, PettyCashReplenishmentStatus.DRAFT)).not.toThrow();
+    expect(() => assertTransactionStatusChange(cancelled, PettyCashReplenishmentStatus.APPROVED)).toThrow(BadRequestException);
     expect(() => assertDraftCanBeDeleted(approved)).toThrow(BadRequestException);
     expect(() => assertDraftCanBeDeleted({ status: PettyCashReplenishmentStatus.DRAFT })).not.toThrow();
   });
@@ -102,7 +102,7 @@ describe('PettyCashReplenishmentService', () => {
 
   it('treats only submitted statuses as requiring complete data', () => {
     expect(service.isSubmittedStatus(PettyCashReplenishmentStatus.FOR_APPROVAL)).toBe(true);
-    expect(service.isSubmittedStatus(PettyCashReplenishmentStatus.SAVED)).toBe(true);
+    expect(service.isSubmittedStatus(PettyCashReplenishmentStatus.APPROVED)).toBe(true);
     expect(service.isSubmittedStatus(PettyCashReplenishmentStatus.DRAFT)).toBe(false);
     expect(service.isSubmittedStatus(PettyCashReplenishmentStatus.CANCELLED)).toBe(false);
   });
@@ -297,7 +297,7 @@ describe('PettyCashReplenishmentService', () => {
             id: 101n,
             partyCodeSnapshot: 'SUP-001',
             partyId: 10n,
-            status: 'POSTED',
+            status: 'APPROVED',
             transactionNo: 'PCV-000001',
           },
           {
@@ -307,7 +307,7 @@ describe('PettyCashReplenishmentService', () => {
             id: 102n,
             partyCodeSnapshot: 'SUP-002',
             partyId: 20n,
-            status: 'POSTED',
+            status: 'APPROVED',
             transactionNo: 'PCV-000002',
           },
         ]),
@@ -358,7 +358,7 @@ describe('PettyCashReplenishmentService', () => {
       PettyCashReplenishmentStatus.FOR_APPROVAL,
     );
     await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashReplenishmentStatus.FOR_APPROVAL)).resolves.toBe(
-      PettyCashReplenishmentStatus.SAVED,
+      PettyCashReplenishmentStatus.APPROVED,
     );
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashReplenishmentStatus.DRAFT)).resolves.toBe(
       PettyCashReplenishmentStatus.DRAFT,

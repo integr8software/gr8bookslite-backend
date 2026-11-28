@@ -37,19 +37,17 @@ const AuditConfig = { module: 'PCF/RF Count Sheet', entityType: 'PcfRfCountSheet
 const StatusAuditActions: Partial<Record<PcfRfCountSheetStatus, string>> = {
   [PcfRfCountSheetStatus.DRAFT]: 'RECALL',
   [PcfRfCountSheetStatus.CANCELLED]: 'CANCEL',
-  [PcfRfCountSheetStatus.SAVED]: 'UNCANCEL',
 };
 const StatusAuditVerbs: Partial<Record<PcfRfCountSheetStatus, string>> = {
   [PcfRfCountSheetStatus.DRAFT]: 'returned to Draft',
   [PcfRfCountSheetStatus.CANCELLED]: 'cancelled',
-  [PcfRfCountSheetStatus.SAVED]: 'uncancelled',
 };
 const ViewDenied = 'You do not have permission to view PCF/RF Count Sheet records.';
 const UpdateDenied = 'You do not have permission to update PCF/RF Count Sheet records.';
 /** Draft and Disapproved sheets can be edited; every editable save re-pulls unreleased checks and outstanding vouchers. */
 const EditableStatuses: readonly PcfRfCountSheetStatus[] = [PcfRfCountSheetStatus.DRAFT, PcfRfCountSheetStatus.DISAPPROVED];
 /** A sheet in one of these statuses counts as a submitted count for its fund type, custodian and date. */
-const SubmittedStatuses: PcfRfCountSheetStatus[] = [PcfRfCountSheetStatus.FOR_APPROVAL, PcfRfCountSheetStatus.SAVED];
+const SubmittedStatuses: PcfRfCountSheetStatus[] = [PcfRfCountSheetStatus.FOR_APPROVAL, PcfRfCountSheetStatus.APPROVED];
 const SortableColumns = new Set([
   'sheetNo',
   'countDate',
@@ -93,28 +91,22 @@ export function computeCountSheetTotals(input: { cash: number; unreleasedChecks:
 
 /**
  * Status actions outside approval (approve/disapprove are done in Approval Management):
- * recall or reopen to Draft, cancel, and uncancel. Returns the permission the action needs.
+ * recall to Draft, cancel, and uncancel (back to Draft for re-approval). Returns the permission the action needs.
+ * An approved sheet is final: it can only be cancelled.
  */
-export function resolveStatusAction(current: PcfRfCountSheetStatus, target: PcfRfCountSheetStatus, approvalEnabled: boolean): PermissionAction {
+export function resolveStatusAction(current: PcfRfCountSheetStatus, target: PcfRfCountSheetStatus): PermissionAction {
   const invalid = () => new BadRequestException(`Cannot change status from ${current} to ${target}.`);
   switch (target) {
     case PcfRfCountSheetStatus.DRAFT:
       if (current === PcfRfCountSheetStatus.FOR_APPROVAL || current === PcfRfCountSheetStatus.DISAPPROVED) return PermissionAction.UPDATE;
-      if (current === PcfRfCountSheetStatus.SAVED) {
-        if (approvalEnabled) throw new BadRequestException('This action is available only when approval is disabled.');
-        return PermissionAction.UPDATE;
-      }
+      if (current === PcfRfCountSheetStatus.CANCELLED) return PermissionAction.UNCANCEL;
       throw invalid();
     case PcfRfCountSheetStatus.CANCELLED:
       if (current === PcfRfCountSheetStatus.DRAFT) throw new BadRequestException('Cannot cancel a draft. Use Delete Draft instead.');
-      if (current === PcfRfCountSheetStatus.FOR_APPROVAL || current === PcfRfCountSheetStatus.SAVED || current === PcfRfCountSheetStatus.DISAPPROVED) {
+      if (current === PcfRfCountSheetStatus.FOR_APPROVAL || current === PcfRfCountSheetStatus.APPROVED || current === PcfRfCountSheetStatus.DISAPPROVED) {
         return PermissionAction.CANCEL;
       }
       throw invalid();
-    case PcfRfCountSheetStatus.SAVED:
-      if (current !== PcfRfCountSheetStatus.CANCELLED) throw invalid();
-      if (approvalEnabled) throw new BadRequestException('This action is available only when approval is disabled.');
-      return PermissionAction.UNCANCEL;
     default:
       throw invalid();
   }
@@ -332,7 +324,7 @@ export class PcfRfCountSheetService {
           authorizedFundAmount: new Prisma.Decimal(authorizedFund),
           overShortAmount: new Prisma.Decimal(totals.overShortAmount),
           status,
-          ...(status === PcfRfCountSheetStatus.SAVED ? { approvedByUserId: user.id, approvedAt: now } : {}),
+          ...(status === PcfRfCountSheetStatus.APPROVED ? { approvedByUserId: user.id, approvedAt: now } : {}),
           createdByUserId: user.id,
           denominations: { create: cash.rows },
           checks: { create: pulled.checkRows },
@@ -425,7 +417,7 @@ export class PcfRfCountSheetService {
           authorizedFundAmount: new Prisma.Decimal(authorizedFund),
           overShortAmount: new Prisma.Decimal(totals.overShortAmount),
           status: targetStatus,
-          ...(targetStatus === PcfRfCountSheetStatus.SAVED ? { approvedByUserId: user.id, approvedAt: now } : { approvedByUserId: null, approvedAt: null }),
+          ...(targetStatus === PcfRfCountSheetStatus.APPROVED ? { approvedByUserId: user.id, approvedAt: now } : { approvedByUserId: null, approvedAt: null }),
           updatedByUserId: user.id,
         },
         include: PcfRfCountSheetInclude,
@@ -452,20 +444,22 @@ export class PcfRfCountSheetService {
     const target = dto.status as PcfRfCountSheetStatus;
     if (existing.status === target) return this.toResponse(existing, await this.actorNames([existing]));
 
-    const action = resolveStatusAction(existing.status, target, await this.isApprovalEnabled(companyId));
+    const action = resolveStatusAction(existing.status, target);
     ensureModuleAction(user, companyId, PcfRfCountSheetModuleCode, action, 'You do not have permission to change the status of PCF/RF Count Sheet records.');
 
     const now = new Date();
     const data: Prisma.PcfRfCountSheetUncheckedUpdateInput = { status: target, updatedByUserId: user.id };
+    const isUncancel = existing.status === PcfRfCountSheetStatus.CANCELLED && target === PcfRfCountSheetStatus.DRAFT;
     if (target === PcfRfCountSheetStatus.DRAFT) {
       data.approvedByUserId = null;
       data.approvedAt = null;
+      if (isUncancel) {
+        data.cancelledByUserId = null;
+        data.cancelledAt = null;
+      }
     } else if (target === PcfRfCountSheetStatus.CANCELLED) {
       data.cancelledByUserId = user.id;
       data.cancelledAt = now;
-    } else if (target === PcfRfCountSheetStatus.SAVED) {
-      data.cancelledByUserId = null;
-      data.cancelledAt = null;
     }
     const updated = await this.prisma.pcfRfCountSheet.update({ where: { id: sheetId }, data, include: PcfRfCountSheetInclude });
     await this.writeAudit(
@@ -473,8 +467,8 @@ export class PcfRfCountSheetService {
       user,
       companyId,
       updated,
-      StatusAuditActions[target] ?? 'STATUS_CHANGE',
-      `PCF/RF Count Sheet ${updated.sheetNo} was ${StatusAuditVerbs[target] ?? 'updated'}.`,
+      isUncancel ? 'UNCANCEL' : (StatusAuditActions[target] ?? 'STATUS_CHANGE'),
+      `PCF/RF Count Sheet ${updated.sheetNo} was ${isUncancel ? 'uncancelled to Draft' : (StatusAuditVerbs[target] ?? 'updated')}.`,
       {
         fromStatus: existing.status,
         toStatus: target,
@@ -529,10 +523,10 @@ export class PcfRfCountSheetService {
     return status as PcfRfCountSheetStatus;
   }
 
-  /** Submitting becomes FOR_APPROVAL when PRCS has an active approval rule with approvers, otherwise SAVED at once. */
+  /** Submitting becomes FOR_APPROVAL when PRCS has an active approval rule with approvers, otherwise APPROVED at once. */
   private async resolveSaveStatus(companyId: number, requested: PcfRfCountSheetSaveStatus | undefined): Promise<PcfRfCountSheetStatus> {
     if (requested !== 'FOR_APPROVAL') return PcfRfCountSheetStatus.DRAFT;
-    return (await this.isApprovalEnabled(companyId)) ? PcfRfCountSheetStatus.FOR_APPROVAL : PcfRfCountSheetStatus.SAVED;
+    return (await this.isApprovalEnabled(companyId)) ? PcfRfCountSheetStatus.FOR_APPROVAL : PcfRfCountSheetStatus.APPROVED;
   }
 
   private async isApprovalEnabled(companyId: number) {

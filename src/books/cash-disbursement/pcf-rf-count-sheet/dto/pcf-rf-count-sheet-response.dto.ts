@@ -69,7 +69,7 @@ export class PcfRfCountSheetResponseDto {
   @ApiProperty() actualPettyCashOnHand!: number;
   @ApiProperty() authorizedFundAmount!: number;
   @ApiProperty() overShortAmount!: number;
-  @ApiProperty({ enum: ['DRAFT', 'FOR_APPROVAL', 'SAVED', 'DISAPPROVED', 'CANCELLED'] }) status!: string;
+  @ApiProperty({ enum: ['DRAFT', 'FOR_APPROVAL', 'APPROVED', 'DISAPPROVED', 'CANCELLED'] }) status!: string;
   @ApiPropertyOptional({ nullable: true, type: Number }) createdByUserId?: number | null;
   @ApiPropertyOptional({ nullable: true, type: Number }) updatedByUserId?: number | null;
   @ApiPropertyOptional({ nullable: true, type: String }) createdBy?: string | null;
@@ -102,7 +102,7 @@ export class PcfRfCountSheetDuplicateDto {
   @ApiProperty() id!: string;
   @ApiProperty() sheetNo!: string;
   @ApiProperty() countTime!: string;
-  @ApiProperty({ enum: ['FOR_APPROVAL', 'SAVED'] }) status!: string;
+  @ApiProperty({ enum: ['FOR_APPROVAL', 'APPROVED'] }) status!: string;
 }
 
 export class PcfRfCountSheetDuplicatesResponseDto {

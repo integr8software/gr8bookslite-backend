@@ -300,6 +300,7 @@ model ChartAccount {
   revolvingFundExpenseDetails              RevolvingFundDetail[]              @relation("RevolvingFundDetailDisbursementAccount")
   pettyCashReplenishmentExpenseDetails     PettyCashReplenishmentDetail[]     @relation("PettyCashReplenishmentDetailDisbursementAccount")
   revolvingFundReplenishmentExpenseDetails RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentDetailDisbursementAccount")
+  funds                                    Fund[]                             @relation("FundAccount")
 
   @@unique([companyId, accountCode], map: "chart_accounts_company_account_code_key")
   @@index([parentAccountId], map: "chart_accounts_parent_account_id_idx")
@@ -513,6 +514,7 @@ model ProjectMaintenance {
   advancesToSuppliers         AdvancesToSupplier[]         @relation("AdvanceToSupplierProject")
   deliveryReceipts            DeliveryReceipt[]            @relation("DeliveryReceiptProject")
   salesInvoices               SalesInvoice[]               @relation("SalesInvoiceProject")
+  funds                       Fund[]                       @relation("FundProject")
 
   @@unique([companyId, projectCode], map: "project_maintenance_company_project_code_key")
   @@unique([companyId, projectName], map: "project_maintenance_company_project_name_key")
@@ -637,6 +639,7 @@ model ResponsibilityCenter {
   deliveryReceipts                  DeliveryReceipt[]
   salesInvoices                     SalesInvoice[]
   journalVoucherDetails             JournalVoucherDetail[]
+  funds                             Fund[]                            @relation("FundResponsibilityCenter")
 
   @@unique([companyId, code], map: "responsibility_centers_company_code_key")
   @@unique([companyId, name], map: "responsibility_centers_company_name_key")
@@ -774,6 +777,7 @@ model Party {
   revolvingFundReplenishmentCustodianDetails RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentDetailCustodian")
   revolvingFundReplenishmentSupplierDetails  RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentDetailSupplier")
   pcfRfCountSheetsAsCustodian                PcfRfCountSheet[]                  @relation("PcfRfCountSheetCustodian")
+  fundsAsCustodian                           Fund[]                             @relation("FundCustodian")
   serviceInvoices                            ServiceInvoice[]
   officialReceipts                           OfficialReceipt[]
   collectionReceipts                         CollectionReceipt[]

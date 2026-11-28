@@ -77,9 +77,9 @@ describe('PcfRfCountSheetSourcesService', () => {
       companyId: 7,
       deletedAt: null,
       partyId: 12n,
-      status: { in: ['SAVED', 'CLOSED'] },
+      status: { in: ['APPROVED', 'CLOSED'] },
       // Draft, Disapproved and Cancelled replenishments are not listed, so they never exclude the PCV.
-      replenishmentDetails: { none: { replenishment: { deletedAt: null, status: { in: ['FOR_APPROVAL', 'SAVED', 'CLOSED'] } } } },
+      replenishmentDetails: { none: { replenishment: { deletedAt: null, status: { in: ['FOR_APPROVAL', 'APPROVED', 'CLOSED'] } } } },
     });
     expect(result).toEqual({
       records: [
@@ -96,8 +96,8 @@ describe('PcfRfCountSheetSourcesService', () => {
     await expect(service.findOutstandingVouchers(7, 'REVOLVING_FUND', 12n)).resolves.toEqual({ records: [], total: 0 });
     expect(findMany.mock.calls[0][0].where).toMatchObject({
       partyId: 12n,
-      status: { in: ['SAVED', 'CLOSED'] },
-      replenishmentDetails: { none: { replenishment: { deletedAt: null, status: { in: ['FOR_APPROVAL', 'SAVED', 'CLOSED'] } } } },
+      status: { in: ['APPROVED', 'CLOSED'] },
+      replenishmentDetails: { none: { replenishment: { deletedAt: null, status: { in: ['FOR_APPROVAL', 'APPROVED', 'CLOSED'] } } } },
     });
   });
 });

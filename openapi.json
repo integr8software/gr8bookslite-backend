@@ -9253,6 +9253,409 @@
         ]
       }
     },
+    "/api/v1/maintenance/fund-maintenance": {
+      "get": {
+        "operationId": "FundMaintenanceController_findAll_v1",
+        "parameters": [
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Search fund code, fund name or custodian",
+            "schema": {
+              "maxLength": 120,
+              "type": "string"
+            }
+          },
+          {
+            "name": "classification",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PETTY_CASH",
+                "REVOLVING_FUND"
+              ]
+            }
+          },
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING_FUNDING",
+                "ACTIVE",
+                "SUSPENDED",
+                "CLOSED"
+              ]
+            }
+          },
+          {
+            "name": "custodianPartyId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "responsibilityCenterId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 50,
+              "type": "number"
+            }
+          },
+          {
+            "name": "sortBy",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "fundCode",
+              "type": "string",
+              "enum": [
+                "fundCode",
+                "fundName",
+                "classification",
+                "status",
+                "createdAt",
+                "updatedAt"
+              ]
+            }
+          },
+          {
+            "name": "sortDirection",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "default": "asc",
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundMaintenanceListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get paginated list of petty cash and revolving funds",
+        "tags": [
+          "Fund Maintenance"
+        ]
+      },
+      "post": {
+        "operationId": "FundMaintenanceController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateFundMaintenanceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveFundMaintenanceResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a fund (starts as Pending)",
+        "tags": [
+          "Fund Maintenance"
+        ]
+      }
+    },
+    "/api/v1/maintenance/fund-maintenance/options": {
+      "get": {
+        "operationId": "FundMaintenanceController_findOptions_v1",
+        "parameters": [
+          {
+            "name": "classification",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PETTY_CASH",
+                "REVOLVING_FUND"
+              ]
+            }
+          },
+          {
+            "name": "statuses",
+            "required": false,
+            "in": "query",
+            "description": "Defaults to ACTIVE",
+            "schema": {
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "PENDING_FUNDING",
+                  "ACTIVE",
+                  "SUSPENDED",
+                  "CLOSED"
+                ]
+              }
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundMaintenanceOptionsResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get selectable funds (active by default)",
+        "tags": [
+          "Fund Maintenance"
+        ]
+      }
+    },
+    "/api/v1/maintenance/fund-maintenance/{id}": {
+      "get": {
+        "operationId": "FundMaintenanceController_findOne_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundMaintenanceContainerResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get fund details by ID",
+        "tags": [
+          "Fund Maintenance"
+        ]
+      },
+      "patch": {
+        "operationId": "FundMaintenanceController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFundMaintenanceDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveFundMaintenanceResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a fund; custodian, responsibility center, currency and branch are fixed once funded",
+        "tags": [
+          "Fund Maintenance"
+        ]
+      }
+    },
+    "/api/v1/maintenance/fund-maintenance/{id}/audit-trail": {
+      "get": {
+        "operationId": "FundMaintenanceController_getAuditTrail_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "all",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get fund audit trail",
+        "tags": [
+          "Fund Maintenance"
+        ]
+      }
+    },
+    "/api/v1/maintenance/fund-maintenance/{id}/status": {
+      "patch": {
+        "operationId": "FundMaintenanceController_updateStatus_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFundMaintenanceStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveFundMaintenanceResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suspend an active fund or reactivate a suspended fund",
+        "tags": [
+          "Fund Maintenance"
+        ]
+      }
+    },
     "/api/v1/maintenance/financial-management/disbursement-types": {
       "get": {
         "operationId": "DisbursementTypeController_findAll_v1",
@@ -25952,9 +26355,9 @@
         ]
       }
     },
-    "/api/v1/cash-disbursement/check-releasing": {
+    "/api/v1/cash-disbursement/payment-and-check-release": {
       "get": {
-        "operationId": "CheckReleasingController_findAll_v1",
+        "operationId": "PaymentAndCheckReleaseController_findAll_v1",
         "parameters": [
           {
             "name": "page",
@@ -26072,7 +26475,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CheckReleasingListResponseDto"
+                  "$ref": "#/components/schemas/PaymentAndCheckReleaseListResponseDto"
                 }
               }
             }
@@ -26085,20 +26488,20 @@
         ],
         "summary": "List checks issued by Posted or Closed Disbursement Vouchers with their status",
         "tags": [
-          "Check Releasing"
+          "Payment And Check Release"
         ]
       }
     },
-    "/api/v1/cash-disbursement/check-releasing/status": {
+    "/api/v1/cash-disbursement/payment-and-check-release/status": {
       "patch": {
-        "operationId": "CheckReleasingController_setStatus_v1",
+        "operationId": "PaymentAndCheckReleaseController_setStatus_v1",
         "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/SetCheckReleasingStatusDto"
+                "$ref": "#/components/schemas/SetPaymentAndCheckReleaseStatusDto"
               }
             }
           }
@@ -26109,7 +26512,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/CheckReleasingRecordDto"
+                  "$ref": "#/components/schemas/PaymentAndCheckReleaseRecordDto"
                 }
               }
             }
@@ -26122,7 +26525,7 @@
         ],
         "summary": "Release, clear, cancel or unrelease one check",
         "tags": [
-          "Check Releasing"
+          "Payment And Check Release"
         ]
       }
     },
@@ -26956,7 +27359,7 @@
               "enum": [
                 "DRAFT",
                 "FOR_APPROVAL",
-                "SAVED",
+                "APPROVED",
                 "DISAPPROVED",
                 "CANCELLED",
                 "CLOSED"
@@ -27566,7 +27969,7 @@
               "enum": [
                 "DRAFT",
                 "FOR_APPROVAL",
-                "SAVED",
+                "APPROVED",
                 "DISAPPROVED",
                 "CANCELLED",
                 "CLOSED"
@@ -28744,7 +29147,7 @@
               "enum": [
                 "DRAFT",
                 "FOR_APPROVAL",
-                "SAVED",
+                "APPROVED",
                 "DISAPPROVED",
                 "CANCELLED",
                 "CLOSED"
@@ -29350,7 +29753,7 @@
               "enum": [
                 "DRAFT",
                 "FOR_APPROVAL",
-                "SAVED",
+                "APPROVED",
                 "DISAPPROVED",
                 "CANCELLED",
                 "CLOSED"
@@ -45584,6 +45987,448 @@
             "enum": [
               "ACTIVE",
               "INACTIVE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "status"
+        ]
+      },
+      "FundMaintenanceCodeNameResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "name"
+        ]
+      },
+      "FundMaintenanceAccountResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "code": {
+            "type": "string"
+          },
+          "title": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "code",
+          "title"
+        ]
+      },
+      "FundMaintenanceResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "fundCode": {
+            "type": "string"
+          },
+          "fundName": {
+            "type": "string"
+          },
+          "classification": {
+            "enum": [
+              "PETTY_CASH",
+              "REVOLVING_FUND"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "PENDING_FUNDING",
+              "ACTIVE",
+              "SUSPENDED",
+              "CLOSED"
+            ],
+            "type": "string"
+          },
+          "currencyCode": {
+            "type": "string"
+          },
+          "branchUnitId": {
+            "type": "number",
+            "nullable": true
+          },
+          "custodian": {
+            "$ref": "#/components/schemas/FundMaintenanceCodeNameResponseDto"
+          },
+          "responsibilityCenter": {
+            "$ref": "#/components/schemas/FundMaintenanceCodeNameResponseDto"
+          },
+          "project": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundMaintenanceCodeNameResponseDto"
+              }
+            ]
+          },
+          "fundAccount": {
+            "$ref": "#/components/schemas/FundMaintenanceAccountResponseDto"
+          },
+          "remarks": {
+            "type": "string"
+          },
+          "activatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "createdBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "format": "date-time",
+            "type": "string"
+          },
+          "updatedBy": {
+            "type": "string",
+            "nullable": true
+          },
+          "updatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "fundCode",
+          "fundName",
+          "classification",
+          "status",
+          "currencyCode",
+          "branchUnitId",
+          "custodian",
+          "responsibilityCenter",
+          "project",
+          "fundAccount",
+          "remarks",
+          "activatedAt",
+          "createdBy",
+          "createdAt",
+          "updatedBy",
+          "updatedAt"
+        ]
+      },
+      "FundMaintenanceStatisticsResponseDto": {
+        "type": "object",
+        "properties": {
+          "totalFunds": {
+            "type": "number"
+          },
+          "activeFunds": {
+            "type": "number"
+          },
+          "pendingFundingFunds": {
+            "type": "number"
+          },
+          "suspendedFunds": {
+            "type": "number"
+          },
+          "closedFunds": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "totalFunds",
+          "activeFunds",
+          "pendingFundingFunds",
+          "suspendedFunds",
+          "closedFunds"
+        ]
+      },
+      "FundMaintenancePaginationResponseDto": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "page",
+          "limit",
+          "total",
+          "totalPages"
+        ]
+      },
+      "FundMaintenancePermissionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "canView": {
+            "type": "boolean"
+          },
+          "canCreate": {
+            "type": "boolean"
+          },
+          "canUpdate": {
+            "type": "boolean"
+          },
+          "canExport": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "canView",
+          "canCreate",
+          "canUpdate",
+          "canExport"
+        ]
+      },
+      "FundMaintenanceListResponseDto": {
+        "type": "object",
+        "properties": {
+          "funds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundMaintenanceResponseDto"
+            }
+          },
+          "statistics": {
+            "$ref": "#/components/schemas/FundMaintenanceStatisticsResponseDto"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/FundMaintenancePaginationResponseDto"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/FundMaintenancePermissionsResponseDto"
+          }
+        },
+        "required": [
+          "funds",
+          "statistics",
+          "pagination",
+          "permissions"
+        ]
+      },
+      "FundMaintenanceReferenceResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "fundCode": {
+            "type": "string"
+          },
+          "fundName": {
+            "type": "string"
+          },
+          "classification": {
+            "enum": [
+              "PETTY_CASH",
+              "REVOLVING_FUND"
+            ],
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "PENDING_FUNDING",
+              "ACTIVE",
+              "SUSPENDED",
+              "CLOSED"
+            ],
+            "type": "string"
+          },
+          "currencyCode": {
+            "type": "string"
+          },
+          "branchUnitId": {
+            "type": "number",
+            "nullable": true
+          },
+          "custodian": {
+            "$ref": "#/components/schemas/FundMaintenanceCodeNameResponseDto"
+          },
+          "responsibilityCenter": {
+            "$ref": "#/components/schemas/FundMaintenanceCodeNameResponseDto"
+          }
+        },
+        "required": [
+          "id",
+          "fundCode",
+          "fundName",
+          "classification",
+          "status",
+          "currencyCode",
+          "branchUnitId",
+          "custodian",
+          "responsibilityCenter"
+        ]
+      },
+      "FundMaintenanceOptionsResponseDto": {
+        "type": "object",
+        "properties": {
+          "funds": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundMaintenanceReferenceResponseDto"
+            }
+          }
+        },
+        "required": [
+          "funds"
+        ]
+      },
+      "FundMaintenanceContainerResponseDto": {
+        "type": "object",
+        "properties": {
+          "fund": {
+            "$ref": "#/components/schemas/FundMaintenanceResponseDto"
+          },
+          "permissions": {
+            "$ref": "#/components/schemas/FundMaintenancePermissionsResponseDto"
+          }
+        },
+        "required": [
+          "fund",
+          "permissions"
+        ]
+      },
+      "CreateFundMaintenanceDto": {
+        "type": "object",
+        "properties": {
+          "classification": {
+            "enum": [
+              "PETTY_CASH",
+              "REVOLVING_FUND"
+            ],
+            "type": "string"
+          },
+          "fundName": {
+            "type": "string",
+            "maxLength": 150,
+            "example": "Head Office Petty Cash"
+          },
+          "custodianPartyId": {
+            "type": "string",
+            "description": "Employee party id of the accountable custodian"
+          },
+          "responsibilityCenterId": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "currencyCode": {
+            "type": "string",
+            "maxLength": 10,
+            "description": "Defaults to the company base currency"
+          },
+          "fundAccountId": {
+            "type": "string",
+            "description": "Posting chart account debited when the fund is established"
+          },
+          "remarks": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "branchUnitId": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "classification",
+          "fundName",
+          "custodianPartyId",
+          "responsibilityCenterId",
+          "fundAccountId"
+        ]
+      },
+      "SaveFundMaintenanceResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "fund": {
+            "$ref": "#/components/schemas/FundMaintenanceResponseDto"
+          }
+        },
+        "required": [
+          "message",
+          "fund"
+        ]
+      },
+      "UpdateFundMaintenanceDto": {
+        "type": "object",
+        "properties": {
+          "classification": {
+            "enum": [
+              "PETTY_CASH",
+              "REVOLVING_FUND"
+            ],
+            "type": "string"
+          },
+          "fundName": {
+            "type": "string",
+            "maxLength": 150,
+            "example": "Head Office Petty Cash"
+          },
+          "custodianPartyId": {
+            "type": "string",
+            "description": "Employee party id of the accountable custodian"
+          },
+          "responsibilityCenterId": {
+            "type": "string"
+          },
+          "projectId": {
+            "type": "string"
+          },
+          "currencyCode": {
+            "type": "string",
+            "maxLength": 10,
+            "description": "Defaults to the company base currency"
+          },
+          "fundAccountId": {
+            "type": "string",
+            "description": "Posting chart account debited when the fund is established"
+          },
+          "remarks": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "branchUnitId": {
+            "type": "number"
+          }
+        }
+      },
+      "UpdateFundMaintenanceStatusDto": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "enum": [
+              "ACTIVE",
+              "SUSPENDED"
             ],
             "type": "string"
           }
@@ -68780,7 +69625,7 @@
           "status"
         ]
       },
-      "CheckReleasingRecordDto": {
+      "PaymentAndCheckReleaseRecordDto": {
         "type": "object",
         "properties": {
           "id": {
@@ -68883,7 +69728,7 @@
           "cashAdvanceNos"
         ]
       },
-      "CheckReleasingPaginationDto": {
+      "PaymentAndCheckReleasePaginationDto": {
         "type": "object",
         "properties": {
           "page": {
@@ -68906,7 +69751,7 @@
           "totalPages"
         ]
       },
-      "CheckReleasingStatusCountsDto": {
+      "PaymentAndCheckReleaseStatusCountsDto": {
         "type": "object",
         "properties": {
           "UNRELEASED": {
@@ -68929,23 +69774,23 @@
           "CANCELLED"
         ]
       },
-      "CheckReleasingListResponseDto": {
+      "PaymentAndCheckReleaseListResponseDto": {
         "type": "object",
         "properties": {
           "records": {
             "type": "array",
             "items": {
-              "$ref": "#/components/schemas/CheckReleasingRecordDto"
+              "$ref": "#/components/schemas/PaymentAndCheckReleaseRecordDto"
             }
           },
           "pagination": {
-            "$ref": "#/components/schemas/CheckReleasingPaginationDto"
+            "$ref": "#/components/schemas/PaymentAndCheckReleasePaginationDto"
           },
           "statusCounts": {
             "description": "Check counts per status for the current filters (ignoring the status filter).",
             "allOf": [
               {
-                "$ref": "#/components/schemas/CheckReleasingStatusCountsDto"
+                "$ref": "#/components/schemas/PaymentAndCheckReleaseStatusCountsDto"
               }
             ]
           }
@@ -68956,7 +69801,7 @@
           "statusCounts"
         ]
       },
-      "SetCheckReleasingStatusDto": {
+      "SetPaymentAndCheckReleaseStatusDto": {
         "type": "object",
         "properties": {
           "checkNo": {
@@ -70968,7 +71813,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "SAVED",
+              "APPROVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -71182,7 +72027,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "SAVED",
+              "APPROVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -71310,7 +72155,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "SAVED",
+              "APPROVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -71335,14 +72180,14 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "SAVED",
+              "APPROVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
             ],
             "type": "string",
             "description": "Target Petty Cash Voucher status",
-            "example": "SAVED"
+            "example": "APPROVED"
           },
           "reason": {
             "type": "string",
@@ -71738,7 +72583,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "SAVED",
+              "APPROVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -72264,7 +73109,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "SAVED",
+              "APPROVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -72380,7 +73225,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "SAVED",
+              "APPROVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -72405,14 +73250,14 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "SAVED",
+              "APPROVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
             ],
             "type": "string",
             "description": "Target Petty Cash Replenishment status",
-            "example": "SAVED"
+            "example": "APPROVED"
           },
           "reason": {
             "type": "string",
@@ -72594,7 +73439,7 @@
             "type": "string",
             "enum": [
               "FOR_APPROVAL",
-              "SAVED"
+              "APPROVED"
             ]
           }
         },
@@ -72832,7 +73677,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "SAVED",
+              "APPROVED",
               "DISAPPROVED",
               "CANCELLED"
             ]
@@ -73161,11 +74006,10 @@
           "status": {
             "enum": [
               "DRAFT",
-              "CANCELLED",
-              "SAVED"
+              "CANCELLED"
             ],
             "type": "string",
-            "description": "DRAFT recalls a For Approval or Disapproved sheet (or reopens a Saved one when approval is off). CANCELLED cancels. SAVED uncancels."
+            "description": "DRAFT recalls a For Approval or Disapproved sheet, or uncancels a Cancelled one (back to Draft for re-approval). CANCELLED cancels."
           }
         },
         "required": [
@@ -73520,7 +74364,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "SAVED",
+              "APPROVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -74083,7 +74927,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "SAVED",
+              "APPROVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -74199,7 +75043,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "SAVED",
+              "APPROVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -74224,14 +75068,14 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "SAVED",
+              "APPROVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
             ],
             "type": "string",
             "description": "Target Revolving Fund status",
-            "example": "SAVED"
+            "example": "APPROVED"
           },
           "reason": {
             "type": "string",
@@ -74617,7 +75461,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "SAVED",
+              "APPROVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -75136,7 +75980,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "SAVED",
+              "APPROVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -75252,7 +76096,7 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "SAVED",
+              "APPROVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
@@ -75277,14 +76121,14 @@
             "enum": [
               "DRAFT",
               "FOR_APPROVAL",
-              "SAVED",
+              "APPROVED",
               "DISAPPROVED",
               "CANCELLED",
               "CLOSED"
             ],
             "type": "string",
             "description": "Target Revolving Fund Replenishment status",
-            "example": "SAVED"
+            "example": "APPROVED"
           },
           "reason": {
             "type": "string",

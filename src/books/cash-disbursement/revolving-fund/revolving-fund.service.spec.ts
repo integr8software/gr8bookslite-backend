@@ -63,14 +63,14 @@ describe('RevolvingFundService', () => {
 
   it('treats only submitted statuses as requiring complete data', () => {
     expect(service.isSubmittedStatus(RevolvingFundStatus.FOR_APPROVAL)).toBe(true);
-    expect(service.isSubmittedStatus(RevolvingFundStatus.SAVED)).toBe(true);
+    expect(service.isSubmittedStatus(RevolvingFundStatus.APPROVED)).toBe(true);
     expect(service.isSubmittedStatus(RevolvingFundStatus.DRAFT)).toBe(false);
     expect(service.isSubmittedStatus(RevolvingFundStatus.CANCELLED)).toBe(false);
   });
 
   it('records approval without marking a saved fund as posted', () => {
-    expect(service.getPostedAuditData(RevolvingFundStatus.SAVED, 12)).toEqual(expect.objectContaining({ approvedByUserId: 12 }));
-    expect(service.getPostedAuditData(RevolvingFundStatus.SAVED, 12)).not.toHaveProperty('postedAt');
+    expect(service.getPostedAuditData(RevolvingFundStatus.APPROVED, 12)).toEqual(expect.objectContaining({ approvedByUserId: 12 }));
+    expect(service.getPostedAuditData(RevolvingFundStatus.APPROVED, 12)).not.toHaveProperty('postedAt');
   });
 
   it('requires party, account, positive amount, and one valid detail before submission', () => {
@@ -121,7 +121,7 @@ describe('RevolvingFundService', () => {
     ) as unknown as RevolvingFundServiceInternals;
 
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.FOR_APPROVAL)).resolves.toBe(RevolvingFundStatus.FOR_APPROVAL);
-    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.FOR_APPROVAL)).resolves.toBe(RevolvingFundStatus.SAVED);
+    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.FOR_APPROVAL)).resolves.toBe(RevolvingFundStatus.APPROVED);
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.DRAFT)).resolves.toBe(RevolvingFundStatus.DRAFT);
   });
 
@@ -185,7 +185,7 @@ describe('RevolvingFundService', () => {
     const result = await copyFromService.findCopyFromCandidates({ companyId: 7, id: 1, permissions: [], role: AppRole.SUPER_ADMIN } as never, {});
 
     expect(prisma.revolvingFund.findMany).toHaveBeenCalledWith(
-      expect.objectContaining({ where: expect.objectContaining({ status: RevolvingFundStatus.SAVED }) }),
+      expect.objectContaining({ where: expect.objectContaining({ status: RevolvingFundStatus.APPROVED }) }),
     );
     expect(result.records[0]?.details[0]).toEqual(expect.objectContaining({ disbursementType: 'Electricity' }));
   });

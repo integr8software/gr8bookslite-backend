@@ -972,7 +972,7 @@ describe('ApprovalManagementService', () => {
 
     const [updateArgs] = pettyCashVoucherUpdate.mock.calls[0] ?? [];
     expect(updateArgs?.where).toEqual({ companyId: 7, id: 45n });
-    expect(updateArgs?.data.status).toBe('SAVED');
+    expect(updateArgs?.data.status).toBe('APPROVED');
     expect(updateArgs?.data.postedByUserId).toBe(22);
     expect(updateArgs?.data.transactionNo).toBe('PCV-000045');
     expect(updateArgs?.data.temporaryTransactionNo).toBeNull();
@@ -1141,7 +1141,7 @@ describe('ApprovalManagementService', () => {
 
     const [updateArgs] = pettyCashReplenishmentUpdate.mock.calls[0] ?? [];
     expect(updateArgs?.where).toEqual({ companyId: 7, id: 88n });
-    expect(updateArgs?.data.status).toBe('SAVED');
+    expect(updateArgs?.data.status).toBe('APPROVED');
     expect(updateArgs?.data.postedByUserId).toBe(22);
     expect(updateArgs?.data.approvedByUserId).toBe(22);
     expect(updateArgs?.data.transactionNo).toBe('PCR-000088');
@@ -1324,7 +1324,7 @@ describe('ApprovalManagementService', () => {
       expect(result.transactions).toEqual([expect.objectContaining({ id: 'PRCS-31', referenceNo: 'PRCS000031' })]);
     });
 
-    it('approves a count sheet to SAVED without posting or touching a journal', async () => {
+    it('approves a count sheet to APPROVED without posting or touching a journal', async () => {
       const approvedProgress = {
         ...pendingProgress,
         approvers: [{ ...pendingProgress.approvers[0], approvedAt: new Date('2026-11-22T09:00:00.000Z'), status: 'Approved' }],
@@ -1337,7 +1337,7 @@ describe('ApprovalManagementService', () => {
 
       const [updateArgs] = countSheetUpdate.mock.calls[0] ?? [];
       expect(updateArgs?.where).toEqual({ companyId: 7, id: 31n });
-      expect(updateArgs?.data).toEqual(expect.objectContaining({ status: 'SAVED', approvedByUserId: 22 }));
+      expect(updateArgs?.data).toEqual(expect.objectContaining({ status: 'APPROVED', approvedByUserId: 22 }));
       expect(updateArgs?.data).not.toHaveProperty('postedAt');
       expect(updateArgs?.data).not.toHaveProperty('sheetNo');
       expect(journalEntryUpdate).not.toHaveBeenCalled();
@@ -1647,7 +1647,7 @@ describe('ApprovalManagementService', () => {
     const rfResult = await service.approveTransaction({ companyId: 7, id: 22 } as AuthUser, 'RF-12');
     const [rfUpdateArgs] = revolvingFundUpdate.mock.calls[0] ?? [];
     expect(rfUpdateArgs?.where).toEqual({ companyId: 7, id: 12n });
-    expect(rfUpdateArgs?.data.status).toBe('SAVED');
+    expect(rfUpdateArgs?.data.status).toBe('APPROVED');
     expect(rfUpdateArgs?.data.postedByUserId).toBe(22);
     expect(rfResult).toEqual(expect.objectContaining({ id: 'RF-12', status: 'Approved' }));
 

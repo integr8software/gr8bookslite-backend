@@ -46,9 +46,9 @@ export const CashDisbursementProfiles = defineAiModuleProfiles([
   },
   {
     moduleCode: 'CHKR',
-    name: 'Check Releasing',
+    name: 'Payment / Check Release',
     area: 'Cash Disbursement',
-    aliases: ['check release', 'release check', 'check register', 'checks', 'clear check', 'cancel check'],
+    aliases: ['check releasing', 'payment release', 'check release', 'release check', 'check register', 'checks', 'clear check', 'cancel check'],
     summary:
       'Lists checks issued by Disbursement Vouchers and records their release, clearing or cancellation. A Cash Advance paid by check moves forward only when all its checks are released.',
   },

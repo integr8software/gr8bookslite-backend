@@ -5,7 +5,7 @@ import { PcfRfCountSheetDenominationItemDto } from './pcf-rf-count-sheet-detail.
 
 export const PcfRfCountSheetFundTypes = ['PETTY_CASH', 'REVOLVING_FUND'] as const;
 export type PcfRfCountSheetFundType = (typeof PcfRfCountSheetFundTypes)[number];
-/** A save either keeps the sheet as a Draft or submits it. Submitting becomes FOR_APPROVAL, or SAVED when PRCS has no active approval rule. */
+/** A save either keeps the sheet as a Draft or submits it. Submitting becomes FOR_APPROVAL, or APPROVED when PRCS has no active approval rule. */
 export const PcfRfCountSheetSaveStatuses = ['DRAFT', 'FOR_APPROVAL'] as const;
 export type PcfRfCountSheetSaveStatus = (typeof PcfRfCountSheetSaveStatuses)[number];
 /** 24-hour HH:mm, as sent by the time picker. */

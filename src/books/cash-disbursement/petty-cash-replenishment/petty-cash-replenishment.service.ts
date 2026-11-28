@@ -48,12 +48,12 @@ const PettyCashSourceAllocationLockNamespace = 7093n;
 const ActivePettyCashReplenishmentStatuses = [
   PettyCashReplenishmentStatus.DRAFT,
   PettyCashReplenishmentStatus.FOR_APPROVAL,
-  PettyCashReplenishmentStatus.SAVED,
+  PettyCashReplenishmentStatus.APPROVED,
 ];
 const ProtectedPettyCashReplenishmentStatuses: PettyCashReplenishmentStatus[] = [
   PettyCashReplenishmentStatus.DRAFT,
   PettyCashReplenishmentStatus.FOR_APPROVAL,
-  PettyCashReplenishmentStatus.SAVED,
+  PettyCashReplenishmentStatus.APPROVED,
   PettyCashReplenishmentStatus.CANCELLED,
 ];
 
@@ -242,7 +242,7 @@ export class PettyCashReplenishmentService {
       const inputNo = cleanOptional(dto.transactionNo);
       const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? PettyCashReplenishmentStatus.DRAFT);
       const temporaryTransactionNo =
-        targetStatus !== PettyCashReplenishmentStatus.SAVED
+        targetStatus !== PettyCashReplenishmentStatus.APPROVED
           ? await generateTemporaryTransactionNumberForCompanyBranch(
               tx,
               { branchUnitId, companyId, moduleCode: PettyCashReplenishmentModuleCode },
@@ -250,7 +250,7 @@ export class PettyCashReplenishmentService {
             )
           : null;
       const assignedNo =
-        targetStatus === PettyCashReplenishmentStatus.SAVED
+        targetStatus === PettyCashReplenishmentStatus.APPROVED
           ? await resolveTransactionNumberForCompanyBranch(
               tx,
               {
@@ -385,7 +385,7 @@ export class PettyCashReplenishmentService {
       }
       const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? existing.status);
       const temporaryTransactionNo =
-        targetStatus !== PettyCashReplenishmentStatus.SAVED
+        targetStatus !== PettyCashReplenishmentStatus.APPROVED
           ? (existing.temporaryTransactionNo ??
             (await generateTemporaryTransactionNumberForCompanyBranch(
               tx,
@@ -398,7 +398,7 @@ export class PettyCashReplenishmentService {
             )))
           : null;
       const assignedTransactionNo =
-        targetStatus === PettyCashReplenishmentStatus.SAVED && existing.temporaryTransactionNo
+        targetStatus === PettyCashReplenishmentStatus.APPROVED && existing.temporaryTransactionNo
           ? await resolveTransactionNumberForCompanyBranch(
               tx,
               {
@@ -409,7 +409,7 @@ export class PettyCashReplenishmentService {
               },
               this.core.numberingReferences(),
             )
-          : targetStatus === PettyCashReplenishmentStatus.SAVED
+          : targetStatus === PettyCashReplenishmentStatus.APPROVED
             ? existing.transactionNo
             : temporaryTransactionNo!;
       this.assertUniquePettyCashVoucherNumbers(dto.details);
@@ -451,7 +451,7 @@ export class PettyCashReplenishmentService {
           remarks: dto.remarks !== undefined ? (cleanOptional(dto.remarks) ?? undefined) : (existing.remarks ?? undefined),
           status: targetStatus,
           updatedByUserId: user.id,
-          ...(existing.status !== PettyCashReplenishmentStatus.SAVED ? this.getPostedAuditData(targetStatus, user.id) : {}),
+          ...(existing.status !== PettyCashReplenishmentStatus.APPROVED ? this.getPostedAuditData(targetStatus, user.id) : {}),
         },
       });
 
@@ -508,13 +508,6 @@ export class PettyCashReplenishmentService {
     }
 
     if (existing.status === targetStatus) return PettyCashReplenishmentMapper.toResponseDto(existing);
-    if (
-      ((existing.status === PettyCashReplenishmentStatus.SAVED && targetStatus === PettyCashReplenishmentStatus.DRAFT) ||
-        (existing.status === PettyCashReplenishmentStatus.CANCELLED && targetStatus === PettyCashReplenishmentStatus.SAVED)) &&
-      (await this.resolveApprovalAwareSubmissionStatus(companyId, PettyCashReplenishmentStatus.FOR_APPROVAL)) !== PettyCashReplenishmentStatus.SAVED
-    ) {
-      throw new BadRequestException('This action is available only when approval is disabled.');
-    }
     assertTransactionStatusChange(existing, targetStatus);
     if (targetStatus !== existing.status) {
       await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
@@ -529,25 +522,18 @@ export class PettyCashReplenishmentService {
       status: targetStatus,
       updatedByUserId: user.id,
     };
-    if (existing.status === PettyCashReplenishmentStatus.SAVED && targetStatus !== PettyCashReplenishmentStatus.SAVED) {
+    if (existing.status === PettyCashReplenishmentStatus.APPROVED && targetStatus !== PettyCashReplenishmentStatus.APPROVED) {
       statusData.postedByUserId = null;
       statusData.postedAt = null;
     }
-    if (existing.status === PettyCashReplenishmentStatus.SAVED && targetStatus === PettyCashReplenishmentStatus.FOR_APPROVAL) {
-      statusData.approvedByUserId = null;
-      statusData.approvedAt = null;
-    }
-    if (targetStatus === PettyCashReplenishmentStatus.DRAFT && existing.status === PettyCashReplenishmentStatus.SAVED) {
-      statusData.approvedByUserId = null;
-      statusData.approvedAt = null;
-    }
-    if (existing.status === PettyCashReplenishmentStatus.CANCELLED && targetStatus === PettyCashReplenishmentStatus.SAVED) {
+    // Uncancel returns the replenishment to Draft so it must be approved again.
+    if (existing.status === PettyCashReplenishmentStatus.CANCELLED && targetStatus === PettyCashReplenishmentStatus.DRAFT) {
       statusData.cancelledByUserId = null;
       statusData.cancelledAt = null;
-      statusData.postedByUserId = user.id;
-      statusData.postedAt = now;
+      statusData.approvedByUserId = null;
+      statusData.approvedAt = null;
     }
-    if (targetStatus === PettyCashReplenishmentStatus.SAVED) {
+    if (targetStatus === PettyCashReplenishmentStatus.APPROVED) {
       statusData.approvedByUserId = user.id;
       statusData.approvedAt = now;
     } else if (targetStatus === PettyCashReplenishmentStatus.DISAPPROVED) {
@@ -559,7 +545,7 @@ export class PettyCashReplenishmentService {
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      if (targetStatus === PettyCashReplenishmentStatus.SAVED && existing.temporaryTransactionNo) {
+      if (targetStatus === PettyCashReplenishmentStatus.APPROVED && existing.temporaryTransactionNo) {
         statusData.transactionNo = await resolveTransactionNumberForCompanyBranch(
           tx,
           {
@@ -571,7 +557,7 @@ export class PettyCashReplenishmentService {
           this.core.numberingReferences(),
         );
         statusData.temporaryTransactionNo = null;
-      } else if (targetStatus !== PettyCashReplenishmentStatus.SAVED && !existing.temporaryTransactionNo) {
+      } else if (targetStatus !== PettyCashReplenishmentStatus.APPROVED && !existing.temporaryTransactionNo) {
         const temporaryTransactionNo = await generateTemporaryTransactionNumberForCompanyBranch(
           tx,
           {
@@ -631,7 +617,7 @@ export class PettyCashReplenishmentService {
     assertDraftCanBeDeleted(existing);
     await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, PettyCashReplenishmentStatus.CANCELLED);
 
-    if (existing.status === PettyCashReplenishmentStatus.SAVED) {
+    if (existing.status === PettyCashReplenishmentStatus.APPROVED) {
       throw new BadRequestException('Cannot delete a posted record.');
     }
 
@@ -657,7 +643,7 @@ export class PettyCashReplenishmentService {
   }
 
   private isSubmittedStatus(status: PettyCashReplenishmentStatus) {
-    return status === PettyCashReplenishmentStatus.FOR_APPROVAL || status === PettyCashReplenishmentStatus.SAVED;
+    return status === PettyCashReplenishmentStatus.FOR_APPROVAL || status === PettyCashReplenishmentStatus.APPROVED;
   }
 
   private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: PettyCashReplenishmentStatus) {
@@ -682,11 +668,11 @@ export class PettyCashReplenishmentService {
       },
     });
 
-    return workflow ? PettyCashReplenishmentStatus.FOR_APPROVAL : PettyCashReplenishmentStatus.SAVED;
+    return workflow ? PettyCashReplenishmentStatus.FOR_APPROVAL : PettyCashReplenishmentStatus.APPROVED;
   }
 
   private getPostedAuditData(status: PettyCashReplenishmentStatus, userId: number) {
-    if (status !== PettyCashReplenishmentStatus.SAVED) {
+    if (status !== PettyCashReplenishmentStatus.APPROVED) {
       return {};
     }
 
@@ -908,7 +894,7 @@ export class PettyCashReplenishmentService {
             currencyCode: record.currencyCode,
             netPayableAmount: roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.netPayableAmount), 0)),
             grossAmount: roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.grossAmount), 0)),
-            isAvailable: record.status === PettyCashVoucherStatus.SAVED || (record.status as string) === 'POSTED',
+            isAvailable: record.status === PettyCashVoucherStatus.APPROVED,
             partyCodeSnapshot: record.partyCodeSnapshot,
             partyId: record.partyId,
           }
@@ -1237,34 +1223,27 @@ export class PettyCashReplenishmentService {
 type StatusRecord = { status: PettyCashReplenishmentStatus; postedAt?: Date | null };
 
 const allowedStatusTransitions: Record<PettyCashReplenishmentStatus, readonly PettyCashReplenishmentStatus[]> = {
-  [PettyCashReplenishmentStatus.DRAFT]: [PettyCashReplenishmentStatus.FOR_APPROVAL, PettyCashReplenishmentStatus.SAVED],
+  [PettyCashReplenishmentStatus.DRAFT]: [PettyCashReplenishmentStatus.FOR_APPROVAL, PettyCashReplenishmentStatus.APPROVED],
   [PettyCashReplenishmentStatus.FOR_APPROVAL]: [
     PettyCashReplenishmentStatus.DRAFT,
-    PettyCashReplenishmentStatus.SAVED,
+    PettyCashReplenishmentStatus.APPROVED,
     PettyCashReplenishmentStatus.DISAPPROVED,
     PettyCashReplenishmentStatus.CANCELLED,
   ],
-  [PettyCashReplenishmentStatus.SAVED]: [PettyCashReplenishmentStatus.DRAFT, PettyCashReplenishmentStatus.FOR_APPROVAL, PettyCashReplenishmentStatus.CANCELLED],
+  // An approved replenishment can only be cancelled; uncancel returns to Draft. CLOSED is set by the system.
+  [PettyCashReplenishmentStatus.APPROVED]: [PettyCashReplenishmentStatus.CANCELLED],
   [PettyCashReplenishmentStatus.DISAPPROVED]: [
     PettyCashReplenishmentStatus.DRAFT,
     PettyCashReplenishmentStatus.FOR_APPROVAL,
     PettyCashReplenishmentStatus.CANCELLED,
   ],
-  [PettyCashReplenishmentStatus.CANCELLED]: [PettyCashReplenishmentStatus.SAVED],
+  [PettyCashReplenishmentStatus.CANCELLED]: [PettyCashReplenishmentStatus.DRAFT],
   [PettyCashReplenishmentStatus.CLOSED]: [],
 };
 
 export function assertTransactionStatusChange(record: StatusRecord, target: PettyCashReplenishmentStatus): void {
   if (record.status === target) return;
-  if (
-    record.postedAt &&
-    !(
-      record.status === PettyCashReplenishmentStatus.SAVED &&
-      (target === PettyCashReplenishmentStatus.DRAFT ||
-        target === PettyCashReplenishmentStatus.FOR_APPROVAL ||
-        target === PettyCashReplenishmentStatus.CANCELLED)
-    )
-  ) {
+  if (record.postedAt && !(record.status === PettyCashReplenishmentStatus.APPROVED && target === PettyCashReplenishmentStatus.CANCELLED)) {
     throw new BadRequestException(
       target === PettyCashReplenishmentStatus.CANCELLED
         ? 'Cannot cancel: this transaction is already posted.'

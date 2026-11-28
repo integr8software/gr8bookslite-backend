@@ -33,17 +33,17 @@ type PrismaReader = Pick<Prisma.TransactionClient, 'disbursementVoucher' | 'pett
 /** A replenishment in one of these statuses holds its vouchers; Draft, Disapproved and Cancelled ones do not. */
 export const HoldingPettyCashReplenishmentStatuses: PettyCashReplenishmentStatus[] = [
   PettyCashReplenishmentStatus.FOR_APPROVAL,
-  PettyCashReplenishmentStatus.SAVED,
+  PettyCashReplenishmentStatus.APPROVED,
   PettyCashReplenishmentStatus.CLOSED,
 ];
 export const HoldingRevolvingFundReplenishmentStatuses: RevolvingFundReplenishmentStatus[] = [
   RevolvingFundReplenishmentStatus.FOR_APPROVAL,
-  RevolvingFundReplenishmentStatus.SAVED,
+  RevolvingFundReplenishmentStatus.APPROVED,
   RevolvingFundReplenishmentStatus.CLOSED,
 ];
 /** Approved vouchers only. */
-const QualifyingPettyCashVoucherStatuses: PettyCashVoucherStatus[] = [PettyCashVoucherStatus.SAVED, PettyCashVoucherStatus.CLOSED];
-const QualifyingRevolvingFundStatuses: RevolvingFundStatus[] = [RevolvingFundStatus.SAVED, RevolvingFundStatus.CLOSED];
+const QualifyingPettyCashVoucherStatuses: PettyCashVoucherStatus[] = [PettyCashVoucherStatus.APPROVED, PettyCashVoucherStatus.CLOSED];
+const QualifyingRevolvingFundStatuses: RevolvingFundStatus[] = [RevolvingFundStatus.APPROVED, RevolvingFundStatus.CLOSED];
 
 const toDateText = (value: Date) => value.toISOString().slice(0, 10);
 const joinDistinct = (values: Array<string | null | undefined>) => [...new Set(values.map((value) => value?.trim()).filter(Boolean))].join('; ');

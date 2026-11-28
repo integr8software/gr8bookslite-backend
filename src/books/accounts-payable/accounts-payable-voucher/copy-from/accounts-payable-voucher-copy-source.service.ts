@@ -32,7 +32,7 @@ const ActiveDisbursementVoucherStatuses = [DisbursementVoucherStatus.DRAFT, Disb
 const ActivePettyCashVoucherStatuses = [
   PettyCashVoucherStatus.DRAFT,
   PettyCashVoucherStatus.FOR_APPROVAL,
-  PettyCashVoucherStatus.SAVED,
+  PettyCashVoucherStatus.APPROVED,
   PettyCashVoucherStatus.CLOSED,
 ];
 const InactiveRequestForPaymentStatuses = [RequestForPaymentStatus.CANCELLED, RequestForPaymentStatus.DISAPPROVED];

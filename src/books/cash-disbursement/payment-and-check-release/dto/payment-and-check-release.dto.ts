@@ -4,9 +4,9 @@ import { IsDateString, IsIn, IsNotEmpty, IsNumber, IsOptional, IsString, Max, Mi
 import { SetDisbursementVoucherCheckReleaseDto } from '../../disbursement-voucher/dto/disbursement-voucher-check-release.dto';
 import { DisbursementVoucherCheckStatuses, type DisbursementVoucherCheckStatus } from '../../disbursement-voucher/utils/disbursement-voucher-check-status.util';
 
-export const CheckReleasingSortColumns = ['checkDate', 'checkNo', 'dvNo', 'payee', 'bankName', 'amount', 'releaseStatus', 'releasedAt'] as const;
+export const PaymentAndCheckReleaseSortColumns = ['checkDate', 'checkNo', 'dvNo', 'payee', 'bankName', 'amount', 'releaseStatus', 'releasedAt'] as const;
 
-export class GetCheckReleasingListQueryDto {
+export class GetPaymentAndCheckReleaseListQueryDto {
   @ApiPropertyOptional({ default: 1 })
   @IsOptional()
   @Type(() => Number)
@@ -53,10 +53,10 @@ export class GetCheckReleasingListQueryDto {
   @IsNumber()
   branchUnitId?: number;
 
-  @ApiPropertyOptional({ enum: CheckReleasingSortColumns })
+  @ApiPropertyOptional({ enum: PaymentAndCheckReleaseSortColumns })
   @IsOptional()
-  @IsIn(CheckReleasingSortColumns)
-  sortBy?: (typeof CheckReleasingSortColumns)[number];
+  @IsIn(PaymentAndCheckReleaseSortColumns)
+  sortBy?: (typeof PaymentAndCheckReleaseSortColumns)[number];
 
   @ApiPropertyOptional({ enum: ['asc', 'desc'] })
   @IsOptional()
@@ -64,14 +64,14 @@ export class GetCheckReleasingListQueryDto {
   sortOrder?: 'asc' | 'desc';
 }
 
-export class SetCheckReleasingStatusDto extends SetDisbursementVoucherCheckReleaseDto {
+export class SetPaymentAndCheckReleaseStatusDto extends SetDisbursementVoucherCheckReleaseDto {
   @ApiProperty({ description: 'Disbursement Voucher ID that issued the check.' })
   @IsString()
   @IsNotEmpty()
   dvId!: string;
 }
 
-export class CheckReleasingRecordDto {
+export class PaymentAndCheckReleaseRecordDto {
   @ApiProperty({ description: 'Row key: DV ID and check number.' }) id!: string;
   @ApiProperty() dvId!: string;
   @ApiProperty() dvNo!: string;
@@ -93,23 +93,26 @@ export class CheckReleasingRecordDto {
   @ApiProperty({ type: String, isArray: true, description: 'Cash Advances released or settled by this DV.' }) cashAdvanceNos!: string[];
 }
 
-export class CheckReleasingStatusCountsDto {
+export class PaymentAndCheckReleaseStatusCountsDto {
   @ApiProperty() UNRELEASED!: number;
   @ApiProperty() RELEASED!: number;
   @ApiProperty() CLEARED!: number;
   @ApiProperty() CANCELLED!: number;
 }
 
-export class CheckReleasingPaginationDto {
+export class PaymentAndCheckReleasePaginationDto {
   @ApiProperty() page!: number;
   @ApiProperty() limit!: number;
   @ApiProperty() total!: number;
   @ApiProperty() totalPages!: number;
 }
 
-export class CheckReleasingListResponseDto {
-  @ApiProperty({ type: () => CheckReleasingRecordDto, isArray: true }) records!: CheckReleasingRecordDto[];
-  @ApiProperty({ type: () => CheckReleasingPaginationDto }) pagination!: CheckReleasingPaginationDto;
-  @ApiProperty({ type: () => CheckReleasingStatusCountsDto, description: 'Check counts per status for the current filters (ignoring the status filter).' })
-  statusCounts!: CheckReleasingStatusCountsDto;
+export class PaymentAndCheckReleaseListResponseDto {
+  @ApiProperty({ type: () => PaymentAndCheckReleaseRecordDto, isArray: true }) records!: PaymentAndCheckReleaseRecordDto[];
+  @ApiProperty({ type: () => PaymentAndCheckReleasePaginationDto }) pagination!: PaymentAndCheckReleasePaginationDto;
+  @ApiProperty({
+    type: () => PaymentAndCheckReleaseStatusCountsDto,
+    description: 'Check counts per status for the current filters (ignoring the status filter).',
+  })
+  statusCounts!: PaymentAndCheckReleaseStatusCountsDto;
 }

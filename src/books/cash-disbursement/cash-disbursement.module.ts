@@ -2,7 +2,7 @@ import { Module } from '@nestjs/common';
 import { AdvancesToSuppliersModule } from './advances-to-suppliers/advances-to-suppliers.module';
 import { CashAdvanceModule } from './cash-advance/cash-advance.module';
 import { CashVoucherModule } from './cash-voucher/cash-voucher.module';
-import { CheckReleasingModule } from './check-releasing/check-releasing.module';
+import { PaymentAndCheckReleaseModule } from './payment-and-check-release/payment-and-check-release.module';
 import { DisbursementVoucherModule } from './disbursement-voucher/disbursement-voucher.module';
 import { PettyCashVoucherModule } from './petty-cash-voucher/petty-cash-voucher.module';
 import { PettyCashReplenishmentModule } from './petty-cash-replenishment/petty-cash-replenishment.module';
@@ -16,7 +16,7 @@ import { PcfRfCountSheetModule } from './pcf-rf-count-sheet/pcf-rf-count-sheet.m
     AdvancesToSuppliersModule,
     CashAdvanceModule,
     CashVoucherModule,
-    CheckReleasingModule,
+    PaymentAndCheckReleaseModule,
     DisbursementVoucherModule,
     PettyCashVoucherModule,
     PettyCashReplenishmentModule,
@@ -29,7 +29,7 @@ import { PcfRfCountSheetModule } from './pcf-rf-count-sheet/pcf-rf-count-sheet.m
     AdvancesToSuppliersModule,
     CashAdvanceModule,
     CashVoucherModule,
-    CheckReleasingModule,
+    PaymentAndCheckReleaseModule,
     DisbursementVoucherModule,
     PettyCashVoucherModule,
     PettyCashReplenishmentModule,

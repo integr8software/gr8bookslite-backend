@@ -68,7 +68,7 @@ export class RevolvingFundReplenishmentCopySourceService {
     const where: Prisma.RevolvingFundReplenishmentWhereInput = {
       companyId,
       deletedAt: null,
-      status: RevolvingFundReplenishmentStatus.SAVED,
+      status: RevolvingFundReplenishmentStatus.APPROVED,
       ...(branchUnitId ? { branchUnitId } : {}),
       ...(partyId
         ? { partyId }
@@ -295,7 +295,7 @@ export class RevolvingFundReplenishmentCopySourceService {
 
     for (const allocation of allocations) {
       const record = recordsById.get(allocation.sourceId.toString())!;
-      if (record.status !== RevolvingFundReplenishmentStatus.SAVED) {
+      if (record.status !== RevolvingFundReplenishmentStatus.APPROVED) {
         throw new BadRequestException(`RFR ${record.transactionNo} is not available for voucher copying.`);
       }
       if (input.branchUnitId && record.branchUnitId !== input.branchUnitId) {

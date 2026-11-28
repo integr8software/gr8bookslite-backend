@@ -70,7 +70,7 @@ export class PettyCashReplenishmentCopySourceService {
       companyId,
       ...(sourceId ? { id: sourceId } : {}),
       deletedAt: null,
-      status: PettyCashReplenishmentStatus.SAVED,
+      status: PettyCashReplenishmentStatus.APPROVED,
       ...(branchUnitId ? { branchUnitId } : {}),
       ...(partyId
         ? { partyId }
@@ -225,7 +225,7 @@ export class PettyCashReplenishmentCopySourceService {
 
     for (const allocation of allocations) {
       const record = recordsById.get(allocation.sourceId.toString())!;
-      if (record.status !== PettyCashReplenishmentStatus.SAVED) {
+      if (record.status !== PettyCashReplenishmentStatus.APPROVED) {
         throw new BadRequestException(`PCR ${record.transactionNo} is not available for voucher copying.`);
       }
       if (input.branchUnitId && record.branchUnitId !== input.branchUnitId) {

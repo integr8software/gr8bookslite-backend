@@ -116,7 +116,7 @@ describe('RevolvingFundReplenishmentService', () => {
 
   it('treats only submitted statuses as requiring complete data', () => {
     expect(service.isSubmittedStatus(RevolvingFundReplenishmentStatus.FOR_APPROVAL)).toBe(true);
-    expect(service.isSubmittedStatus(RevolvingFundReplenishmentStatus.SAVED)).toBe(true);
+    expect(service.isSubmittedStatus(RevolvingFundReplenishmentStatus.APPROVED)).toBe(true);
     expect(service.isSubmittedStatus(RevolvingFundReplenishmentStatus.DRAFT)).toBe(false);
     expect(service.isSubmittedStatus(RevolvingFundReplenishmentStatus.CANCELLED)).toBe(false);
   });
@@ -186,7 +186,7 @@ describe('RevolvingFundReplenishmentService', () => {
       RevolvingFundReplenishmentStatus.FOR_APPROVAL,
     );
     await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundReplenishmentStatus.FOR_APPROVAL)).resolves.toBe(
-      RevolvingFundReplenishmentStatus.SAVED,
+      RevolvingFundReplenishmentStatus.APPROVED,
     );
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundReplenishmentStatus.DRAFT)).resolves.toBe(
       RevolvingFundReplenishmentStatus.DRAFT,

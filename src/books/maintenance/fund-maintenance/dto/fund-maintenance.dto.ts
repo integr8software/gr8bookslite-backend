@@ -1,0 +1,69 @@
+import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
+import { Transform } from 'class-transformer';
+import { IsEnum, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { FundClassification, FundStatus } from '#gr8neo/prisma/books';
+import { toOptionalInt } from '../../../../common/utils/dto-transform.util';
+
+export class CreateFundMaintenanceDto {
+  @ApiProperty({ enum: FundClassification }) @IsEnum(FundClassification) classification!: FundClassification;
+  @ApiProperty({ maxLength: 150, example: 'Head Office Petty Cash' }) @IsString() @IsNotEmpty() @MaxLength(150) fundName!: string;
+  @ApiProperty({ description: 'Employee party id of the accountable custodian' }) @IsString() @IsNotEmpty() custodianPartyId!: string;
+  @ApiProperty() @IsString() @IsNotEmpty() responsibilityCenterId!: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() projectId?: string;
+  @ApiPropertyOptional({ description: 'Defaults to the company base currency' }) @IsOptional() @IsString() @MaxLength(10) currencyCode?: string;
+  @ApiProperty({ description: 'Posting chart account debited when the fund is established' }) @IsString() @IsNotEmpty() fundAccountId!: string;
+  @ApiPropertyOptional({ maxLength: 500 }) @IsOptional() @IsString() @MaxLength(500) remarks?: string;
+  @ApiPropertyOptional() @IsOptional() @Transform(({ value }) => toOptionalInt(value)) @IsInt() branchUnitId?: number;
+}
+
+export class UpdateFundMaintenanceDto extends PartialType(CreateFundMaintenanceDto) {}
+
+/** Only an active fund can be suspended and only a suspended fund reactivated. Closure is a separate process. */
+export class UpdateFundMaintenanceStatusDto {
+  @ApiProperty({ enum: [FundStatus.ACTIVE, FundStatus.SUSPENDED] })
+  @IsIn([FundStatus.ACTIVE, FundStatus.SUSPENDED])
+  status!: FundStatus;
+}
+
+export const FundMaintenanceSortFields = ['fundCode', 'fundName', 'classification', 'status', 'createdAt', 'updatedAt'] as const;
+export type FundMaintenanceSortField = (typeof FundMaintenanceSortFields)[number];
+
+export class GetFundMaintenanceListQueryDto {
+  @ApiPropertyOptional({ description: 'Search fund code, fund name or custodian', maxLength: 120 })
+  @IsOptional()
+  @IsString()
+  @MaxLength(120)
+  search?: string;
+
+  @ApiPropertyOptional({ enum: FundClassification }) @IsOptional() @IsEnum(FundClassification) classification?: FundClassification;
+  @ApiPropertyOptional({ enum: FundStatus }) @IsOptional() @IsEnum(FundStatus) status?: FundStatus;
+  @ApiPropertyOptional() @IsOptional() @IsString() custodianPartyId?: string;
+  @ApiPropertyOptional() @IsOptional() @IsString() responsibilityCenterId?: string;
+  @ApiPropertyOptional() @IsOptional() @Transform(({ value }) => toOptionalInt(value)) @IsInt() branchUnitId?: number;
+
+  @ApiPropertyOptional({ minimum: 1, default: 1 }) @IsOptional() @Transform(({ value }) => toOptionalInt(value)) @IsInt() @Min(1) page?: number;
+
+  @ApiPropertyOptional({ minimum: 1, maximum: 500, default: 50 })
+  @IsOptional()
+  @Transform(({ value }) => toOptionalInt(value))
+  @IsInt()
+  @Min(1)
+  @Max(500)
+  limit?: number;
+
+  @ApiPropertyOptional({ enum: FundMaintenanceSortFields, default: 'fundCode' })
+  @IsOptional()
+  @IsIn(FundMaintenanceSortFields)
+  sortBy?: FundMaintenanceSortField;
+  @ApiPropertyOptional({ enum: ['asc', 'desc'], default: 'asc' }) @IsOptional() @IsIn(['asc', 'desc']) sortDirection?: 'asc' | 'desc';
+}
+
+export class GetFundMaintenanceOptionsQueryDto {
+  @ApiPropertyOptional({ enum: FundClassification }) @IsOptional() @IsEnum(FundClassification) classification?: FundClassification;
+  @ApiPropertyOptional({ enum: FundStatus, isArray: true, description: 'Defaults to ACTIVE' })
+  @IsOptional()
+  @Transform(({ value }) => (value === undefined ? undefined : Array.isArray(value) ? value : String(value).split(',')))
+  @IsEnum(FundStatus, { each: true })
+  statuses?: FundStatus[];
+  @ApiPropertyOptional() @IsOptional() @Transform(({ value }) => toOptionalInt(value)) @IsInt() branchUnitId?: number;
+}

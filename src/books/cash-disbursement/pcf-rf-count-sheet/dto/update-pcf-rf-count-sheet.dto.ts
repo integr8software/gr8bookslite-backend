@@ -6,13 +6,13 @@ import { CreatePcfRfCountSheetDto, PcfRfCountSheetFundTypes, type PcfRfCountShee
 export class UpdatePcfRfCountSheetDto extends PartialType(OmitType(CreatePcfRfCountSheetDto, ['fundType'] as const)) {}
 
 /** Status actions outside approval. Approve and disapprove go through Approval Management; submitting is a save with status FOR_APPROVAL. */
-export const PcfRfCountSheetStatusActions = ['DRAFT', 'CANCELLED', 'SAVED'] as const;
+export const PcfRfCountSheetStatusActions = ['DRAFT', 'CANCELLED'] as const;
 export type PcfRfCountSheetStatusAction = (typeof PcfRfCountSheetStatusActions)[number];
 
 export class UpdatePcfRfCountSheetStatusDto {
   @ApiProperty({
     enum: PcfRfCountSheetStatusActions,
-    description: 'DRAFT recalls a For Approval or Disapproved sheet (or reopens a Saved one when approval is off). CANCELLED cancels. SAVED uncancels.',
+    description: 'DRAFT recalls a For Approval or Disapproved sheet, or uncancels a Cancelled one (back to Draft for re-approval). CANCELLED cancels.',
   })
   @IsIn(PcfRfCountSheetStatusActions)
   status!: PcfRfCountSheetStatusAction;

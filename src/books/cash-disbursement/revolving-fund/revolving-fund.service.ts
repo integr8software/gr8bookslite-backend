@@ -44,7 +44,7 @@ export const RevolvingFundCopySourceLabel = 'Revolving Fund';
 const ProtectedRevolvingFundStatuses: RevolvingFundStatus[] = [
   RevolvingFundStatus.DRAFT,
   RevolvingFundStatus.FOR_APPROVAL,
-  RevolvingFundStatus.SAVED,
+  RevolvingFundStatus.APPROVED,
   RevolvingFundStatus.CANCELLED,
 ];
 
@@ -245,7 +245,7 @@ export class RevolvingFundService {
 
       deletedAt: null,
 
-      status: RevolvingFundStatus.SAVED,
+      status: RevolvingFundStatus.APPROVED,
 
       ...(branchUnitId ? { branchUnitId } : {}),
 
@@ -733,13 +733,6 @@ export class RevolvingFundService {
     }
 
     if (existing.status === targetStatus) return RevolvingFundMapper.toResponseDto(existing);
-    if (
-      ((existing.status === RevolvingFundStatus.SAVED && targetStatus === RevolvingFundStatus.DRAFT) ||
-        (existing.status === RevolvingFundStatus.CANCELLED && targetStatus === RevolvingFundStatus.SAVED)) &&
-      (await this.resolveApprovalAwareSubmissionStatus(companyId, RevolvingFundStatus.FOR_APPROVAL)) !== RevolvingFundStatus.SAVED
-    ) {
-      throw new BadRequestException('This action is available only when approval is disabled.');
-    }
     assertTransactionStatusChange(existing, targetStatus);
     if (targetStatus !== existing.status) {
       await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
@@ -755,15 +748,12 @@ export class RevolvingFundService {
       status: targetStatus,
       updatedByUserId: user.id,
     };
-    if (existing.status === RevolvingFundStatus.SAVED && targetStatus === RevolvingFundStatus.DRAFT) {
-      statusData.approvedByUserId = null;
-      statusData.approvedAt = null;
-      statusData.postedByUserId = null;
-      statusData.postedAt = null;
-    }
-    if (existing.status === RevolvingFundStatus.CANCELLED && targetStatus === RevolvingFundStatus.SAVED) {
+    // Uncancel returns the revolving fund voucher to Draft so it must be approved again.
+    if (existing.status === RevolvingFundStatus.CANCELLED && targetStatus === RevolvingFundStatus.DRAFT) {
       statusData.cancelledByUserId = null;
       statusData.cancelledAt = null;
+      statusData.approvedByUserId = null;
+      statusData.approvedAt = null;
     }
     if (targetStatus !== RevolvingFundStatus.DRAFT && existing.temporaryTransactionNo) {
       statusData.transactionNo = await resolveTransactionNumberForCompanyBranch(
@@ -779,7 +769,7 @@ export class RevolvingFundService {
       statusData.temporaryTransactionNo = null;
     }
 
-    if (targetStatus === RevolvingFundStatus.SAVED) {
+    if (targetStatus === RevolvingFundStatus.APPROVED) {
       statusData.approvedByUserId = user.id;
 
       statusData.approvedAt = now;
@@ -832,7 +822,7 @@ export class RevolvingFundService {
     }
 
     assertDraftCanBeDeleted(existing);
-    if (existing.status === RevolvingFundStatus.SAVED) {
+    if (existing.status === RevolvingFundStatus.APPROVED) {
       throw new BadRequestException('Cannot delete a saved record.');
     }
 
@@ -861,7 +851,7 @@ export class RevolvingFundService {
   }
 
   private isSubmittedStatus(status: RevolvingFundStatus) {
-    return status === RevolvingFundStatus.FOR_APPROVAL || status === RevolvingFundStatus.SAVED;
+    return status === RevolvingFundStatus.FOR_APPROVAL || status === RevolvingFundStatus.APPROVED;
   }
 
   private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: RevolvingFundStatus) {
@@ -891,11 +881,11 @@ export class RevolvingFundService {
       },
     });
 
-    return workflow ? RevolvingFundStatus.FOR_APPROVAL : RevolvingFundStatus.SAVED;
+    return workflow ? RevolvingFundStatus.FOR_APPROVAL : RevolvingFundStatus.APPROVED;
   }
 
   private getPostedAuditData(status: RevolvingFundStatus, userId: number) {
-    if (status !== RevolvingFundStatus.SAVED) {
+    if (status !== RevolvingFundStatus.APPROVED) {
       return {};
     }
 
@@ -1073,7 +1063,7 @@ export class RevolvingFundService {
           deletedAt: null,
 
           status: {
-            in: [RevolvingFundReplenishmentStatus.DRAFT, RevolvingFundReplenishmentStatus.FOR_APPROVAL, RevolvingFundReplenishmentStatus.SAVED],
+            in: [RevolvingFundReplenishmentStatus.DRAFT, RevolvingFundReplenishmentStatus.FOR_APPROVAL, RevolvingFundReplenishmentStatus.APPROVED],
           },
         },
       },
@@ -1161,7 +1151,7 @@ export class RevolvingFundService {
           deletedAt: null,
 
           status: {
-            in: [RevolvingFundReplenishmentStatus.DRAFT, RevolvingFundReplenishmentStatus.FOR_APPROVAL, RevolvingFundReplenishmentStatus.SAVED],
+            in: [RevolvingFundReplenishmentStatus.DRAFT, RevolvingFundReplenishmentStatus.FOR_APPROVAL, RevolvingFundReplenishmentStatus.APPROVED],
           },
         },
       },
@@ -1403,17 +1393,18 @@ export function formatRevolvingFundReference(transactionNo: string) {
 type StatusRecord = { status: RevolvingFundStatus; postedAt?: Date | null };
 
 const allowedStatusTransitions: Record<RevolvingFundStatus, readonly RevolvingFundStatus[]> = {
-  [RevolvingFundStatus.DRAFT]: [RevolvingFundStatus.FOR_APPROVAL, RevolvingFundStatus.SAVED],
-  [RevolvingFundStatus.FOR_APPROVAL]: [RevolvingFundStatus.DRAFT, RevolvingFundStatus.SAVED, RevolvingFundStatus.DISAPPROVED, RevolvingFundStatus.CANCELLED],
-  [RevolvingFundStatus.SAVED]: [RevolvingFundStatus.DRAFT, RevolvingFundStatus.FOR_APPROVAL, RevolvingFundStatus.CANCELLED],
+  [RevolvingFundStatus.DRAFT]: [RevolvingFundStatus.FOR_APPROVAL, RevolvingFundStatus.APPROVED],
+  [RevolvingFundStatus.FOR_APPROVAL]: [RevolvingFundStatus.DRAFT, RevolvingFundStatus.APPROVED, RevolvingFundStatus.DISAPPROVED, RevolvingFundStatus.CANCELLED],
+  // An approved voucher can only be cancelled; uncancel returns to Draft. CLOSED is set by the system.
+  [RevolvingFundStatus.APPROVED]: [RevolvingFundStatus.CANCELLED],
   [RevolvingFundStatus.DISAPPROVED]: [RevolvingFundStatus.DRAFT, RevolvingFundStatus.FOR_APPROVAL, RevolvingFundStatus.CANCELLED],
-  [RevolvingFundStatus.CANCELLED]: [RevolvingFundStatus.SAVED],
+  [RevolvingFundStatus.CANCELLED]: [RevolvingFundStatus.DRAFT],
   [RevolvingFundStatus.CLOSED]: [],
 };
 
 function assertTransactionStatusChange(record: StatusRecord, target: RevolvingFundStatus): void {
   if (record.status === target) return;
-  if (record.postedAt && !(record.status === RevolvingFundStatus.SAVED && target === RevolvingFundStatus.DRAFT)) {
+  if (record.postedAt && !(record.status === RevolvingFundStatus.APPROVED && target === RevolvingFundStatus.CANCELLED)) {
     throw new BadRequestException(
       target === RevolvingFundStatus.CANCELLED
         ? 'Cannot cancel: this transaction is already posted.'
