@@ -57,7 +57,7 @@ export class FundMaintenanceController {
   }
 
   @Post()
-  @ApiOperation({ summary: 'Create a fund (starts as Pending Funding)' })
+  @ApiOperation({ summary: 'Create a fund (starts as Pending)' })
   @ApiCreatedResponse({ type: SaveFundMaintenanceResponseDto })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateFundMaintenanceDto) {
     return this.fundService.create(user, dto);

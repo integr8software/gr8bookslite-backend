@@ -769,7 +769,7 @@ model Fund {
   fundAccountId          BigInt  @map("fund_account_id")
 
   remarks     String?    @db.VarChar(500)
-  status      FundStatus @default(PENDING_FUNDING)
+  status      FundStatus @default(PENDING)
   activatedAt DateTime?  @map("activated_at")
 
   createdByUserId Int?      @map("created_by_user_id")
@@ -1897,7 +1897,7 @@ enum FundClassification {
 }
 
 enum FundStatus {
-  PENDING_FUNDING
+  PENDING
   ACTIVE
   SUSPENDED
   CLOSED

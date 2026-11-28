@@ -10,7 +10,7 @@ Backend module `src/books/maintenance/fund-maintenance/`. Table `funds` (migrati
   - `responsibilityCenterId` (Restrict)
   - `fundAccountId` (posting ChartAccount, Restrict)
 - Optional link: `projectId` (SetNull).
-- Other fields: `currencyCode`, `remarks`, `status` (`FundStatus`: `PENDING_FUNDING`, `ACTIVE`, `SUSPENDED`, `CLOSED`), `activatedAt`, audit columns and `deletedAt`.
+- Other fields: `currencyCode`, `remarks`, `status` (`FundStatus`: `PENDING`, `ACTIVE`, `SUSPENDED`, `CLOSED`), `activatedAt`, audit columns and `deletedAt`.
 - No authorized amount or balance column. Both are derived from fund documents in a later phase.
 
 ## Rules (confirmed by the user 2026-11-27)
@@ -19,9 +19,9 @@ Backend module `src/books/maintenance/fund-maintenance/`. Table `funds` (migrati
 - **Responsibility Center and fund account:** must be active records of the company. The account must also be a posting account. Both are checked only when the value is being set.
 - **Fund code:** from the numbering-only modules `PCF` (petty cash) and `RFF` (revolving fund). `RF` is already the Revolving Fund voucher module. The default prefix is the module code, editable in Transaction Number Setup.
 - **Lifecycle:**
-  - New funds start `PENDING_FUNDING`.
+  - New funds start `PENDING` (pending funding).
   - `PATCH :id/status` allows only `ACTIVE` to `SUSPENDED` and back.
-  - Once a fund leaves `PENDING_FUNDING`, changes to custodian, responsibility center, currency or branch are rejected with 400.
+  - Once a fund leaves `PENDING`, changes to custodian, responsibility center, currency or branch are rejected with 400.
   - Fund Type never changes after creation, because the fund code follows it.
   - A `CLOSED` fund cannot be edited.
 - **Permissions:** `FUND:view|create|update`. Suspend and reactivate use `update`. The `GET options` endpoint only needs company access; consuming modules check their own permission.

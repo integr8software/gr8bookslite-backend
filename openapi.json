@@ -9286,7 +9286,7 @@
             "schema": {
               "type": "string",
               "enum": [
-                "PENDING_FUNDING",
+                "PENDING",
                 "ACTIVE",
                 "SUSPENDED",
                 "CLOSED"
@@ -9421,7 +9421,7 @@
             "bearer": []
           }
         ],
-        "summary": "Create a fund (starts as Pending Funding)",
+        "summary": "Create a fund (starts as Pending)",
         "tags": [
           "Fund Maintenance"
         ]
@@ -9453,7 +9453,7 @@
               "items": {
                 "type": "string",
                 "enum": [
-                  "PENDING_FUNDING",
+                  "PENDING",
                   "ACTIVE",
                   "SUSPENDED",
                   "CLOSED"
@@ -46054,7 +46054,7 @@
           },
           "status": {
             "enum": [
-              "PENDING_FUNDING",
+              "PENDING",
               "ACTIVE",
               "SUSPENDED",
               "CLOSED"
@@ -46252,7 +46252,7 @@
           },
           "status": {
             "enum": [
-              "PENDING_FUNDING",
+              "PENDING",
               "ACTIVE",
               "SUSPENDED",
               "CLOSED"

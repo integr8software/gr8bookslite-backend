@@ -31,7 +31,7 @@ function fundRow(overrides: Record<string, unknown> = {}) {
     currencyCode: 'PHP',
     fundAccountId: 41n,
     remarks: null,
-    status: FundStatus.PENDING_FUNDING,
+    status: FundStatus.PENDING,
     activatedAt: null,
     createdByUserId: 7,
     createdAt: new Date('2026-11-27T00:00:00Z'),
@@ -94,7 +94,7 @@ describe('FundMaintenanceService', () => {
           responsibilityCenterId: 31n,
           fundAccountId: 41n,
           currencyCode: 'PHP',
-          status: FundStatus.PENDING_FUNDING,
+          status: FundStatus.PENDING,
         }),
       }),
     );
@@ -177,7 +177,7 @@ describe('FundMaintenanceService', () => {
       expect.objectContaining({ message: 'Fund suspended successfully.' }),
     );
 
-    prisma.fund.findFirst.mockResolvedValueOnce(fundRow({ status: FundStatus.PENDING_FUNDING }));
-    await expect(service.updateStatus(admin, '1', { status: FundStatus.ACTIVE })).rejects.toThrow('A pending funding fund cannot be set to active.');
+    prisma.fund.findFirst.mockResolvedValueOnce(fundRow({ status: FundStatus.PENDING }));
+    await expect(service.updateStatus(admin, '1', { status: FundStatus.ACTIVE })).rejects.toThrow('A pending fund cannot be set to active.');
   });
 });

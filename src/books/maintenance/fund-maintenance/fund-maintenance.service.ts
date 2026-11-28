@@ -36,7 +36,7 @@ const PermissionMessage = 'You do not have permission to manage funds.';
 type PrismaWrite = Prisma.TransactionClient;
 
 /**
- * Custodian, responsibility center, currency and classification are fixed once a fund leaves PENDING_FUNDING:
+ * Custodian, responsibility center, currency and classification are fixed once a fund leaves PENDING:
  * changing them needs a controlled turnover or reassignment (not built yet), never a direct edit.
  */
 const LockedAfterFundingFields = ['classification', 'custodianPartyId', 'responsibilityCenterId', 'currencyCode', 'branchUnitId'] as const;
@@ -148,7 +148,7 @@ export class FundMaintenanceService {
             currencyCode,
             fundAccountId: references.fundAccountId!,
             remarks: cleanOptional(dto.remarks) ?? null,
-            status: FundStatus.PENDING_FUNDING,
+            status: FundStatus.PENDING,
             createdByUserId: user.id,
           },
           include: FundInclude,
@@ -183,7 +183,7 @@ export class FundMaintenanceService {
           currencyCode,
           branchUnitId,
         };
-        if (existing.status !== FundStatus.PENDING_FUNDING) this.assertLockedFieldsUnchanged(existing, next);
+        if (existing.status !== FundStatus.PENDING) this.assertLockedFieldsUnchanged(existing, next);
         if (next.classification !== existing.classification) {
           throw new BadRequestException('The Fund Type cannot change after the fund is created because the fund code follows it.');
         }
@@ -369,7 +369,7 @@ export class FundMaintenanceService {
     for (const group of groups) {
       statistics.totalFunds += group._count._all;
       if (group.status === FundStatus.ACTIVE) statistics.activeFunds += group._count._all;
-      if (group.status === FundStatus.PENDING_FUNDING) statistics.pendingFundingFunds += group._count._all;
+      if (group.status === FundStatus.PENDING) statistics.pendingFundingFunds += group._count._all;
       if (group.status === FundStatus.SUSPENDED) statistics.suspendedFunds += group._count._all;
       if (group.status === FundStatus.CLOSED) statistics.closedFunds += group._count._all;
     }
@@ -421,7 +421,7 @@ export class FundMaintenanceService {
   }
 
   private statusLabel(status: FundStatus) {
-    return status.toLowerCase().replace(/_/g, ' ');
+    return status.toLowerCase();
   }
 
   private writeAudit(
