@@ -1,6 +1,6 @@
-import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
-import { PcfRfCountSheetStatus, Prisma, ResponsibilityCenterStatus } from '#gr8neo/prisma/books';
+import { FundClassification, FundStatus, PcfRfCountResult, PcfRfCountSheetStatus, Prisma } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -8,6 +8,7 @@ import { AuditLogDetails, writeModuleAuditEvent } from '../../../common/utils/au
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction } from '../../../common/utils/module-permissions.util';
+import { parseManilaDateTime } from '../../../common/utils/date.util';
 import { roundMoney } from '../../../common/utils/money.util';
 import { cleanOptional } from '../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
@@ -18,14 +19,24 @@ import {
   suggestTemporaryTransactionNumberForCompanyBranch,
   suggestTransactionNumberForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
-import { CreatePcfRfCountSheetDto, PcfRfCountSheetFundType, PcfRfCountSheetFundTypes, PcfRfCountSheetSaveStatus } from './dto/create-pcf-rf-count-sheet.dto';
+import {
+  CreatePcfRfCountSheetDto,
+  GetPcfRfCountSheetSourcesQueryDto,
+  PcfRfCountPurpose,
+  PcfRfCountPurposes,
+  PcfRfCountSheetFundType,
+  PcfRfCountSheetFundTypes,
+  PcfRfCountSheetSaveStatus,
+} from './dto/create-pcf-rf-count-sheet.dto';
 import { GetPcfRfCountSheetListQueryDto } from './dto/get-pcf-rf-count-sheet-list-query.dto';
 import { PcfRfCountSheetDenominationItemDto } from './dto/pcf-rf-count-sheet-detail.dto';
 import { GetPcfRfCountSheetDuplicatesQueryDto, UpdatePcfRfCountSheetDto, UpdatePcfRfCountSheetStatusDto } from './dto/update-pcf-rf-count-sheet.dto';
 import { PcfRfCountSheetMapper } from './mappers/pcf-rf-count-sheet.mapper';
 import { PcfRfCountSheetInclude, PcfRfCountSheetWithRelations } from './prisma/pcf-rf-count-sheet.include';
-import { PcfRfCountSheetSourcesService } from './services/pcf-rf-count-sheet-sources.service';
-import { partyDisplayName, resolveCustodianParty } from './utils/pcf-rf-custodian.util';
+import { checkKey, PcfRfCountSheetSourcesService } from './services/pcf-rf-count-sheet-sources.service';
+import { CustodianPartySelect, partyDisplayName } from './utils/pcf-rf-custodian.util';
+import { resolveFundCustodian } from '../../maintenance/fund-maintenance/utils/fund-maintenance-custodian.util';
+import { FundLifecycleSyncService, type CountSheetSettlement } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
 
 export const PcfRfCountSheetModuleCode = 'PRCS';
 /** Petty Cash and Revolving Fund sheets keep independent number sequences (numbering-only modules PCCS and RFCS). */
@@ -82,11 +93,29 @@ export function buildDenominationRows(items: PcfRfCountSheetDenominationItemDto[
   return { rows, total };
 }
 
-/** Actual fund on hand = cash + unreleased checks - outstanding vouchers; over/(short) = actual - authorized fund. */
-export function computeCountSheetTotals(input: { cash: number; unreleasedChecks: number; outstandingVouchers: number; authorizedFund: number }) {
-  const totalCashAndChecks = roundMoney(input.cash + input.unreleasedChecks);
-  const actualPettyCashOnHand = roundMoney(totalCashAndChecks - input.outstandingVouchers);
-  return { totalCashAndChecks, actualPettyCashOnHand, overShortAmount: roundMoney(actualPettyCashOnHand - input.authorizedFund) };
+/**
+ * Imprest reconciliation (decision 2026-11-28): the fund is accounted for by the cash counted, the released vouchers not
+ * yet replenished and the released replenishment checks found on hand. Unreleased checks are not fund money yet and are
+ * never added, so a voucher and the check that replenishes it are never counted twice. Prior posted settlements adjust
+ * the comparison baseline without changing the authorized allocation or recognizing an old discrepancy again.
+ */
+export function computeCountSheetTotals(input: {
+  cash: number;
+  outstandingVouchers: number;
+  checksOnHand: number;
+  authorizedFund: number;
+  settlementAdjustmentAmount?: number;
+}) {
+  const totalFundAccountedFor = roundMoney(input.cash + input.outstandingVouchers + input.checksOnHand);
+  const overShortAmount = roundMoney(totalFundAccountedFor - input.authorizedFund - (input.settlementAdjustmentAmount ?? 0));
+  const countResult: PcfRfCountResult =
+    overShortAmount === 0 ? PcfRfCountResult.BALANCED : overShortAmount < 0 ? PcfRfCountResult.SHORTAGE : PcfRfCountResult.OVERAGE;
+  return { totalFundAccountedFor, overShortAmount, countResult };
+}
+
+/** The count cutoff: Date and Time of Count in Manila time. */
+export function toCountedAt(countDate: string, countTime: string) {
+  return parseManilaDateTime(`${countDate.slice(0, 10)}T${normalizeCountTime(countTime)}`, 'countTime');
 }
 
 /**
@@ -138,6 +167,7 @@ export class PcfRfCountSheetService {
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
     private readonly sources: PcfRfCountSheetSourcesService,
+    @Optional() private readonly fundLifecycle?: FundLifecycleSyncService,
   ) {}
 
   async suggestSheetNumber(user: AuthUser, fundType: string, branchUnitId?: number) {
@@ -161,20 +191,15 @@ export class PcfRfCountSheetService {
       : { partyId: null, partyCode: null, partyName: null };
   }
 
-  async findUnreleasedChecks(user: AuthUser, custodianPartyId: string) {
+  /** Authorized amount, outstanding vouchers and checks of one fund at the count cutoff. Editable sheets show this live. */
+  async findSources(user: AuthUser, query: GetPcfRfCountSheetSourcesQueryDto) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, PcfRfCountSheetModuleCode, PermissionAction.VIEW, ViewDenied);
-    const party = await resolveCustodianParty(this.prisma, companyId, custodianPartyId);
-    return this.sources.findUnreleasedChecks(companyId, party.id);
-  }
-
-  async findOutstandingVouchers(user: AuthUser, fundType: string, custodianPartyId: string) {
-    const companyId = getActiveCompanyId(user);
-    await this.core.assertCompanyAccess(user, companyId);
-    ensureModuleAction(user, companyId, PcfRfCountSheetModuleCode, PermissionAction.VIEW, ViewDenied);
-    const party = await resolveCustodianParty(this.prisma, companyId, custodianPartyId);
-    return this.sources.findOutstandingVouchers(companyId, this.parseFundType(fundType), party.id);
+    const fund = await this.resolveSheetFund(this.prisma, companyId, null, query.fundId);
+    const countedAt = toCountedAt(query.countDate, query.countTime);
+    const sources = await this.sources.pullForFund(companyId, fund, countedAt);
+    return { ...sources, currencyCode: fund.currencyCode, countedAt: countedAt.toISOString() };
   }
 
   /** Submitted (For Approval or Saved) sheets of the same fund type, custodian and count date. Used for a warning only; saving is never blocked. */
@@ -220,6 +245,7 @@ export class PcfRfCountSheetService {
       deletedAt: null,
       ...(query.branchUnitId ? { branchUnitId: query.branchUnitId } : {}),
       ...(status ? { status } : {}),
+      ...(query.countPurpose ? { countPurpose: this.parseCountPurpose(query.countPurpose) } : {}),
       ...(query.startDate || query.endDate
         ? { countDate: { ...(query.startDate ? { gte: new Date(query.startDate) } : {}), ...(query.endDate ? { lte: new Date(query.endDate) } : {}) } }
         : {}),
@@ -244,15 +270,17 @@ export class PcfRfCountSheetService {
         where,
         include: PcfRfCountSheetInclude,
         orderBy: [orderBy, { id: 'desc' }],
-        skip: (page - 1) * limit,
-        take: limit,
+        ...(query.settlementStatus ? {} : { skip: (page - 1) * limit, take: limit }),
       }),
       this.prisma.pcfRfCountSheet.count({ where }),
     ]);
-    const actorNames = await this.actorNames(records);
+    const [actorNames, settlements] = await Promise.all([this.actorNames(records), this.settlementsFor(companyId, records)]);
+    const responses = records.map((record) => this.toResponse(record, actorNames, settlements.get(record.id.toString())));
+    const matching = query.settlementStatus ? responses.filter((record) => record.settlementStatus === query.settlementStatus) : responses;
+    const filteredTotal = query.settlementStatus ? matching.length : total;
     return {
-      records: records.map((record) => this.toResponse(record, actorNames)),
-      pagination: { page, limit, total, totalPages: Math.ceil(total / limit) || 1 },
+      records: query.settlementStatus ? matching.slice((page - 1) * limit, page * limit) : matching,
+      pagination: { page, limit, total: filteredTotal, totalPages: Math.ceil(filteredTotal / limit) || 1 },
     };
   }
 
@@ -265,7 +293,8 @@ export class PcfRfCountSheetService {
       include: PcfRfCountSheetInclude,
     });
     if (!record) throw new NotFoundException('PCF/RF Count Sheet not found.');
-    return this.toResponse(record, await this.actorNames([record]));
+    const settlements = await this.settlementsFor(companyId, [record]);
+    return this.toResponse(record, await this.actorNames([record]), settlements.get(record.id.toString()));
   }
 
   async create(user: AuthUser, dto: CreatePcfRfCountSheetDto) {
@@ -274,21 +303,21 @@ export class PcfRfCountSheetService {
     ensureModuleAction(user, companyId, PcfRfCountSheetModuleCode, PermissionAction.CREATE, 'You do not have permission to create PCF/RF Count Sheet records.');
     const fundType = this.parseFundType(dto.fundType);
     const status = await this.resolveSaveStatus(companyId, dto.status);
-    const authorizedFund = this.resolveAuthorizedFund(dto.authorizedFundAmount, 0, status);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const cash = buildDenominationRows(dto.denominations ?? []);
     const now = new Date();
 
     return this.prisma.$transaction(async (tx) => {
-      const defaultParty = cleanOptional(dto.custodianPartyId) ? null : await this.findUserParty(tx, companyId, user.id);
-      const custodian = await this.resolveSheetCustodian(tx, companyId, dto.custodianPartyId, defaultParty?.id ?? null);
-      const responsibilityCenter = await this.resolveResponsibilityCenter(tx, companyId, dto.responsibilityCenterId);
-      const pulled = await this.pullSources(tx, companyId, fundType, custodian.id);
+      const fund = await this.resolveSheetFund(tx, companyId, fundType, dto.fundId);
+      const purpose = await this.resolveCountPurpose(tx, companyId, fund, dto.countPurpose, dto.incomingCustodianPartyId);
+      const pulled = await this.pullSources(tx, companyId, fund, toCountedAt(dto.countDate, dto.countTime), dto.onHandCheckKeys);
+      this.assertSubmittable(status, pulled.authorizedFund);
       const totals = computeCountSheetTotals({
         cash: cash.total,
-        unreleasedChecks: pulled.checkTotal,
         outstandingVouchers: pulled.voucherTotal,
-        authorizedFund,
+        checksOnHand: pulled.onHandTotal,
+        authorizedFund: pulled.authorizedFund,
+        settlementAdjustmentAmount: pulled.settlementAdjustmentAmount,
       });
       const scope = this.numberingScope(fundType, branchUnitId, companyId);
       const temporarySheetNo =
@@ -310,19 +339,11 @@ export class PcfRfCountSheetService {
           countDate: new Date(dto.countDate),
           countTime: dto.countTime,
           fundType,
-          custodianPartyId: custodian.id,
-          custodianCodeSnapshot: custodian.code,
-          custodianNameSnapshot: custodian.name,
-          ...responsibilityCenter,
+          ...this.fundSnapshot(fund),
           remarks: dto.remarks ?? '',
+          ...purpose,
           attachments: (dto.attachments ?? []) as Prisma.InputJsonValue,
-          totalCashOnHand: new Prisma.Decimal(cash.total),
-          totalUnreleasedChecks: new Prisma.Decimal(pulled.checkTotal),
-          totalCashAndChecks: new Prisma.Decimal(totals.totalCashAndChecks),
-          totalOutstandingPcvs: new Prisma.Decimal(pulled.voucherTotal),
-          actualPettyCashOnHand: new Prisma.Decimal(totals.actualPettyCashOnHand),
-          authorizedFundAmount: new Prisma.Decimal(authorizedFund),
-          overShortAmount: new Prisma.Decimal(totals.overShortAmount),
+          ...this.totalsData(cash.total, pulled, totals),
           status,
           ...(status === PcfRfCountSheetStatus.APPROVED ? { approvedByUserId: user.id, approvedAt: now } : {}),
           createdByUserId: user.id,
@@ -361,23 +382,35 @@ export class PcfRfCountSheetService {
         : (existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)));
     const fundType = this.parseFundType(existing.fundType);
     const targetStatus = await this.resolveSaveStatus(companyId, dto.status);
-    const authorizedFund = this.resolveAuthorizedFund(dto.authorizedFundAmount, Number(existing.authorizedFundAmount), targetStatus);
     const now = new Date();
 
     return this.prisma.$transaction(async (tx) => {
-      const custodian = await this.resolveSheetCustodian(tx, companyId, dto.custodianPartyId, existing.custodianPartyId);
-      const responsibilityCenter =
-        dto.responsibilityCenterId !== undefined
-          ? await this.resolveResponsibilityCenter(tx, companyId, dto.responsibilityCenterId, existing.responsibilityCenterId)
-          : {};
+      // Legacy sheets saved before funds pick a fund on their next edit.
+      const fund = await this.resolveSheetFund(tx, companyId, fundType, dto.fundId ?? existing.fundId?.toString());
+      const purpose = await this.resolveCountPurpose(
+        tx,
+        companyId,
+        fund,
+        dto.countPurpose ?? existing.countPurpose,
+        dto.incomingCustodianPartyId !== undefined ? dto.incomingCustodianPartyId : existing.incomingCustodianPartyId?.toString(),
+      );
       const cash = dto.denominations ? buildDenominationRows(dto.denominations) : null;
       const cashTotal = cash ? cash.total : Number(existing.totalCashOnHand);
-      const pulled = await this.pullSources(tx, companyId, fundType, custodian.id);
+      const countDate = dto.countDate ?? existing.countDate.toISOString().slice(0, 10);
+      const countTime = dto.countTime ?? existing.countTime;
+      const onHandKeys =
+        dto.onHandCheckKeys ??
+        (await tx.pcfRfCountSheetCheck.findMany({ where: { countSheetId: sheetId, isOnHand: true }, select: { dvId: true, checkNo: true } }))
+          .filter((row) => row.dvId !== null)
+          .map((row) => checkKey(row.dvId!, row.checkNo));
+      const pulled = await this.pullSources(tx, companyId, fund, toCountedAt(countDate, countTime), onHandKeys);
+      this.assertSubmittable(targetStatus, pulled.authorizedFund);
       const totals = computeCountSheetTotals({
         cash: cashTotal,
-        unreleasedChecks: pulled.checkTotal,
         outstandingVouchers: pulled.voucherTotal,
-        authorizedFund,
+        checksOnHand: pulled.onHandTotal,
+        authorizedFund: pulled.authorizedFund,
+        settlementAdjustmentAmount: pulled.settlementAdjustmentAmount,
       });
 
       // A sheet keeps its final number once it has one (a recalled or disapproved sheet); a draft gets it on first submit.
@@ -403,19 +436,11 @@ export class PcfRfCountSheetService {
           temporarySheetNo,
           ...(dto.countDate ? { countDate: new Date(dto.countDate) } : {}),
           ...(dto.countTime ? { countTime: dto.countTime } : {}),
-          custodianPartyId: custodian.id,
-          custodianCodeSnapshot: custodian.code,
-          custodianNameSnapshot: custodian.name,
-          ...responsibilityCenter,
+          ...this.fundSnapshot(fund),
+          ...purpose,
           ...(dto.remarks !== undefined ? { remarks: dto.remarks } : {}),
           ...(dto.attachments !== undefined ? { attachments: (dto.attachments ?? []) as Prisma.InputJsonValue } : {}),
-          totalCashOnHand: new Prisma.Decimal(cashTotal),
-          totalUnreleasedChecks: new Prisma.Decimal(pulled.checkTotal),
-          totalCashAndChecks: new Prisma.Decimal(totals.totalCashAndChecks),
-          totalOutstandingPcvs: new Prisma.Decimal(pulled.voucherTotal),
-          actualPettyCashOnHand: new Prisma.Decimal(totals.actualPettyCashOnHand),
-          authorizedFundAmount: new Prisma.Decimal(authorizedFund),
-          overShortAmount: new Prisma.Decimal(totals.overShortAmount),
+          ...this.totalsData(cashTotal, pulled, totals),
           status: targetStatus,
           ...(targetStatus === PcfRfCountSheetStatus.APPROVED ? { approvedByUserId: user.id, approvedAt: now } : { approvedByUserId: null, approvedAt: null }),
           updatedByUserId: user.id,
@@ -458,6 +483,7 @@ export class PcfRfCountSheetService {
         data.cancelledAt = null;
       }
     } else if (target === PcfRfCountSheetStatus.CANCELLED) {
+      await this.assertNotSettledOrTurnedOver(companyId, existing);
       data.cancelledByUserId = user.id;
       data.cancelledAt = now;
     }
@@ -492,10 +518,15 @@ export class PcfRfCountSheetService {
     return { message: 'PCF/RF Count Sheet deleted successfully.' };
   }
 
-  private toResponse(record: PcfRfCountSheetWithRelations, actorNames: Map<number, string>) {
+  private toResponse(record: PcfRfCountSheetWithRelations, actorNames: Map<number, string>, settlement?: CountSheetSettlement) {
     const name = (userId: number | null) => (userId ? (actorNames.get(userId) ?? null) : null);
+    const isOpenVariance =
+      record.status === PcfRfCountSheetStatus.APPROVED && (record.countResult === PcfRfCountResult.SHORTAGE || record.countResult === PcfRfCountResult.OVERAGE);
     return {
       ...PcfRfCountSheetMapper.toResponseDto(record),
+      settlementStatus: settlement?.status ?? (isOpenVariance ? ('UNSETTLED' as const) : ('NOT_REQUIRED' as const)),
+      settledAmount: settlement?.settledAmount ?? 0,
+      settlementDocuments: settlement?.documents ?? [],
       countTime: normalizeCountTime(record.countTime),
       createdBy: name(record.createdByUserId),
       updatedBy: name(record.updatedByUserId),
@@ -509,6 +540,64 @@ export class PcfRfCountSheetService {
     );
     const actors = ids.length ? await this.core.users(ids) : [];
     return new Map(actors.map((actor) => [actor.id, actor.name]));
+  }
+
+  /** Settlement of each approved sheet with a shortage or overage (others need none, so they cost no query). */
+  private async settlementsFor(companyId: number, records: PcfRfCountSheetWithRelations[]) {
+    const settlements = new Map<string, CountSheetSettlement>();
+    if (!this.fundLifecycle) return settlements;
+    const open = records.filter(
+      (record) =>
+        record.status === PcfRfCountSheetStatus.APPROVED &&
+        (record.countResult === PcfRfCountResult.SHORTAGE || record.countResult === PcfRfCountResult.OVERAGE),
+    );
+    for (const record of open) settlements.set(record.id.toString(), await this.fundLifecycle.getCountSheetSettlement(this.prisma, companyId, record));
+    return settlements;
+  }
+
+  /**
+   * Count purpose (decision 2026-11-28, round 2). A TURNOVER count names the incoming custodian (an active employee,
+   * not the current one) of an active or suspended fund; a CLOSURE count is the final count of a fund being closed.
+   */
+  private async resolveCountPurpose(
+    tx: PrismaWrite,
+    companyId: number,
+    fund: Awaited<ReturnType<PcfRfCountSheetService['resolveSheetFund']>>,
+    requested: string | undefined,
+    incomingCustodianPartyId: string | null | undefined,
+  ): Promise<{ countPurpose: PcfRfCountPurpose; incomingCustodianPartyId: bigint | null }> {
+    const countPurpose = this.parseCountPurpose(requested ?? 'REGULAR');
+    if (countPurpose === 'CLOSURE' && fund.status !== FundStatus.FOR_CLOSURE) {
+      throw new BadRequestException(`Initiate the closure of fund ${fund.fundCode} before its closure count.`);
+    }
+    if (countPurpose !== 'TURNOVER') return { countPurpose, incomingCustodianPartyId: null };
+    if (fund.status !== FundStatus.ACTIVE && fund.status !== FundStatus.SUSPENDED) {
+      throw new BadRequestException(`Fund ${fund.fundCode} must be active or suspended for a custodian turnover.`);
+    }
+    const incomingId = cleanOptional(incomingCustodianPartyId ?? undefined);
+    if (!incomingId) throw new BadRequestException('Select the incoming custodian for the turnover count.');
+    const incoming = await resolveFundCustodian(tx, companyId, incomingId);
+    if (incoming.id === fund.custodianPartyId) throw new BadRequestException('The incoming custodian must differ from the current custodian.');
+    return { countPurpose, incomingCustodianPartyId: incoming.id };
+  }
+
+  private parseCountPurpose(value: string): PcfRfCountPurpose {
+    const purpose = value.trim().toUpperCase();
+    if (!(PcfRfCountPurposes as readonly string[]).includes(purpose)) throw new BadRequestException(`Unknown count purpose "${value}".`);
+    return purpose as PcfRfCountPurpose;
+  }
+
+  /** An approved sheet whose variance is being settled, or that handed the fund to a new custodian, stays approved. */
+  private async assertNotSettledOrTurnedOver(companyId: number, sheet: PcfRfCountSheetWithRelations) {
+    if (sheet.status !== PcfRfCountSheetStatus.APPROVED) return;
+    const turnover = await this.prisma.fundCustodianAssignment.count({ where: { companyId, turnoverCountSheetId: sheet.id } });
+    if (turnover > 0) throw new BadRequestException(`Count sheet ${sheet.sheetNo} completed a custodian turnover and cannot be cancelled.`);
+    const settlement = (await this.settlementsFor(companyId, [sheet])).get(sheet.id.toString());
+    if (settlement?.documents.length) {
+      throw new BadRequestException(
+        `Cancel the settlement documents of count sheet ${sheet.sheetNo} (${settlement.documents.map((doc) => doc.documentNo).join(', ')}) first.`,
+      );
+    }
   }
 
   private parseFundType(value: string): PcfRfCountSheetFundType {
@@ -560,12 +649,11 @@ export class PcfRfCountSheetService {
     );
   }
 
-  /** The authorized fund amount is entered on the sheet. A draft may leave it at zero; submitting needs an amount. */
-  private resolveAuthorizedFund(requested: number | undefined, current: number, status: PcfRfCountSheetStatus) {
-    const amount = roundMoney(requested ?? current);
-    if (amount < 0) throw new BadRequestException('The Authorized Fund Amount cannot be negative.');
-    if (status !== PcfRfCountSheetStatus.DRAFT && amount <= 0) throw new BadRequestException('Enter the Authorized Fund Amount.');
-    return amount;
+  /** A submitted sheet needs a fund with received funding as of the count. */
+  private assertSubmittable(status: PcfRfCountSheetStatus, authorizedFund: number) {
+    if (status !== PcfRfCountSheetStatus.DRAFT && authorizedFund <= 0) {
+      throw new BadRequestException('The fund had no received funding at the Date and Time of Count.');
+    }
   }
 
   /** The employee party linked to the logged-in user, used as the default custodian. */
@@ -576,37 +664,60 @@ export class PcfRfCountSheetService {
     });
   }
 
-  private async resolveSheetCustodian(
-    client: Pick<PrismaWrite, 'party'>,
+  /** The counted fund: its classification must match the sheet, and a fund that was never funded cannot be counted. */
+  private async resolveSheetFund(
+    client: Pick<PrismaWrite, 'fund'>,
     companyId: number,
-    requestedPartyId: string | undefined,
-    fallbackPartyId: bigint | null,
+    fundType: PcfRfCountSheetFundType | null,
+    fundIdText: string | undefined,
   ) {
-    const partyId = cleanOptional(requestedPartyId) ?? fallbackPartyId?.toString();
-    if (!partyId) throw new BadRequestException('Select a Custodian.');
-    return resolveCustodianParty(client, companyId, partyId);
+    const id = cleanOptional(fundIdText);
+    if (!id) throw new BadRequestException('Select the fund to count.');
+    const fund = await client.fund.findFirst({
+      where: { id: parsePositiveBigIntId(id, 'Fund ID'), companyId, deletedAt: null },
+      include: { custodianParty: { select: CustodianPartySelect }, responsibilityCenter: { select: { id: true, code: true, name: true } } },
+    });
+    if (!fund) throw new BadRequestException('Select a valid fund.');
+    if (fundType && fund.classification !== fundType) {
+      throw new BadRequestException(fundType === 'PETTY_CASH' ? 'Select a Petty Cash fund.' : 'Select a Revolving Fund.');
+    }
+    if (fund.status === FundStatus.PENDING) throw new BadRequestException(`Fund ${fund.fundCode} has not been funded yet.`);
+    if (fund.status === FundStatus.CLOSED) throw new BadRequestException(`Fund ${fund.fundCode} is closed and cannot be counted again.`);
+    return fund;
   }
 
-  /**
-   * Optional responsibility center of the company, stored with code and name snapshots.
-   * An inactive center is accepted only when the sheet already uses it.
-   */
-  private async resolveResponsibilityCenter(
-    client: Pick<PrismaWrite, 'responsibilityCenter'>,
-    companyId: number,
-    requestedId: string | null | undefined,
-    currentId?: bigint | null,
-  ) {
-    const id = cleanOptional(requestedId ?? undefined);
-    if (!id) return { responsibilityCenterId: null, responsibilityCenterCodeSnapshot: null, responsibilityCenterSnapshot: null };
-    const center = await client.responsibilityCenter.findFirst({
-      where: { id: parsePositiveBigIntId(id, 'Responsibility Center ID'), companyId, deletedAt: null },
-      select: { id: true, code: true, name: true, status: true },
-    });
-    if (!center) throw new BadRequestException('Select a Responsibility Center from this company.');
-    if (center.status !== ResponsibilityCenterStatus.ACTIVE && center.id !== currentId)
-      throw new BadRequestException('The selected Responsibility Center is inactive.');
-    return { responsibilityCenterId: center.id, responsibilityCenterCodeSnapshot: center.code, responsibilityCenterSnapshot: center.name };
+  /** Fund, custodian, responsibility center and currency snapshots, read-only on the sheet. */
+  private fundSnapshot(fund: Awaited<ReturnType<PcfRfCountSheetService['resolveSheetFund']>>) {
+    return {
+      fundId: fund.id,
+      fundCodeSnapshot: fund.fundCode,
+      fundNameSnapshot: fund.fundName,
+      currencyCode: fund.currencyCode,
+      custodianPartyId: fund.custodianPartyId,
+      custodianCodeSnapshot: fund.custodianParty.partyCodeNo,
+      custodianNameSnapshot: partyDisplayName(fund.custodianParty),
+      responsibilityCenterId: fund.responsibilityCenter.id,
+      responsibilityCenterCodeSnapshot: fund.responsibilityCenter.code,
+      responsibilityCenterSnapshot: fund.responsibilityCenter.name,
+    };
+  }
+
+  private totalsData(cash: number, pulled: Awaited<ReturnType<PcfRfCountSheetService['pullSources']>>, totals: ReturnType<typeof computeCountSheetTotals>) {
+    return {
+      countedAt: pulled.countedAt,
+      totalCashOnHand: new Prisma.Decimal(cash),
+      totalUnreleasedChecks: new Prisma.Decimal(pulled.unreleasedTotal),
+      // Kept for older screens: cash plus the checks on hand.
+      totalCashAndChecks: new Prisma.Decimal(roundMoney(cash + pulled.onHandTotal)),
+      totalOutstandingPcvs: new Prisma.Decimal(pulled.voucherTotal),
+      actualPettyCashOnHand: new Prisma.Decimal(cash),
+      totalEligibleItems: new Prisma.Decimal(pulled.onHandTotal),
+      totalFundAccountedFor: new Prisma.Decimal(totals.totalFundAccountedFor),
+      authorizedFundAmount: new Prisma.Decimal(pulled.authorizedFund),
+      settlementAdjustmentAmount: new Prisma.Decimal(pulled.settlementAdjustmentAmount),
+      overShortAmount: new Prisma.Decimal(totals.overShortAmount),
+      countResult: totals.countResult,
+    };
   }
 
   private writeAudit(
@@ -630,15 +741,25 @@ export class PcfRfCountSheetService {
     });
   }
 
-  private async pullSources(tx: PrismaWrite, companyId: number, fundType: PcfRfCountSheetFundType, custodianPartyId: bigint) {
-    const [checks, vouchers] = await Promise.all([
-      this.sources.findUnreleasedChecks(companyId, custodianPartyId, tx),
-      this.sources.findOutstandingVouchers(companyId, fundType, custodianPartyId, tx),
-    ]);
+  /** Pulls the fund's sources at the cutoff and freezes them as the sheet's rows. */
+  private async pullSources(
+    tx: PrismaWrite,
+    companyId: number,
+    fund: { id: bigint; classification: FundClassification },
+    countedAt: Date,
+    onHandKeys: string[] = [],
+  ) {
+    const sources = await this.sources.pullForFund(companyId, fund, countedAt, tx);
+    const onHand = new Set(onHandKeys.map((key) => key.toUpperCase()));
+    const isOnHand = (check: (typeof sources.checks)[number]) => check.status === 'RELEASED' && onHand.has(check.key.toUpperCase());
     return {
-      checkTotal: checks.total,
-      voucherTotal: vouchers.total,
-      checkRows: checks.records.map((check, index) => ({
+      countedAt,
+      authorizedFund: sources.authorizedAmount,
+      settlementAdjustmentAmount: sources.settlementAdjustmentAmount ?? 0,
+      unreleasedTotal: sources.unreleasedCheckTotal,
+      voucherTotal: sources.outstandingVoucherTotal,
+      onHandTotal: roundMoney(sources.checks.filter(isOnHand).reduce((sum, check) => sum + check.amount, 0)),
+      checkRows: sources.checks.map((check, index) => ({
         dvId: BigInt(check.dvId),
         dvNo: check.dvNo,
         bankName: check.bankName,
@@ -647,9 +768,11 @@ export class PcfRfCountSheetService {
         checkNo: check.checkNo,
         checkDate: check.date ? new Date(check.date) : null,
         amount: new Prisma.Decimal(check.amount),
+        isOnHand: isOnHand(check),
+        checkStatusSnapshot: check.status,
         sortOrder: index,
       })),
-      voucherRows: vouchers.records.map((voucher, index) => ({
+      voucherRows: sources.vouchers.map((voucher, index) => ({
         // Count sheet vouchers link to their real source document by foreign key.
         pettyCashVoucherId: voucher.sourceModule === 'PCV' ? BigInt(voucher.id) : null,
         revolvingFundId: voucher.sourceModule === 'RF' ? BigInt(voucher.id) : null,

@@ -159,6 +159,15 @@ export class OfficialReceiptResponseDto {
   @ApiPropertyOptional({ nullable: true })
   referenceNo!: string | null;
 
+  @ApiPropertyOptional({ nullable: true, description: 'Fund returned through this receipt (Copy From Fund)' })
+  fundId!: string | null;
+
+  @ApiPropertyOptional({ nullable: true, enum: ['DECREASE', 'CLOSURE'], enumName: 'FundReturnPurpose' })
+  fundReturnPurpose!: 'DECREASE' | 'CLOSURE' | null;
+
+  @ApiPropertyOptional({ nullable: true, description: 'PCF/RF Count Sheet whose shortage or overage this receipt settles' })
+  pcfRfCountSheetId!: string | null;
+
   @ApiPropertyOptional({ nullable: true, description: 'Service Invoice this receipt was copied from' })
   serviceInvoiceId!: string | null;
 

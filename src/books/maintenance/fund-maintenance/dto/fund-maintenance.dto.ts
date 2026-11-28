@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
-import { IsEnum, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
+import { IsDateString, IsEnum, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
 import { FundClassification, FundStatus } from '#gr8neo/prisma/books';
 import { toOptionalInt } from '../../../../common/utils/dto-transform.util';
 
@@ -18,11 +18,42 @@ export class CreateFundMaintenanceDto {
 
 export class UpdateFundMaintenanceDto extends PartialType(CreateFundMaintenanceDto) {}
 
-/** Only an active fund can be suspended and only a suspended fund reactivated. Closure is a separate process. */
+/**
+ * ACTIVE <-> SUSPENDED; ACTIVE/SUSPENDED -> FOR_CLOSURE (initiate closure); FOR_CLOSURE -> ACTIVE (cancel closure,
+ * only while no closure return is live). CLOSED is set by POST :id/close once the closure is complete.
+ */
 export class UpdateFundMaintenanceStatusDto {
-  @ApiProperty({ enum: [FundStatus.ACTIVE, FundStatus.SUSPENDED] })
-  @IsIn([FundStatus.ACTIVE, FundStatus.SUSPENDED])
+  @ApiProperty({ enum: [FundStatus.ACTIVE, FundStatus.SUSPENDED, FundStatus.FOR_CLOSURE] })
+  @IsIn([FundStatus.ACTIVE, FundStatus.SUSPENDED, FundStatus.FOR_CLOSURE])
   status!: FundStatus;
+
+  @ApiPropertyOptional({ maxLength: 500, description: 'Reason, kept in the audit trail' }) @IsOptional() @IsString() @MaxLength(500) remarks?: string;
+}
+
+/** Custodian turnover (decision 2026-11-28, round 2): completed from an approved, settled TURNOVER count sheet. */
+export class FundTurnoverDto {
+  @ApiProperty({ description: 'The approved TURNOVER count sheet that names the incoming custodian', example: '9' })
+  @IsString()
+  @IsNotEmpty()
+  countSheetId!: string;
+  @ApiPropertyOptional({ maxLength: 500 }) @IsOptional() @IsString() @MaxLength(500) remarks?: string;
+}
+
+export class FundCloseDto {
+  @ApiPropertyOptional({ maxLength: 500 }) @IsOptional() @IsString() @MaxLength(500) remarks?: string;
+}
+
+export class GetFundHistoryQueryDto {
+  @ApiPropertyOptional({ description: 'Inclusive ISO date-time cutoff' }) @IsOptional() @IsDateString() from?: string;
+  @ApiPropertyOptional({ description: 'Inclusive ISO date-time cutoff' }) @IsOptional() @IsDateString() to?: string;
+  @ApiPropertyOptional({ default: 1 }) @IsOptional() @Transform(({ value }) => toOptionalInt(value)) @IsInt() @Min(1) page?: number;
+  @ApiPropertyOptional({ default: 50, maximum: 500 }) @IsOptional() @Transform(({ value }) => toOptionalInt(value)) @IsInt() @Min(1) @Max(500) limit?: number;
+}
+
+/** Organizational reassignment of an existing fund. Historical documents keep their responsibility center snapshot. */
+export class FundResponsibilityCenterReassignDto {
+  @ApiProperty({ example: '4' }) @IsString() @IsNotEmpty() responsibilityCenterId!: string;
+  @ApiProperty({ maxLength: 500 }) @IsString() @IsNotEmpty() @MaxLength(500) reason!: string;
 }
 
 export const FundMaintenanceSortFields = ['fundCode', 'fundName', 'classification', 'status', 'createdAt', 'updatedAt'] as const;

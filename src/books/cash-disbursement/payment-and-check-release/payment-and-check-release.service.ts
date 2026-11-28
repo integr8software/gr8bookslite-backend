@@ -26,7 +26,6 @@ export const PaymentAndCheckReleaseModuleCode = 'CHKR';
 const ViewDenied = 'You do not have permission to view Payment / Check Release.';
 const UpdateDenied = 'You do not have permission to change check statuses.';
 const DefaultLimit = 10;
-const toDateText = (value: Date | null | undefined) => (value ? value.toISOString().slice(0, 10) : null);
 
 const voucherInclude = {
   details: {
@@ -138,9 +137,9 @@ export class PaymentAndCheckReleaseService {
         ...check,
         releaseStatus,
         allowedStatuses: DisbursementVoucherCheckStatusTransitions[releaseStatus],
-        releasedAt: toDateText(release?.releasedAt),
+        releasedAt: release?.releasedAt ? release.releasedAt.toISOString() : null,
         releasedTo: release?.releasedTo ?? null,
-        clearedAt: toDateText(release?.clearedAt),
+        clearedAt: release?.clearedAt ? release.clearedAt.toISOString() : null,
         cancelledAt: release?.cancelledAt ? release.cancelledAt.toISOString() : null,
         remarks: release?.remarks ?? null,
         lastCorrectionReason: release?.lastCorrectionReason ?? null,

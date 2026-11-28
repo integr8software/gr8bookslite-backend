@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  FundClassification,
   CashVoucherStatus,
   DisbursementVoucherStatus,
   Party,
@@ -23,6 +24,7 @@ import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-n
 import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { roundMoney } from '../../../common/utils/money.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { FundLifecycleSyncService, type SpendingFundSnapshot } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { resolveTaxId } from '../../../common/utils/tax.util';
 import {
@@ -57,6 +59,19 @@ const ProtectedPettyCashReplenishmentStatuses: PettyCashReplenishmentStatus[] = 
   PettyCashReplenishmentStatus.CANCELLED,
 ];
 
+/** A replenishment belongs to one fund; its party is always the fund custodian (decision 2026-11-28). */
+function toReplenishmentFundData(fund: SpendingFundSnapshot | null) {
+  if (!fund) return { fundId: null, fundCodeSnapshot: null, fundNameSnapshot: null };
+  return {
+    fundId: fund.fundId,
+    fundCodeSnapshot: fund.fundCodeSnapshot,
+    fundNameSnapshot: fund.fundNameSnapshot,
+    partyId: fund.custodianPartyId,
+    partyCodeSnapshot: fund.custodianCodeSnapshot,
+    partyNameSnapshot: fund.custodianNameSnapshot,
+  };
+}
+
 @Injectable()
 export class PettyCashReplenishmentService {
   private get prisma() {
@@ -67,6 +82,7 @@ export class PettyCashReplenishmentService {
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
     private readonly companyCurrencyService: CompanyCurrencyService,
+    private readonly fundLifecycle: FundLifecycleSyncService,
   ) {}
 
   async findAll(user: AuthUser, query: GetPettyCashReplenishmentListQueryDto) {
@@ -271,6 +287,17 @@ export class PettyCashReplenishmentService {
       }
 
       const currencyCode = cleanCurrencyCode(dto.currencyCode ?? dto.currency ?? 'PHP') ?? 'PHP';
+      const fundIdText = dto.fundId;
+      const fund = fundIdText
+        ? await this.fundLifecycle.resolveSpendingFund(tx, {
+            companyId,
+            fundId: parsePositiveBigIntId(fundIdText, 'Fund ID'),
+            classification: FundClassification.PETTY_CASH,
+            branchUnitId: branchUnitId,
+            currencyCode,
+            isReplenishment: true,
+          })
+        : null;
 
       let calculatedAmount = dto.amount ?? 0;
       if (dto.details && dto.details.length > 0) {
@@ -281,6 +308,7 @@ export class PettyCashReplenishmentService {
         branchUnitId,
         companyId,
         currencyCode,
+        fundId: fund?.fundId ?? null,
         details: dto.details,
       });
 
@@ -308,6 +336,7 @@ export class PettyCashReplenishmentService {
           exchangeRate: dto.exchangeRate ?? 1.0,
           amount: calculatedAmount,
           remarks: cleanOptional(dto.remarks) ?? undefined,
+          ...toReplenishmentFundData(fund),
           status: targetStatus,
           createdByUserId: user.id,
           ...this.getPostedAuditData(targetStatus, user.id),
@@ -378,6 +407,18 @@ export class PettyCashReplenishmentService {
     return this.prisma.$transaction(async (tx) => {
       const currencyCode =
         dto.currencyCode || dto.currency ? (cleanCurrencyCode(dto.currencyCode ?? dto.currency ?? 'PHP') ?? existing.currencyCode) : existing.currencyCode;
+      // The fund is re-validated on every save: its status, branch or currency may have changed.
+      const fundIdText = dto.fundId !== undefined ? dto.fundId : existing.fundId?.toString();
+      const fund = fundIdText
+        ? await this.fundLifecycle.resolveSpendingFund(tx, {
+            companyId,
+            fundId: parsePositiveBigIntId(fundIdText, 'Fund ID'),
+            classification: FundClassification.PETTY_CASH,
+            branchUnitId: branchUnitId ?? null,
+            currencyCode,
+            isReplenishment: true,
+          })
+        : null;
 
       let calculatedAmount = dto.amount !== undefined ? dto.amount : Number(existing.amount);
       if (dto.details && dto.details.length > 0) {
@@ -417,6 +458,7 @@ export class PettyCashReplenishmentService {
         branchUnitId,
         companyId,
         currencyCode,
+        fundId: fund?.fundId ?? null,
         currentTargetId: recordId,
         details: dto.details,
       });
@@ -449,6 +491,7 @@ export class PettyCashReplenishmentService {
           exchangeRate: dto.exchangeRate ?? existing.exchangeRate,
           amount: calculatedAmount,
           remarks: dto.remarks !== undefined ? (cleanOptional(dto.remarks) ?? undefined) : (existing.remarks ?? undefined),
+          ...toReplenishmentFundData(fund),
           status: targetStatus,
           updatedByUserId: user.id,
           ...(existing.status !== PettyCashReplenishmentStatus.APPROVED ? this.getPostedAuditData(targetStatus, user.id) : {}),
@@ -685,6 +728,7 @@ export class PettyCashReplenishmentService {
   }
 
   private assertPettyCashReplenishmentReady(record: {
+    fundId?: bigint | null;
     partyCodeSnapshot: string | null;
     partyNameSnapshot: string | null;
     amount: Prisma.Decimal;
@@ -693,6 +737,7 @@ export class PettyCashReplenishmentService {
       grossAmount: Prisma.Decimal;
     }>;
   }) {
+    if (!record.fundId) throw new BadRequestException('Select the Petty Cash Fund this replenishment restores.');
     if (!record.partyCodeSnapshot?.trim() || !record.partyNameSnapshot?.trim()) {
       throw new BadRequestException('Select a party before submitting this Petty Cash Replenishment.');
     }
@@ -848,6 +893,8 @@ export class PettyCashReplenishmentService {
       companyId: number;
       currencyCode: string;
       currentTargetId?: bigint;
+      /** Fund of the replenishment: every source voucher must be paid from it. */
+      fundId: bigint | null;
       details?: PettyCashReplenishmentDetailDto[];
     },
   ) {
@@ -866,8 +913,10 @@ export class PettyCashReplenishmentService {
               currencyCode: true,
               details: { select: { netPayableAmount: true, grossAmount: true } },
               id: true,
+              fundId: true,
               partyCodeSnapshot: true,
               partyId: true,
+              releasedAt: true,
               status: true,
               transactionNo: true,
             },
@@ -895,12 +944,21 @@ export class PettyCashReplenishmentService {
             netPayableAmount: roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.netPayableAmount), 0)),
             grossAmount: roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.grossAmount), 0)),
             isAvailable: record.status === PettyCashVoucherStatus.APPROVED,
+            fundId: record.fundId,
+            releasedAt: record.releasedAt,
             partyCodeSnapshot: record.partyCodeSnapshot,
             partyId: record.partyId,
           }
         : null;
       if (!sourceSummary) {
         throw new BadRequestException(`${allocation.source} ${allocation.transactionNo} was not found.`);
+      }
+      if (input.fundId && sourceSummary.fundId !== input.fundId) {
+        throw new BadRequestException(`${allocation.source} ${allocation.transactionNo} is paid from another fund.`);
+      }
+      // Only cash already handed out can be replenished.
+      if (!sourceSummary.releasedAt) {
+        throw new BadRequestException(`${allocation.source} ${allocation.transactionNo} cash is not released yet.`);
       }
       if (input.branchUnitId && sourceSummary.branchUnitId !== input.branchUnitId) {
         throw new BadRequestException(`${allocation.source} ${allocation.transactionNo} belongs to a different branch.`);

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { FundMaintenanceModule } from '../../maintenance/fund-maintenance/fund-maintenance.module';
 import { AccessControlModule } from '../../../common/access/access-control.module';
 import { CompanyCurrencyModule } from '../../../common/currency/company-currency.module';
 import { PrismaModule } from '../../../prisma/prisma.module';
@@ -29,6 +30,7 @@ import { CashVoucherAccountingService } from './services/cash-voucher-accounting
     PettyCashReplenishmentModule,
     RevolvingFundReplenishmentModule,
     RequestForPaymentModule,
+    FundMaintenanceModule,
     TablePreferencesModule,
     TransactionNumberSequencesModule,
   ],

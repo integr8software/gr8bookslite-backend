@@ -1,103 +1,99 @@
+import { FundClassification } from '#gr8neo/prisma/books';
 import { PcfRfCountSheetSourcesService } from './pcf-rf-count-sheet-sources.service';
 
-const dv = (overrides: Record<string, unknown>) => ({
-  id: 41n,
-  transactionNo: 'DV000041',
-  amount: '1500.00',
-  documentDate: new Date('2026-11-20T00:00:00.000Z'),
-  creditAccountId: 900n,
-  partyNameSnapshot: 'Ana Custodian',
-  paymentDetails: { checkNo: '000123', checkDate: '2026-11-21', bankName: 'BDO', payee: 'Ana Custodian' },
-  details: [],
-  checkReleases: [],
+const cutoff = new Date('2026-11-27T10:00:00+08:00');
+const fund = { id: 1n, classification: FundClassification.PETTY_CASH };
+
+const pcv = (id: bigint, amount: number, overrides: Record<string, unknown> = {}) => ({
+  id,
+  transactionNo: `PCV-${id}`,
+  documentDate: new Date('2026-11-20'),
+  partyNameSnapshot: 'Requestor',
+  remarks: 'Supplies',
+  amount,
+  details: [{ partyNameSnapshot: 'Supplier', particulars: 'Supplies' }],
   ...overrides,
 });
 
-describe('PcfRfCountSheetSourcesService', () => {
-  it('lists unreleased checks of Posted/Closed DVs payable to the custodian and skips released ones', async () => {
-    const released = dv({ id: 42n, transactionNo: 'DV000042', paymentDetails: { checkNo: '000124' } });
-    released.checkReleases = [{ checkNo: '000124', status: 'RELEASED' }] as never;
-    const undone = dv({ id: 43n, transactionNo: 'DV000043', paymentDetails: { checkNo: '000125' } });
-    undone.checkReleases = [{ checkNo: '000125', status: 'UNRELEASED' }] as never;
-    const findMany = jest.fn().mockResolvedValue([dv({}), released, undone]);
-    const service = new PcfRfCountSheetSourcesService({ persistence: { disbursementVoucher: { findMany } } } as never);
+const dv = (checkNo: string, release?: Record<string, unknown>) => ({
+  id: 9n,
+  transactionNo: 'DV-9',
+  amount: 4000,
+  documentDate: new Date('2026-11-25'),
+  creditAccountId: null,
+  partyNameSnapshot: 'Custodian',
+  paymentDetails: { checkNo, bankName: 'Bank' },
+  details: [],
+  checkReleases: release ? [{ checkNo, ...release }] : [],
+});
 
-    const result = await service.findUnreleasedChecks(7, 12n);
+function setup(options: { vouchers?: unknown[]; lines?: unknown[]; received?: Map<string, number>; dvs?: unknown[] }) {
+  const tx = {
+    pettyCashReplenishment: { findMany: jest.fn().mockResolvedValue([{ id: 40n }]) },
+    disbursementVoucher: { findMany: jest.fn().mockResolvedValue(options.dvs ?? []) },
+    pettyCashVoucher: { findMany: jest.fn().mockResolvedValue(options.vouchers ?? []) },
+    pettyCashReplenishmentDetail: { findMany: jest.fn().mockResolvedValue(options.lines ?? []) },
+  };
+  const balance = { getBalance: jest.fn().mockResolvedValue({ authorizedAmount: 10000, receivedByReplenishment: options.received ?? new Map() }) };
+  const service = new PcfRfCountSheetSourcesService({ persistence: tx } as never, balance as never);
+  return { tx, balance, service };
+}
 
-    expect(findMany.mock.calls[0][0].where).toEqual({ companyId: 7, deletedAt: null, partyId: 12n, status: { in: ['POSTED', 'CLOSED'] } });
-    expect(result.records.map((check) => [check.dvNo, check.checkNo])).toEqual([
-      ['DV000041', '000123'],
-      ['DV000043', '000125'],
-    ]);
-    expect(result.records[0]).toEqual({
-      dvId: '41',
-      dvNo: 'DV000041',
-      date: '2026-11-21',
-      bankName: 'BDO',
-      checkNo: '000123',
-      payee: 'Ana Custodian',
-      amount: 1500,
-    });
-    expect(result.total).toBe(3000);
+describe('PcfRfCountSheetSourcesService.pullForFund', () => {
+  it('includes only the settlement adjustments computed at this count cutoff', async () => {
+    const { service, tx, balance } = setup({});
+    balance.getBalance.mockResolvedValue({ authorizedAmount: 10000, receivedByReplenishment: new Map(), settlementAdjustmentAmount: -500 });
+    expect(await service.pullForFund(7, fund, cutoff, tx as never)).toMatchObject({ authorizedAmount: 10000, settlementAdjustmentAmount: -500 });
+    expect(balance.getBalance).toHaveBeenCalledWith(7, 1n, { asOf: cutoff, client: tx });
+  });
+  it('lists the fund’s released, unreplenished vouchers and reads balances as of the cutoff', async () => {
+    const { service, tx, balance } = setup({ vouchers: [pcv(1n, 1500), pcv(2n, 2500)] });
+    const result = await service.pullForFund(7, fund, cutoff, tx as never);
+    expect(balance.getBalance).toHaveBeenCalledWith(7, 1n, { asOf: cutoff, client: tx });
+    expect(tx.pettyCashVoucher.findMany.mock.calls[0][0].where).toMatchObject({ companyId: 7, fundId: 1n, releasedAt: { lte: cutoff } });
+    expect(result).toMatchObject({ authorizedAmount: 10000, outstandingVoucherTotal: 4000 });
   });
 
-  it('treats cleared and cancelled checks as not outstanding', async () => {
-    const cleared = dv({ id: 44n, transactionNo: 'DV000044', paymentDetails: { checkNo: '000126' } });
-    cleared.checkReleases = [{ checkNo: '000126', status: 'CLEARED' }] as never;
-    const cancelled = dv({ id: 45n, transactionNo: 'DV000045', paymentDetails: { checkNo: '000127' } });
-    cancelled.checkReleases = [{ checkNo: '000127', status: 'CANCELLED' }] as never;
-    const findMany = jest.fn().mockResolvedValue([dv({}), cleared, cancelled]);
-    const service = new PcfRfCountSheetSourcesService({ persistence: { disbursementVoucher: { findMany } } } as never);
-
-    const result = await service.findUnreleasedChecks(7, 12n);
-
-    expect(result.records.map((check) => check.checkNo)).toEqual(['000123']);
+  it('reduces only the part of a voucher a partly received replenishment covers (requirement §20.3)', async () => {
+    const { service, tx } = setup({
+      vouchers: [pcv(1n, 4000)],
+      lines: [{ replenishmentId: 40n, lineNumber: 1, netPayableAmount: 4000, pettyCashVoucherId: 1n }],
+      received: new Map([['40', 2000]]),
+    });
+    const result = await service.pullForFund(7, fund, cutoff, tx as never);
+    expect(result.vouchers).toEqual([expect.objectContaining({ id: '1', amount: 2000 })]);
+    expect(result.outstandingVoucherTotal).toBe(2000);
   });
 
-  it('keeps a PCV outstanding unless a For Approval, Saved or Closed replenishment holds it', async () => {
-    const findMany = jest.fn().mockResolvedValue([
-      {
-        id: 9n,
-        transactionNo: 'PCV000009',
-        documentDate: new Date('2026-11-18T00:00:00.000Z'),
-        partyNameSnapshot: 'Ana Custodian',
-        remarks: null,
-        amount: '350.00',
-        details: [
-          { partyNameSnapshot: 'Office Depot', particulars: 'Bond paper' },
-          { partyNameSnapshot: 'Office Depot', particulars: 'Folders' },
-        ],
-      },
-    ]);
-    const service = new PcfRfCountSheetSourcesService({ persistence: { pettyCashVoucher: { findMany } } } as never);
+  it('shows an unreleased replenishment check separately without adding it (requirement §20.1)', async () => {
+    const { service, tx } = setup({ vouchers: [pcv(1n, 4000)], dvs: [dv('000123')] });
+    const result = await service.pullForFund(7, fund, cutoff, tx as never);
+    expect(result.checks).toEqual([expect.objectContaining({ key: '9:000123', status: 'UNRELEASED', amount: 4000 })]);
+    expect(result).toMatchObject({ unreleasedCheckTotal: 4000, outstandingVoucherTotal: 4000 });
+  });
 
-    const result = await service.findOutstandingVouchers(7, 'PETTY_CASH', 12n);
-
-    expect(findMany.mock.calls[0][0].where).toEqual({
-      companyId: 7,
-      deletedAt: null,
-      partyId: 12n,
-      status: { in: ['APPROVED', 'CLOSED'] },
-      // Draft, Disapproved and Cancelled replenishments are not listed, so they never exclude the PCV.
-      replenishmentDetails: { none: { replenishment: { deletedAt: null, status: { in: ['FOR_APPROVAL', 'APPROVED', 'CLOSED'] } } } },
-    });
-    expect(result).toEqual({
-      records: [
-        { sourceModule: 'PCV', id: '9', voucherNo: 'PCV000009', date: '2026-11-18', payee: 'Office Depot', particulars: 'Bond paper; Folders', amount: 350 },
-      ],
-      total: 350,
+  it('only reads checks of DVs that fund the fund or pay its replenishments', async () => {
+    const { service, tx } = setup({});
+    await service.pullForFund(7, fund, cutoff, tx as never);
+    expect(tx.disbursementVoucher.findMany.mock.calls[0][0].where).toMatchObject({
+      postedAt: { lte: cutoff },
+      OR: [{ fundId: 1n }, { details: { some: { pettyCashReplenishmentId: { in: [40n] } } } }],
     });
   });
 
-  it('uses Revolving Funds and their replenishments for a revolving fund count', async () => {
-    const findMany = jest.fn().mockResolvedValue([]);
-    const service = new PcfRfCountSheetSourcesService({ persistence: { revolvingFund: { findMany } } } as never);
+  it.each([
+    ['released before the cutoff is a candidate for on hand', { status: 'RELEASED', releasedAt: new Date('2026-11-27T09:00:00+08:00') }, 'RELEASED'],
+    ['released after the cutoff is still unreleased at the count', { status: 'RELEASED', releasedAt: new Date('2026-11-27T14:00:00+08:00') }, 'UNRELEASED'],
+  ])('treats a check %s', async (_label, release, status) => {
+    const { service, tx } = setup({ dvs: [dv('000123', release)] });
+    const result = await service.pullForFund(7, fund, cutoff, tx as never);
+    expect(result.checks[0]?.status).toBe(status);
+  });
 
-    await expect(service.findOutstandingVouchers(7, 'REVOLVING_FUND', 12n)).resolves.toEqual({ records: [], total: 0 });
-    expect(findMany.mock.calls[0][0].where).toMatchObject({
-      partyId: 12n,
-      status: { in: ['APPROVED', 'CLOSED'] },
-      replenishmentDetails: { none: { replenishment: { deletedAt: null, status: { in: ['FOR_APPROVAL', 'APPROVED', 'CLOSED'] } } } },
+  it('leaves out a check cleared before the cutoff (it is cash now)', async () => {
+    const { service, tx } = setup({
+      dvs: [dv('000123', { status: 'CLEARED', releasedAt: new Date('2026-11-26T09:00:00+08:00'), clearedAt: new Date('2026-11-26T15:00:00+08:00') })],
     });
+    expect((await service.pullForFund(7, fund, cutoff, tx as never)).checks).toEqual([]);
   });
 });

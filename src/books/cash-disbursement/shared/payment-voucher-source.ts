@@ -17,6 +17,7 @@ export const PaymentVoucherSourceModules = [
   'PETTY_CASH_REPLENISHMENT',
   'REVOLVING_FUND_REPLENISHMENT',
   'JOURNAL_VOUCHER',
+  'FUND',
 ] as const;
 export type PaymentVoucherSourceModule = (typeof PaymentVoucherSourceModules)[number];
 
@@ -30,6 +31,7 @@ export const PaymentVoucherSourceModuleLabels: Record<PaymentVoucherSourceModule
   PETTY_CASH_REPLENISHMENT: 'Petty Cash Replenishment',
   REVOLVING_FUND_REPLENISHMENT: 'Revolving Fund Replenishment',
   JOURNAL_VOUCHER: 'Journal Voucher',
+  FUND: 'Fund Establishment / Increase',
 };
 
 /** Line columns that link a consumed source, in the order they are checked. */
@@ -141,8 +143,17 @@ export function getPaymentVoucherLineSourceModule(line: StoredLineSource): Payme
  * The voucher's Copy From module, from its lines (and the reimbursement settlement link).
  * One voucher copies from one module; mixing modules is rejected on save.
  */
-export function resolvePaymentVoucherSourceModule(lines: StoredLineSource[], cashAdvanceReimbursementId?: bigint | null): PaymentVoucherSourceModule | null {
+export function resolvePaymentVoucherSourceModule(
+  lines: StoredLineSource[],
+  cashAdvanceReimbursementId?: bigint | null,
+  fundId?: bigint | null,
+): PaymentVoucherSourceModule | null {
   const modules = new Set(lines.map(getPaymentVoucherLineSourceModule).filter((module): module is PaymentVoucherSourceModule => module !== null));
+  // Copy From Fund (establishment or increase) is a header link, like the Cash Advance reimbursement.
+  if (fundId) {
+    if (modules.size > 0 || cashAdvanceReimbursementId) throw new BadRequestException('A fund payment cannot also copy from another source.');
+    return 'FUND';
+  }
   if (cashAdvanceReimbursementId) {
     if (modules.size > 0) throw new BadRequestException('A Cash Advance reimbursement cannot also copy lines from another source.');
     return 'CASH_ADVANCE_REIMBURSEMENT';
@@ -152,7 +163,12 @@ export function resolvePaymentVoucherSourceModule(lines: StoredLineSource[], cas
 }
 
 /** Read-side Copy From module of a saved voucher (never throws; save already rejects mixed modules). */
-export function derivePaymentVoucherSourceModule(lines: StoredLineSource[], cashAdvanceReimbursementId?: bigint | null): PaymentVoucherSourceModule | null {
+export function derivePaymentVoucherSourceModule(
+  lines: StoredLineSource[],
+  cashAdvanceReimbursementId?: bigint | null,
+  fundId?: bigint | null,
+): PaymentVoucherSourceModule | null {
+  if (fundId) return 'FUND';
   if (cashAdvanceReimbursementId) return 'CASH_ADVANCE_REIMBURSEMENT';
   for (const line of lines) {
     const module = getPaymentVoucherLineSourceModule(line);

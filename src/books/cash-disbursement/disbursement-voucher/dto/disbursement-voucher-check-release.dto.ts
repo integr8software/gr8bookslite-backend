@@ -23,12 +23,18 @@ export class SetDisbursementVoucherCheckReleaseDto {
   @IsIn(DisbursementVoucherCheckReleaseStatuses)
   status!: DisbursementVoucherCheckReleaseStatus;
 
-  @ApiPropertyOptional({ description: 'Release date. Required when status is RELEASED.', example: '2026-11-22' })
+  @ApiPropertyOptional({
+    description: 'Release date and time (ISO; without an offset it is Manila time, a date alone means 00:00). Required when status is RELEASED.',
+    example: '2026-11-22T14:00:00+08:00',
+  })
   @IsOptional()
   @IsDateString()
   releasedAt?: string;
 
-  @ApiPropertyOptional({ description: 'Date the check cleared at the bank. Required when status is CLEARED.', example: '2026-11-25' })
+  @ApiPropertyOptional({
+    description: 'Date and time the check cleared at the bank (same format). Required when status is CLEARED.',
+    example: '2026-11-25T09:00:00+08:00',
+  })
   @IsOptional()
   @IsDateString()
   clearedAt?: string;

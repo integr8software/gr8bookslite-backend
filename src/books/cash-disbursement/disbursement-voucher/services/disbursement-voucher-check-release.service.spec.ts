@@ -29,7 +29,16 @@ function setup(overrides: Record<string, unknown> = {}, releases: Array<Record<s
   };
   const core = { assertCompanyAccess: jest.fn(), users: jest.fn().mockResolvedValue([{ id: 5, name: 'Cashier' }]) };
   const settlement = { assertDisbursementVoucherCheckRevertible: jest.fn(), onDisbursementVoucherChecksChanged: jest.fn() };
-  return { tx, settlement, service: new DisbursementVoucherCheckReleaseService({ persistence: prisma } as never, core as never, settlement as never) };
+  return {
+    tx,
+    settlement,
+    service: new DisbursementVoucherCheckReleaseService(
+      { persistence: prisma } as never,
+      core as never,
+      settlement as never,
+      { syncForVoucher: jest.fn() } as never,
+    ),
+  };
 }
 
 describe('DisbursementVoucherCheckReleaseService', () => {
@@ -109,7 +118,7 @@ describe('DisbursementVoucherCheckReleaseService', () => {
     await cleared.service.setRelease(user, '41', { checkNo: '000123', status: 'CLEARED', clearedAt: '2026-11-25' });
     expect(cleared.tx.disbursementVoucherCheckRelease.update).toHaveBeenCalledWith({
       where: { id: 1n },
-      data: expect.objectContaining({ status: 'CLEARED', clearedAt: new Date('2026-11-25'), clearedByUserId: 5 }),
+      data: expect.objectContaining({ status: 'CLEARED', clearedAt: new Date('2026-11-25T00:00:00+08:00'), clearedByUserId: 5 }),
     });
   });
 
@@ -149,7 +158,9 @@ describe('DisbursementVoucherCheckReleaseService', () => {
     await expect(setup({}, released).service.list(user, '41')).resolves.toMatchObject({
       dvNo: 'DV000041',
       canRelease: true,
-      checks: [{ checkNo: '000123', releaseStatus: 'RELEASED', releasedAt: '2026-11-21', releasedTo: 'Ana', releasedBy: 'Cashier', amount: 1500 }],
+      checks: [
+        { checkNo: '000123', releaseStatus: 'RELEASED', releasedAt: '2026-11-21T00:00:00.000Z', releasedTo: 'Ana', releasedBy: 'Cashier', amount: 1500 },
+      ],
     });
   });
 });

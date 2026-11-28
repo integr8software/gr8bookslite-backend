@@ -6,6 +6,8 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { RevolvingFundReplenishmentService } from './revolving-fund-replenishment.service';
 
+const fundLifecycleStub = { resolveSpendingFund: jest.fn(), assertCashAvailable: jest.fn(), syncFund: jest.fn() } as never;
+
 type RevolvingFundReplenishmentServiceInternals = {
   assertStatusChangeAllowedWhenUsed: (
     companyId: number,
@@ -17,6 +19,7 @@ type RevolvingFundReplenishmentServiceInternals = {
   isSubmittedStatus: (status: RevolvingFundReplenishmentStatus) => boolean;
   resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: RevolvingFundReplenishmentStatus) => Promise<RevolvingFundReplenishmentStatus>;
   assertRevolvingFundReplenishmentReady: (record: {
+    fundId?: bigint | null;
     partyCodeSnapshot: string | null;
     partyNameSnapshot: string | null;
     amount: Prisma.Decimal;
@@ -40,6 +43,7 @@ describe('RevolvingFundReplenishmentService', () => {
       } as unknown as BooksPrismaService,
       {} as CoreLookupService,
       {} as CompanyCurrencyService,
+      fundLifecycleStub,
     ) as unknown as RevolvingFundReplenishmentServiceInternals;
 
     await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 88n, 'RFR-88', RevolvingFundReplenishmentStatus.DRAFT)).resolves.toBeUndefined();
@@ -78,6 +82,7 @@ describe('RevolvingFundReplenishmentService', () => {
       { persistence: {} } as unknown as BooksPrismaService,
       dummyCore,
       {} as CompanyCurrencyService,
+      fundLifecycleStub,
     ) as unknown as {
       createDetails: (tx: unknown, companyId: number, branchUnitId: number | null, id: bigint, details: unknown[]) => Promise<void>;
     };
@@ -102,6 +107,7 @@ describe('RevolvingFundReplenishmentService', () => {
     { persistence: {} } as unknown as BooksPrismaService,
     dummyCore,
     {} as CompanyCurrencyService,
+    fundLifecycleStub,
   ) as unknown as RevolvingFundReplenishmentServiceInternals;
 
   it('finds replenishments by their revolving fund source ID', () => {
@@ -142,6 +148,7 @@ describe('RevolvingFundReplenishmentService', () => {
   it('requires party, positive amount, and one valid detail before submission', () => {
     expect(() =>
       service.assertRevolvingFundReplenishmentReady({
+        fundId: 1n,
         partyCodeSnapshot: 'EMP-001',
         partyNameSnapshot: 'Employee',
         amount: new Prisma.Decimal('100'),
@@ -151,6 +158,7 @@ describe('RevolvingFundReplenishmentService', () => {
 
     expect(() =>
       service.assertRevolvingFundReplenishmentReady({
+        fundId: 1n,
         partyCodeSnapshot: 'EMP-001',
         partyNameSnapshot: 'Employee',
         amount: new Prisma.Decimal('100'),
@@ -169,6 +177,7 @@ describe('RevolvingFundReplenishmentService', () => {
       { persistence: prismaWithWorkflow } as unknown as BooksPrismaService,
       dummyCore,
       {} as CompanyCurrencyService,
+      fundLifecycleStub,
     ) as unknown as RevolvingFundReplenishmentServiceInternals;
 
     const prismaWithoutWorkflow = {
@@ -180,6 +189,7 @@ describe('RevolvingFundReplenishmentService', () => {
       { persistence: prismaWithoutWorkflow } as unknown as BooksPrismaService,
       dummyCore,
       {} as CompanyCurrencyService,
+      fundLifecycleStub,
     ) as unknown as RevolvingFundReplenishmentServiceInternals;
 
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundReplenishmentStatus.FOR_APPROVAL)).resolves.toBe(
@@ -241,7 +251,12 @@ describe('RevolvingFundReplenishmentService', () => {
       findManyAuditLogs: jest.fn().mockResolvedValue(auditLogs),
       countAuditLog: jest.fn().mockResolvedValue(1),
     } as unknown as CoreLookupService;
-    const rfrService = new RevolvingFundReplenishmentService({ persistence: prisma } as unknown as BooksPrismaService, coreMock, {} as CompanyCurrencyService);
+    const rfrService = new RevolvingFundReplenishmentService(
+      { persistence: prisma } as unknown as BooksPrismaService,
+      coreMock,
+      {} as CompanyCurrencyService,
+      fundLifecycleStub,
+    );
 
     const historyResult = await rfrService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '701');
     expect(historyResult.history.approvers).toHaveLength(1);

@@ -3,6 +3,7 @@ import { AccessControlModule } from '../../../common/access/access-control.modul
 import { CompanyCurrencyModule } from '../../../common/currency/company-currency.module';
 import { PrismaModule } from '../../../prisma/prisma.module';
 import { AuthModule } from '../../../core/auth/auth.module';
+import { FundMaintenanceModule } from '../../maintenance/fund-maintenance/fund-maintenance.module';
 import { AccountsPayableVoucherModule } from '../../accounts-payable/accounts-payable-voucher/accounts-payable-voucher.module';
 import { JournalVoucherModule } from '../../general-journal/journal-voucher/journal-voucher.module';
 import { AdvancesToSuppliersModule } from '../advances-to-suppliers/advances-to-suppliers.module';
@@ -30,6 +31,7 @@ import { DisbursementVoucherCheckReleaseService } from './services/disbursement-
     PettyCashReplenishmentModule,
     RevolvingFundReplenishmentModule,
     RequestForPaymentModule,
+    FundMaintenanceModule,
     TablePreferencesModule,
     TransactionNumberSequencesModule,
   ],

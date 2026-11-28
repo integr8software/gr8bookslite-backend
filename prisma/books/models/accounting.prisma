@@ -45,28 +45,32 @@ model CashVoucher {
   postedAt            DateTime? @map("posted_at")
   deletedAt           DateTime? @map("deleted_at")
 
-  accountsPayableVoucherId     BigInt? @map("accounts_payable_voucher_id")
-  advancesToSupplierId         BigInt? @map("advances_to_supplier_id")
-  cashAdvanceId                BigInt? @map("cash_advance_id")
-  pettyCashReplenishmentId     BigInt? @map("petty_cash_replenishment_id")
-  revolvingFundReplenishmentId BigInt? @map("revolving_fund_replenishment_id")
-  requestForPaymentId          BigInt? @map("request_for_payment_id")
+  accountsPayableVoucherId     BigInt?            @map("accounts_payable_voucher_id")
+  advancesToSupplierId         BigInt?            @map("advances_to_supplier_id")
+  cashAdvanceId                BigInt?            @map("cash_advance_id")
+  pettyCashReplenishmentId     BigInt?            @map("petty_cash_replenishment_id")
+  revolvingFundReplenishmentId BigInt?            @map("revolving_fund_replenishment_id")
+  requestForPaymentId          BigInt?            @map("request_for_payment_id")
+  /// Fund establishment or increase paid by this voucher (Copy From Fund). Set together with fundSourcePurpose.
+  fundId                       BigInt?            @map("fund_id")
+  fundSourcePurpose            FundSourcePurpose? @map("fund_source_purpose")
 
   cashAdvanceSettlementDocument            CashAdvanceSettlementDocument?
   cashAdvanceReleaseConfirmations          CashAdvanceReleaseConfirmation[]
-  party                                    Party?                      @relation(fields: [partyId], references: [id], onDelete: SetNull)
-  creditAccount                            ChartAccount?               @relation(fields: [creditAccountId], references: [id], onDelete: SetNull)
-  project                                  ProjectMaintenance?         @relation("CashVoucherProject", fields: [projectId], references: [id], onDelete: SetNull)
+  fund                                     Fund?                            @relation("CvSourceFund", fields: [fundId], references: [id], onDelete: Restrict, map: "cash_vouchers_fund_fkey")
+  party                                    Party?                           @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  creditAccount                            ChartAccount?                    @relation(fields: [creditAccountId], references: [id], onDelete: SetNull)
+  project                                  ProjectMaintenance?              @relation("CashVoucherProject", fields: [projectId], references: [id], onDelete: SetNull)
   details                                  CashVoucherDetail[]
   journalVouchers                          JournalVoucher[]
-  accountsPayableVoucher                   AccountsPayableVoucher?     @relation("CvSourceApv", fields: [accountsPayableVoucherId], references: [apvId], onDelete: SetNull, map: "cash_vouchers_apv_fkey")
-  advancesToSupplier                       AdvancesToSupplier?         @relation("CvSourceAts", fields: [advancesToSupplierId], references: [id], onDelete: SetNull, map: "cash_vouchers_ats_fkey")
-  cashAdvance                              CashAdvance?                @relation("CvSourceCashAdvance", fields: [cashAdvanceId], references: [id], onDelete: SetNull, map: "cash_vouchers_cash_advance_fkey")
-  pettyCashReplenishment                   PettyCashReplenishment?     @relation("CvSourcePcr", fields: [pettyCashReplenishmentId], references: [id], onDelete: SetNull, map: "cash_vouchers_pcr_fkey")
-  revolvingFundReplenishment               RevolvingFundReplenishment? @relation("CvSourceRfr", fields: [revolvingFundReplenishmentId], references: [id], onDelete: SetNull, map: "cash_vouchers_rfr_fkey")
-  requestForPayment                        RequestForPayment?          @relation("CvSourceRfp", fields: [requestForPaymentId], references: [id], onDelete: SetNull, map: "cash_vouchers_rfp_fkey")
-  paymentType                              PaymentType?                @relation("CvPaymentType", fields: [paymentTypeId], references: [id], onDelete: SetNull, map: "cash_vouchers_payment_type_fkey")
-  journalVoucherDetailsJvDetailCashVoucher JournalVoucherDetail[]      @relation("JvDetailCashVoucher")
+  accountsPayableVoucher                   AccountsPayableVoucher?          @relation("CvSourceApv", fields: [accountsPayableVoucherId], references: [apvId], onDelete: SetNull, map: "cash_vouchers_apv_fkey")
+  advancesToSupplier                       AdvancesToSupplier?              @relation("CvSourceAts", fields: [advancesToSupplierId], references: [id], onDelete: SetNull, map: "cash_vouchers_ats_fkey")
+  cashAdvance                              CashAdvance?                     @relation("CvSourceCashAdvance", fields: [cashAdvanceId], references: [id], onDelete: SetNull, map: "cash_vouchers_cash_advance_fkey")
+  pettyCashReplenishment                   PettyCashReplenishment?          @relation("CvSourcePcr", fields: [pettyCashReplenishmentId], references: [id], onDelete: SetNull, map: "cash_vouchers_pcr_fkey")
+  revolvingFundReplenishment               RevolvingFundReplenishment?      @relation("CvSourceRfr", fields: [revolvingFundReplenishmentId], references: [id], onDelete: SetNull, map: "cash_vouchers_rfr_fkey")
+  requestForPayment                        RequestForPayment?               @relation("CvSourceRfp", fields: [requestForPaymentId], references: [id], onDelete: SetNull, map: "cash_vouchers_rfp_fkey")
+  paymentType                              PaymentType?                     @relation("CvPaymentType", fields: [paymentTypeId], references: [id], onDelete: SetNull, map: "cash_vouchers_payment_type_fkey")
+  journalVoucherDetailsJvDetailCashVoucher JournalVoucherDetail[]           @relation("JvDetailCashVoucher")
 
   @@unique([companyId, transactionNo], map: "cash_vouchers_company_transaction_no_key")
   @@index([companyId, status], map: "cash_vouchers_company_status_idx")
@@ -213,29 +217,33 @@ model DisbursementVoucher {
   postedAt            DateTime? @map("posted_at")
   deletedAt           DateTime? @map("deleted_at")
 
-  accountsPayableVoucherId     BigInt? @map("accounts_payable_voucher_id")
-  advancesToSupplierId         BigInt? @map("advances_to_supplier_id")
-  cashAdvanceId                BigInt? @map("cash_advance_id")
-  pettyCashReplenishmentId     BigInt? @map("petty_cash_replenishment_id")
-  revolvingFundReplenishmentId BigInt? @map("revolving_fund_replenishment_id")
-  requestForPaymentId          BigInt? @map("request_for_payment_id")
+  accountsPayableVoucherId     BigInt?            @map("accounts_payable_voucher_id")
+  advancesToSupplierId         BigInt?            @map("advances_to_supplier_id")
+  cashAdvanceId                BigInt?            @map("cash_advance_id")
+  pettyCashReplenishmentId     BigInt?            @map("petty_cash_replenishment_id")
+  revolvingFundReplenishmentId BigInt?            @map("revolving_fund_replenishment_id")
+  requestForPaymentId          BigInt?            @map("request_for_payment_id")
+  /// Fund establishment or increase paid by this voucher (Copy From Fund). Set together with fundSourcePurpose.
+  fundId                       BigInt?            @map("fund_id")
+  fundSourcePurpose            FundSourcePurpose? @map("fund_source_purpose")
 
   cashAdvanceSettlementDocument                    CashAdvanceSettlementDocument?
   cashAdvanceReleaseConfirmations                  CashAdvanceReleaseConfirmation[]
-  party                                            Party?                      @relation(fields: [partyId], references: [id], onDelete: SetNull)
-  creditAccount                                    ChartAccount?               @relation(fields: [creditAccountId], references: [id], onDelete: SetNull)
-  project                                          ProjectMaintenance?         @relation("DisbursementVoucherProject", fields: [projectId], references: [id], onDelete: SetNull)
+  fund                                             Fund?                             @relation("DvSourceFund", fields: [fundId], references: [id], onDelete: Restrict, map: "disbursement_vouchers_fund_fkey")
+  party                                            Party?                            @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  creditAccount                                    ChartAccount?                     @relation(fields: [creditAccountId], references: [id], onDelete: SetNull)
+  project                                          ProjectMaintenance?               @relation("DisbursementVoucherProject", fields: [projectId], references: [id], onDelete: SetNull)
   details                                          DisbursementVoucherDetail[]
   journalVouchers                                  JournalVoucher[]
   checkReleases                                    DisbursementVoucherCheckRelease[]
-  accountsPayableVoucher                           AccountsPayableVoucher?     @relation("DvSourceApv", fields: [accountsPayableVoucherId], references: [apvId], onDelete: SetNull, map: "disbursement_vouchers_apv_fkey")
-  advancesToSupplier                               AdvancesToSupplier?         @relation("DvSourceAts", fields: [advancesToSupplierId], references: [id], onDelete: SetNull, map: "disbursement_vouchers_ats_fkey")
-  cashAdvance                                      CashAdvance?                @relation("DvSourceCashAdvance", fields: [cashAdvanceId], references: [id], onDelete: SetNull, map: "disbursement_vouchers_cash_advance_fkey")
-  pettyCashReplenishment                           PettyCashReplenishment?     @relation("DvSourcePcr", fields: [pettyCashReplenishmentId], references: [id], onDelete: SetNull, map: "disbursement_vouchers_pcr_fkey")
-  revolvingFundReplenishment                       RevolvingFundReplenishment? @relation("DvSourceRfr", fields: [revolvingFundReplenishmentId], references: [id], onDelete: SetNull, map: "disbursement_vouchers_rfr_fkey")
-  requestForPayment                                RequestForPayment?          @relation("DvSourceRfp", fields: [requestForPaymentId], references: [id], onDelete: SetNull, map: "disbursement_vouchers_rfp_fkey")
-  paymentType                                      PaymentType?                @relation("DvPaymentType", fields: [paymentTypeId], references: [id], onDelete: SetNull, map: "disbursement_vouchers_payment_type_fkey")
-  journalVoucherDetailsJvDetailDisbursementVoucher JournalVoucherDetail[]      @relation("JvDetailDisbursementVoucher")
+  accountsPayableVoucher                           AccountsPayableVoucher?           @relation("DvSourceApv", fields: [accountsPayableVoucherId], references: [apvId], onDelete: SetNull, map: "disbursement_vouchers_apv_fkey")
+  advancesToSupplier                               AdvancesToSupplier?               @relation("DvSourceAts", fields: [advancesToSupplierId], references: [id], onDelete: SetNull, map: "disbursement_vouchers_ats_fkey")
+  cashAdvance                                      CashAdvance?                      @relation("DvSourceCashAdvance", fields: [cashAdvanceId], references: [id], onDelete: SetNull, map: "disbursement_vouchers_cash_advance_fkey")
+  pettyCashReplenishment                           PettyCashReplenishment?           @relation("DvSourcePcr", fields: [pettyCashReplenishmentId], references: [id], onDelete: SetNull, map: "disbursement_vouchers_pcr_fkey")
+  revolvingFundReplenishment                       RevolvingFundReplenishment?       @relation("DvSourceRfr", fields: [revolvingFundReplenishmentId], references: [id], onDelete: SetNull, map: "disbursement_vouchers_rfr_fkey")
+  requestForPayment                                RequestForPayment?                @relation("DvSourceRfp", fields: [requestForPaymentId], references: [id], onDelete: SetNull, map: "disbursement_vouchers_rfp_fkey")
+  paymentType                                      PaymentType?                      @relation("DvPaymentType", fields: [paymentTypeId], references: [id], onDelete: SetNull, map: "disbursement_vouchers_payment_type_fkey")
+  journalVoucherDetailsJvDetailDisbursementVoucher JournalVoucherDetail[]            @relation("JvDetailDisbursementVoucher")
 
   @@unique([companyId, transactionNo], map: "disbursement_vouchers_company_transaction_no_key")
   @@index([companyId, status], map: "disbursement_vouchers_company_status_idx")
@@ -414,21 +422,21 @@ model CashAdvance {
 
   cancelledReleaseAmount Decimal @default(0) @map("cancelled_release_amount") @db.Decimal(18, 2)
 
-  cashAdvanceType                         CashAdvanceType?            @relation(fields: [cashAdvanceTypeId], references: [id], onDelete: SetNull)
-  party                                   Party?                      @relation("CashAdvanceRecipient", fields: [partyId], references: [id], onDelete: SetNull)
-  requestorParty                          Party?                      @relation("CashAdvanceRequestor", fields: [requestorPartyId], references: [id], onDelete: SetNull)
-  disbursementType                        DefaultAccount?             @relation("CashAdvanceDisbursementType", fields: [disbursementTypeId], references: [id], onDelete: SetNull)
-  disbursementAccount                     ChartAccount?               @relation("CashAdvanceDisbursementAccount", fields: [disbursementAccountId], references: [id], onDelete: SetNull)
-  responsibilityCenter                    ResponsibilityCenter?       @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
-  project                                 ProjectMaintenance?         @relation("CashAdvanceProject", fields: [projectId], references: [id], onDelete: SetNull)
-  liquidationTerm                         Term?                       @relation("CashAdvanceLiquidationTerm", fields: [liquidationTermId], references: [id], onDelete: SetNull)
-  cashVoucherDetails                      CashVoucherDetail[]         @relation("CvDetailCashAdvance")
-  disbursementVoucherDetails              DisbursementVoucherDetail[] @relation("DvDetailCashAdvance")
-  journalVoucherDetails                   JournalVoucherDetail[]      @relation("JvDetailCashAdvance")
+  cashAdvanceType                         CashAdvanceType?                 @relation(fields: [cashAdvanceTypeId], references: [id], onDelete: SetNull)
+  party                                   Party?                           @relation("CashAdvanceRecipient", fields: [partyId], references: [id], onDelete: SetNull)
+  requestorParty                          Party?                           @relation("CashAdvanceRequestor", fields: [requestorPartyId], references: [id], onDelete: SetNull)
+  disbursementType                        DefaultAccount?                  @relation("CashAdvanceDisbursementType", fields: [disbursementTypeId], references: [id], onDelete: SetNull)
+  disbursementAccount                     ChartAccount?                    @relation("CashAdvanceDisbursementAccount", fields: [disbursementAccountId], references: [id], onDelete: SetNull)
+  responsibilityCenter                    ResponsibilityCenter?            @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
+  project                                 ProjectMaintenance?              @relation("CashAdvanceProject", fields: [projectId], references: [id], onDelete: SetNull)
+  liquidationTerm                         Term?                            @relation("CashAdvanceLiquidationTerm", fields: [liquidationTermId], references: [id], onDelete: SetNull)
+  cashVoucherDetails                      CashVoucherDetail[]              @relation("CvDetailCashAdvance")
+  disbursementVoucherDetails              DisbursementVoucherDetail[]      @relation("DvDetailCashAdvance")
+  journalVoucherDetails                   JournalVoucherDetail[]           @relation("JvDetailCashAdvance")
   settlementDocuments                     CashAdvanceSettlementDocument[]
   releaseConfirmations                    CashAdvanceReleaseConfirmation[]
-  cashVouchersCvSourceCashAdvance         CashVoucher[]               @relation("CvSourceCashAdvance")
-  disbursementVouchersDvSourceCashAdvance DisbursementVoucher[]       @relation("DvSourceCashAdvance")
+  cashVouchersCvSourceCashAdvance         CashVoucher[]                    @relation("CvSourceCashAdvance")
+  disbursementVouchersDvSourceCashAdvance DisbursementVoucher[]            @relation("DvSourceCashAdvance")
 
   @@unique([companyId, transactionNo], map: "cash_advances_company_transaction_no_key")
   @@index([branchUnitId])
@@ -541,14 +549,29 @@ model PettyCashVoucher {
   postedAt            DateTime? @map("posted_at")
   deletedAt           DateTime? @map("deleted_at")
 
-  party                                       Party?                   @relation(fields: [partyId], references: [id], onDelete: SetNull)
-  project                                     ProjectMaintenance?      @relation("PettyCashVoucherProject", fields: [projectId], references: [id], onDelete: SetNull)
-  responsibilityCenter                        ResponsibilityCenter?    @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
+  fundId                BigInt?   @map("fund_id")
+  fundCodeSnapshot      String?   @map("fund_code_snapshot") @db.VarChar(80)
+  fundNameSnapshot      String?   @map("fund_name_snapshot") @db.VarChar(150)
+  custodianPartyId      BigInt?   @map("custodian_party_id")
+  custodianCodeSnapshot String?   @map("custodian_code_snapshot") @db.VarChar(80)
+  custodianNameSnapshot String?   @map("custodian_name_snapshot") @db.VarChar(255)
+  /// Release Cash event: the custodian handed out the cash. Only released vouchers reduce the fund's cash.
+  releasedAt            DateTime? @map("released_at")
+  releasedByUserId      Int?      @map("released_by_user_id")
+  /// Set by the system when the voucher is fully covered by received replenishment.
+  closedAt              DateTime? @map("closed_at")
+
+  party                                       Party?                         @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  project                                     ProjectMaintenance?            @relation("PettyCashVoucherProject", fields: [projectId], references: [id], onDelete: SetNull)
+  responsibilityCenter                        ResponsibilityCenter?          @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
   details                                     PettyCashVoucherDetail[]
   replenishmentDetails                        PettyCashReplenishmentDetail[]
-  pcfRfCountSheetVouchersCountSheetVoucherPcv PcfRfCountSheetVoucher[] @relation("CountSheetVoucherPcv")
+  pcfRfCountSheetVouchersCountSheetVoucherPcv PcfRfCountSheetVoucher[]       @relation("CountSheetVoucherPcv")
+  fund                                        Fund?                          @relation("PettyCashVoucherFund", fields: [fundId], references: [id], onDelete: Restrict, map: "petty_cash_vouchers_fund_fkey")
+  custodianParty                              Party?                         @relation("PettyCashVoucherCustodian", fields: [custodianPartyId], references: [id], onDelete: SetNull, map: "petty_cash_vouchers_custodian_party_fkey")
 
   @@unique([companyId, transactionNo], map: "petty_cash_vouchers_company_transaction_no_key")
+  @@index([fundId, status], map: "petty_cash_vouchers_fund_status_idx")
   @@index([companyId, status], map: "petty_cash_vouchers_company_status_idx")
   @@index([companyId, documentDate], map: "petty_cash_vouchers_company_document_date_idx")
   @@index([companyId, temporaryTransactionNo], map: "petty_cash_vouchers_company_temporary_transaction_no_idx")
@@ -666,14 +689,21 @@ model PettyCashReplenishment {
   postedAt            DateTime? @map("posted_at")
   deletedAt           DateTime? @map("deleted_at")
 
-  party                           Party?                      @relation(fields: [partyId], references: [id], onDelete: SetNull)
-  project                         ProjectMaintenance?         @relation("PettyCashReplenishmentProject", fields: [projectId], references: [id], onDelete: SetNull)
-  responsibilityCenter            ResponsibilityCenter?       @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
+  fundId           BigInt?   @map("fund_id")
+  fundCodeSnapshot String?   @map("fund_code_snapshot") @db.VarChar(80)
+  fundNameSnapshot String?   @map("fund_name_snapshot") @db.VarChar(150)
+  /// Set by the system when the replenishment is fully paid and the funds are received.
+  closedAt         DateTime? @map("closed_at")
+
+  party                           Party?                         @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  project                         ProjectMaintenance?            @relation("PettyCashReplenishmentProject", fields: [projectId], references: [id], onDelete: SetNull)
+  responsibilityCenter            ResponsibilityCenter?          @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
+  fund                            Fund?                          @relation("PettyCashReplenishmentFund", fields: [fundId], references: [id], onDelete: Restrict, map: "petty_cash_replenishments_fund_fkey")
   details                         PettyCashReplenishmentDetail[]
-  cashVouchersCvSourcePcr         CashVoucher[]               @relation("CvSourcePcr")
-  disbursementVouchersDvSourcePcr DisbursementVoucher[]       @relation("DvSourcePcr")
-  cashVoucherDetails              CashVoucherDetail[]         @relation("CvDetailPcr")
-  disbursementVoucherDetails      DisbursementVoucherDetail[] @relation("DvDetailPcr")
+  cashVouchersCvSourcePcr         CashVoucher[]                  @relation("CvSourcePcr")
+  disbursementVouchersDvSourcePcr DisbursementVoucher[]          @relation("DvSourcePcr")
+  cashVoucherDetails              CashVoucherDetail[]            @relation("CvDetailPcr")
+  disbursementVoucherDetails      DisbursementVoucherDetail[]    @relation("DvDetailPcr")
 
   @@unique([companyId, transactionNo], map: "petty_cash_replenishments_company_transaction_no_key")
   @@index([companyId, status], map: "petty_cash_replenishments_company_status_idx")
@@ -752,7 +782,8 @@ model PettyCashReplenishmentDetail {
 
 /// An accountable petty cash or revolving fund. Classification drives the PCV/PCR vs RF/RFR workflow.
 /// Exactly one accountable custodian (an active EMPLOYEE party) per fund. The authorized amount and
-/// balances are derived from fund documents, never stored here.
+/// balances are derived from fund documents; the *Amount columns below are only a cache of that derivation,
+/// refreshed inside every cash-moving transaction (FundBalanceService.refreshSnapshot) and never edited.
 model Fund {
   id           BigInt @id @default(autoincrement())
   companyId    Int    @map("company_id")
@@ -771,6 +802,16 @@ model Fund {
   remarks     String?    @db.VarChar(500)
   status      FundStatus @default(PENDING)
   activatedAt DateTime?  @map("activated_at")
+  closedAt    DateTime?  @map("closed_at") @db.Timestamptz(3)
+
+  /// Balance snapshot as of balanceRefreshedAt (cache; see the model comment).
+  authorizedAmount           Decimal   @default(0) @map("authorized_amount") @db.Decimal(18, 2)
+  expectedCashAmount         Decimal   @default(0) @map("expected_cash_amount") @db.Decimal(18, 2)
+  reservedAmount             Decimal   @default(0) @map("reserved_amount") @db.Decimal(18, 2)
+  availableAmount            Decimal   @default(0) @map("available_amount") @db.Decimal(18, 2)
+  outstandingPaidAmount      Decimal   @default(0) @map("outstanding_paid_amount") @db.Decimal(18, 2)
+  pendingReplenishmentAmount Decimal   @default(0) @map("pending_replenishment_amount") @db.Decimal(18, 2)
+  balanceRefreshedAt         DateTime? @map("balance_refreshed_at") @db.Timestamptz(3)
 
   createdByUserId Int?      @map("created_by_user_id")
   createdAt       DateTime  @default(now()) @map("created_at")
@@ -783,12 +824,49 @@ model Fund {
   project              ProjectMaintenance?  @relation("FundProject", fields: [projectId], references: [id], onDelete: SetNull)
   fundAccount          ChartAccount         @relation("FundAccount", fields: [fundAccountId], references: [id], onDelete: Restrict)
 
+  pettyCashVouchers           PettyCashVoucher[]           @relation("PettyCashVoucherFund")
+  revolvingFunds              RevolvingFund[]              @relation("RevolvingFundFund")
+  pettyCashReplenishments     PettyCashReplenishment[]     @relation("PettyCashReplenishmentFund")
+  revolvingFundReplenishments RevolvingFundReplenishment[] @relation("RevolvingFundReplenishmentFund")
+  cashVouchers                CashVoucher[]                @relation("CvSourceFund")
+  disbursementVouchers        DisbursementVoucher[]        @relation("DvSourceFund")
+  pcfRfCountSheets            PcfRfCountSheet[]            @relation("PcfRfCountSheetFund")
+  officialReceipts            OfficialReceipt[]            @relation("OfficialReceiptFund")
+  collectionReceipts          CollectionReceipt[]          @relation("CollectionReceiptFund")
+  acknowledgementReceipts     AcknowledgementReceipt[]     @relation("AcknowledgementReceiptFund")
+  custodianAssignments        FundCustodianAssignment[]    @relation("FundCustodianAssignmentFund")
+
   @@unique([companyId, fundCode], map: "funds_company_fund_code_key")
   @@unique([companyId, fundName], map: "funds_company_fund_name_key")
   @@index([companyId, status], map: "funds_company_status_idx")
   @@index([companyId, classification], map: "funds_company_classification_idx")
   @@index([custodianPartyId], map: "funds_custodian_party_id_idx")
   @@map("funds")
+}
+
+/// Custodian accountability periods of a fund (decision 2026-11-28). Exactly one open row (effectiveTo null) per
+/// fund, enforced by the partial unique index fund_custodian_assignments_open_key (raw SQL in the migration).
+/// Rows are written only on fund creation and custodian turnover.
+model FundCustodianAssignment {
+  id                    BigInt    @id @default(autoincrement())
+  companyId             Int       @map("company_id")
+  fundId                BigInt    @map("fund_id")
+  custodianPartyId      BigInt    @map("custodian_party_id")
+  custodianCodeSnapshot String    @map("custodian_code_snapshot") @db.VarChar(80)
+  custodianNameSnapshot String    @map("custodian_name_snapshot") @db.VarChar(255)
+  effectiveFrom         DateTime  @map("effective_from") @db.Timestamptz(3)
+  effectiveTo           DateTime? @map("effective_to") @db.Timestamptz(3)
+  turnoverCountSheetId  BigInt?   @map("turnover_count_sheet_id")
+  createdByUserId       Int?      @map("created_by_user_id")
+  createdAt             DateTime  @default(now()) @map("created_at")
+
+  fund               Fund             @relation("FundCustodianAssignmentFund", fields: [fundId], references: [id], onDelete: Restrict)
+  custodianParty     Party            @relation("FundCustodianAssignmentCustodian", fields: [custodianPartyId], references: [id], onDelete: Restrict)
+  turnoverCountSheet PcfRfCountSheet? @relation("FundCustodianAssignmentTurnover", fields: [turnoverCountSheetId], references: [id], onDelete: Restrict)
+
+  @@index([fundId, effectiveFrom], map: "fund_custodian_assignments_fund_from_idx")
+  @@index([custodianPartyId], map: "fund_custodian_assignments_custodian_party_id_idx")
+  @@map("fund_custodian_assignments")
 }
 
 model PcfRfCountSheet {
@@ -819,6 +897,7 @@ model PcfRfCountSheet {
   totalOutstandingPcvs  Decimal @default(0) @map("total_outstanding_pcvs") @db.Decimal(18, 2)
   actualPettyCashOnHand Decimal @default(0) @map("actual_petty_cash_on_hand") @db.Decimal(18, 2)
   authorizedFundAmount  Decimal @default(0) @map("authorized_fund_amount") @db.Decimal(18, 2)
+  settlementAdjustmentAmount Decimal @default(0) @map("settlement_adjustment_amount") @db.Decimal(18, 2)
   overShortAmount       Decimal @default(0) @map("over_short_amount") @db.Decimal(18, 2)
 
   remarks String?               @db.Text
@@ -837,8 +916,29 @@ model PcfRfCountSheet {
   cancelledAt         DateTime? @map("cancelled_at")
   deletedAt           DateTime? @map("deleted_at")
 
-  custodianParty       Party?                @relation("PcfRfCountSheetCustodian", fields: [custodianPartyId], references: [id], onDelete: SetNull)
-  responsibilityCenter ResponsibilityCenter? @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
+  fundId                BigInt?           @map("fund_id")
+  fundCodeSnapshot      String?           @map("fund_code_snapshot") @db.VarChar(80)
+  fundNameSnapshot      String?           @map("fund_name_snapshot") @db.VarChar(150)
+  currencyCode          String?           @map("currency_code") @db.VarChar(10)
+  /// Count cutoff (date + time of count, Asia/Manila). Sources and the authorized amount are taken as of this moment.
+  countedAt             DateTime?         @map("counted_at") @db.Timestamptz(6)
+  totalEligibleItems    Decimal           @default(0) @map("total_eligible_items") @db.Decimal(18, 2)
+  totalFundAccountedFor Decimal           @default(0) @map("total_fund_accounted_for") @db.Decimal(18, 2)
+  countResult           PcfRfCountResult? @map("count_result")
+  countPurpose          PcfRfCountPurpose @default(REGULAR) @map("count_purpose")
+  /// TURNOVER only: the custodian who takes over the fund once this count is approved and settled.
+  incomingCustodianPartyId BigInt?        @map("incoming_custodian_party_id")
+
+  incomingCustodianParty  Party?                    @relation("PcfRfCountSheetIncomingCustodian", fields: [incomingCustodianPartyId], references: [id], onDelete: Restrict, map: "pcf_rf_count_sheets_incoming_custodian_party_fkey")
+  officialReceipts        OfficialReceipt[]         @relation("OfficialReceiptCountSheet")
+  collectionReceipts      CollectionReceipt[]       @relation("CollectionReceiptCountSheet")
+  acknowledgementReceipts AcknowledgementReceipt[]  @relation("AcknowledgementReceiptCountSheet")
+  journalVouchers         JournalVoucher[]          @relation("JournalVoucherCountSheet")
+  custodianTurnovers      FundCustodianAssignment[] @relation("FundCustodianAssignmentTurnover")
+
+  fund                 Fund?                         @relation("PcfRfCountSheetFund", fields: [fundId], references: [id], onDelete: Restrict, map: "pcf_rf_count_sheets_fund_fkey")
+  custodianParty       Party?                        @relation("PcfRfCountSheetCustodian", fields: [custodianPartyId], references: [id], onDelete: SetNull)
+  responsibilityCenter ResponsibilityCenter?         @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
   denominations        PcfRfCountSheetDenomination[]
   checks               PcfRfCountSheetCheck[]
   vouchers             PcfRfCountSheetVoucher[]
@@ -867,17 +967,20 @@ model PcfRfCountSheetDenomination {
 }
 
 model PcfRfCountSheetCheck {
-  id           BigInt    @id @default(autoincrement())
-  countSheetId BigInt    @map("count_sheet_id")
-  dvId         BigInt?   @map("dv_id")
-  dvNo         String?   @map("dv_no") @db.VarChar(80)
-  bankName     String?   @map("bank_name") @db.VarChar(150)
-  payeeName    String?   @map("payee_name") @db.VarChar(255)
-  bankPayee    String    @default("") @map("bank_payee") @db.VarChar(150)
-  checkNo      String    @map("check_no") @db.VarChar(80)
-  checkDate    DateTime? @map("check_date") @db.Date
-  amount       Decimal   @default(0) @db.Decimal(18, 2)
-  sortOrder    Int       @default(0) @map("sort_order")
+  id                  BigInt    @id @default(autoincrement())
+  countSheetId        BigInt    @map("count_sheet_id")
+  dvId                BigInt?   @map("dv_id")
+  dvNo                String?   @map("dv_no") @db.VarChar(80)
+  bankName            String?   @map("bank_name") @db.VarChar(150)
+  payeeName           String?   @map("payee_name") @db.VarChar(255)
+  bankPayee           String    @default("") @map("bank_payee") @db.VarChar(150)
+  checkNo             String    @map("check_no") @db.VarChar(80)
+  checkDate           DateTime? @map("check_date") @db.Date
+  amount              Decimal   @default(0) @db.Decimal(18, 2)
+  sortOrder           Int       @default(0) @map("sort_order")
+  /// Released-but-not-cleared check the counter found physically on hand; only these count toward the fund.
+  isOnHand            Boolean   @default(false) @map("is_on_hand")
+  checkStatusSnapshot String?   @map("check_status_snapshot") @db.VarChar(20)
 
   countSheet PcfRfCountSheet @relation(fields: [countSheetId], references: [id], onDelete: Cascade)
 
@@ -914,10 +1017,11 @@ model DisbursementVoucherCheckRelease {
   dvId                 BigInt    @map("dv_id")
   checkNo              String    @map("check_no") @db.VarChar(80)
   status               String    @default("RELEASED") @db.VarChar(20)
-  releasedAt           DateTime? @map("released_at") @db.Date
+  /// Date and time the check was handed over (decision 2026-11-28): fund and count-sheet cutoffs need the time.
+  releasedAt           DateTime? @map("released_at") @db.Timestamptz(3)
   releasedTo           String?   @map("released_to") @db.VarChar(255)
   releasedByUserId     Int?      @map("released_by_user_id")
-  clearedAt            DateTime? @map("cleared_at") @db.Date
+  clearedAt            DateTime? @map("cleared_at") @db.Timestamptz(3)
   clearedByUserId      Int?      @map("cleared_by_user_id")
   cancelledAt          DateTime? @map("cancelled_at")
   cancelledByUserId    Int?      @map("cancelled_by_user_id")
@@ -992,14 +1096,30 @@ model RevolvingFund {
   postedAt            DateTime? @map("posted_at")
   deletedAt           DateTime? @map("deleted_at")
 
-  party                                      Party?                   @relation(fields: [partyId], references: [id], onDelete: SetNull)
-  project                                    ProjectMaintenance?      @relation("RevolvingFundProject", fields: [projectId], references: [id], onDelete: SetNull)
-  responsibilityCenter                       ResponsibilityCenter?    @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
+  /// The accountable Fund (master) this expenditure is paid from. Not the same as RevolvingFundDetail.fundId (the parent RF document).
+  fundId                BigInt?   @map("fund_id")
+  fundCodeSnapshot      String?   @map("fund_code_snapshot") @db.VarChar(80)
+  fundNameSnapshot      String?   @map("fund_name_snapshot") @db.VarChar(150)
+  custodianPartyId      BigInt?   @map("custodian_party_id")
+  custodianCodeSnapshot String?   @map("custodian_code_snapshot") @db.VarChar(80)
+  custodianNameSnapshot String?   @map("custodian_name_snapshot") @db.VarChar(255)
+  /// Release Cash event: the custodian handed out the cash. Only released vouchers reduce the fund's cash.
+  releasedAt            DateTime? @map("released_at")
+  releasedByUserId      Int?      @map("released_by_user_id")
+  /// Set by the system when the voucher is fully covered by received replenishment.
+  closedAt              DateTime? @map("closed_at")
+
+  party                                      Party?                             @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  project                                    ProjectMaintenance?                @relation("RevolvingFundProject", fields: [projectId], references: [id], onDelete: SetNull)
+  responsibilityCenter                       ResponsibilityCenter?              @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
   details                                    RevolvingFundDetail[]
   replenishmentDetails                       RevolvingFundReplenishmentDetail[]
-  pcfRfCountSheetVouchersCountSheetVoucherRf PcfRfCountSheetVoucher[] @relation("CountSheetVoucherRf")
+  pcfRfCountSheetVouchersCountSheetVoucherRf PcfRfCountSheetVoucher[]           @relation("CountSheetVoucherRf")
+  fund                                       Fund?                              @relation("RevolvingFundFund", fields: [fundId], references: [id], onDelete: Restrict, map: "revolving_funds_fund_fkey")
+  custodianParty                             Party?                             @relation("RevolvingFundCustodian", fields: [custodianPartyId], references: [id], onDelete: SetNull, map: "revolving_funds_custodian_party_fkey")
 
   @@unique([companyId, transactionNo], map: "revolving_funds_company_transaction_no_key")
+  @@index([fundId, status], map: "revolving_funds_fund_status_idx")
   @@index([companyId, status], map: "revolving_funds_company_status_idx")
   @@index([companyId, documentDate], map: "revolving_funds_company_document_date_idx")
   @@index([partyId], map: "revolving_funds_party_id_idx")
@@ -1104,14 +1224,21 @@ model RevolvingFundReplenishment {
   postedAt            DateTime? @map("posted_at")
   deletedAt           DateTime? @map("deleted_at")
 
-  party                           Party?                      @relation(fields: [partyId], references: [id], onDelete: SetNull)
-  project                         ProjectMaintenance?         @relation("RevolvingFundReplenishmentProject", fields: [projectId], references: [id], onDelete: SetNull)
-  responsibilityCenter            ResponsibilityCenter?       @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
+  fundId           BigInt?   @map("fund_id")
+  fundCodeSnapshot String?   @map("fund_code_snapshot") @db.VarChar(80)
+  fundNameSnapshot String?   @map("fund_name_snapshot") @db.VarChar(150)
+  /// Set by the system when the replenishment is fully paid and the funds are received.
+  closedAt         DateTime? @map("closed_at")
+
+  party                           Party?                             @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  project                         ProjectMaintenance?                @relation("RevolvingFundReplenishmentProject", fields: [projectId], references: [id], onDelete: SetNull)
+  responsibilityCenter            ResponsibilityCenter?              @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
+  fund                            Fund?                              @relation("RevolvingFundReplenishmentFund", fields: [fundId], references: [id], onDelete: Restrict, map: "revolving_fund_replenishments_fund_fkey")
   details                         RevolvingFundReplenishmentDetail[]
-  cashVouchersCvSourceRfr         CashVoucher[]               @relation("CvSourceRfr")
-  disbursementVouchersDvSourceRfr DisbursementVoucher[]       @relation("DvSourceRfr")
-  cashVoucherDetails              CashVoucherDetail[]         @relation("CvDetailRfr")
-  disbursementVoucherDetails      DisbursementVoucherDetail[] @relation("DvDetailRfr")
+  cashVouchersCvSourceRfr         CashVoucher[]                      @relation("CvSourceRfr")
+  disbursementVouchersDvSourceRfr DisbursementVoucher[]              @relation("DvSourceRfr")
+  cashVoucherDetails              CashVoucherDetail[]                @relation("CvDetailRfr")
+  disbursementVoucherDetails      DisbursementVoucherDetail[]        @relation("DvDetailRfr")
 
   @@unique([companyId, transactionNo], map: "revolving_fund_replenishments_company_transaction_no_key")
   @@index([companyId, status], map: "revolving_fund_replenishments_company_status_idx")
@@ -1243,15 +1370,15 @@ model RequestForPayment {
   createdAt           DateTime  @default(now()) @map("created_at")
   updatedAt           DateTime  @updatedAt @map("updated_at")
 
-  party                               Party?                   @relation(fields: [partyId], references: [id], onDelete: SetNull)
-  bank                                BankAccount?             @relation(fields: [bankId], references: [id], onDelete: SetNull)
-  project                             ProjectMaintenance?      @relation("RequestForPaymentProject", fields: [projectId], references: [id], onDelete: SetNull)
-  responsibilityCenter                ResponsibilityCenter?    @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
-  paymentType                         PaymentType?             @relation("RfpPaymentType", fields: [paymentTypeId], references: [id], onDelete: SetNull, map: "requests_for_payment_payment_type_fkey")
+  party                               Party?                    @relation(fields: [partyId], references: [id], onDelete: SetNull)
+  bank                                BankAccount?              @relation(fields: [bankId], references: [id], onDelete: SetNull)
+  project                             ProjectMaintenance?       @relation("RequestForPaymentProject", fields: [projectId], references: [id], onDelete: SetNull)
+  responsibilityCenter                ResponsibilityCenter?     @relation(fields: [responsibilityCenterId], references: [id], onDelete: SetNull)
+  paymentType                         PaymentType?              @relation("RfpPaymentType", fields: [paymentTypeId], references: [id], onDelete: SetNull, map: "requests_for_payment_payment_type_fkey")
   details                             RequestForPaymentDetail[]
-  pettyCashVoucherDetailsPcvDetailRfp PettyCashVoucherDetail[] @relation("PcvDetailRfp")
-  cashVouchers                        CashVoucher[]            @relation("CvSourceRfp")
-  disbursementVouchers                DisbursementVoucher[]    @relation("DvSourceRfp")
+  pettyCashVoucherDetailsPcvDetailRfp PettyCashVoucherDetail[]  @relation("PcvDetailRfp")
+  cashVouchers                        CashVoucher[]             @relation("CvSourceRfp")
+  disbursementVouchers                DisbursementVoucher[]     @relation("DvSourceRfp")
 
   @@unique([companyId, transactionNo], map: "requests_for_payment_company_transaction_no_key")
   @@index([companyId, status], map: "requests_for_payment_company_status_idx")
@@ -1671,6 +1798,10 @@ model JournalVoucher {
   cvId BigInt? @map("cv_id")
   dvId BigInt? @map("dv_id")
 
+  /// Count Sheet shortage/overage settlement this JV resolves (decision 2026-11-28).
+  pcfRfCountSheetId BigInt?          @map("pcf_rf_count_sheet_id")
+  pcfRfCountSheet   PcfRfCountSheet? @relation("JournalVoucherCountSheet", fields: [pcfRfCountSheetId], references: [id], onDelete: Restrict, map: "journal_vouchers_pcf_rf_count_sheet_fkey")
+
   attachments Json @default("[]")
 
   draftLines Json @default("[]") @map("draft_lines")
@@ -1694,9 +1825,9 @@ model JournalVoucher {
   updatedAt           DateTime  @updatedAt @map("updated_at")
 
   details             JournalVoucherDetail[]
-  project             ProjectMaintenance?  @relation("JournalVoucherProject", fields: [projectId], references: [id], onDelete: SetNull)
-  cashVoucher         CashVoucher?         @relation(fields: [cvId], references: [id], onDelete: SetNull)
-  disbursementVoucher DisbursementVoucher? @relation(fields: [dvId], references: [id], onDelete: SetNull)
+  project             ProjectMaintenance?    @relation("JournalVoucherProject", fields: [projectId], references: [id], onDelete: SetNull)
+  cashVoucher         CashVoucher?           @relation(fields: [cvId], references: [id], onDelete: SetNull)
+  disbursementVoucher DisbursementVoucher?   @relation(fields: [dvId], references: [id], onDelete: SetNull)
 
   @@unique([companyId, branchUnitId, transactionNo], map: "journal_vouchers_company_branch_transaction_no_key")
   @@index([companyId, branchUnitId, status], map: "journal_vouchers_company_branch_status_idx")
@@ -1704,6 +1835,7 @@ model JournalVoucher {
   @@index([cvId], map: "journal_vouchers_cv_id_idx")
   @@index([dvId], map: "journal_vouchers_dv_id_idx")
   @@index([projectId], map: "journal_vouchers_project_id_idx")
+  @@index([pcfRfCountSheetId], map: "journal_vouchers_pcf_rf_count_sheet_id_idx")
   @@map("journal_vouchers")
 }
 
@@ -1896,11 +2028,36 @@ enum FundClassification {
   REVOLVING_FUND
 }
 
+enum FundSourcePurpose {
+  ESTABLISHMENT
+  INCREASE
+}
+
+enum PcfRfCountResult {
+  BALANCED
+  SHORTAGE
+  OVERAGE
+}
+
 enum FundStatus {
   PENDING
   ACTIVE
   SUSPENDED
+  /// Closing: no new PCV/RF spending; replenishment, the final count and the closure return can still finish.
+  FOR_CLOSURE
   CLOSED
+}
+
+enum FundReturnPurpose {
+  DECREASE
+  CLOSURE
+}
+
+enum PcfRfCountPurpose {
+  REGULAR
+  SURPRISE
+  TURNOVER
+  CLOSURE
 }
 
 enum PcfRfCountSheetStatus {

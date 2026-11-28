@@ -6,9 +6,11 @@ import { writeModuleAuditEvent } from '../../../../common/utils/audit-trail.util
 import { parsePositiveBigIntId } from '../../../../common/utils/id.util';
 import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
 import { ensureModuleAction } from '../../../../common/utils/module-permissions.util';
+import { formatManilaDateTime, parseManilaDateTime } from '../../../../common/utils/date.util';
 import { cleanOptional } from '../../../../common/utils/string-normalization.util';
 import { CoreLookupService } from '../../../../core/access/core-lookup.service';
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
+import { FundLifecycleSyncService } from '../../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
 import { CashAdvanceSettlementService } from '../../cash-advance/cash-advance-settlement.service';
 import { SetDisbursementVoucherCheckReleaseDto } from '../dto/disbursement-voucher-check-release.dto';
 import {
@@ -21,7 +23,8 @@ import { listDisbursementVoucherChecks, normalizeCheckNo } from '../utils/disbur
 const DisbursementVoucherModuleCode = 'DV';
 /** Releases can be recorded only after the check exists in the books. */
 export const CheckReleasableStatuses: DisbursementVoucherStatus[] = [DisbursementVoucherStatus.POSTED, DisbursementVoucherStatus.CLOSED];
-const toDateText = (value: Date | null | undefined) => (value ? value.toISOString().slice(0, 10) : null);
+/** Release and clearing keep their time (decision 2026-11-28); responses return the full ISO date-time. */
+const toDateTimeText = (value: Date | null | undefined) => (value ? value.toISOString() : null);
 const StatusLabels: Record<DisbursementVoucherCheckStatus, string> = {
   UNRELEASED: 'Unreleased',
   RELEASED: 'Released',
@@ -45,6 +48,7 @@ export class DisbursementVoucherCheckReleaseService {
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
     private readonly cashAdvanceSettlement: CashAdvanceSettlementService,
+    private readonly fundLifecycle: FundLifecycleSyncService,
   ) {}
 
   async list(user: AuthUser, id: string) {
@@ -109,16 +113,18 @@ export class DisbursementVoucherCheckReleaseService {
     if (status === 'CLEARED' && !dto.clearedAt) {
       throw new BadRequestException('Enter the date the check cleared.');
     }
-    if (status === 'CLEARED' && existing?.releasedAt && new Date(dto.clearedAt!) < existing.releasedAt) {
+    const releasedAt = status === 'RELEASED' ? parseManilaDateTime(dto.releasedAt!, 'releasedAt') : null;
+    const clearedAt = status === 'CLEARED' ? parseManilaDateTime(dto.clearedAt!, 'clearedAt') : null;
+    if (clearedAt && existing?.releasedAt && clearedAt < existing.releasedAt) {
       throw new BadRequestException('The clearing date cannot be before the release date.');
     }
     const remarks = cleanOptional(dto.remarks) ?? null;
 
     const data =
       status === 'RELEASED'
-        ? { status, releasedAt: new Date(dto.releasedAt!), releasedTo, releasedByUserId: user.id, remarks }
+        ? { status, releasedAt, releasedTo, releasedByUserId: user.id, remarks }
         : status === 'CLEARED'
-          ? { status, clearedAt: new Date(dto.clearedAt!), clearedByUserId: user.id, ...(remarks ? { remarks } : {}) }
+          ? { status, clearedAt, clearedByUserId: user.id, ...(remarks ? { remarks } : {}) }
           : status === 'CANCELLED'
             ? { status, cancelledAt: new Date(), cancelledByUserId: user.id, remarks }
             : { status, releasedAt: null, releasedTo: null, releasedByUserId: null, remarks };
@@ -149,9 +155,9 @@ export class DisbursementVoucherCheckReleaseService {
               : 'Check Released';
       const description =
         status === 'RELEASED'
-          ? `${action}: check ${check.checkNo} released to ${releasedTo} on ${dto.releasedAt}.`
+          ? `${action}: check ${check.checkNo} released to ${releasedTo} on ${formatManilaDateTime(releasedAt!)}.`
           : status === 'CLEARED'
-            ? `${action}: check ${check.checkNo} cleared on ${dto.clearedAt}.`
+            ? `${action}: check ${check.checkNo} cleared on ${formatManilaDateTime(clearedAt!)}.`
             : status === 'CANCELLED'
               ? `${action}: check ${check.checkNo} cancelled.`
               : `${action}: check ${check.checkNo} marked unreleased.`;
@@ -169,12 +175,12 @@ export class DisbursementVoucherCheckReleaseService {
             checkNo: check.checkNo,
             amount: check.amount,
             previousStatus,
-            previousReleasedAt: toDateText(existing?.releasedAt),
+            previousReleasedAt: toDateTimeText(existing?.releasedAt),
             previousReleasedTo: existing?.releasedTo ?? null,
             status,
-            releasedAt: status === 'RELEASED' ? dto.releasedAt! : null,
+            releasedAt: toDateTimeText(releasedAt),
             releasedTo: status === 'RELEASED' ? releasedTo : null,
-            clearedAt: status === 'CLEARED' ? dto.clearedAt! : null,
+            clearedAt: toDateTimeText(clearedAt),
             remarks,
             correctionReason,
           },
@@ -182,6 +188,8 @@ export class DisbursementVoucherCheckReleaseService {
         },
       );
       await this.cashAdvanceSettlement.onDisbursementVoucherChecksChanged(tx, user, dvId);
+      // A fund payment is received once every check is released; undoing a release can return the fund to Pending.
+      await this.fundLifecycle.syncForVoucher(tx, user, 'DV', dvId);
     });
   }
 
@@ -214,10 +222,10 @@ export class DisbursementVoucherCheckReleaseService {
           ...check,
           releaseStatus,
           allowedStatuses: canRelease ? DisbursementVoucherCheckStatusTransitions[releaseStatus] : [],
-          releasedAt: toDateText(release?.releasedAt),
+          releasedAt: toDateTimeText(release?.releasedAt),
           releasedTo: release?.releasedTo ?? null,
           releasedBy: release?.releasedByUserId ? (names.get(release.releasedByUserId) ?? null) : null,
-          clearedAt: toDateText(release?.clearedAt),
+          clearedAt: toDateTimeText(release?.clearedAt),
           clearedBy: release?.clearedByUserId ? (names.get(release.clearedByUserId) ?? null) : null,
           cancelledAt: release?.cancelledAt ? release.cancelledAt.toISOString() : null,
           remarks: release?.remarks ?? null,

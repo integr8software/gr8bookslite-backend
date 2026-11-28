@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { ReleaseFundVoucherDto, UndoFundVoucherReleaseDto } from '../shared/fund-voucher-release.dto';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
@@ -83,6 +84,20 @@ export class RevolvingFundController {
   @ApiOkResponse({ type: RevolvingFundResponseDto })
   update(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateRevolvingFundDto) {
     return this.service.update(user, id, dto);
+  }
+
+  @Patch(':id/release')
+  @ApiOperation({ summary: 'Release Cash: the custodian hands out the cash of an approved Revolving Fund' })
+  @ApiOkResponse({ type: RevolvingFundResponseDto })
+  release(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: ReleaseFundVoucherDto) {
+    return this.service.release(user, id, dto);
+  }
+
+  @Patch(':id/release/undo')
+  @ApiOperation({ summary: 'Undo a Release Cash entered by mistake (blocked once replenished)' })
+  @ApiOkResponse({ type: RevolvingFundResponseDto })
+  undoRelease(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UndoFundVoucherReleaseDto) {
+    return this.service.undoRelease(user, id, dto);
   }
 
   @Patch(':id/status')

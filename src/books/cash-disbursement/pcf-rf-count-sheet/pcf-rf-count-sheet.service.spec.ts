@@ -27,7 +27,17 @@ jest.mock('../../../books/system-administration/transaction-number-sequences/tra
 }));
 
 const custodian = { id: 12n, partyCodeNo: 'EMP-0012', partyName: 'Ana Custodian', firstName: null, lastName: null };
-const activeCenter = { id: 3n, code: 'RC-ADM', name: 'Administration', status: 'ACTIVE' };
+const fundRow = {
+  id: 1n,
+  fundCode: 'PCF000001',
+  fundName: 'Head Office Petty Cash',
+  classification: 'PETTY_CASH',
+  status: 'ACTIVE',
+  currencyCode: 'PHP',
+  custodianPartyId: 12n,
+  custodianParty: custodian,
+  responsibilityCenter: { id: 3n, code: 'RC-ADM', name: 'Administration' },
+};
 
 function core() {
   return {
@@ -39,17 +49,39 @@ function core() {
   };
 }
 
-function sources(checkTotal = 1500, voucherTotal = 350) {
+/** Fund sources at the cutoff: authorized 10,000; one released 4,000 PCV; one unreleased and one released check. */
+function sources(overrides: Record<string, unknown> = {}) {
   return {
-    findUnreleasedChecks: jest.fn().mockResolvedValue({
-      records: [{ dvId: '41', dvNo: 'DV000041', date: '2026-11-20', bankName: 'BDO', checkNo: '000123', payee: 'Ana Custodian', amount: checkTotal }],
-      total: checkTotal,
-    }),
-    findOutstandingVouchers: jest.fn().mockResolvedValue({
-      records: [
-        { sourceModule: 'PCV', id: '9', voucherNo: 'PCV000009', date: '2026-11-18', payee: 'Office Depot', particulars: 'Bond paper', amount: voucherTotal },
+    pullForFund: jest.fn().mockResolvedValue({
+      authorizedAmount: 10000,
+      checks: [
+        {
+          key: '41:000123',
+          dvId: '41',
+          dvNo: 'DV000041',
+          date: '2026-11-20',
+          bankName: 'BDO',
+          checkNo: '000123',
+          payee: 'Ana Custodian',
+          amount: 4000,
+          status: 'UNRELEASED',
+        },
+        {
+          key: '42:000124',
+          dvId: '42',
+          dvNo: 'DV000042',
+          date: '2026-11-21',
+          bankName: 'BDO',
+          checkNo: '000124',
+          payee: 'Ana Custodian',
+          amount: 500,
+          status: 'RELEASED',
+        },
       ],
-      total: voucherTotal,
+      vouchers: [{ sourceModule: 'PCV', id: '9', voucherNo: 'PCV000009', date: '2026-11-18', payee: 'Office Depot', particulars: 'Bond paper', amount: 4000 }],
+      unreleasedCheckTotal: 4000,
+      outstandingVoucherTotal: 4000,
+      ...overrides,
     }),
   };
 }
@@ -58,11 +90,10 @@ const baseDto = {
   fundType: 'PETTY_CASH',
   countDate: '2026-11-22',
   countTime: '14:00',
-  custodianPartyId: '12',
-  authorizedFundAmount: 5000,
+  fundId: '1',
   denominations: [
-    { denomination: 1000, kind: 'BILL', quantity: 3 },
-    { denomination: 20, kind: 'COIN', quantity: 5 },
+    { denomination: 1000, kind: 'BILL', quantity: 6 },
+    { denomination: 20, kind: 'COIN', quantity: 0 },
   ],
 } as CreatePcfRfCountSheetDto;
 
@@ -70,11 +101,12 @@ const baseDto = {
 function setup(
   options: {
     party?: object | null;
-    center?: object | null;
+    fund?: object | null;
     approvalRule?: boolean;
     existing?: object | null;
     issuedCount?: number;
     pulled?: ReturnType<typeof sources>;
+    turnoverCount?: number;
   } = {},
 ) {
   const create = jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...data, id: 1n }));
@@ -83,8 +115,8 @@ function setup(
   const tx = {
     pcfRfCountSheet: { create, update, count },
     party: { findFirst: jest.fn().mockResolvedValue(options.party === undefined ? custodian : options.party) },
-    responsibilityCenter: { findFirst: jest.fn().mockResolvedValue(options.center === undefined ? activeCenter : options.center) },
-    pcfRfCountSheetCheck: { deleteMany: jest.fn(), createMany: jest.fn() },
+    fund: { findFirst: jest.fn().mockResolvedValue(options.fund === undefined ? fundRow : options.fund) },
+    pcfRfCountSheetCheck: { deleteMany: jest.fn(), createMany: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
     pcfRfCountSheetVoucher: { deleteMany: jest.fn(), createMany: jest.fn() },
     pcfRfCountSheetDenomination: { deleteMany: jest.fn(), createMany: jest.fn() },
   };
@@ -92,6 +124,7 @@ function setup(
     $transaction: jest.fn((callback) => callback(tx)),
     approvalRule: { findFirst: jest.fn().mockResolvedValue(options.approvalRule ? { id: 'rule-1' } : null) },
     party: tx.party,
+    fundCustodianAssignment: { count: jest.fn().mockResolvedValue(options.turnoverCount ?? 0) },
     pcfRfCountSheet: {
       findFirst: jest.fn().mockResolvedValue(options.existing ?? null),
       findMany: jest.fn().mockResolvedValue([]),
@@ -120,6 +153,63 @@ describe('PcfRfCountSheetService', () => {
   });
 
   afterEach(() => jest.restoreAllMocks());
+
+  it('snapshots prior settlements from the server-side source pull', async () => {
+    const { service, create } = setup({ pulled: sources({ settlementAdjustmentAmount: -500 }) });
+    await service.create(user, { ...baseDto });
+    expect(Number(create.mock.calls[0][0].data.settlementAdjustmentAmount)).toBe(-500);
+  });
+
+  it.each([-500, 500])('does not recognize a previously posted %s settlement a second time in a later count', (adjustment) => {
+    const totals = computeCountSheetTotals({
+      cash: 10000 + adjustment,
+      outstandingVouchers: 0,
+      checksOnHand: 0,
+      authorizedFund: 10000,
+      settlementAdjustmentAmount: adjustment,
+    });
+    expect(totals).toMatchObject({ countResult: 'BALANCED', overShortAmount: 0 });
+    expect(
+      computeCountSheetTotals({
+        cash: 9900 + adjustment,
+        outstandingVouchers: 0,
+        checksOnHand: 0,
+        authorizedFund: 10000,
+        settlementAdjustmentAmount: adjustment,
+      }),
+    ).toMatchObject({ countResult: 'SHORTAGE', overShortAmount: -100 });
+  });
+
+  it('filters derived settlement status before pagination and keeps the saved count result', async () => {
+    const ctx = setup();
+    const records = [1n, 2n, 3n].map((id) => ({
+      id,
+      sheetNo: `CS-${id}`,
+      status: 'APPROVED',
+      countResult: 'SHORTAGE',
+      countTime: '08:00',
+      overShortAmount: -500,
+      createdByUserId: null,
+      updatedByUserId: null,
+      approvedByUserId: null,
+    }));
+    const persistence = {
+      ...ctx.prisma,
+      pcfRfCountSheet: { ...ctx.prisma.pcfRfCountSheet, findMany: jest.fn().mockResolvedValue(records), count: jest.fn().mockResolvedValue(records.length) },
+    };
+    const lifecycle = {
+      getCountSheetSettlement: jest.fn(async (_client: unknown, _company: number, sheet: { id: bigint }) => ({
+        status: sheet.id === 1n ? 'SETTLED' : 'UNSETTLED',
+        settledAmount: sheet.id === 1n ? 500 : 0,
+        documents: [],
+      })),
+    };
+    const service = new PcfRfCountSheetService({ persistence } as never, ctx.coreLookup as never, ctx.pulled as never, lifecycle as never);
+    const result = await service.findAll(user, { settlementStatus: 'UNSETTLED', page: 2, limit: 1 });
+    expect(persistence.pcfRfCountSheet.findMany.mock.calls[0][0]).not.toHaveProperty('skip');
+    expect(result.pagination).toEqual({ page: 2, limit: 1, total: 2, totalPages: 2 });
+    expect(result.records).toEqual([expect.objectContaining({ id: 3n, countResult: 'SHORTAGE', overShortAmount: -500 })]);
+  });
 
   it.each([
     ['PETTY_CASH', 'PCCS'],
@@ -151,7 +241,7 @@ describe('PcfRfCountSheetService', () => {
     ['PETTY_CASH', 'PCCS'],
     ['REVOLVING_FUND', 'RFCS'],
   ] as const)('numbers a submitted %s sheet from the %s sequence and skips numbers either type already used', async (fundType, moduleCode) => {
-    const { service, count } = setup({ issuedCount: 1 });
+    const { service, count } = setup({ issuedCount: 1, fund: { ...fundRow, classification: fundType } });
 
     await service.create(user, { ...baseDto, fundType, status: 'FOR_APPROVAL' });
 
@@ -163,7 +253,7 @@ describe('PcfRfCountSheetService', () => {
   });
 
   it('gives a draft a temporary number from its fund type sequence', async () => {
-    const { service } = setup();
+    const { service } = setup({ fund: { ...fundRow, classification: 'REVOLVING_FUND' } });
 
     await service.create(user, { ...baseDto, fundType: 'REVOLVING_FUND' });
 
@@ -179,91 +269,58 @@ describe('PcfRfCountSheetService', () => {
     expect(create.mock.calls[0][0].data.approvedAt).toBeInstanceOf(Date);
   });
 
-  it('saves the entered authorized amount, the responsibility center snapshot and attachments, and computes totals', async () => {
+  it('takes the custodian, responsibility center, currency and authorized amount from the fund at the count cutoff', async () => {
     const { service, create, pulled, tx } = setup();
     const attachments = [{ id: 'att-1', name: 'count.pdf', purpose: 'ocr' }];
 
-    await service.create(user, { ...baseDto, responsibilityCenterId: '3', attachments });
+    await service.create(user, { ...baseDto, attachments, custodianPartyId: '99', authorizedFundAmount: 1, onHandCheckKeys: ['42:000124'] });
 
-    expect(tx.party.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 12n, companyId: 7, deletedAt: null } }));
-    expect(tx.responsibilityCenter.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 3n, companyId: 7, deletedAt: null } }));
-    expect(pulled.findUnreleasedChecks).toHaveBeenCalledWith(7, 12n, tx);
-    expect(pulled.findOutstandingVouchers).toHaveBeenCalledWith(7, 'PETTY_CASH', 12n, tx);
+    expect(tx.fund.findFirst).toHaveBeenCalledWith(expect.objectContaining({ where: { id: 1n, companyId: 7, deletedAt: null } }));
+    // Date and Time of Count in Manila time is the cutoff.
+    expect(pulled.pullForFund).toHaveBeenCalledWith(7, fundRow, new Date('2026-11-22T14:00:00+08:00'), tx);
     const data = create.mock.calls[0][0].data;
     expect(data).toMatchObject({
-      countTime: '14:00',
+      fundId: 1n,
+      fundCodeSnapshot: 'PCF000001',
+      currencyCode: 'PHP',
       custodianPartyId: 12n,
-      custodianCodeSnapshot: 'EMP-0012',
       custodianNameSnapshot: 'Ana Custodian',
       responsibilityCenterId: 3n,
-      responsibilityCenterCodeSnapshot: 'RC-ADM',
       responsibilityCenterSnapshot: 'Administration',
       attachments,
     });
-    // The removed fund and typed fields are no longer written.
-    expect(data).not.toHaveProperty('fundCode');
-    expect(data).not.toHaveProperty('pettyCashFundName');
     expect(data).not.toHaveProperty('location');
     expect(data).not.toHaveProperty('countedBy');
-    // Cash 3,100 + unreleased checks 1,500 - outstanding PCVs 350 = 4,250; over/(short) against the entered 5,000 = -750.
-    expect(Number(data.authorizedFundAmount)).toBe(5000);
-    expect(Number(data.totalCashOnHand)).toBe(3100);
-    expect(Number(data.totalCashAndChecks)).toBe(4600);
-    expect(Number(data.actualPettyCashOnHand)).toBe(4250);
-    expect(Number(data.overShortAmount)).toBe(-750);
-    expect(data.checks.create[0]).toMatchObject({ dvId: 41n, dvNo: 'DV000041', checkNo: '000123' });
+    // Cash 6,000 + outstanding PCVs 4,000 + released check on hand 500 = 10,500 against the received 10,000: overage 500.
+    // The unreleased 4,000 check is shown only (requirement §20: no 14,000).
+    expect(Number(data.authorizedFundAmount)).toBe(10000);
+    expect(Number(data.totalCashOnHand)).toBe(6000);
+    expect(Number(data.totalEligibleItems)).toBe(500);
+    expect(Number(data.totalUnreleasedChecks)).toBe(4000);
+    expect(Number(data.totalFundAccountedFor)).toBe(10500);
+    expect(Number(data.overShortAmount)).toBe(500);
+    expect(data.countResult).toBe('OVERAGE');
+    expect(data.checks.create).toEqual([
+      expect.objectContaining({ dvId: 41n, checkNo: '000123', isOnHand: false, checkStatusSnapshot: 'UNRELEASED' }),
+      expect.objectContaining({ dvId: 42n, checkNo: '000124', isOnHand: true, checkStatusSnapshot: 'RELEASED' }),
+    ]);
     expect(data.vouchers.create[0]).toMatchObject({ pettyCashVoucherId: 9n, revolvingFundId: null, pcvNo: 'PCV000009' });
-    expect(data.vouchers.create[0]).not.toHaveProperty('sourceModule');
   });
 
-  it('leaves the responsibility center empty when none is chosen', async () => {
-    const { service, create, tx } = setup();
-
-    await service.create(user, baseDto);
-
-    expect(tx.responsibilityCenter.findFirst).not.toHaveBeenCalled();
-    expect(create.mock.calls[0][0].data).toMatchObject({ responsibilityCenterId: null, responsibilityCenterSnapshot: null, attachments: [] });
-  });
-
-  it('defaults the custodian to the employee party of the logged-in user', async () => {
-    const { service, create, tx } = setup();
-
-    await service.create(user, { ...baseDto, custodianPartyId: undefined });
-
-    expect(tx.party.findFirst).toHaveBeenNthCalledWith(1, expect.objectContaining({ where: { companyId: 7, userId: 5, deletedAt: null } }));
-    expect(create.mock.calls[0][0].data).toMatchObject({ custodianPartyId: 12n, custodianCodeSnapshot: 'EMP-0012', custodianNameSnapshot: 'Ana Custodian' });
-  });
-
-  it('requires a custodian when the logged-in user has no employee party', async () => {
-    const { service, create } = setup({ party: null });
-    await expect(service.create(user, { ...baseDto, custodianPartyId: undefined })).rejects.toThrow('Select a Custodian.');
+  it.each([
+    ['no fund', { fundId: '' }, null, 'Select the fund to count.'],
+    ['a fund of another company', {}, null, 'Select a valid fund.'],
+    ['a revolving fund on a petty cash sheet', {}, { ...fundRow, classification: 'REVOLVING_FUND' }, 'Select a Petty Cash fund.'],
+    ['a fund that was never funded', {}, { ...fundRow, status: 'PENDING' }, 'has not been funded yet'],
+  ])('rejects %s', async (_label, dto, fund, message) => {
+    const { service, create } = setup({ fund });
+    await expect(service.create(user, { ...baseDto, ...dto })).rejects.toThrow(message);
     expect(create).not.toHaveBeenCalled();
   });
 
-  it('rejects a custodian from another company', async () => {
-    const { service, create } = setup({ party: null });
-    await expect(service.create(user, { ...baseDto, custodianPartyId: '99' })).rejects.toThrow('Select a Custodian from this company.');
-    expect(create).not.toHaveBeenCalled();
-  });
-
-  it('rejects a responsibility center from another company', async () => {
-    const { service, create } = setup({ center: null });
-    await expect(service.create(user, { ...baseDto, responsibilityCenterId: '77' })).rejects.toThrow('Select a Responsibility Center from this company.');
-    expect(create).not.toHaveBeenCalled();
-  });
-
-  it('rejects a newly chosen inactive responsibility center', async () => {
-    const { service } = setup({ center: { ...activeCenter, status: 'INACTIVE' } });
-    await expect(service.create(user, { ...baseDto, responsibilityCenterId: '3' })).rejects.toThrow('The selected Responsibility Center is inactive.');
-  });
-
-  it('allows a draft without an authorized amount but requires one to submit', async () => {
-    const { service, create } = setup();
-
-    await service.create(user, { ...baseDto, authorizedFundAmount: undefined });
-    expect(Number(create.mock.calls[0][0].data.authorizedFundAmount)).toBe(0);
-
-    await expect(service.create(user, { ...baseDto, authorizedFundAmount: 0, status: 'FOR_APPROVAL' })).rejects.toThrow('Enter the Authorized Fund Amount.');
+  it('does not submit a count of a fund without received funding at the cutoff', async () => {
+    const { service } = setup({ pulled: sources({ authorizedAmount: 0 }) });
+    await expect(service.create(user, { ...baseDto, status: 'FOR_APPROVAL' })).rejects.toThrow('no received funding');
   });
 
   it('writes a create audit event for the transaction audit trail', async () => {
@@ -291,11 +348,13 @@ describe('PcfRfCountSheetService', () => {
     temporarySheetNo: 'PCCSTMP-000001',
     branchUnitId: 3,
     countTime: '14:00',
+    countDate: new Date('2026-11-22'),
+    fundId: 1n,
     custodianPartyId: 12n,
     custodianCodeSnapshot: 'EMP-0012',
     custodianNameSnapshot: 'Ana Custodian',
     responsibilityCenterId: null,
-    totalCashOnHand: 3100,
+    totalCashOnHand: 6000,
     totalUnreleasedChecks: 0,
     totalOutstandingPcvs: 0,
     authorizedFundAmount: 5000,
@@ -310,27 +369,25 @@ describe('PcfRfCountSheetService', () => {
     expect(update).not.toHaveBeenCalled();
   });
 
-  it('re-pulls checks and vouchers on every draft save and keeps the saved authorized amount', async () => {
+  it('re-pulls the fund sources on every draft save and keeps the checks marked on hand', async () => {
     const { service, tx, pulled } = setup({ existing: draft });
+    tx.pcfRfCountSheetCheck.findMany.mockResolvedValue([{ dvId: 42n, checkNo: '000124' }]);
 
     await service.update(user, '1', { remarks: 'Recount' });
 
-    expect(pulled.findOutstandingVouchers).toHaveBeenCalledWith(7, 'PETTY_CASH', 12n, tx);
-    expect(tx.pcfRfCountSheetCheck.createMany).toHaveBeenCalled();
-    expect(tx.pcfRfCountSheetVoucher.createMany).toHaveBeenCalled();
+    expect(pulled.pullForFund).toHaveBeenCalledWith(7, fundRow, new Date('2026-11-22T14:00:00+08:00'), tx);
+    expect(tx.pcfRfCountSheetCheck.createMany.mock.calls[0][0].data).toEqual([
+      expect.objectContaining({ checkNo: '000123', isOnHand: false }),
+      expect.objectContaining({ checkNo: '000124', isOnHand: true }),
+    ]);
     const data = tx.pcfRfCountSheet.update.mock.calls[0][0].data;
-    expect(data).toMatchObject({ status: 'DRAFT', sheetNo: 'PCCSTMP-000001', temporarySheetNo: 'PCCSTMP-000001' });
-    expect(Number(data.authorizedFundAmount)).toBe(5000);
+    expect(data).toMatchObject({ status: 'DRAFT', sheetNo: 'PCCSTMP-000001', countResult: 'OVERAGE' });
+    expect(Number(data.authorizedFundAmount)).toBe(10000);
   });
 
-  it('updates a legacy sheet without a custodian link once a custodian is chosen', async () => {
-    const legacy = { ...draft, custodianPartyId: null };
-    const { service, tx } = setup({ existing: legacy });
-
-    await expect(service.update(user, '1', { remarks: 'Recount' })).rejects.toThrow('Select a Custodian.');
-    await service.update(user, '1', { remarks: 'Recount', custodianPartyId: '12' });
-
-    expect(tx.pcfRfCountSheet.update.mock.calls[0][0].data).toMatchObject({ custodianPartyId: 12n, remarks: 'Recount' });
+  it('asks a legacy sheet without a fund to pick one on its next edit', async () => {
+    const { service } = setup({ existing: { ...draft, fundId: null } });
+    await expect(service.update(user, '1', { remarks: 'Recount' })).rejects.toThrow('Select the fund to count.');
   });
 
   it('assigns the final number when a draft is submitted', async () => {
@@ -352,22 +409,6 @@ describe('PcfRfCountSheetService', () => {
     expect(tx.pcfRfCountSheet.update.mock.calls[0][0].data).toMatchObject({ status: 'FOR_APPROVAL', sheetNo: 'PCCS000001' });
   });
 
-  it('keeps an inactive responsibility center the draft already uses', async () => {
-    const { service, tx } = setup({ existing: { ...draft, responsibilityCenterId: 3n }, center: { ...activeCenter, status: 'INACTIVE' } });
-
-    await service.update(user, '1', { responsibilityCenterId: '3' });
-
-    expect(tx.pcfRfCountSheet.update.mock.calls[0][0].data).toMatchObject({ responsibilityCenterId: 3n, responsibilityCenterSnapshot: 'Administration' });
-  });
-
-  it('clears the responsibility center when the user removes it', async () => {
-    const { service, tx } = setup({ existing: { ...draft, responsibilityCenterId: 3n } });
-
-    await service.update(user, '1', { responsibilityCenterId: null });
-
-    expect(tx.pcfRfCountSheet.update.mock.calls[0][0].data).toMatchObject({ responsibilityCenterId: null, responsibilityCenterCodeSnapshot: null });
-  });
-
   it.each(['FOR_APPROVAL', 'APPROVED'])('refuses to delete a %s sheet', async (status) => {
     const { service, prisma } = setup({ existing: { ...draft, status } });
     await expect(service.delete(user, '1')).rejects.toThrow('Only Draft PCF/RF Count Sheets can be deleted.');
@@ -382,6 +423,43 @@ describe('PcfRfCountSheetService', () => {
     expect(ensureModuleAction).toHaveBeenLastCalledWith(user, 7, 'PRCS', PermissionAction.CANCEL, expect.any(String));
     expect(update.mock.calls[0][0].data).toMatchObject({ status: 'CANCELLED', cancelledByUserId: 5 });
     expect(coreLookup.createAuditLog).toHaveBeenCalledWith({ data: expect.objectContaining({ action: 'CANCEL', entityType: 'PcfRfCountSheet' }) });
+  });
+
+  it('refuses to cancel an approved sheet that completed a custodian turnover', async () => {
+    const { service, update } = setup({ existing: { ...draft, status: 'APPROVED' }, turnoverCount: 1 });
+    await expect(service.updateStatus(user, '1', { status: 'CANCELLED' })).rejects.toThrow('completed a custodian turnover');
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  describe('count purpose (round 2)', () => {
+    const incoming = { ...custodian, id: 15n, partyCodeNo: 'EMP-0015', partyName: 'Ben Incoming', status: 'ACTIVE', partyTypes: ['EMPLOYEE'] };
+
+    it('needs the incoming custodian for a turnover count', async () => {
+      const { service, create } = setup({ party: incoming });
+      await expect(service.create(user, { ...baseDto, countPurpose: 'TURNOVER' })).rejects.toThrow('Select the incoming custodian');
+      expect(create).not.toHaveBeenCalled();
+    });
+
+    it('rejects the current custodian as the incoming custodian', async () => {
+      const { service } = setup({ party: { ...incoming, id: 12n } });
+      await expect(service.create(user, { ...baseDto, countPurpose: 'TURNOVER', incomingCustodianPartyId: '12' })).rejects.toThrow(
+        'must differ from the current custodian',
+      );
+    });
+
+    it('stores the turnover purpose and incoming custodian', async () => {
+      const { service, create } = setup({ party: incoming });
+      await service.create(user, { ...baseDto, countPurpose: 'TURNOVER', incomingCustodianPartyId: '15' });
+      expect(create.mock.calls[0][0].data).toMatchObject({ countPurpose: 'TURNOVER', incomingCustodianPartyId: 15n });
+    });
+
+    it('allows a closure count only for a fund being closed', async () => {
+      const { service } = setup();
+      await expect(service.create(user, { ...baseDto, countPurpose: 'CLOSURE' })).rejects.toThrow('Initiate the closure');
+      const closing = setup({ fund: { ...fundRow, status: 'FOR_CLOSURE' } });
+      await closing.service.create(user, { ...baseDto, countPurpose: 'CLOSURE' });
+      expect(closing.create.mock.calls[0][0].data).toMatchObject({ countPurpose: 'CLOSURE', incomingCustodianPartyId: null });
+    });
   });
 
   it('lists only submitted sheets of the same fund type, custodian and date as duplicates', async () => {
@@ -445,11 +523,17 @@ describe('PCF/RF Count Sheet calculations', () => {
     expect(() => buildDenominationRows([{ denomination: 100, quantity: -1 }])).toThrow(BadRequestException);
   });
 
-  it('computes actual fund on hand and over/(short)', () => {
-    expect(computeCountSheetTotals({ cash: 3200.5, unreleasedChecks: 1000, outstandingVouchers: 200.5, authorizedFund: 5000 })).toEqual({
-      totalCashAndChecks: 4200.5,
-      actualPettyCashOnHand: 4000,
-      overShortAmount: -1000,
+  it.each([
+    ['balanced', 6000, 0, 'BALANCED', 0],
+    ['short', 5500, 0, 'SHORTAGE', -500],
+    ['over', 6500, 0, 'OVERAGE', 500],
+    ['balanced with a released check on hand', 5500, 500, 'BALANCED', 0],
+  ])('reconciles an imprest fund (requirement §19): %s', (_label, cash, checksOnHand, countResult, overShortAmount) => {
+    // Authorized 10,000; outstanding released PCVs 4,000.
+    expect(computeCountSheetTotals({ cash, outstandingVouchers: 4000, checksOnHand, authorizedFund: 10000 })).toEqual({
+      totalFundAccountedFor: 10000 + overShortAmount,
+      overShortAmount,
+      countResult,
     });
   });
 

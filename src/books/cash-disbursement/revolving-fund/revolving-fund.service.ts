@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 
 import {
+  FundClassification,
   Party,
   PartyAddress,
   RevolvingFundReplenishmentStatus,
@@ -21,6 +22,9 @@ import { ensureModuleAction } from '../../../common/utils/module-permissions.uti
 import { roundMoney } from '../../../common/utils/money.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { parseManilaDateTime } from '../../../common/utils/date.util';
+import { FundLifecycleSyncService } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
+import { ReleaseFundVoucherDto, UndoFundVoucherReleaseDto } from '../shared/fund-voucher-release.dto';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { resolveTaxId } from '../../../common/utils/tax.util';
@@ -54,6 +58,16 @@ function getRevolvingFundDetailConsumptionKey(sourceId: string, supplierCode?: s
   return [sourceId, cleanOptional(supplierCode)?.toLowerCase() ?? '', cleanOptional(supplierName)?.toLowerCase() ?? ''].join(':');
 }
 
+/** Clears the fund link when a draft removes its fund. */
+const EmptySpendingFund = {
+  fundId: null,
+  fundCodeSnapshot: null,
+  fundNameSnapshot: null,
+  custodianPartyId: null,
+  custodianCodeSnapshot: null,
+  custodianNameSnapshot: null,
+};
+
 @Injectable()
 export class RevolvingFundService {
   private get prisma() {
@@ -64,6 +78,7 @@ export class RevolvingFundService {
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
     private readonly companyCurrencyService: CompanyCurrencyService,
+    private readonly fundLifecycle: FundLifecycleSyncService,
   ) {}
 
   async findAll(user: AuthUser, query: GetRevolvingFundListQueryDto) {
@@ -246,6 +261,11 @@ export class RevolvingFundService {
       deletedAt: null,
 
       status: RevolvingFundStatus.APPROVED,
+
+      // Only cash already handed out can be replenished, from the replenishment's own fund (decision 2026-11-28).
+      releasedAt: { not: null },
+
+      ...(query.fundId ? { fundId: parsePositiveBigIntId(query.fundId, 'fundId') } : {}),
 
       ...(branchUnitId ? { branchUnitId } : {}),
 
@@ -494,6 +514,15 @@ export class RevolvingFundService {
       }
 
       const currencyCode = cleanCurrencyCode(dto.currencyCode ?? dto.currency ?? 'PHP') ?? 'PHP';
+      const fund = dto.fundId
+        ? await this.fundLifecycle.resolveSpendingFund(tx, {
+            companyId,
+            fundId: parsePositiveBigIntId(dto.fundId, 'Fund ID'),
+            classification: FundClassification.REVOLVING_FUND,
+            branchUnitId,
+            currencyCode,
+          })
+        : null;
 
       let calculatedAmount = dto.amount ?? 0;
 
@@ -539,6 +568,8 @@ export class RevolvingFundService {
 
           amount: calculatedAmount,
 
+          ...(fund ?? {}),
+
           remarks: cleanOptional(dto.remarks) ?? undefined,
 
           status: targetStatus,
@@ -552,6 +583,8 @@ export class RevolvingFundService {
       if (dto.details && dto.details.length > 0) {
         await this.createDetails(tx, companyId, branchUnitId, created.id, dto.details);
       }
+      // An approved voucher reserves fund cash, so the fund's balance snapshot is refreshed.
+      if (fund) await this.fundLifecycle.syncFund(tx, user, companyId, fund.fundId, `RF ${assignedNo}`);
 
       const reloaded = await tx.revolvingFund.findUniqueOrThrow({
         where: { id: created.id },
@@ -609,6 +642,18 @@ export class RevolvingFundService {
       const currencyCode =
         dto.currencyCode || dto.currency ? (cleanCurrencyCode(dto.currencyCode ?? dto.currency ?? 'PHP') ?? existing.currencyCode) : existing.currencyCode;
 
+      // The fund is re-validated on every save: its status, branch or currency may have changed.
+      const fundIdText = dto.fundId !== undefined ? dto.fundId : existing.fundId?.toString();
+      const fund = fundIdText
+        ? await this.fundLifecycle.resolveSpendingFund(tx, {
+            companyId,
+            fundId: parsePositiveBigIntId(fundIdText, 'Fund ID'),
+            classification: FundClassification.REVOLVING_FUND,
+            branchUnitId: branchUnitId ?? null,
+            currencyCode,
+          })
+        : EmptySpendingFund;
+
       let calculatedAmount = dto.amount !== undefined ? dto.amount : Number(existing.amount);
 
       if (dto.details && dto.details.length > 0) {
@@ -663,6 +708,8 @@ export class RevolvingFundService {
 
           amount: calculatedAmount,
 
+          ...fund,
+
           remarks: dto.remarks !== undefined ? (cleanOptional(dto.remarks) ?? undefined) : (existing.remarks ?? undefined),
 
           status: targetStatus,
@@ -680,6 +727,7 @@ export class RevolvingFundService {
           await this.createDetails(tx, companyId, branchUnitId, recordId, dto.details);
         }
       }
+      if (fund.fundId) await this.fundLifecycle.syncFund(tx, user, companyId, fund.fundId, `RF ${existing.transactionNo}`);
 
       const reloaded = await tx.revolvingFund.findUniqueOrThrow({
         where: { id: recordId },
@@ -733,6 +781,9 @@ export class RevolvingFundService {
     }
 
     if (existing.status === targetStatus) return RevolvingFundMapper.toResponseDto(existing);
+    if (existing.releasedAt && targetStatus === RevolvingFundStatus.CANCELLED) {
+      throw new BadRequestException('Cannot cancel: the cash was already released. Undo the release first.');
+    }
     assertTransactionStatusChange(existing, targetStatus);
     if (targetStatus !== existing.status) {
       await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
@@ -783,24 +834,95 @@ export class RevolvingFundService {
       statusData.cancelledAt = now;
     }
 
-    const updated = await this.prisma.revolvingFund.update({
-      where: { id: recordId },
-
-      data: statusData,
-
-      include: RevolvingFundInclude,
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const result = await tx.revolvingFund.update({ where: { id: recordId }, data: statusData, include: RevolvingFundInclude });
+      // Approval reserves fund cash and cancelling frees it, so the fund's balance snapshot is refreshed.
+      if (result.fundId) await this.fundLifecycle.syncFund(tx, user, companyId, result.fundId, `RF ${result.transactionNo}`);
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        result.id,
+        result.transactionNo,
+        'STATUS_CHANGE',
+        `Revolving Fund ${result.transactionNo} status changed from ${existing.status} to ${result.status}.`,
+        { fromStatus: existing.status, status: result.status },
+        tx,
+      );
+      return result;
     });
 
-    await this.writeAuditEvent(
-      user,
-      companyId,
-      updated.id,
-      updated.transactionNo,
-      'STATUS_CHANGE',
-      `Revolving Fund ${updated.transactionNo} status changed from ${existing.status} to ${updated.status}.`,
-      { fromStatus: existing.status, status: updated.status },
-    );
+    return RevolvingFundMapper.toResponseDto(updated);
+  }
 
+  /** Release Cash (decision 2026-11-28): the custodian hands out the cash of an approved voucher. Only released vouchers reduce the fund. */
+  async release(user: AuthUser, id: string, dto: ReleaseFundVoucherDto) {
+    const companyId = getActiveCompanyId(user);
+    await this.core.assertCompanyAccess(user, companyId);
+    ensureModuleAction(user, companyId, RevolvingFundModuleCode, PermissionAction.UPDATE, 'You do not have permission to release Revolving Fund cash.');
+    const recordId = parsePositiveBigIntId(id, 'RevolvingFund ID');
+    const existing = await this.prisma.revolvingFund.findFirst({ where: { id: recordId, companyId, deletedAt: null } });
+    if (!existing) throw new NotFoundException(`RevolvingFund #${id} not found.`);
+    if (existing.status !== RevolvingFundStatus.APPROVED) throw new BadRequestException('Only an approved Revolving Fund can release cash.');
+    if (existing.releasedAt) throw new BadRequestException('The cash of this voucher is already released.');
+    const fundId = existing.fundId;
+    if (!fundId) throw new BadRequestException('Select the Revolving Fund this voucher is paid from.');
+    const releasedAt = dto.releasedAt ? parseManilaDateTime(dto.releasedAt, 'releasedAt') : new Date();
+    if (releasedAt.getTime() > Date.now()) throw new BadRequestException('The release time cannot be in the future.');
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await this.fundLifecycle.assertCashAvailable(tx, companyId, fundId, Number(existing.amount));
+      const result = await tx.revolvingFund.update({
+        where: { id: recordId },
+        data: { releasedAt, releasedByUserId: user.id, updatedByUserId: user.id },
+        include: RevolvingFundInclude,
+      });
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        result.id,
+        result.transactionNo,
+        'RELEASE',
+        `Revolving Fund ${result.transactionNo} cash was released.`,
+        { releasedAt: releasedAt.toISOString() },
+        tx,
+      );
+      await this.fundLifecycle.syncFund(tx, user, companyId, fundId, `RF ${result.transactionNo}`);
+      return result;
+    });
+    return RevolvingFundMapper.toResponseDto(updated);
+  }
+
+  /** Undoes a Release Cash entered by mistake; blocked once the voucher is in a replenishment. */
+  async undoRelease(user: AuthUser, id: string, dto: UndoFundVoucherReleaseDto) {
+    const companyId = getActiveCompanyId(user);
+    await this.core.assertCompanyAccess(user, companyId);
+    ensureModuleAction(user, companyId, RevolvingFundModuleCode, PermissionAction.UPDATE, 'You do not have permission to release Revolving Fund cash.');
+    const recordId = parsePositiveBigIntId(id, 'RevolvingFund ID');
+    const existing = await this.prisma.revolvingFund.findFirst({ where: { id: recordId, companyId, deletedAt: null } });
+    if (!existing) throw new NotFoundException(`RevolvingFund #${id} not found.`);
+    const previousReleasedAt = existing.releasedAt;
+    if (!previousReleasedAt) throw new BadRequestException('The cash of this voucher is not released.');
+    await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, RevolvingFundStatus.DRAFT);
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const result = await tx.revolvingFund.update({
+        where: { id: recordId },
+        data: { releasedAt: null, releasedByUserId: null, updatedByUserId: user.id },
+        include: RevolvingFundInclude,
+      });
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        result.id,
+        result.transactionNo,
+        'RELEASE_UNDONE',
+        `Revolving Fund ${result.transactionNo} cash release was undone.`,
+        { reason: dto.reason, previousReleasedAt: previousReleasedAt.toISOString() },
+        tx,
+      );
+      if (result.fundId) await this.fundLifecycle.syncFund(tx, user, companyId, result.fundId, `RF ${result.transactionNo}`);
+      return result;
+    });
     return RevolvingFundMapper.toResponseDto(updated);
   }
 
@@ -899,6 +1021,7 @@ export class RevolvingFundService {
   }
 
   private assertRevolvingFundReady(record: {
+    fundId?: bigint | null;
     partyCodeSnapshot: string | null;
 
     partyNameSnapshot: string | null;
@@ -911,6 +1034,7 @@ export class RevolvingFundService {
       grossAmount: Prisma.Decimal;
     }>;
   }) {
+    if (!record.fundId) throw new BadRequestException('Select the Revolving Fund this voucher is paid from.');
     if (!record.partyCodeSnapshot?.trim() || !record.partyNameSnapshot?.trim()) {
       throw new BadRequestException('Select a party before submitting this Revolving Fund.');
     }

@@ -1,3 +1,4 @@
+import { mapFundReceiptLink } from '../../shared/fund-receipt-link';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 import type { CollectionReceiptWithDetails } from '../types/collection-receipt-with-details.type';
 
@@ -10,6 +11,7 @@ export function mapCollectionReceipt(receipt: CollectionReceiptWithDetails, user
     dueDate: toDateValue(receipt.dueDate),
     receiptNo: receipt.receiptNo ?? null,
     referenceNo: receipt.referenceNo ?? null,
+    ...mapFundReceiptLink(receipt),
     partyId: receipt.partyId?.toString() ?? null,
     customerCode: receipt.partyCodeSnapshot,
     customerName: receipt.partyNameSnapshot,

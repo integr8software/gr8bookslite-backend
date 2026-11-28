@@ -99,7 +99,7 @@ describe('PcfRfCountSheetMapper', () => {
     });
   });
 
-  it('keeps legacy rows readable and does not return the removed fund, location and counted-by fields', () => {
+  it('keeps legacy rows readable and does not return the removed fund name, location and counted-by fields', () => {
     const record = {
       ...base,
       custodianPartyId: null,
@@ -141,7 +141,9 @@ describe('PcfRfCountSheetMapper', () => {
     } as unknown as PcfRfCountSheetWithRelations;
 
     const dto = PcfRfCountSheetMapper.toResponseDto(record);
-    for (const removed of ['fundId', 'fundCode', 'pettyCashFundName', 'location', 'countedBy']) expect(dto).not.toHaveProperty(removed);
+    // The fund is linked again (decision 2026-11-28); the free-text fund name, location and counted-by stay removed.
+    for (const removed of ['pettyCashFundName', 'location', 'countedBy']) expect(dto).not.toHaveProperty(removed);
+    expect(dto.fundId).toBeNull();
     expect(dto).toMatchObject({
       custodianPartyId: null,
       responsibilityCenterId: null,

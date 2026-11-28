@@ -126,6 +126,12 @@ export class CashVoucherRecordResponseDto {
   @ApiPropertyOptional({ description: 'Cash Advance this voucher reimburses', type: String, nullable: true })
   cashAdvanceReimbursementId?: string | null;
 
+  @ApiPropertyOptional({ description: 'Fund this voucher establishes or increases', type: String, nullable: true })
+  fundId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Purpose of the fund payment', enum: ['ESTABLISHMENT', 'INCREASE'], nullable: true })
+  fundSourcePurpose?: 'ESTABLISHMENT' | 'INCREASE' | null;
+
   @ApiPropertyOptional({ description: 'Voucher Reference No', example: 'APV-2026-0001' })
   voucherReferenceNo?: string | null;
 

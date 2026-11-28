@@ -1,6 +1,7 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { ArrayMinSize, IsArray, IsBoolean, IsDateString, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
+import { FundReturnPurpose } from '#gr8neo/prisma/books';
+import { ArrayMinSize, IsArray, IsBoolean, IsDateString, IsEnum, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min, ValidateNested } from 'class-validator';
 import { OfficialReceiptDetailDto } from './official-receipt-detail.dto';
 import { OfficialReceiptJournalEntryDto } from './official-receipt-journal-entry.dto';
 
@@ -43,6 +44,28 @@ export class CreateOfficialReceiptDto {
   @IsString()
   @MaxLength(80)
   cashAdvanceRefundNo?: string;
+
+  @ApiPropertyOptional({ description: 'Fund returned through this receipt (Copy From Fund). Set with fundReturnPurpose.', example: '3', nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  fundId?: string | null;
+
+  @ApiPropertyOptional({
+    enum: FundReturnPurpose,
+    enumName: 'FundReturnPurpose',
+    nullable: true,
+    description: 'DECREASE lowers the fund allocation; CLOSURE returns all cash of a fund being closed.',
+  })
+  @IsOptional()
+  @IsEnum(FundReturnPurpose)
+  fundReturnPurpose?: FundReturnPurpose | null;
+
+  @ApiPropertyOptional({ description: 'PCF/RF Count Sheet whose shortage or overage this receipt settles.', example: '9', nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  pcfRfCountSheetId?: string | null;
 
   @IsOptional()
   @IsString()

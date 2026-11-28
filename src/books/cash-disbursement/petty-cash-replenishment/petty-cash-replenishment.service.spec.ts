@@ -7,6 +7,8 @@ import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { PettyCashReplenishmentDetailDto } from './dto/petty-cash-replenishment-detail.dto';
 import { assertDraftCanBeDeleted, assertTransactionStatusChange, PettyCashReplenishmentService } from './petty-cash-replenishment.service';
 
+const fundLifecycleStub = { resolveSpendingFund: jest.fn(), assertCashAvailable: jest.fn(), syncFund: jest.fn() } as never;
+
 type PettyCashReplenishmentServiceInternals = {
   isSubmittedStatus: (status: PettyCashReplenishmentStatus) => boolean;
   assertUniquePettyCashVoucherNumbers: (details?: Array<{ pettyCashNo?: string; voucherNo?: string }>) => void;
@@ -18,6 +20,7 @@ type PettyCashReplenishmentServiceInternals = {
     details: PettyCashReplenishmentDetailDto[],
   ) => Promise<void>;
   assertPettyCashReplenishmentReady: (record: {
+    fundId?: bigint | null;
     partyCodeSnapshot: string | null;
     partyNameSnapshot: string | null;
     amount: Prisma.Decimal;
@@ -34,6 +37,7 @@ type PettyCashReplenishmentServiceInternals = {
       currencyCode: string;
       currentTargetId?: bigint;
       details?: PettyCashReplenishmentDetailDto[];
+      fundId: bigint | null;
     },
   ) => Promise<void>;
   resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: PettyCashReplenishmentStatus) => Promise<PettyCashReplenishmentStatus>;
@@ -75,6 +79,7 @@ describe('PettyCashReplenishmentService', () => {
       { persistence: {} } as unknown as BooksPrismaService,
       dummyCore,
       {} as CompanyCurrencyService,
+      fundLifecycleStub,
     ) as unknown as {
       createDetails: (tx: unknown, companyId: number, branchUnitId: number | null, id: bigint, details: unknown[]) => Promise<void>;
     };
@@ -98,6 +103,7 @@ describe('PettyCashReplenishmentService', () => {
     { persistence: {} } as unknown as BooksPrismaService,
     dummyCore,
     {} as CompanyCurrencyService,
+    fundLifecycleStub,
   ) as unknown as PettyCashReplenishmentServiceInternals;
 
   it('treats only submitted statuses as requiring complete data', () => {
@@ -120,6 +126,7 @@ describe('PettyCashReplenishmentService', () => {
         } as unknown as BooksPrismaService,
         dummyCore,
         {} as CompanyCurrencyService,
+        fundLifecycleStub,
       ) as unknown as PettyCashReplenishmentServiceInternals;
 
       await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 88n, 'PCR-88', targetStatus)).rejects.toThrow('CV-9');
@@ -143,6 +150,7 @@ describe('PettyCashReplenishmentService', () => {
       } as unknown as BooksPrismaService,
       dummyCore,
       {} as CompanyCurrencyService,
+      fundLifecycleStub,
     ) as unknown as PettyCashReplenishmentServiceInternals;
 
     await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 88n, 'PCR-88', PettyCashReplenishmentStatus.DRAFT)).resolves.toBeUndefined();
@@ -164,6 +172,7 @@ describe('PettyCashReplenishmentService', () => {
       } as unknown as BooksPrismaService,
       dummyCore,
       {} as CompanyCurrencyService,
+      fundLifecycleStub,
     ) as unknown as PettyCashReplenishmentServiceInternals;
 
     await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 88n, 'PCR-88', PettyCashReplenishmentStatus.CANCELLED)).rejects.toThrow('DV-12');
@@ -179,14 +188,26 @@ describe('PettyCashReplenishmentService', () => {
       } as unknown as BooksPrismaService,
       dummyCore,
       {} as CompanyCurrencyService,
+      fundLifecycleStub,
     ) as unknown as PettyCashReplenishmentServiceInternals;
 
     await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 88n, 'PCR-88', PettyCashReplenishmentStatus.CANCELLED)).resolves.toBeUndefined();
   });
 
   it('requires party, positive amount, and one valid detail before submission', () => {
+    // Decision 2026-11-28: a replenishment restores one fund.
     expect(() =>
       service.assertPettyCashReplenishmentReady({
+        partyCodeSnapshot: 'EMP-001',
+        partyNameSnapshot: 'Employee',
+        amount: new Prisma.Decimal('100'),
+        details: [],
+      }),
+    ).toThrow('Select the Petty Cash Fund this replenishment restores.');
+
+    expect(() =>
+      service.assertPettyCashReplenishmentReady({
+        fundId: 1n,
         partyCodeSnapshot: 'EMP-001',
         partyNameSnapshot: 'Employee',
         amount: new Prisma.Decimal('100'),
@@ -196,6 +217,7 @@ describe('PettyCashReplenishmentService', () => {
 
     expect(() =>
       service.assertPettyCashReplenishmentReady({
+        fundId: 1n,
         partyCodeSnapshot: 'EMP-001',
         partyNameSnapshot: 'Employee',
         amount: new Prisma.Decimal('100'),
@@ -298,6 +320,8 @@ describe('PettyCashReplenishmentService', () => {
             partyCodeSnapshot: 'SUP-001',
             partyId: 10n,
             status: 'APPROVED',
+            fundId: 5n,
+            releasedAt: new Date('2026-11-27T02:00:00Z'),
             transactionNo: 'PCV-000001',
           },
           {
@@ -308,6 +332,8 @@ describe('PettyCashReplenishmentService', () => {
             partyCodeSnapshot: 'SUP-002',
             partyId: 20n,
             status: 'APPROVED',
+            fundId: 5n,
+            releasedAt: new Date('2026-11-27T03:00:00Z'),
             transactionNo: 'PCV-000002',
           },
         ]),
@@ -323,12 +349,49 @@ describe('PettyCashReplenishmentService', () => {
         branchUnitId: 1,
         companyId: 1,
         currencyCode: 'PHP',
+        fundId: 5n,
         details: [
           { grossAmount: 100, netPayableAmount: 100, pettyCashNo: 'PCV:PCV-000001' },
           { grossAmount: 200, netPayableAmount: 200, pettyCashNo: 'PCV:PCV-000002' },
         ],
       }),
     ).resolves.toBeUndefined();
+  });
+
+  it.each([
+    ['is paid from another fund', { fundId: 6n }, 'is paid from another fund'],
+    ['has unreleased cash', { releasedAt: null }, 'cash is not released yet'],
+  ])('rejects a Petty Cash Voucher that %s', async (_label, override, message) => {
+    const mockTx = {
+      pettyCashVoucher: {
+        findMany: jest.fn().mockResolvedValue([
+          {
+            branchUnitId: 1,
+            currencyCode: 'PHP',
+            details: [{ netPayableAmount: 100, grossAmount: 100 }],
+            id: 101n,
+            partyCodeSnapshot: 'SUP-001',
+            partyId: 10n,
+            status: 'APPROVED',
+            fundId: 5n,
+            releasedAt: new Date('2026-11-27T02:00:00Z'),
+            transactionNo: 'PCV-000001',
+            ...override,
+          },
+        ]),
+      },
+      pettyCashReplenishmentDetail: { findMany: jest.fn().mockResolvedValue([]) },
+      $executeRaw: jest.fn().mockResolvedValue(1),
+    } as unknown as Prisma.TransactionClient;
+    await expect(
+      service.validatePettyCashSourceDetails(mockTx, {
+        branchUnitId: 1,
+        companyId: 1,
+        currencyCode: 'PHP',
+        fundId: 5n,
+        details: [{ grossAmount: 100, netPayableAmount: 100, pettyCashNo: 'PCV:PCV-000001' }],
+      }),
+    ).rejects.toThrow(message);
   });
 
   it('keeps FOR_APPROVAL status only when an active approval workflow exists', async () => {
@@ -341,6 +404,7 @@ describe('PettyCashReplenishmentService', () => {
       { persistence: prismaWithWorkflow } as unknown as BooksPrismaService,
       dummyCore,
       {} as CompanyCurrencyService,
+      fundLifecycleStub,
     ) as unknown as PettyCashReplenishmentServiceInternals;
 
     const prismaWithoutWorkflow = {
@@ -352,6 +416,7 @@ describe('PettyCashReplenishmentService', () => {
       { persistence: prismaWithoutWorkflow } as unknown as BooksPrismaService,
       dummyCore,
       {} as CompanyCurrencyService,
+      fundLifecycleStub,
     ) as unknown as PettyCashReplenishmentServiceInternals;
 
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashReplenishmentStatus.FOR_APPROVAL)).resolves.toBe(
@@ -413,7 +478,12 @@ describe('PettyCashReplenishmentService', () => {
       findManyAuditLogs: jest.fn().mockResolvedValue(auditLogs),
       countAuditLog: jest.fn().mockResolvedValue(1),
     } as unknown as CoreLookupService;
-    const pcrService = new PettyCashReplenishmentService({ persistence: prisma } as unknown as BooksPrismaService, coreMock, {} as CompanyCurrencyService);
+    const pcrService = new PettyCashReplenishmentService(
+      { persistence: prisma } as unknown as BooksPrismaService,
+      coreMock,
+      {} as CompanyCurrencyService,
+      fundLifecycleStub,
+    );
 
     const historyResult = await pcrService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '501');
     expect(historyResult.history.approvers).toHaveLength(1);

@@ -639,7 +639,7 @@ model ResponsibilityCenter {
   deliveryReceipts                  DeliveryReceipt[]
   salesInvoices                     SalesInvoice[]
   journalVoucherDetails             JournalVoucherDetail[]
-  funds                             Fund[]                            @relation("FundResponsibilityCenter")
+  funds                             Fund[]                             @relation("FundResponsibilityCenter")
 
   @@unique([companyId, code], map: "responsibility_centers_company_code_key")
   @@unique([companyId, name], map: "responsibility_centers_company_name_key")
@@ -778,6 +778,10 @@ model Party {
   revolvingFundReplenishmentSupplierDetails  RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentDetailSupplier")
   pcfRfCountSheetsAsCustodian                PcfRfCountSheet[]                  @relation("PcfRfCountSheetCustodian")
   fundsAsCustodian                           Fund[]                             @relation("FundCustodian")
+  fundCustodianAssignments                   FundCustodianAssignment[]          @relation("FundCustodianAssignmentCustodian")
+  pcfRfCountSheetsAsIncomingCustodian        PcfRfCountSheet[]                  @relation("PcfRfCountSheetIncomingCustodian")
+  pettyCashVouchersAsCustodian               PettyCashVoucher[]                 @relation("PettyCashVoucherCustodian")
+  revolvingFundsAsCustodian                  RevolvingFund[]                    @relation("RevolvingFundCustodian")
   serviceInvoices                            ServiceInvoice[]
   officialReceipts                           OfficialReceipt[]
   collectionReceipts                         CollectionReceipt[]

@@ -26,6 +26,11 @@ export class CreatePettyCashReplenishmentDto {
   @IsString()
   partyId?: string;
 
+  @ApiPropertyOptional({ description: 'Fund this replenishment restores (required on submission). Its custodian becomes the party.', example: '1' })
+  @IsOptional()
+  @IsString()
+  fundId?: string;
+
   @ApiPropertyOptional({ description: 'Party Code', example: 'EMP-001' })
   @IsOptional()
   @IsString()

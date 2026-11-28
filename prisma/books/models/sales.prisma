@@ -100,6 +100,13 @@ model ServiceInvoiceDetails {
 
 model OfficialReceipt {
   cashAdvanceSettlementDocument CashAdvanceSettlementDocument?
+  /// Fund return (Copy From Fund, decision 2026-11-28): the custodian returns fund cash. Set with fundReturnPurpose.
+  fundId                        BigInt?                        @map("fund_id")
+  fundReturnPurpose             FundReturnPurpose?             @map("fund_return_purpose")
+  /// Count Sheet shortage/overage settlement this receipt resolves. Never set together with fundId.
+  pcfRfCountSheetId             BigInt?                        @map("pcf_rf_count_sheet_id")
+  fund                          Fund?                          @relation("OfficialReceiptFund", fields: [fundId], references: [id], onDelete: Restrict, map: "official_receipts_fund_fkey")
+  pcfRfCountSheet               PcfRfCountSheet?               @relation("OfficialReceiptCountSheet", fields: [pcfRfCountSheetId], references: [id], onDelete: Restrict, map: "official_receipts_pcf_rf_count_sheet_fkey")
   temporaryId                   String?                        @map("temporary_id") @db.VarChar(100)
   isMultiCheckNumber            Boolean                        @default(false) @map("is_multi_check_number")
   id                            BigInt                         @id @default(autoincrement())
@@ -160,6 +167,8 @@ model OfficialReceipt {
   @@index([fromBankId], map: "official_receipts_from_bank_id_idx")
   @@index([receivableAccountId], map: "official_receipts_receivable_account_id_idx")
   @@index([serviceInvoiceId], map: "official_receipts_service_invoice_idx")
+  @@index([fundId], map: "official_receipts_fund_id_idx")
+  @@index([pcfRfCountSheetId], map: "official_receipts_pcf_rf_count_sheet_id_idx")
   @@map("official_receipts")
 }
 
@@ -206,6 +215,13 @@ model OfficialReceiptDetails {
 
 model CollectionReceipt {
   cashAdvanceSettlementDocument CashAdvanceSettlementDocument?
+  /// Fund return (Copy From Fund, decision 2026-11-28): the custodian returns fund cash. Set with fundReturnPurpose.
+  fundId                        BigInt?                        @map("fund_id")
+  fundReturnPurpose             FundReturnPurpose?             @map("fund_return_purpose")
+  /// Count Sheet shortage/overage settlement this receipt resolves. Never set together with fundId.
+  pcfRfCountSheetId             BigInt?                        @map("pcf_rf_count_sheet_id")
+  fund                          Fund?                          @relation("CollectionReceiptFund", fields: [fundId], references: [id], onDelete: Restrict, map: "collection_receipts_fund_fkey")
+  pcfRfCountSheet               PcfRfCountSheet?               @relation("CollectionReceiptCountSheet", fields: [pcfRfCountSheetId], references: [id], onDelete: Restrict, map: "collection_receipts_pcf_rf_count_sheet_fkey")
   isMultiCheckNumber            Boolean                        @default(false) @map("is_multi_check_number")
   id                            BigInt                         @id @default(autoincrement())
   companyId                     Int                            @map("company_id")
@@ -264,6 +280,8 @@ model CollectionReceipt {
   @@index([paymentId], map: "collection_receipts_payment_id_idx")
   @@index([fromBankId], map: "collection_receipts_from_bank_id_idx")
   @@index([receivableAccountId], map: "collection_receipts_receivable_account_id_idx")
+  @@index([fundId], map: "collection_receipts_fund_id_idx")
+  @@index([pcfRfCountSheetId], map: "collection_receipts_pcf_rf_count_sheet_id_idx")
   @@map("collection_receipts")
 }
 
@@ -323,6 +341,13 @@ model CollectionReceiptDetails {
 
 model AcknowledgementReceipt {
   cashAdvanceSettlementDocument CashAdvanceSettlementDocument?
+  /// Fund return (Copy From Fund, decision 2026-11-28): the custodian returns fund cash. Set with fundReturnPurpose.
+  fundId                        BigInt?                        @map("fund_id")
+  fundReturnPurpose             FundReturnPurpose?             @map("fund_return_purpose")
+  /// Count Sheet shortage/overage settlement this receipt resolves. Never set together with fundId.
+  pcfRfCountSheetId             BigInt?                        @map("pcf_rf_count_sheet_id")
+  fund                          Fund?                          @relation("AcknowledgementReceiptFund", fields: [fundId], references: [id], onDelete: Restrict, map: "acknowledgement_receipts_fund_fkey")
+  pcfRfCountSheet               PcfRfCountSheet?               @relation("AcknowledgementReceiptCountSheet", fields: [pcfRfCountSheetId], references: [id], onDelete: Restrict, map: "acknowledgement_receipts_pcf_rf_count_sheet_fkey")
   temporaryId                   String?                         @map("temporary_id") @db.VarChar(100)
   isMultiCheckNumber            Boolean                         @default(false) @map("is_multi_check_number")
   id                            BigInt                          @id @default(autoincrement())
@@ -383,6 +408,8 @@ model AcknowledgementReceipt {
   @@index([fromBankId], map: "acknowledgement_receipts_from_bank_id_idx")
   @@index([receivableAccountId], map: "acknowledgement_receipts_receivable_account_id_idx")
   @@index([serviceInvoiceId], map: "acknowledgement_receipts_service_invoice_idx")
+  @@index([fundId], map: "acknowledgement_receipts_fund_id_idx")
+  @@index([pcfRfCountSheetId], map: "acknowledgement_receipts_pcf_rf_count_sheet_id_idx")
   @@map("acknowledgement_receipts")
 }
 

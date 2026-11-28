@@ -2,7 +2,8 @@ import { buildJournalVoucherDetails, journalVoucherSourceDetails } from './utils
 import { getAuditTrail, writeAuditEvent } from '../../../common/utils/audit-trail.util';
 import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
-import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { FundLifecycleSyncService } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
 import {
   ChartAccount,
@@ -75,6 +76,7 @@ export class JournalVoucherService {
     private readonly companyCurrencyService: CompanyCurrencyService,
     private readonly accountingService: JournalVoucherAccountingService,
     private readonly cashAdvanceSettlement: CashAdvanceSettlementService,
+    @Optional() private readonly fundLifecycle?: FundLifecycleSyncService,
   ) {}
 
   private recordFinancialAudit(
@@ -317,6 +319,7 @@ export class JournalVoucherService {
             details: { create: await buildJournalVoucherDetails(tx, companyId, branchUnitId, dto.sourceDetails ?? []) },
             cvId: sourceLink.cvId,
             dvId: sourceLink.dvId,
+            pcfRfCountSheetId: parseOptionalPositiveBigIntId(dto.pcfRfCountSheetId ?? null, 'Count Sheet ID'),
             draftLines: (saveStatus === JournalVoucherStatus.DRAFT ? dto.lines : []) as unknown as Prisma.InputJsonValue,
             status: saveStatus,
             submittedAt: saveStatus === JournalVoucherStatus.FOR_APPROVAL ? new Date() : null,
@@ -348,6 +351,9 @@ export class JournalVoucherService {
           where: { id: created.id },
         });
 
+        // A JV only has journal lines once it leaves draft, so its settlement amount is checked from then on.
+        await this.fundLifecycle?.checkFundDocumentLink(tx, 'JV', saved.id, { isSubmission: saved.status !== JournalVoucherStatus.DRAFT });
+        await this.fundLifecycle?.syncForFundDocument(tx, user, 'JV', saved.id);
         if (saved.status === JournalVoucherStatus.POSTED && (saved.cvId || saved.dvId))
           await this.cashAdvanceSettlement.autoCloseAfterLiquidation(tx, user, saved);
         await this.recordFinancialAudit(tx, user, companyId, saved, 'CREATE');
@@ -436,6 +442,8 @@ export class JournalVoucherService {
             },
             cvId: sourceLink.cvId,
             dvId: sourceLink.dvId,
+            pcfRfCountSheetId:
+              dto.pcfRfCountSheetId !== undefined ? parseOptionalPositiveBigIntId(dto.pcfRfCountSheetId, 'Count Sheet ID') : current.pcfRfCountSheetId,
             draftLines: (saveStatus === JournalVoucherStatus.DRAFT ? dto.lines : []) as unknown as Prisma.InputJsonValue,
             ...(current.status === saveStatus ? {} : this.getStatusAuditData(saveStatus, user.id)),
             status: saveStatus,
@@ -465,6 +473,9 @@ export class JournalVoucherService {
           where: { id: voucherId },
         });
 
+        // A JV only has journal lines once it leaves draft, so its settlement amount is checked from then on.
+        await this.fundLifecycle?.checkFundDocumentLink(tx, 'JV', saved.id, { isSubmission: saved.status !== JournalVoucherStatus.DRAFT });
+        await this.fundLifecycle?.syncForFundDocument(tx, user, 'JV', saved.id);
         if (saved.status === JournalVoucherStatus.POSTED && (saved.cvId || saved.dvId))
           await this.cashAdvanceSettlement.autoCloseAfterLiquidation(tx, user, saved);
         await this.recordFinancialAudit(tx, user, companyId, saved, 'UPDATE');
@@ -554,6 +565,7 @@ export class JournalVoucherService {
             })
           : currentInTransaction.transactionNo;
 
+      if (targetStatus === JournalVoucherStatus.POSTED) await this.fundLifecycle?.checkFundDocumentLink(tx, 'JV', voucherId, { isSubmission: true });
       const updated = await tx.journalVoucher.update({
         where: { id: voucherId },
         data: {
@@ -576,6 +588,7 @@ export class JournalVoucherService {
       if (updated.status === JournalVoucherStatus.POSTED && (updated.cvId || updated.dvId))
         await this.cashAdvanceSettlement.autoCloseAfterLiquidation(tx, user, updated);
       await this.recordFinancialAudit(tx, user, companyId, updated, 'STATUS_CHANGE');
+      await this.fundLifecycle?.syncForFundDocument(tx, user, 'JV', voucherId);
       return (await this.attachJournalEntries([updated], tx))[0];
     });
 

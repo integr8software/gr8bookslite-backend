@@ -1,5 +1,5 @@
 import { findDefaultCashPaymentType } from '../../maintenance/payment-type-maintenance/utils/default-cash-payment-type.util';
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import {
   ChartAccount,
   ChartAccountStatus,
@@ -30,6 +30,8 @@ import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
 import { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
 import { resolveReceiptNo } from '../shared/receipt-number.util';
+import { isFundReceiptLinked, resolveFundReceiptLink } from '../shared/fund-receipt-link';
+import { FundLifecycleSyncService } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
 import { resolveReceiptServiceInvoiceId } from '../shared/receipt-source-link.util';
 import {
   findTransactionNumberForCompanyBranch,
@@ -80,6 +82,7 @@ export class OfficialReceiptService {
     private readonly accountingService: OfficialReceiptAccountingService,
     private readonly journalVoucherCopySourceService: JournalVoucherCopySourceService,
     private readonly cashAdvanceSettlementService: CashAdvanceSettlementService,
+    @Optional() private readonly fundLifecycle?: FundLifecycleSyncService,
   ) {}
 
   async findAll(user: AuthUser, query: GetOfficialReceiptListQueryDto) {
@@ -272,6 +275,7 @@ export class OfficialReceiptService {
             toAccountNo: cleanOptional(dto.toAccountNo),
             receivableAccountId: references.receivableAccount?.id ?? null,
             referenceNo: cleanOptional(dto.referenceNo),
+            ...resolveFundReceiptLink(dto),
             serviceInvoiceId: await resolveReceiptServiceInvoiceId(tx, companyId, dto.serviceInvoiceId),
             remarks: cleanOptional(dto.remarks),
             status: OfficialReceiptStatus.DRAFT,
@@ -299,6 +303,7 @@ export class OfficialReceiptService {
           });
         }
 
+        await this.fundLifecycle?.checkFundDocumentLink(tx, 'OR', created.id, { isSubmission: false });
         const saved = await tx.officialReceipt.findUniqueOrThrow({ where: { id: created.id }, include: OfficialReceiptInclude });
         await this.recordReceiptAudit(user, companyId, saved, 'CREATE');
         return (await this.attachJournalEntries([saved], tx))[0];
@@ -391,6 +396,7 @@ export class OfficialReceiptService {
             toAccountNo: cleanOptional(fullDto.toAccountNo),
             receivableAccountId: references.receivableAccount?.id ?? null,
             referenceNo: cleanOptional(fullDto.referenceNo),
+            ...resolveFundReceiptLink(fullDto, current),
             ...(fullDto.serviceInvoiceId !== undefined
               ? { serviceInvoiceId: await resolveReceiptServiceInvoiceId(tx, companyId, fullDto.serviceInvoiceId) }
               : {}),
@@ -430,6 +436,7 @@ export class OfficialReceiptService {
           });
         }
 
+        await this.fundLifecycle?.checkFundDocumentLink(tx, 'OR', officialReceiptId, { isSubmission: false });
         const saved = await tx.officialReceipt.findUniqueOrThrow({ where: { id: officialReceiptId }, include: OfficialReceiptInclude });
         await this.recordReceiptAudit(user, companyId, saved, 'UPDATE');
         return (await this.attachJournalEntries([saved], tx))[0];
@@ -491,6 +498,8 @@ export class OfficialReceiptService {
         targetStatus === OfficialReceiptStatus.POSTED && current.temporaryId && current.transactionNo === current.temporaryId
           ? await this.resolveTransactionNumberForCreate(tx, { branchUnitId: current.branchUnitId, companyId, requestedTransactionNo: null })
           : current.transactionNo;
+      if (targetStatus === 'FOR_APPROVAL' || targetStatus === 'POSTED')
+        await this.fundLifecycle?.checkFundDocumentLink(tx, 'OR', officialReceiptId, { isSubmission: true });
       const updated = await tx.officialReceipt.update({
         where: { id: officialReceiptId },
         data: {
@@ -532,6 +541,7 @@ export class OfficialReceiptService {
         }
       }
       await this.recordReceiptAudit(user, companyId, updated, 'STATUS_CHANGE');
+      await this.fundLifecycle?.syncForFundDocument(tx, user, 'OR', officialReceiptId);
       return updated;
     }, MaintenanceTransactionOptions);
     const saved = (await this.attachJournalEntries([receipt]))[0];
@@ -694,7 +704,11 @@ export class OfficialReceiptService {
   private async resolveReceiptReferences(tx: PrismaWriteClient, companyId: number, dto: CreateOfficialReceiptDto) {
     const refundAdvance = await this.findRefundAdvance(tx, companyId, dto.referenceNo);
     const [party, payment, receivableAccount, details, journalEntries] = await Promise.all([
-      this.resolveParty(tx, companyId, { partyCode: dto.customerCode, partyId: dto.partyId, allowEmployee: Boolean(refundAdvance) }),
+      this.resolveParty(tx, companyId, {
+        partyCode: dto.customerCode,
+        partyId: dto.partyId,
+        allowEmployee: Boolean(refundAdvance) || isFundReceiptLinked(resolveFundReceiptLink(dto)),
+      }),
       this.resolvePaymentType(tx, companyId, dto.paymentId),
       this.resolvePostingAccount(tx, companyId, {
         accountCode: dto.receivableAccountCode,

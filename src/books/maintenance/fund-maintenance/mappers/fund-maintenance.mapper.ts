@@ -26,6 +26,7 @@ export function mapFundReference(fund: FundWithRelations) {
       code: fund.responsibilityCenter.code,
       name: fund.responsibilityCenter.name,
     },
+    fundAccount: { id: fund.fundAccount.id.toString(), code: fund.fundAccount.accountCode, title: fund.fundAccount.accountTitle },
   };
 }
 
@@ -33,9 +34,16 @@ export function mapFund(fund: FundWithRelations, userNames: Map<number, string>)
   return {
     ...mapFundReference(fund),
     project: fund.project ? { id: fund.project.id.toString(), code: fund.project.projectCode, name: fund.project.projectName } : null,
-    fundAccount: { id: fund.fundAccount.id.toString(), code: fund.fundAccount.accountCode, title: fund.fundAccount.accountTitle },
     remarks: fund.remarks ?? '',
     activatedAt: fund.activatedAt,
+    closedAt: fund.closedAt,
+    authorizedAmount: Number(fund.authorizedAmount),
+    expectedCashAmount: Number(fund.expectedCashAmount),
+    reservedAmount: Number(fund.reservedAmount),
+    availableAmount: Number(fund.availableAmount),
+    outstandingPaidAmount: Number(fund.outstandingPaidAmount),
+    pendingReplenishmentAmount: Number(fund.pendingReplenishmentAmount),
+    balanceRefreshedAt: fund.balanceRefreshedAt,
     createdBy: fund.createdByUserId === null ? SystemGeneratedAuditLabel : (userNames.get(fund.createdByUserId) ?? null),
     createdAt: fund.createdAt,
     updatedBy: (fund.updatedByUserId && userNames.get(fund.updatedByUserId)) ?? null,

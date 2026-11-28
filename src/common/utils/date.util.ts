@@ -22,6 +22,27 @@ export function toDateValue(date: Date) {
   return date.toISOString().slice(0, 10);
 }
 
+/** Business time zone offset (Asia/Manila has no daylight saving). */
+const ManilaOffset = '+08:00';
+const DateOnlyPattern = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Parses a date-time entered for a business event. A date-only value means 00:00 Manila time; a date-time
+ * without an offset is read as Manila time.
+ */
+export function parseManilaDateTime(value: string, fieldName = 'date') {
+  const text = value.trim();
+  const iso = DateOnlyPattern.test(text) ? `${text}T00:00:00${ManilaOffset}` : /[zZ]|[+-]\d{2}:?\d{2}$/.test(text) ? text : `${text}${ManilaOffset}`;
+  const date = new Date(iso);
+  if (Number.isNaN(date.getTime())) throw invalidDate(fieldName);
+  return date;
+}
+
+/** "Nov 27, 2026 2:00 PM" in Manila time, for audit descriptions. */
+export function formatManilaDateTime(date: Date) {
+  return new Intl.DateTimeFormat('en-US', { timeZone: 'Asia/Manila', dateStyle: 'medium', timeStyle: 'short' }).format(date);
+}
+
 export interface CalculateTermDueDateOptions {
   term: {
     termType: TermType;

@@ -49,6 +49,12 @@ export class CreateJournalVoucherDto {
   @MaxLength(500)
   remarks?: string | null;
 
+  @ApiPropertyOptional({ description: 'PCF/RF Count Sheet whose shortage or overage this JV settles.', example: '9', nullable: true })
+  @IsOptional()
+  @IsString()
+  @MaxLength(40)
+  pcfRfCountSheetId?: string | null;
+
   @ApiPropertyOptional({ description: 'Project ID', example: '1', nullable: true })
   @IsOptional()
   @IsString()

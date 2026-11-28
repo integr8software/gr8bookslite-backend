@@ -609,7 +609,7 @@ export class CustomizedReportsService {
         referenceModule: (() => {
           const reimbursementId =
             voucher.cashAdvanceSettlementDocument?.purpose === 'REIMBURSEMENT' ? voucher.cashAdvanceSettlementDocument.cashAdvanceId : null;
-          const module = derivePaymentVoucherSourceModule(voucher.details, reimbursementId);
+          const module = derivePaymentVoucherSourceModule(voucher.details, reimbursementId, voucher.fundId);
           return module ? PaymentVoucherSourceModuleLabels[module] : '';
         })(),
         refNo: voucher.voucherReferenceNoSnapshot ?? '',

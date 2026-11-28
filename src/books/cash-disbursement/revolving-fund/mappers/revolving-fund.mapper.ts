@@ -44,6 +44,14 @@ export class RevolvingFundMapper {
         }
         return Number(record.amount);
       })(),
+      fundId: record.fundId?.toString() ?? null,
+      fundCode: record.fundCodeSnapshot,
+      fundName: record.fundNameSnapshot,
+      custodianPartyId: record.custodianPartyId?.toString() ?? null,
+      custodianCode: record.custodianCodeSnapshot,
+      custodianName: record.custodianNameSnapshot,
+      releasedAt: record.releasedAt?.toISOString() ?? null,
+      closedAt: record.closedAt?.toISOString() ?? null,
       remarks: record.remarks,
       status: record.status,
       details: (record.details ?? []).map((detail) => this.toDetailDto(detail)),

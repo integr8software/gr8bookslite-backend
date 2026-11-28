@@ -34,6 +34,7 @@ import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../c
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { FundLifecycleSyncService } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
 import { assertBankCheckNumbersAvailable } from '../../maintenance/bank-masterfile/bank-masterfile.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { resolveTaxId } from '../../../common/utils/tax.util';
@@ -109,6 +110,7 @@ export class CashVoucherService {
     private readonly pettyCashReplenishmentCopySourceService: PettyCashReplenishmentCopySourceService,
     private readonly revolvingFundReplenishmentCopySourceService: RevolvingFundReplenishmentCopySourceService,
     private readonly requestForPaymentCopySourceService: RequestForPaymentCopySourceService,
+    private readonly fundLifecycle: FundLifecycleSyncService,
   ) {}
 
   async findAll(user: AuthUser, query: GetCashVoucherListQueryDto) {
@@ -313,7 +315,8 @@ export class CashVoucherService {
         : null;
     const lineSources = (dto.details ?? []).map(parsePaymentVoucherLineSource);
     const cashAdvanceReimbursementId = parseOptionalPositiveBigIntId(dto.cashAdvanceReimbursementId);
-    const sourceModule = resolvePaymentVoucherSourceModule(lineSources, cashAdvanceReimbursementId);
+    const fundId = parseOptionalPositiveBigIntId(dto.fundId);
+    const sourceModule = resolvePaymentVoucherSourceModule(lineSources, cashAdvanceReimbursementId, fundId);
     const details = this.normalizeAccountsPayableVoucherCopiedDetails(dto.details ?? [], normalized.amount, sourceModule);
     const effectiveDto = { ...dto, details };
 
@@ -411,6 +414,18 @@ export class CashVoucherService {
           details,
           partyId: references.party?.id ?? null,
         });
+        if (fundId) {
+          await this.fundLifecycle.validateFundSource(tx, {
+            companyId,
+            target: 'CV',
+            fundId,
+            purpose: dto.fundSourcePurpose,
+            partyId: references.party?.id ?? null,
+            currencyCode: normalized.currencyCode,
+            lines: references.details.map((line) => ({ accountId: line.account?.id ?? null, debit: Number(line.input.debit || 0) })),
+            isSubmission: this.requiresSubmissionValidation(targetStatus),
+          });
+        }
         const paymentType = await resolveCashVoucherPaymentType(tx, companyId, {
           paymentTypeId: effectiveDto.paymentTypeId,
           paymentMethod: effectiveDto.paymentMethod,
@@ -431,6 +446,8 @@ export class CashVoucherService {
             invoiceReferenceNoSnapshot: cleanOptional(effectiveDto.invoiceReferenceNo),
             // Copy From links by id: the copied source document as a real foreign key.
             ...(await resolvePaymentVoucherSourceLinks(tx, companyId, lineSources, cashAdvanceReimbursementId)),
+            fundId,
+            fundSourcePurpose: fundId ? (dto.fundSourcePurpose ?? null) : null,
             paymentMethod: paymentType.paymentMethod,
             paymentTypeId: paymentType.paymentTypeId,
             partyCodeSnapshot: references.party?.partyCodeNo || dto.partyCode?.trim() || '',
@@ -482,6 +499,7 @@ export class CashVoucherService {
         await this.cashAdvanceCopySourceService.recordReleaseConfirmations(tx, user, cashAdvanceReleaseConfirmations, 'CV', saved.id, saved.transactionNo);
         await this.cashAdvanceSettlementService.stampReleaseDueDates(tx, 'CV', created.id);
         await this.requestForPaymentCopySourceService.syncForVoucher(tx, 'CV', created.id);
+        await this.fundLifecycle.syncForVoucher(tx, user, 'CV', created.id);
 
         await this.writeAuditEvent(
           user,
@@ -549,7 +567,9 @@ export class CashVoucherService {
     const cashAdvanceReimbursementId =
       dto.cashAdvanceReimbursementId !== undefined ? parseOptionalPositiveBigIntId(dto.cashAdvanceReimbursementId) : currentReimbursementId;
     const lineSources = dto.details ? dto.details.map(parsePaymentVoucherLineSource) : current.details.map(pickPaymentVoucherLineSource);
-    const sourceModule = resolvePaymentVoucherSourceModule(lineSources, cashAdvanceReimbursementId);
+    const fundId = dto.fundId !== undefined ? parseOptionalPositiveBigIntId(dto.fundId) : current.fundId;
+    const fundSourcePurpose = fundId ? (dto.fundSourcePurpose !== undefined ? dto.fundSourcePurpose : current.fundSourcePurpose) : null;
+    const sourceModule = resolvePaymentVoucherSourceModule(lineSources, cashAdvanceReimbursementId, fundId);
     const details = this.normalizeAccountsPayableVoucherCopiedDetails(dto.details ?? [], normalized.amount, sourceModule);
     const effectiveDto = { ...dto, details, cashAdvanceReimbursementId: cashAdvanceReimbursementId?.toString() ?? null };
 
@@ -675,6 +695,21 @@ export class CashVoucherService {
           details: dto.details ? details : [],
           partyId: references.party?.id ?? current.partyId,
         });
+        if (fundId) {
+          await this.fundLifecycle.validateFundSource(tx, {
+            companyId,
+            target: 'CV',
+            voucherId,
+            fundId,
+            purpose: fundSourcePurpose,
+            partyId: references.party !== undefined ? (references.party?.id ?? null) : current.partyId,
+            currencyCode: normalized.currencyCode,
+            lines: dto.details
+              ? references.details.map((line) => ({ accountId: line.account?.id ?? null, debit: Number(line.input.debit || 0) }))
+              : current.details.map((line) => ({ accountId: line.accountId, debit: Number(line.debit) })),
+            isSubmission: this.requiresSubmissionValidation(targetStatus),
+          });
+        }
         const previousRequestIds = await this.requestForPaymentCopySourceService.findRequestIdsForVoucher(tx, 'CV', voucherId);
         const paymentType =
           dto.paymentTypeId !== undefined || dto.paymentMethod !== undefined || !current.paymentTypeId
@@ -702,6 +737,8 @@ export class CashVoucherService {
             ...(dto.details || dto.cashAdvanceReimbursementId !== undefined
               ? await resolvePaymentVoucherSourceLinks(tx, companyId, lineSources, cashAdvanceReimbursementId)
               : {}),
+            fundId,
+            fundSourcePurpose,
             paymentMethod: paymentType.paymentMethod,
             paymentTypeId: paymentType.paymentTypeId,
             partyCodeSnapshot: dto.partyCode ? dto.partyCode.trim() : references.party?.partyCodeNo || current.partyCodeSnapshot,
@@ -769,6 +806,7 @@ export class CashVoucherService {
           Boolean(currentReimbursementId || cashAdvanceReimbursementId),
         );
         await this.requestForPaymentCopySourceService.syncForVoucher(tx, 'CV', voucherId, previousRequestIds);
+        await this.fundLifecycle.syncForVoucher(tx, user, 'CV', voucherId);
 
         await this.writeAuditEvent(
           user,
@@ -865,6 +903,8 @@ export class CashVoucherService {
       if (targetStatus === CashVoucherStatus.POSTED) {
         await this.cashAdvanceSettlementService.validateLinkedSettlement(tx, user, 'CV', voucherId);
       }
+      // Posting a fund payment funds the fund; cancelling it undoes the funding.
+      await this.fundLifecycle.syncForVoucher(tx, user, 'CV', voucherId);
 
       await this.writeAuditEvent(
         user,

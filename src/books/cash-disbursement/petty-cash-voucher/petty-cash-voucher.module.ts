@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { FundMaintenanceModule } from '../../maintenance/fund-maintenance/fund-maintenance.module';
 import { AccessControlModule } from '../../../common/access/access-control.module';
 import { CompanyCurrencyModule } from '../../../common/currency/company-currency.module';
 import { PrismaModule } from '../../../prisma/prisma.module';
@@ -9,7 +10,7 @@ import { PettyCashVoucherService } from './petty-cash-voucher.service';
 import { RequestForPaymentModule } from '../request-for-payment/request-for-payment.module';
 
 @Module({
-  imports: [PrismaModule, AccessControlModule, AuthModule, CompanyCurrencyModule, TablePreferencesModule, RequestForPaymentModule],
+  imports: [FundMaintenanceModule, PrismaModule, AccessControlModule, AuthModule, CompanyCurrencyModule, TablePreferencesModule, RequestForPaymentModule],
   controllers: [PettyCashVoucherController],
   providers: [PettyCashVoucherService],
   exports: [PettyCashVoucherService],

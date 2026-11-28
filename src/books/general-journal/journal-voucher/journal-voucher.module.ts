@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { FundMaintenanceModule } from '../../maintenance/fund-maintenance/fund-maintenance.module';
 import { CashAdvanceModule } from '../../cash-disbursement/cash-advance/cash-advance.module';
 import { AccessControlModule } from '../../../common/access/access-control.module';
 import { CompanyCurrencyModule } from '../../../common/currency/company-currency.module';
@@ -17,6 +18,7 @@ import { JournalVoucherLookupService } from './services/journal-voucher-lookup.s
 @Module({
   imports: [
     CashAdvanceModule,
+    FundMaintenanceModule,
     PrismaModule,
     CompanyCurrencyModule,
     AccessControlModule,

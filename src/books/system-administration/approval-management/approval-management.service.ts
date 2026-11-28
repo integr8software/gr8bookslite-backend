@@ -42,6 +42,7 @@ import { UpsertApprovalWorkflowDto } from './dto/upsert-approval-workflow.dto';
 import { ApprovalRuleInclude, ApprovalRulePayload, mapApprovalRulesToWorkflows } from './mappers/approval-workflow.mapper';
 import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
 import { assertReceiptReadyForPosting } from '../../inventory/delivery-receipt/delivery-receipt-sales-order-balance';
+import { FundLifecycleSyncService } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
 import { assertSalesInvoiceReceiptBalance } from '../../sales/sales-invoice/sales-invoice-receipt-balance';
 import { assertSalesInvoiceEntriesBalanced, setSalesInvoiceJournalStatus } from '../../sales/sales-invoice/sales-invoice-journal';
 import { assertCollectionReceiptInvoiceBalance } from '../../cash-receipt/collection-receipt/collection-receipt-invoice-balance';
@@ -64,6 +65,7 @@ export class ApprovalManagementService {
     private readonly moduleSettings: CashAdvanceSettingsService,
     private readonly cashAdvanceSettlement: CashAdvanceSettlementService,
     @Optional() private readonly purchaseOrders?: PurchaseOrderService,
+    @Optional() private readonly fundLifecycle?: FundLifecycleSyncService,
   ) {}
 
   async findTransactionModules() {
@@ -798,6 +800,21 @@ export class ApprovalManagementService {
         const settlementType = context.header.referenceType;
         if (settlementType === 'CV' || settlementType === 'DV' || settlementType === 'AR' || settlementType === 'CR' || settlementType === 'OR')
           await this.cashAdvanceSettlement.validateLinkedSettlement(tx, user, settlementType, context.header.referenceId);
+        // An approved (posted) fund payment without checks funds the fund at once.
+        if (settlementType === 'CV' || settlementType === 'DV') await this.fundLifecycle?.syncForVoucher(tx, user, settlementType, context.header.referenceId);
+        // An approved PCV or RF reserves fund cash: refresh the fund's balance snapshot.
+        if ((settlementType === 'PCV' || settlementType === 'RF') && this.fundLifecycle) {
+          const where = { id: context.header.referenceId };
+          const select = { fundId: true, transactionNo: true } as const;
+          const voucher =
+            settlementType === 'PCV' ? await tx.pettyCashVoucher.findUnique({ where, select }) : await tx.revolvingFund.findUnique({ where, select });
+          if (voucher?.fundId) await this.fundLifecycle.syncFund(tx, user, companyId, voucher.fundId, `${settlementType} ${voucher.transactionNo}`);
+        }
+        // An approved (posted) fund return or count sheet settlement moves fund cash: re-check it and refresh the fund.
+        if ((settlementType === 'AR' || settlementType === 'CR' || settlementType === 'OR' || settlementType === 'JV') && this.fundLifecycle) {
+          await this.fundLifecycle.checkFundDocumentLink(tx, settlementType, context.header.referenceId, { isSubmission: true });
+          await this.fundLifecycle.syncForFundDocument(tx, user, settlementType, context.header.referenceId);
+        }
         if (settlementType === 'JV') {
           const voucher = await tx.journalVoucher.findFirst({
             where: { id: context.header.referenceId, companyId },

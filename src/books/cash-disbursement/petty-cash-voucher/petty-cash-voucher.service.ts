@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
 import {
+  FundClassification,
   Party,
   PartyAddress,
   PettyCashVoucherStatus,
@@ -21,6 +22,9 @@ import { roundMoney } from '../../../common/utils/money.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { parseManilaDateTime } from '../../../common/utils/date.util';
+import { FundLifecycleSyncService } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
+import { ReleaseFundVoucherDto, UndoFundVoucherReleaseDto } from '../shared/fund-voucher-release.dto';
 import { RequestForPaymentCopySourceService } from '../request-for-payment/copy-from/request-for-payment-copy-source.service';
 import {
   getAccountsPayableVoucherConsumedAmounts,
@@ -56,6 +60,16 @@ const ProtectedPettyCashVoucherStatuses: PettyCashVoucherStatus[] = [
 
 type PartyWithAddresses = Party & { addresses: PartyAddress[] };
 
+/** Clears the fund link when a draft removes its fund. */
+const EmptySpendingFund = {
+  fundId: null,
+  fundCodeSnapshot: null,
+  fundNameSnapshot: null,
+  custodianPartyId: null,
+  custodianCodeSnapshot: null,
+  custodianNameSnapshot: null,
+};
+
 @Injectable()
 export class PettyCashVoucherService {
   private get prisma() {
@@ -67,6 +81,7 @@ export class PettyCashVoucherService {
     private readonly core: CoreLookupService,
     private readonly companyCurrencyService: CompanyCurrencyService,
     private readonly requestForPaymentCopySourceService: RequestForPaymentCopySourceService,
+    private readonly fundLifecycle: FundLifecycleSyncService,
   ) {}
 
   async findAll(user: AuthUser, query: GetPettyCashVoucherListQueryDto) {
@@ -258,6 +273,9 @@ export class PettyCashVoucherService {
       ...(sourceId ? { id: sourceId } : {}),
       deletedAt: null,
       status: PettyCashVoucherStatus.APPROVED,
+      // Only cash already handed out can be replenished, from the replenishment's own fund (decision 2026-11-28).
+      releasedAt: { not: null },
+      ...(query.fundId ? { fundId: parsePositiveBigIntId(query.fundId, 'fundId') } : {}),
       ...(branchUnitId ? { branchUnitId } : {}),
       ...(partyFilter || searchFilter ? { AND: [partyFilter, searchFilter].filter(Boolean) as Prisma.PettyCashVoucherWhereInput[] } : {}),
     };
@@ -276,9 +294,8 @@ export class PettyCashVoucherService {
       ? await this.prisma.pettyCashReplenishmentDetail.findMany({
           where: {
             companyId,
-            pettyCashNo: {
-              in: records.flatMap((record) => [record.id.toString(), record.transactionNo, formatPettyCashVoucherReference(record.transactionNo)]),
-            },
+            // Consumption is read from the source link, not from the reference text.
+            pettyCashVoucherId: { in: records.map((record) => record.id) },
             replenishment: { deletedAt: null, status: { in: ActivePettyCashReplenishmentStatuses } },
           },
           select: { grossAmount: true, netPayableAmount: true, pettyCashNo: true, supplierCodeSnapshot: true, supplierNameSnapshot: true },
@@ -385,6 +402,15 @@ export class PettyCashVoucherService {
       }
 
       const currencyCode = cleanCurrencyCode(dto.currencyCode ?? dto.currency ?? 'PHP') ?? 'PHP';
+      const fund = dto.fundId
+        ? await this.fundLifecycle.resolveSpendingFund(tx, {
+            companyId,
+            fundId: parsePositiveBigIntId(dto.fundId, 'Fund ID'),
+            classification: FundClassification.PETTY_CASH,
+            branchUnitId,
+            currencyCode,
+          })
+        : null;
 
       const calculatedAmount = (dto.details ?? []).reduce(
         (sum, detail) => sum + (detail.netPayableAmount ?? (detail.grossAmount ?? 0) - (detail.atcAmount ?? 0)),
@@ -415,6 +441,7 @@ export class PettyCashVoucherService {
           currencyCode,
           exchangeRate: dto.exchangeRate ?? 1.0,
           amount: calculatedAmount,
+          ...(fund ?? {}),
           remarks: cleanOptional(dto.remarks) ?? undefined,
           status: targetStatus,
           createdByUserId: user.id,
@@ -425,6 +452,8 @@ export class PettyCashVoucherService {
         await this.createDetails(tx, companyId, branchUnitId, created.id, dto.details);
       }
       await this.requestForPaymentCopySourceService.syncForVoucher(tx, 'PCV', created.id);
+      // An approved voucher reserves fund cash, so the fund's balance snapshot is refreshed.
+      if (fund) await this.fundLifecycle.syncFund(tx, user, companyId, fund.fundId, `PCV ${assignedNo}`);
 
       const reloaded = await tx.pettyCashVoucher.findUniqueOrThrow({
         where: { id: created.id },
@@ -482,6 +511,17 @@ export class PettyCashVoucherService {
       const currencyCode =
         dto.currencyCode || dto.currency ? (cleanCurrencyCode(dto.currencyCode ?? dto.currency ?? 'PHP') ?? existing.currencyCode) : existing.currencyCode;
 
+      // The fund is re-validated on every save: its status, branch or currency may have changed.
+      const fundIdText = dto.fundId !== undefined ? dto.fundId : existing.fundId?.toString();
+      const fund = fundIdText
+        ? await this.fundLifecycle.resolveSpendingFund(tx, {
+            companyId,
+            fundId: parsePositiveBigIntId(fundIdText, 'Fund ID'),
+            classification: FundClassification.PETTY_CASH,
+            branchUnitId: branchUnitId ?? null,
+            currencyCode,
+          })
+        : EmptySpendingFund;
       const calculatedAmount =
         dto.details === undefined
           ? Number(existing.amount)
@@ -546,6 +586,7 @@ export class PettyCashVoucherService {
           currencyCode,
           exchangeRate: dto.exchangeRate ?? existing.exchangeRate,
           amount: calculatedAmount,
+          ...fund,
           remarks: dto.remarks !== undefined ? (cleanOptional(dto.remarks) ?? undefined) : (existing.remarks ?? undefined),
           status: targetStatus,
           updatedByUserId: user.id,
@@ -560,6 +601,7 @@ export class PettyCashVoucherService {
         }
       }
       await this.requestForPaymentCopySourceService.syncForVoucher(tx, 'PCV', recordId, previousRequestIds);
+      if (fund.fundId) await this.fundLifecycle.syncFund(tx, user, companyId, fund.fundId, `PCV ${transactionNo}`);
 
       const reloaded = await tx.pettyCashVoucher.findUniqueOrThrow({
         where: { id: recordId },
@@ -607,6 +649,9 @@ export class PettyCashVoucherService {
     }
 
     if (existing.status === targetStatus) return PettyCashVoucherMapper.toResponseDto(existing);
+    if (existing.releasedAt && targetStatus === PettyCashVoucherStatus.CANCELLED) {
+      throw new BadRequestException('Cannot cancel: the cash was already released. Undo the release first.');
+    }
     assertTransactionStatusChange(existing, targetStatus);
 
     if (targetStatus !== existing.status) {
@@ -654,6 +699,7 @@ export class PettyCashVoucherService {
       });
       // Saving closes a fully paid Request for Payment; cancelling or disapproving reopens it.
       await this.requestForPaymentCopySourceService.syncForVoucher(tx, 'PCV', recordId);
+      if (result.fundId) await this.fundLifecycle.syncFund(tx, user, companyId, result.fundId, `PCV ${result.transactionNo}`);
 
       await this.writeAuditEvent(
         user,
@@ -669,6 +715,78 @@ export class PettyCashVoucherService {
       return result;
     });
 
+    return PettyCashVoucherMapper.toResponseDto(updated);
+  }
+
+  /** Release Cash (decision 2026-11-28): the custodian hands out the cash of an approved voucher. Only released vouchers reduce the fund. */
+  async release(user: AuthUser, id: string, dto: ReleaseFundVoucherDto) {
+    const companyId = getActiveCompanyId(user);
+    await this.core.assertCompanyAccess(user, companyId);
+    ensureModuleAction(user, companyId, PettyCashVoucherModuleCode, PermissionAction.UPDATE, 'You do not have permission to release Petty Cash Voucher cash.');
+    const recordId = parsePositiveBigIntId(id, 'PettyCashVoucher ID');
+    const existing = await this.prisma.pettyCashVoucher.findFirst({ where: { id: recordId, companyId, deletedAt: null } });
+    if (!existing) throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
+    if (existing.status !== PettyCashVoucherStatus.APPROVED) throw new BadRequestException('Only an approved Petty Cash Voucher can release cash.');
+    if (existing.releasedAt) throw new BadRequestException('The cash of this voucher is already released.');
+    const fundId = existing.fundId;
+    if (!fundId) throw new BadRequestException('Select the Petty Cash Fund this voucher is paid from.');
+    const releasedAt = dto.releasedAt ? parseManilaDateTime(dto.releasedAt, 'releasedAt') : new Date();
+    if (releasedAt.getTime() > Date.now()) throw new BadRequestException('The release time cannot be in the future.');
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      await this.fundLifecycle.assertCashAvailable(tx, companyId, fundId, Number(existing.amount));
+      const result = await tx.pettyCashVoucher.update({
+        where: { id: recordId },
+        data: { releasedAt, releasedByUserId: user.id, updatedByUserId: user.id },
+        include: PettyCashVoucherInclude,
+      });
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        result.id,
+        result.transactionNo,
+        'RELEASE',
+        `Petty Cash Voucher ${result.transactionNo} cash was released.`,
+        { releasedAt: releasedAt.toISOString() },
+        tx,
+      );
+      await this.fundLifecycle.syncFund(tx, user, companyId, fundId, `PCV ${result.transactionNo}`);
+      return result;
+    });
+    return PettyCashVoucherMapper.toResponseDto(updated);
+  }
+
+  /** Undoes a Release Cash entered by mistake; blocked once the voucher is in a replenishment. */
+  async undoRelease(user: AuthUser, id: string, dto: UndoFundVoucherReleaseDto) {
+    const companyId = getActiveCompanyId(user);
+    await this.core.assertCompanyAccess(user, companyId);
+    ensureModuleAction(user, companyId, PettyCashVoucherModuleCode, PermissionAction.UPDATE, 'You do not have permission to release Petty Cash Voucher cash.');
+    const recordId = parsePositiveBigIntId(id, 'PettyCashVoucher ID');
+    const existing = await this.prisma.pettyCashVoucher.findFirst({ where: { id: recordId, companyId, deletedAt: null } });
+    if (!existing) throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
+    const previousReleasedAt = existing.releasedAt;
+    if (!previousReleasedAt) throw new BadRequestException('The cash of this voucher is not released.');
+    await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, PettyCashVoucherStatus.DRAFT);
+
+    const updated = await this.prisma.$transaction(async (tx) => {
+      const result = await tx.pettyCashVoucher.update({
+        where: { id: recordId },
+        data: { releasedAt: null, releasedByUserId: null, updatedByUserId: user.id },
+        include: PettyCashVoucherInclude,
+      });
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        result.id,
+        result.transactionNo,
+        'RELEASE_UNDONE',
+        `Petty Cash Voucher ${result.transactionNo} cash release was undone.`,
+        { reason: dto.reason, previousReleasedAt: previousReleasedAt.toISOString() },
+        tx,
+      );
+      if (result.fundId) await this.fundLifecycle.syncFund(tx, user, companyId, result.fundId, `PCV ${result.transactionNo}`);
+      return result;
+    });
     return PettyCashVoucherMapper.toResponseDto(updated);
   }
 
@@ -1008,6 +1126,7 @@ export class PettyCashVoucherService {
   }
 
   private assertPettyCashVoucherReady(record: {
+    fundId?: bigint | null;
     partyCodeSnapshot: string | null;
     partyNameSnapshot: string | null;
     amount: Prisma.Decimal;
@@ -1016,6 +1135,7 @@ export class PettyCashVoucherService {
       grossAmount: Prisma.Decimal;
     }>;
   }) {
+    if (!record.fundId) throw new BadRequestException('Select the Petty Cash Fund this voucher is paid from.');
     if (!record.partyCodeSnapshot?.trim() || !record.partyNameSnapshot?.trim()) {
       throw new BadRequestException('Select a party before submitting this Petty Cash Voucher.');
     }

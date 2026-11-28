@@ -1,5 +1,5 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
-import { CashVoucherStatus } from '#gr8neo/prisma/books';
+import { FundSourcePurpose, CashVoucherStatus } from '#gr8neo/prisma/books';
 import { Type } from 'class-transformer';
 import { IsArray, IsDateString, IsEnum, IsInt, IsNumber, IsOptional, IsString, Matches, MaxLength, Min, ValidateNested } from 'class-validator';
 import { CashVoucherDetailDto } from './cash-voucher-detail.dto';
@@ -111,6 +111,21 @@ export class CreateCashVoucherDto {
   @IsOptional()
   @Matches(/^[1-9]\d*$/)
   cashAdvanceReimbursementId?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'Fund this voucher establishes or increases (Copy From Fund). The payee must be the fund custodian and the lines debit the fund account.',
+    example: '12',
+    type: String,
+    nullable: true,
+  })
+  @IsOptional()
+  @Matches(/^[1-9]\d*$/)
+  fundId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Purpose of the fund payment; required with fundId', enum: FundSourcePurpose, nullable: true })
+  @IsOptional()
+  @IsEnum(FundSourcePurpose)
+  fundSourcePurpose?: FundSourcePurpose | null;
 
   @ApiPropertyOptional({ description: 'Voucher Reference No', example: 'APV-2026-0001' })
   @IsString()

@@ -55,14 +55,25 @@ function createService() {
     chartAccount: { findFirst: jest.fn().mockResolvedValue({ status: ChartAccountStatus.ACTIVE, isPostingAccount: true }) },
     companyUnit: { findFirst: jest.fn().mockResolvedValue({ id: 5 }) },
     user: { findMany: jest.fn().mockResolvedValue([]) },
-    auditLog: { create: jest.fn() },
+    auditLog: { create: jest.fn(), findMany: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
+    fundCustodianAssignment: { create: jest.fn(), updateMany: jest.fn(), count: jest.fn().mockResolvedValue(0), findMany: jest.fn().mockResolvedValue([]) },
+    pcfRfCountSheet: { findFirst: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
+    pettyCashReplenishment: { count: jest.fn().mockResolvedValue(0) },
+    revolvingFundReplenishment: { count: jest.fn().mockResolvedValue(0) },
+    pettyCashVoucher: { count: jest.fn().mockResolvedValue(0) },
+    revolvingFund: { count: jest.fn().mockResolvedValue(0) },
+    officialReceipt: { count: jest.fn().mockResolvedValue(0) },
+    collectionReceipt: { count: jest.fn().mockResolvedValue(0) },
+    acknowledgementReceipt: { count: jest.fn().mockResolvedValue(0) },
   };
   prisma.$transaction = jest.fn((callback: (tx: unknown) => unknown) => callback(prisma));
   const currency = { getBaseCurrencyCode: jest.fn().mockResolvedValue('PHP') };
   const [books, core] = booksPersistence(prisma);
   jest.spyOn(core, 'numberingReferences').mockReturnValue({} as never);
-  const service = new FundMaintenanceService(books, core, currency as never);
-  return { prisma, service };
+  const balance = { getBalance: jest.fn().mockResolvedValue({ authorizedAmount: 0, availableAmount: 0 }), lockFund: jest.fn(), getMovements: jest.fn() };
+  const lifecycle = { getCountSheetSettlement: jest.fn().mockResolvedValue({ status: 'NOT_REQUIRED', settledAmount: 0, varianceAmount: 0, documents: [] }) };
+  const service = new FundMaintenanceService(books, core, currency as never, balance as never, lifecycle as never);
+  return { prisma, service, balance, lifecycle };
 }
 
 jest.mock('../../system-administration/transaction-number-sequences/transaction-number-sequence.helper', () => ({
@@ -78,6 +89,27 @@ const createDto = {
 };
 
 describe('FundMaintenanceService', () => {
+  it('retains the carried balance across history date filters and pages', async () => {
+    const { service, prisma, balance } = createService();
+    prisma.fund.findFirst.mockResolvedValue(fundRow());
+    balance.getMovements.mockResolvedValue([
+      { type: 'FUNDING', at: new Date('2026-11-01T00:00:00Z'), cashIn: 10000, cashOut: 0 },
+      { type: 'SPEND', at: new Date('2026-11-02T00:00:00Z'), cashIn: 0, cashOut: 1000 },
+      { type: 'SPEND', at: new Date('2026-11-03T00:00:00Z'), cashIn: 0, cashOut: 2000 },
+    ]);
+    const result = await service.getHistory(admin, '1', { from: '2026-11-02T00:00:00Z', to: '2026-11-04T00:00:00Z', page: 2, limit: 1 });
+    expect(result.openingBalance).toBe(9000);
+    expect(result.movements).toEqual([expect.objectContaining({ cashOut: 2000, runningBalance: 7000 })]);
+    expect(result.pagination).toEqual({ page: 2, limit: 1, total: 2, totalPages: 2 });
+    expect(balance.getMovements).toHaveBeenCalledWith(11, 1n, { asOf: new Date('2026-11-04T00:00:00Z') });
+  });
+
+  it('rejects a reversed history range before reading movements', async () => {
+    const { service, prisma, balance } = createService();
+    prisma.fund.findFirst.mockResolvedValue(fundRow());
+    await expect(service.getHistory(admin, '1', { from: '2026-11-04', to: '2026-11-02' })).rejects.toThrow('History start');
+    expect(balance.getMovements).not.toHaveBeenCalled();
+  });
   it('creates a pending-funding fund with an employee custodian', async () => {
     const { prisma, service } = createService();
     prisma.fund.findFirst.mockResolvedValue(null);
@@ -179,5 +211,175 @@ describe('FundMaintenanceService', () => {
 
     prisma.fund.findFirst.mockResolvedValueOnce(fundRow({ status: FundStatus.PENDING }));
     await expect(service.updateStatus(admin, '1', { status: FundStatus.ACTIVE })).rejects.toThrow('A pending fund cannot be set to active.');
+  });
+
+  it('records the open custodian assignment when a fund is created', async () => {
+    const { prisma, service } = createService();
+    prisma.fund.findFirst.mockResolvedValue(null);
+    prisma.fund.create.mockResolvedValue(fundRow());
+    await service.create(admin, createDto);
+    expect(prisma.fundCustodianAssignment.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ fundId: 1n, custodianPartyId: 21n, custodianCodeSnapshot: 'EMP-1', custodianNameSnapshot: 'Ana Reyes' }),
+    });
+  });
+
+  // Round 2 (decision 2026-11-28): closure, turnover and closing gates.
+  it('initiates a closure and cancels it only while no closure return is live', async () => {
+    const { prisma, service } = createService();
+    prisma.fund.findFirst.mockResolvedValueOnce(fundRow({ status: FundStatus.SUSPENDED }));
+    prisma.fund.update.mockResolvedValue(fundRow({ status: FundStatus.FOR_CLOSURE }));
+    await expect(service.updateStatus(admin, '1', { status: FundStatus.FOR_CLOSURE })).resolves.toEqual(
+      expect.objectContaining({ message: 'Fund closure initiated successfully.' }),
+    );
+
+    prisma.fund.findFirst.mockResolvedValueOnce(fundRow({ status: FundStatus.FOR_CLOSURE }));
+    prisma.acknowledgementReceipt.count.mockResolvedValueOnce(1);
+    await expect(service.updateStatus(admin, '1', { status: FundStatus.ACTIVE })).rejects.toThrow('Cancel the closure return');
+  });
+
+  describe('turnover', () => {
+    const turnoverSheet = {
+      id: 9n,
+      sheetNo: 'PCCS-9',
+      status: 'APPROVED',
+      countPurpose: 'TURNOVER',
+      countedAt: new Date('2026-11-27T02:00:00Z'),
+      countResult: 'BALANCED',
+      overShortAmount: 0,
+      incomingCustodianPartyId: 22n,
+      fund: { fundAccountId: 41n },
+    };
+    const settled = { authorizedAmount: 10000, pendingFundingAmount: 0, pendingReplenishmentAmount: 0, pendingReturnAmount: 0, reservedAmount: 0 };
+
+    function turnoverService(balance: Record<string, number> = {}) {
+      const ctx = createService();
+      ctx.prisma.fund.findFirst.mockResolvedValue(fundRow({ status: FundStatus.ACTIVE }));
+      ctx.prisma.pcfRfCountSheet.findFirst.mockResolvedValueOnce(turnoverSheet).mockResolvedValueOnce({ id: 9n });
+      ctx.prisma.party.findFirst.mockResolvedValue({ ...employee, id: 22n, partyCodeNo: 'EMP-2', partyName: 'Ben Cruz' });
+      ctx.prisma.fund.update.mockResolvedValue(fundRow({ status: FundStatus.ACTIVE, custodianPartyId: 22n }));
+      ctx.balance.getBalance.mockResolvedValue({ ...settled, ...balance });
+      return ctx;
+    }
+
+    it('hands the fund to the incoming custodian and keeps one open assignment', async () => {
+      const { prisma, service } = turnoverService();
+      await service.turnover(admin, '1', { countSheetId: '9' });
+      expect(prisma.fundCustodianAssignment.updateMany).toHaveBeenCalledWith({
+        where: { fundId: 1n, effectiveTo: null },
+        data: { effectiveTo: expect.any(Date) },
+      });
+      expect(prisma.fundCustodianAssignment.create).toHaveBeenCalledWith({
+        data: expect.objectContaining({ fundId: 1n, custodianPartyId: 22n, turnoverCountSheetId: 9n }),
+      });
+      expect(prisma.fund.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ custodianPartyId: 22n }) }));
+    });
+
+    it.each([
+      ['a pending replenishment', { pendingReplenishmentAmount: 4000 }, 'Receive or cancel every pending'],
+      ['an approved, unreleased voucher', { reservedAmount: 500 }, 'Release or cancel the approved vouchers'],
+    ])('is blocked by %s', async (_label, balance, message) => {
+      const { prisma, service } = turnoverService(balance);
+      await expect(service.turnover(admin, '1', { countSheetId: '9' })).rejects.toThrow(message);
+      expect(prisma.fundCustodianAssignment.create).not.toHaveBeenCalled();
+    });
+
+    it('is blocked by an unsettled shortage', async () => {
+      const ctx = turnoverService();
+      ctx.lifecycle.getCountSheetSettlement.mockResolvedValue({ status: 'PARTIAL', settledAmount: 200, varianceAmount: 500, documents: [] });
+      await expect(ctx.service.turnover(admin, '1', { countSheetId: '9' })).rejects.toThrow('200.00 of 500.00 settled');
+    });
+
+    it('is blocked by cash released after the count', async () => {
+      const ctx = turnoverService();
+      ctx.prisma.pettyCashVoucher.count.mockResolvedValue(1);
+      await expect(ctx.service.turnover(admin, '1', { countSheetId: '9' })).rejects.toThrow('Count the fund again');
+    });
+
+    it('needs the latest approved turnover count', async () => {
+      const ctx = createService();
+      ctx.prisma.fund.findFirst.mockResolvedValue(fundRow({ status: FundStatus.ACTIVE }));
+      ctx.prisma.pcfRfCountSheet.findFirst.mockResolvedValueOnce(turnoverSheet).mockResolvedValueOnce({ id: 10n });
+      await expect(ctx.service.turnover(admin, '1', { countSheetId: '9' })).rejects.toThrow('not the latest approved count');
+    });
+  });
+
+  describe('close', () => {
+    const closureSheet = {
+      id: 11n,
+      sheetNo: 'PCCS-11',
+      status: 'APPROVED',
+      countPurpose: 'CLOSURE',
+      countedAt: new Date('2026-11-27T02:00:00Z'),
+      countResult: 'BALANCED',
+      overShortAmount: 0,
+      incomingCustodianPartyId: null,
+      fund: { fundAccountId: 41n },
+    };
+    const cleared = {
+      authorizedAmount: 0,
+      expectedCashAmount: 0,
+      outstandingPaidAmount: 0,
+      pendingReplenishmentAmount: 0,
+      reservedAmount: 0,
+      pendingFundingAmount: 0,
+      pendingReturnAmount: 0,
+    };
+
+    function closeService(balance: Record<string, number> = {}, postedClosureReturns = 1) {
+      const ctx = createService();
+      ctx.prisma.fund.findFirst.mockResolvedValue(fundRow({ status: FundStatus.FOR_CLOSURE }));
+      ctx.prisma.pcfRfCountSheet.findFirst.mockResolvedValueOnce(closureSheet).mockResolvedValueOnce({ id: 11n });
+      ctx.prisma.acknowledgementReceipt.count.mockResolvedValue(postedClosureReturns);
+      ctx.prisma.fund.update.mockResolvedValue(fundRow({ status: FundStatus.CLOSED }));
+      ctx.balance.getBalance.mockResolvedValue({ ...cleared, ...balance });
+      return ctx;
+    }
+
+    it('closes a fund whose cash was returned and ends the custodian assignment', async () => {
+      const { prisma, service } = closeService();
+      await service.close(admin, '1', {});
+      expect(prisma.fund.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ status: FundStatus.CLOSED, closedAt: expect.any(Date) }) }),
+      );
+      expect(prisma.fundCustodianAssignment.updateMany).toHaveBeenCalledWith({
+        where: { fundId: 1n, effectiveTo: null },
+        data: { effectiveTo: expect.any(Date) },
+      });
+    });
+
+    it.each([
+      ['outstanding vouchers', { outstandingPaidAmount: 300 }, 1, 'Replenish or cancel every outstanding voucher'],
+      ['cash not yet returned', { authorizedAmount: 6000, expectedCashAmount: 6000 }, 0, 'Post the closure return'],
+      ['a pending return', { pendingReturnAmount: 6000 }, 0, 'Post or cancel the pending payments'],
+    ])('is blocked by %s', async (_label, balance, posted, message) => {
+      const { service } = closeService(balance, posted);
+      await expect(service.close(admin, '1', {})).rejects.toThrow(message);
+    });
+
+    it('needs an approved closure count', async () => {
+      const ctx = createService();
+      ctx.prisma.fund.findFirst.mockResolvedValue(fundRow({ status: FundStatus.FOR_CLOSURE }));
+      ctx.prisma.pcfRfCountSheet.findFirst.mockResolvedValue(null);
+      await expect(ctx.service.close(admin, '1', {})).rejects.toThrow('Approve the closure count');
+    });
+
+    it.each([-500, 500])('closes after a posted %s settlement and return of the actual remaining cash', async (adjustment) => {
+      const { service, lifecycle, prisma } = closeService({ authorizedAmount: -adjustment, settlementAdjustmentAmount: adjustment });
+      lifecycle.getCountSheetSettlement.mockResolvedValue({
+        status: 'SETTLED',
+        settledAmount: Math.abs(adjustment),
+        varianceAmount: Math.abs(adjustment),
+        documents: [],
+      });
+      await service.close(admin, '1', {});
+      expect(prisma.fund.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ status: FundStatus.CLOSED, authorizedAmount: expect.anything() }) }),
+      );
+    });
+
+    it('rejects an unexplained allocation remainder even when expected cash is zero', async () => {
+      const { service } = closeService({ authorizedAmount: 500, settlementAdjustmentAmount: 0 });
+      await expect(service.close(admin, '1', {})).rejects.toThrow('Post the closure return');
+    });
   });
 });

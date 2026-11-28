@@ -8,6 +8,8 @@ import { assertDraftCanBeDeleted, assertTransactionStatusChange, PettyCashVouche
 import { PettyCashVoucherDetailDto } from './dto/petty-cash-voucher-detail.dto';
 import type { RequestForPaymentCopySourceService } from '../request-for-payment/copy-from/request-for-payment-copy-source.service';
 
+const fundLifecycleStub = { resolveSpendingFund: jest.fn(), assertCashAvailable: jest.fn(), syncFund: jest.fn() } as never;
+
 const rfpCopySourceStub = {
   validateLines: jest.fn(),
   findRequestIdsForVoucher: jest.fn().mockResolvedValue([]),
@@ -25,6 +27,7 @@ type PettyCashVoucherServiceInternals = {
   isSubmittedStatus: (status: PettyCashVoucherStatus) => boolean;
   resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: PettyCashVoucherStatus) => Promise<PettyCashVoucherStatus>;
   assertPettyCashVoucherReady: (record: {
+    fundId?: bigint | null;
     partyCodeSnapshot: string | null;
     partyNameSnapshot: string | null;
     amount: Prisma.Decimal;
@@ -54,6 +57,7 @@ describe('PettyCashVoucherService', () => {
     {} as CoreLookupService,
     {} as CompanyCurrencyService,
     rfpCopySourceStub,
+    fundLifecycleStub,
   ) as unknown as PettyCashVoucherServiceInternals;
 
   it('treats only submitted statuses as requiring complete data', () => {
@@ -72,6 +76,7 @@ describe('PettyCashVoucherService', () => {
         {} as CoreLookupService,
         {} as CompanyCurrencyService,
         rfpCopySourceStub,
+        fundLifecycleStub,
       ) as unknown as PettyCashVoucherServiceInternals;
 
       await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 301n, 'PCV-301', targetStatus)).resolves.toBeUndefined();
@@ -96,6 +101,7 @@ describe('PettyCashVoucherService', () => {
         {} as CoreLookupService,
         {} as CompanyCurrencyService,
         rfpCopySourceStub,
+        fundLifecycleStub,
       ) as unknown as PettyCashVoucherServiceInternals;
 
       await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 301n, 'PCV-301', targetStatus)).rejects.toThrow('PCR-42');
@@ -103,8 +109,14 @@ describe('PettyCashVoucherService', () => {
   );
 
   it('requires party, positive amount, and one valid detail before submission', () => {
+    // Decision 2026-11-28: a voucher is paid from one fund.
+    expect(() =>
+      service.assertPettyCashVoucherReady({ partyCodeSnapshot: 'EMP-001', partyNameSnapshot: 'Employee', amount: new Prisma.Decimal('100'), details: [] }),
+    ).toThrow('Select the Petty Cash Fund this voucher is paid from.');
+
     expect(() =>
       service.assertPettyCashVoucherReady({
+        fundId: 1n,
         partyCodeSnapshot: 'EMP-001',
         partyNameSnapshot: 'Employee',
         amount: new Prisma.Decimal('100'),
@@ -114,6 +126,7 @@ describe('PettyCashVoucherService', () => {
 
     expect(() =>
       service.assertPettyCashVoucherReady({
+        fundId: 1n,
         partyCodeSnapshot: 'EMP-001',
         partyNameSnapshot: 'Employee',
         amount: new Prisma.Decimal('100'),
@@ -175,6 +188,7 @@ describe('PettyCashVoucherService', () => {
       {} as CoreLookupService,
       {} as CompanyCurrencyService,
       rfpCopySourceStub,
+      fundLifecycleStub,
     ) as unknown as PettyCashVoucherServiceInternals;
 
     const prismaWithoutWorkflow = {
@@ -189,6 +203,7 @@ describe('PettyCashVoucherService', () => {
       {} as CoreLookupService,
       {} as CompanyCurrencyService,
       rfpCopySourceStub,
+      fundLifecycleStub,
     ) as unknown as PettyCashVoucherServiceInternals;
 
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashVoucherStatus.FOR_APPROVAL)).resolves.toBe(
@@ -250,7 +265,7 @@ describe('PettyCashVoucherService', () => {
       findManyAuditLogs: jest.fn().mockResolvedValue(auditLogs),
       countAuditLog: jest.fn().mockResolvedValue(1),
     } as unknown as CoreLookupService;
-    const pcvService = new PettyCashVoucherService(prisma, core, {} as CompanyCurrencyService, rfpCopySourceStub);
+    const pcvService = new PettyCashVoucherService(prisma, core, {} as CompanyCurrencyService, rfpCopySourceStub, fundLifecycleStub);
 
     const historyResult = await pcvService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '301');
     expect(historyResult.history.approvers).toHaveLength(1);

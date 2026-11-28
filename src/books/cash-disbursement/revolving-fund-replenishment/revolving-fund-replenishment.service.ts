@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  FundClassification,
   CashVoucherStatus,
   DisbursementVoucherStatus,
   Party,
@@ -21,6 +22,7 @@ import { ensureModuleAction } from '../../../common/utils/module-permissions.uti
 import { roundMoney } from '../../../common/utils/money.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { FundLifecycleSyncService, type SpendingFundSnapshot } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { resolveTaxId } from '../../../common/utils/tax.util';
@@ -52,6 +54,20 @@ const ProtectedRevolvingFundReplenishmentStatuses: RevolvingFundReplenishmentSta
   RevolvingFundReplenishmentStatus.APPROVED,
   RevolvingFundReplenishmentStatus.CANCELLED,
 ];
+
+/** A replenishment belongs to one fund; its party is always the fund custodian (decision 2026-11-28). */
+function toReplenishmentFundData(fund: SpendingFundSnapshot | null) {
+  if (!fund) return { fundId: null, fundCodeSnapshot: null, fundNameSnapshot: null };
+  return {
+    fundId: fund.fundId,
+    fundCodeSnapshot: fund.fundCodeSnapshot,
+    fundNameSnapshot: fund.fundNameSnapshot,
+    partyId: fund.custodianPartyId,
+    partyCodeSnapshot: fund.custodianCodeSnapshot,
+    partyNameSnapshot: fund.custodianNameSnapshot,
+  };
+}
+
 @Injectable()
 export class RevolvingFundReplenishmentService {
   private get prisma() {
@@ -62,6 +78,7 @@ export class RevolvingFundReplenishmentService {
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
     private readonly companyCurrencyService: CompanyCurrencyService,
+    private readonly fundLifecycle: FundLifecycleSyncService,
   ) {}
   async findAll(user: AuthUser, query: GetRevolvingFundReplenishmentListQueryDto) {
     const companyId = getActiveCompanyId(user);
@@ -221,6 +238,17 @@ export class RevolvingFundReplenishmentService {
         throw new ConflictException(`RevolvingFundReplenishment number "${assignedNo}" already exists.`);
       }
       const currencyCode = cleanCurrencyCode(dto.currencyCode ?? dto.currency ?? 'PHP') ?? 'PHP';
+      const fundIdText = dto.fundId;
+      const fund = fundIdText
+        ? await this.fundLifecycle.resolveSpendingFund(tx, {
+            companyId,
+            fundId: parsePositiveBigIntId(fundIdText, 'Fund ID'),
+            classification: FundClassification.REVOLVING_FUND,
+            branchUnitId: branchUnitId,
+            currencyCode,
+            isReplenishment: true,
+          })
+        : null;
       let calculatedAmount = dto.amount ?? 0;
       if (dto.details && dto.details.length > 0) {
         calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.netPayableAmount ?? detail.grossAmount ?? 0), 0);
@@ -230,6 +258,7 @@ export class RevolvingFundReplenishmentService {
         branchUnitId,
         companyId,
         currencyCode,
+        fundId: fund?.fundId ?? null,
         details: dto.details,
         partyCode: resolvedReferences.party?.partyCodeNo ?? dto.partyCode ?? '',
         partyId: resolvedReferences.party?.id ?? null,
@@ -258,6 +287,7 @@ export class RevolvingFundReplenishmentService {
           exchangeRate: dto.exchangeRate ?? 1.0,
           amount: calculatedAmount,
           remarks: cleanOptional(dto.remarks) ?? undefined,
+          ...toReplenishmentFundData(fund),
           status: targetStatus,
           createdByUserId: user.id,
           ...this.getPostedAuditData(targetStatus, user.id),
@@ -312,6 +342,18 @@ export class RevolvingFundReplenishmentService {
     return this.prisma.$transaction(async (tx) => {
       const currencyCode =
         dto.currencyCode || dto.currency ? (cleanCurrencyCode(dto.currencyCode ?? dto.currency ?? 'PHP') ?? existing.currencyCode) : existing.currencyCode;
+      // The fund is re-validated on every save: its status, branch or currency may have changed.
+      const fundIdText = dto.fundId !== undefined ? dto.fundId : existing.fundId?.toString();
+      const fund = fundIdText
+        ? await this.fundLifecycle.resolveSpendingFund(tx, {
+            companyId,
+            fundId: parsePositiveBigIntId(fundIdText, 'Fund ID'),
+            classification: FundClassification.REVOLVING_FUND,
+            branchUnitId: branchUnitId ?? null,
+            currencyCode,
+            isReplenishment: true,
+          })
+        : null;
       let calculatedAmount = dto.amount !== undefined ? dto.amount : Number(existing.amount);
       if (dto.details && dto.details.length > 0) {
         calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.netPayableAmount ?? detail.grossAmount ?? 0), 0);
@@ -325,6 +367,7 @@ export class RevolvingFundReplenishmentService {
         branchUnitId,
         companyId,
         currencyCode,
+        fundId: fund?.fundId ?? null,
         currentTargetId: recordId,
         details: dto.details,
         partyCode: resolvedReferences.party?.partyCodeNo ?? dto.partyCode ?? existing.partyCodeSnapshot,
@@ -357,6 +400,7 @@ export class RevolvingFundReplenishmentService {
           exchangeRate: dto.exchangeRate ?? existing.exchangeRate,
           amount: calculatedAmount,
           remarks: dto.remarks !== undefined ? (cleanOptional(dto.remarks) ?? undefined) : (existing.remarks ?? undefined),
+          ...toReplenishmentFundData(fund),
           status: targetStatus,
           updatedByUserId: user.id,
           ...this.getPostedAuditData(targetStatus, user.id),
@@ -550,6 +594,7 @@ export class RevolvingFundReplenishmentService {
     };
   }
   private assertRevolvingFundReplenishmentReady(record: {
+    fundId?: bigint | null;
     partyCodeSnapshot: string | null;
     partyNameSnapshot: string | null;
     amount: Prisma.Decimal;
@@ -558,6 +603,7 @@ export class RevolvingFundReplenishmentService {
       grossAmount: Prisma.Decimal;
     }>;
   }) {
+    if (!record.fundId) throw new BadRequestException('Select the Revolving Fund this replenishment restores.');
     if (!record.partyCodeSnapshot?.trim() || !record.partyNameSnapshot?.trim()) {
       throw new BadRequestException('Select a party before submitting this Revolving Fund Replenishment.');
     }
@@ -682,6 +728,8 @@ export class RevolvingFundReplenishmentService {
       companyId: number;
       currencyCode: string;
       currentTargetId?: bigint;
+      /** Fund of the replenishment: every source voucher must be paid from it. */
+      fundId: bigint | null;
       details?: RevolvingFundReplenishmentDetailDto[];
       partyCode: string;
       partyId?: bigint | null;
@@ -699,8 +747,10 @@ export class RevolvingFundReplenishmentService {
         currencyCode: true,
         details: { select: { netPayableAmount: true, grossAmount: true } },
         id: true,
+        fundId: true,
         partyCodeSnapshot: true,
         partyId: true,
+        releasedAt: true,
         status: true,
         transactionNo: true,
       },
@@ -716,9 +766,6 @@ export class RevolvingFundReplenishmentService {
       input.currentTargetId,
     );
     for (const allocation of allocations) {
-      if (!input.partyId && !input.partyCode) {
-        throw new BadRequestException('Party is required when copying from RF.');
-      }
       const record = recordByNo.get(allocation.transactionNo);
       if (!record) {
         throw new BadRequestException(`RF ${allocation.transactionNo} was not found.`);
@@ -726,11 +773,13 @@ export class RevolvingFundReplenishmentService {
       if (input.branchUnitId && record.branchUnitId !== input.branchUnitId) {
         throw new BadRequestException(`RF ${allocation.transactionNo} belongs to a different branch.`);
       }
-      if (input.partyId && record.partyId !== input.partyId) {
-        throw new BadRequestException(`RF ${allocation.transactionNo} belongs to a different party.`);
+      // An RF's party is its requestor; the replenishment's party is the fund custodian, so the fund is matched instead.
+      if (input.fundId && record.fundId !== input.fundId) {
+        throw new BadRequestException(`RF ${allocation.transactionNo} is paid from another fund.`);
       }
-      if (!input.partyId && input.partyCode && record.partyCodeSnapshot.trim().toLowerCase() !== input.partyCode.trim().toLowerCase()) {
-        throw new BadRequestException(`RF ${allocation.transactionNo} belongs to a different party.`);
+      // Only cash already handed out can be replenished.
+      if (!record.releasedAt) {
+        throw new BadRequestException(`RF ${allocation.transactionNo} cash is not released yet.`);
       }
       if (record.currencyCode.trim().toUpperCase() !== input.currencyCode.trim().toUpperCase()) {
         throw new BadRequestException(`RF ${allocation.transactionNo} uses ${record.currencyCode}, not ${input.currencyCode}.`);

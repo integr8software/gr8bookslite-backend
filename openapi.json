@@ -9289,6 +9289,7 @@
                 "PENDING",
                 "ACTIVE",
                 "SUSPENDED",
+                "FOR_CLOSURE",
                 "CLOSED"
               ]
             }
@@ -9456,6 +9457,7 @@
                   "PENDING",
                   "ACTIVE",
                   "SUSPENDED",
+                  "FOR_CLOSURE",
                   "CLOSED"
                 ]
               }
@@ -9488,6 +9490,126 @@
           }
         ],
         "summary": "Get selectable funds (active by default)",
+        "tags": [
+          "Fund Maintenance"
+        ]
+      }
+    },
+    "/api/v1/maintenance/fund-maintenance/{id}/balance": {
+      "get": {
+        "operationId": "FundMaintenanceController_getBalance_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "asOf",
+            "required": false,
+            "in": "query",
+            "description": "ISO date-time cutoff",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundBalanceResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get the fund balance as of a cutoff (default now)",
+        "tags": [
+          "Fund Maintenance"
+        ]
+      }
+    },
+    "/api/v1/maintenance/fund-maintenance/{id}/history": {
+      "get": {
+        "operationId": "FundMaintenanceController_getHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "from",
+            "required": false,
+            "in": "query",
+            "description": "Inclusive ISO date-time cutoff",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "to",
+            "required": false,
+            "in": "query",
+            "description": "Inclusive ISO date-time cutoff",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 500,
+              "default": 50,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundHistoryResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get the fund history: cash movements with a running balance, custodian periods and counts",
         "tags": [
           "Fund Maintenance"
         ]
@@ -9650,7 +9772,145 @@
             "bearer": []
           }
         ],
-        "summary": "Suspend an active fund or reactivate a suspended fund",
+        "summary": "Suspend, reactivate, initiate or cancel the closure of a fund",
+        "tags": [
+          "Fund Maintenance"
+        ]
+      }
+    },
+    "/api/v1/maintenance/fund-maintenance/{id}/turnover": {
+      "post": {
+        "operationId": "FundMaintenanceController_turnover_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FundTurnoverDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveFundMaintenanceResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Complete a custodian turnover from an approved, settled TURNOVER count sheet",
+        "tags": [
+          "Fund Maintenance"
+        ]
+      }
+    },
+    "/api/v1/maintenance/fund-maintenance/{id}/close": {
+      "post": {
+        "operationId": "FundMaintenanceController_close_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FundCloseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveFundMaintenanceResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Close a fund being closed once its final count is settled and its cash returned",
+        "tags": [
+          "Fund Maintenance"
+        ]
+      }
+    },
+    "/api/v1/maintenance/fund-maintenance/{id}/responsibility-center": {
+      "patch": {
+        "operationId": "FundMaintenanceController_reassignResponsibilityCenter_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/FundResponsibilityCenterReassignDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveFundMaintenanceResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reassign the fund to another responsibility center (audited; history keeps its snapshots)",
         "tags": [
           "Fund Maintenance"
         ]
@@ -27938,6 +28198,17 @@
             }
           },
           {
+            "name": "fundId",
+            "required": false,
+            "in": "query",
+            "description": "Fund of the replenishment: only vouchers paid from it whose cash is released are listed",
+            "schema": {
+              "maxLength": 40,
+              "example": "1",
+              "type": "string"
+            }
+          },
+          {
             "name": "partyId",
             "required": false,
             "in": "query",
@@ -28250,6 +28521,98 @@
           }
         ],
         "summary": "Soft delete a Petty Cash Voucher",
+        "tags": [
+          "Petty Cash Voucher"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/petty-cash-voucher/{id}/release": {
+      "patch": {
+        "operationId": "PettyCashVoucherController_release_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseFundVoucherDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PettyCashVoucherResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Release Cash: the custodian hands out the cash of an approved Petty Cash Voucher",
+        "tags": [
+          "Petty Cash Voucher"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/petty-cash-voucher/{id}/release/undo": {
+      "patch": {
+        "operationId": "PettyCashVoucherController_undoRelease_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoFundVoucherReleaseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PettyCashVoucherResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Undo a Release Cash entered by mistake (blocked once replenished)",
         "tags": [
           "Petty Cash Voucher"
         ]
@@ -29018,63 +29381,38 @@
         ]
       }
     },
-    "/api/v1/cash-disbursement/pcf-rf-count-sheet/unreleased-checks": {
+    "/api/v1/cash-disbursement/pcf-rf-count-sheet/sources": {
       "get": {
-        "operationId": "PcfRfCountSheetController_findUnreleasedChecks_v1",
+        "operationId": "PcfRfCountSheetController_findSources_v1",
         "parameters": [
           {
-            "name": "custodianPartyId",
+            "name": "fundId",
             "required": true,
             "in": "query",
+            "description": "Fund counted",
             "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PcfRfUnreleasedChecksResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Unreleased checks on Posted/Closed Disbursement Vouchers payable to the custodian",
-        "tags": [
-          "PCF/RF Count Sheet"
-        ]
-      }
-    },
-    "/api/v1/cash-disbursement/pcf-rf-count-sheet/outstanding-vouchers": {
-      "get": {
-        "operationId": "PcfRfCountSheetController_findOutstandingVouchers_v1",
-        "parameters": [
-          {
-            "name": "fundType",
-            "required": true,
-            "in": "query",
-            "schema": {
-              "enum": [
-                "PETTY_CASH",
-                "REVOLVING_FUND"
-              ],
+              "pattern": "^[1-9]\\d*$",
+              "example": "1",
               "type": "string"
             }
           },
           {
-            "name": "custodianPartyId",
+            "name": "countDate",
             "required": true,
             "in": "query",
+            "description": "Date of Count",
             "schema": {
+              "example": "2026-11-27",
+              "type": "string"
+            }
+          },
+          {
+            "name": "countTime",
+            "required": true,
+            "in": "query",
+            "description": "Time of Count, 24-hour HH:mm (Manila time)",
+            "schema": {
+              "example": "10:00",
               "type": "string"
             }
           }
@@ -29085,7 +29423,7 @@
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/PcfRfOutstandingVouchersResponseDto"
+                  "$ref": "#/components/schemas/PcfRfCountSheetSourcesResponseDto"
                 }
               }
             }
@@ -29096,7 +29434,7 @@
             "bearer": []
           }
         ],
-        "summary": "Approved PCVs (petty cash) or RFs (revolving fund) of the custodian not held by a valid replenishment",
+        "summary": "Authorized amount, outstanding vouchers and checks of one fund at the Date and Time of Count",
         "tags": [
           "PCF/RF Count Sheet"
         ]
@@ -29215,6 +29553,30 @@
             "schema": {
               "example": "Draft",
               "type": "string"
+            }
+          },
+          {
+            "name": "countPurpose",
+            "required": false,
+            "in": "query",
+            "description": "Count purpose filter (REGULAR, SURPRISE, TURNOVER, CLOSURE)",
+            "schema": {
+              "example": "TURNOVER",
+              "type": "string"
+            }
+          },
+          {
+            "name": "settlementStatus",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "NOT_REQUIRED",
+                "UNSETTLED",
+                "PARTIAL",
+                "SETTLED"
+              ]
             }
           },
           {
@@ -29715,6 +30077,17 @@
             }
           },
           {
+            "name": "fundId",
+            "required": false,
+            "in": "query",
+            "description": "Fund of the replenishment: only vouchers paid from it whose cash is released are listed",
+            "schema": {
+              "maxLength": 40,
+              "example": "1",
+              "type": "string"
+            }
+          },
+          {
             "name": "partyId",
             "required": false,
             "in": "query",
@@ -30034,6 +30407,98 @@
           }
         ],
         "summary": "Soft delete a Revolving Fund",
+        "tags": [
+          "Revolving Fund"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/revolving-fund/{id}/release": {
+      "patch": {
+        "operationId": "RevolvingFundController_release_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ReleaseFundVoucherDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevolvingFundResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Release Cash: the custodian hands out the cash of an approved Revolving Fund",
+        "tags": [
+          "Revolving Fund"
+        ]
+      }
+    },
+    "/api/v1/cash-disbursement/revolving-fund/{id}/release/undo": {
+      "patch": {
+        "operationId": "RevolvingFundController_undoRelease_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UndoFundVoucherReleaseDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RevolvingFundResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Undo a Release Cash entered by mistake (blocked once replenished)",
         "tags": [
           "Revolving Fund"
         ]
@@ -46057,6 +46522,7 @@
               "PENDING",
               "ACTIVE",
               "SUSPENDED",
+              "FOR_CLOSURE",
               "CLOSED"
             ],
             "type": "string"
@@ -46074,6 +46540,14 @@
           "responsibilityCenter": {
             "$ref": "#/components/schemas/FundMaintenanceCodeNameResponseDto"
           },
+          "fundAccount": {
+            "description": "Posting account debited by fund establishment and increase payments",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundMaintenanceAccountResponseDto"
+              }
+            ]
+          },
           "project": {
             "nullable": true,
             "type": "object",
@@ -46083,9 +46557,6 @@
               }
             ]
           },
-          "fundAccount": {
-            "$ref": "#/components/schemas/FundMaintenanceAccountResponseDto"
-          },
           "remarks": {
             "type": "string"
           },
@@ -46093,6 +46564,41 @@
             "format": "date-time",
             "type": "string",
             "nullable": true
+          },
+          "closedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true
+          },
+          "authorizedAmount": {
+            "type": "number",
+            "description": "Balance snapshot: received allocation"
+          },
+          "expectedCashAmount": {
+            "type": "number",
+            "description": "Balance snapshot: expected cash on hand"
+          },
+          "reservedAmount": {
+            "type": "number",
+            "description": "Balance snapshot: approved, unreleased vouchers"
+          },
+          "availableAmount": {
+            "type": "number",
+            "description": "Balance snapshot: available for disbursement"
+          },
+          "outstandingPaidAmount": {
+            "type": "number",
+            "description": "Balance snapshot: released vouchers awaiting replenishment"
+          },
+          "pendingReplenishmentAmount": {
+            "type": "number",
+            "description": "Balance snapshot: open replenishment not yet received"
+          },
+          "balanceRefreshedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the balance snapshot was last refreshed"
           },
           "createdBy": {
             "type": "string",
@@ -46122,10 +46628,18 @@
           "branchUnitId",
           "custodian",
           "responsibilityCenter",
-          "project",
           "fundAccount",
+          "project",
           "remarks",
           "activatedAt",
+          "closedAt",
+          "authorizedAmount",
+          "expectedCashAmount",
+          "reservedAmount",
+          "availableAmount",
+          "outstandingPaidAmount",
+          "pendingReplenishmentAmount",
+          "balanceRefreshedAt",
           "createdBy",
           "createdAt",
           "updatedBy",
@@ -46147,6 +46661,9 @@
           "suspendedFunds": {
             "type": "number"
           },
+          "forClosureFunds": {
+            "type": "number"
+          },
           "closedFunds": {
             "type": "number"
           }
@@ -46156,6 +46673,7 @@
           "activeFunds",
           "pendingFundingFunds",
           "suspendedFunds",
+          "forClosureFunds",
           "closedFunds"
         ]
       },
@@ -46255,6 +46773,7 @@
               "PENDING",
               "ACTIVE",
               "SUSPENDED",
+              "FOR_CLOSURE",
               "CLOSED"
             ],
             "type": "string"
@@ -46271,6 +46790,14 @@
           },
           "responsibilityCenter": {
             "$ref": "#/components/schemas/FundMaintenanceCodeNameResponseDto"
+          },
+          "fundAccount": {
+            "description": "Posting account debited by fund establishment and increase payments",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundMaintenanceAccountResponseDto"
+              }
+            ]
           }
         },
         "required": [
@@ -46282,7 +46809,8 @@
           "currencyCode",
           "branchUnitId",
           "custodian",
-          "responsibilityCenter"
+          "responsibilityCenter",
+          "fundAccount"
         ]
       },
       "FundMaintenanceOptionsResponseDto": {
@@ -46297,6 +46825,291 @@
         },
         "required": [
           "funds"
+        ]
+      },
+      "FundBalanceResponseDto": {
+        "type": "object",
+        "properties": {
+          "fundId": {
+            "type": "string"
+          },
+          "asOf": {
+            "type": "string",
+            "description": "Cutoff the balance is computed at (ISO date-time)"
+          },
+          "authorizedAmount": {
+            "type": "number",
+            "description": "Received establishment and increase payments"
+          },
+          "pendingFundingAmount": {
+            "type": "number",
+            "description": "Funding payments not yet received"
+          },
+          "expectedCashAmount": {
+            "type": "number",
+            "description": "Authorized + received replenishment - released vouchers"
+          },
+          "reservedAmount": {
+            "type": "number",
+            "description": "Approved vouchers whose cash is not released yet"
+          },
+          "availableAmount": {
+            "type": "number",
+            "description": "Expected cash less reservations"
+          },
+          "outstandingPaidAmount": {
+            "type": "number",
+            "description": "Released vouchers not yet covered by received replenishment"
+          },
+          "pendingReplenishmentAmount": {
+            "type": "number",
+            "description": "Open replenishments not yet received (part of the outstanding paid amount)"
+          },
+          "pendingReturnAmount": {
+            "type": "number",
+            "description": "Fund return receipts not yet posted"
+          }
+        },
+        "required": [
+          "fundId",
+          "asOf",
+          "authorizedAmount",
+          "pendingFundingAmount",
+          "expectedCashAmount",
+          "reservedAmount",
+          "availableAmount",
+          "outstandingPaidAmount",
+          "pendingReplenishmentAmount",
+          "pendingReturnAmount"
+        ]
+      },
+      "FundHistoryEventResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "action": {
+            "type": "string"
+          },
+          "actorName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "action",
+          "actorName",
+          "description",
+          "createdAt"
+        ]
+      },
+      "FundCashMovementResponseDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "FUNDING",
+              "SPEND",
+              "REPLENISHMENT",
+              "RETURN",
+              "ADJUSTMENT"
+            ],
+            "type": "string"
+          },
+          "at": {
+            "type": "string",
+            "description": "When the cash moved (ISO date-time)"
+          },
+          "cashIn": {
+            "type": "number"
+          },
+          "cashOut": {
+            "type": "number"
+          },
+          "runningBalance": {
+            "type": "number",
+            "description": "Expected cash after this movement"
+          },
+          "module": {
+            "type": "string",
+            "nullable": true
+          },
+          "documentId": {
+            "type": "string",
+            "nullable": true
+          },
+          "documentNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "documentStatus": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "type",
+          "at",
+          "cashIn",
+          "cashOut",
+          "runningBalance",
+          "module",
+          "documentId",
+          "documentNo",
+          "documentStatus",
+          "description"
+        ]
+      },
+      "FundCustodianAssignmentResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "custodianPartyId": {
+            "type": "string"
+          },
+          "custodianCode": {
+            "type": "string"
+          },
+          "custodianName": {
+            "type": "string"
+          },
+          "effectiveFrom": {
+            "type": "string"
+          },
+          "effectiveTo": {
+            "type": "string",
+            "nullable": true
+          },
+          "turnoverCountSheetId": {
+            "type": "string",
+            "nullable": true
+          },
+          "turnoverCountSheetNo": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "custodianPartyId",
+          "custodianCode",
+          "custodianName",
+          "effectiveFrom",
+          "effectiveTo",
+          "turnoverCountSheetId",
+          "turnoverCountSheetNo"
+        ]
+      },
+      "FundCountSheetSummaryResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "sheetNo": {
+            "type": "string"
+          },
+          "countedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "countPurpose": {
+            "type": "string",
+            "enum": [
+              "REGULAR",
+              "SURPRISE",
+              "TURNOVER",
+              "CLOSURE"
+            ]
+          },
+          "status": {
+            "type": "string"
+          },
+          "countResult": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "BALANCED",
+              "SHORTAGE",
+              "OVERAGE"
+            ]
+          },
+          "overShortAmount": {
+            "type": "number"
+          },
+          "totalCashOnHand": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "id",
+          "sheetNo",
+          "countedAt",
+          "countPurpose",
+          "status",
+          "countResult",
+          "overShortAmount",
+          "totalCashOnHand"
+        ]
+      },
+      "FundHistoryResponseDto": {
+        "type": "object",
+        "properties": {
+          "fundId": {
+            "type": "string"
+          },
+          "openingBalance": {
+            "type": "number"
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/FundMaintenancePaginationResponseDto"
+          },
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundHistoryEventResponseDto"
+            }
+          },
+          "movements": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundCashMovementResponseDto"
+            }
+          },
+          "custodianAssignments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundCustodianAssignmentResponseDto"
+            }
+          },
+          "countSheets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundCountSheetSummaryResponseDto"
+            }
+          }
+        },
+        "required": [
+          "fundId",
+          "openingBalance",
+          "pagination",
+          "events",
+          "movements",
+          "custodianAssignments",
+          "countSheets"
         ]
       },
       "FundMaintenanceContainerResponseDto": {
@@ -46428,13 +47241,62 @@
           "status": {
             "enum": [
               "ACTIVE",
-              "SUSPENDED"
+              "SUSPENDED",
+              "FOR_CLOSURE"
             ],
             "type": "string"
+          },
+          "remarks": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Reason, kept in the audit trail"
           }
         },
         "required": [
           "status"
+        ]
+      },
+      "FundTurnoverDto": {
+        "type": "object",
+        "properties": {
+          "countSheetId": {
+            "type": "string",
+            "description": "The approved TURNOVER count sheet that names the incoming custodian",
+            "example": "9"
+          },
+          "remarks": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "countSheetId"
+        ]
+      },
+      "FundCloseDto": {
+        "type": "object",
+        "properties": {
+          "remarks": {
+            "type": "string",
+            "maxLength": 500
+          }
+        }
+      },
+      "FundResponsibilityCenterReassignDto": {
+        "type": "object",
+        "properties": {
+          "responsibilityCenterId": {
+            "type": "string",
+            "example": "4"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500
+          }
+        },
+        "required": [
+          "responsibilityCenterId",
+          "reason"
         ]
       },
       "GeneratedDisbursementTypeResponseDto": {
@@ -57674,6 +58536,13 @@
               "$ref": "#/components/schemas/JournalVoucherSourceDetailDto"
             }
           },
+          "pcfRfCountSheetId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "PCF/RF Count Sheet whose shortage or overage this JV settles.",
+            "example": "9"
+          },
           "projectId": {
             "type": "string",
             "nullable": true,
@@ -57758,6 +58627,13 @@
             "items": {
               "$ref": "#/components/schemas/JournalVoucherSourceDetailDto"
             }
+          },
+          "pcfRfCountSheetId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "PCF/RF Count Sheet whose shortage or overage this JV settles.",
+            "example": "9"
           },
           "projectId": {
             "type": "string",
@@ -63602,6 +64478,13 @@
           "formValues"
         ]
       },
+      "FundReturnPurpose": {
+        "type": "string",
+        "enum": [
+          "DECREASE",
+          "CLOSURE"
+        ]
+      },
       "OfficialReceiptDetailResponseDto": {
         "type": "object",
         "properties": {
@@ -63819,6 +64702,24 @@
           "referenceNo": {
             "type": "string",
             "nullable": true
+          },
+          "fundId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fund returned through this receipt (Copy From Fund)"
+          },
+          "fundReturnPurpose": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundReturnPurpose"
+              }
+            ]
+          },
+          "pcfRfCountSheetId": {
+            "type": "string",
+            "nullable": true,
+            "description": "PCF/RF Count Sheet whose shortage or overage this receipt settles"
           },
           "serviceInvoiceId": {
             "type": "string",
@@ -64345,6 +65246,29 @@
             "maxLength": 80,
             "description": "Cash Advance number selected through refund Copy From"
           },
+          "fundId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Fund returned through this receipt (Copy From Fund). Set with fundReturnPurpose.",
+            "example": "3"
+          },
+          "fundReturnPurpose": {
+            "nullable": true,
+            "description": "DECREASE lowers the fund allocation; CLOSURE returns all cash of a fund being closed.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundReturnPurpose"
+              }
+            ]
+          },
+          "pcfRfCountSheetId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "PCF/RF Count Sheet whose shortage or overage this receipt settles.",
+            "example": "9"
+          },
           "paymentId": {
             "type": "string",
             "nullable": true,
@@ -64524,6 +65448,29 @@
             "type": "string",
             "maxLength": 80,
             "description": "Cash Advance number selected through refund Copy From"
+          },
+          "fundId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Fund returned through this receipt (Copy From Fund). Set with fundReturnPurpose.",
+            "example": "3"
+          },
+          "fundReturnPurpose": {
+            "nullable": true,
+            "description": "DECREASE lowers the fund allocation; CLOSURE returns all cash of a fund being closed.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundReturnPurpose"
+              }
+            ]
+          },
+          "pcfRfCountSheetId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "PCF/RF Count Sheet whose shortage or overage this receipt settles.",
+            "example": "9"
           },
           "paymentId": {
             "type": "string",
@@ -64905,6 +65852,24 @@
           "referenceNo": {
             "type": "string",
             "nullable": true
+          },
+          "fundId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fund returned through this receipt (Copy From Fund)"
+          },
+          "fundReturnPurpose": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundReturnPurpose"
+              }
+            ]
+          },
+          "pcfRfCountSheetId": {
+            "type": "string",
+            "nullable": true,
+            "description": "PCF/RF Count Sheet whose shortage or overage this receipt settles"
           },
           "partyId": {
             "type": "string",
@@ -65445,6 +66410,24 @@
             "type": "string",
             "nullable": true
           },
+          "fundId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fund returned through this receipt (Copy From Fund)"
+          },
+          "fundReturnPurpose": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundReturnPurpose"
+              }
+            ]
+          },
+          "pcfRfCountSheetId": {
+            "type": "string",
+            "nullable": true,
+            "description": "PCF/RF Count Sheet whose shortage or overage this receipt settles"
+          },
           "partyId": {
             "type": "string",
             "nullable": true
@@ -65878,6 +66861,29 @@
             "maxLength": 80,
             "description": "Cash Advance number selected through refund Copy From"
           },
+          "fundId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Fund returned through this receipt (Copy From Fund). Set with fundReturnPurpose.",
+            "example": "3"
+          },
+          "fundReturnPurpose": {
+            "nullable": true,
+            "description": "DECREASE lowers the fund allocation; CLOSURE returns all cash of a fund being closed.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundReturnPurpose"
+              }
+            ]
+          },
+          "pcfRfCountSheetId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "PCF/RF Count Sheet whose shortage or overage this receipt settles.",
+            "example": "9"
+          },
           "paymentId": {
             "type": "string",
             "nullable": true,
@@ -66050,6 +67056,29 @@
             "type": "string",
             "maxLength": 80,
             "description": "Cash Advance number selected through refund Copy From"
+          },
+          "fundId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Fund returned through this receipt (Copy From Fund). Set with fundReturnPurpose.",
+            "example": "3"
+          },
+          "fundReturnPurpose": {
+            "nullable": true,
+            "description": "DECREASE lowers the fund allocation; CLOSURE returns all cash of a fund being closed.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundReturnPurpose"
+              }
+            ]
+          },
+          "pcfRfCountSheetId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "PCF/RF Count Sheet whose shortage or overage this receipt settles.",
+            "example": "9"
           },
           "paymentId": {
             "type": "string",
@@ -66415,6 +67444,24 @@
           "referenceNo": {
             "type": "string",
             "nullable": true
+          },
+          "fundId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fund returned through this receipt (Copy From Fund)"
+          },
+          "fundReturnPurpose": {
+            "nullable": true,
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundReturnPurpose"
+              }
+            ]
+          },
+          "pcfRfCountSheetId": {
+            "type": "string",
+            "nullable": true,
+            "description": "PCF/RF Count Sheet whose shortage or overage this receipt settles"
           },
           "serviceInvoiceId": {
             "type": "string",
@@ -66976,6 +68023,29 @@
             "maxLength": 80,
             "description": "Cash Advance number selected through refund Copy From"
           },
+          "fundId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Fund returned through this receipt (Copy From Fund). Set with fundReturnPurpose.",
+            "example": "3"
+          },
+          "fundReturnPurpose": {
+            "nullable": true,
+            "description": "DECREASE lowers the fund allocation; CLOSURE returns all cash of a fund being closed.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundReturnPurpose"
+              }
+            ]
+          },
+          "pcfRfCountSheetId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "PCF/RF Count Sheet whose shortage or overage this receipt settles.",
+            "example": "9"
+          },
           "partyId": {
             "type": "string",
             "nullable": true,
@@ -67179,6 +68249,29 @@
             "type": "string",
             "maxLength": 80,
             "description": "Cash Advance number selected through refund Copy From"
+          },
+          "fundId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "Fund returned through this receipt (Copy From Fund). Set with fundReturnPurpose.",
+            "example": "3"
+          },
+          "fundReturnPurpose": {
+            "nullable": true,
+            "description": "DECREASE lowers the fund allocation; CLOSURE returns all cash of a fund being closed.",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundReturnPurpose"
+              }
+            ]
+          },
+          "pcfRfCountSheetId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "PCF/RF Count Sheet whose shortage or overage this receipt settles.",
+            "example": "9"
           },
           "partyId": {
             "type": "string",
@@ -69455,7 +70548,8 @@
               "ADVANCES_TO_SUPPLIERS",
               "PETTY_CASH_REPLENISHMENT",
               "REVOLVING_FUND_REPLENISHMENT",
-              "JOURNAL_VOUCHER"
+              "JOURNAL_VOUCHER",
+              "FUND"
             ],
             "type": "string",
             "description": "Copy From module, derived from the line source links (not stored)"
@@ -69464,6 +70558,20 @@
             "type": "string",
             "nullable": true,
             "description": "Cash Advance this voucher reimburses"
+          },
+          "fundId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fund this voucher establishes or increases"
+          },
+          "fundSourcePurpose": {
+            "nullable": true,
+            "enum": [
+              "ESTABLISHMENT",
+              "INCREASE"
+            ],
+            "type": "string",
+            "description": "Purpose of the fund payment"
           },
           "voucherReferenceNo": {
             "type": "string",
@@ -70202,6 +71310,22 @@
             "description": "Cash Advance this voucher reimburses (Cash Advance Reimbursement Copy From). Recorded as the REIMBURSEMENT settlement document.",
             "example": "12"
           },
+          "fundId": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[1-9]\\d*$",
+            "description": "Fund this voucher establishes or increases (Copy From Fund). The payee must be the fund custodian and the lines debit the fund account.",
+            "example": "12"
+          },
+          "fundSourcePurpose": {
+            "nullable": true,
+            "enum": [
+              "ESTABLISHMENT",
+              "INCREASE"
+            ],
+            "type": "string",
+            "description": "Purpose of the fund payment; required with fundId"
+          },
           "voucherReferenceNo": {
             "type": "string",
             "nullable": true,
@@ -70464,6 +71588,22 @@
             "pattern": "^[1-9]\\d*$",
             "description": "Cash Advance this voucher reimburses (Cash Advance Reimbursement Copy From). Recorded as the REIMBURSEMENT settlement document.",
             "example": "12"
+          },
+          "fundId": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[1-9]\\d*$",
+            "description": "Fund this voucher establishes or increases (Copy From Fund). The payee must be the fund custodian and the lines debit the fund account.",
+            "example": "12"
+          },
+          "fundSourcePurpose": {
+            "nullable": true,
+            "enum": [
+              "ESTABLISHMENT",
+              "INCREASE"
+            ],
+            "type": "string",
+            "description": "Purpose of the fund payment; required with fundId"
           },
           "voucherReferenceNo": {
             "type": "string",
@@ -70827,13 +71967,13 @@
           },
           "releasedAt": {
             "type": "string",
-            "description": "Release date. Required when status is RELEASED.",
-            "example": "2026-11-22"
+            "description": "Release date and time (ISO; without an offset it is Manila time, a date alone means 00:00). Required when status is RELEASED.",
+            "example": "2026-11-22T14:00:00+08:00"
           },
           "clearedAt": {
             "type": "string",
-            "description": "Date the check cleared at the bank. Required when status is CLEARED.",
-            "example": "2026-11-25"
+            "description": "Date and time the check cleared at the bank (same format). Required when status is CLEARED.",
+            "example": "2026-11-25T09:00:00+08:00"
           },
           "releasedTo": {
             "type": "string",
@@ -71140,7 +72280,8 @@
               "ADVANCES_TO_SUPPLIERS",
               "PETTY_CASH_REPLENISHMENT",
               "REVOLVING_FUND_REPLENISHMENT",
-              "JOURNAL_VOUCHER"
+              "JOURNAL_VOUCHER",
+              "FUND"
             ],
             "type": "string",
             "description": "Copy From module, derived from the line source links (not stored)"
@@ -71149,6 +72290,20 @@
             "type": "string",
             "nullable": true,
             "description": "Cash Advance this voucher reimburses"
+          },
+          "fundId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fund this voucher establishes or increases"
+          },
+          "fundSourcePurpose": {
+            "nullable": true,
+            "enum": [
+              "ESTABLISHMENT",
+              "INCREASE"
+            ],
+            "type": "string",
+            "description": "Purpose of the fund payment"
           },
           "voucherReferenceNo": {
             "type": "string",
@@ -71584,13 +72739,13 @@
           },
           "releasedAt": {
             "type": "string",
-            "description": "Release date. Required when status is RELEASED.",
-            "example": "2026-11-22"
+            "description": "Release date and time (ISO; without an offset it is Manila time, a date alone means 00:00). Required when status is RELEASED.",
+            "example": "2026-11-22T14:00:00+08:00"
           },
           "clearedAt": {
             "type": "string",
-            "description": "Date the check cleared at the bank. Required when status is CLEARED.",
-            "example": "2026-11-25"
+            "description": "Date and time the check cleared at the bank (same format). Required when status is CLEARED.",
+            "example": "2026-11-25T09:00:00+08:00"
           },
           "releasedTo": {
             "type": "string",
@@ -71984,6 +73139,22 @@
             "description": "Cash Advance this voucher reimburses (Cash Advance Reimbursement Copy From). Recorded as the REIMBURSEMENT settlement document.",
             "example": "12"
           },
+          "fundId": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[1-9]\\d*$",
+            "description": "Fund this voucher establishes or increases (Copy From Fund). The payee must be the fund custodian and the lines debit the fund account.",
+            "example": "12"
+          },
+          "fundSourcePurpose": {
+            "nullable": true,
+            "enum": [
+              "ESTABLISHMENT",
+              "INCREASE"
+            ],
+            "type": "string",
+            "description": "Purpose of the fund payment; required with fundId"
+          },
           "voucherReferenceNo": {
             "type": "string",
             "nullable": true,
@@ -72260,6 +73431,22 @@
             "pattern": "^[1-9]\\d*$",
             "description": "Cash Advance this voucher reimburses (Cash Advance Reimbursement Copy From). Recorded as the REIMBURSEMENT settlement document.",
             "example": "12"
+          },
+          "fundId": {
+            "type": "string",
+            "nullable": true,
+            "pattern": "^[1-9]\\d*$",
+            "description": "Fund this voucher establishes or increases (Copy From Fund). The payee must be the fund custodian and the lines debit the fund account.",
+            "example": "12"
+          },
+          "fundSourcePurpose": {
+            "nullable": true,
+            "enum": [
+              "ESTABLISHMENT",
+              "INCREASE"
+            ],
+            "type": "string",
+            "description": "Purpose of the fund payment; required with fundId"
           },
           "voucherReferenceNo": {
             "type": "string",
@@ -72808,6 +73995,46 @@
             "description": "Cash Released: total gross amount less total ATC amount",
             "example": 9978.57
           },
+          "fundId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fund the voucher is paid from"
+          },
+          "fundCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fund code snapshot"
+          },
+          "fundName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fund name snapshot"
+          },
+          "custodianPartyId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Accountable custodian of the fund (snapshot)"
+          },
+          "custodianCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "Custodian code snapshot"
+          },
+          "custodianName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Custodian name snapshot"
+          },
+          "releasedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "When the custodian released the cash (Release Cash). Only released vouchers reduce the fund."
+          },
+          "closedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "Set when the voucher is fully replenished"
+          },
           "remarks": {
             "type": "string",
             "nullable": true,
@@ -72949,6 +74176,11 @@
             "description": "Party ID (Custodian / Employee)",
             "example": "1"
           },
+          "fundId": {
+            "type": "string",
+            "description": "Fund the voucher is paid from (required on submission). The custodian comes from the fund.",
+            "example": "1"
+          },
           "partyCode": {
             "type": "string",
             "maxLength": 80,
@@ -73077,6 +74309,11 @@
             "description": "Party ID (Custodian / Employee)",
             "example": "1"
           },
+          "fundId": {
+            "type": "string",
+            "description": "Fund the voucher is paid from (required on submission). The custodian comes from the fund.",
+            "example": "1"
+          },
           "partyCode": {
             "type": "string",
             "maxLength": 80,
@@ -73177,6 +74414,29 @@
             }
           }
         }
+      },
+      "ReleaseFundVoucherDto": {
+        "type": "object",
+        "properties": {
+          "releasedAt": {
+            "type": "string",
+            "description": "When the cash was handed out (ISO date-time; without an offset it is Manila time). Defaults to now.",
+            "example": "2026-11-27T14:00:00+08:00"
+          }
+        }
+      },
+      "UndoFundVoucherReleaseDto": {
+        "type": "object",
+        "properties": {
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Why the release is undone"
+          }
+        },
+        "required": [
+          "reason"
+        ]
       },
       "UpdatePettyCashVoucherStatusDto": {
         "type": "object",
@@ -73577,6 +74837,26 @@
             "type": "number",
             "description": "Disburse Amount",
             "example": 5000
+          },
+          "fundId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fund this replenishment restores"
+          },
+          "fundCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fund code snapshot"
+          },
+          "fundName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fund name snapshot"
+          },
+          "closedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "Set when the replenishment is fully paid and received"
           },
           "remarks": {
             "type": "string",
@@ -74043,6 +75323,11 @@
             "description": "Party ID (Custodian / Employee)",
             "example": "1"
           },
+          "fundId": {
+            "type": "string",
+            "description": "Fund this replenishment restores (required on submission). Its custodian becomes the party.",
+            "example": "1"
+          },
           "partyCode": {
             "type": "string",
             "maxLength": 80,
@@ -74157,6 +75442,11 @@
           "partyId": {
             "type": "string",
             "description": "Party ID (Custodian / Employee)",
+            "example": "1"
+          },
+          "fundId": {
+            "type": "string",
+            "description": "Fund this replenishment restores (required on submission). Its custodian becomes the party.",
             "example": "1"
           },
           "partyCode": {
@@ -74318,9 +75608,13 @@
           }
         }
       },
-      "PcfRfUnreleasedCheckDto": {
+      "PcfRfFundCheckDto": {
         "type": "object",
         "properties": {
+          "key": {
+            "type": "string",
+            "description": "dvId:checkNo, sent back in onHandCheckKeys to mark a released check as on hand"
+          },
           "dvId": {
             "type": "string"
           },
@@ -74342,33 +75636,25 @@
           },
           "amount": {
             "type": "number"
+          },
+          "status": {
+            "enum": [
+              "UNRELEASED",
+              "RELEASED"
+            ],
+            "type": "string",
+            "description": "UNRELEASED is shown only; a RELEASED check counts when it is on hand"
           }
         },
         "required": [
+          "key",
           "dvId",
           "dvNo",
           "bankName",
           "checkNo",
           "payee",
-          "amount"
-        ]
-      },
-      "PcfRfUnreleasedChecksResponseDto": {
-        "type": "object",
-        "properties": {
-          "records": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PcfRfUnreleasedCheckDto"
-            }
-          },
-          "total": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "records",
-          "total"
+          "amount",
+          "status"
         ]
       },
       "PcfRfOutstandingVoucherDto": {
@@ -74410,22 +75696,52 @@
           "amount"
         ]
       },
-      "PcfRfOutstandingVouchersResponseDto": {
+      "PcfRfCountSheetSourcesResponseDto": {
         "type": "object",
         "properties": {
-          "records": {
+          "authorizedAmount": {
+            "type": "number",
+            "description": "Funding received by the custodian as of the cutoff"
+          },
+          "settlementAdjustmentAmount": {
+            "type": "number",
+            "description": "Net posted fund settlements at the count cutoff"
+          },
+          "currencyCode": {
+            "type": "string"
+          },
+          "countedAt": {
+            "type": "string",
+            "description": "Count cutoff (ISO date-time)"
+          },
+          "checks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PcfRfFundCheckDto"
+            }
+          },
+          "vouchers": {
             "type": "array",
             "items": {
               "$ref": "#/components/schemas/PcfRfOutstandingVoucherDto"
             }
           },
-          "total": {
+          "unreleasedCheckTotal": {
+            "type": "number"
+          },
+          "outstandingVoucherTotal": {
             "type": "number"
           }
         },
         "required": [
-          "records",
-          "total"
+          "authorizedAmount",
+          "settlementAdjustmentAmount",
+          "currencyCode",
+          "countedAt",
+          "checks",
+          "vouchers",
+          "unreleasedCheckTotal",
+          "outstandingVoucherTotal"
         ]
       },
       "PcfRfCountSheetDuplicateDto": {
@@ -74468,6 +75784,43 @@
         },
         "required": [
           "records"
+        ]
+      },
+      "PcfRfCountSheetSettlementDocumentDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "OR",
+              "CR",
+              "AR",
+              "JV"
+            ],
+            "type": "string"
+          },
+          "module": {
+            "type": "string"
+          },
+          "id": {
+            "type": "string"
+          },
+          "documentNo": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "type",
+          "module",
+          "id",
+          "documentNo",
+          "status",
+          "amount"
         ]
       },
       "PcfRfCountSheetDenominationDto": {
@@ -74539,6 +75892,18 @@
           },
           "amount": {
             "type": "number"
+          },
+          "isOnHand": {
+            "type": "boolean",
+            "description": "Released check found on hand (counts toward the fund)"
+          },
+          "checkStatus": {
+            "type": "string",
+            "nullable": true,
+            "enum": [
+              "UNRELEASED",
+              "RELEASED"
+            ]
           }
         },
         "required": [
@@ -74546,7 +75911,8 @@
           "checkNo",
           "payee",
           "bankPayee",
-          "amount"
+          "amount",
+          "isOnHand"
         ]
       },
       "PcfRfCountSheetVoucherDto": {
@@ -74674,8 +76040,92 @@
           "authorizedFundAmount": {
             "type": "number"
           },
+          "settlementAdjustmentAmount": {
+            "type": "number",
+            "description": "Net posted settlements before the count cutoff, snapshotted for reconciliation"
+          },
           "overShortAmount": {
             "type": "number"
+          },
+          "fundId": {
+            "type": "string",
+            "nullable": true
+          },
+          "fundCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "fundName": {
+            "type": "string",
+            "nullable": true
+          },
+          "currencyCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "countedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "Count cutoff (date and time of count, Manila time)"
+          },
+          "totalEligibleItems": {
+            "type": "number",
+            "description": "Released checks found on hand"
+          },
+          "totalFundAccountedFor": {
+            "type": "number",
+            "description": "Cash on hand + outstanding vouchers + checks on hand"
+          },
+          "countResult": {
+            "nullable": true,
+            "enum": [
+              "BALANCED",
+              "SHORTAGE",
+              "OVERAGE"
+            ],
+            "type": "string"
+          },
+          "countPurpose": {
+            "enum": [
+              "REGULAR",
+              "SURPRISE",
+              "TURNOVER",
+              "CLOSURE"
+            ],
+            "type": "string"
+          },
+          "incomingCustodianPartyId": {
+            "type": "string",
+            "nullable": true,
+            "description": "TURNOVER only: the incoming custodian"
+          },
+          "incomingCustodianCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "incomingCustodianName": {
+            "type": "string",
+            "nullable": true
+          },
+          "settlementStatus": {
+            "enum": [
+              "NOT_REQUIRED",
+              "UNSETTLED",
+              "PARTIAL",
+              "SETTLED"
+            ],
+            "type": "string",
+            "description": "Derived from the posted documents linked to this sheet (never stored); the count result itself never changes."
+          },
+          "settledAmount": {
+            "type": "number",
+            "description": "Posted write-off (shortage) or recognition (overage) on the fund account"
+          },
+          "settlementDocuments": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PcfRfCountSheetSettlementDocumentDto"
+            }
           },
           "status": {
             "type": "string",
@@ -74764,7 +76214,14 @@
           "totalOutstandingPcvs",
           "actualPettyCashOnHand",
           "authorizedFundAmount",
+          "settlementAdjustmentAmount",
           "overShortAmount",
+          "totalEligibleItems",
+          "totalFundAccountedFor",
+          "countPurpose",
+          "settlementStatus",
+          "settledAmount",
+          "settlementDocuments",
           "status",
           "denominations",
           "checks",
@@ -74875,22 +76332,54 @@
             "description": "Time of Count, 24-hour HH:mm. New sheets default to 08:00.",
             "example": "08:00"
           },
+          "fundId": {
+            "type": "string",
+            "pattern": "^[1-9]\\d*$",
+            "description": "Fund counted. Its custodian, responsibility center and currency are used (decision 2026-11-28).",
+            "example": "1"
+          },
+          "countPurpose": {
+            "enum": [
+              "REGULAR",
+              "SURPRISE",
+              "TURNOVER",
+              "CLOSURE"
+            ],
+            "type": "string",
+            "default": "REGULAR",
+            "description": "Why the count is made. TURNOVER hands the fund to the incoming custodian once approved and settled; CLOSURE is the final count of a fund being closed."
+          },
+          "incomingCustodianPartyId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "TURNOVER only: the employee party who takes over the fund.",
+            "example": "15"
+          },
           "custodianPartyId": {
             "type": "string",
-            "description": "Custodian employee party ID. Defaults to the employee party linked to the logged-in user.",
+            "description": "Ignored: the custodian comes from the fund.",
             "example": "12"
+          },
+          "onHandCheckKeys": {
+            "maxItems": 200,
+            "description": "Released checks found on hand, as `dvId:checkNo` keys from the sources endpoint. They count toward the fund.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "responsibilityCenterId": {
             "type": "string",
             "nullable": true,
             "maxLength": 40,
-            "description": "Responsibility Center ID",
+            "description": "Ignored: the responsibility center comes from the fund.",
             "example": "3"
           },
           "authorizedFundAmount": {
             "type": "number",
             "minimum": 0,
-            "description": "Authorized fund amount entered by the user. Required (greater than zero) to submit.",
+            "description": "Ignored: the authorized amount is the funding received as of the count cutoff.",
             "example": 10000
           },
           "remarks": {
@@ -74928,6 +76417,7 @@
           "fundType",
           "countDate",
           "countTime",
+          "fundId",
           "denominations"
         ]
       },
@@ -74955,22 +76445,54 @@
             "description": "Time of Count, 24-hour HH:mm. New sheets default to 08:00.",
             "example": "08:00"
           },
+          "fundId": {
+            "type": "string",
+            "pattern": "^[1-9]\\d*$",
+            "description": "Fund counted. Its custodian, responsibility center and currency are used (decision 2026-11-28).",
+            "example": "1"
+          },
+          "countPurpose": {
+            "enum": [
+              "REGULAR",
+              "SURPRISE",
+              "TURNOVER",
+              "CLOSURE"
+            ],
+            "type": "string",
+            "default": "REGULAR",
+            "description": "Why the count is made. TURNOVER hands the fund to the incoming custodian once approved and settled; CLOSURE is the final count of a fund being closed."
+          },
+          "incomingCustodianPartyId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40,
+            "description": "TURNOVER only: the employee party who takes over the fund.",
+            "example": "15"
+          },
           "custodianPartyId": {
             "type": "string",
-            "description": "Custodian employee party ID. Defaults to the employee party linked to the logged-in user.",
+            "description": "Ignored: the custodian comes from the fund.",
             "example": "12"
+          },
+          "onHandCheckKeys": {
+            "maxItems": 200,
+            "description": "Released checks found on hand, as `dvId:checkNo` keys from the sources endpoint. They count toward the fund.",
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
           },
           "responsibilityCenterId": {
             "type": "string",
             "nullable": true,
             "maxLength": 40,
-            "description": "Responsibility Center ID",
+            "description": "Ignored: the responsibility center comes from the fund.",
             "example": "3"
           },
           "authorizedFundAmount": {
             "type": "number",
             "minimum": 0,
-            "description": "Authorized fund amount entered by the user. Required (greater than zero) to submit.",
+            "description": "Ignored: the authorized amount is the funding received as of the count cutoff.",
             "example": 10000
           },
           "remarks": {
@@ -75358,6 +76880,46 @@
             "type": "number",
             "description": "Disburse Amount",
             "example": 20000
+          },
+          "fundId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fund the voucher is paid from"
+          },
+          "fundCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fund code snapshot"
+          },
+          "fundName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fund name snapshot"
+          },
+          "custodianPartyId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Accountable custodian of the fund (snapshot)"
+          },
+          "custodianCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "Custodian code snapshot"
+          },
+          "custodianName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Custodian name snapshot"
+          },
+          "releasedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "When the custodian released the cash (Release Cash). Only released vouchers reduce the fund."
+          },
+          "closedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "Set when the voucher is fully replenished"
           },
           "remarks": {
             "type": "string",
@@ -75861,6 +77423,11 @@
             "description": "Party ID (Custodian / Employee)",
             "example": "1"
           },
+          "fundId": {
+            "type": "string",
+            "description": "Fund the voucher is paid from (required on submission). The custodian comes from the fund.",
+            "example": "1"
+          },
           "partyCode": {
             "type": "string",
             "maxLength": 80,
@@ -75975,6 +77542,11 @@
           "partyId": {
             "type": "string",
             "description": "Party ID (Custodian / Employee)",
+            "example": "1"
+          },
+          "fundId": {
+            "type": "string",
+            "description": "Fund the voucher is paid from (required on submission). The custodian comes from the fund.",
             "example": "1"
           },
           "partyCode": {
@@ -76456,6 +78028,26 @@
             "description": "Disburse Amount",
             "example": 15000
           },
+          "fundId": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fund this replenishment restores"
+          },
+          "fundCode": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fund code snapshot"
+          },
+          "fundName": {
+            "type": "string",
+            "nullable": true,
+            "description": "Fund name snapshot"
+          },
+          "closedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "Set when the replenishment is fully paid and received"
+          },
           "remarks": {
             "type": "string",
             "nullable": true,
@@ -76914,6 +78506,11 @@
             "description": "Party ID (Custodian / Employee)",
             "example": "1"
           },
+          "fundId": {
+            "type": "string",
+            "description": "Fund this replenishment restores (required on submission). Its custodian becomes the party.",
+            "example": "1"
+          },
           "partyCode": {
             "type": "string",
             "maxLength": 80,
@@ -77028,6 +78625,11 @@
           "partyId": {
             "type": "string",
             "description": "Party ID (Custodian / Employee)",
+            "example": "1"
+          },
+          "fundId": {
+            "type": "string",
+            "description": "Fund this replenishment restores (required on submission). Its custodian becomes the party.",
             "example": "1"
           },
           "partyCode": {

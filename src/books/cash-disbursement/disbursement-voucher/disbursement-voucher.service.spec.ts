@@ -324,6 +324,7 @@ function createService(prisma: Record<string, unknown> = {}, core: Record<string
       findRequestIdsForVoucher: jest.fn().mockResolvedValue([]),
       syncForVoucher: jest.fn(),
     } as unknown as RequestForPaymentCopySourceService,
+    { validateFundSource: jest.fn(), syncForVoucher: jest.fn() } as never,
   );
 }
 

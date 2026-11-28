@@ -5,12 +5,18 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import {
   CreateFundMaintenanceDto,
+  FundCloseDto,
+  FundResponsibilityCenterReassignDto,
+  FundTurnoverDto,
+  GetFundHistoryQueryDto,
   GetFundMaintenanceListQueryDto,
   GetFundMaintenanceOptionsQueryDto,
   UpdateFundMaintenanceDto,
   UpdateFundMaintenanceStatusDto,
 } from './dto/fund-maintenance.dto';
 import {
+  FundBalanceResponseDto,
+  FundHistoryResponseDto,
   FundMaintenanceContainerResponseDto,
   FundMaintenanceListResponseDto,
   FundMaintenanceOptionsResponseDto,
@@ -42,6 +48,21 @@ export class FundMaintenanceController {
     return this.fundService.findOptions(user, query);
   }
 
+  @Get(':id/balance')
+  @ApiOperation({ summary: 'Get the fund balance as of a cutoff (default now)' })
+  @ApiQuery({ name: 'asOf', required: false, type: String, description: 'ISO date-time cutoff' })
+  @ApiOkResponse({ type: FundBalanceResponseDto })
+  getBalance(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('asOf') asOf?: string) {
+    return this.fundService.getBalance(user, id, asOf);
+  }
+
+  @Get(':id/history')
+  @ApiOperation({ summary: 'Get the fund history: cash movements with a running balance, custodian periods and counts' })
+  @ApiOkResponse({ type: FundHistoryResponseDto })
+  getHistory(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query() query: GetFundHistoryQueryDto) {
+    return this.fundService.getHistory(user, id, query);
+  }
+
   @Get(':id')
   @ApiOperation({ summary: 'Get fund details by ID' })
   @ApiOkResponse({ type: FundMaintenanceContainerResponseDto })
@@ -71,9 +92,30 @@ export class FundMaintenanceController {
   }
 
   @Patch(':id/status')
-  @ApiOperation({ summary: 'Suspend an active fund or reactivate a suspended fund' })
+  @ApiOperation({ summary: 'Suspend, reactivate, initiate or cancel the closure of a fund' })
   @ApiOkResponse({ type: SaveFundMaintenanceResponseDto })
   updateStatus(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateFundMaintenanceStatusDto) {
     return this.fundService.updateStatus(user, id, dto);
+  }
+
+  @Post(':id/turnover')
+  @ApiOperation({ summary: 'Complete a custodian turnover from an approved, settled TURNOVER count sheet' })
+  @ApiOkResponse({ type: SaveFundMaintenanceResponseDto })
+  turnover(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: FundTurnoverDto) {
+    return this.fundService.turnover(user, id, dto);
+  }
+
+  @Post(':id/close')
+  @ApiOperation({ summary: 'Close a fund being closed once its final count is settled and its cash returned' })
+  @ApiOkResponse({ type: SaveFundMaintenanceResponseDto })
+  close(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: FundCloseDto) {
+    return this.fundService.close(user, id, dto);
+  }
+
+  @Patch(':id/responsibility-center')
+  @ApiOperation({ summary: 'Reassign the fund to another responsibility center (audited; history keeps its snapshots)' })
+  @ApiOkResponse({ type: SaveFundMaintenanceResponseDto })
+  reassignResponsibilityCenter(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: FundResponsibilityCenterReassignDto) {
+    return this.fundService.reassignResponsibilityCenter(user, id, dto);
   }
 }

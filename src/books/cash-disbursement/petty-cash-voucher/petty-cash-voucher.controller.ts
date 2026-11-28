@@ -1,4 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { ReleaseFundVoucherDto, UndoFundVoucherReleaseDto } from '../shared/fund-voucher-release.dto';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
@@ -82,6 +83,20 @@ export class PettyCashVoucherController {
   @ApiOkResponse({ type: PettyCashVoucherResponseDto })
   update(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdatePettyCashVoucherDto) {
     return this.service.update(user, id, dto);
+  }
+
+  @Patch(':id/release')
+  @ApiOperation({ summary: 'Release Cash: the custodian hands out the cash of an approved Petty Cash Voucher' })
+  @ApiOkResponse({ type: PettyCashVoucherResponseDto })
+  release(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: ReleaseFundVoucherDto) {
+    return this.service.release(user, id, dto);
+  }
+
+  @Patch(':id/release/undo')
+  @ApiOperation({ summary: 'Undo a Release Cash entered by mistake (blocked once replenished)' })
+  @ApiOkResponse({ type: PettyCashVoucherResponseDto })
+  undoRelease(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UndoFundVoucherReleaseDto) {
+    return this.service.undoRelease(user, id, dto);
   }
 
   @Patch(':id/status')

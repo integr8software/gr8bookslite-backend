@@ -90,6 +90,34 @@ export class PettyCashVoucherResponseDto {
   @ApiProperty({ description: 'Cash Released: total gross amount less total ATC amount', example: 9978.57 })
   cashReleased: number;
 
+  @ApiPropertyOptional({ description: 'Fund the voucher is paid from', nullable: true, type: String })
+  fundId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Fund code snapshot', nullable: true, type: String })
+  fundCode?: string | null;
+
+  @ApiPropertyOptional({ description: 'Fund name snapshot', nullable: true, type: String })
+  fundName?: string | null;
+
+  @ApiPropertyOptional({ description: 'Accountable custodian of the fund (snapshot)', nullable: true, type: String })
+  custodianPartyId?: string | null;
+
+  @ApiPropertyOptional({ description: 'Custodian code snapshot', nullable: true, type: String })
+  custodianCode?: string | null;
+
+  @ApiPropertyOptional({ description: 'Custodian name snapshot', nullable: true, type: String })
+  custodianName?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'When the custodian released the cash (Release Cash). Only released vouchers reduce the fund.',
+    nullable: true,
+    type: String,
+  })
+  releasedAt?: string | null;
+
+  @ApiPropertyOptional({ description: 'Set when the voucher is fully replenished', nullable: true, type: String })
+  closedAt?: string | null;
+
   @ApiPropertyOptional({ description: 'Remarks', example: 'Petty cash fund establishment' })
   remarks?: string | null;
 
