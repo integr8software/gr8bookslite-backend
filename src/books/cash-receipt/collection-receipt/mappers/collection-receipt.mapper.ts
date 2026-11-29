@@ -1,4 +1,4 @@
-import { mapFundReceiptLink } from '../../shared/fund-receipt-link';
+import { mapFundReceiptLink } from '../../official-receipt/fund-receipt-link';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 import type { CollectionReceiptWithDetails } from '../types/collection-receipt-with-details.type';
 

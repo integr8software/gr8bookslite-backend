@@ -1,5 +1,5 @@
 import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
-import { ReleaseFundVoucherDto, UndoFundVoucherReleaseDto } from '../shared/fund-voucher-release.dto';
+import { ReleaseFundVoucherDto, UndoFundVoucherReleaseDto } from '../petty-cash-voucher/fund-voucher-release.dto';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';

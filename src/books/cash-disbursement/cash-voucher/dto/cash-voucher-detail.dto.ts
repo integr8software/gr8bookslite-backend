@@ -1,6 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { PaymentVoucherLineSourceDto } from '../../shared/payment-voucher-source';
+import { PaymentVoucherLineSourceDto } from '../payment-voucher-source';
 import { IsDateString, IsIn, IsInt, IsNumber, IsOptional, IsString, MaxLength, Min } from 'class-validator';
 
 export class CashVoucherDetailDto extends PaymentVoucherLineSourceDto {

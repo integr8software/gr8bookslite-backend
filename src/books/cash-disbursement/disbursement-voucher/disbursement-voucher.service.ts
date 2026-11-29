@@ -5,8 +5,8 @@ import {
   resolvePaymentVoucherSourceLinks,
   resolvePaymentVoucherSourceModule,
   type PaymentVoucherSourceModule,
-} from '../shared/payment-voucher-source';
-import { resolveDisbursementVoucherPaymentType } from '../shared/payment-voucher-payment-type.util';
+} from '../cash-voucher/payment-voucher-source';
+import { resolveDisbursementVoucherPaymentType } from '../cash-voucher/payment-voucher-payment-type.util';
 import { RequestForPaymentCopySourceService } from '../request-for-payment/copy-from/request-for-payment-copy-source.service';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';

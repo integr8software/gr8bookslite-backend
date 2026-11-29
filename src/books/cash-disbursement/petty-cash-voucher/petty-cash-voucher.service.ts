@@ -24,7 +24,7 @@ import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, 
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { parseManilaDateTime } from '../../../common/utils/date.util';
 import { FundLifecycleSyncService } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
-import { ReleaseFundVoucherDto, UndoFundVoucherReleaseDto } from '../shared/fund-voucher-release.dto';
+import { ReleaseFundVoucherDto, UndoFundVoucherReleaseDto } from './fund-voucher-release.dto';
 import { RequestForPaymentCopySourceService } from '../request-for-payment/copy-from/request-for-payment-copy-source.service';
 import {
   getAccountsPayableVoucherConsumedAmounts,

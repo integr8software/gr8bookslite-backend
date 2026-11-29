@@ -29,10 +29,10 @@ import { assertBankCheckNumbersAvailable } from '../../maintenance/bank-masterfi
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
 import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
-import { resolveReceiptNo } from '../shared/receipt-number.util';
-import { isFundReceiptLinked, resolveFundReceiptLink } from '../shared/fund-receipt-link';
+import { resolveReceiptNo } from '../official-receipt/receipt-number.util';
+import { isFundReceiptLinked, resolveFundReceiptLink } from '../official-receipt/fund-receipt-link';
 import { FundLifecycleSyncService } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
-import { resolveReceiptServiceInvoiceId } from '../shared/receipt-source-link.util';
+import { resolveReceiptServiceInvoiceId } from '../official-receipt/receipt-source-link.util';
 import {
   findTransactionNumberForCompanyBranch,
   lockNumberSequence,

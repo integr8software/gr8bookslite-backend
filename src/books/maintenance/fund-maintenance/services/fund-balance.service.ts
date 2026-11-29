@@ -16,7 +16,7 @@ import {
 import { getCopiedDetailPayableAmount } from '../../../../common/utils/copy-from.util';
 import { roundMoney } from '../../../../common/utils/money.util';
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
-import { getCashVoucherReceivedAt, getDisbursementVoucherReceivedAt, isReceivedBy } from '../../../cash-disbursement/shared/payment-voucher-receipt.util';
+import { getCashVoucherReceivedAt, getDisbursementVoucherReceivedAt, isReceivedBy } from '../../../cash-disbursement/cash-voucher/payment-voucher-receipt.util';
 
 type ReadClient = Pick<
   Prisma.TransactionClient,

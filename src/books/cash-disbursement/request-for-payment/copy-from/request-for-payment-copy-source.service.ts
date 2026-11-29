@@ -9,7 +9,7 @@ import { getActiveCompanyId } from '../../../../common/utils/module-access.util'
 import { canAccessModuleAction } from '../../../../common/utils/module-permissions.util';
 import { cleanOptional } from '../../../../common/utils/string-normalization.util';
 import { CoreLookupService } from '../../../../core/access/core-lookup.service';
-import { parsePaymentVoucherLineSource } from '../../shared/payment-voucher-source';
+import { parsePaymentVoucherLineSource } from '../../cash-voucher/payment-voucher-source';
 import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import {
   getRequestForPaymentLineConsumption,

@@ -1,8 +1,4 @@
-import {
-  derivePaymentVoucherSourceModule,
-  getPaymentVoucherLineSourceReferenceNo,
-  toPaymentVoucherLineSourceResponse,
-} from '../../shared/payment-voucher-source';
+import { derivePaymentVoucherSourceModule, getPaymentVoucherLineSourceReferenceNo, toPaymentVoucherLineSourceResponse } from '../payment-voucher-source';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 import type { CashVoucherWithDetails } from '../types/cash-voucher-with-details.type';
 
