@@ -13835,6 +13835,56 @@
         ]
       }
     },
+    "/api/v1/system-administration/approval-management/submission-preview": {
+      "get": {
+        "operationId": "ApprovalManagementController_getSubmissionPreview_v1",
+        "parameters": [
+          {
+            "name": "moduleCode",
+            "required": true,
+            "in": "query",
+            "description": "Module code, for example CA, RFP, PCV, RF, PCR, RFR or JV.",
+            "schema": {
+              "pattern": "^[A-Z]{1,10}$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "amount",
+            "required": true,
+            "in": "query",
+            "description": "Document amount used to match amount-based approval rules.",
+            "schema": {
+              "pattern": "^\\d{1,16}(\\.\\d{1,4})?$",
+              "type": "string"
+            }
+          },
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Preview the approval outcome of saving a document: next approver, final approver and self-approval",
+        "tags": [
+          "Approval Management"
+        ]
+      }
+    },
     "/api/v1/system-administration/approval-management/transactions/inbox": {
       "get": {
         "operationId": "ApprovalManagementController_findTransactionInbox_v1",
@@ -72702,7 +72752,7 @@
           },
           "canRelease": {
             "type": "boolean",
-            "description": "True when the DV status allows recording releases (POSTED or CLOSED)."
+            "description": "True when the DV status allows recording releases (POSTED or CLOSED) and the user has Disbursement Voucher Update permission."
           },
           "checks": {
             "type": "array",
@@ -78746,6 +78796,60 @@
           "status"
         ]
       },
+      "RequestForPaymentVoucherReferenceDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "enum": [
+              "CV",
+              "DV",
+              "PCV"
+            ],
+            "type": "string",
+            "description": "Voucher type",
+            "example": "DV"
+          },
+          "id": {
+            "type": "string",
+            "description": "Voucher ID",
+            "example": "1"
+          },
+          "transactionNo": {
+            "type": "string",
+            "description": "Voucher transaction number",
+            "example": "DV000001"
+          },
+          "status": {
+            "type": "string",
+            "description": "Voucher status",
+            "example": "POSTED"
+          },
+          "documentDate": {
+            "type": "string",
+            "description": "Voucher document date (YYYY-MM-DD)",
+            "example": "2026-11-30"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Net payable amount of the voucher lines copied from this request",
+            "example": 12500
+          },
+          "awaitingCheckRelease": {
+            "type": "boolean",
+            "description": "Posted Disbursement Voucher whose checks are not all released yet",
+            "example": false
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "transactionNo",
+          "status",
+          "documentDate",
+          "amount",
+          "awaitingCheckRelease"
+        ]
+      },
       "RequestForPaymentDetailResponseDto": {
         "type": "object",
         "properties": {
@@ -79067,6 +79171,13 @@
             "type": "number",
             "description": "Amount still available to pay",
             "example": 12500
+          },
+          "vouchers": {
+            "description": "Vouchers that reserve or pay the request (single-record responses only)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/RequestForPaymentVoucherReferenceDto"
+            }
           },
           "bankId": {
             "type": "string",
@@ -79713,6 +79824,7 @@
           },
           "partyId": {
             "type": "string",
+            "maxLength": 40,
             "example": "1"
           },
           "partyCode": {
@@ -79864,6 +79976,7 @@
           },
           "partyId": {
             "type": "string",
+            "maxLength": 40,
             "example": "1"
           },
           "partyCode": {
@@ -80005,6 +80118,7 @@
           },
           "reason": {
             "type": "string",
+            "maxLength": 500,
             "description": "Reason for status transition"
           }
         },

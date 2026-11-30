@@ -10,6 +10,7 @@ type RequestRow = {
   status: RequestForPaymentStatus;
   allowPartialPayments: boolean;
   partyId: bigint | null;
+  partyCodeSnapshot: string;
   currencyCode: string;
   paymentType: { classification: PaymentTypeClassification } | null;
   details: Array<{ id: bigint; lineNumber: number; netPayableAmount: Prisma.Decimal }>;
@@ -23,6 +24,7 @@ function request(overrides: Partial<RequestRow> = {}): RequestRow {
     status: RequestForPaymentStatus.APPROVED,
     allowPartialPayments: false,
     partyId: 3n,
+    partyCodeSnapshot: 'SUP-003',
     currencyCode: 'PHP',
     paymentType: { classification: PaymentTypeClassification.CASH },
     details: [
@@ -158,6 +160,59 @@ describe('RequestForPaymentCopySourceService.validateLines', () => {
   });
 });
 
+describe('RequestForPaymentCopySourceService.validateLines payee', () => {
+  const fullLines = [
+    { requestForPaymentDetailId: 101n, amount: 600 },
+    { requestForPaymentDetailId: 102n, amount: 400 },
+  ];
+
+  it('rejects another payee by id', async () => {
+    const { tx } = makeTx(request());
+    await expect(service.validateLines(tx as never, { companyId: 7, voucherType: 'CV', partyId: 4n, lines: fullLines })).rejects.toThrow(
+      'belongs to a different payee',
+    );
+  });
+
+  it('compares payee codes when either side has no party id', async () => {
+    const { tx } = makeTx(request({ partyId: null }));
+    await expect(service.validateLines(tx as never, { companyId: 7, voucherType: 'CV', partyId: 4n, partyCode: 'SUP-999', lines: fullLines })).rejects.toThrow(
+      'belongs to a different payee',
+    );
+    await expect(
+      service.validateLines(tx as never, { companyId: 7, voucherType: 'CV', partyId: 4n, partyCode: ' sup-003 ', lines: fullLines }),
+    ).resolves.toBeUndefined();
+  });
+});
+
+describe('RequestForPaymentCopySourceService.findCandidates', () => {
+  it('counts and pages only the requests a voucher can still pay', async () => {
+    const paid = request({ id: 1n, transactionNo: 'RFP-1' });
+    const open = [2n, 3n, 4n].map((id) =>
+      request({ id, transactionNo: `RFP-${id}`, details: [{ id: id * 100n, lineNumber: 1, netPayableAmount: new Prisma.Decimal(50) }] }),
+    );
+    const prisma = {
+      requestForPayment: {
+        findMany: jest.fn(async () =>
+          [paid, ...open].map((row) => ({ ...row, documentDate: new Date('2026-11-01'), dateNeeded: new Date('2026-11-15'), exchangeRate: 1 })),
+        ),
+      },
+      // RFP-1 is fully reserved by a draft Cash Voucher; the others are untouched.
+      cashVoucherDetail: { findMany: jest.fn(async () => [cvLine(101n, 600, CashVoucherStatus.DRAFT), cvLine(102n, 400, CashVoucherStatus.DRAFT)]) },
+      disbursementVoucherDetail: { findMany: jest.fn(async () => []) },
+      pettyCashVoucherDetail: { findMany: jest.fn(async () => []) },
+    };
+    const candidates = new RequestForPaymentCopySourceService(
+      { persistence: prisma } as unknown as BooksPrismaService,
+      { assertCompanyAccess: async () => undefined } as unknown as CoreLookupService,
+    );
+    jest.spyOn(candidates as unknown as { ensureCanCopy: () => void }, 'ensureCanCopy').mockImplementation(() => undefined);
+    const user = { activeCompanyId: 7, companyId: 7 } as never;
+    const result = await candidates.findCandidates(user, { voucherType: 'CV', page: 2, limit: 2 } as never);
+    expect(result.pagination).toMatchObject({ page: 2, limit: 2, total: 3, totalPages: 2 });
+    expect(result.records.map((record) => record.transactionNo)).toEqual(['RFP-4']);
+  });
+});
+
 describe('RequestForPaymentCopySourceService.syncRequestForPaymentStatus', () => {
   it('closes a request that posted vouchers pay in full', async () => {
     const { tx } = makeTx(request(), { cv: [cvLine(101n, 600, CashVoucherStatus.POSTED), cvLine(102n, 400, CashVoucherStatus.POSTED)] });
@@ -186,6 +241,8 @@ describe('getPaymentVoucherRequestForPaymentLines', () => {
         { requestForPaymentDetailId: '101', netPayableAmount: 540, debit: 600 },
         { debit: 100 },
         { requestForPaymentDetailId: '102', debit: 0 },
+        // Gross alone is not stored as the voucher's net payable, so it reserves nothing.
+        { requestForPaymentDetailId: '103', grossAmount: 300 },
       ]),
     ).toEqual([{ requestForPaymentDetailId: 101n, amount: 540, lineNumber: 1 }]);
   });

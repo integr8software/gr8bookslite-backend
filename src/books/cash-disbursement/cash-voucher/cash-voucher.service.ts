@@ -7,7 +7,8 @@ import {
   type PaymentVoucherSourceModule,
 } from './payment-voucher-source';
 import { resolveCashVoucherPaymentType } from './payment-voucher-payment-type.util';
-import { RequestForPaymentCopySourceService } from '../request-for-payment/copy-from/request-for-payment-copy-source.service';
+import { RequestForPaymentCopySourceService, toPaymentVoucherCopiedLines } from '../request-for-payment/copy-from/request-for-payment-copy-source.service';
+import { RfpReservingCashVoucherStatuses } from '../request-for-payment/utils/request-for-payment-balance.util';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import {
@@ -416,6 +417,7 @@ export class CashVoucherService {
           voucherType: 'CV',
           currencyCode: normalized.currencyCode,
           details,
+          partyCode: references.party?.partyCodeNo || dto.partyCode?.trim() || null,
           partyId: references.party?.id ?? null,
         });
         if (fundId) {
@@ -714,7 +716,9 @@ export class CashVoucherService {
           voucherType: 'CV',
           currentTargetId: voucherId,
           currencyCode: normalized.currencyCode,
-          details: dto.details ? details : [],
+          // A header-only update re-checks the stored RFP lines against the new payee and currency.
+          details: dto.details ? details : toPaymentVoucherCopiedLines(current.details),
+          partyCode: references.party?.partyCodeNo || effectiveDto.partyCode?.trim() || current.partyCodeSnapshot,
           partyId: references.party?.id ?? current.partyId,
         });
         if (fundId) {
@@ -921,6 +925,19 @@ export class CashVoucherService {
     }
 
     const voucher = await this.prisma.$transaction(async (tx) => {
+      // Leaving Disapproved/Cancelled makes the voucher reserve its RFP lines again: re-check them under the lock.
+      const reserving: readonly CashVoucherStatus[] = RfpReservingCashVoucherStatuses;
+      if (!reserving.includes(current.status) && reserving.includes(targetStatus)) {
+        await this.requestForPaymentCopySourceService.validateCopiedDetails(tx, {
+          companyId,
+          voucherType: 'CV',
+          currentTargetId: voucherId,
+          currencyCode: current.currencyCode,
+          details: toPaymentVoucherCopiedLines(current.details),
+          partyCode: current.partyCodeSnapshot,
+          partyId: current.partyId,
+        });
+      }
       // A posted Cash Advance release or reimbursement cannot be undone under a closed advance or a posted liquidation.
       if (current.status === CashVoucherStatus.POSTED) {
         await this.cashAdvanceSettlementService.assertDisbursementVoucherCheckRevertible(tx, companyId, voucherId, 'CV');

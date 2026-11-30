@@ -28,8 +28,10 @@ import { isDateNeededBeforeDocumentDate, parseRequestForPaymentDateNeeded } from
 import { UpdateRequestForPaymentDto } from './dto/update-request-for-payment.dto';
 import { UpdateRequestForPaymentStatusDto } from './dto/update-request-for-payment-status.dto';
 import { getAllowedVoucherTypes } from './utils/request-for-payment-voucher-rules.util';
+import { lockRequestForPayment } from './copy-from/request-for-payment-copy-source.service';
 import {
   getRequestForPaymentLineConsumption,
+  getRequestForPaymentVouchers,
   summarizeRequestForPaymentBalance,
   type RequestForPaymentLineConsumption,
 } from './utils/request-for-payment-balance.util';
@@ -228,7 +230,7 @@ export class RequestForPaymentService {
     const companyId = await this.authorize(user, PermissionAction.CREATE);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     return this.prisma.$transaction(async (tx) => {
-      const requestedStatus = dto.status ?? RequestForPaymentStatus.DRAFT;
+      const requestedStatus = assertSavableStatus(dto.status ?? RequestForPaymentStatus.DRAFT);
       const status = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, this.calculateAmount(dto.details));
       const temporaryTransactionNo =
         status === RequestForPaymentStatus.DRAFT
@@ -307,7 +309,7 @@ export class RequestForPaymentService {
       throw new BadRequestException(`Cannot update a Request for Payment in ${existing.status} status.`);
     }
     const branchUnitId = dto.branchUnitId === undefined ? existing.branchUnitId : await this.resolveBranchUnitId(companyId, dto.branchUnitId);
-    const requestedStatus = dto.status ?? existing.status;
+    const requestedStatus = assertSavableStatus(dto.status ?? existing.status);
     const amount = dto.details === undefined ? Number(existing.amount) : this.calculateAmount(dto.details);
     const status = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, amount);
     return this.prisma.$transaction(async (tx) => {
@@ -372,55 +374,62 @@ export class RequestForPaymentService {
 
   async updateStatus(user: AuthUser, id: string, dto: UpdateRequestForPaymentStatusDto) {
     const companyId = await this.authorize(user, dto.status === RequestForPaymentStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE);
-    const existing = await this.findRecord(companyId, id);
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status, existing.amount);
-    if (existing.status === targetStatus) return this.toResponseWithBalance(this.prisma, companyId, existing);
-    assertTransactionStatusChange(existing, targetStatus);
-    if (this.isSubmittedStatus(targetStatus)) this.assertReady(existing);
-    if (existing.status === RequestForPaymentStatus.APPROVED) {
-      // An approved request that vouchers already pay cannot be reopened or cancelled under them.
-      const balance = summarizeRequestForPaymentBalance(existing.details, await getRequestForPaymentLineConsumption(this.prisma, companyId, [existing.id]));
-      if (balance.reservedAmount > 0) {
-        throw new BadRequestException(`Request for Payment ${existing.transactionNo} is already being paid by vouchers. Cancel those vouchers first.`);
+    if (dto.status === RequestForPaymentStatus.DISAPPROVED) {
+      // Disapproval is an approver decision (approval-management); a plain status change cannot make it.
+      throw new BadRequestException('Use Disapprove in the approval to disapprove a Request for Payment.');
+    }
+    const found = await this.findRecord(companyId, id);
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status, found.amount);
+    if (found.status === targetStatus) return this.toResponseWithBalance(this.prisma, companyId, found);
+    return this.prisma.$transaction(async (tx) => {
+      // Same lock CV/DV take before reading the balance, so a voucher save cannot slip past a cancel or reopen.
+      await lockRequestForPayment(tx, found.id);
+      const existing = await this.findRecord(companyId, id, tx);
+      assertTransactionStatusChange(existing, targetStatus);
+      if (this.isSubmittedStatus(targetStatus)) this.assertReady(existing);
+      if (existing.status === RequestForPaymentStatus.APPROVED) {
+        // An approved request that vouchers already pay cannot be reopened or cancelled under them.
+        const balance = summarizeRequestForPaymentBalance(existing.details, await getRequestForPaymentLineConsumption(tx, companyId, [existing.id]));
+        if (balance.reservedAmount > 0) {
+          throw new BadRequestException(`Request for Payment ${existing.transactionNo} is already being paid by vouchers. Cancel those vouchers first.`);
+        }
       }
-    }
-    const now = new Date();
-    const data: Prisma.RequestForPaymentUncheckedUpdateInput = { status: targetStatus, updatedByUserId: user.id };
-    if (targetStatus !== RequestForPaymentStatus.DRAFT && existing.temporaryTransactionNo) {
-      data.transactionNo = await resolveTransactionNumberForCompanyBranch(
-        this.prisma,
-        {
-          branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
-          companyId,
-          moduleCode: RequestForPaymentModuleCode,
-          requestedTransactionNumber: pickRequestedTransactionNumber(existing.temporaryTransactionNo, existing.transactionNo),
-          isIssued: (value) => this.isTransactionNoIssued(this.prisma, companyId, value, existing.id),
-        },
-        this.core.numberingReferences(),
+      const now = new Date();
+      const data: Prisma.RequestForPaymentUncheckedUpdateInput = { status: targetStatus, updatedByUserId: user.id };
+      if (targetStatus !== RequestForPaymentStatus.DRAFT && existing.temporaryTransactionNo) {
+        data.transactionNo = await resolveTransactionNumberForCompanyBranch(
+          tx,
+          {
+            branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
+            companyId,
+            moduleCode: RequestForPaymentModuleCode,
+            requestedTransactionNumber: pickRequestedTransactionNumber(existing.temporaryTransactionNo, existing.transactionNo),
+            isIssued: (value) => this.isTransactionNoIssued(tx, companyId, value, existing.id),
+          },
+          this.core.numberingReferences(),
+        );
+        data.temporaryTransactionNo = null;
+      }
+      if (targetStatus === RequestForPaymentStatus.APPROVED) {
+        data.approvedByUserId = user.id;
+        data.approvedAt = now;
+      } else if (targetStatus === RequestForPaymentStatus.CANCELLED) {
+        data.cancelledByUserId = user.id;
+        data.cancelledAt = now;
+      }
+      const updated = await tx.requestForPayment.update({ where: { id: existing.id }, data, include: RequestForPaymentInclude });
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        updated.id,
+        updated.transactionNo,
+        'STATUS_CHANGE',
+        `Request for Payment ${updated.transactionNo} status changed from ${existing.status} to ${updated.status}.`,
+        { fromStatus: existing.status, status: updated.status, ...(dto.reason?.trim() ? { reason: dto.reason.trim() } : {}) },
+        tx,
       );
-      data.temporaryTransactionNo = null;
-    }
-    if (targetStatus === RequestForPaymentStatus.APPROVED) {
-      data.approvedByUserId = user.id;
-      data.approvedAt = now;
-    } else if (targetStatus === RequestForPaymentStatus.DISAPPROVED) {
-      data.disapprovedByUserId = user.id;
-      data.disapprovedAt = now;
-    } else if (targetStatus === RequestForPaymentStatus.CANCELLED) {
-      data.cancelledByUserId = user.id;
-      data.cancelledAt = now;
-    }
-    const updated = await this.prisma.requestForPayment.update({ where: { id: existing.id }, data, include: RequestForPaymentInclude });
-    await this.writeAuditEvent(
-      user,
-      companyId,
-      updated.id,
-      updated.transactionNo,
-      'STATUS_CHANGE',
-      `Request for Payment ${updated.transactionNo} status changed from ${existing.status} to ${updated.status}.`,
-      { fromStatus: existing.status, status: updated.status },
-    );
-    return this.toResponseWithBalance(this.prisma, companyId, updated);
+      return this.toResponseWithBalance(tx, companyId, updated);
+    });
   }
 
   async remove(user: AuthUser, id: string) {
@@ -456,9 +465,9 @@ export class RequestForPaymentService {
     return companyId;
   }
 
-  private async findRecord(companyId: number, id: string) {
+  private async findRecord(companyId: number, id: string, client: Prisma.TransactionClient | BooksPrismaService['persistence'] = this.prisma) {
     const recordId = parsePositiveBigIntId(id, 'Request for Payment ID');
-    const record = await this.prisma.requestForPayment.findFirst({
+    const record = await client.requestForPayment.findFirst({
       where: { id: recordId, companyId, deletedAt: null },
       include: RequestForPaymentInclude,
     });
@@ -490,7 +499,7 @@ export class RequestForPaymentService {
         where: { id: parsePositiveBigIntId(dto.paymentTypeId, 'Payment Type ID'), companyId, deletedAt: null },
         select: { name: true },
       });
-      if (!paymentType) throw new BadRequestException('Payment method does not belong to this company.');
+      if (!paymentType) throw new BadRequestException('Payment Method does not belong to this company.');
       data.paymentTypeNameSnapshot = paymentType.name;
     }
     if (dto.bankId) {
@@ -685,7 +694,7 @@ export class RequestForPaymentService {
       for (const source of sourceSnapshots) {
         if (!source) continue;
         if (source.sourcePartyCodeSnapshot?.trim().toLowerCase() !== request.partyCodeSnapshot.trim().toLowerCase()) {
-          throw new BadRequestException('Copied source payee does not match the Request for Payment payee.');
+          throw new BadRequestException('Copied source payee does not match the Request for Payment Requestor.');
         }
         if (source.sourceCurrencyCodeSnapshot?.trim().toUpperCase() !== request.currencyCode.trim().toUpperCase()) {
           throw new BadRequestException('Copied source currency does not match the Request for Payment currency.');
@@ -897,11 +906,12 @@ export class RequestForPaymentService {
 
   private assertReady(record: RequestForPaymentWithDetails) {
     if (!record.partyCodeSnapshot.trim() || !record.partyNameSnapshot.trim())
-      throw new BadRequestException('Select a payee before submitting this Request for Payment.');
+      throw new BadRequestException('Select a Requestor before submitting this Request for Payment.');
     if (isDateNeededBeforeDocumentDate(record.dateNeeded, record.documentDate))
       throw new BadRequestException('Date Needed cannot be earlier than the RFP Date.');
-    if (Number(record.amount) <= 0 || !record.details.some((detail) => Number(detail.amount) > 0 && detail.particulars?.trim())) {
-      throw new BadRequestException('Add at least one request detail with particulars and an amount greater than zero.');
+    // Line particulars are optional (they follow the header Remarks on screen, as in Cash Vouchers).
+    if (Number(record.amount) <= 0 || !record.details.some((detail) => Number(detail.amount) > 0)) {
+      throw new BadRequestException('Add at least one request detail with an amount greater than zero.');
     }
     for (const detail of record.details) {
       if (!detail.disbursementTypeId) {
@@ -937,7 +947,11 @@ export class RequestForPaymentService {
     companyId: number,
     record: RequestForPaymentWithDetails,
   ) {
-    return this.toResponse(record, await getRequestForPaymentLineConsumption(client, companyId, [record.id]));
+    const [consumption, vouchers] = await Promise.all([
+      getRequestForPaymentLineConsumption(client, companyId, [record.id]),
+      getRequestForPaymentVouchers(client, companyId, record.id),
+    ]);
+    return { ...this.toResponse(record, consumption), vouchers };
   }
 
   private toResponse(record: RequestForPaymentWithDetails, consumption: Map<string, RequestForPaymentLineConsumption>) {
@@ -1117,10 +1131,18 @@ function assertTransactionStatusChange(record: StatusRecord, target: RequestForP
   if (!allowedStatusTransitions[record.status].includes(target)) {
     throw new BadRequestException(
       target === RequestForPaymentStatus.CANCELLED
-        ? 'Cannot cancel: this transaction is already posted.'
+        ? `Cannot cancel a Request for Payment in ${record.status} status.`
         : `Cannot change status from ${record.status} to ${target}.`,
     );
   }
+}
+
+/** Create/update may only save a draft or submit it; other statuses come from status changes and vouchers. */
+function assertSavableStatus(status: RequestForPaymentStatus): RequestForPaymentStatus {
+  if (status === RequestForPaymentStatus.DRAFT || status === RequestForPaymentStatus.FOR_APPROVAL || status === RequestForPaymentStatus.APPROVED) {
+    return status;
+  }
+  throw new BadRequestException(`Cannot save a Request for Payment as ${status}.`);
 }
 
 function assertDraftCanBeDeleted(record: StatusRecord): void {

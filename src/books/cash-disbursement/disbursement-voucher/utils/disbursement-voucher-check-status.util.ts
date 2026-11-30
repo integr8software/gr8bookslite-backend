@@ -1,4 +1,19 @@
+import type { Prisma } from '#gr8neo/prisma/books';
 import { listDisbursementVoucherChecks, normalizeCheckNo } from './disbursement-voucher-checks.util';
+
+/** DV fields needed to list its checks and their release state. */
+export const DisbursementVoucherCheckReleaseSelect = {
+  amount: true,
+  documentDate: true,
+  creditAccountId: true,
+  partyNameSnapshot: true,
+  paymentDetails: true,
+  details: {
+    select: { accountId: true, checkNo: true, checkDate: true, credit: true, debit: true, netPayableAmount: true, partyNameSnapshot: true },
+    orderBy: { lineNumber: 'asc' },
+  },
+  checkReleases: { select: { checkNo: true, status: true, releasedAt: true } },
+} satisfies Prisma.DisbursementVoucherSelect;
 
 /** Check status lifecycle. UNRELEASED is the default when no release row exists. */
 export const DisbursementVoucherCheckStatuses = ['UNRELEASED', 'RELEASED', 'CLEARED', 'CANCELLED'] as const;

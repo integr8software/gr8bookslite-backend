@@ -408,3 +408,51 @@ describe('Cash Advance reimbursement payment account', () => {
     expect(result.creditAccount).toBeNull();
   });
 });
+
+describe('Disbursement Voucher status change and Request for Payment balance', () => {
+  function setup() {
+    const update = jest.fn();
+    const service = createService({ $transaction: (fn: (tx: unknown) => unknown) => fn({ disbursementVoucher: { update } }) });
+    const internals = service as unknown as Record<string, unknown>;
+    internals.getActiveCompanyId = () => 7;
+    internals.ensureCompanyAccess = async () => undefined;
+    internals.ensureCan = () => undefined;
+    const rfp = internals.requestForPaymentCopySourceService as { validateCopiedDetails: jest.Mock };
+    const voucher = (status: DisbursementVoucherStatus) => ({
+      id: 5n,
+      status,
+      postedAt: null,
+      currencyCode: 'PHP',
+      partyId: 3n,
+      partyCodeSnapshot: 'SUP-003',
+      amount: new Prisma.Decimal(600),
+      details: [{ lineNumber: 1, requestForPaymentDetailId: 101n, netPayableAmount: new Prisma.Decimal(600), debit: new Prisma.Decimal(600) }],
+    });
+    return { service, internals, rfp, update, voucher };
+  }
+
+  it('re-checks the RFP balance when a disapproved voucher returns to Draft', async () => {
+    const { service, internals, rfp, update, voucher } = setup();
+    internals.findVoucherOrThrow = async () => voucher(DisbursementVoucherStatus.DISAPPROVED);
+    rfp.validateCopiedDetails.mockRejectedValue(new Error('Amount exceeds the remaining balance'));
+    await expect(service.updateStatus({} as never, '5', { status: 'DRAFT' })).rejects.toThrow('Amount exceeds the remaining balance');
+    expect(rfp.validateCopiedDetails).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        currentTargetId: 5n,
+        partyCode: 'SUP-003',
+        details: [expect.objectContaining({ requestForPaymentDetailId: '101', lineNumber: 1 })],
+      }),
+    );
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('does not re-check the RFP when the voucher stops reserving it', async () => {
+    const { service, internals, rfp, voucher } = setup();
+    internals.findVoucherOrThrow = async () => voucher(DisbursementVoucherStatus.FOR_APPROVAL);
+    rfp.validateCopiedDetails.mockRejectedValue(new Error('should not run'));
+    // The partial mock may fail after the RFP step; only the RFP check matters here.
+    await service.updateStatus({} as never, '5', { status: 'CANCELLED' }).catch(() => undefined);
+    expect(rfp.validateCopiedDetails).not.toHaveBeenCalled();
+  });
+});

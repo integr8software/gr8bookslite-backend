@@ -3,6 +3,29 @@ import { PaymentTypeClassification, RequestForPaymentStatus } from '#gr8neo/pris
 import { NavigablePaginationMetaDto } from '../../../../common/dto/pagination-meta.dto';
 import { RequestForPaymentDetailResponseDto } from './request-for-payment-detail-response.dto';
 
+export class RequestForPaymentVoucherReferenceDto {
+  @ApiProperty({ description: 'Voucher type', enum: ['CV', 'DV', 'PCV'], example: 'DV' })
+  type: 'CV' | 'DV' | 'PCV';
+
+  @ApiProperty({ description: 'Voucher ID', example: '1' })
+  id: string;
+
+  @ApiProperty({ description: 'Voucher transaction number', example: 'DV000001' })
+  transactionNo: string;
+
+  @ApiProperty({ description: 'Voucher status', example: 'POSTED' })
+  status: string;
+
+  @ApiProperty({ description: 'Voucher document date (YYYY-MM-DD)', example: '2026-11-30' })
+  documentDate: string;
+
+  @ApiProperty({ description: 'Net payable amount of the voucher lines copied from this request', example: 12500 })
+  amount: number;
+
+  @ApiProperty({ description: 'Posted Disbursement Voucher whose checks are not all released yet', example: false })
+  awaitingCheckRelease: boolean;
+}
+
 export class RequestForPaymentResponseDto {
   @ApiProperty({ description: 'ID', example: '1' })
   id: string;
@@ -63,6 +86,9 @@ export class RequestForPaymentResponseDto {
 
   @ApiProperty({ description: 'Amount still available to pay', example: 12500 })
   balanceAmount: number;
+
+  @ApiPropertyOptional({ description: 'Vouchers that reserve or pay the request (single-record responses only)', type: [RequestForPaymentVoucherReferenceDto] })
+  vouchers?: RequestForPaymentVoucherReferenceDto[];
 
   @ApiPropertyOptional({ description: 'Bank ID', example: '1' })
   bankId?: string | null;

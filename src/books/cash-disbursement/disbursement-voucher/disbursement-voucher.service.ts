@@ -7,7 +7,8 @@ import {
   type PaymentVoucherSourceModule,
 } from '../cash-voucher/payment-voucher-source';
 import { resolveDisbursementVoucherPaymentType } from '../cash-voucher/payment-voucher-payment-type.util';
-import { RequestForPaymentCopySourceService } from '../request-for-payment/copy-from/request-for-payment-copy-source.service';
+import { RequestForPaymentCopySourceService, toPaymentVoucherCopiedLines } from '../request-for-payment/copy-from/request-for-payment-copy-source.service';
+import { RfpReservingDisbursementVoucherStatuses } from '../request-for-payment/utils/request-for-payment-balance.util';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import {
@@ -337,6 +338,7 @@ export class DisbursementVoucherService {
           voucherType: 'DV',
           currencyCode: normalized.currencyCode,
           details,
+          partyCode: references.party?.partyCodeNo || effectiveDto.partyCode?.trim() || null,
           partyId: references.party?.id ?? null,
         });
         if (fundId) {
@@ -631,7 +633,9 @@ export class DisbursementVoucherService {
           voucherType: 'DV',
           currentTargetId: voucherId,
           currencyCode: normalized.currencyCode,
-          details: dto.details ? details : [],
+          // A header-only update re-checks the stored RFP lines against the new payee and currency.
+          details: dto.details ? details : toPaymentVoucherCopiedLines(current.details),
+          partyCode: references.party?.partyCodeNo || effectiveDto.partyCode?.trim() || current.partyCodeSnapshot,
           partyId: references.party?.id ?? current.partyId,
         });
         if (fundId) {
@@ -831,6 +835,19 @@ export class DisbursementVoucherService {
     }
 
     const voucher = await this.prisma.$transaction(async (tx) => {
+      // Leaving Disapproved/Cancelled makes the voucher reserve its RFP lines again: re-check them under the lock.
+      const reserving: readonly DisbursementVoucherStatus[] = RfpReservingDisbursementVoucherStatuses;
+      if (!reserving.includes(current.status) && reserving.includes(targetStatus)) {
+        await this.requestForPaymentCopySourceService.validateCopiedDetails(tx, {
+          companyId,
+          voucherType: 'DV',
+          currentTargetId: voucherId,
+          currencyCode: current.currencyCode,
+          details: toPaymentVoucherCopiedLines(current.details),
+          partyCode: current.partyCodeSnapshot,
+          partyId: current.partyId,
+        });
+      }
       // A draft leaving DRAFT through a status change is issued here, like a submitting update.
       if (current.temporaryTransactionNo && targetStatus !== DisbursementVoucherStatus.DRAFT && targetStatus !== DisbursementVoucherStatus.CANCELLED) {
         const branchUnitId = current.branchUnitId ?? (await this.resolveBranchUnitId(companyId));

@@ -29,14 +29,17 @@ function setup(overrides: Record<string, unknown> = {}, releases: Array<Record<s
   };
   const core = { assertCompanyAccess: jest.fn(), users: jest.fn().mockResolvedValue([{ id: 5, name: 'Cashier' }]) };
   const settlement = { assertDisbursementVoucherCheckRevertible: jest.fn(), onDisbursementVoucherChecksChanged: jest.fn() };
+  const requestForPayment = { syncForVoucher: jest.fn() };
   return {
     tx,
     settlement,
+    requestForPayment,
     service: new DisbursementVoucherCheckReleaseService(
       { persistence: prisma } as never,
       core as never,
       settlement as never,
       { syncForVoucher: jest.fn() } as never,
+      requestForPayment as never,
     ),
   };
 }
@@ -104,6 +107,12 @@ describe('DisbursementVoucherCheckReleaseService', () => {
     await service.setRelease(user, '41', { checkNo: '000123', status: 'RELEASED', releasedAt: '2026-11-22', releasedTo: 'Ana' });
     expect(settlement.onDisbursementVoucherChecksChanged).toHaveBeenCalledWith(expect.anything(), user, 41n);
     expect(settlement.assertDisbursementVoucherCheckRevertible).not.toHaveBeenCalled();
+  });
+
+  it('re-syncs the Request for Payment the DV pays after every status change', async () => {
+    const { service, requestForPayment } = setup();
+    await service.setRelease(user, '41', { checkNo: '000123', status: 'RELEASED', releasedAt: '2026-11-22', releasedTo: 'Ana' });
+    expect(requestForPayment.syncForVoucher).toHaveBeenCalledWith(expect.anything(), 'DV', 41n);
   });
 
   it('clears only a released check, with a clearing date not before the release date', async () => {

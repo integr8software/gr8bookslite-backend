@@ -48,6 +48,8 @@ export type ValidateRequestForPaymentLinesInput = {
   voucherType: RequestForPaymentConsumerType;
   currentTargetId?: bigint | null;
   partyId?: bigint | null;
+  /** Payee code, compared when either side has no party id. */
+  partyCode?: string | null;
   currencyCode?: string | null;
   lines: RequestForPaymentVoucherLine[];
 };
@@ -103,16 +105,12 @@ export class RequestForPaymentCopySourceService {
           }
         : {}),
     };
-    const [records, total] = await Promise.all([
-      this.prisma.requestForPayment.findMany({
-        where,
-        include: CandidateInclude,
-        orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
-        skip: (page - 1) * limit,
-        take: limit,
-      }),
-      this.prisma.requestForPayment.count({ where }),
-    ]);
+    // shortcut: voucher type, balance and partial rule are computed, so filtering and paging run in memory; move into SQL if approved RFPs grow large.
+    const records = await this.prisma.requestForPayment.findMany({
+      where,
+      include: CandidateInclude,
+      orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
+    });
     const consumption = await getRequestForPaymentLineConsumption(
       this.prisma,
       companyId,
@@ -198,7 +196,11 @@ export class RequestForPaymentCopySourceService {
       ];
     });
 
-    return { records: candidates, pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) } };
+    const total = candidates.length;
+    return {
+      records: candidates.slice((page - 1) * limit, page * limit),
+      pagination: { page, limit, total, totalPages: Math.max(1, Math.ceil(total / limit)) },
+    };
   }
 
   /** CV/DV entry point: validates the lines that copy a Request for Payment line (requestForPaymentDetailId). */
@@ -261,7 +263,11 @@ export class RequestForPaymentCopySourceService {
           );
         }
       }
-      if (input.partyId && request.partyId && input.partyId !== request.partyId) {
+      const payeeDiffers =
+        input.partyId && request.partyId
+          ? input.partyId !== request.partyId
+          : Boolean(input.partyCode && request.partyCodeSnapshot && input.partyCode.trim().toUpperCase() !== request.partyCodeSnapshot.trim().toUpperCase());
+      if (payeeDiffers) {
         throw new BadRequestException(`Request for Payment ${request.transactionNo} belongs to a different payee.`);
       }
       if (input.currencyCode && request.currencyCode.trim().toUpperCase() !== input.currencyCode.trim().toUpperCase()) {
@@ -337,8 +343,7 @@ export class RequestForPaymentCopySourceService {
   }
 
   private async lock(tx: Prisma.TransactionClient, requestForPaymentId: bigint) {
-    const lockKey = (RequestForPaymentAllocationLockNamespace << 32n) + requestForPaymentId;
-    await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(${lockKey})`);
+    await lockRequestForPayment(tx, requestForPaymentId);
   }
 
   private ensureCanCopy(user: AuthUser, companyId: number, voucherType: RequestForPaymentConsumerType) {
@@ -354,12 +359,31 @@ export class RequestForPaymentCopySourceService {
   }
 }
 
+/** A saved CV/DV detail as the RFP validation reads it (header-only updates and status changes re-check stored lines). */
+export function toPaymentVoucherCopiedLines(
+  details: { lineNumber: number; requestForPaymentDetailId: bigint | null; netPayableAmount: Prisma.Decimal; debit: Prisma.Decimal }[],
+): PaymentVoucherCopiedLine[] {
+  return details.map((detail) => ({
+    lineNumber: detail.lineNumber,
+    requestForPaymentDetailId: detail.requestForPaymentDetailId?.toString() ?? null,
+    netPayableAmount: detail.netPayableAmount,
+    debit: detail.debit,
+  }));
+}
+
+/** Transaction-scoped advisory lock on one Request for Payment's balance (vouchers and RFP status changes). */
+export async function lockRequestForPayment(tx: Prisma.TransactionClient, requestForPaymentId: bigint) {
+  const lockKey = (RequestForPaymentAllocationLockNamespace << 32n) + requestForPaymentId;
+  await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(${lockKey})`);
+}
+
 /** RFP lines a Cash or Disbursement Voucher pays, with the amount each takes (net payable first). */
 export function getPaymentVoucherRequestForPaymentLines(details: PaymentVoucherCopiedLine[] = []): RequestForPaymentVoucherLine[] {
   return details.flatMap((line, index) => {
     const requestForPaymentDetailId = parsePaymentVoucherLineSource({ requestForPaymentDetailId: line.requestForPaymentDetailId }).requestForPaymentDetailId;
     if (!requestForPaymentDetailId) return [];
-    const amount = roundMoney(Number(line.netPayableAmount || line.debit || line.grossAmount || 0));
+    // Same amount CV/DV store as the line's netPayableAmount, so validation and the reservation agree.
+    const amount = roundMoney(Number(line.netPayableAmount || line.debit || 0));
     return amount > 0 ? [{ requestForPaymentDetailId, amount, lineNumber: line.lineNumber || index + 1 }] : [];
   });
 }

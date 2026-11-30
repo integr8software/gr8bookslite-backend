@@ -13,6 +13,7 @@ import { BooksPrismaService } from '../../../../prisma/books-prisma.service';
 import { FundLifecycleSyncService } from '../../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
 import { CashAdvanceSettlementService } from '../../cash-advance/cash-advance-settlement.service';
 import { SetDisbursementVoucherCheckReleaseDto } from '../dto/disbursement-voucher-check-release.dto';
+import { RequestForPaymentCopySourceService } from '../../request-for-payment/copy-from/request-for-payment-copy-source.service';
 import {
   DisbursementVoucherCheckStatusTransitions,
   toDisbursementVoucherCheckStatus,
@@ -49,6 +50,7 @@ export class DisbursementVoucherCheckReleaseService {
     private readonly core: CoreLookupService,
     private readonly cashAdvanceSettlement: CashAdvanceSettlementService,
     private readonly fundLifecycle: FundLifecycleSyncService,
+    private readonly requestForPaymentCopySource: RequestForPaymentCopySourceService,
   ) {}
 
   async list(user: AuthUser, id: string) {
@@ -190,6 +192,8 @@ export class DisbursementVoucherCheckReleaseService {
       await this.cashAdvanceSettlement.onDisbursementVoucherChecksChanged(tx, user, dvId);
       // A fund payment is received once every check is released; undoing a release can return the fund to Pending.
       await this.fundLifecycle.syncForVoucher(tx, user, 'DV', dvId);
+      // A Request for Payment closes once every check of its paying DV is released; undoing a release reopens it.
+      await this.requestForPaymentCopySource.syncForVoucher(tx, 'DV', dvId);
     });
   }
 

@@ -35,11 +35,12 @@ It is additive only. RFP has no data yet, so there is no backfill.
 - **Balance** (`utils/request-for-payment-balance.util.ts`): reserved = CV/DV lines linked by `requestForPaymentDetailId` (their `netPayableAmount`) in Draft, For Approval, Posted or Closed plus Petty Cash Voucher lines in Draft, For Approval, Saved or Closed; the voucher being saved is excluded. Paid = posted CV/DV and saved/closed PCV. `syncRequestForPaymentStatus` sets CLOSED when paid covers the request and APPROVED again when it no longer does; CV/DV/PCV call it on create, update and status change. Responses expose `allowedVoucherTypes`, `reservedAmount`, `paidAmount`, `balanceAmount` and line `availableAmount`.
 - **APV balance fix.** `getAccountsPayableVoucherConsumedAmounts` (APV copy source) also counts RFP lines copied from the APV (request not Cancelled/Disapproved) and PCV lines copied from it. RFP `replaceDetails` and PCV saves reject amounts above the APV's remaining payable amount.
 - An APPROVED request that vouchers already reserve cannot be cancelled or returned to For Approval.
+- **Paying vouchers** (2026-12-01, requested by the user): single-record responses (get, create, update, status) return `vouchers` from `getRequestForPaymentVouchers` (`utils/request-for-payment-balance.util.ts`): each CV/DV/PCV that reserves the request, with `transactionNo`, `status`, the net payable of its copied lines, and `awaitingCheckRelease` (posted DV with checks not all released, `DisbursementVoucherCheckReleaseSelect`). The list endpoint omits it. Check release does not change the balance or CLOSED rule.
 
 ## Request lifecycle and configuration
 
 - Draft → For Approval (or straight to Approved when no approval workflow is active) → Approved / Disapproved, with Return to Draft, Undo and Cancel. Only Draft can be edited.
-- `assertReady` runs for submitted statuses, including status changes. It checks: payee, date needed no earlier than document date, and at least one line with particulars and amount. It also requires every line to have a Disbursement Type, and an EWT code when its EWT treatment is not None.
+- `assertReady` runs for submitted statuses, including status changes. It checks: payee, date needed no earlier than document date, and at least one line with an amount (line particulars are optional since 30 November 2026, as in CV/DV). It also requires every line to have a Disbursement Type, and an EWT code when its EWT treatment is not None.
 
 ## Amounts and accounting boundaries
 
@@ -57,3 +58,13 @@ Customized report data (`customized-reports.service.ts`, `mapRequestForPaymentDa
 - `src/books/general-journal/journal-voucher/dto/ewt-treatment.dto.spec.ts`: EWT treatment contract (unchanged).
 
 The migration has not been applied, and no live API or database check has been run.
+
+## RFP to CV/DV fixes (30 November 2026, confirmed by the user)
+- Create and update only accept Draft, For Approval or Approved; any other requested status is rejected.
+- `PATCH :id/status` rejects Disapproved. Disapproval comes only from the approval decision (approval-management).
+- RFP status changes run in a transaction under the same advisory lock as CV/DV balance checks (`lockRequestForPayment`), so a cancel or reopen cannot race a voucher save.
+- CV/DV re-check stored RFP lines on a header-only update and when a status change moves a Disapproved/Cancelled voucher back to a reserving status.
+- The payee check falls back to payee codes when either side has no party id.
+- The validated line amount is `netPayableAmount || debit`, the same value CV/DV store.
+- Voucher candidates are filtered before paging, so `total` counts only payable requests.
+- The status-change `reason` (max 500) is written to the audit event; `partyId` is limited to 40 characters like CV/DV.

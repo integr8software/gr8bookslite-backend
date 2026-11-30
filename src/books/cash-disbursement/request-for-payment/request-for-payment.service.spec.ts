@@ -135,6 +135,8 @@ describe('RequestForPaymentService', () => {
       'Select a Disbursement Type on line 1',
     );
     expect(() => service.assertReady({ ...complete, details: [{ ...complete.details[0], atcId: null }] })).toThrow('Select an EWT Code on line 1');
+    // Line particulars are optional, as in Cash and Disbursement Vouchers.
+    expect(() => service.assertReady({ ...complete, details: [{ ...complete.details[0], particulars: null }] })).not.toThrow();
     // Payment Method is optional: an empty method lets the user pay by Cash or Disbursement Voucher.
     expect(() => service.assertReady({ ...complete, paymentTypeNameSnapshot: null })).not.toThrow();
 
@@ -431,5 +433,28 @@ describe('RequestForPaymentService', () => {
       expect.objectContaining({ where: expect.objectContaining({ requestForPayment: expect.objectContaining({ id: { not: 40n } }) }) }),
     );
     expect(tx.requestForPaymentDetail.createMany).not.toHaveBeenCalled();
+  });
+
+  it('only saves a request as Draft, For Approval or Approved', async () => {
+    const real = new RequestForPaymentService({ persistence: {} } as BooksPrismaService, {} as CoreLookupService) as unknown as {
+      authorize: () => Promise<number>;
+      resolveBranchUnitId: () => Promise<number>;
+      create: (user: unknown, dto: { status: RequestForPaymentStatus; details: [] }) => Promise<unknown>;
+    };
+    real.authorize = async () => 7;
+    real.resolveBranchUnitId = async () => 1;
+    (real as unknown as { prismaProvider: unknown }).prismaProvider = { persistence: { $transaction: (fn: (tx: unknown) => unknown) => fn({}) } };
+    for (const status of [RequestForPaymentStatus.CLOSED, RequestForPaymentStatus.CANCELLED, RequestForPaymentStatus.DISAPPROVED]) {
+      await expect(real.create({}, { status, details: [] })).rejects.toThrow(`Cannot save a Request for Payment as ${status}.`);
+    }
+  });
+
+  it('leaves disapproval to the approval decision', async () => {
+    const real = new RequestForPaymentService({ persistence: {} } as BooksPrismaService, {} as CoreLookupService) as unknown as {
+      authorize: () => Promise<number>;
+      updateStatus: (user: unknown, id: string, dto: { status: RequestForPaymentStatus }) => Promise<unknown>;
+    };
+    real.authorize = async () => 7;
+    await expect(real.updateStatus({}, '12', { status: RequestForPaymentStatus.DISAPPROVED })).rejects.toThrow('Use Disapprove in the approval');
   });
 });

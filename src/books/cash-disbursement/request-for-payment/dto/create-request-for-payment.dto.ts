@@ -31,6 +31,7 @@ export class CreateRequestForPaymentDto {
   @ApiPropertyOptional({ example: '1' })
   @IsOptional()
   @IsString()
+  @MaxLength(40)
   partyId?: string;
 
   @ApiPropertyOptional({ example: 'SUP-001', maxLength: 80 })

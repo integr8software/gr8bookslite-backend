@@ -25,7 +25,10 @@ import { getJournalVoucherTotals } from '../../general-journal/journal-voucher/u
 import { CashAdvanceSettingsService } from './settings/cash-advance-settings.service';
 import { calculateCashAdvanceDueAt, normalizeCashAdvanceTermUnit, toDueDateOnly } from './cash-advance-due-date.util';
 import type { CashAdvanceAccountingDocumentDto, CashAdvanceAccountingEntriesResponseDto } from './dto/cash-advance-accounting-entries.dto';
-import { getDisbursementVoucherCheckReleaseState } from '../disbursement-voucher/utils/disbursement-voucher-check-status.util';
+import {
+  DisbursementVoucherCheckReleaseSelect,
+  getDisbursementVoucherCheckReleaseState,
+} from '../disbursement-voucher/utils/disbursement-voucher-check-status.util';
 
 const money = (value: Prisma.Decimal.Value) => new Prisma.Decimal(value).toDecimalPlaces(2);
 const zero = () => money(0);
@@ -43,19 +46,6 @@ const positive = (value: string) => {
 };
 
 type Tx = BooksPrismaService['persistence'] | Prisma.TransactionClient;
-/** DV fields needed to list its checks and their release state. */
-const disbursementVoucherCheckSelect = {
-  amount: true,
-  documentDate: true,
-  creditAccountId: true,
-  partyNameSnapshot: true,
-  paymentDetails: true,
-  details: {
-    select: { accountId: true, checkNo: true, checkDate: true, credit: true, debit: true, netPayableAmount: true, partyNameSnapshot: true },
-    orderBy: { lineNumber: 'asc' },
-  },
-  checkReleases: { select: { checkNo: true, status: true, releasedAt: true } },
-} satisfies Prisma.DisbursementVoucherSelect;
 type ReleaseReference = { type: string; documentId: string; number: string | null };
 
 const journalReleaseFilters = (releases: ReleaseReference[]): Prisma.JournalVoucherWhereInput[] =>
@@ -171,7 +161,7 @@ export class CashAdvanceSettlementService {
           link.documentType === 'DV'
             ? await tx.disbursementVoucher.findFirst({
                 where: { id: link.documentId, companyId, deletedAt: null },
-                select: { transactionNo: true, status: true, partyId: true, branchUnitId: true, ...disbursementVoucherCheckSelect },
+                select: { transactionNo: true, status: true, partyId: true, branchUnitId: true, ...DisbursementVoucherCheckReleaseSelect },
               })
             : null;
         const doc =
@@ -1124,7 +1114,7 @@ export class CashAdvanceSettlementService {
       documentType === 'DV'
         ? await tx.disbursementVoucher.findUnique({
             where: { id: documentId },
-            select: { status: true, postedAt: true, updatedAt: true, ...disbursementVoucherCheckSelect },
+            select: { status: true, postedAt: true, updatedAt: true, ...DisbursementVoucherCheckReleaseSelect },
           })
         : null;
     const voucher =
