@@ -506,31 +506,32 @@ export async function assertBankCheckNumbersAvailable(
   if (!bank) throw new BadRequestException('Selected bank account was not found.');
 
   const exclude = (document: BankCheckDocument) => (document === input.document && input.documentId ? { id: { not: input.documentId } } : {});
+  // Receipts hold the payer's checks deposited to this bank; CV/DV hold checks this bank issues.
+  // They are different check series, so each side is compared only with its own documents.
+  const isIssuedCheck = input.document === 'CV' || input.document === 'DV';
+  const receiptSelect = { transactionNo: true, details: { select: { checkNo: true } } } as const;
   const [collection, acknowledgement, official, provisional, cashVouchers, disbursementVouchers] = await Promise.all([
-    tx.collectionReceipt.findMany({
-      where: { companyId: input.companyId, fromBankId: input.bankId, ...exclude('CR') },
-      select: { transactionNo: true, details: { select: { checkNo: true } } },
-    }),
-    tx.acknowledgementReceipt.findMany({
-      where: { companyId: input.companyId, fromBankId: input.bankId, ...exclude('AR') },
-      select: { transactionNo: true, details: { select: { checkNo: true } } },
-    }),
-    tx.officialReceipt.findMany({
-      where: { companyId: input.companyId, fromBankId: input.bankId, ...exclude('OR') },
-      select: { transactionNo: true, details: { select: { checkNo: true } } },
-    }),
-    tx.provisionalReceipt.findMany({
-      where: { companyId: input.companyId, fromBankId: input.bankId, ...exclude('PVR') },
-      select: { transactionNo: true, details: { select: { checkNo: true } } },
-    }),
-    tx.cashVoucher.findMany({
-      where: { companyId: input.companyId, creditAccountId: bank.coa.id, ...exclude('CV') },
-      select: { transactionNo: true, details: { select: { checkNo: true } } },
-    }),
-    tx.disbursementVoucher.findMany({
-      where: { companyId: input.companyId, paymentDetails: { path: ['bankAccountCode'], equals: bank.coa.accountCode }, ...exclude('DV') },
-      select: { transactionNo: true, paymentDetails: true, details: { select: { checkNo: true } } },
-    }),
+    isIssuedCheck
+      ? []
+      : tx.collectionReceipt.findMany({ where: { companyId: input.companyId, fromBankId: input.bankId, ...exclude('CR') }, select: receiptSelect }),
+    isIssuedCheck
+      ? []
+      : tx.acknowledgementReceipt.findMany({ where: { companyId: input.companyId, fromBankId: input.bankId, ...exclude('AR') }, select: receiptSelect }),
+    isIssuedCheck
+      ? []
+      : tx.officialReceipt.findMany({ where: { companyId: input.companyId, fromBankId: input.bankId, ...exclude('OR') }, select: receiptSelect }),
+    isIssuedCheck
+      ? []
+      : tx.provisionalReceipt.findMany({ where: { companyId: input.companyId, fromBankId: input.bankId, ...exclude('PVR') }, select: receiptSelect }),
+    isIssuedCheck
+      ? tx.cashVoucher.findMany({ where: { companyId: input.companyId, creditAccountId: bank.coa.id, ...exclude('CV') }, select: receiptSelect })
+      : [],
+    isIssuedCheck
+      ? tx.disbursementVoucher.findMany({
+          where: { companyId: input.companyId, paymentDetails: { path: ['bankAccountCode'], equals: bank.coa.accountCode }, ...exclude('DV') },
+          select: { transactionNo: true, paymentDetails: true, details: { select: { checkNo: true } } },
+        })
+      : [],
   ]);
 
   const assertAvailable = (checkNo: string | null | undefined, document: BankCheckDocument, transactionNo: string) => {

@@ -98,7 +98,7 @@ describe('CollectionReceiptService approval transitions', () => {
 
   it('does not allow the regular status endpoint to post a receipt awaiting approval', () => {
     expect(() => service['ensureStatusTransitionAllowed'](CollectionReceiptStatus.FOR_APPROVAL, CollectionReceiptStatus.POSTED)).toThrow(
-      new BadRequestException('Cannot move collection receipt from FOR_APPROVAL to POSTED.'),
+      new BadRequestException('Cannot move Collection Receipt from FOR_APPROVAL to POSTED.'),
     );
   });
 });

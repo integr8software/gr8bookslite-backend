@@ -83,6 +83,7 @@ export class DisbursementVoucherCheckReleaseDto {
 export class DisbursementVoucherCheckReleaseListDto {
   @ApiProperty() dvId!: string;
   @ApiProperty() dvNo!: string;
-  @ApiProperty({ description: 'True when the DV status allows recording releases (POSTED or CLOSED).' }) canRelease!: boolean;
+  @ApiProperty({ description: 'True when the DV status allows recording releases (POSTED or CLOSED) and the user has Disbursement Voucher Update permission.' })
+  canRelease!: boolean;
   @ApiProperty({ type: () => DisbursementVoucherCheckReleaseDto, isArray: true }) checks!: DisbursementVoucherCheckReleaseDto[];
 }

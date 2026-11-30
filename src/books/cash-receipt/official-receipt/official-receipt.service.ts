@@ -312,7 +312,7 @@ export class OfficialReceiptService {
 
       return {
         receipt: (await this.mapReceiptsWithAuditUsers([receipt]))[0],
-        message: 'official receipt created successfully.',
+        message: 'Official Receipt created successfully.',
         permissions: this.getPermissions(user, companyId),
       };
     } catch (error) {
@@ -329,11 +329,11 @@ export class OfficialReceiptService {
     const current = await this.findReceiptOrThrow(companyId, officialReceiptId);
 
     if (current.status !== OfficialReceiptStatus.DRAFT) {
-      throw new BadRequestException('Only draft official receipts can be edited.');
+      throw new BadRequestException('Only draft Official Receipts can be edited.');
     }
 
     if (dto.branchUnitId !== undefined && dto.branchUnitId !== current.branchUnitId) {
-      throw new BadRequestException('official receipt branch cannot be changed after creation.');
+      throw new BadRequestException('Official Receipt branch cannot be changed after creation.');
     }
 
     const fullDto = this.requireCompleteUpdateDto(dto);
@@ -445,7 +445,7 @@ export class OfficialReceiptService {
 
       return {
         receipt: (await this.mapReceiptsWithAuditUsers([receipt]))[0],
-        message: 'official receipt updated successfully.',
+        message: 'Official Receipt updated successfully.',
         permissions: this.getPermissions(user, companyId),
       };
     } catch (error) {
@@ -477,7 +477,7 @@ export class OfficialReceiptService {
     if (current.status === targetStatus) {
       return {
         receipt: (await this.mapReceiptsWithAuditUsers([current]))[0],
-        message: 'official receipt status is already up to date.',
+        message: 'Official Receipt status is already up to date.',
         permissions: this.getPermissions(user, companyId),
       };
     }
@@ -560,7 +560,7 @@ export class OfficialReceiptService {
 
     return {
       receipt: (await this.mapReceiptsWithAuditUsers([saved]))[0],
-      message: 'official receipt status updated successfully.',
+      message: 'Official Receipt status updated successfully.',
       permissions: this.getPermissions(user, companyId),
     };
   }
@@ -665,7 +665,7 @@ export class OfficialReceiptService {
     });
 
     if (!receipt) {
-      throw new NotFoundException('official receipt not found.');
+      throw new NotFoundException('Official Receipt not found.');
     }
 
     return (await this.attachJournalEntries([receipt]))[0];
@@ -944,7 +944,7 @@ export class OfficialReceiptService {
     );
 
     if (sequence?.inputMode !== TransactionNumberInputMode.MANUAL) {
-      throw new BadRequestException('official receipt transaction number is auto-generated for this branch and cannot be changed manually.');
+      throw new BadRequestException('Official Receipt transaction number is auto-generated for this branch and cannot be changed manually.');
     }
 
     const sequenceScope = await resolveTransactionNumberScopeForCompanyBranch(
@@ -1111,7 +1111,7 @@ export class OfficialReceiptService {
     });
 
     if (existing) {
-      throw new ConflictException('A official receipt with this transaction number already exists for this branch.');
+      throw new ConflictException('An Official Receipt with this transaction number already exists for this branch.');
     }
   }
 
@@ -1205,7 +1205,7 @@ export class OfficialReceiptService {
       where: { companyId, moduleScope: OfficialReceiptModuleCode, referenceNo: current.transactionNo },
       select: { id: true },
     });
-    if (approval) throw new BadRequestException('Approve or disapprove this official receipt through Approval Management.');
+    if (approval) throw new BadRequestException('Approve or disapprove this Official Receipt through Approval Management.');
   }
 
   private ensureStatusTransitionAllowed(currentStatus: OfficialReceiptStatus, targetStatus: OfficialReceiptStatus) {
@@ -1219,7 +1219,7 @@ export class OfficialReceiptService {
     };
 
     if (!allowedStatuses[currentStatus].includes(targetStatus)) {
-      throw new BadRequestException(`Cannot move official receipt from ${currentStatus} to ${targetStatus}.`);
+      throw new BadRequestException(`Cannot move Official Receipt from ${currentStatus} to ${targetStatus}.`);
     }
   }
 
@@ -1288,7 +1288,7 @@ export class OfficialReceiptService {
 
     for (const field of requiredFields) {
       if (dto[field] === undefined || dto[field] === null) {
-        throw new BadRequestException(`Field ${String(field)} is required when updating a official receipt.`);
+        throw new BadRequestException(`Field ${String(field)} is required when updating an Official Receipt.`);
       }
     }
 
@@ -1323,7 +1323,7 @@ export class OfficialReceiptService {
       .replace(/[\s-]+/g, '_');
 
     if (!Object.values(OfficialReceiptStatus).includes(normalized as OfficialReceiptStatus)) {
-      throw new BadRequestException('Invalid official receipt status.');
+      throw new BadRequestException('Invalid Official Receipt status.');
     }
 
     return normalized as OfficialReceiptStatus;
@@ -1369,7 +1369,7 @@ export class OfficialReceiptService {
       return;
     }
 
-    throw new ForbiddenException('You do not have permission to manage official receipts.');
+    throw new ForbiddenException('You do not have permission to manage Official Receipts.');
   }
 
   private getPermissions(user: AuthUser, companyId: number) {
@@ -1408,7 +1408,7 @@ export class OfficialReceiptService {
 
   private throwFriendlyPrismaError(error: unknown) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-      throw new ConflictException('A official receipt with this transaction number already exists for this branch.');
+      throw new ConflictException('An Official Receipt with this transaction number already exists for this branch.');
     }
   }
 }

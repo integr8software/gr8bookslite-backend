@@ -336,7 +336,7 @@ export class AcknowledgementReceiptService {
     const current = await this.findReceiptOrThrow(companyId, acknowledgementReceiptId);
 
     if (current.status !== AcknowledgementReceiptStatus.DRAFT) {
-      throw new BadRequestException('Only draft acknowledgement receipts can be edited.');
+      throw new BadRequestException('Only draft Acknowledgement Receipts can be edited.');
     }
 
     if (dto.branchUnitId !== undefined && dto.branchUnitId !== current.branchUnitId) {
@@ -1021,7 +1021,7 @@ export class AcknowledgementReceiptService {
     }
 
     if (!party.partyTypes.some((partyType) => CustomerPartyTypes.has(partyType) || (allowEmployee && partyType === PartyType.EMPLOYEE))) {
-      throw new BadRequestException('Party must be a customer or member for acknowledgement receipt.');
+      throw new BadRequestException('Party must be a customer or member for Acknowledgement Receipt.');
     }
 
     return party;
@@ -1114,7 +1114,7 @@ export class AcknowledgementReceiptService {
     });
 
     if (existing) {
-      throw new ConflictException('A acknowledgement receipt with this transaction number already exists for this branch.');
+      throw new ConflictException('An Acknowledgement Receipt with this transaction number already exists for this branch.');
     }
   }
 
@@ -1208,7 +1208,7 @@ export class AcknowledgementReceiptService {
       where: { companyId, moduleScope: AcknowledgementReceiptModuleCode, referenceNo: current.transactionNo },
       select: { id: true },
     });
-    if (approval) throw new BadRequestException('Approve or disapprove this acknowledgement receipt through Approval Management.');
+    if (approval) throw new BadRequestException('Approve or disapprove this Acknowledgement Receipt through Approval Management.');
   }
 
   private ensureStatusTransitionAllowed(currentStatus: AcknowledgementReceiptStatus, targetStatus: AcknowledgementReceiptStatus) {
@@ -1226,7 +1226,7 @@ export class AcknowledgementReceiptService {
     };
 
     if (!allowedStatuses[currentStatus].includes(targetStatus)) {
-      throw new BadRequestException(`Cannot move acknowledgement receipt from ${currentStatus} to ${targetStatus}.`);
+      throw new BadRequestException(`Cannot move Acknowledgement Receipt from ${currentStatus} to ${targetStatus}.`);
     }
   }
 
@@ -1295,7 +1295,7 @@ export class AcknowledgementReceiptService {
 
     for (const field of requiredFields) {
       if (dto[field] === undefined || dto[field] === null) {
-        throw new BadRequestException(`Field ${String(field)} is required when updating a acknowledgement receipt.`);
+        throw new BadRequestException(`Field ${String(field)} is required when updating an Acknowledgement Receipt.`);
       }
     }
 
@@ -1330,7 +1330,7 @@ export class AcknowledgementReceiptService {
       .replace(/[\s-]+/g, '_');
 
     if (!Object.values(AcknowledgementReceiptStatus).includes(normalized as AcknowledgementReceiptStatus)) {
-      throw new BadRequestException('Invalid acknowledgement receipt status.');
+      throw new BadRequestException('Invalid Acknowledgement Receipt status.');
     }
 
     return normalized as AcknowledgementReceiptStatus;
@@ -1376,7 +1376,7 @@ export class AcknowledgementReceiptService {
       return;
     }
 
-    throw new ForbiddenException('You do not have permission to manage acknowledgement receipts.');
+    throw new ForbiddenException('You do not have permission to manage Acknowledgement Receipts.');
   }
 
   private getPermissions(user: AuthUser, companyId: number) {
@@ -1415,7 +1415,7 @@ export class AcknowledgementReceiptService {
 
   private throwFriendlyPrismaError(error: unknown) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-      throw new ConflictException('A acknowledgement receipt with this transaction number already exists for this branch.');
+      throw new ConflictException('An Acknowledgement Receipt with this transaction number already exists for this branch.');
     }
   }
 }

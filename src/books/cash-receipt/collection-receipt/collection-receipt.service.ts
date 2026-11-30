@@ -332,7 +332,7 @@ export class CollectionReceiptService {
     const current = await this.findReceiptOrThrow(companyId, collectionReceiptId);
 
     if (current.status !== CollectionReceiptStatus.DRAFT) {
-      throw new BadRequestException('Only draft collection receipts can be edited.');
+      throw new BadRequestException('Only draft Collection Receipts can be edited.');
     }
 
     if (dto.branchUnitId !== undefined && dto.branchUnitId !== current.branchUnitId) {
@@ -444,7 +444,7 @@ export class CollectionReceiptService {
       };
     } catch (error) {
       if (dto.expectedUpdatedAt && error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2025') {
-        throw new ConflictException('The collection receipt changed. Reopen it to load the latest version.');
+        throw new ConflictException('The Collection Receipt changed. Reopen it to load the latest version.');
       }
       this.throwFriendlyPrismaError(error);
       throw error;
@@ -1145,7 +1145,7 @@ export class CollectionReceiptService {
     });
 
     if (existing) {
-      throw new ConflictException('A collection receipt with this transaction number already exists for this branch.');
+      throw new ConflictException('A Collection Receipt with this transaction number already exists for this branch.');
     }
   }
 
@@ -1231,7 +1231,7 @@ export class CollectionReceiptService {
       where: { companyId, moduleScope: CollectionReceiptModuleCode, referenceNo: current.transactionNo },
       select: { id: true },
     });
-    if (approval) throw new BadRequestException('Approve or disapprove this collection receipt through Approval Management.');
+    if (approval) throw new BadRequestException('Approve or disapprove this Collection Receipt through Approval Management.');
   }
 
   private ensureStatusTransitionAllowed(currentStatus: CollectionReceiptStatus, targetStatus: CollectionReceiptStatus) {
@@ -1246,7 +1246,7 @@ export class CollectionReceiptService {
     };
 
     if (!allowedStatuses[currentStatus].includes(targetStatus)) {
-      throw new BadRequestException(`Cannot move collection receipt from ${currentStatus} to ${targetStatus}.`);
+      throw new BadRequestException(`Cannot move Collection Receipt from ${currentStatus} to ${targetStatus}.`);
     }
   }
 
@@ -1311,7 +1311,7 @@ export class CollectionReceiptService {
 
     for (const field of requiredFields) {
       if (dto[field] === undefined || dto[field] === null) {
-        throw new BadRequestException(`Field ${String(field)} is required when updating a collection receipt.`);
+        throw new BadRequestException(`Field ${String(field)} is required when updating a Collection Receipt.`);
       }
     }
 
@@ -1346,7 +1346,7 @@ export class CollectionReceiptService {
       .replace(/[\s-]+/g, '_');
 
     if (!Object.values(CollectionReceiptStatus).includes(normalized as CollectionReceiptStatus)) {
-      throw new BadRequestException('Invalid collection receipt status.');
+      throw new BadRequestException('Invalid Collection Receipt status.');
     }
 
     return normalized as CollectionReceiptStatus;
@@ -1392,7 +1392,7 @@ export class CollectionReceiptService {
       return;
     }
 
-    throw new ForbiddenException('You do not have permission to manage collection receipts.');
+    throw new ForbiddenException('You do not have permission to manage Collection Receipts.');
   }
 
   private getPermissions(user: AuthUser, companyId: number) {
@@ -1431,7 +1431,7 @@ export class CollectionReceiptService {
 
   private throwFriendlyPrismaError(error: unknown) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-      throw new ConflictException('A collection receipt with this transaction number already exists for this branch.');
+      throw new ConflictException('A Collection Receipt with this transaction number already exists for this branch.');
     }
   }
 }

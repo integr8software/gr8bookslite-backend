@@ -1,9 +1,9 @@
 import { writeModuleAuditEvent } from '../../../../common/utils/audit-trail.util';
-import { ensureModuleAction } from '../../../../common/utils/module-permissions.util';
+import { canAccessModuleAction, ensureModuleAction } from '../../../../common/utils/module-permissions.util';
 import { DisbursementVoucherCheckReleaseService } from './disbursement-voucher-check-release.service';
 
 jest.mock('../../../../common/utils/module-access.util', () => ({ getActiveCompanyId: jest.fn(() => 7) }));
-jest.mock('../../../../common/utils/module-permissions.util', () => ({ ensureModuleAction: jest.fn() }));
+jest.mock('../../../../common/utils/module-permissions.util', () => ({ canAccessModuleAction: jest.fn(() => true), ensureModuleAction: jest.fn() }));
 jest.mock('../../../../common/utils/audit-trail.util', () => ({ writeModuleAuditEvent: jest.fn() }));
 
 const user = { id: 5 } as never;
@@ -162,5 +162,11 @@ describe('DisbursementVoucherCheckReleaseService', () => {
         { checkNo: '000123', releaseStatus: 'RELEASED', releasedAt: '2026-11-21T00:00:00.000Z', releasedTo: 'Ana', releasedBy: 'Cashier', amount: 1500 },
       ],
     });
+  });
+
+  it('does not offer releases to a user without Disbursement Voucher Update permission', async () => {
+    jest.mocked(canAccessModuleAction).mockReturnValueOnce(false);
+    await expect(setup().service.list(user, '41')).resolves.toMatchObject({ canRelease: false, checks: [{ checkNo: '000123', allowedStatuses: [] }] });
+    expect(canAccessModuleAction).toHaveBeenCalledWith(user, 7, 'DV', 'update');
   });
 });

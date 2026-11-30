@@ -5,7 +5,7 @@ import type { AuthUser } from '../../../../common/interfaces/auth-user.interface
 import { writeModuleAuditEvent } from '../../../../common/utils/audit-trail.util';
 import { parsePositiveBigIntId } from '../../../../common/utils/id.util';
 import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
-import { ensureModuleAction } from '../../../../common/utils/module-permissions.util';
+import { canAccessModuleAction, ensureModuleAction } from '../../../../common/utils/module-permissions.util';
 import { formatManilaDateTime, parseManilaDateTime } from '../../../../common/utils/date.util';
 import { cleanOptional } from '../../../../common/utils/string-normalization.util';
 import { CoreLookupService } from '../../../../core/access/core-lookup.service';
@@ -55,7 +55,7 @@ export class DisbursementVoucherCheckReleaseService {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, DisbursementVoucherModuleCode, PermissionAction.VIEW, 'You do not have permission to view Disbursement Vouchers.');
-    return this.buildList(companyId, parsePositiveBigIntId(id, 'Disbursement Voucher ID'));
+    return this.buildList(user, companyId, parsePositiveBigIntId(id, 'Disbursement Voucher ID'));
   }
 
   async setRelease(user: AuthUser, id: string, dto: SetDisbursementVoucherCheckReleaseDto) {
@@ -70,7 +70,7 @@ export class DisbursementVoucherCheckReleaseService {
     );
     const dvId = parsePositiveBigIntId(id, 'Disbursement Voucher ID');
     await this.applyStatus(user, companyId, dvId, dto);
-    return this.buildList(companyId, dvId);
+    return this.buildList(user, companyId, dvId);
   }
 
   /** Changes one check's status. Callers check access and permission first. */
@@ -202,7 +202,7 @@ export class DisbursementVoucherCheckReleaseService {
     return voucher;
   }
 
-  private async buildList(companyId: number, dvId: bigint) {
+  private async buildList(user: AuthUser, companyId: number, dvId: bigint) {
     const voucher = await this.findVoucher(companyId, dvId);
     const actorIds = [
       ...new Set(
@@ -210,7 +210,9 @@ export class DisbursementVoucherCheckReleaseService {
       ),
     ];
     const names = new Map((actorIds.length ? await this.core.users(actorIds) : []).map((actor) => [actor.id, actor.name]));
-    const canRelease = CheckReleasableStatuses.includes(voucher.status);
+    // The release endpoint needs DV Update, so a user without it is never offered a release.
+    const canRelease =
+      CheckReleasableStatuses.includes(voucher.status) && canAccessModuleAction(user, companyId, DisbursementVoucherModuleCode, PermissionAction.UPDATE);
     return {
       dvId: voucher.id.toString(),
       dvNo: voucher.transactionNo,

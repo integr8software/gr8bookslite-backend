@@ -296,7 +296,7 @@ export class ProvisionalReceiptService {
     const current = await this.findReceiptOrThrow(companyId, provisionalReceiptId);
 
     if (current.status !== ProvisionalReceiptStatus.DRAFT) {
-      throw new BadRequestException('Only draft provisional receipts can be edited.');
+      throw new BadRequestException('Only draft Provisional Receipts can be edited.');
     }
 
     if (dto.branchUnitId !== undefined && dto.branchUnitId !== current.branchUnitId) {
@@ -915,7 +915,7 @@ export class ProvisionalReceiptService {
     }
 
     if (!party.partyTypes.some((partyType) => CustomerPartyTypes.has(partyType))) {
-      throw new BadRequestException('Party must be a customer or member for provisional receipt.');
+      throw new BadRequestException('Party must be a customer or member for Provisional Receipt.');
     }
 
     return party;
@@ -1008,7 +1008,7 @@ export class ProvisionalReceiptService {
     });
 
     if (existing) {
-      throw new ConflictException('A provisional receipt with this transaction number already exists for this branch.');
+      throw new ConflictException('A Provisional Receipt with this transaction number already exists for this branch.');
     }
   }
 
@@ -1082,7 +1082,7 @@ export class ProvisionalReceiptService {
       where: { companyId, moduleScope: ProvisionalReceiptModuleCode, referenceNo: current.transactionNo },
       select: { id: true },
     });
-    if (approval) throw new BadRequestException('Approve or disapprove this provisional receipt through Approval Management.');
+    if (approval) throw new BadRequestException('Approve or disapprove this Provisional Receipt through Approval Management.');
   }
 
   private ensureStatusTransitionAllowed(currentStatus: ProvisionalReceiptStatus, targetStatus: ProvisionalReceiptStatus) {
@@ -1096,7 +1096,7 @@ export class ProvisionalReceiptService {
     };
 
     if (!allowedStatuses[currentStatus].includes(targetStatus)) {
-      throw new BadRequestException(`Cannot move provisional receipt from ${currentStatus} to ${targetStatus}.`);
+      throw new BadRequestException(`Cannot move Provisional Receipt from ${currentStatus} to ${targetStatus}.`);
     }
   }
 
@@ -1186,7 +1186,7 @@ export class ProvisionalReceiptService {
 
     for (const field of requiredFields) {
       if (dto[field] === undefined || dto[field] === null) {
-        throw new BadRequestException(`Field ${String(field)} is required when updating a provisional receipt.`);
+        throw new BadRequestException(`Field ${String(field)} is required when updating a Provisional Receipt.`);
       }
     }
 
@@ -1200,7 +1200,7 @@ export class ProvisionalReceiptService {
       .replace(/[\s-]+/g, '_');
 
     if (!Object.values(ProvisionalReceiptStatus).includes(normalized as ProvisionalReceiptStatus)) {
-      throw new BadRequestException('Invalid provisional receipt status.');
+      throw new BadRequestException('Invalid Provisional Receipt status.');
     }
 
     return normalized as ProvisionalReceiptStatus;
@@ -1246,7 +1246,7 @@ export class ProvisionalReceiptService {
       return;
     }
 
-    throw new ForbiddenException('You do not have permission to manage provisional receipts.');
+    throw new ForbiddenException('You do not have permission to manage Provisional Receipts.');
   }
 
   private getPermissions(user: AuthUser, companyId: number) {
@@ -1285,7 +1285,7 @@ export class ProvisionalReceiptService {
 
   private throwFriendlyPrismaError(error: unknown) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-      throw new ConflictException('A provisional receipt with this transaction number already exists for this branch.');
+      throw new ConflictException('A Provisional Receipt with this transaction number already exists for this branch.');
     }
   }
 }
