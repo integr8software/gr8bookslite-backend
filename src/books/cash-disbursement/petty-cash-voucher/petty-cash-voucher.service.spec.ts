@@ -25,7 +25,7 @@ type PettyCashVoucherServiceInternals = {
     details: PettyCashVoucherDetailDto[],
   ) => Promise<void>;
   isSubmittedStatus: (status: PettyCashVoucherStatus) => boolean;
-  resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: PettyCashVoucherStatus) => Promise<PettyCashVoucherStatus>;
+  resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: PettyCashVoucherStatus, amount?: number) => Promise<PettyCashVoucherStatus>;
   assertPettyCashVoucherReady: (record: {
     fundId?: bigint | null;
     partyCodeSnapshot: string | null;
@@ -179,8 +179,17 @@ describe('PettyCashVoucherService', () => {
     const prismaWithWorkflow = {
       persistence: {
         approvalRule: {
-          findFirst: jest.fn().mockResolvedValue({ id: 'rule-pcv-1' }),
+          findMany: jest.fn().mockResolvedValue([
+            {
+              ruleType: 'default',
+              routeName: 'Default',
+              amount: '',
+              amountRule: 'greaterThan',
+              approverSetup: { type: 'Approver-based', approvers: [{ userId: 1, sequence: 1 }] },
+            },
+          ]),
         },
+        approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
       },
     } as unknown as BooksPrismaService;
     const serviceWithWorkflow = new PettyCashVoucherService(
@@ -193,9 +202,8 @@ describe('PettyCashVoucherService', () => {
 
     const prismaWithoutWorkflow = {
       persistence: {
-        approvalRule: {
-          findFirst: jest.fn().mockResolvedValue(null),
-        },
+        approvalRule: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue(null) },
+        approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
       },
     } as unknown as BooksPrismaService;
     const serviceWithoutWorkflow = new PettyCashVoucherService(
@@ -206,13 +214,13 @@ describe('PettyCashVoucherService', () => {
       fundLifecycleStub,
     ) as unknown as PettyCashVoucherServiceInternals;
 
-    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashVoucherStatus.FOR_APPROVAL)).resolves.toBe(
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashVoucherStatus.FOR_APPROVAL, 100)).resolves.toBe(
       PettyCashVoucherStatus.FOR_APPROVAL,
     );
-    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashVoucherStatus.FOR_APPROVAL)).resolves.toBe(
+    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashVoucherStatus.FOR_APPROVAL, 100)).resolves.toBe(
       PettyCashVoucherStatus.APPROVED,
     );
-    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashVoucherStatus.DRAFT)).resolves.toBe(PettyCashVoucherStatus.DRAFT);
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashVoucherStatus.DRAFT, 100)).resolves.toBe(PettyCashVoucherStatus.DRAFT);
   });
 
   it('loads approval history and audit trail for a petty cash voucher', async () => {

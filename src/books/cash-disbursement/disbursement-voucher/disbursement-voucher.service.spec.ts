@@ -15,6 +15,27 @@ import { DisbursementVoucherService } from './disbursement-voucher.service';
 import { DisbursementVoucherAccountingService } from './services/disbursement-voucher-accounting.service';
 
 describe('DisbursementVoucherService', () => {
+  it('requires a check number before submitting a check payment', async () => {
+    const voucher = (classification: string, checkNo?: string) => ({
+      amount: 1000,
+      documentDate: new Date('2026-11-30'),
+      creditAccountId: null,
+      partyNameSnapshot: 'Employee',
+      paymentDetails: checkNo ? { checkNo } : {},
+      paymentType: { classification },
+      details: [],
+    });
+    const assertChecks = (row: unknown, status: DisbursementVoucherStatus = DisbursementVoucherStatus.FOR_APPROVAL) =>
+      (createService() as unknown as { assertCheckNumbersForSubmission: (...args: unknown[]) => Promise<void> }).assertCheckNumbersForSubmission(
+        { disbursementVoucher: { findUnique: jest.fn().mockResolvedValue(row) } },
+        5n,
+        status,
+      );
+    await expect(assertChecks(voucher('CHECK'))).rejects.toThrow('Enter the Check No. before submitting a check payment.');
+    await expect(assertChecks(voucher('CHECK', '000123'))).resolves.toBeUndefined();
+    await expect(assertChecks(voucher('BANK_TRANSFER'))).resolves.toBeUndefined();
+    await expect(assertChecks(voucher('CHECK'), DisbursementVoucherStatus.DRAFT)).resolves.toBeUndefined();
+  });
   it('rejects editing a posted voucher before changing its details or accounting entries', async () => {
     const service = createService();
     const internals = service as unknown as { findVoucherOrThrow: (...args: unknown[]) => Promise<unknown> };
@@ -82,48 +103,64 @@ describe('DisbursementVoucherService', () => {
   });
 
   it('posts new submissions when DV has no active approval workflow', async () => {
-    const service = createService({ approvalRule: { findFirst: jest.fn().mockResolvedValue(null) } });
+    const service = createService({
+      approvalRule: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue(null) },
+      approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
+    });
     const serviceInternals = service as unknown as {
-      resolveCreationStatus: (companyId: number, requestedStatus: DisbursementVoucherStatus) => Promise<DisbursementVoucherStatus>;
+      resolveCreationStatus: (companyId: number, requestedStatus: DisbursementVoucherStatus, amount?: number) => Promise<DisbursementVoucherStatus>;
     };
 
-    await expect(serviceInternals.resolveCreationStatus(17, DisbursementVoucherStatus.FOR_APPROVAL)).resolves.toBe(DisbursementVoucherStatus.POSTED);
-    await expect(serviceInternals.resolveCreationStatus(17, DisbursementVoucherStatus.POSTED)).resolves.toBe(DisbursementVoucherStatus.POSTED);
+    await expect(serviceInternals.resolveCreationStatus(17, DisbursementVoucherStatus.FOR_APPROVAL, 100)).resolves.toBe(DisbursementVoucherStatus.POSTED);
+    await expect(serviceInternals.resolveCreationStatus(17, DisbursementVoucherStatus.POSTED, 100)).resolves.toBe(DisbursementVoucherStatus.POSTED);
   });
 
   it('keeps draft disbursement vouchers as drafts', async () => {
     const service = createService();
     const serviceInternals = service as unknown as {
-      resolveCreationStatus: (companyId: number, requestedStatus: DisbursementVoucherStatus) => Promise<DisbursementVoucherStatus>;
+      resolveCreationStatus: (companyId: number, requestedStatus: DisbursementVoucherStatus, amount?: number) => Promise<DisbursementVoucherStatus>;
     };
 
-    await expect(serviceInternals.resolveCreationStatus(17, DisbursementVoucherStatus.DRAFT)).resolves.toBe(DisbursementVoucherStatus.DRAFT);
+    await expect(serviceInternals.resolveCreationStatus(17, DisbursementVoucherStatus.DRAFT, 100)).resolves.toBe(DisbursementVoucherStatus.DRAFT);
   });
 
   it('keeps submitted disbursement vouchers for approval when DV has an active approval workflow', async () => {
     const service = createService({
       approvalRule: {
-        findFirst: jest.fn().mockResolvedValue({ id: 'approval-rule-dv-1' }),
+        findMany: jest.fn().mockResolvedValue([
+          {
+            ruleType: 'default',
+            routeName: 'Default',
+            amount: '',
+            amountRule: 'greaterThan',
+            approverSetup: { type: 'Approver-based', approvers: [{ userId: 1, sequence: 1 }] },
+          },
+        ]),
+        findFirst: jest.fn().mockResolvedValue(null),
       },
+      approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
     });
     const serviceInternals = service as unknown as {
-      resolveCreationStatus: (companyId: number, requestedStatus: DisbursementVoucherStatus) => Promise<DisbursementVoucherStatus>;
+      resolveCreationStatus: (companyId: number, requestedStatus: DisbursementVoucherStatus, amount?: number) => Promise<DisbursementVoucherStatus>;
     };
 
-    await expect(serviceInternals.resolveCreationStatus(17, DisbursementVoucherStatus.FOR_APPROVAL)).resolves.toBe(DisbursementVoucherStatus.FOR_APPROVAL);
+    await expect(serviceInternals.resolveCreationStatus(17, DisbursementVoucherStatus.FOR_APPROVAL, 100)).resolves.toBe(DisbursementVoucherStatus.FOR_APPROVAL);
   });
 
   it('posts submitted disbursement vouchers when DV has no active approval workflow', async () => {
     const service = createService({
-      approvalRule: {
-        findFirst: jest.fn().mockResolvedValue(null),
-      },
+      approvalRule: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue(null) },
+      approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
     });
     const serviceInternals = service as unknown as {
-      resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: DisbursementVoucherStatus) => Promise<DisbursementVoucherStatus>;
+      resolveApprovalAwareSubmissionStatus: (
+        companyId: number,
+        requestedStatus: DisbursementVoucherStatus,
+        amount?: number,
+      ) => Promise<DisbursementVoucherStatus>;
     };
 
-    await expect(serviceInternals.resolveApprovalAwareSubmissionStatus(17, DisbursementVoucherStatus.FOR_APPROVAL)).resolves.toBe(
+    await expect(serviceInternals.resolveApprovalAwareSubmissionStatus(17, DisbursementVoucherStatus.FOR_APPROVAL, 100)).resolves.toBe(
       DisbursementVoucherStatus.POSTED,
     );
   });
@@ -131,15 +168,19 @@ describe('DisbursementVoucherService', () => {
   it('does not alter draft status while checking approval-aware submission status', async () => {
     const approvalRuleFindFirst = jest.fn();
     const service = createService({
-      approvalRule: {
-        findFirst: approvalRuleFindFirst,
-      },
+      approvalRule: { findMany: approvalRuleFindFirst, findFirst: approvalRuleFindFirst },
     });
     const serviceInternals = service as unknown as {
-      resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: DisbursementVoucherStatus) => Promise<DisbursementVoucherStatus>;
+      resolveApprovalAwareSubmissionStatus: (
+        companyId: number,
+        requestedStatus: DisbursementVoucherStatus,
+        amount?: number,
+      ) => Promise<DisbursementVoucherStatus>;
     };
 
-    await expect(serviceInternals.resolveApprovalAwareSubmissionStatus(17, DisbursementVoucherStatus.DRAFT)).resolves.toBe(DisbursementVoucherStatus.DRAFT);
+    await expect(serviceInternals.resolveApprovalAwareSubmissionStatus(17, DisbursementVoucherStatus.DRAFT, 100)).resolves.toBe(
+      DisbursementVoucherStatus.DRAFT,
+    );
     expect(approvalRuleFindFirst).not.toHaveBeenCalled();
   });
 

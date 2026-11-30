@@ -11,6 +11,7 @@ import {
   ProjectMaintenance,
   ResponsibilityCenter,
 } from '#gr8neo/prisma/books';
+import { resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
@@ -258,7 +259,11 @@ export class PettyCashReplenishmentService {
 
     return this.prisma.$transaction(async (tx) => {
       const inputNo = cleanOptional(dto.transactionNo);
-      const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? PettyCashReplenishmentStatus.DRAFT);
+      let calculatedAmount = dto.amount ?? 0;
+      if (dto.details && dto.details.length > 0) {
+        calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.netPayableAmount ?? detail.grossAmount ?? 0), 0);
+      }
+      const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? PettyCashReplenishmentStatus.DRAFT, calculatedAmount);
       const temporaryTransactionNo =
         targetStatus !== PettyCashReplenishmentStatus.APPROVED
           ? await generateTemporaryTransactionNumberForCompanyBranch(
@@ -313,10 +318,6 @@ export class PettyCashReplenishmentService {
           })
         : null;
 
-      let calculatedAmount = dto.amount ?? 0;
-      if (dto.details && dto.details.length > 0) {
-        calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.netPayableAmount ?? detail.grossAmount ?? 0), 0);
-      }
       this.assertUniquePettyCashVoucherNumbers(dto.details);
       await this.validatePettyCashSourceDetails(tx, {
         branchUnitId,
@@ -438,7 +439,7 @@ export class PettyCashReplenishmentService {
       if (dto.details && dto.details.length > 0) {
         calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.netPayableAmount ?? detail.grossAmount ?? 0), 0);
       }
-      const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? existing.status);
+      const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? existing.status, calculatedAmount);
       const temporaryTransactionNo =
         targetStatus !== PettyCashReplenishmentStatus.APPROVED
           ? (existing.temporaryTransactionNo ??
@@ -562,12 +563,12 @@ export class PettyCashReplenishmentService {
   async updateStatus(user: AuthUser, id: string, dto: UpdatePettyCashReplenishmentStatusDto) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status);
+    const requestedStatus = dto.status;
     ensureModuleAction(
       user,
       companyId,
       PettyCashReplenishmentModuleCode,
-      targetStatus === PettyCashReplenishmentStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE,
+      requestedStatus === PettyCashReplenishmentStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE,
       'You do not have permission to change PettyCashReplenishment status.',
     );
     const recordId = parsePositiveBigIntId(id, 'PettyCashReplenishment ID');
@@ -580,6 +581,7 @@ export class PettyCashReplenishmentService {
       throw new NotFoundException(`PettyCashReplenishment #${id} not found.`);
     }
 
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, existing.amount);
     if (existing.status === targetStatus) return PettyCashReplenishmentMapper.toResponseDto(existing);
     assertTransactionStatusChange(existing, targetStatus);
     if (targetStatus !== existing.status) {
@@ -720,29 +722,13 @@ export class PettyCashReplenishmentService {
     return status === PettyCashReplenishmentStatus.FOR_APPROVAL || status === PettyCashReplenishmentStatus.APPROVED;
   }
 
-  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: PettyCashReplenishmentStatus) {
-    if (requestedStatus !== PettyCashReplenishmentStatus.FOR_APPROVAL) {
+  /** Submitting (For Approval or Approved) follows the approval rule matching the amount; the client cannot skip approval. */
+  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: PettyCashReplenishmentStatus, amount: Prisma.Decimal.Value) {
+    if (requestedStatus !== PettyCashReplenishmentStatus.FOR_APPROVAL && requestedStatus !== PettyCashReplenishmentStatus.APPROVED) {
       return requestedStatus;
     }
-
-    const workflow = await this.prisma.approvalRule.findFirst({
-      where: {
-        companyId,
-        moduleScope: PettyCashReplenishmentModuleCode,
-        status: 'Active',
-        approverSetup: {
-          status: 'Active',
-          approvers: {
-            some: {},
-          },
-        },
-      },
-      select: {
-        id: true,
-      },
-    });
-
-    return workflow ? PettyCashReplenishmentStatus.FOR_APPROVAL : PettyCashReplenishmentStatus.APPROVED;
+    const { path } = await resolveSubmissionApproval(this.prisma, companyId, PettyCashReplenishmentModuleCode, amount);
+    return path.length ? PettyCashReplenishmentStatus.FOR_APPROVAL : PettyCashReplenishmentStatus.APPROVED;
   }
 
   private getPostedAuditData(status: PettyCashReplenishmentStatus, userId: number) {

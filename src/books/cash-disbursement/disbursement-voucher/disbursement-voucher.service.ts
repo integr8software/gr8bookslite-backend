@@ -24,6 +24,7 @@ import {
   ResponsibilityCenter,
   ResponsibilityCenterStatus,
 } from '#gr8neo/prisma/books';
+import { resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
@@ -44,7 +45,8 @@ import { JournalVoucherCopySourceService } from '../../general-journal/journal-v
 import { AdvanceToSupplierCopySourceService } from '../advances-to-suppliers/copy-from/advance-to-supplier-copy-source.service';
 import { CashAdvanceCopySourceService } from '../cash-advance/copy-from/cash-advance-copy-source.service';
 import { CashAdvanceSettlementService } from '../cash-advance/cash-advance-settlement.service';
-import { CashAdvanceSettlementDocumentPurpose } from '#gr8neo/prisma/books';
+import { CashAdvanceSettlementDocumentPurpose, PaymentTypeClassification } from '#gr8neo/prisma/books';
+import { listDisbursementVoucherChecks } from './utils/disbursement-voucher-checks.util';
 import { PettyCashReplenishmentCopySourceService } from '../petty-cash-replenishment/copy-from/petty-cash-replenishment-copy-source.service';
 import { RevolvingFundReplenishmentCopySourceService } from '../revolving-fund-replenishment/copy-from/revolving-fund-replenishment-copy-source.service';
 import {
@@ -230,7 +232,7 @@ export class DisbursementVoucherService {
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const normalized = await this.normalizeVoucherInput(companyId, dto);
     const requestedStatus = this.normalizeStatus(dto.status || DisbursementVoucherStatus.DRAFT);
-    const targetStatus = await this.resolveCreationStatus(companyId, requestedStatus);
+    const targetStatus = await this.resolveCreationStatus(companyId, requestedStatus, normalized.amount);
     const temporaryTransactionNo =
       targetStatus !== DisbursementVoucherStatus.DRAFT
         ? null
@@ -421,6 +423,7 @@ export class DisbursementVoucherService {
           where: { id: created.id },
           include: DisbursementVoucherInclude,
         });
+        await this.assertCheckNumbersForSubmission(tx, saved.id, saved.status);
         await this.cashAdvanceCopySourceService.recordReleaseConfirmations(tx, user, cashAdvanceReleaseConfirmations, 'DV', saved.id, saved.transactionNo);
         await this.cashAdvanceSettlementService.stampReleaseDueDates(tx, 'DV', created.id);
         await this.requestForPaymentCopySourceService.syncForVoucher(tx, 'DV', created.id);
@@ -475,8 +478,7 @@ export class DisbursementVoucherService {
       details: dto.details ?? [],
     });
     const requestedStatus = this.normalizeStatus(dto.status || current.status);
-    const submissionStatus = requestedStatus === DisbursementVoucherStatus.POSTED ? DisbursementVoucherStatus.FOR_APPROVAL : requestedStatus;
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, submissionStatus);
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, normalized.amount);
     const temporaryTransactionNo =
       targetStatus !== DisbursementVoucherStatus.DRAFT
         ? null
@@ -739,6 +741,7 @@ export class DisbursementVoucherService {
           where: { id: voucherId },
           include: DisbursementVoucherInclude,
         });
+        await this.assertCheckNumbersForSubmission(tx, saved.id, saved.status);
         await this.cashAdvanceCopySourceService.recordReleaseConfirmations(tx, user, cashAdvanceReleaseConfirmations, 'DV', saved.id, saved.transactionNo);
         await this.cashAdvanceSettlementService.stampReleaseDueDates(tx, 'DV', voucherId);
         await this.requestForPaymentCopySourceService.syncForVoucher(tx, 'DV', voucherId, previousRequestIds);
@@ -776,12 +779,13 @@ export class DisbursementVoucherService {
   async updateStatus(user: AuthUser, id: string, dto: UpdateDisbursementVoucherStatusDto) {
     const companyId = this.getActiveCompanyId(user);
     await this.ensureCompanyAccess(user, companyId);
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, this.normalizeStatus(dto.status));
-    const requiredAction = targetStatus === DisbursementVoucherStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE;
+    const requestedStatus = this.normalizeStatus(dto.status);
+    const requiredAction = requestedStatus === DisbursementVoucherStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE;
 
     this.ensureCan(user, companyId, requiredAction);
     const voucherId = parsePositiveBigIntId(id);
     const current = await this.findVoucherOrThrow(companyId, voucherId);
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, current.amount);
     assertTransactionStatusChange(current, targetStatus);
 
     if (current.status === targetStatus) {
@@ -844,10 +848,13 @@ export class DisbursementVoucherService {
         include: DisbursementVoucherInclude,
       });
 
+      await this.assertCheckNumbersForSubmission(tx, voucherId, targetStatus);
       await this.updateJournalEntryHeaderStatus(tx, companyId, voucherId, targetStatus);
       // Posting closes a fully paid Request for Payment; cancelling or disapproving reopens it.
       await this.requestForPaymentCopySourceService.syncForVoucher(tx, 'DV', voucherId);
       if (targetStatus === DisbursementVoucherStatus.POSTED) await this.cashAdvanceSettlementService.validateLinkedSettlement(tx, user, 'DV', voucherId);
+      // A cancelled release no longer releases its Cash Advance.
+      else await this.cashAdvanceSettlementService.stampReleaseDueDates(tx, 'DV', voucherId);
       // Posting a check-free fund payment funds the fund; cancelling undoes it.
       await this.fundLifecycle.syncForVoucher(tx, user, 'DV', voucherId);
 
@@ -1699,44 +1706,21 @@ export class DisbursementVoucherService {
     return DisbursementVoucherStatus.DRAFT;
   }
 
-  private async resolveCreationStatus(companyId: number, requestedStatus: DisbursementVoucherStatus) {
-    const submissionStatus = requestedStatus === DisbursementVoucherStatus.POSTED ? DisbursementVoucherStatus.FOR_APPROVAL : requestedStatus;
-    return this.resolveApprovalAwareSubmissionStatus(companyId, submissionStatus);
+  private async resolveCreationStatus(companyId: number, requestedStatus: DisbursementVoucherStatus, amount: Prisma.Decimal.Value) {
+    return this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, amount);
   }
 
   private requiresSubmissionValidation(status: DisbursementVoucherStatus) {
     return status !== DisbursementVoucherStatus.DRAFT && status !== DisbursementVoucherStatus.CANCELLED && status !== DisbursementVoucherStatus.DISAPPROVED;
   }
 
-  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: DisbursementVoucherStatus) {
-    if (requestedStatus !== DisbursementVoucherStatus.FOR_APPROVAL) {
+  /** Submitting (For Approval or Posted) follows the approval rule matching the voucher amount; the client cannot skip approval. */
+  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: DisbursementVoucherStatus, amount: Prisma.Decimal.Value) {
+    if (requestedStatus !== DisbursementVoucherStatus.FOR_APPROVAL && requestedStatus !== DisbursementVoucherStatus.POSTED) {
       return requestedStatus;
     }
-
-    const hasApprovalWorkflow = await this.hasActiveApprovalWorkflow(companyId);
-
-    return hasApprovalWorkflow ? DisbursementVoucherStatus.FOR_APPROVAL : DisbursementVoucherStatus.POSTED;
-  }
-
-  private async hasActiveApprovalWorkflow(companyId: number) {
-    const workflow = await this.prisma.approvalRule.findFirst({
-      where: {
-        companyId,
-        moduleScope: DisbursementVoucherModuleCode,
-        status: 'Active',
-        approverSetup: {
-          status: 'Active',
-          approvers: {
-            some: {},
-          },
-        },
-      },
-      select: {
-        id: true,
-      },
-    });
-
-    return Boolean(workflow);
+    const { path } = await resolveSubmissionApproval(this.prisma, companyId, DisbursementVoucherModuleCode, amount);
+    return path.length ? DisbursementVoucherStatus.FOR_APPROVAL : DisbursementVoucherStatus.POSTED;
   }
 
   private async applySubmissionAuditData(tx: Prisma.TransactionClient, voucherId: bigint, status: DisbursementVoucherStatus, userId: number | null) {
@@ -1784,6 +1768,30 @@ export class DisbursementVoucherService {
         return 'Cancelled';
       default:
         return 'Draft';
+    }
+  }
+
+  /**
+   * A check payment (Payment Type classified CHECK) must name its check numbers before it is submitted, so the
+   * Cash Advance or reimbursement it pays waits for Payment / Check Release instead of counting as paid on posting.
+   */
+  private async assertCheckNumbersForSubmission(tx: Prisma.TransactionClient, voucherId: bigint, status: DisbursementVoucherStatus) {
+    if (status !== DisbursementVoucherStatus.FOR_APPROVAL && status !== DisbursementVoucherStatus.POSTED) return;
+    const voucher = await tx.disbursementVoucher.findUnique({
+      where: { id: voucherId },
+      select: {
+        amount: true,
+        documentDate: true,
+        creditAccountId: true,
+        partyNameSnapshot: true,
+        paymentDetails: true,
+        paymentType: { select: { classification: true } },
+        details: { select: { accountId: true, checkNo: true, checkDate: true, credit: true, debit: true, netPayableAmount: true, partyNameSnapshot: true } },
+      },
+    });
+    if (voucher?.paymentType?.classification !== PaymentTypeClassification.CHECK) return;
+    if (!listDisbursementVoucherChecks(voucher).length) {
+      throw new BadRequestException('Enter the Check No. before submitting a check payment. Its checks are released in Payment / Check Release.');
     }
   }
 

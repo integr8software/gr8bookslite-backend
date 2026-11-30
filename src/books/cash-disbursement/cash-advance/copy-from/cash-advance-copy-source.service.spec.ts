@@ -196,11 +196,11 @@ describe('CashAdvanceCopySourceService', () => {
     expect(prisma.cashAdvance.findMany).toHaveBeenCalledWith(
       expect.objectContaining({
         where: expect.objectContaining({ branchUnitId: 2, partyCodeSnapshot: { equals: 'PM-000003', mode: 'insensitive' } }),
-        skip: 1,
-        take: 1,
       }),
     );
+    // Paging runs over advances that still have a releasable amount: one exists, so page 2 is empty.
     expect(result.pagination.total).toBe(1);
+    expect(prisma.cashAdvance.findMany).toHaveBeenNthCalledWith(2, expect.objectContaining({ where: { id: { in: [] } } }));
   });
 
   it.each(['cash-voucher', 'disbursement-voucher'] as const)('rejects %s releases above the approved balance', async (target) => {

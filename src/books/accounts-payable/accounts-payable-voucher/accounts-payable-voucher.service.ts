@@ -21,6 +21,7 @@ import {
   TermStatus,
   TransactionNumberInputMode,
 } from '#gr8neo/prisma/books';
+import { resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
@@ -151,7 +152,7 @@ export class AccountsPayableVoucherService {
     this.ensureCan(user, companyId, PermissionAction.CREATE);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const normalized = await this.normalizeVoucherInput(companyId, dto);
-    const saveStatus = await this.resolveSaveStatus(companyId);
+    const saveStatus = await this.resolveSaveStatus(companyId, normalized.amount);
     const legacyTemporaryId = await generateTemporaryTransactionNumberForCompanyBranch(
       this.prisma,
       {
@@ -290,7 +291,7 @@ export class AccountsPayableVoucherService {
 
     const branchUnitId = current.branchUnitId;
     const normalized = await this.normalizeVoucherInput(companyId, dto);
-    const saveStatus = await this.resolveSaveStatus(companyId);
+    const saveStatus = await this.resolveSaveStatus(companyId, normalized.amount);
     const temporaryId =
       current.temporaryId ??
       (await generateTemporaryTransactionNumberForCompanyBranch(
@@ -1374,18 +1375,10 @@ export class AccountsPayableVoucherService {
     }
   }
 
-  /** For Approval only when an active APV approval rule with approvers exists; otherwise the voucher posts on save. */
-  private async resolveSaveStatus(companyId: number) {
-    const workflow = await this.prisma.approvalRule.findFirst({
-      where: {
-        companyId,
-        moduleScope: AccountsPayableVoucherModuleCode,
-        status: 'Active',
-        approverSetup: { status: 'Active', approvers: { some: {} } },
-      },
-      select: { id: true },
-    });
-    return workflow ? AccountsPayableVoucherStatus.FOR_APPROVAL : AccountsPayableVoucherStatus.POSTED;
+  /** For Approval when the APV approval rule matching the amount has approvers (same lookup as the approval inbox); otherwise the voucher posts on save. */
+  private async resolveSaveStatus(companyId: number, amount: Prisma.Decimal.Value) {
+    const { path } = await resolveSubmissionApproval(this.prisma, companyId, AccountsPayableVoucherModuleCode, amount);
+    return path.length ? AccountsPayableVoucherStatus.FOR_APPROVAL : AccountsPayableVoucherStatus.POSTED;
   }
 
   private getStatusAuditData(targetStatus: AccountsPayableVoucherStatus, userId: number): Prisma.AccountsPayableVoucherUncheckedUpdateInput {

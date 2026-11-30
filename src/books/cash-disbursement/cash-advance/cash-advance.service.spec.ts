@@ -10,7 +10,7 @@ import { CashAdvanceSettingsService, DefaultCashAdvanceSettings } from './settin
 type CashAdvanceServiceInternals = {
   isSubmittedStatus: (status: CashAdvanceStatus) => boolean;
   assertCashAdvanceDtoReady: (dto: CreateCashAdvanceDto) => void;
-  resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: CashAdvanceStatus) => Promise<CashAdvanceStatus>;
+  resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: CashAdvanceStatus, amount?: number) => Promise<CashAdvanceStatus>;
 };
 
 describe('CashAdvanceService', () => {
@@ -272,23 +272,45 @@ describe('CashAdvanceService', () => {
 
   it('resolves approval-aware submission status based on active workflow presence', async () => {
     const serviceWithWorkflow = new CashAdvanceService(
-      { persistence: { approvalRule: { findFirst: jest.fn().mockResolvedValue({ id: 'rule-ca-1' }) } } } as unknown as BooksPrismaService,
+      {
+        persistence: {
+          approvalRule: {
+            findMany: jest.fn().mockResolvedValue([
+              {
+                ruleType: 'default',
+                routeName: 'Default',
+                amount: '',
+                amountRule: 'greaterThan',
+                approverSetup: { type: 'Approver-based', approvers: [{ userId: 1, sequence: 1 }] },
+              },
+            ]),
+          },
+          approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
+        },
+      } as unknown as BooksPrismaService,
       dummyCore,
       dummyModuleSettings,
     ) as unknown as CashAdvanceServiceInternals;
     const serviceWithoutWorkflow = new CashAdvanceService(
-      { persistence: { approvalRule: { findFirst: jest.fn().mockResolvedValue(null) } } } as unknown as BooksPrismaService,
+      {
+        persistence: {
+          approvalRule: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue(null) },
+          approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
+        },
+      } as unknown as BooksPrismaService,
       dummyCore,
       dummyModuleSettings,
     ) as unknown as CashAdvanceServiceInternals;
 
-    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, CashAdvanceStatus.FOR_APPROVAL)).resolves.toBe(CashAdvanceStatus.FOR_APPROVAL);
-    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, CashAdvanceStatus.FOR_APPROVAL)).resolves.toBe(CashAdvanceStatus.POSTED);
-    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, CashAdvanceStatus.DRAFT)).resolves.toBe(CashAdvanceStatus.DRAFT);
-    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, CashAdvanceStatus.POSTED)).rejects.toThrow(
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, CashAdvanceStatus.FOR_APPROVAL, 100)).resolves.toBe(
+      CashAdvanceStatus.FOR_APPROVAL,
+    );
+    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, CashAdvanceStatus.FOR_APPROVAL, 100)).resolves.toBe(CashAdvanceStatus.POSTED);
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, CashAdvanceStatus.DRAFT, 100)).resolves.toBe(CashAdvanceStatus.DRAFT);
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, CashAdvanceStatus.POSTED, 100)).rejects.toThrow(
       'Approve this Cash Advance through the configured approval workflow.',
     );
-    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, CashAdvanceStatus.POSTED)).resolves.toBe(CashAdvanceStatus.POSTED);
+    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, CashAdvanceStatus.POSTED, 100)).resolves.toBe(CashAdvanceStatus.POSTED);
   });
 
   it('allows status changes after a copied voucher is cancelled, but blocks an active copy', async () => {

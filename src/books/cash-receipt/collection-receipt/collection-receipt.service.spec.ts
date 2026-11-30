@@ -129,7 +129,20 @@ describe('CollectionReceiptService approval journal sync', () => {
     const service = new CollectionReceiptService(
       {
         persistence: {
-          approvalRule: { findFirst: jest.fn().mockResolvedValue({ id: 1 }) },
+          approvalRule: {
+            findMany: jest.fn().mockResolvedValue([
+              {
+                ruleType: 'default',
+                routeName: 'Default',
+                amount: '',
+                amountRule: 'greaterThan',
+                approverSetup: { type: 'Approver-based', approvers: [{ userId: 1, sequence: 1 }] },
+              },
+            ]),
+            findFirst: jest.fn().mockResolvedValue(null),
+          },
+          approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
+          journalEntryHeader: { findFirst: jest.fn().mockResolvedValue(null) },
           $transaction: (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
         },
       } as unknown as BooksPrismaService,
@@ -316,9 +329,25 @@ describe('CollectionReceiptService save submission and audit', () => {
     const reserveCopiedSettlement = jest.fn().mockResolvedValue(undefined);
     const tx = {
       $executeRaw: jest.fn().mockResolvedValue(0),
-      approvalRule: { findFirst: jest.fn().mockResolvedValue(hasWorkflow ? { id: 1 } : null) },
+      approvalRule: {
+        findMany: jest.fn().mockResolvedValue(
+          (hasWorkflow ? { id: 1 } : null)
+            ? [
+                {
+                  ruleType: 'default',
+                  routeName: 'Default',
+                  amount: '',
+                  amountRule: 'greaterThan',
+                  approverSetup: { type: 'Approver-based', approvers: [{ userId: 1, sequence: 1 }] },
+                },
+              ]
+            : [],
+        ),
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+      approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
       collectionReceipt: { findUniqueOrThrow: jest.fn().mockResolvedValue(current), update },
-      journalEntryHeader: { updateMany },
+      journalEntryHeader: { findFirst: jest.fn().mockResolvedValue(null), updateMany },
       cashAdvanceSettlementDocument: { findUnique: jest.fn().mockResolvedValue({ cashAdvanceId: 9n, purpose: 'REFUND' }) },
     };
     const provider = {

@@ -22,7 +22,7 @@ type JournalVoucherServiceInternals = {
     excludedVoucherId?: bigint,
   ) => Promise<{ cvId: bigint | null; dvId: bigint | null }>;
   resolveNextJournalEntryNo: (tx: Prisma.TransactionClient, companyId: number) => Promise<bigint>;
-  resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: JournalVoucherStatus) => Promise<JournalVoucherStatus>;
+  resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: JournalVoucherStatus, amount?: number) => Promise<JournalVoucherStatus>;
   validateMultiReleaseAccounting: (
     details: Array<{ source: string; voucherNo: string; accountCode?: string; debit?: number }>,
     lines: Array<{ accountCode: string; refNo?: string; debit: number; credit: number }>,
@@ -31,7 +31,11 @@ type JournalVoucherServiceInternals = {
 
 describe('JournalVoucherService', () => {
   const sourceBalance = jest.fn().mockResolvedValue(new Prisma.Decimal(10000));
-  const settlementService = { getLiquidationSourceBalance: sourceBalance } as unknown as CashAdvanceSettlementService;
+  const sourceAvailability = jest.fn().mockResolvedValue(null);
+  const settlementService = {
+    getLiquidationSourceBalance: sourceBalance,
+    getLiquidationSourceAvailability: sourceAvailability,
+  } as unknown as CashAdvanceSettlementService;
 
   it('identifies the Cash Advance and remaining balance for each posted release the user can view', async () => {
     const prisma = {
@@ -208,7 +212,23 @@ describe('JournalVoucherService', () => {
     const saved = { id: 5n, status, transactionNo, branchUnitId: 2, cvId: null, dvId: 8n };
     const autoCloseAfterLiquidation = jest.fn().mockResolvedValue(undefined);
     const prisma = {
-      approvalRule: { findFirst: jest.fn().mockResolvedValue(hasWorkflow ? { id: 'rule' } : null) },
+      approvalRule: {
+        findMany: jest.fn().mockResolvedValue(
+          (hasWorkflow ? { id: 'rule' } : null)
+            ? [
+                {
+                  ruleType: 'default',
+                  routeName: 'Default',
+                  amount: '',
+                  amountRule: 'greaterThan',
+                  approverSetup: { type: 'Approver-based', approvers: [{ userId: 1, sequence: 1 }] },
+                },
+              ]
+            : [],
+        ),
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+      approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
       journalVoucher: { create: jest.fn().mockResolvedValue(saved), findUniqueOrThrow: jest.fn().mockResolvedValue(saved) },
       $transaction: jest.fn(),
     };
@@ -291,30 +311,38 @@ describe('JournalVoucherService', () => {
     expect(() => service.ensureStatusTransitionAllowed(JournalVoucherStatus.CANCELLED, JournalVoucherStatus.FOR_APPROVAL)).toThrow(BadRequestException);
   });
 
-  it.each([true, false])('resolves JV submission using active approval setup = %s', async (hasWorkflow) => {
-    const findFirst = jest.fn().mockResolvedValue(hasWorkflow ? { id: 'jv-workflow' } : null);
+  it.each([true, false])('resolves JV submission using the approval rule matching the amount = %s', async (hasWorkflow) => {
+    const findMany = jest.fn().mockResolvedValue(
+      hasWorkflow
+        ? [
+            {
+              ruleType: 'amount',
+              routeName: 'Route 1',
+              amount: '1000',
+              amountRule: 'greaterThan',
+              approverSetup: { type: 'Level-based', approvers: [{ userId: 1, sequence: 1 }] },
+            },
+          ]
+        : [],
+    );
     const submissionService = new JournalVoucherService(
-      ...booksPersistence({ approvalRule: { findFirst } }),
+      ...booksPersistence({
+        approvalRule: { findMany, findFirst: jest.fn().mockResolvedValue(null) },
+        approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
+      }),
       {} as CompanyCurrencyService,
       {} as JournalVoucherAccountingService,
       settlementService,
     ) as unknown as JournalVoucherServiceInternals;
-    await expect(submissionService.resolveApprovalAwareSubmissionStatus(17, JournalVoucherStatus.FOR_APPROVAL)).resolves.toBe(
+    await expect(submissionService.resolveApprovalAwareSubmissionStatus(17, JournalVoucherStatus.FOR_APPROVAL, 5000)).resolves.toBe(
       hasWorkflow ? JournalVoucherStatus.FOR_APPROVAL : JournalVoucherStatus.POSTED,
     );
-    expect(findFirst).toHaveBeenCalledWith(
-      expect.objectContaining({
-        where: expect.objectContaining({
-          companyId: 17,
-          moduleScope: 'JV',
-          status: 'Active',
-          approverSetup: { status: 'Active', approvers: { some: {} } },
-        }),
-      }),
-    );
-    findFirst.mockClear();
-    await expect(submissionService.resolveApprovalAwareSubmissionStatus(17, JournalVoucherStatus.DRAFT)).resolves.toBe(JournalVoucherStatus.DRAFT);
-    expect(findFirst).not.toHaveBeenCalled();
+    // Below the only amount rule: no approval applies, the voucher posts.
+    await expect(submissionService.resolveApprovalAwareSubmissionStatus(17, JournalVoucherStatus.FOR_APPROVAL, 500)).resolves.toBe(JournalVoucherStatus.POSTED);
+    expect(findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { companyId: 17, moduleScope: 'JV', status: 'Active' } }));
+    findMany.mockClear();
+    await expect(submissionService.resolveApprovalAwareSubmissionStatus(17, JournalVoucherStatus.DRAFT, 100)).resolves.toBe(JournalVoucherStatus.DRAFT);
+    expect(findMany).not.toHaveBeenCalled();
   });
 
   it('maps persisted JV statuses to journal entry status labels', () => {
@@ -553,6 +581,12 @@ describe('JournalVoucherService', () => {
     sourceBalance.mockResolvedValueOnce(new Prisma.Decimal(0));
     await expect(service.resolveSourceVoucherLink(tx, 17, 4, [{ source: 'DV', voucherNo: 'DV000001', debit: 2500 }])).rejects.toThrow(
       'no remaining Cash Advance balance',
+    );
+    // A posted DV whose checks are not released yet cannot be liquidated.
+    sourceBalance.mockResolvedValueOnce(new Prisma.Decimal(0));
+    sourceAvailability.mockResolvedValueOnce({ awaitingCheckRelease: true });
+    await expect(service.resolveSourceVoucherLink(tx, 17, 4, [{ source: 'DV', voucherNo: 'DV000001', debit: 2500 }])).rejects.toThrow(
+      'Cannot liquidate yet: DV DV000001 is not released',
     );
   });
 

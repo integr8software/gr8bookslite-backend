@@ -19,6 +19,7 @@ import {
   ResponsibilityCenterStatus,
   TransactionNumberInputMode,
 } from '#gr8neo/prisma/books';
+import { resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -191,6 +192,7 @@ export class JournalVoucherService {
           cashAdvanceId: canAccessModuleAction(user, companyId, voucher.source, PermissionAction.VIEW) ? availability?.cashAdvanceId : undefined,
           cashAdvanceNo: canAccessModuleAction(user, companyId, voucher.source, PermissionAction.VIEW) ? availability?.cashAdvanceNo : undefined,
           cashAdvanceStatus: availability?.cashAdvanceStatus,
+          awaitingCheckRelease: availability?.awaitingCheckRelease ?? false,
           sources: [{ source: voucher.source, voucherNo: voucher.transactionNo }],
         };
       }),
@@ -268,7 +270,7 @@ export class JournalVoucherService {
     if (requestedStatus !== JournalVoucherStatus.DRAFT && requestedStatus !== JournalVoucherStatus.FOR_APPROVAL) {
       throw new BadRequestException('A journal voucher can only be saved as draft or for approval.');
     }
-    const saveStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus);
+    const saveStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, getJournalVoucherTotals(dto.lines ?? []).debit);
     if (saveStatus !== JournalVoucherStatus.DRAFT) {
       this.accountingService.validateSubmittedPayload({
         currencyCode: normalized.currencyCode,
@@ -391,7 +393,7 @@ export class JournalVoucherService {
     if (requestedStatus !== JournalVoucherStatus.DRAFT && requestedStatus !== JournalVoucherStatus.FOR_APPROVAL) {
       throw new BadRequestException('A journal voucher can only be saved as draft or for approval.');
     }
-    const saveStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus);
+    const saveStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, getJournalVoucherTotals(dto.lines ?? []).debit);
     if (saveStatus === JournalVoucherStatus.DRAFT && current.status !== JournalVoucherStatus.DRAFT) {
       throw new BadRequestException('Only a draft journal voucher can be updated as draft.');
     }
@@ -496,9 +498,10 @@ export class JournalVoucherService {
   async updateStatus(user: AuthUser, id: string, dto: UpdateJournalVoucherStatusDto) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, this.normalizeStatus(dto.status));
     const voucherId = parsePositiveBigIntId(id);
     const current = await this.findVoucherOrThrow(companyId, voucherId);
+    const [currentTotals] = await this.attachJournalSummaries([current]);
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, this.normalizeStatus(dto.status), currentTotals.totalDebit);
     const requiredAction =
       targetStatus === JournalVoucherStatus.CANCELLED
         ? PermissionAction.CANCEL
@@ -1028,6 +1031,9 @@ export class JournalVoucherService {
       throw new BadRequestException(`${source} ${voucherNo} is already used by Journal Voucher ${usedBy.transactionNo} for Cash Advance liquidation.`);
     }
     const available = await this.cashAdvanceSettlement.getLiquidationSourceBalance(tx, companyId, source, sourceId, true);
+    if (!available.gt(0) && (await this.cashAdvanceSettlement.getLiquidationSourceAvailability(tx, companyId, source, sourceId))?.awaitingCheckRelease) {
+      throw new BadRequestException(`Cannot liquidate yet: ${source} ${voucherNo} is not released. Release its checks in Payment / Check Release first.`);
+    }
     if (!available.gt(0)) throw new BadRequestException(`${source} ${voucherNo} has no remaining Cash Advance balance available for liquidation.`);
     return available;
   }
@@ -1420,13 +1426,11 @@ export class JournalVoucherService {
     return branch.id;
   }
 
-  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: JournalVoucherStatus) {
+  /** For Approval follows the approval rule matching the voucher total debit (same lookup as the approval inbox); otherwise the voucher posts. */
+  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: JournalVoucherStatus, amount: Prisma.Decimal.Value) {
     if (requestedStatus !== JournalVoucherStatus.FOR_APPROVAL) return requestedStatus;
-    const workflow = await this.prisma.approvalRule.findFirst({
-      where: { companyId, moduleScope: JournalVoucherModuleCode, status: 'Active', approverSetup: { status: 'Active', approvers: { some: {} } } },
-      select: { id: true },
-    });
-    return workflow ? JournalVoucherStatus.FOR_APPROVAL : JournalVoucherStatus.POSTED;
+    const { path } = await resolveSubmissionApproval(this.prisma, companyId, JournalVoucherModuleCode, amount);
+    return path.length ? JournalVoucherStatus.FOR_APPROVAL : JournalVoucherStatus.POSTED;
   }
 
   /** Approve and Disapprove of a submitted voucher belong to its approver in Approval Management. */

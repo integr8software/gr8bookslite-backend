@@ -5,6 +5,7 @@ import {
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { AdvancesToSuppliers, Party, PartyStatus, Prisma, PurchaseOrderStatus, ProjectMaintenanceStatus, PurchaseRequestStatus } from '#gr8neo/prisma/books';
+import { resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { getActiveCompanyId } from '../../../common/utils/module-access.util';
@@ -220,8 +221,8 @@ export class PurchaseOrderService {
     await this.core.assertCompanyAccess(user, companyId);
     const branchUnitId = await this.resolveBranch(companyId, dto.branchUnitId);
     const refs = await this.resolveReferences(companyId, dto);
-    const status = dto.saveAsDraft ? PurchaseOrderStatus.DRAFT : await this.resolveApprovalAwareSubmissionStatus(companyId);
     const entries = await this.entries(companyId, branchUnitId, dto.items, refs.purchaseType, refs.purchaseRequest?.id, dto.saveAsDraft === true);
+    const status = dto.saveAsDraft ? PurchaseOrderStatus.DRAFT : await this.resolveApprovalAwareSubmissionStatus(companyId, this.entriesAmount(entries));
     const temporaryId = [PurchaseOrderStatus.DRAFT, PurchaseOrderStatus.FOR_APPROVAL].includes(status)
       ? await generateTemporaryTransactionNumberForCompanyBranch(this.prisma, { branchUnitId, companyId, moduleCode: 'PO' }, this.core.numberingReferences())
       : null;
@@ -370,12 +371,13 @@ export class PurchaseOrderService {
     const branchUnitId = await this.resolveBranch(companyId, merged.branchUnitId);
     const refs = await this.resolveReferences(companyId, merged);
     await this.ensureTransNo(companyId, branchUnitId, merged.transNo, recordId);
+    const entries = await this.entries(companyId, branchUnitId, merged.items, refs.purchaseType, refs.purchaseRequest?.id, dto.saveAsDraft === true);
     const status =
       old.status === PurchaseOrderStatus.POSTED
         ? PurchaseOrderStatus.POSTED
         : dto.saveAsDraft
           ? PurchaseOrderStatus.DRAFT
-          : await this.resolveApprovalAwareSubmissionStatus(companyId);
+          : await this.resolveApprovalAwareSubmissionStatus(companyId, this.entriesAmount(entries));
     const temporaryId =
       status === PurchaseOrderStatus.DRAFT || status === PurchaseOrderStatus.FOR_APPROVAL
         ? (old.temporaryId ??
@@ -394,7 +396,7 @@ export class PurchaseOrderService {
           data: {
             ...this.header(companyId, branchUnitId, { ...merged, transNo: temporaryId ?? merged.transNo }, refs, user.id, status, temporaryId),
             entries: {
-              create: await this.entries(companyId, branchUnitId, merged.items, refs.purchaseType, refs.purchaseRequest?.id, dto.saveAsDraft === true),
+              create: entries,
             },
           },
           include: this.include(),
@@ -793,14 +795,17 @@ export class PurchaseOrderService {
     };
   }
 
-  private async resolveApprovalAwareSubmissionStatus(companyId: number) {
-    const workflow = await this.prisma.approvalRule.findFirst({
-      where: { companyId, moduleScope: 'PO', status: 'Active' },
-      select: { id: true },
-    });
-
-    return workflow ? PurchaseOrderStatus.FOR_APPROVAL : PurchaseOrderStatus.DRAFT;
+  /** For Approval when the PO approval rule matching the order amount has approvers (same lookup as the approval inbox); otherwise Draft. */
+  private async resolveApprovalAwareSubmissionStatus(companyId: number, amount: number) {
+    const { path } = await resolveSubmissionApproval(this.prisma, companyId, 'PO', amount);
+    return path.length ? PurchaseOrderStatus.FOR_APPROVAL : PurchaseOrderStatus.DRAFT;
   }
+
+  /** Order amount the approval inbox reads: the sum of entry net amounts. */
+  private entriesAmount(entries: Array<{ netAmount: Prisma.Decimal.Value }>) {
+    return roundMoney(entries.reduce((sum, entry) => sum + Number(entry.netAmount), 0));
+  }
+
   private async resolveBranch(companyId: number, id?: number) {
     const branch = await this.core.findFirstCompanyUnit({ where: { companyId, id, isActive: true } });
     if (!branch) throw new BadRequestException('Select a valid branch for this purchase order.');

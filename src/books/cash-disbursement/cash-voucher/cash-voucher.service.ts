@@ -24,6 +24,7 @@ import {
   ResponsibilityCenter,
   ResponsibilityCenterStatus,
 } from '#gr8neo/prisma/books';
+import { getJournalApprovalAmount, resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
@@ -306,7 +307,11 @@ export class CashVoucherService {
     this.ensureCan(user, companyId, PermissionAction.CREATE);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const normalized = await this.normalizeVoucherInput(companyId, dto);
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status || CashVoucherStatus.DRAFT);
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(
+      companyId,
+      dto.status || CashVoucherStatus.DRAFT,
+      this.getApprovalAmount(dto.journalEntries, normalized.amount),
+    );
     const temporaryTransactionNo =
       targetStatus === CashVoucherStatus.DRAFT
         ? await generateTemporaryTransactionNumberForCompanyBranch(
@@ -548,7 +553,11 @@ export class CashVoucherService {
       documentDate: dto.documentDate ?? current.documentDate.toISOString(),
       details: dto.details ?? [],
     });
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status || current.status);
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(
+      companyId,
+      dto.status || current.status,
+      this.getApprovalAmount(dto.journalEntries?.length ? dto.journalEntries : current.journalEntries, normalized.amount),
+    );
     assertTransactionStatusChange(current, targetStatus);
     const temporaryTransactionNo =
       targetStatus === CashVoucherStatus.DRAFT
@@ -853,12 +862,20 @@ export class CashVoucherService {
   async updateStatus(user: AuthUser, id: string, dto: UpdateCashVoucherStatusDto) {
     const companyId = this.getActiveCompanyId(user);
     await this.ensureCompanyAccess(user, companyId);
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, this.normalizeStatus(dto.status));
-    const requiredAction = targetStatus === CashVoucherStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE;
+    const requestedStatus = this.normalizeStatus(dto.status);
+    const requiredAction = requestedStatus === CashVoucherStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE;
 
     this.ensureCan(user, companyId, requiredAction);
     const voucherId = parsePositiveBigIntId(id);
     const current = await this.findVoucherOrThrow(companyId, voucherId);
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(
+      companyId,
+      requestedStatus,
+      // Only a submission needs the approval amount.
+      requestedStatus === CashVoucherStatus.FOR_APPROVAL || requestedStatus === CashVoucherStatus.POSTED
+        ? await getJournalApprovalAmount(this.prisma, companyId, CashVoucherReferenceType, voucherId, current.amount)
+        : 0,
+    );
     assertTransactionStatusChange(current, targetStatus);
 
     if (current.status === targetStatus) {
@@ -904,6 +921,10 @@ export class CashVoucherService {
     }
 
     const voucher = await this.prisma.$transaction(async (tx) => {
+      // A posted Cash Advance release or reimbursement cannot be undone under a closed advance or a posted liquidation.
+      if (current.status === CashVoucherStatus.POSTED) {
+        await this.cashAdvanceSettlementService.assertDisbursementVoucherCheckRevertible(tx, companyId, voucherId, 'CV');
+      }
       // A draft leaving DRAFT through a status change is issued here, like a submitting update.
       if (current.temporaryTransactionNo && targetStatus !== CashVoucherStatus.DRAFT && targetStatus !== CashVoucherStatus.CANCELLED) {
         const branchUnitId = current.branchUnitId ?? (await this.resolveBranchUnitId(companyId));
@@ -926,6 +947,9 @@ export class CashVoucherService {
       await this.requestForPaymentCopySourceService.syncForVoucher(tx, 'CV', voucherId);
       if (targetStatus === CashVoucherStatus.POSTED) {
         await this.cashAdvanceSettlementService.validateLinkedSettlement(tx, user, 'CV', voucherId);
+      } else {
+        // A cancelled release no longer releases its Cash Advance.
+        await this.cashAdvanceSettlementService.stampReleaseDueDates(tx, 'CV', voucherId);
       }
       // Posting a fund payment funds the fund; cancelling it undoes the funding.
       await this.fundLifecycle.syncForVoucher(tx, user, 'CV', voucherId);
@@ -1782,35 +1806,19 @@ export class CashVoucherService {
     return status !== CashVoucherStatus.DRAFT && status !== CashVoucherStatus.CANCELLED && status !== CashVoucherStatus.DISAPPROVED;
   }
 
-  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: CashVoucherStatus) {
-    if (requestedStatus !== CashVoucherStatus.FOR_APPROVAL) {
+  /** Submitting (For Approval or Posted) follows the approval rule matching the voucher total debit; the client cannot skip approval. */
+  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: CashVoucherStatus, amount: Prisma.Decimal.Value) {
+    if (requestedStatus !== CashVoucherStatus.FOR_APPROVAL && requestedStatus !== CashVoucherStatus.POSTED) {
       return requestedStatus;
     }
-
-    const hasApprovalWorkflow = await this.hasActiveApprovalWorkflow(companyId);
-
-    return hasApprovalWorkflow ? CashVoucherStatus.FOR_APPROVAL : CashVoucherStatus.POSTED;
+    const { path } = await resolveSubmissionApproval(this.prisma, companyId, CashVoucherModuleCode, amount);
+    return path.length ? CashVoucherStatus.FOR_APPROVAL : CashVoucherStatus.POSTED;
   }
 
-  private async hasActiveApprovalWorkflow(companyId: number) {
-    const workflow = await this.prisma.approvalRule.findFirst({
-      where: {
-        companyId,
-        moduleScope: CashVoucherModuleCode,
-        status: 'Active',
-        approverSetup: {
-          status: 'Active',
-          approvers: {
-            some: {},
-          },
-        },
-      },
-      select: {
-        id: true,
-      },
-    });
-
-    return Boolean(workflow);
+  /** Approval amount: total debit of the voucher's accounting entries (the journal the approval inbox reads). */
+  private getApprovalAmount(journalEntries: Array<{ debit?: unknown }> | undefined, fallback: unknown) {
+    const debit = (journalEntries ?? []).reduce((sum, entry) => sum + Number(entry.debit || 0), 0);
+    return debit > 0 ? debit : Number(fallback || 0);
   }
 
   private async applySubmissionAuditData(tx: Prisma.TransactionClient, voucherId: bigint, status: CashVoucherStatus, userId: number | null) {

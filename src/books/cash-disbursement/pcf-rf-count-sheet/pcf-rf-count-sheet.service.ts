@@ -1,6 +1,7 @@
 import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
 import { FundClassification, FundStatus, PcfRfCountResult, PcfRfCountSheetStatus, Prisma } from '#gr8neo/prisma/books';
+import { resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -302,7 +303,6 @@ export class PcfRfCountSheetService {
     await this.core.assertCompanyAccess(user, companyId);
     ensureModuleAction(user, companyId, PcfRfCountSheetModuleCode, PermissionAction.CREATE, 'You do not have permission to create PCF/RF Count Sheet records.');
     const fundType = this.parseFundType(dto.fundType);
-    const status = await this.resolveSaveStatus(companyId, dto.status);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const cash = buildDenominationRows(dto.denominations ?? []);
     const now = new Date();
@@ -311,6 +311,8 @@ export class PcfRfCountSheetService {
       const fund = await this.resolveSheetFund(tx, companyId, fundType, dto.fundId);
       const purpose = await this.resolveCountPurpose(tx, companyId, fund, dto.countPurpose, dto.incomingCustodianPartyId);
       const pulled = await this.pullSources(tx, companyId, fund, toCountedAt(dto.countDate, dto.countTime), dto.onHandCheckKeys);
+      // The approval rule is matched against the authorized fund, the amount the approval inbox reads.
+      const status = await this.resolveSaveStatus(companyId, dto.status, pulled.authorizedFund);
       this.assertSubmittable(status, pulled.authorizedFund);
       const totals = computeCountSheetTotals({
         cash: cash.total,
@@ -381,7 +383,6 @@ export class PcfRfCountSheetService {
         ? await this.resolveBranchUnitId(companyId, dto.branchUnitId)
         : (existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)));
     const fundType = this.parseFundType(existing.fundType);
-    const targetStatus = await this.resolveSaveStatus(companyId, dto.status);
     const now = new Date();
 
     return this.prisma.$transaction(async (tx) => {
@@ -404,6 +405,7 @@ export class PcfRfCountSheetService {
           .filter((row) => row.dvId !== null)
           .map((row) => checkKey(row.dvId!, row.checkNo));
       const pulled = await this.pullSources(tx, companyId, fund, toCountedAt(countDate, countTime), onHandKeys);
+      const targetStatus = await this.resolveSaveStatus(companyId, dto.status, pulled.authorizedFund);
       this.assertSubmittable(targetStatus, pulled.authorizedFund);
       const totals = computeCountSheetTotals({
         cash: cashTotal,
@@ -612,23 +614,15 @@ export class PcfRfCountSheetService {
     return status as PcfRfCountSheetStatus;
   }
 
-  /** Submitting becomes FOR_APPROVAL when PRCS has an active approval rule with approvers, otherwise APPROVED at once. */
-  private async resolveSaveStatus(companyId: number, requested: PcfRfCountSheetSaveStatus | undefined): Promise<PcfRfCountSheetStatus> {
+  /** Submitting becomes FOR_APPROVAL when the PRCS approval rule matching the amount has approvers (same lookup as the approval inbox), otherwise APPROVED at once. */
+  private async resolveSaveStatus(
+    companyId: number,
+    requested: PcfRfCountSheetSaveStatus | undefined,
+    amount: Prisma.Decimal.Value,
+  ): Promise<PcfRfCountSheetStatus> {
     if (requested !== 'FOR_APPROVAL') return PcfRfCountSheetStatus.DRAFT;
-    return (await this.isApprovalEnabled(companyId)) ? PcfRfCountSheetStatus.FOR_APPROVAL : PcfRfCountSheetStatus.APPROVED;
-  }
-
-  private async isApprovalEnabled(companyId: number) {
-    const rule = await this.prisma.approvalRule.findFirst({
-      where: {
-        companyId,
-        moduleScope: PcfRfCountSheetModuleCode,
-        status: 'Active',
-        approverSetup: { status: 'Active', approvers: { some: {} } },
-      },
-      select: { id: true },
-    });
-    return Boolean(rule);
+    const { path } = await resolveSubmissionApproval(this.prisma, companyId, PcfRfCountSheetModuleCode, amount);
+    return path.length ? PcfRfCountSheetStatus.FOR_APPROVAL : PcfRfCountSheetStatus.APPROVED;
   }
 
   private numberingScope(fundType: PcfRfCountSheetFundType, branchUnitId: number, companyId: number): NumberingScope {

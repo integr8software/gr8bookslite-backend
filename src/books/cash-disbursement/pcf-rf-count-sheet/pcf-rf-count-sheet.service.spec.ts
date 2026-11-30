@@ -122,7 +122,23 @@ function setup(
   };
   const prisma = {
     $transaction: jest.fn((callback) => callback(tx)),
-    approvalRule: { findFirst: jest.fn().mockResolvedValue(options.approvalRule ? { id: 'rule-1' } : null) },
+    approvalRule: {
+      findMany: jest.fn().mockResolvedValue(
+        (options.approvalRule ? { id: 'rule-1' } : null)
+          ? [
+              {
+                ruleType: 'default',
+                routeName: 'Default',
+                amount: '',
+                amountRule: 'greaterThan',
+                approverSetup: { type: 'Approver-based', approvers: [{ userId: 1, sequence: 1 }] },
+              },
+            ]
+          : [],
+      ),
+      findFirst: jest.fn().mockResolvedValue(null),
+    },
+    approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
     party: tx.party,
     fundCustodianAssignment: { count: jest.fn().mockResolvedValue(options.turnoverCount ?? 0) },
     pcfRfCountSheet: {

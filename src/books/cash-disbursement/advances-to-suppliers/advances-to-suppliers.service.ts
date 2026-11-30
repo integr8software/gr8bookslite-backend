@@ -7,6 +7,7 @@ import {
   Prisma,
   PurchaseOrderStatus,
 } from '#gr8neo/prisma/books';
+import { resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -161,7 +162,11 @@ export class AdvancesToSuppliersService {
     const references = await this.resolveReferences(companyId, dto);
     const partyCode = dto.partyCode?.trim() ?? '';
     const accountCode = dto.accountCode?.trim() ?? '';
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? AdvancesToSuppliers.DRAFT);
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(
+      companyId,
+      dto.status ?? AdvancesToSuppliers.DRAFT,
+      this.toDecimal(dto.advancePaymentAmount, '0.00'),
+    );
     const temporaryTransactionNo =
       targetStatus === AdvancesToSuppliers.DRAFT
         ? await generateTemporaryTransactionNumberForCompanyBranch(
@@ -331,7 +336,14 @@ export class AdvancesToSuppliersService {
     }
 
     const references = await this.resolveReferences(companyId, dto);
-    const targetStatus = dto.status !== undefined ? await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status) : existing.status;
+    const targetStatus =
+      dto.status !== undefined
+        ? await this.resolveApprovalAwareSubmissionStatus(
+            companyId,
+            dto.status,
+            dto.advancePaymentAmount ? this.toDecimal(dto.advancePaymentAmount, '0.00') : existing.amount,
+          )
+        : existing.status;
     assertTransactionStatusChange(existing, targetStatus);
     if (this.isSubmittedStatus(targetStatus)) {
       this.assertAdvanceToSupplierReady({
@@ -446,12 +458,12 @@ export class AdvancesToSuppliersService {
   async updateStatus(user: AuthUser, id: string, dto: UpdateAdvanceToSupplierStatusDto) {
     const companyId = this.getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status);
+    const requestedStatus = dto.status;
     ensureModuleAction(
       user,
       companyId,
       AdvancesToSuppliersModuleCode,
-      targetStatus === AdvancesToSuppliers.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE,
+      requestedStatus === AdvancesToSuppliers.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE,
       'You do not have permission to change this Advances to Suppliers status.',
     );
     const recordId = parsePositiveBigIntId(id, 'Advances to Suppliers ID');
@@ -462,6 +474,7 @@ export class AdvancesToSuppliersService {
     if (!existing) {
       throw new NotFoundException('Advances to Suppliers record not found.');
     }
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, existing.amount);
     if (existing.status === targetStatus) return this.findOne(user, id);
     assertTransactionStatusChange(existing, targetStatus);
     if (targetStatus !== existing.status) {
@@ -727,29 +740,13 @@ export class AdvancesToSuppliersService {
     return status === AdvancesToSuppliers.FOR_APPROVAL || status === AdvancesToSuppliers.POSTED;
   }
 
-  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: AdvancesToSuppliers) {
-    if (requestedStatus !== AdvancesToSuppliers.FOR_APPROVAL) {
+  /** Submitting (For Approval or Posted) follows the approval rule matching the amount; the client cannot skip approval. */
+  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: AdvancesToSuppliers, amount: Prisma.Decimal.Value) {
+    if (requestedStatus !== AdvancesToSuppliers.FOR_APPROVAL && requestedStatus !== AdvancesToSuppliers.POSTED) {
       return requestedStatus;
     }
-
-    const workflow = await this.prisma.approvalRule.findFirst({
-      where: {
-        companyId,
-        moduleScope: AdvancesToSuppliersModuleCode,
-        status: 'Active',
-        approverSetup: {
-          status: 'Active',
-          approvers: {
-            some: {},
-          },
-        },
-      },
-      select: {
-        id: true,
-      },
-    });
-
-    return workflow ? AdvancesToSuppliers.FOR_APPROVAL : AdvancesToSuppliers.POSTED;
+    const { path } = await resolveSubmissionApproval(this.prisma, companyId, AdvancesToSuppliersModuleCode, amount);
+    return path.length ? AdvancesToSuppliers.FOR_APPROVAL : AdvancesToSuppliers.POSTED;
   }
 
   private getPostedAuditData(status: AdvancesToSuppliers, userId: number) {

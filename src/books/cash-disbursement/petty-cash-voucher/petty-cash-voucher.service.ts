@@ -10,6 +10,7 @@ import {
   ProjectMaintenance,
   ResponsibilityCenter,
 } from '#gr8neo/prisma/books';
+import { resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -371,7 +372,11 @@ export class PettyCashVoucherService {
 
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const resolvedReferences = await this.resolveReferences(companyId, dto);
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? PettyCashVoucherStatus.DRAFT);
+    const calculatedAmount = (dto.details ?? []).reduce(
+      (sum, detail) => sum + (detail.netPayableAmount ?? (detail.grossAmount ?? 0) - (detail.atcAmount ?? 0)),
+      0,
+    );
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? PettyCashVoucherStatus.DRAFT, calculatedAmount);
 
     return this.prisma.$transaction(async (tx) => {
       const inputNo = cleanOptional(dto.transactionNo);
@@ -427,10 +432,6 @@ export class PettyCashVoucherService {
           })
         : null;
 
-      const calculatedAmount = (dto.details ?? []).reduce(
-        (sum, detail) => sum + (detail.netPayableAmount ?? (detail.grossAmount ?? 0) - (detail.atcAmount ?? 0)),
-        0,
-      );
       const postedAuditData = this.getPostedAuditData(targetStatus, user.id);
 
       const created = await tx.pettyCashVoucher.create({
@@ -516,7 +517,11 @@ export class PettyCashVoucherService {
     const branchUnitId = dto.branchUnitId !== undefined ? await this.resolveBranchUnitId(companyId, dto.branchUnitId) : existing.branchUnitId;
 
     const resolvedReferences = await this.resolveReferences(companyId, dto as CreatePettyCashVoucherDto);
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? existing.status);
+    const calculatedAmount =
+      dto.details === undefined
+        ? Number(existing.amount)
+        : dto.details.reduce((sum, detail) => sum + (detail.netPayableAmount ?? (detail.grossAmount ?? 0) - (detail.atcAmount ?? 0)), 0);
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? existing.status, calculatedAmount);
 
     if (targetStatus !== existing.status) {
       await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
@@ -537,10 +542,6 @@ export class PettyCashVoucherService {
             currencyCode,
           })
         : EmptySpendingFund;
-      const calculatedAmount =
-        dto.details === undefined
-          ? Number(existing.amount)
-          : dto.details.reduce((sum, detail) => sum + (detail.netPayableAmount ?? (detail.grossAmount ?? 0) - (detail.atcAmount ?? 0)), 0);
       const postedAuditData = targetStatus === existing.status ? {} : this.getPostedAuditData(targetStatus, user.id);
       const numberingBranchUnitId = await this.resolveBranchUnitId(companyId, branchUnitId ?? undefined);
       const temporaryTransactionNo =
@@ -660,12 +661,12 @@ export class PettyCashVoucherService {
   async updateStatus(user: AuthUser, id: string, dto: UpdatePettyCashVoucherStatusDto) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status);
+    const requestedStatus = dto.status;
     ensureModuleAction(
       user,
       companyId,
       PettyCashVoucherModuleCode,
-      targetStatus === PettyCashVoucherStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE,
+      requestedStatus === PettyCashVoucherStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE,
       'You do not have permission to change PettyCashVoucher status.',
     );
     const recordId = parsePositiveBigIntId(id, 'PettyCashVoucher ID');
@@ -678,6 +679,7 @@ export class PettyCashVoucherService {
       throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
     }
 
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, existing.amount);
     if (existing.status === targetStatus) return PettyCashVoucherMapper.toResponseDto(existing);
     if (existing.releasedAt && targetStatus === PettyCashVoucherStatus.CANCELLED) {
       throw new BadRequestException('Cannot cancel: the cash was already released. Undo the release first.');
@@ -1117,29 +1119,13 @@ export class PettyCashVoucherService {
     if (currentStatus === targetStatus) return;
   }
 
-  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: PettyCashVoucherStatus) {
-    if (requestedStatus !== PettyCashVoucherStatus.FOR_APPROVAL) {
+  /** Submitting (For Approval or Approved) follows the approval rule matching the amount; the client cannot skip approval. */
+  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: PettyCashVoucherStatus, amount: Prisma.Decimal.Value) {
+    if (requestedStatus !== PettyCashVoucherStatus.FOR_APPROVAL && requestedStatus !== PettyCashVoucherStatus.APPROVED) {
       return requestedStatus;
     }
-
-    const workflow = await this.prisma.approvalRule.findFirst({
-      where: {
-        companyId,
-        moduleScope: PettyCashVoucherModuleCode,
-        status: 'Active',
-        approverSetup: {
-          status: 'Active',
-          approvers: {
-            some: {},
-          },
-        },
-      },
-      select: {
-        id: true,
-      },
-    });
-
-    return workflow ? PettyCashVoucherStatus.FOR_APPROVAL : PettyCashVoucherStatus.APPROVED;
+    const { path } = await resolveSubmissionApproval(this.prisma, companyId, PettyCashVoucherModuleCode, amount);
+    return path.length ? PettyCashVoucherStatus.FOR_APPROVAL : PettyCashVoucherStatus.APPROVED;
   }
 
   private getPostedAuditData(status: PettyCashVoucherStatus, userId: number) {

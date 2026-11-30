@@ -1,6 +1,7 @@
 import { resolveCashAdvanceTypeAccount } from '../../maintenance/cash-advance-type/cash-advance-type-account';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { CashAdvanceStatus, CashVoucherStatus, DisbursementVoucherStatus, Prisma } from '#gr8neo/prisma/books';
+import { resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -216,7 +217,7 @@ export class CashAdvanceService {
     const companyId = this.getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? CashAdvanceStatus.DRAFT);
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? CashAdvanceStatus.DRAFT, dto.amount || 0);
     if (this.isSubmittedStatus(targetStatus)) this.assertCashAdvanceDtoReady(dto);
 
     const transactionNo = await this.prisma.$transaction(async (tx) => {
@@ -362,7 +363,7 @@ export class CashAdvanceService {
 
     const batchNo = getBatchTransNo(rows[0].transactionNo);
     const branchUnitId = rows[0].branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId));
-    const targetStatus = dto.status !== undefined ? await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status) : rows[0].status;
+    const targetStatus = dto.status !== undefined ? await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status, dto.amount || 0) : rows[0].status;
     if (this.isSubmittedStatus(targetStatus)) this.assertCashAdvanceDtoReady(dto);
 
     let resultingBatchNo = batchNo;
@@ -484,8 +485,10 @@ export class CashAdvanceService {
       throw new NotFoundException('Cash Advance record not found.');
     }
 
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status);
-    const approvalEnabled = (await this.resolveApprovalAwareSubmissionStatus(companyId, CashAdvanceStatus.FOR_APPROVAL)) === CashAdvanceStatus.FOR_APPROVAL;
+    const recordAmount = rows.reduce((sum, row) => sum.plus(row.amount), new Prisma.Decimal(0));
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status, recordAmount);
+    const approvalEnabled =
+      (await this.resolveApprovalAwareSubmissionStatus(companyId, CashAdvanceStatus.FOR_APPROVAL, recordAmount)) === CashAdvanceStatus.FOR_APPROVAL;
     if (!approvalEnabled && rows[0].status === CashAdvanceStatus.CANCELLED && targetStatus !== CashAdvanceStatus.POSTED) {
       throw new BadRequestException('A cancelled Cash Advance can only be restored to Saved.');
     }
@@ -1223,32 +1226,16 @@ export class CashAdvanceService {
     return branch.id;
   }
 
-  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: CashAdvanceStatus) {
+  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: CashAdvanceStatus, amount: Prisma.Decimal.Value) {
     if (requestedStatus !== CashAdvanceStatus.FOR_APPROVAL && requestedStatus !== CashAdvanceStatus.POSTED) {
       return requestedStatus;
     }
-
-    const workflow = await this.prisma.approvalRule.findFirst({
-      where: {
-        companyId,
-        moduleScope: CashAdvanceModuleCode,
-        status: 'Active',
-        approverSetup: {
-          status: 'Active',
-          approvers: {
-            some: {},
-          },
-        },
-      },
-      select: {
-        id: true,
-      },
-    });
-
-    if (workflow && requestedStatus === CashAdvanceStatus.POSTED) {
+    // Same rule lookup as the approval inbox, matched by amount.
+    const { path } = await resolveSubmissionApproval(this.prisma, companyId, CashAdvanceModuleCode, amount);
+    if (path.length && requestedStatus === CashAdvanceStatus.POSTED) {
       throw new BadRequestException('Approve this Cash Advance through the configured approval workflow.');
     }
-    return workflow ? CashAdvanceStatus.FOR_APPROVAL : CashAdvanceStatus.POSTED;
+    return path.length ? CashAdvanceStatus.FOR_APPROVAL : CashAdvanceStatus.POSTED;
   }
 
   private getPostedAuditData(status: CashAdvanceStatus, userId: number) {

@@ -127,7 +127,7 @@ describe('Cash Advance hour-based liquidation', () => {
           findUnique: jest.fn().mockResolvedValue({ status: voucherStatus, postedAt: new Date('2026-11-20T09:00:00.000Z'), updatedAt: new Date() }),
         },
         cashVoucherDetail: { findMany: jest.fn().mockResolvedValue([{ cashAdvanceId: 7n }]) },
-        cashAdvance: { findFirst: jest.fn().mockResolvedValue(advance), updateMany: jest.fn() },
+        cashAdvance: { findFirst: jest.fn().mockResolvedValue(advance), updateMany: jest.fn(), update: jest.fn() },
       };
       const settings = { getCashAdvanceSettings: jest.fn().mockResolvedValue({ ...DefaultCashAdvanceSettings }) };
       const service = new CashAdvanceSettlementService({ persistence: {} } as unknown as BooksPrismaService, dummyCore, settings as never);
@@ -165,9 +165,12 @@ describe('Cash Advance hour-based liquidation', () => {
         data: { releasedAt: new Date('2026-11-20T09:00:00.000Z') },
       });
 
-      const draft = createSettlement({ id: 7n }, 'DRAFT');
+      const draft = createSettlement({ id: 7n, companyId: 1 }, 'DRAFT');
+      // No other release counts for the advance: a stale release date is cleared.
+      jest.spyOn(draft.service as never, 'state').mockResolvedValue({ released: new Prisma.Decimal(0) } as never);
       await draft.service.stampReleaseDueDates(draft.tx as never, 'CV', 120n);
       expect(draft.tx.cashAdvance.updateMany).not.toHaveBeenCalled();
+      expect(draft.tx.cashAdvance.update).toHaveBeenCalledWith({ where: { id: 7n }, data: { releasedAt: null } });
     });
 
     it('releases a check DV only when all its checks are released, from the last release date', async () => {
@@ -193,6 +196,7 @@ describe('Cash Advance hour-based liquidation', () => {
           cashAdvance: {
             findFirst: jest.fn().mockResolvedValue({ id: 7n, companyId: 1, branchUnitId: 2, cashAdvanceTypeSnapshot: { dueDateBasis: 'ACTUAL_ARRIVAL' } }),
             updateMany: jest.fn(),
+            update: jest.fn(),
           },
         };
         const settings = { getCashAdvanceSettings: jest.fn().mockResolvedValue({ ...DefaultCashAdvanceSettings }) };
@@ -200,8 +204,11 @@ describe('Cash Advance hour-based liquidation', () => {
       };
 
       const partial = createDvSettlement([{ checkNo: '1001', status: 'RELEASED', releasedAt: new Date('2026-11-21') }]);
+      // Another effective release still counts for the advance: its release date stays.
+      jest.spyOn(partial.service as never, 'state').mockResolvedValue({ released: new Prisma.Decimal(500) } as never);
       await partial.service.stampReleaseDueDates(partial.tx as never, 'DV', 130n);
       expect(partial.tx.cashAdvance.updateMany).not.toHaveBeenCalled();
+      expect(partial.tx.cashAdvance.update).not.toHaveBeenCalled();
 
       const full = createDvSettlement([
         { checkNo: '1001', status: 'RELEASED', releasedAt: new Date('2026-11-21') },

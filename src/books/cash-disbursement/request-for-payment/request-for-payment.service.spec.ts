@@ -19,7 +19,7 @@ type RequestForPaymentServiceInternals = {
     totalAmount: number;
   };
   isSubmittedStatus: (status: RequestForPaymentStatus) => boolean;
-  resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: RequestForPaymentStatus) => Promise<RequestForPaymentStatus>;
+  resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: RequestForPaymentStatus, amount?: number) => Promise<RequestForPaymentStatus>;
   assertReady: (record: {
     partyCodeSnapshot: string;
     partyNameSnapshot: string;
@@ -156,28 +156,40 @@ describe('RequestForPaymentService', () => {
     const prismaWithWorkflow = {
       persistence: {
         approvalRule: {
-          findFirst: jest.fn().mockResolvedValue({ id: 'rule-rfp-1' }),
+          findMany: jest.fn().mockResolvedValue([
+            {
+              ruleType: 'default',
+              routeName: 'Default',
+              amount: '',
+              amountRule: 'greaterThan',
+              approverSetup: { type: 'Approver-based', approvers: [{ userId: 1, sequence: 1 }] },
+            },
+          ]),
         },
+        approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
       },
     } as unknown as BooksPrismaService;
     const serviceWithWorkflow = new RequestForPaymentService(prismaWithWorkflow, {} as CoreLookupService) as unknown as RequestForPaymentServiceInternals;
 
     const prismaWithoutWorkflow = {
       persistence: {
-        approvalRule: {
-          findFirst: jest.fn().mockResolvedValue(null),
-        },
+        approvalRule: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue(null) },
+        approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
       },
     } as unknown as BooksPrismaService;
     const serviceWithoutWorkflow = new RequestForPaymentService(prismaWithoutWorkflow, {} as CoreLookupService) as unknown as RequestForPaymentServiceInternals;
 
-    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RequestForPaymentStatus.FOR_APPROVAL)).resolves.toBe(
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RequestForPaymentStatus.FOR_APPROVAL, 100)).resolves.toBe(
       RequestForPaymentStatus.FOR_APPROVAL,
     );
-    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, RequestForPaymentStatus.FOR_APPROVAL)).resolves.toBe(
+    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, RequestForPaymentStatus.FOR_APPROVAL, 100)).resolves.toBe(
       RequestForPaymentStatus.APPROVED,
     );
-    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RequestForPaymentStatus.DRAFT)).resolves.toBe(RequestForPaymentStatus.DRAFT);
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RequestForPaymentStatus.DRAFT, 100)).resolves.toBe(RequestForPaymentStatus.DRAFT);
+    // The client cannot skip approval by requesting Approved while a rule applies.
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RequestForPaymentStatus.APPROVED, 100)).resolves.toBe(
+      RequestForPaymentStatus.FOR_APPROVAL,
+    );
   });
 
   it('loads approval history and audit trail for a request for payment', async () => {

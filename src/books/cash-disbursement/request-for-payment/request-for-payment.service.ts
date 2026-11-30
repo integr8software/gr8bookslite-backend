@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
 import { AccountsPayableVoucherStatus, Prisma, PurchaseOrderStatus, RequestForPaymentStatus } from '#gr8neo/prisma/books';
+import { resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -228,7 +229,7 @@ export class RequestForPaymentService {
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     return this.prisma.$transaction(async (tx) => {
       const requestedStatus = dto.status ?? RequestForPaymentStatus.DRAFT;
-      const status = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus);
+      const status = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, this.calculateAmount(dto.details));
       const temporaryTransactionNo =
         status === RequestForPaymentStatus.DRAFT
           ? await generateTemporaryTransactionNumberForCompanyBranch(
@@ -307,8 +308,8 @@ export class RequestForPaymentService {
     }
     const branchUnitId = dto.branchUnitId === undefined ? existing.branchUnitId : await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const requestedStatus = dto.status ?? existing.status;
-    const status = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus);
     const amount = dto.details === undefined ? Number(existing.amount) : this.calculateAmount(dto.details);
+    const status = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, amount);
     return this.prisma.$transaction(async (tx) => {
       // An unissued draft keeps its MANUAL entry (or temporary ID) and is issued on submit.
       const requestedTransactionNo = dto.transactionNo ?? existing.transactionNo;
@@ -372,7 +373,7 @@ export class RequestForPaymentService {
   async updateStatus(user: AuthUser, id: string, dto: UpdateRequestForPaymentStatusDto) {
     const companyId = await this.authorize(user, dto.status === RequestForPaymentStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE);
     const existing = await this.findRecord(companyId, id);
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status);
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status, existing.amount);
     if (existing.status === targetStatus) return this.toResponseWithBalance(this.prisma, companyId, existing);
     assertTransactionStatusChange(existing, targetStatus);
     if (this.isSubmittedStatus(targetStatus)) this.assertReady(existing);
@@ -1046,29 +1047,13 @@ export class RequestForPaymentService {
     return unit.id;
   }
 
-  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: RequestForPaymentStatus) {
-    if (requestedStatus !== RequestForPaymentStatus.FOR_APPROVAL) {
+  /** Submitting (For Approval or Approved) follows the approval rule matching the amount; the client cannot skip approval. */
+  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: RequestForPaymentStatus, amount: Prisma.Decimal.Value) {
+    if (requestedStatus !== RequestForPaymentStatus.FOR_APPROVAL && requestedStatus !== RequestForPaymentStatus.APPROVED) {
       return requestedStatus;
     }
-
-    const workflow = await this.prisma.approvalRule.findFirst({
-      where: {
-        companyId,
-        moduleScope: RequestForPaymentModuleCode,
-        status: 'Active',
-        approverSetup: {
-          status: 'Active',
-          approvers: {
-            some: {},
-          },
-        },
-      },
-      select: {
-        id: true,
-      },
-    });
-
-    return workflow ? RequestForPaymentStatus.FOR_APPROVAL : RequestForPaymentStatus.APPROVED;
+    const { path } = await resolveSubmissionApproval(this.prisma, companyId, RequestForPaymentModuleCode, amount);
+    return path.length ? RequestForPaymentStatus.FOR_APPROVAL : RequestForPaymentStatus.APPROVED;
   }
 
   private async writeAuditEvent(

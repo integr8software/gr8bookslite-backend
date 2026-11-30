@@ -41,6 +41,13 @@ import { ApprovalTransactionActionDto } from './dto/approval-transaction-action.
 import { CashAdvanceSettingsService } from '../../cash-disbursement/cash-advance/settings/cash-advance-settings.service';
 import { UpsertApprovalWorkflowDto } from './dto/upsert-approval-workflow.dto';
 import { ApprovalRuleInclude, ApprovalRulePayload, mapApprovalRulesToWorkflows } from './mappers/approval-workflow.mapper';
+import {
+  findMatchingApprovalRule,
+  getRuleApprovalPath,
+  isSequentialApprovalRule,
+  resolveSubmissionApproval,
+  type RuleApprovalPathEntry,
+} from './utils/approval-rule-match.util';
 import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
 import { assertReceiptReadyForPosting } from '../../inventory/delivery-receipt/delivery-receipt-sales-order-balance';
 import { FundLifecycleSyncService } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
@@ -638,6 +645,39 @@ export class ApprovalManagementService {
     const approvalPath = rule ? getRuleApprovalPath(rule) : [];
 
     return rule && approvalPath.length ? 'For Approval' : 'Draft';
+  }
+
+  /**
+   * What saving a document of this amount will do: no approval, or the approver path with the next and
+   * final approver. When the saving user is the current approver, the client records that approval right
+   * after saving (canSelfApprove), which completes the document when no other approver remains.
+   */
+  async getSubmissionPreview(user: AuthUser, moduleCode: string, amount: string, branchUnitId?: number) {
+    const companyId = this.getCompanyContext(user);
+    const { path, isSequential } = await resolveSubmissionApproval(this.prisma, companyId, getApprovalModuleScope(moduleCode), amount);
+    const names = path.length ? await this.core.auditUserNames(path.map((entry) => entry.userId)) : new Map<number, string>();
+    const approvers = path.map((entry) => ({ userId: entry.userId, sequence: entry.sequence, name: names.get(entry.userId) ?? `User ${entry.userId}` }));
+    const userStep = approvers.find((approver) => approver.userId === user.id);
+    // Sequential paths wait for the first approver; parallel paths let any listed approver act.
+    const userIsNextApprover = Boolean(userStep && (!isSequential || approvers[0].userId === user.id));
+    // Approval of the Cash Advance amount needs the approver to enter Approved Amounts in Approval Management.
+    const amountEntryRequired =
+      moduleCode === CashAdvanceReferenceType && (await this.moduleSettings.getCashAdvanceSettings(companyId, branchUnitId)).approvalAmountEnabled;
+    const canSelfApprove = userIsNextApprover && !amountEntryRequired;
+    const remaining = canSelfApprove ? approvers.filter((approver) => approver.userId !== user.id) : approvers;
+    return {
+      requiresApproval: approvers.length > 0,
+      isSequential,
+      approvers,
+      nextApprover: remaining[0] ?? null,
+      finalApprover: approvers.at(-1) ?? null,
+      userIsApprover: Boolean(userStep),
+      userIsNextApprover,
+      userIsFinalApprover: approvers.at(-1)?.userId === user.id,
+      canSelfApprove,
+      completesOnSave: approvers.length > 0 && canSelfApprove && remaining.length === 0,
+      amountEntryRequired,
+    };
   }
 
   async approveTransaction(user: AuthUser, transactionId: string, dto: ApprovalTransactionActionDto = {}) {
@@ -1793,7 +1833,11 @@ export class ApprovalManagementService {
     }
 
     for (const scope of scopes) {
-      if (!rulesByScope.has(scope) || rulesByScope.get(scope)!.length === 0) {
+      // An inactivated workflow turns approval off: only a module that never had a rule gets one from its approver setup.
+      if (
+        (!rulesByScope.has(scope) || rulesByScope.get(scope)!.length === 0) &&
+        !(await db.approvalRule.findFirst({ where: { companyId, moduleScope: scope }, select: { id: true } }))
+      ) {
         const defaultSetup = (await db.approverSetup.findFirst({
           where: {
             companyId,
@@ -2668,12 +2712,11 @@ export class ApprovalManagementService {
         header = null;
       }
     } else {
-      const headerId = parseJournalEntryHeaderId(transactionId);
+      // Journal-entry backed approvals (e.g. JV) are addressed by header id, or by <module>:<document id>.
       header = (await db.journalEntryHeader.findFirst({
-        where: {
-          companyId,
-          id: headerId,
-        },
+        where: directSource
+          ? { companyId, referenceType: directSource.referenceType, referenceId: directSource.referenceId }
+          : { companyId, id: parseJournalEntryHeaderId(transactionId) },
         select: JournalEntryHeaderSelect,
       })) as JournalEntryHeaderPayload | null;
     }
@@ -3762,81 +3805,6 @@ type ApprovalContext = {
   rule: ApprovalRulePayload;
 };
 
-type RuleApprovalPathEntry = {
-  sequence: number;
-  userId: number;
-};
-
-function findMatchingApprovalRule(rules: ApprovalRulePayload[], amount: Prisma.Decimal) {
-  const amountRules = rules.filter((rule) => rule.ruleType === 'amount').sort(compareApprovalRules);
-  const matchedAmountRule = amountRules.find((rule) => matchesAmountRule(rule, amount));
-
-  if (matchedAmountRule) {
-    return matchedAmountRule;
-  }
-
-  return rules.filter((rule) => rule.ruleType === 'default').sort(compareApprovalRules)[0];
-}
-
-function compareApprovalRules(first: ApprovalRulePayload, second: ApprovalRulePayload) {
-  const firstOrder = getApprovalRuleOrder(first);
-  const secondOrder = getApprovalRuleOrder(second);
-
-  if (firstOrder !== secondOrder) {
-    return firstOrder - secondOrder;
-  }
-
-  return first.routeName.localeCompare(second.routeName);
-}
-
-function getApprovalRuleOrder(rule: ApprovalRulePayload) {
-  const match = rule.routeName.match(/(?:condition|route)\s*(\d+)/i);
-  const sequence = match ? Number(match[1]) : Number.NaN;
-
-  return Number.isFinite(sequence) ? sequence : Number.MAX_SAFE_INTEGER;
-}
-
-function matchesAmountRule(rule: ApprovalRulePayload, amount: Prisma.Decimal) {
-  const ruleAmount = parseApprovalAmount(rule.amount);
-
-  if (!ruleAmount) {
-    return false;
-  }
-
-  if (rule.amountRule === 'greaterThan') {
-    return amount.greaterThan(ruleAmount);
-  }
-
-  if (rule.amountRule === 'greaterThanOrEqual') {
-    return amount.greaterThanOrEqualTo(ruleAmount);
-  }
-
-  if (rule.amountRule === 'lessThan') {
-    return amount.lessThan(ruleAmount);
-  }
-
-  if (rule.amountRule === 'lessThanOrEqual') {
-    return amount.lessThanOrEqualTo(ruleAmount);
-  }
-
-  return false;
-}
-
-function parseApprovalAmount(amount: string) {
-  const parsed = Number(amount.replaceAll(',', '').trim());
-
-  return Number.isFinite(parsed) && parsed > 0 ? new Prisma.Decimal(parsed) : null;
-}
-
-function getRuleApprovalPath(rule: ApprovalRulePayload): RuleApprovalPathEntry[] {
-  return rule.approverSetup.approvers
-    .map((approver) => ({
-      sequence: approver.sequence,
-      userId: approver.userId,
-    }))
-    .sort((first, second) => first.sequence - second.sequence);
-}
-
 function hasSameApprovalPath(approvers: ApprovalTransactionApproverPayload[], approvalPath: RuleApprovalPathEntry[]) {
   const sortedApprovers = [...approvers].sort((first, second) => first.sequence - second.sequence);
 
@@ -4710,10 +4678,6 @@ function parseApprovalStateReferenceNo(value: string) {
   if (!match) return null;
 
   return { referenceType: match[1].toUpperCase(), referenceId: BigInt(match[2]) };
-}
-
-function isSequentialApprovalRule(rule: ApprovalRulePayload) {
-  return rule.ruleType === 'amount' || rule.approverSetup.type === 'Level-based';
 }
 
 function isTerminalApprovalStatus(status: string) {

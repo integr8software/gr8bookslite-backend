@@ -15,6 +15,7 @@ import {
   CashAdvanceSettlementDocumentPurpose,
   TransactionNumberInputMode,
 } from '#gr8neo/prisma/books';
+import { getJournalApprovalAmount, resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { MaintenanceTransactionOptions } from '../../../common/constants/transaction.constant';
@@ -462,7 +463,14 @@ export class OfficialReceiptService {
     this.ensureCan(user, companyId, requiredAction);
     const officialReceiptId = parsePositiveBigIntId(id);
     const current = await this.findReceiptOrThrow(companyId, officialReceiptId);
-    const targetStatus = await this.resolveSubmissionStatus(companyId, requestedStatus);
+    const targetStatus = await this.resolveSubmissionStatus(
+      companyId,
+      requestedStatus,
+      // Only a submission needs the approval amount.
+      requestedStatus === OfficialReceiptStatus.FOR_APPROVAL
+        ? await getJournalApprovalAmount(this.prisma, companyId, OfficialReceiptReferenceType, officialReceiptId, current.grossAmount)
+        : 0,
+    );
     if (current.status === OfficialReceiptStatus.CANCELLED) this.ensureCan(user, companyId, PermissionAction.UNCANCEL);
     await this.assertNotDecidedOutsideApproval(companyId, current, targetStatus);
 
@@ -1287,13 +1295,11 @@ export class OfficialReceiptService {
     return dto as CreateOfficialReceiptDto;
   }
 
-  private async resolveSubmissionStatus(companyId: number, requestedStatus: OfficialReceiptStatus) {
+  /** Submitting For Approval follows the approval rule matching the receipt journal total (direct posts have their own guard). */
+  private async resolveSubmissionStatus(companyId: number, requestedStatus: OfficialReceiptStatus, amount: Prisma.Decimal.Value) {
     if (requestedStatus !== OfficialReceiptStatus.FOR_APPROVAL) return requestedStatus;
-    const workflow = await this.prisma.approvalRule.findFirst({
-      where: { companyId, moduleScope: OfficialReceiptModuleCode, status: 'Active', approverSetup: { status: 'Active', approvers: { some: {} } } },
-      select: { id: true },
-    });
-    return workflow ? OfficialReceiptStatus.FOR_APPROVAL : OfficialReceiptStatus.POSTED;
+    const { path } = await resolveSubmissionApproval(this.prisma, companyId, OfficialReceiptModuleCode, amount);
+    return path.length ? OfficialReceiptStatus.FOR_APPROVAL : OfficialReceiptStatus.POSTED;
   }
 
   private recordReceiptAudit(user: AuthUser, companyId: number, record: { id: bigint; transactionNo: string; status: string }, action: string) {

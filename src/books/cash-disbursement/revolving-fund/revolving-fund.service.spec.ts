@@ -12,7 +12,7 @@ type RevolvingFundServiceInternals = {
   assertStatusChangeAllowedWhenUsed: (companyId: number, recordId: bigint, transactionNo: string, targetStatus: RevolvingFundStatus) => Promise<void>;
   isSubmittedStatus: (status: RevolvingFundStatus) => boolean;
   getPostedAuditData: (status: RevolvingFundStatus, userId: number) => Record<string, unknown>;
-  resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: RevolvingFundStatus) => Promise<RevolvingFundStatus>;
+  resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: RevolvingFundStatus, amount?: number) => Promise<RevolvingFundStatus>;
   assertRevolvingFundReady: (record: {
     fundId?: bigint | null;
     partyCodeSnapshot: string | null;
@@ -119,8 +119,17 @@ describe('RevolvingFundService', () => {
   it('keeps FOR_APPROVAL status only when an active approval workflow exists', async () => {
     const prismaWithWorkflow = {
       approvalRule: {
-        findFirst: jest.fn().mockResolvedValue({ id: 'rule-rf-1' }),
+        findMany: jest.fn().mockResolvedValue([
+          {
+            ruleType: 'default',
+            routeName: 'Default',
+            amount: '',
+            amountRule: 'greaterThan',
+            approverSetup: { type: 'Approver-based', approvers: [{ userId: 1, sequence: 1 }] },
+          },
+        ]),
       },
+      approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
     };
     const serviceWithWorkflow = new RevolvingFundService(
       { persistence: prismaWithWorkflow } as unknown as BooksPrismaService,
@@ -130,9 +139,8 @@ describe('RevolvingFundService', () => {
     ) as unknown as RevolvingFundServiceInternals;
 
     const prismaWithoutWorkflow = {
-      approvalRule: {
-        findFirst: jest.fn().mockResolvedValue(null),
-      },
+      approvalRule: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue(null) },
+      approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
     };
     const serviceWithoutWorkflow = new RevolvingFundService(
       { persistence: prismaWithoutWorkflow } as unknown as BooksPrismaService,
@@ -141,9 +149,13 @@ describe('RevolvingFundService', () => {
       fundLifecycleStub,
     ) as unknown as RevolvingFundServiceInternals;
 
-    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.FOR_APPROVAL)).resolves.toBe(RevolvingFundStatus.FOR_APPROVAL);
-    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.FOR_APPROVAL)).resolves.toBe(RevolvingFundStatus.APPROVED);
-    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.DRAFT)).resolves.toBe(RevolvingFundStatus.DRAFT);
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.FOR_APPROVAL, 100)).resolves.toBe(
+      RevolvingFundStatus.FOR_APPROVAL,
+    );
+    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.FOR_APPROVAL, 100)).resolves.toBe(
+      RevolvingFundStatus.APPROVED,
+    );
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, RevolvingFundStatus.DRAFT, 100)).resolves.toBe(RevolvingFundStatus.DRAFT);
   });
 
   it('includes the source disbursement type in replenishment Copy From details', async () => {

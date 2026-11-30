@@ -1159,6 +1159,34 @@ describe('CashAdvanceSettlementService guards', () => {
     );
   });
 
+  it('lists a posted release DV with an unreleased check, with its amount, without counting it as released', async () => {
+    const { service, tx } = setup();
+    tx.disbursementVoucher.findMany.mockImplementation(({ where }: { where: { status: unknown } }) =>
+      where.status === 'POSTED'
+        ? Promise.resolve([
+            {
+              id: 41n,
+              transactionNo: 'DV-41',
+              documentDate: new Date('2026-10-03'),
+              status: 'POSTED',
+              amount: new Prisma.Decimal(5000),
+              paymentDetails: { checkNo: '000001', bankName: 'BDO' },
+              partyNameSnapshot: 'Payee',
+              checkReleases: [],
+              details: [{ referenceId: 'CA:CA-0019', cashAdvanceId: 19n, netPayableAmount: new Prisma.Decimal(5000) }],
+            },
+          ] as never)
+        : Promise.resolve([] as never),
+    );
+
+    const result = await service.summary(user, '19');
+
+    expect(result.awaitingCheckReleaseDocuments).toEqual([
+      { type: 'DV', documentId: '41', number: 'DV-41', documentDate: '2026-10-03T00:00:00.000Z', status: 'POSTED', amount: '5000.00' },
+    ]);
+    expect(result.amounts.released).toBe('0.00');
+  });
+
   it.each([
     ['8000', '0', 'For Refund', '2000.00', '0.00', '0', '0'],
     ['10000', '2000', 'For Reimbursement', '0.00', '2000.00', '0', '0'],

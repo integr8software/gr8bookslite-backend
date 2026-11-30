@@ -109,23 +109,31 @@ export class CashAdvanceCopySourceService {
         : {}),
     };
 
-    const [total, records] = await Promise.all([
-      this.prisma.cashAdvance.count({ where }),
-      this.prisma.cashAdvance.findMany({
-        where,
-        include: { disbursementAccount: true, disbursementType: true },
-        orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
-        skip,
-        take: limit,
-      }),
-    ]);
-
+    // Page over advances that still have a releasable amount, so used ones never push available ones off the page.
+    const matches = await this.prisma.cashAdvance.findMany({
+      where,
+      select: { id: true, amount: true, approvedAmount: true, cancelledReleaseAmount: true },
+      orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
+    });
     const consumedAmounts = await this.getConsumedAmounts(
       this.prisma,
       companyId,
-      records.map((record) => record.id),
+      matches.map((record) => record.id),
       query.target,
     );
+    const availableIds = matches
+      .filter((record) => {
+        const amount = roundMoney(Number(record.approvedAmount ?? record.amount));
+        return amount - Number(record.cancelledReleaseAmount ?? 0) - (consumedAmounts.get(record.id.toString()) ?? 0) > 0.004;
+      })
+      .map((record) => record.id);
+    const total = availableIds.length;
+    const pageIds = availableIds.slice(skip, skip + limit);
+    const records = await this.prisma.cashAdvance.findMany({
+      where: { id: { in: pageIds } },
+      include: { disbursementAccount: true, disbursementType: true },
+      orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
+    });
     const existingReleases = await this.findExistingReleases(
       this.prisma,
       companyId,

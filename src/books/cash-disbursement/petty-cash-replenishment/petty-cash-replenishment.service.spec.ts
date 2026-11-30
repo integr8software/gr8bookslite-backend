@@ -40,7 +40,11 @@ type PettyCashReplenishmentServiceInternals = {
       fundId: bigint | null;
     },
   ) => Promise<void>;
-  resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: PettyCashReplenishmentStatus) => Promise<PettyCashReplenishmentStatus>;
+  resolveApprovalAwareSubmissionStatus: (
+    companyId: number,
+    requestedStatus: PettyCashReplenishmentStatus,
+    amount?: number,
+  ) => Promise<PettyCashReplenishmentStatus>;
   assertStatusChangeAllowedWhenUsed: (companyId: number, recordId: bigint, transactionNo: string, targetStatus: PettyCashReplenishmentStatus) => Promise<void>;
 };
 
@@ -397,8 +401,17 @@ describe('PettyCashReplenishmentService', () => {
   it('keeps FOR_APPROVAL status only when an active approval workflow exists', async () => {
     const prismaWithWorkflow = {
       approvalRule: {
-        findFirst: jest.fn().mockResolvedValue({ id: 'rule-1' }),
+        findMany: jest.fn().mockResolvedValue([
+          {
+            ruleType: 'default',
+            routeName: 'Default',
+            amount: '',
+            amountRule: 'greaterThan',
+            approverSetup: { type: 'Approver-based', approvers: [{ userId: 1, sequence: 1 }] },
+          },
+        ]),
       },
+      approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
     };
     const serviceWithWorkflow = new PettyCashReplenishmentService(
       { persistence: prismaWithWorkflow } as unknown as BooksPrismaService,
@@ -408,9 +421,8 @@ describe('PettyCashReplenishmentService', () => {
     ) as unknown as PettyCashReplenishmentServiceInternals;
 
     const prismaWithoutWorkflow = {
-      approvalRule: {
-        findFirst: jest.fn().mockResolvedValue(null),
-      },
+      approvalRule: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue(null) },
+      approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
     };
     const serviceWithoutWorkflow = new PettyCashReplenishmentService(
       { persistence: prismaWithoutWorkflow } as unknown as BooksPrismaService,
@@ -419,13 +431,13 @@ describe('PettyCashReplenishmentService', () => {
       fundLifecycleStub,
     ) as unknown as PettyCashReplenishmentServiceInternals;
 
-    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashReplenishmentStatus.FOR_APPROVAL)).resolves.toBe(
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashReplenishmentStatus.FOR_APPROVAL, 100)).resolves.toBe(
       PettyCashReplenishmentStatus.FOR_APPROVAL,
     );
-    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashReplenishmentStatus.FOR_APPROVAL)).resolves.toBe(
+    await expect(serviceWithoutWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashReplenishmentStatus.FOR_APPROVAL, 100)).resolves.toBe(
       PettyCashReplenishmentStatus.APPROVED,
     );
-    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashReplenishmentStatus.DRAFT)).resolves.toBe(
+    await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashReplenishmentStatus.DRAFT, 100)).resolves.toBe(
       PettyCashReplenishmentStatus.DRAFT,
     );
   });
