@@ -70519,7 +70519,7 @@
             "type": "string",
             "nullable": true,
             "description": "Temporary Transaction Number",
-            "example": "TMP-CV-2026-000001"
+            "example": "CVTMP-000001"
           },
           "documentDate": {
             "type": "string",
@@ -73862,7 +73862,7 @@
             "type": "string",
             "nullable": true,
             "description": "Temporary transaction number while in draft",
-            "example": "PCV-2026-TMP-000001"
+            "example": "PCVTMP-000001"
           },
           "documentDate": {
             "type": "string",

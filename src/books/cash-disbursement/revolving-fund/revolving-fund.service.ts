@@ -31,7 +31,9 @@ import { resolveTaxId } from '../../../common/utils/tax.util';
 
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
+  pickRequestedTransactionNumber,
   resolveTransactionNumberForCompanyBranch,
+  resolveUnissuedTransactionNumber,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateRevolvingFundDto } from './dto/create-revolving-fund.dto';
 import { GetRevolvingFundCopyFromCandidatesQueryDto } from './copy-from/dto/get-revolving-fund-copy-from-candidates-query.dto';
@@ -492,18 +494,31 @@ export class RevolvingFundService {
               this.core.numberingReferences(),
             )
           : null;
-      const assignedNo =
-        temporaryTransactionNo ??
-        (await resolveTransactionNumberForCompanyBranch(
-          tx,
-          {
-            branchUnitId,
-            companyId,
-            moduleCode: RevolvingFundModuleCode,
-            requestedTransactionNumber: inputNo,
-          },
-          this.core.numberingReferences(),
-        ));
+      const isIssued = (value: string) => this.isTransactionNoIssued(tx, companyId, value);
+      const assignedNo = temporaryTransactionNo
+        ? await resolveUnissuedTransactionNumber(
+            tx,
+            {
+              branchUnitId,
+              companyId,
+              moduleCode: RevolvingFundModuleCode,
+              requestedTransactionNumber: inputNo,
+              temporaryTransactionNumber: temporaryTransactionNo,
+              isIssued,
+            },
+            this.core.numberingReferences(),
+          )
+        : await resolveTransactionNumberForCompanyBranch(
+            tx,
+            {
+              branchUnitId,
+              companyId,
+              moduleCode: RevolvingFundModuleCode,
+              requestedTransactionNumber: inputNo,
+              isIssued,
+            },
+            this.core.numberingReferences(),
+          );
 
       const existing = await tx.revolvingFund.findFirst({
         where: { companyId, transactionNo: assignedNo, deletedAt: null },
@@ -666,13 +681,36 @@ export class RevolvingFundService {
         await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
       }
 
+      // An issued number never changes on edit; an unissued one keeps its MANUAL entry or is issued on submit.
+      const requestedTransactionNo = dto.transactionNo ?? existing.transactionNo;
+      const numberingContext = {
+        branchUnitId: branchUnitId ?? existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
+        companyId,
+        moduleCode: RevolvingFundModuleCode,
+        isIssued: (value: string) => this.isTransactionNoIssued(tx, companyId, value, recordId),
+      };
+      const transactionNo = !existing.temporaryTransactionNo
+        ? existing.transactionNo
+        : targetStatus === RevolvingFundStatus.DRAFT
+          ? await resolveUnissuedTransactionNumber(
+              tx,
+              { ...numberingContext, requestedTransactionNumber: requestedTransactionNo, temporaryTransactionNumber: existing.temporaryTransactionNo },
+              this.core.numberingReferences(),
+            )
+          : await resolveTransactionNumberForCompanyBranch(
+              tx,
+              { ...numberingContext, requestedTransactionNumber: pickRequestedTransactionNumber(existing.temporaryTransactionNo, requestedTransactionNo) },
+              this.core.numberingReferences(),
+            );
+
       await tx.revolvingFund.update({
         where: { id: recordId },
 
         data: {
           branchUnitId,
 
-          transactionNo: dto.transactionNo ? (cleanOptional(dto.transactionNo) ?? undefined) : existing.transactionNo,
+          transactionNo,
+          ...(existing.temporaryTransactionNo && targetStatus !== RevolvingFundStatus.DRAFT ? { temporaryTransactionNo: null } : {}),
 
           documentDate: dto.documentDate ? new Date(dto.documentDate) : existing.documentDate,
 
@@ -813,7 +851,8 @@ export class RevolvingFundService {
           branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
           companyId,
           moduleCode: RevolvingFundModuleCode,
-          requestedTransactionNumber: null,
+          requestedTransactionNumber: pickRequestedTransactionNumber(existing.temporaryTransactionNo, existing.transactionNo),
+          isIssued: (value) => this.isTransactionNoIssued(this.prisma, companyId, value, recordId),
         },
         this.core.numberingReferences(),
       );
@@ -1456,6 +1495,11 @@ export class RevolvingFundService {
     }
 
     return { party, project, responsibilityCenter };
+  }
+
+  private async isTransactionNoIssued(tx: Prisma.TransactionClient, companyId: number, transactionNo: string, excludedId?: bigint) {
+    const count = await tx.revolvingFund.count({ where: { companyId, transactionNo, ...(excludedId ? { id: { not: excludedId } } : {}) } });
+    return count > 0;
   }
 
   private async resolveBranchUnitId(companyId: number, branchUnitId?: number): Promise<number> {

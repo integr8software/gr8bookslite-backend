@@ -502,7 +502,7 @@ export class JournalVoucherService {
     const requiredAction =
       targetStatus === JournalVoucherStatus.CANCELLED
         ? PermissionAction.CANCEL
-        : current.status === JournalVoucherStatus.CANCELLED && targetStatus === JournalVoucherStatus.FOR_APPROVAL
+        : current.status === JournalVoucherStatus.CANCELLED
           ? PermissionAction.UNCANCEL
           : PermissionAction.UPDATE;
     ensureModuleAction(user, companyId, JournalVoucherModuleCode, requiredAction, 'You do not have permission to change journal voucher status.');
@@ -518,6 +518,8 @@ export class JournalVoucherService {
     }
 
     this.ensureStatusTransitionAllowed(current.status, targetStatus);
+    await this.assertNotDecidedOutsideApproval(companyId, current, targetStatus);
+    const isUncancel = current.status === JournalVoucherStatus.CANCELLED;
 
     const voucher = await this.prisma.$transaction(async (tx) => {
       const currentInTransaction = await tx.journalVoucher.findFirst({
@@ -529,14 +531,23 @@ export class JournalVoucherService {
         throw new NotFoundException('Journal voucher not found.');
       }
 
-      if (targetStatus !== JournalVoucherStatus.CANCELLED && targetStatus !== JournalVoucherStatus.DISAPPROVED) {
-        await this.resolveSourceVoucherLink(
-          tx,
-          companyId,
-          currentInTransaction.branchUnitId,
-          journalVoucherSourceDetails(currentInTransaction),
-          currentInTransaction.id,
-        );
+      try {
+        if (targetStatus !== JournalVoucherStatus.CANCELLED && targetStatus !== JournalVoucherStatus.DISAPPROVED) {
+          await this.resolveSourceVoucherLink(
+            tx,
+            companyId,
+            currentInTransaction.branchUnitId,
+            journalVoucherSourceDetails(currentInTransaction),
+            currentInTransaction.id,
+          );
+        }
+        // Uncancel puts the voucher back to Draft only while its fund or count sheet link is still available.
+        if (isUncancel) await this.fundLifecycle?.checkFundDocumentLink(tx, 'JV', voucherId, { isSubmission: false });
+      } catch (error) {
+        if (isUncancel && (error instanceof BadRequestException || error instanceof ConflictException)) {
+          throw new BadRequestException(`Cannot uncancel ${currentInTransaction.transactionNo}: ${error.message}`);
+        }
+        throw error;
       }
 
       const withEntries = (await this.attachJournalEntries([currentInTransaction], tx))[0];
@@ -1418,9 +1429,25 @@ export class JournalVoucherService {
     return workflow ? JournalVoucherStatus.FOR_APPROVAL : JournalVoucherStatus.POSTED;
   }
 
+  /** Approve and Disapprove of a submitted voucher belong to its approver in Approval Management. */
+  private async assertNotDecidedOutsideApproval(
+    companyId: number,
+    current: { status: JournalVoucherStatus; transactionNo: string },
+    targetStatus: JournalVoucherStatus,
+  ) {
+    if (current.status !== JournalVoucherStatus.FOR_APPROVAL) return;
+    if (targetStatus !== JournalVoucherStatus.POSTED && targetStatus !== JournalVoucherStatus.DISAPPROVED) return;
+    const approval = await this.prisma.approvalTransaction.findFirst({
+      where: { companyId, moduleScope: JournalVoucherModuleCode, referenceNo: current.transactionNo },
+      select: { id: true },
+    });
+    if (approval) throw new BadRequestException('Approve or disapprove this journal voucher through Approval Management.');
+  }
+
   private ensureStatusTransitionAllowed(currentStatus: JournalVoucherStatus, targetStatus: JournalVoucherStatus) {
     const allowedStatuses: Record<JournalVoucherStatus, JournalVoucherStatus[]> = {
-      [JournalVoucherStatus.CANCELLED]: [JournalVoucherStatus.FOR_APPROVAL],
+      // Uncancel returns the voucher to Draft so it is submitted and approved again.
+      [JournalVoucherStatus.CANCELLED]: [JournalVoucherStatus.DRAFT],
       [JournalVoucherStatus.DISAPPROVED]: [JournalVoucherStatus.FOR_APPROVAL],
       [JournalVoucherStatus.DRAFT]: [JournalVoucherStatus.CANCELLED, JournalVoucherStatus.FOR_APPROVAL, JournalVoucherStatus.POSTED],
       [JournalVoucherStatus.FOR_APPROVAL]: [JournalVoucherStatus.CANCELLED, JournalVoucherStatus.DISAPPROVED, JournalVoucherStatus.POSTED],

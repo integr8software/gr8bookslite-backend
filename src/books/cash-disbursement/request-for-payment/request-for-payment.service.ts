@@ -13,7 +13,9 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
+  pickRequestedTransactionNumber,
   resolveTransactionNumberForCompanyBranch,
+  resolveUnissuedTransactionNumber,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateRequestForPaymentDto } from './dto/create-request-for-payment.dto';
 import { GetRequestForPaymentCopyFromCandidatesQueryDto } from './dto/get-request-for-payment-copy-from-candidates-query.dto';
@@ -235,18 +237,31 @@ export class RequestForPaymentService {
               this.core.numberingReferences(),
             )
           : null;
-      const transactionNo =
-        temporaryTransactionNo ??
-        (await resolveTransactionNumberForCompanyBranch(
-          tx,
-          {
-            branchUnitId,
-            companyId,
-            moduleCode: RequestForPaymentModuleCode,
-            requestedTransactionNumber: cleanOptional(dto.transactionNo),
-          },
-          this.core.numberingReferences(),
-        ));
+      const isIssued = (value: string) => this.isTransactionNoIssued(tx, companyId, value);
+      const transactionNo = temporaryTransactionNo
+        ? await resolveUnissuedTransactionNumber(
+            tx,
+            {
+              branchUnitId,
+              companyId,
+              moduleCode: RequestForPaymentModuleCode,
+              requestedTransactionNumber: dto.transactionNo,
+              temporaryTransactionNumber: temporaryTransactionNo,
+              isIssued,
+            },
+            this.core.numberingReferences(),
+          )
+        : await resolveTransactionNumberForCompanyBranch(
+            tx,
+            {
+              branchUnitId,
+              companyId,
+              moduleCode: RequestForPaymentModuleCode,
+              requestedTransactionNumber: cleanOptional(dto.transactionNo),
+              isIssued,
+            },
+            this.core.numberingReferences(),
+          );
       const duplicate = await tx.requestForPayment.findFirst({ where: { companyId, transactionNo, deletedAt: null } });
       if (duplicate) throw new ConflictException(`Request for Payment number "${transactionNo}" already exists.`);
 
@@ -295,19 +310,27 @@ export class RequestForPaymentService {
     const status = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus);
     const amount = dto.details === undefined ? Number(existing.amount) : this.calculateAmount(dto.details);
     return this.prisma.$transaction(async (tx) => {
-      const finalizedTransactionNo =
-        status !== RequestForPaymentStatus.DRAFT && existing.temporaryTransactionNo
-          ? await resolveTransactionNumberForCompanyBranch(
+      // An unissued draft keeps its MANUAL entry (or temporary ID) and is issued on submit.
+      const requestedTransactionNo = dto.transactionNo ?? existing.transactionNo;
+      const numberingContext = {
+        branchUnitId: branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
+        companyId,
+        moduleCode: RequestForPaymentModuleCode,
+        isIssued: (value: string) => this.isTransactionNoIssued(tx, companyId, value, existing.id),
+      };
+      const finalizedTransactionNo = !existing.temporaryTransactionNo
+        ? undefined
+        : status === RequestForPaymentStatus.DRAFT
+          ? await resolveUnissuedTransactionNumber(
               tx,
-              {
-                branchUnitId: branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
-                companyId,
-                moduleCode: RequestForPaymentModuleCode,
-                requestedTransactionNumber: null,
-              },
+              { ...numberingContext, requestedTransactionNumber: requestedTransactionNo, temporaryTransactionNumber: existing.temporaryTransactionNo },
               this.core.numberingReferences(),
             )
-          : undefined;
+          : await resolveTransactionNumberForCompanyBranch(
+              tx,
+              { ...numberingContext, requestedTransactionNumber: pickRequestedTransactionNumber(existing.temporaryTransactionNo, requestedTransactionNo) },
+              this.core.numberingReferences(),
+            );
       if (dto.projectId) {
         const project = await tx.projectMaintenance.findFirst({
           where: { id: parsePositiveBigIntId(dto.projectId, 'Project ID'), companyId, deletedAt: null },
@@ -369,7 +392,8 @@ export class RequestForPaymentService {
           branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
           companyId,
           moduleCode: RequestForPaymentModuleCode,
-          requestedTransactionNumber: null,
+          requestedTransactionNumber: pickRequestedTransactionNumber(existing.temporaryTransactionNo, existing.transactionNo),
+          isIssued: (value) => this.isTransactionNoIssued(this.prisma, companyId, value, existing.id),
         },
         this.core.numberingReferences(),
       );
@@ -1000,6 +1024,11 @@ export class RequestForPaymentService {
         remarks: detail.remarks,
       })),
     };
+  }
+
+  private async isTransactionNoIssued(tx: Prisma.TransactionClient, companyId: number, transactionNo: string, excludedId?: bigint) {
+    const count = await tx.requestForPayment.count({ where: { companyId, transactionNo, ...(excludedId ? { id: { not: excludedId } } : {}) } });
+    return count > 0;
   }
 
   private async resolveBranchUnitId(companyId: number, branchUnitId?: number): Promise<number> {

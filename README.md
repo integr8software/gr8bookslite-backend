@@ -1,326 +1,89 @@
-# ERP Backend
+# Gr8Books Neo Backend
 
-Backend API for a multi-tenant ERP system built with NestJS, Prisma, and PostgreSQL.
+Multi-tenant ERP API built with NestJS, Prisma, PostgreSQL, and TypeScript.
 
-## Architecture Priority
+## Current architecture
 
-Long-term maintainability is a project priority.
-
-- prefer a modular, clean architecture over short-term convenience
-- keep controllers thin and focused on HTTP concerns
-- keep services focused on orchestration and business flow
-- extract pure helpers into `utils/`
-- extract response shaping into `mappers/`
-- avoid letting large service files accumulate unrelated formatting, validation, mapping, and persistence logic
-- favor backend modules that can grow cleanly over time without turning into monolith files
-
-## Current Progress
-
-This project already has the core backend foundation in place:
-
-- Auth module with `register`, `login`, and `me` endpoints
-- JWT-based authentication
-- Role-based authorization using guards and decorators
-- API versioning with NestJS built-in URI versioning
-- User management module with protected CRUD endpoints
-- Prisma schema and migrations for users, companies, and memberships
-- Global request validation with `class-validator`
-- Environment-based configuration using `@nestjs/config`
-- Separate local PostgreSQL and Neon staging database workflows
-
-## Implemented Features
-
-### Authentication
-
-- User registration
-- Password hashing with `bcrypt`
-- JWT access token generation
-- Logged-in user profile endpoint
-- Multi-company login support
-- Email verification before company onboarding
-- Post-auth onboarding state that continues into company setup
-
-### Authorization
-
-- Public route decorator
-- JWT auth guard
-- Roles guard
-- App roles: `SUPER_ADMIN`, `ADMIN`, `USER`
-
-### User Management
-
-- List users
-- Get single user
-- Create user (`SUPER_ADMIN` only)
-- Update user (`SUPER_ADMIN` only)
-- Delete user (`SUPER_ADMIN` only)
-
-## Tech Stack
-
-- NestJS
-- Prisma ORM
-- PostgreSQL
-- TypeScript
-- Passport JWT
-- Class Validator
-- Bcrypt
-
-## Database Design
-
-Current main entities:
-
-- `User`
-- `Company`
-- `Membership`
-- `SubscriptionPlan`
-- `CompanySubscription`
-
-Role structure:
-
-- `SystemRole`: `SUPER_ADMIN`, `STANDARD`
-- `MembershipRole`: `ADMIN`, `USER`
-
-This supports a multi-tenant setup where:
-
-- one user can belong to multiple companies
-- one company can have multiple users
-- each membership stores the user role inside that company
-
-Subscription ownership rule:
-
-- subscriptions belong to the `Company`, not the admin user
-- the registering account is the future company admin and primary billing contact for the company it creates during onboarding
-- when a company subscription expires or becomes unavailable, all memberships in that company lose access, including the admin
-- pre-company onboarding data is only temporary staging and is not an active subscription
-
-## API Base URL
-
-```bash
-http://localhost:3000/api/v1
-```
-
-Versioning is enabled globally using NestJS URI versioning, which keeps the API ready for future versions like `v2` and `v3` without restructuring modules.
-
-## Available Endpoints
-
-### Auth
-
-- `POST /api/v1/auth/register`
-- `POST /api/v1/auth/login`
-- `GET /api/v1/auth/me`
-
-### Users
-
-- `GET /api/v1/users` (`ADMIN`, `SUPER_ADMIN`)
-- `POST /api/v1/users` (`SUPER_ADMIN`)
-- `GET /api/v1/users/:id` (`ADMIN`, `SUPER_ADMIN`)
-- `PATCH /api/v1/users/:id` (`SUPER_ADMIN`)
-- `DELETE /api/v1/users/:id` (`SUPER_ADMIN`)
-
-## Sample Request Payloads
-
-### Register
-
-```json
-{
-  "fullName": "Jason Doe",
-  "email": "jason@example.com",
-  "password": "Password1!",
-  "confirmPassword": "Password1!"
-}
-```
-
-### Login
-
-```json
-{
-  "email": "jason@example.com",
-  "password": "password123",
-  "companyId": 1
-}
-```
-
-`companyId` is optional when the user belongs to exactly one company. If the user belongs to multiple companies, the login response asks the client to choose a company first.
-
-## Project Structure
+One NestJS application owns the HTTP API. Source is grouped into Core (identity, companies, workspace, billing, and platform administration), Books (accounting and inventory), Payroll, CRM, and shared infrastructure. Payroll and CRM currently have placeholder backend modules.
 
 ```text
 src/
-  common/
-    decorators/
-    enums/
-    guards/
-    interfaces/
-  modules/
-    auth/
-    onboarding/
-    users/
-  prisma/
+  core/              auth, users, company, workspace, master, billing, onboarding
+  books/             accounting, inventory, maintenance, tax, approvals, OCR
+  payroll/           product placeholder
+  crm/               product placeholder
+  common/            access control, guards, decorators, filters, utilities
+  prisma/            Core, Books, Payroll, and CRM Prisma services
+  storage/           provider-backed file storage
+  shared/health/     health checks
 prisma/
-  migrations/
-  schema.prisma
+  core/              schema.prisma, models/, migrations/, seeds/
+  books/             schema.prisma, models/, migrations/, seeds/
+  payroll/           domain schema and seeds
+  crm/               domain schema and seeds
+generated/prisma/    generated domain clients
+openapi.json         generated frontend API contract
 ```
 
-## Database Environments
+The four domain database names are `gr8neo_core`, `gr8neo_books`, `gr8neo_payroll`, and `gr8neo_crm`. Domain clients derive their URLs from the server-level `POSTGRES_URL`. There is no root `prisma/schema.prisma` or `src/modules` directory. Older phase reports are historical evidence, not current setup instructions.
 
-Database access is deliberately separated:
+Controllers handle HTTP and DTO validation. Services enforce business rules, tenant/branch scope, permissions, and transaction boundaries. Keep response shaping in mappers and reusable pure logic in focused helpers.
 
-| Environment       | Database                     | Configuration source          |
-| ----------------- | ---------------------------- | ----------------------------- |
-| Local development | Local PostgreSQL             | `.env`                        |
-| Render staging    | Neon staging                 | Render environment variables  |
-| Production        | Separate production database | Hosting environment variables |
+## Local setup
 
-Never put Neon credentials in the local `.env`. Local scripts explicitly load `.env`; deploy scripts do not load any env file.
-
-## Local Setup
-
-1. Install PostgreSQL and create the local database:
-
-```bash
-createdb -U postgres gr8bookslite_dev
-```
-
-2. Create `.env`, then install dependencies:
-
-```bash
-cp .env.example .env
-corepack pnpm install
-```
-
-3. Set both local database URLs in `.env`:
+Use the pnpm version pinned in `package.json`. Install PostgreSQL and create the domain databases using your approved local database setup. Configure `.env` from `.env.example` and check the current environment rules before running database commands.
 
 ```env
-DATABASE_URL="postgresql://postgres:your_password@localhost:5432/gr8bookslite_dev?schema=public"
-DIRECT_URL="postgresql://postgres:your_password@localhost:5432/gr8bookslite_dev?schema=public"
+APP_ENV=local
+POSTGRES_URL=postgresql://postgres:your_password@127.0.0.1:5432
 ```
 
-4. Apply migrations and start the API:
+`POSTGRES_URL` must omit the database path. URL-encode credentials. See `src/config/environment.ts` and the environment example for the remaining required authentication and provider settings; do not copy staging credentials into local configuration.
 
 ```bash
-corepack pnpm run db:migrate:local
-corepack pnpm run dev
+pnpm install --frozen-lockfile
+pnpm run db:validate:local
+# Applies local Core and Books migrations; inspect the migration plan first.
+pnpm run db:migrate:local
+pnpm run dev
 ```
 
-`corepack pnpm run dev` regenerates the Prisma client and starts NestJS in watch mode. The local wrapper requires `.env`, makes its values override exported shell variables, and rejects non-local database hosts. Seeds and maintenance scripts also refuse to modify a non-local database.
+Install generates the four Prisma clients without connecting to a database. Regenerate them after schema changes with `pnpm run db:generate:local`. Database mutation commands require approval and the matching environment guard.
 
-## Prisma Workflow
+The API defaults to `http://localhost:3000/api/v1`; the frontend defaults to port 3001. Swagger is served at `/api/docs` and JSON at `/api/docs-json` when enabled. Browser requests use the frontend's same-origin BFF, which forwards the HttpOnly session token as a Bearer token.
 
-For the beginner-friendly Prisma command flow used in this repo, read:
+## Authentication and authorization
 
-- [docs/guides/database/PRISMA_WORKFLOW.md](docs/guides/database/PRISMA_WORKFLOW.md)
+JWT authentication rebuilds the current user context from backend records. Global DTO validation rejects unknown fields. Frontend visibility is a UX control; API services must enforce authorization independently.
 
-## Useful Commands
+Users belong to companies through memberships. Subscriptions belong to companies. Module entitlement comes from a usable subscription plan plus active add-on grants; user roles and branch permissions further restrict access. Sidebar defaults come from plan templates and user preference deltas, without materialized per-user sidebar rows.
+
+See `docs/security/access-control-security-review-2026-09.md` for historical findings and the follow-up status. Do not assume a documented security recommendation has already been implemented.
+
+## Verification and API generation
 
 ```bash
-# run backend in watch mode
-corepack pnpm run dev
-
-# run backend in debug watch mode
-corepack pnpm run dev:debug
-
-# regenerate and validate Prisma locally
-corepack pnpm run db:generate:local
-corepack pnpm run db:validate:local
-
-# format prisma schema
-corepack pnpm run db:format
-
-# create and apply a migration locally
-corepack pnpm run db:migrate:local -- --name your_migration_name
-
-# create a migration without applying it
-corepack pnpm run db:migrate:create:local -- --name your_migration_name
-
-# inspect, reset, seed, or open the local database
-corepack pnpm run db:status:local
-corepack pnpm run db:verify:local
-corepack pnpm run db:reset:local
-corepack pnpm run db:seed:local
-corepack pnpm run db:bootstrap-admin:local
-corepack pnpm run db:studio:local
-
-# deploy committed migrations using host-provided environment variables
-corepack pnpm run db:migrate:staging
-
-# build project
-corepack pnpm run build
-
-# type-check project
-corepack pnpm run typecheck
-
-# lint and auto-fix
-corepack pnpm run lint
-
-# run tests
-corepack pnpm run test
+pnpm run lint:check
+pnpm run typecheck
+pnpm test --runInBand
+pnpm run test:prisma-foundation
+pnpm run test:e2e --runInBand
+pnpm run build
+pnpm run openapi:generate
 ```
 
-## Render And Neon Staging
+`openapi:generate` builds the backend and exports `openapi.json`. After it succeeds, run `pnpm api:generate` in `gr8bookslite-frontend`, then verify the frontend. Orval reads the sibling backend contract and overwrites its generated API directory. Generated output must not be hand-edited.
 
-Set `DATABASE_URL` and `DIRECT_URL` in the Render dashboard. Use the Neon pooled URL for `DATABASE_URL` and the Neon direct URL for `DIRECT_URL`. Do not upload `.env` to Render.
+## Database and deployment guidance
 
-Render commands:
+Read `docs/guides/database/PRISMA_WORKFLOW.md` for domain schema commands and `docs/deployment/` for deployment-specific instructions. Staging and production migration commands use host-provided environment values and apply committed Core and Books migrations. Application startup does not run migrations.
 
-```text
-Build Command: corepack pnpm install --frozen-lockfile --prod=false && corepack pnpm run build
-Pre-Deploy Command: corepack pnpm run db:migrate:staging && corepack pnpm run db:verify:staging
-Start Command: corepack pnpm run start:staging
-```
+Do not use local reset, migration-development, or full fixture-seed commands against shared, staging, or production databases. Inspect the current scripts before following an older runbook: several historical reports describe a single database or earlier Render/Neon deployment.
 
-`--prod=false` ensures the Nest CLI and TypeScript build tools remain installed when Render uses `NODE_ENV=production`. `db:migrate:staging` runs separately before application startup, requires `APP_ENV=staging`, validates the configured database fingerprint, and only applies committed migrations. `db:verify:staging` then checks connectivity, migration status, and the permission architecture. `start:staging` validates the same environment before starting the server and never runs migrations. Schema changes must be created and tested against local PostgreSQL, committed under `prisma/migrations`, and deployed through Render. Do not run `migrate dev`, `db push`, or `migrate reset` against Neon staging.
+## Documentation
 
-## Copy Neon Staging Data Locally
-
-Use the Neon direct connection string for the dump. The flags avoid restoring Neon-specific ownership and grants:
-
-```bash
-pg_dump --no-owner --no-acl "$NEON_DIRECT_URL" > neon_backup.sql
-dropdb -U postgres gr8bookslite_dev
-createdb -U postgres gr8bookslite_dev
-psql -U postgres -d gr8bookslite_dev < neon_backup.sql
-```
-
-Backups can contain sensitive staging data. Store them only temporarily and never commit them. See [docs/agents/platform/database/LOCAL_DATABASE_SETUP.md](docs/agents/platform/database/LOCAL_DATABASE_SETUP.md) for the detailed workflow.
-
-## Progress Checklist
-
-- [x] NestJS project setup
-- [x] Prisma and PostgreSQL integration
-- [x] Neon cloud PostgreSQL setup
-- [x] User entity and user module
-- [x] Company and membership schema
-- [x] JWT authentication
-- [x] Role-based access control
-- [x] API versioning with `/api/v1`
-- [x] Registration flow with email verification
-- [x] Initial onboarding backend for plan and billing staging
-- [x] Protected user endpoints
-- [ ] Company management module
-- [ ] Finalize company onboarding and create company-level subscriptions
-- [ ] ERP business modules
-- [ ] Refresh tokens
-- [ ] Audit logs
-- [ ] Unit and integration test coverage expansion
-
-## Notes
-
-- Registration creates a user first and verifies email before company setup.
-- After onboarding is completed, the registering account should become the first `MembershipRole.ADMIN` member of the created company.
-- Users can belong to multiple companies through the `Membership` table.
-- Subscription enforcement is company-based, not user-based.
-- A temporary onboarding draft may exist before company creation, but it does not grant access and does not replace `CompanySubscription`.
-- `SUPER_ADMIN` can bypass normal role restrictions.
-- Global validation is enabled and unknown request fields are rejected.
-- Controllers are versioned with NestJS built-in URI versioning.
-- The app is structured to keep modules reusable as the API grows into future versions.
-
-## Suggested Next Steps
-
-- Add company CRUD endpoints
-- Finish onboarding company-details endpoint that creates `Company`, `Membership`, and `CompanySubscription`
-- Add company user management so the admin can invite or create users under the company
-- Add invitation or membership assignment flow
-- Scope user listing by company for admin users
-- Add refresh token support
-- Add more tests for auth and role guards
+- `AGENTS.md`: engineering and regression policy.
+- `docs/README.md`: documentation directory map.
+- `docs/agents/guides/`: integration and modularity guidance.
+- `docs/modules/`: feature contracts, verified decisions, and regressions.
+- `docs/architecture/`: system design and historical migration reports.

@@ -460,6 +460,8 @@ export class CollectionReceiptService {
     const collectionReceiptId = parsePositiveBigIntId(id);
     const current = await this.findReceiptOrThrow(companyId, collectionReceiptId);
     const targetStatus = await this.resolveSubmissionStatus(companyId, requestedStatus);
+    if (current.status === CollectionReceiptStatus.CANCELLED) this.ensureCan(user, companyId, PermissionAction.UNCANCEL);
+    await this.assertNotDecidedOutsideApproval(companyId, current, targetStatus);
 
     if (current.status === targetStatus) {
       return {
@@ -491,6 +493,7 @@ export class CollectionReceiptService {
       if (latest.status !== current.status || latest.transactionNo !== current.transactionNo) {
         throw new ConflictException('Collection receipt changed while updating its status. Refresh and try again.');
       }
+      if (current.status === CollectionReceiptStatus.CANCELLED) await this.assertUncancelAvailable(tx, user, latest);
       if (targetStatus === CollectionReceiptStatus.POSTED) {
         await assertCollectionReceiptInvoiceBalance(tx, companyId, collectionReceiptId);
         await assertFirstInvoiceForCollection(tx, companyId, collectionReceiptId);
@@ -514,6 +517,7 @@ export class CollectionReceiptService {
         where: { id: collectionReceiptId },
         data: {
           ...this.getStatusAuditData(targetStatus, user.id),
+          ...(current.status === CollectionReceiptStatus.CANCELLED ? { cancelledAt: null, cancelledByUserId: null } : {}),
           status: targetStatus,
           transactionNo,
           ...(transactionNo !== current.transactionNo && current.receiptNo === current.transactionNo ? { receiptNo: transactionNo } : {}),
@@ -1169,11 +1173,65 @@ export class CollectionReceiptService {
     return branch.id;
   }
 
+  /**
+   * Uncancel puts the receipt back to Draft, where it holds its check numbers, copied sources and fund link again.
+   * It is allowed only while all of them are still available; otherwise the receipt stays cancelled.
+   */
+  private async assertUncancelAvailable(
+    tx: Prisma.TransactionClient,
+    user: AuthUser,
+    receipt: Prisma.CollectionReceiptGetPayload<{ include: typeof CollectionReceiptInclude }>,
+  ) {
+    try {
+      if (receipt.fromBankId)
+        await assertBankCheckNumbersAvailable(tx, {
+          companyId: receipt.companyId,
+          bankId: receipt.fromBankId,
+          checkNumbers: receipt.details.map((detail) => detail.checkNo ?? ''),
+          document: 'CR',
+          documentId: receipt.id,
+        });
+      const refundLink = await tx.cashAdvanceSettlementDocument.findUnique({ where: { collectionReceiptId: receipt.id } });
+      if (refundLink) {
+        await this.cashAdvanceSettlementService.lockAdvanceForSettlement(tx, refundLink.cashAdvanceId);
+        await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
+          advanceId: refundLink.cashAdvanceId,
+          documentType: 'CR',
+          documentId: receipt.id,
+          purpose: CashAdvanceSettlementDocumentPurpose.REFUND,
+        });
+      }
+      await assertCollectionReceiptInvoiceBalance(tx, receipt.companyId, receipt.id);
+      await this.fundLifecycle?.checkFundDocumentLink(tx, 'CR', receipt.id, { isSubmission: false });
+    } catch (error) {
+      if (error instanceof BadRequestException || error instanceof ConflictException) {
+        throw new BadRequestException(`Cannot uncancel ${receipt.transactionNo}: ${error.message}`);
+      }
+      throw error;
+    }
+  }
+
+  /** Approve and Disapprove of a submitted receipt belong to its approver in Approval Management. */
+  private async assertNotDecidedOutsideApproval(
+    companyId: number,
+    current: { status: CollectionReceiptStatus; transactionNo: string },
+    targetStatus: CollectionReceiptStatus,
+  ) {
+    if (current.status !== CollectionReceiptStatus.FOR_APPROVAL) return;
+    if (targetStatus !== CollectionReceiptStatus.POSTED && targetStatus !== CollectionReceiptStatus.DISAPPROVED) return;
+    const approval = await this.prisma.approvalTransaction.findFirst({
+      where: { companyId, moduleScope: CollectionReceiptModuleCode, referenceNo: current.transactionNo },
+      select: { id: true },
+    });
+    if (approval) throw new BadRequestException('Approve or disapprove this collection receipt through Approval Management.');
+  }
+
   private ensureStatusTransitionAllowed(currentStatus: CollectionReceiptStatus, targetStatus: CollectionReceiptStatus) {
     const allowedStatuses: Record<CollectionReceiptStatus, CollectionReceiptStatus[]> = {
-      [CollectionReceiptStatus.CANCELLED]: [],
+      // Uncancel returns the receipt to Draft when it is still available (assertUncancelAvailable).
+      [CollectionReceiptStatus.CANCELLED]: [CollectionReceiptStatus.DRAFT],
       [CollectionReceiptStatus.DISAPPROVED]: [CollectionReceiptStatus.DRAFT],
-      [CollectionReceiptStatus.DRAFT]: [CollectionReceiptStatus.CANCELLED, CollectionReceiptStatus.DISAPPROVED, CollectionReceiptStatus.FOR_APPROVAL],
+      [CollectionReceiptStatus.DRAFT]: [CollectionReceiptStatus.CANCELLED, CollectionReceiptStatus.FOR_APPROVAL],
       // Posting is performed by Approval Management after its approval workflow succeeds.
       [CollectionReceiptStatus.FOR_APPROVAL]: [CollectionReceiptStatus.CANCELLED, CollectionReceiptStatus.DISAPPROVED],
       [CollectionReceiptStatus.POSTED]: [],
@@ -1340,6 +1398,7 @@ export class CollectionReceiptService {
       canExport: this.can(user, companyId, PermissionAction.EXPORT),
       canPost: this.can(user, companyId, PermissionAction.UPDATE),
       canUpdate: this.can(user, companyId, PermissionAction.UPDATE),
+      canUncancel: this.can(user, companyId, PermissionAction.UNCANCEL),
       canView: this.can(user, companyId, PermissionAction.VIEW),
     };
   }

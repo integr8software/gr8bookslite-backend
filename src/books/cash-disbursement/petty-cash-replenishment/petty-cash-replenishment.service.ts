@@ -29,7 +29,9 @@ import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { resolveTaxId } from '../../../common/utils/tax.util';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
+  pickRequestedTransactionNumber,
   resolveTransactionNumberForCompanyBranch,
+  resolveUnissuedTransactionNumber,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreatePettyCashReplenishmentDto } from './dto/create-petty-cash-replenishment.dto';
 import { GetPettyCashReplenishmentListQueryDto } from './dto/get-petty-cash-replenishment-list-query.dto';
@@ -274,10 +276,22 @@ export class PettyCashReplenishmentService {
                 companyId,
                 moduleCode: PettyCashReplenishmentModuleCode,
                 requestedTransactionNumber: inputNo,
+                isIssued: (value) => this.isTransactionNoIssued(tx, companyId, value),
               },
               this.core.numberingReferences(),
             )
-          : temporaryTransactionNo!;
+          : await resolveUnissuedTransactionNumber(
+              tx,
+              {
+                branchUnitId,
+                companyId,
+                moduleCode: PettyCashReplenishmentModuleCode,
+                requestedTransactionNumber: inputNo,
+                temporaryTransactionNumber: temporaryTransactionNo!,
+                isIssued: (value) => this.isTransactionNoIssued(tx, companyId, value),
+              },
+              this.core.numberingReferences(),
+            );
 
       const existing = await tx.pettyCashReplenishment.findFirst({
         where: { companyId, transactionNo: assignedNo, deletedAt: null },
@@ -438,21 +452,37 @@ export class PettyCashReplenishmentService {
               this.core.numberingReferences(),
             )))
           : null;
+      const numberingBranchUnitId = branchUnitId ?? (await this.resolveBranchUnitId(companyId));
+      // A still-unissued record keeps its MANUAL number; a re-opened issued record falls back to its new temporary ID.
+      const requestedTransactionNo = dto.transactionNo ?? (existing.temporaryTransactionNo ? existing.transactionNo : null);
+      const isIssued = (value: string) => this.isTransactionNoIssued(tx, companyId, value, recordId);
       const assignedTransactionNo =
         targetStatus === PettyCashReplenishmentStatus.APPROVED && existing.temporaryTransactionNo
           ? await resolveTransactionNumberForCompanyBranch(
               tx,
               {
-                branchUnitId: branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
+                branchUnitId: numberingBranchUnitId,
                 companyId,
                 moduleCode: PettyCashReplenishmentModuleCode,
-                requestedTransactionNumber: null,
+                requestedTransactionNumber: pickRequestedTransactionNumber(existing.temporaryTransactionNo, requestedTransactionNo),
+                isIssued,
               },
               this.core.numberingReferences(),
             )
           : targetStatus === PettyCashReplenishmentStatus.APPROVED
             ? existing.transactionNo
-            : temporaryTransactionNo!;
+            : await resolveUnissuedTransactionNumber(
+                tx,
+                {
+                  branchUnitId: numberingBranchUnitId,
+                  companyId,
+                  moduleCode: PettyCashReplenishmentModuleCode,
+                  requestedTransactionNumber: requestedTransactionNo,
+                  temporaryTransactionNumber: temporaryTransactionNo!,
+                  isIssued,
+                },
+                this.core.numberingReferences(),
+              );
       this.assertUniquePettyCashVoucherNumbers(dto.details);
       await this.validatePettyCashSourceDetails(tx, {
         branchUnitId,
@@ -595,7 +625,8 @@ export class PettyCashReplenishmentService {
             branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
             companyId,
             moduleCode: PettyCashReplenishmentModuleCode,
-            requestedTransactionNumber: null,
+            requestedTransactionNumber: pickRequestedTransactionNumber(existing.temporaryTransactionNo, existing.transactionNo),
+            isIssued: (value) => this.isTransactionNoIssued(tx, companyId, value, recordId),
           },
           this.core.numberingReferences(),
         );
@@ -1229,6 +1260,11 @@ export class PettyCashReplenishmentService {
     }
 
     return { party, project, responsibilityCenter };
+  }
+
+  private async isTransactionNoIssued(tx: Prisma.TransactionClient, companyId: number, transactionNo: string, excludedId?: bigint) {
+    const count = await tx.pettyCashReplenishment.count({ where: { companyId, transactionNo, ...(excludedId ? { id: { not: excludedId } } : {}) } });
+    return count > 0;
   }
 
   private async resolveBranchUnitId(companyId: number, branchUnitId?: number): Promise<number> {

@@ -245,8 +245,38 @@ describe('PurchaseOrderService.appendNewPurchaseRequestLines', () => {
     const tx = {
       purchaseRequestEntry: {
         findMany: jest.fn<() => Promise<unknown[]>>().mockResolvedValue([
-          { id: 1n, qty: 3, cost: 2000, description: 'Tape', itemId: 'i3', itemCode: 'I000003', barcode: null, uom: 'PC', lotNo: null, vatInclusive: false, serviceMaintenanceId: null, responsibilityCenterId: null, responsibilityCenterName: null, purchaseRequest: { transNo: 'PR000001' } },
-          { id: 2n, qty: 1, cost: 150, description: 'Tissue', itemId: 'i4', itemCode: 'I000004', barcode: null, uom: 'PC', lotNo: null, vatInclusive: false, serviceMaintenanceId: null, responsibilityCenterId: null, responsibilityCenterName: null, purchaseRequest: { transNo: 'PR000001' } },
+          {
+            id: 1n,
+            qty: 3,
+            cost: 2000,
+            description: 'Tape',
+            itemId: 'i3',
+            itemCode: 'I000003',
+            barcode: null,
+            uom: 'PC',
+            lotNo: null,
+            vatInclusive: false,
+            serviceMaintenanceId: null,
+            responsibilityCenterId: null,
+            responsibilityCenterName: null,
+            purchaseRequest: { transNo: 'PR000001' },
+          },
+          {
+            id: 2n,
+            qty: 1,
+            cost: 150,
+            description: 'Tissue',
+            itemId: 'i4',
+            itemCode: 'I000004',
+            barcode: null,
+            uom: 'PC',
+            lotNo: null,
+            vatInclusive: false,
+            serviceMaintenanceId: null,
+            responsibilityCenterId: null,
+            responsibilityCenterName: null,
+            purchaseRequest: { transNo: 'PR000001' },
+          },
         ]),
         findFirst: jest.fn<() => Promise<unknown>>().mockResolvedValue({ id: 2n, purchaseRequest: { status: 'POSTED', transNo: 'PR000001' } }),
       },
@@ -277,7 +307,16 @@ describe('PurchaseOrderService.appendNewPurchaseRequestLines', () => {
 
     const created = createMany.mock.calls[0]?.[0].data ?? [];
     expect(created).toHaveLength(1);
-    expect(created[0]).toMatchObject({ purchaseOrderId: 9n, lineNo: 2, purchaseRequestEntryId: 2n, description: 'Tissue', vatable: true, vatInclusive: true, atcCode: 'WC100', ewt: '1%' });
+    expect(created[0]).toMatchObject({
+      purchaseOrderId: 9n,
+      lineNo: 2,
+      purchaseRequestEntryId: 2n,
+      description: 'Tissue',
+      vatable: true,
+      vatInclusive: true,
+      atcCode: 'WC100',
+      ewt: '1%',
+    });
     expect(String(created[0]?.poQty)).toBe('1');
     expect(orderUpdate).toHaveBeenCalled();
   });

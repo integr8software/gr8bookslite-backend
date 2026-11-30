@@ -15,7 +15,7 @@ export class PettyCashVoucherResponseDto {
   @ApiProperty({ description: 'Transaction Number', example: 'PCV-2026-000001' })
   transactionNo: string;
 
-  @ApiPropertyOptional({ description: 'Temporary transaction number while in draft', example: 'PCV-2026-TMP-000001' })
+  @ApiPropertyOptional({ description: 'Temporary transaction number while in draft', example: 'PCVTMP-000001' })
   temporaryTransactionNo?: string | null;
 
   @ApiProperty({ description: 'Document Date', example: '2026-05-21' })

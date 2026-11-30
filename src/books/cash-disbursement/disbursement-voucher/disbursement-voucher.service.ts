@@ -49,8 +49,10 @@ import { PettyCashReplenishmentCopySourceService } from '../petty-cash-replenish
 import { RevolvingFundReplenishmentCopySourceService } from '../revolving-fund-replenishment/copy-from/revolving-fund-replenishment-copy-source.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
+  pickRequestedTransactionNumber,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
+  resolveUnissuedTransactionNumber,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { DisbursementVoucherDetailDto } from './dto/disbursement-voucher-detail.dto';
 import { CreateDisbursementVoucherDto } from './dto/create-disbursement-voucher.dto';
@@ -270,13 +272,10 @@ export class DisbursementVoucherService {
           details: effectiveDto.details ?? [],
           document: 'DV',
         });
-        const transactionNo =
-          temporaryTransactionNo ??
-          (await this.resolveTransactionNumberForCreate(tx, {
-            branchUnitId,
-            companyId,
-            requestedTransactionNo: effectiveDto.voucherNo || effectiveDto.transactionNo,
-          }));
+        const requestedTransactionNo = effectiveDto.voucherNo || effectiveDto.transactionNo;
+        const transactionNo = temporaryTransactionNo
+          ? await this.resolveUnissuedTransactionNumber(tx, { branchUnitId, companyId, requestedTransactionNo, temporaryTransactionNo })
+          : await this.resolveTransactionNumberForCreate(tx, { branchUnitId, companyId, requestedTransactionNo });
         await this.accountsPayableVoucherCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
           companyId,
@@ -542,15 +541,29 @@ export class DisbursementVoucherService {
           document: 'DV',
           documentId: voucherId,
         });
-        const transactionNo =
-          temporaryTransactionNo ??
-          (await this.resolveTransactionNumberForUpdate(tx, {
-            branchUnitId,
-            companyId,
-            currentTransactionNo: current.transactionNo,
-            excludedVoucherId: voucherId,
-            requestedTransactionNo: effectiveDto.voucherNo || effectiveDto.transactionNo,
-          }));
+        const requestedTransactionNo = effectiveDto.voucherNo || effectiveDto.transactionNo;
+        const transactionNo = temporaryTransactionNo
+          ? await this.resolveUnissuedTransactionNumber(tx, {
+              branchUnitId,
+              companyId,
+              excludedVoucherId: voucherId,
+              requestedTransactionNo,
+              temporaryTransactionNo,
+            })
+          : current.temporaryTransactionNo
+            ? await this.resolveTransactionNumberForCreate(tx, {
+                branchUnitId,
+                companyId,
+                excludedVoucherId: voucherId,
+                requestedTransactionNo: pickRequestedTransactionNumber(current.temporaryTransactionNo, requestedTransactionNo, current.transactionNo),
+              })
+            : await this.resolveTransactionNumberForUpdate(tx, {
+                branchUnitId,
+                companyId,
+                currentTransactionNo: current.transactionNo,
+                excludedVoucherId: voucherId,
+                requestedTransactionNo,
+              });
         await this.accountsPayableVoucherCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
           companyId,
@@ -814,6 +827,17 @@ export class DisbursementVoucherService {
     }
 
     const voucher = await this.prisma.$transaction(async (tx) => {
+      // A draft leaving DRAFT through a status change is issued here, like a submitting update.
+      if (current.temporaryTransactionNo && targetStatus !== DisbursementVoucherStatus.DRAFT && targetStatus !== DisbursementVoucherStatus.CANCELLED) {
+        const branchUnitId = current.branchUnitId ?? (await this.resolveBranchUnitId(companyId));
+        auditData.transactionNo = await this.resolveTransactionNumberForCreate(tx, {
+          branchUnitId,
+          companyId,
+          excludedVoucherId: voucherId,
+          requestedTransactionNo: pickRequestedTransactionNumber(current.temporaryTransactionNo, current.transactionNo),
+        });
+        auditData.temporaryTransactionNo = null;
+      }
       const updated = await tx.disbursementVoucher.update({
         where: { id: voucherId },
         data: auditData,
@@ -1528,7 +1552,12 @@ export class DisbursementVoucherService {
 
   private async resolveTransactionNumberForCreate(
     tx: Prisma.TransactionClient,
-    { branchUnitId, companyId, requestedTransactionNo }: { branchUnitId: number; companyId: number; requestedTransactionNo?: string | null },
+    {
+      branchUnitId,
+      companyId,
+      excludedVoucherId,
+      requestedTransactionNo,
+    }: { branchUnitId: number; companyId: number; excludedVoucherId?: bigint; requestedTransactionNo?: string | null },
   ) {
     const transactionNumber = await resolveTransactionNumberForCompanyBranch(
       tx,
@@ -1537,12 +1566,36 @@ export class DisbursementVoucherService {
         companyId,
         moduleCode: DisbursementVoucherModuleCode,
         requestedTransactionNumber: cleanOptional(requestedTransactionNo),
-        isIssued: (transactionNo, context) => this.isTransactionNoIssued(tx, companyId, branchUnitId, transactionNo, context.scope),
+        isIssued: (transactionNo, context) => this.isTransactionNoIssued(tx, companyId, branchUnitId, transactionNo, context.scope, excludedVoucherId),
       },
       this.core.numberingReferences(),
     );
 
     return transactionNumber;
+  }
+
+  private resolveUnissuedTransactionNumber(
+    tx: Prisma.TransactionClient,
+    {
+      branchUnitId,
+      companyId,
+      excludedVoucherId,
+      requestedTransactionNo,
+      temporaryTransactionNo,
+    }: { branchUnitId: number; companyId: number; excludedVoucherId?: bigint; requestedTransactionNo?: string | null; temporaryTransactionNo: string },
+  ) {
+    return resolveUnissuedTransactionNumber(
+      tx,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: DisbursementVoucherModuleCode,
+        requestedTransactionNumber: requestedTransactionNo,
+        temporaryTransactionNumber: temporaryTransactionNo,
+        isIssued: (transactionNo, context) => this.isTransactionNoIssued(tx, companyId, branchUnitId, transactionNo, context.scope, excludedVoucherId),
+      },
+      this.core.numberingReferences(),
+    );
   }
 
   private async resolveTransactionNumberForUpdate(
@@ -1873,7 +1926,8 @@ const allowedStatusTransitions: Record<DisbursementVoucherStatus, readonly Disbu
     DisbursementVoucherStatus.DISAPPROVED,
     DisbursementVoucherStatus.CANCELLED,
   ],
-  [DisbursementVoucherStatus.POSTED]: [DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.CANCELLED],
+  // Posted is final (see assertTransactionStatusChange); undoing it needs Void or Reverse.
+  [DisbursementVoucherStatus.POSTED]: [],
   [DisbursementVoucherStatus.DISAPPROVED]: [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.CANCELLED],
   [DisbursementVoucherStatus.CANCELLED]: [],
   [DisbursementVoucherStatus.CLOSED]: [],

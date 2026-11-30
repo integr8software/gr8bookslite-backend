@@ -35,6 +35,7 @@ import {
   formatTransactionNumber,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberSequenceForCompanyBranch,
+  pickRequestedTransactionNumber,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { ApprovalTransactionActionDto } from './dto/approval-transaction-action.dto';
 import { CashAdvanceSettingsService } from '../../cash-disbursement/cash-advance/settings/cash-advance-settings.service';
@@ -2830,6 +2831,27 @@ export class ApprovalManagementService {
             ? await db.purchaseOrder.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { temporaryId: true, transNo: true } })
             : null;
       const existingPurchaseOfficialNumber = getExistingOfficialPurchaseNumber(sourcePurchaseTransaction);
+      // DV/PCV/PCR keep an already issued number; an unissued one keeps a MANUAL number typed on the draft.
+      const sourceFundVoucher =
+        header.referenceType === 'DV'
+          ? await db.disbursementVoucher.findFirst({
+              where: { companyId: header.companyId, id: header.referenceId },
+              select: { temporaryTransactionNo: true, transactionNo: true },
+            })
+          : header.referenceType === 'PCV'
+            ? await db.pettyCashVoucher.findFirst({
+                where: { companyId: header.companyId, id: header.referenceId },
+                select: { temporaryTransactionNo: true, transactionNo: true },
+              })
+            : header.referenceType === 'PCR'
+              ? await db.pettyCashReplenishment.findFirst({
+                  where: { companyId: header.companyId, id: header.referenceId },
+                  select: { temporaryTransactionNo: true, transactionNo: true },
+                })
+              : null;
+      const fundVoucherNumber = typeof sourceFundVoucher?.transactionNo === 'string' ? sourceFundVoucher.transactionNo : undefined;
+      const fundVoucherTemporaryNumber = typeof sourceFundVoucher?.temporaryTransactionNo === 'string' ? sourceFundVoucher.temporaryTransactionNo : undefined;
+      const existingFundVoucherNumber = fundVoucherNumber && !fundVoucherTemporaryNumber && !fundVoucherNumber.includes('TMP-') ? fundVoucherNumber : undefined;
       let linkedDeliveryReceiptNumber: string | undefined;
       if (
         header.referenceType === 'DR' &&
@@ -2867,6 +2889,7 @@ export class ApprovalManagementService {
       }
       const officialNumber =
         existingPurchaseOfficialNumber ??
+        existingFundVoucherNumber ??
         (typeof sourceJournalVoucher?.transactionNo === 'string' && sourceJournalVoucher.transactionNo !== sourceJournalVoucher.temporaryId
           ? sourceJournalVoucher.transactionNo
           : typeof sourceReceipt?.transactionNo === 'string' && sourceReceipt.transactionNo !== sourceReceipt.temporaryId
@@ -2883,8 +2906,11 @@ export class ApprovalManagementService {
                     branchUnitId,
                     companyId: header.companyId,
                     moduleCode: header.referenceType === 'BILL' ? 'B' : header.referenceType === 'SALE' ? 'SI' : header.referenceType,
-                    isIssued: (transactionNumber, context) =>
-                      isApprovalSourceNumberIssued(db, header.referenceType, header.companyId, branchUnitId, transactionNumber, context.scope),
+                    requestedTransactionNumber: pickRequestedTransactionNumber(fundVoucherTemporaryNumber, fundVoucherNumber),
+                    // The MANUAL number typed on the draft already belongs to this record.
+                    isIssued: async (transactionNumber, context) =>
+                      transactionNumber !== fundVoucherNumber &&
+                      (await isApprovalSourceNumberIssued(db, header.referenceType, header.companyId, branchUnitId, transactionNumber, context.scope)),
                   },
                   this.core ? this.core.numberingReferences() : undefined,
                 ))));

@@ -402,6 +402,8 @@ export class ProvisionalReceiptService {
     const provisionalReceiptId = parsePositiveBigIntId(id);
     const current = await this.findReceiptOrThrow(companyId, provisionalReceiptId);
     const targetStatus = await this.resolveSubmissionStatus(companyId, requestedStatus);
+    if (current.status === ProvisionalReceiptStatus.CANCELLED) this.ensureCan(user, companyId, PermissionAction.UNCANCEL);
+    await this.assertNotDecidedOutsideApproval(companyId, current, targetStatus);
 
     if (current.status === targetStatus) {
       return {
@@ -433,6 +435,7 @@ export class ProvisionalReceiptService {
       if (latest.status !== current.status || latest.transactionNo !== current.transactionNo) {
         throw new ConflictException('Provisional receipt changed while updating its status. Refresh and try again.');
       }
+      if (current.status === ProvisionalReceiptStatus.CANCELLED) await this.assertUncancelAvailable(tx, user, latest);
       const transactionNo =
         targetStatus === ProvisionalReceiptStatus.POSTED && current.temporaryId && current.transactionNo === current.temporaryId
           ? await this.resolveTransactionNumberForCreate(tx, { branchUnitId: current.branchUnitId, companyId, requestedTransactionNo: null })
@@ -441,6 +444,7 @@ export class ProvisionalReceiptService {
         where: { id: provisionalReceiptId },
         data: {
           ...this.getStatusAuditData(targetStatus, user.id),
+          ...(current.status === ProvisionalReceiptStatus.CANCELLED ? { cancelledAt: null, cancelledByUserId: null } : {}),
           status: targetStatus,
           transactionNo,
           ...(transactionNo !== current.transactionNo && current.receiptNo === current.transactionNo ? { receiptNo: transactionNo } : {}),
@@ -1032,11 +1036,53 @@ export class ProvisionalReceiptService {
     return branch.id;
   }
 
+  /**
+   * Uncancel puts the receipt back to Draft, where it holds its check numbers, copied sources and fund link again.
+   * It is allowed only while all of them are still available; otherwise the receipt stays cancelled.
+   */
+  private async assertUncancelAvailable(
+    tx: Prisma.TransactionClient,
+    user: AuthUser,
+    receipt: Prisma.ProvisionalReceiptGetPayload<{ include: typeof ProvisionalReceiptInclude }>,
+  ) {
+    try {
+      if (receipt.fromBankId)
+        await assertBankCheckNumbersAvailable(tx, {
+          companyId: receipt.companyId,
+          bankId: receipt.fromBankId,
+          checkNumbers: receipt.details.map((detail) => detail.checkNo ?? ''),
+          document: 'PVR',
+          documentId: receipt.id,
+        });
+    } catch (error) {
+      if (error instanceof BadRequestException || error instanceof ConflictException) {
+        throw new BadRequestException(`Cannot uncancel ${receipt.transactionNo}: ${error.message}`);
+      }
+      throw error;
+    }
+  }
+
+  /** Approve and Disapprove of a submitted receipt belong to its approver in Approval Management. */
+  private async assertNotDecidedOutsideApproval(
+    companyId: number,
+    current: { status: ProvisionalReceiptStatus; transactionNo: string },
+    targetStatus: ProvisionalReceiptStatus,
+  ) {
+    if (current.status !== ProvisionalReceiptStatus.FOR_APPROVAL) return;
+    if (targetStatus !== ProvisionalReceiptStatus.POSTED && targetStatus !== ProvisionalReceiptStatus.DISAPPROVED) return;
+    const approval = await this.prisma.approvalTransaction.findFirst({
+      where: { companyId, moduleScope: ProvisionalReceiptModuleCode, referenceNo: current.transactionNo },
+      select: { id: true },
+    });
+    if (approval) throw new BadRequestException('Approve or disapprove this provisional receipt through Approval Management.');
+  }
+
   private ensureStatusTransitionAllowed(currentStatus: ProvisionalReceiptStatus, targetStatus: ProvisionalReceiptStatus) {
     const allowedStatuses: Record<ProvisionalReceiptStatus, ProvisionalReceiptStatus[]> = {
-      [ProvisionalReceiptStatus.CANCELLED]: [],
+      // Uncancel returns the receipt to Draft when it is still available (assertUncancelAvailable).
+      [ProvisionalReceiptStatus.CANCELLED]: [ProvisionalReceiptStatus.DRAFT],
       [ProvisionalReceiptStatus.DISAPPROVED]: [ProvisionalReceiptStatus.DRAFT],
-      [ProvisionalReceiptStatus.DRAFT]: [ProvisionalReceiptStatus.CANCELLED, ProvisionalReceiptStatus.DISAPPROVED, ProvisionalReceiptStatus.FOR_APPROVAL],
+      [ProvisionalReceiptStatus.DRAFT]: [ProvisionalReceiptStatus.CANCELLED, ProvisionalReceiptStatus.FOR_APPROVAL],
       [ProvisionalReceiptStatus.FOR_APPROVAL]: [ProvisionalReceiptStatus.CANCELLED, ProvisionalReceiptStatus.DISAPPROVED, ProvisionalReceiptStatus.POSTED],
       [ProvisionalReceiptStatus.POSTED]: [],
     };
@@ -1206,6 +1252,7 @@ export class ProvisionalReceiptService {
       canExport: this.can(user, companyId, PermissionAction.EXPORT),
       canPost: this.can(user, companyId, PermissionAction.UPDATE),
       canUpdate: this.can(user, companyId, PermissionAction.UPDATE),
+      canUncancel: this.can(user, companyId, PermissionAction.UNCANCEL),
       canView: this.can(user, companyId, PermissionAction.VIEW),
     };
   }

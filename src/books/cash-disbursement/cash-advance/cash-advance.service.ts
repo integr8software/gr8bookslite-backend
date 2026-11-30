@@ -14,7 +14,9 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
+  pickRequestedTransactionNumber,
   resolveTransactionNumberForCompanyBranch,
+  resolveUnissuedTransactionNumber,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import {
   CashAdvanceQuickEntryMaxRows,
@@ -289,19 +291,30 @@ export class CashAdvanceService {
             this.core.numberingReferences(),
           )
         : null;
-    const transactionNo =
-      temporaryTransactionNo ??
-      (await resolveTransactionNumberForCompanyBranch(
-        tx,
-        {
-          branchUnitId,
-          companyId,
-          moduleCode: CashAdvanceModuleCode,
-          requestedTransactionNumber: cleanOptional(dto.transactionNo ?? dto.transNo),
-          isIssued: (value) => this.isBatchNoIssued(companyId, value, tx),
-        },
-        this.core.numberingReferences(),
-      ));
+    const transactionNo = temporaryTransactionNo
+      ? await resolveUnissuedTransactionNumber(
+          tx,
+          {
+            branchUnitId,
+            companyId,
+            moduleCode: CashAdvanceModuleCode,
+            requestedTransactionNumber: dto.transactionNo ?? dto.transNo,
+            temporaryTransactionNumber: temporaryTransactionNo,
+            isIssued: (value) => this.isBatchNoIssued(companyId, value, tx),
+          },
+          this.core.numberingReferences(),
+        )
+      : await resolveTransactionNumberForCompanyBranch(
+          tx,
+          {
+            branchUnitId,
+            companyId,
+            moduleCode: CashAdvanceModuleCode,
+            requestedTransactionNumber: cleanOptional(dto.transactionNo ?? dto.transNo),
+            isIssued: (value) => this.isBatchNoIssued(companyId, value, tx),
+          },
+          this.core.numberingReferences(),
+        );
     const existing = await tx.cashAdvance.findFirst({
       where: { companyId, transactionNo },
       select: { id: true },
@@ -366,17 +379,31 @@ export class CashAdvanceService {
             overLimitAcknowledged: dto.overLimitAcknowledged,
           })
         : null;
-      const assignedBatchNo =
-        targetStatus === CashAdvanceStatus.DRAFT || !rows[0].temporaryTransactionNo
-          ? batchNo
+      const temporaryBatchNo = rows[0].temporaryTransactionNo;
+      const requestedBatchNo = dto.transactionNo ?? dto.transNo ?? batchNo;
+      const assignedBatchNo = !temporaryBatchNo
+        ? batchNo
+        : targetStatus === CashAdvanceStatus.DRAFT
+          ? await resolveUnissuedTransactionNumber(
+              tx,
+              {
+                branchUnitId,
+                companyId,
+                moduleCode: CashAdvanceModuleCode,
+                requestedTransactionNumber: requestedBatchNo,
+                temporaryTransactionNumber: temporaryBatchNo,
+                isIssued: (value) => this.isBatchNoIssued(companyId, value, tx, rows[0].id),
+              },
+              this.core.numberingReferences(),
+            )
           : await resolveTransactionNumberForCompanyBranch(
               tx,
               {
                 branchUnitId,
                 companyId,
                 moduleCode: CashAdvanceModuleCode,
-                requestedTransactionNumber: null,
-                isIssued: (value) => this.isBatchNoIssued(companyId, value, tx),
+                requestedTransactionNumber: pickRequestedTransactionNumber(temporaryBatchNo, requestedBatchNo),
+                isIssued: (value) => this.isBatchNoIssued(companyId, value, tx, rows[0].id),
               },
               this.core.numberingReferences(),
             );
@@ -500,8 +527,8 @@ export class CashAdvanceService {
                 branchUnitId: statusBranchUnitId,
                 companyId,
                 moduleCode: CashAdvanceModuleCode,
-                requestedTransactionNumber: null,
-                isIssued: (value) => this.isBatchNoIssued(companyId, value, tx),
+                requestedTransactionNumber: pickRequestedTransactionNumber(rows[0].temporaryTransactionNo, batchNo),
+                isIssued: (value) => this.isBatchNoIssued(companyId, value, tx, rows[0].id),
               },
               this.core.numberingReferences(),
             )
@@ -853,10 +880,10 @@ export class CashAdvanceService {
     return rows;
   }
 
-  private async isBatchNoIssued(companyId: number, transactionNo: string, tx: Prisma.TransactionClient = this.prisma) {
+  private async isBatchNoIssued(companyId: number, transactionNo: string, tx: Prisma.TransactionClient = this.prisma, excludedId?: bigint) {
     const batchNo = getBatchTransNo(transactionNo);
     const count = await tx.cashAdvance.count({
-      where: { companyId, transactionNo: batchNo },
+      where: { companyId, transactionNo: batchNo, ...(excludedId ? { id: { not: excludedId } } : {}) },
     });
     return count > 0;
   }

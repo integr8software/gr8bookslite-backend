@@ -35,6 +35,8 @@ import { resolveTaxId } from '../../../common/utils/tax.util';
 import {
   resolveTransactionNumberForCompanyBranch,
   generateTemporaryTransactionNumberForCompanyBranch,
+  pickRequestedTransactionNumber,
+  resolveUnissuedTransactionNumber,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreatePettyCashVoucherDto } from './dto/create-petty-cash-voucher.dto';
 import { GetPettyCashVoucherCopyFromCandidatesQueryDto } from './copy-from/dto/get-petty-cash-voucher-copy-from-candidates-query.dto';
@@ -381,18 +383,31 @@ export class PettyCashVoucherService {
               this.core.numberingReferences(),
             )
           : null;
-      const assignedNo =
-        temporaryTransactionNo ??
-        (await resolveTransactionNumberForCompanyBranch(
-          tx,
-          {
-            branchUnitId,
-            companyId,
-            moduleCode: PettyCashVoucherModuleCode,
-            requestedTransactionNumber: inputNo,
-          },
-          this.core.numberingReferences(),
-        ));
+      const isIssued = (value: string) => this.isTransactionNoIssued(tx, companyId, value);
+      const assignedNo = temporaryTransactionNo
+        ? await resolveUnissuedTransactionNumber(
+            tx,
+            {
+              branchUnitId,
+              companyId,
+              moduleCode: PettyCashVoucherModuleCode,
+              requestedTransactionNumber: inputNo,
+              temporaryTransactionNumber: temporaryTransactionNo,
+              isIssued,
+            },
+            this.core.numberingReferences(),
+          )
+        : await resolveTransactionNumberForCompanyBranch(
+            tx,
+            {
+              branchUnitId,
+              companyId,
+              moduleCode: PettyCashVoucherModuleCode,
+              requestedTransactionNumber: inputNo,
+              isIssued,
+            },
+            this.core.numberingReferences(),
+          );
 
       const existing = await tx.pettyCashVoucher.findFirst({
         where: { companyId, transactionNo: assignedNo, deletedAt: null },
@@ -541,17 +556,32 @@ export class PettyCashVoucherService {
               this.core.numberingReferences(),
             )))
           : null;
+      const requestedTransactionNo = dto.transactionNo ?? existing.transactionNo;
+      const isIssued = (value: string) => this.isTransactionNoIssued(tx, companyId, value, recordId);
+      // An issued number never changes on edit; only an unissued record gets (or keeps) its MANUAL/AUTO number here.
       const transactionNo =
         targetStatus === PettyCashVoucherStatus.DRAFT
-          ? temporaryTransactionNo!
-          : existing.temporaryTransactionNo || dto.transactionNo
+          ? await resolveUnissuedTransactionNumber(
+              tx,
+              {
+                branchUnitId: numberingBranchUnitId,
+                companyId,
+                moduleCode: PettyCashVoucherModuleCode,
+                requestedTransactionNumber: requestedTransactionNo,
+                temporaryTransactionNumber: temporaryTransactionNo!,
+                isIssued,
+              },
+              this.core.numberingReferences(),
+            )
+          : existing.temporaryTransactionNo
             ? await resolveTransactionNumberForCompanyBranch(
                 tx,
                 {
                   branchUnitId: numberingBranchUnitId,
                   companyId,
                   moduleCode: PettyCashVoucherModuleCode,
-                  requestedTransactionNumber: cleanOptional(dto.transactionNo),
+                  requestedTransactionNumber: pickRequestedTransactionNumber(existing.temporaryTransactionNo, requestedTransactionNo),
+                  isIssued,
                 },
                 this.core.numberingReferences(),
               )
@@ -1265,6 +1295,11 @@ export class PettyCashVoucherService {
     }
 
     return { party, project, responsibilityCenter };
+  }
+
+  private async isTransactionNoIssued(tx: Prisma.TransactionClient, companyId: number, transactionNo: string, excludedId?: bigint) {
+    const count = await tx.pettyCashVoucher.count({ where: { companyId, transactionNo, ...(excludedId ? { id: { not: excludedId } } : {}) } });
+    return count > 0;
   }
 
   private async resolveBranchUnitId(companyId: number, branchUnitId?: number): Promise<number> {

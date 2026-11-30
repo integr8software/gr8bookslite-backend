@@ -124,6 +124,7 @@ describe('OfficialReceiptService approval journal sync', () => {
       {
         persistence: {
           approvalRule: { findFirst: jest.fn().mockResolvedValue({ id: 1 }) },
+          approvalTransaction: { findFirst: jest.fn().mockResolvedValue(null) },
           $transaction: (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
         },
       } as unknown as BooksPrismaService,
@@ -166,7 +167,12 @@ describe('OfficialReceiptService concurrent posting', () => {
       officialReceipt: { findUniqueOrThrow: jest.fn().mockResolvedValue(posted), update },
     };
     const service = new OfficialReceiptService(
-      { persistence: { $transaction: (callback: (client: typeof tx) => Promise<unknown>) => callback(tx) } } as unknown as BooksPrismaService,
+      {
+        persistence: {
+          approvalTransaction: { findFirst: jest.fn().mockResolvedValue(null) },
+          $transaction: (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+        },
+      } as unknown as BooksPrismaService,
       dummyCore,
       { validatePersistedPayload: jest.fn() } as unknown as OfficialReceiptAccountingService,
       {} as JournalVoucherCopySourceService,
@@ -247,5 +253,75 @@ describe('OfficialReceiptService save submission and audit', () => {
         expect.anything(),
         expect.objectContaining({ advanceId: 9n, documentType: 'OR', documentId: 18n, purpose: 'REFUND' }),
       );
+  });
+});
+
+describe('OfficialReceiptService approval and uncancel status rules', () => {
+  const user = { id: 2, companyId: 12, permissions: ['OR:update', 'OR:uncancel'] } as AuthUser;
+  const baseReceipt = {
+    id: 8n,
+    branchUnitId: 4,
+    companyId: 12,
+    temporaryId: null,
+    transactionNo: 'OR-8',
+    partyCodeSnapshot: 'EMP-8',
+    currencyCode: 'PHP',
+    exchangeRate: 1,
+    grossAmount: 500,
+    fromBankId: null,
+    details: [{ checkNo: '', referenceNo: 'JV:JV-1:1', totalReceived: 500 }],
+    journalEntries: [],
+  };
+
+  function createService(current: Record<string, unknown>, options: { approval?: unknown; validateCopiedDetails?: jest.Mock } = {}) {
+    const update = jest.fn().mockResolvedValue({ ...current, status: OfficialReceiptStatus.DRAFT });
+    const tx = {
+      $executeRaw: jest.fn().mockResolvedValue(0),
+      cashAdvanceSettlementDocument: { findUnique: jest.fn().mockResolvedValue(null) },
+      officialReceipt: { findUniqueOrThrow: jest.fn().mockResolvedValue(current), update },
+      journalEntryHeader: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    };
+    const service = new OfficialReceiptService(
+      {
+        persistence: {
+          approvalTransaction: { findFirst: jest.fn().mockResolvedValue(options.approval ?? null) },
+          $transaction: (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+        },
+      } as unknown as BooksPrismaService,
+      dummyCore,
+      { validatePersistedPayload: jest.fn() } as unknown as OfficialReceiptAccountingService,
+      { validateCopiedDetails: options.validateCopiedDetails ?? jest.fn().mockResolvedValue(undefined) } as unknown as JournalVoucherCopySourceService,
+      {} as CashAdvanceSettlementService,
+    );
+    jest.spyOn(service as never, 'findReceiptOrThrow').mockResolvedValue(current as never);
+    jest.spyOn(service as never, 'attachJournalEntries').mockResolvedValue([current] as never);
+    jest.spyOn(service as never, 'mapReceiptsWithAuditUsers').mockResolvedValue([current] as never);
+    return { service, update };
+  }
+
+  it('rejects a direct post of a submitted receipt that has an approval transaction', async () => {
+    const { service, update } = createService({ ...baseReceipt, status: OfficialReceiptStatus.FOR_APPROVAL }, { approval: { id: 1 } });
+
+    await expect(service.updateStatus(user, '8', { status: 'POSTED' })).rejects.toThrow('through Approval Management');
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('uncancels to Draft and clears the cancel audit when the copied sources are still available', async () => {
+    const { service, update } = createService({ ...baseReceipt, status: OfficialReceiptStatus.CANCELLED });
+
+    await service.updateStatus(user, '8', { status: 'DRAFT' });
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: OfficialReceiptStatus.DRAFT, cancelledAt: null, cancelledByUserId: null }),
+      }),
+    );
+  });
+
+  it('keeps the receipt cancelled when a copied source is no longer available', async () => {
+    const validateCopiedDetails = jest.fn().mockRejectedValue(new BadRequestException('JV-1 line 1 has no remaining balance.'));
+    const { service, update } = createService({ ...baseReceipt, status: OfficialReceiptStatus.CANCELLED }, { validateCopiedDetails });
+
+    await expect(service.updateStatus(user, '8', { status: 'DRAFT' })).rejects.toThrow('Cannot uncancel OR-8: JV-1 line 1 has no remaining balance.');
+    expect(update).not.toHaveBeenCalled();
   });
 });

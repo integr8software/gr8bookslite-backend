@@ -276,7 +276,7 @@ describe('JournalVoucherService', () => {
       [JournalVoucherStatus.FOR_APPROVAL, JournalVoucherStatus.DISAPPROVED],
       [JournalVoucherStatus.FOR_APPROVAL, JournalVoucherStatus.POSTED],
       [JournalVoucherStatus.DRAFT, JournalVoucherStatus.POSTED],
-      [JournalVoucherStatus.CANCELLED, JournalVoucherStatus.FOR_APPROVAL],
+      [JournalVoucherStatus.CANCELLED, JournalVoucherStatus.DRAFT],
       [JournalVoucherStatus.DISAPPROVED, JournalVoucherStatus.FOR_APPROVAL],
     ];
 
@@ -287,6 +287,8 @@ describe('JournalVoucherService', () => {
     expect(() => service.ensureStatusTransitionAllowed(JournalVoucherStatus.POSTED, JournalVoucherStatus.DRAFT)).toThrow(BadRequestException);
     expect(() => service.ensureStatusTransitionAllowed(JournalVoucherStatus.POSTED, JournalVoucherStatus.FOR_APPROVAL)).toThrow(BadRequestException);
     expect(() => service.ensureStatusTransitionAllowed(JournalVoucherStatus.CANCELLED, JournalVoucherStatus.POSTED)).toThrow(BadRequestException);
+    // Uncancel goes back to Draft for resubmission, never straight to For Approval.
+    expect(() => service.ensureStatusTransitionAllowed(JournalVoucherStatus.CANCELLED, JournalVoucherStatus.FOR_APPROVAL)).toThrow(BadRequestException);
   });
 
   it.each([true, false])('resolves JV submission using active approval setup = %s', async (hasWorkflow) => {

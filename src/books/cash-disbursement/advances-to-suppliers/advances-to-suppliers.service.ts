@@ -20,7 +20,9 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
+  pickRequestedTransactionNumber,
   resolveTransactionNumberForCompanyBranch,
+  resolveUnissuedTransactionNumber,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateAdvanceToSupplierDto } from './dto/create-advance-to-supplier.dto';
 import { GetAdvanceToSupplierListQueryDto } from './dto/get-advance-to-supplier-list-query.dto';
@@ -168,19 +170,30 @@ export class AdvancesToSuppliersService {
             this.core.numberingReferences(),
           )
         : null;
-    const transactionNo =
-      temporaryTransactionNo ??
-      (await resolveTransactionNumberForCompanyBranch(
-        this.prisma,
-        {
-          branchUnitId,
-          companyId,
-          moduleCode: AdvancesToSuppliersModuleCode,
-          requestedTransactionNumber: cleanOptional(dto.transactionNo ?? dto.transNo),
-          isIssued: (value) => this.isTransactionNoIssued(companyId, value),
-        },
-        this.core.numberingReferences(),
-      ));
+    const transactionNo = temporaryTransactionNo
+      ? await resolveUnissuedTransactionNumber(
+          this.prisma,
+          {
+            branchUnitId,
+            companyId,
+            moduleCode: AdvancesToSuppliersModuleCode,
+            requestedTransactionNumber: dto.transactionNo ?? dto.transNo,
+            temporaryTransactionNumber: temporaryTransactionNo,
+            isIssued: (value) => this.isTransactionNoIssued(companyId, value),
+          },
+          this.core.numberingReferences(),
+        )
+      : await resolveTransactionNumberForCompanyBranch(
+          this.prisma,
+          {
+            branchUnitId,
+            companyId,
+            moduleCode: AdvancesToSuppliersModuleCode,
+            requestedTransactionNumber: cleanOptional(dto.transactionNo ?? dto.transNo),
+            isIssued: (value) => this.isTransactionNoIssued(companyId, value),
+          },
+          this.core.numberingReferences(),
+        );
 
     const existing = await this.prisma.advancesToSupplier.findFirst({
       where: { companyId, transactionNo, deletedAt: null },
@@ -331,20 +344,34 @@ export class AdvancesToSuppliersService {
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
-      const finalizedTransactionNo =
-        targetStatus !== AdvancesToSuppliers.DRAFT && existing.temporaryTransactionNo
+      const numberingBranchUnitId = existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId));
+      const requestedTransactionNo = dto.transactionNo ?? dto.transNo ?? existing.transactionNo;
+      const finalizedTransactionNo = !existing.temporaryTransactionNo
+        ? undefined
+        : targetStatus !== AdvancesToSuppliers.DRAFT
           ? await resolveTransactionNumberForCompanyBranch(
               tx,
               {
-                branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId)),
+                branchUnitId: numberingBranchUnitId,
                 companyId,
                 moduleCode: AdvancesToSuppliersModuleCode,
-                requestedTransactionNumber: null,
-                isIssued: (value) => this.isTransactionNoIssued(companyId, value),
+                requestedTransactionNumber: pickRequestedTransactionNumber(existing.temporaryTransactionNo, requestedTransactionNo),
+                isIssued: (value) => this.isTransactionNoIssued(companyId, value, recordId),
               },
               this.core.numberingReferences(),
             )
-          : undefined;
+          : await resolveUnissuedTransactionNumber(
+              tx,
+              {
+                branchUnitId: numberingBranchUnitId,
+                companyId,
+                moduleCode: AdvancesToSuppliersModuleCode,
+                requestedTransactionNumber: requestedTransactionNo,
+                temporaryTransactionNumber: existing.temporaryTransactionNo,
+                isIssued: (value) => this.isTransactionNoIssued(companyId, value, recordId),
+              },
+              this.core.numberingReferences(),
+            );
       const purchaseOrderId = await this.validatePurchaseOrderCopyReference(tx, {
         purchaseOrderId: dto.purchaseOrderId ?? existing.purchaseOrderId?.toString(),
         branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId)),
@@ -469,8 +496,8 @@ export class AdvancesToSuppliersService {
                 branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
                 companyId,
                 moduleCode: AdvancesToSuppliersModuleCode,
-                requestedTransactionNumber: null,
-                isIssued: (value) => this.isTransactionNoIssued(companyId, value),
+                requestedTransactionNumber: pickRequestedTransactionNumber(existing.temporaryTransactionNo, existing.transactionNo),
+                isIssued: (value) => this.isTransactionNoIssued(companyId, value, recordId),
               },
               this.core.numberingReferences(),
             )
@@ -685,9 +712,9 @@ export class AdvancesToSuppliersService {
     return { party, disbursementType, disbursementAccount };
   }
 
-  private async isTransactionNoIssued(companyId: number, transactionNo: string) {
+  private async isTransactionNoIssued(companyId: number, transactionNo: string, excludedRecordId?: bigint) {
     const count = await this.prisma.advancesToSupplier.count({
-      where: { companyId, transactionNo, deletedAt: null },
+      where: { companyId, transactionNo, deletedAt: null, ...(excludedRecordId ? { id: { not: excludedRecordId } } : {}) },
     });
     return count > 0;
   }

@@ -48,8 +48,10 @@ import { PettyCashReplenishmentCopySourceService } from '../petty-cash-replenish
 import { RevolvingFundReplenishmentCopySourceService } from '../revolving-fund-replenishment/copy-from/revolving-fund-replenishment-copy-source.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
+  pickRequestedTransactionNumber,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
+  resolveUnissuedTransactionNumber,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CashVoucherDetailDto } from './dto/cash-voucher-detail.dto';
 import { CreateCashVoucherDto } from './dto/create-cash-voucher.dto';
@@ -346,13 +348,10 @@ export class CashVoucherService {
               document: 'CV',
             });
         }
-        const transactionNo =
-          temporaryTransactionNo ??
-          (await this.resolveTransactionNumberForCreate(tx, {
-            branchUnitId,
-            companyId,
-            requestedTransactionNo: effectiveDto.voucherNo || effectiveDto.transactionNo,
-          }));
+        const requestedTransactionNo = effectiveDto.voucherNo || effectiveDto.transactionNo;
+        const transactionNo = temporaryTransactionNo
+          ? await this.resolveUnissuedTransactionNumber(tx, { branchUnitId, companyId, requestedTransactionNo, temporaryTransactionNo })
+          : await this.resolveTransactionNumberForCreate(tx, { branchUnitId, companyId, requestedTransactionNo });
         await this.accountsPayableVoucherCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
           companyId,
@@ -618,15 +617,29 @@ export class CashVoucherService {
               });
           }
         }
-        const transactionNo =
-          temporaryTransactionNo ??
-          (await this.resolveTransactionNumberForUpdate(tx, {
-            branchUnitId,
-            companyId,
-            currentTransactionNo: current.transactionNo,
-            excludedVoucherId: voucherId,
-            requestedTransactionNo: effectiveDto.voucherNo || effectiveDto.transactionNo,
-          }));
+        const requestedTransactionNo = effectiveDto.voucherNo || effectiveDto.transactionNo;
+        const transactionNo = temporaryTransactionNo
+          ? await this.resolveUnissuedTransactionNumber(tx, {
+              branchUnitId,
+              companyId,
+              excludedVoucherId: voucherId,
+              requestedTransactionNo,
+              temporaryTransactionNo,
+            })
+          : current.temporaryTransactionNo
+            ? await this.resolveTransactionNumberForCreate(tx, {
+                branchUnitId,
+                companyId,
+                excludedVoucherId: voucherId,
+                requestedTransactionNo: pickRequestedTransactionNumber(current.temporaryTransactionNo, requestedTransactionNo, current.transactionNo),
+              })
+            : await this.resolveTransactionNumberForUpdate(tx, {
+                branchUnitId,
+                companyId,
+                currentTransactionNo: current.transactionNo,
+                excludedVoucherId: voucherId,
+                requestedTransactionNo,
+              });
         await this.accountsPayableVoucherCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
           companyId,
@@ -891,6 +904,17 @@ export class CashVoucherService {
     }
 
     const voucher = await this.prisma.$transaction(async (tx) => {
+      // A draft leaving DRAFT through a status change is issued here, like a submitting update.
+      if (current.temporaryTransactionNo && targetStatus !== CashVoucherStatus.DRAFT && targetStatus !== CashVoucherStatus.CANCELLED) {
+        const branchUnitId = current.branchUnitId ?? (await this.resolveBranchUnitId(companyId));
+        auditData.transactionNo = await this.resolveTransactionNumberForCreate(tx, {
+          branchUnitId,
+          companyId,
+          excludedVoucherId: voucherId,
+          requestedTransactionNo: pickRequestedTransactionNumber(current.temporaryTransactionNo, current.transactionNo),
+        });
+        auditData.temporaryTransactionNo = null;
+      }
       const updated = await tx.cashVoucher.update({
         where: { id: voucherId },
         data: auditData,
@@ -1607,7 +1631,12 @@ export class CashVoucherService {
 
   private async resolveTransactionNumberForCreate(
     tx: Prisma.TransactionClient,
-    { branchUnitId, companyId, requestedTransactionNo }: { branchUnitId: number; companyId: number; requestedTransactionNo?: string | null },
+    {
+      branchUnitId,
+      companyId,
+      excludedVoucherId,
+      requestedTransactionNo,
+    }: { branchUnitId: number; companyId: number; excludedVoucherId?: bigint; requestedTransactionNo?: string | null },
   ) {
     const transactionNumber = await resolveTransactionNumberForCompanyBranch(
       tx,
@@ -1616,12 +1645,36 @@ export class CashVoucherService {
         companyId,
         moduleCode: CashVoucherModuleCode,
         requestedTransactionNumber: cleanOptional(requestedTransactionNo),
-        isIssued: (transactionNo, context) => this.isTransactionNoIssued(tx, companyId, branchUnitId, transactionNo, context.scope),
+        isIssued: (transactionNo, context) => this.isTransactionNoIssued(tx, companyId, branchUnitId, transactionNo, context.scope, excludedVoucherId),
       },
       this.core.numberingReferences(),
     );
 
     return transactionNumber;
+  }
+
+  private resolveUnissuedTransactionNumber(
+    tx: Prisma.TransactionClient,
+    {
+      branchUnitId,
+      companyId,
+      excludedVoucherId,
+      requestedTransactionNo,
+      temporaryTransactionNo,
+    }: { branchUnitId: number; companyId: number; excludedVoucherId?: bigint; requestedTransactionNo?: string | null; temporaryTransactionNo: string },
+  ) {
+    return resolveUnissuedTransactionNumber(
+      tx,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: CashVoucherModuleCode,
+        requestedTransactionNumber: requestedTransactionNo,
+        temporaryTransactionNumber: temporaryTransactionNo,
+        isIssued: (transactionNo, context) => this.isTransactionNoIssued(tx, companyId, branchUnitId, transactionNo, context.scope, excludedVoucherId),
+      },
+      this.core.numberingReferences(),
+    );
   }
 
   private async resolveTransactionNumberForUpdate(

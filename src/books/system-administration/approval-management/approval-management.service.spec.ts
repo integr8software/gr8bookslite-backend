@@ -166,6 +166,21 @@ describe('ApprovalManagementService', () => {
     if (kind === 'DV') expect(sourceDelegate.findMany).toHaveBeenCalledWith(expect.objectContaining({ where: { companyId: 7, deletedAt: null, id: 2n } }));
   });
 
+  it('keeps an already issued DV number on approval instead of allocating another', async () => {
+    const { service, tx, sourceDelegate, pending } = paymentApprovalService('DV');
+    sourceDelegate.findFirst.mockResolvedValue({ branchUnitId: 2, temporaryTransactionNo: null, transactionNo: 'DV000010' });
+    tx.approvalTransaction.findFirst
+      .mockResolvedValueOnce(pending)
+      .mockResolvedValueOnce(pending)
+      .mockResolvedValueOnce({ ...pending, status: 'Approved', approvers: [{ ...pending.approvers[0], status: 'Approved' }] });
+    jest.mocked(resolveTransactionNumberForCompanyBranch).mockClear();
+
+    await service.approveTransaction({ id: 22, companyId: 7 } as AuthUser, 'DV-2');
+
+    expect(resolveTransactionNumberForCompanyBranch).not.toHaveBeenCalled();
+    expect(sourceDelegate.updateMany).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ transactionNo: 'DV000010' }) }));
+  });
+
   it('checks Auto Close after final approval posts the linked liquidation journal', async () => {
     const { service, tx, settlement } = paymentApprovalService('JV');
     await service.approveTransaction({ id: 22, companyId: 7 } as AuthUser, '55');

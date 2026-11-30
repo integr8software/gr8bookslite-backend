@@ -780,95 +780,6 @@ model PettyCashReplenishmentDetail {
   @@map("petty_cash_replenishment_details")
 }
 
-/// An accountable petty cash or revolving fund. Classification drives the PCV/PCR vs RF/RFR workflow.
-/// Exactly one accountable custodian (an active EMPLOYEE party) per fund. The authorized amount and
-/// balances are derived from fund documents; the *Amount columns below are only a cache of that derivation,
-/// refreshed inside every cash-moving transaction (FundBalanceService.refreshSnapshot) and never edited.
-model Fund {
-  id           BigInt @id @default(autoincrement())
-  companyId    Int    @map("company_id")
-  branchUnitId Int?   @map("branch_unit_id")
-
-  fundCode       String             @map("fund_code") @db.VarChar(80)
-  fundName       String             @map("fund_name") @db.VarChar(150)
-  classification FundClassification
-
-  custodianPartyId       BigInt  @map("custodian_party_id")
-  responsibilityCenterId BigInt  @map("responsibility_center_id")
-  projectId              BigInt? @map("project_id")
-  currencyCode           String  @default("PHP") @map("currency_code") @db.VarChar(10)
-  fundAccountId          BigInt  @map("fund_account_id")
-
-  remarks     String?    @db.VarChar(500)
-  status      FundStatus @default(PENDING)
-  activatedAt DateTime?  @map("activated_at")
-  closedAt    DateTime?  @map("closed_at") @db.Timestamptz(3)
-
-  /// Balance snapshot as of balanceRefreshedAt (cache; see the model comment).
-  authorizedAmount           Decimal   @default(0) @map("authorized_amount") @db.Decimal(18, 2)
-  expectedCashAmount         Decimal   @default(0) @map("expected_cash_amount") @db.Decimal(18, 2)
-  reservedAmount             Decimal   @default(0) @map("reserved_amount") @db.Decimal(18, 2)
-  availableAmount            Decimal   @default(0) @map("available_amount") @db.Decimal(18, 2)
-  outstandingPaidAmount      Decimal   @default(0) @map("outstanding_paid_amount") @db.Decimal(18, 2)
-  pendingReplenishmentAmount Decimal   @default(0) @map("pending_replenishment_amount") @db.Decimal(18, 2)
-  balanceRefreshedAt         DateTime? @map("balance_refreshed_at") @db.Timestamptz(3)
-
-  createdByUserId Int?      @map("created_by_user_id")
-  createdAt       DateTime  @default(now()) @map("created_at")
-  updatedByUserId Int?      @map("updated_by_user_id")
-  updatedAt       DateTime  @updatedAt @map("updated_at")
-  deletedAt       DateTime? @map("deleted_at")
-
-  custodianParty       Party                @relation("FundCustodian", fields: [custodianPartyId], references: [id], onDelete: Restrict)
-  responsibilityCenter ResponsibilityCenter @relation("FundResponsibilityCenter", fields: [responsibilityCenterId], references: [id], onDelete: Restrict)
-  project              ProjectMaintenance?  @relation("FundProject", fields: [projectId], references: [id], onDelete: SetNull)
-  fundAccount          ChartAccount         @relation("FundAccount", fields: [fundAccountId], references: [id], onDelete: Restrict)
-
-  pettyCashVouchers           PettyCashVoucher[]           @relation("PettyCashVoucherFund")
-  revolvingFunds              RevolvingFund[]              @relation("RevolvingFundFund")
-  pettyCashReplenishments     PettyCashReplenishment[]     @relation("PettyCashReplenishmentFund")
-  revolvingFundReplenishments RevolvingFundReplenishment[] @relation("RevolvingFundReplenishmentFund")
-  cashVouchers                CashVoucher[]                @relation("CvSourceFund")
-  disbursementVouchers        DisbursementVoucher[]        @relation("DvSourceFund")
-  pcfRfCountSheets            PcfRfCountSheet[]            @relation("PcfRfCountSheetFund")
-  officialReceipts            OfficialReceipt[]            @relation("OfficialReceiptFund")
-  collectionReceipts          CollectionReceipt[]          @relation("CollectionReceiptFund")
-  acknowledgementReceipts     AcknowledgementReceipt[]     @relation("AcknowledgementReceiptFund")
-  custodianAssignments        FundCustodianAssignment[]    @relation("FundCustodianAssignmentFund")
-
-  @@unique([companyId, fundCode], map: "funds_company_fund_code_key")
-  @@unique([companyId, fundName], map: "funds_company_fund_name_key")
-  @@index([companyId, status], map: "funds_company_status_idx")
-  @@index([companyId, classification], map: "funds_company_classification_idx")
-  @@index([custodianPartyId], map: "funds_custodian_party_id_idx")
-  @@map("funds")
-}
-
-/// Custodian accountability periods of a fund (decision 2026-11-28). Exactly one open row (effectiveTo null) per
-/// fund, enforced by the partial unique index fund_custodian_assignments_open_key (raw SQL in the migration).
-/// Rows are written only on fund creation and custodian turnover.
-model FundCustodianAssignment {
-  id                    BigInt    @id @default(autoincrement())
-  companyId             Int       @map("company_id")
-  fundId                BigInt    @map("fund_id")
-  custodianPartyId      BigInt    @map("custodian_party_id")
-  custodianCodeSnapshot String    @map("custodian_code_snapshot") @db.VarChar(80)
-  custodianNameSnapshot String    @map("custodian_name_snapshot") @db.VarChar(255)
-  effectiveFrom         DateTime  @map("effective_from") @db.Timestamptz(3)
-  effectiveTo           DateTime? @map("effective_to") @db.Timestamptz(3)
-  turnoverCountSheetId  BigInt?   @map("turnover_count_sheet_id")
-  createdByUserId       Int?      @map("created_by_user_id")
-  createdAt             DateTime  @default(now()) @map("created_at")
-
-  fund               Fund             @relation("FundCustodianAssignmentFund", fields: [fundId], references: [id], onDelete: Restrict)
-  custodianParty     Party            @relation("FundCustodianAssignmentCustodian", fields: [custodianPartyId], references: [id], onDelete: Restrict)
-  turnoverCountSheet PcfRfCountSheet? @relation("FundCustodianAssignmentTurnover", fields: [turnoverCountSheetId], references: [id], onDelete: Restrict)
-
-  @@index([fundId, effectiveFrom], map: "fund_custodian_assignments_fund_from_idx")
-  @@index([custodianPartyId], map: "fund_custodian_assignments_custodian_party_id_idx")
-  @@map("fund_custodian_assignments")
-}
-
 model PcfRfCountSheet {
   id           BigInt @id @default(autoincrement())
   companyId    Int    @map("company_id")
@@ -1036,23 +947,6 @@ model DisbursementVoucherCheckRelease {
   @@unique([dvId, checkNo], map: "disbursement_voucher_check_releases_dv_check_no_key")
   @@index([companyId, status], map: "disbursement_voucher_check_releases_company_status_idx")
   @@map("disbursement_voucher_check_releases")
-}
-
-model CurrencyDenomination {
-  id           Int      @id @default(autoincrement())
-  countryCode  String   @map("country_code") @db.VarChar(2)
-  currencyCode String   @map("currency_code") @db.VarChar(3)
-  value        Decimal  @db.Decimal(12, 2)
-  kind         String   @db.VarChar(10)
-  label        String   @db.VarChar(40)
-  sortOrder    Int      @default(0) @map("sort_order")
-  isActive     Boolean  @default(true) @map("is_active")
-  createdAt    DateTime @default(now()) @map("created_at")
-  updatedAt    DateTime @updatedAt @map("updated_at")
-
-  @@unique([currencyCode, kind, value], map: "currency_denominations_currency_kind_value_key")
-  @@index([currencyCode, isActive], map: "currency_denominations_currency_active_idx")
-  @@map("currency_denominations")
 }
 
 model RevolvingFund {
@@ -2023,11 +1917,6 @@ enum PettyCashReplenishmentStatus {
   CLOSED
 }
 
-enum FundClassification {
-  PETTY_CASH
-  REVOLVING_FUND
-}
-
 enum FundSourcePurpose {
   ESTABLISHMENT
   INCREASE
@@ -2037,15 +1926,6 @@ enum PcfRfCountResult {
   BALANCED
   SHORTAGE
   OVERAGE
-}
-
-enum FundStatus {
-  PENDING
-  ACTIVE
-  SUSPENDED
-  /// Closing: no new PCV/RF spending; replenishment, the final count and the closure return can still finish.
-  FOR_CLOSURE
-  CLOSED
 }
 
 enum FundReturnPurpose {

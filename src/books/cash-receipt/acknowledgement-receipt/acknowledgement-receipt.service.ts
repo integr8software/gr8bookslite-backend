@@ -467,6 +467,8 @@ export class AcknowledgementReceiptService {
     const acknowledgementReceiptId = parsePositiveBigIntId(id);
     const current = await this.findReceiptOrThrow(companyId, acknowledgementReceiptId);
     const targetStatus = await this.resolveSubmissionStatus(companyId, requestedStatus);
+    if (current.status === AcknowledgementReceiptStatus.CANCELLED) this.ensureCan(user, companyId, PermissionAction.UNCANCEL);
+    await this.assertNotDecidedOutsideApproval(companyId, current, targetStatus);
 
     if (current.status === targetStatus) {
       return {
@@ -498,6 +500,7 @@ export class AcknowledgementReceiptService {
       if (latest.status !== current.status || latest.transactionNo !== current.transactionNo) {
         throw new ConflictException('Acknowledgement receipt changed while updating its status. Refresh and try again.');
       }
+      if (current.status === AcknowledgementReceiptStatus.CANCELLED) await this.assertUncancelAvailable(tx, user, latest);
       const transactionNo =
         targetStatus === AcknowledgementReceiptStatus.POSTED && current.temporaryId && current.transactionNo === current.temporaryId
           ? await this.resolveTransactionNumberForCreate(tx, { branchUnitId: current.branchUnitId, companyId, requestedTransactionNo: null })
@@ -508,6 +511,7 @@ export class AcknowledgementReceiptService {
         where: { id: acknowledgementReceiptId },
         data: {
           ...this.getStatusAuditData(targetStatus, user.id),
+          ...(current.status === AcknowledgementReceiptStatus.CANCELLED ? { cancelledAt: null, cancelledByUserId: null } : {}),
           status: targetStatus,
           transactionNo,
           ...(transactionNo !== current.transactionNo && current.receiptNo === current.transactionNo ? { receiptNo: transactionNo } : {}),
@@ -1138,15 +1142,73 @@ export class AcknowledgementReceiptService {
     return branch.id;
   }
 
+  /**
+   * Uncancel puts the receipt back to Draft, where it holds its check numbers, copied sources and fund link again.
+   * It is allowed only while all of them are still available; otherwise the receipt stays cancelled.
+   */
+  private async assertUncancelAvailable(
+    tx: Prisma.TransactionClient,
+    user: AuthUser,
+    receipt: Prisma.AcknowledgementReceiptGetPayload<{ include: typeof AcknowledgementReceiptInclude }>,
+  ) {
+    try {
+      if (receipt.fromBankId)
+        await assertBankCheckNumbersAvailable(tx, {
+          companyId: receipt.companyId,
+          bankId: receipt.fromBankId,
+          checkNumbers: receipt.details.map((detail) => detail.checkNo ?? ''),
+          document: 'AR',
+          documentId: receipt.id,
+        });
+      await this.journalVoucherCopySourceService.validateCopiedDetails(tx, {
+        branchUnitId: receipt.branchUnitId,
+        companyId: receipt.companyId,
+        currentTargetId: receipt.id,
+        currencyCode: receipt.currencyCode,
+        details: receipt.details,
+        partyCode: receipt.partyCodeSnapshot,
+        target: 'acknowledgement-receipt',
+      });
+      const refundLink = await tx.cashAdvanceSettlementDocument.findUnique({ where: { acknowledgementReceiptId: receipt.id } });
+      if (refundLink) {
+        await this.cashAdvanceSettlementService.lockAdvanceForSettlement(tx, refundLink.cashAdvanceId);
+        await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
+          advanceId: refundLink.cashAdvanceId,
+          documentType: 'AR',
+          documentId: receipt.id,
+          purpose: CashAdvanceSettlementDocumentPurpose.REFUND,
+        });
+      }
+      await this.fundLifecycle?.checkFundDocumentLink(tx, 'AR', receipt.id, { isSubmission: false });
+    } catch (error) {
+      if (error instanceof BadRequestException || error instanceof ConflictException) {
+        throw new BadRequestException(`Cannot uncancel ${receipt.transactionNo}: ${error.message}`);
+      }
+      throw error;
+    }
+  }
+
+  /** Approve and Disapprove of a submitted receipt belong to its approver in Approval Management. */
+  private async assertNotDecidedOutsideApproval(
+    companyId: number,
+    current: { status: AcknowledgementReceiptStatus; transactionNo: string },
+    targetStatus: AcknowledgementReceiptStatus,
+  ) {
+    if (current.status !== AcknowledgementReceiptStatus.FOR_APPROVAL) return;
+    if (targetStatus !== AcknowledgementReceiptStatus.POSTED && targetStatus !== AcknowledgementReceiptStatus.DISAPPROVED) return;
+    const approval = await this.prisma.approvalTransaction.findFirst({
+      where: { companyId, moduleScope: AcknowledgementReceiptModuleCode, referenceNo: current.transactionNo },
+      select: { id: true },
+    });
+    if (approval) throw new BadRequestException('Approve or disapprove this acknowledgement receipt through Approval Management.');
+  }
+
   private ensureStatusTransitionAllowed(currentStatus: AcknowledgementReceiptStatus, targetStatus: AcknowledgementReceiptStatus) {
     const allowedStatuses: Record<AcknowledgementReceiptStatus, AcknowledgementReceiptStatus[]> = {
-      [AcknowledgementReceiptStatus.CANCELLED]: [],
+      // Uncancel returns the receipt to Draft when it is still available (assertUncancelAvailable).
+      [AcknowledgementReceiptStatus.CANCELLED]: [AcknowledgementReceiptStatus.DRAFT],
       [AcknowledgementReceiptStatus.DISAPPROVED]: [AcknowledgementReceiptStatus.DRAFT],
-      [AcknowledgementReceiptStatus.DRAFT]: [
-        AcknowledgementReceiptStatus.CANCELLED,
-        AcknowledgementReceiptStatus.DISAPPROVED,
-        AcknowledgementReceiptStatus.FOR_APPROVAL,
-      ],
+      [AcknowledgementReceiptStatus.DRAFT]: [AcknowledgementReceiptStatus.CANCELLED, AcknowledgementReceiptStatus.FOR_APPROVAL],
       [AcknowledgementReceiptStatus.FOR_APPROVAL]: [
         AcknowledgementReceiptStatus.CANCELLED,
         AcknowledgementReceiptStatus.DISAPPROVED,
@@ -1320,6 +1382,7 @@ export class AcknowledgementReceiptService {
       canExport: this.can(user, companyId, PermissionAction.EXPORT),
       canPost: this.can(user, companyId, PermissionAction.UPDATE),
       canUpdate: this.can(user, companyId, PermissionAction.UPDATE),
+      canUncancel: this.can(user, companyId, PermissionAction.UNCANCEL),
       canView: this.can(user, companyId, PermissionAction.VIEW),
     };
   }

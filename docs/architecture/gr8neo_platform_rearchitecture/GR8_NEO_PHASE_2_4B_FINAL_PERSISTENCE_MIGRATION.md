@@ -1,5 +1,7 @@
 # GR8 NEO — Phase 2.4B Final Persistence Migration
 
+> Historical implementation/discovery report. Paths, migration status, and test results below describe that review, not the current checkout. Consult `AGENTS.md`, the repository README, and current source before using these instructions.
+
 ## Implementation Group 1: Cash Disbursement
 
 **Status: not complete.** This run verified the current baseline and validation commands, but did not retain Cash Disbursement persistence changes. A mechanical client substitution exposed cross-domain access and audit dependencies that require service-specific refactoring; retaining that substitution would have broken type safety and transactional audit behavior. The 14 requested consumers remain on the legacy client.
