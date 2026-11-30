@@ -24,6 +24,28 @@ function getTopLevelKeys(items: readonly ModuleSystemSidebarSeedItem[]) {
 }
 
 describe('module system sidebar catalog', () => {
+  it('nests Project Maintenance under Financial Maintenance without changing availability or preference keys', () => {
+    const projectSystemCodes = ['BOOKS', 'ACCOUNTING_AND_INVENTORY'];
+
+    for (const system of ModuleSystemCatalog) {
+      const projectLinks: { key: string; parentKey: string | undefined }[] = [];
+      const visit = (items: readonly ModuleSystemSidebarSeedItem[], parentKey?: string) => {
+        for (const item of items) {
+          if (item.itemType === 'LINK') {
+            if (item.code === 'PJM') projectLinks.push({ key: item.key, parentKey });
+          } else {
+            visit(item.children, item.key);
+          }
+        }
+      };
+      visit(system.sidebar);
+
+      const includesProjects = projectSystemCodes.includes(system.code);
+      expect(projectLinks).toEqual(includesProjects ? [{ key: 'project-maintenance', parentKey: 'financial-maintenance' }] : []);
+      expect(system.moduleCodes.includes('PJM')).toBe(includesProjects);
+    }
+  });
+
   it('includes Approval Management in both plan-backed sidebar templates', () => {
     expect(getSection(AccountingSidebarTemplate, 'approval-management')).toBeDefined();
     expect(getSection(AccountingAndInventorySidebarTemplate, 'approval-management')).toBeDefined();

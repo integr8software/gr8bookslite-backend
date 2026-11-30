@@ -169,9 +169,11 @@ export const AccountingSidebarTemplate = [
 
 export const AccountingAndInventorySidebarTemplate = [
   AccountingSidebarTemplate[0],
-  AccountingSidebarTemplate[1],
+  {
+    ...AccountingSidebarTemplate[1],
+    children: [...AccountingSidebarTemplate[1].children, link('project-maintenance', 'PJM', 'folder')],
+  },
   link('party-management', 'PM', 'users'),
-  link('project-maintenance', 'PJM', 'folder'),
   {
     itemType: 'SECTION',
     key: 'item-management',
