@@ -45,3 +45,119 @@ export class CreateBankDepositDto {
   @Type(() => BankDepositSourceDto)
   sources!: BankDepositSourceDto[];
 }
+
+export class BankDepositBankResponseDto {
+  @ApiProperty({ description: 'Bank account ID as a decimal string.' })
+  id!: string;
+
+  @ApiProperty()
+  bankName!: string;
+
+  @ApiProperty()
+  accountNumber!: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  currencyCode!: string | null;
+}
+
+export class AvailableBankDepositReceiptResponseDto {
+  @ApiProperty({ enum: ['OR', 'CR'] })
+  sourceType!: 'OR' | 'CR';
+
+  @ApiProperty()
+  sourceId!: string;
+
+  @ApiProperty()
+  sourceNo!: string;
+
+  @ApiProperty({ format: 'date' })
+  date!: string;
+
+  @ApiProperty()
+  party!: string;
+
+  @ApiProperty()
+  currencyCode!: string;
+
+  @ApiProperty()
+  exchangeRate!: number;
+
+  @ApiProperty()
+  amount!: number;
+
+  @ApiProperty()
+  sourceAccountId!: string;
+}
+
+export class BankDepositItemResponseDto {
+  @ApiProperty({ enum: ['OR', 'CR'] })
+  sourceType!: 'OR' | 'CR';
+
+  @ApiProperty()
+  sourceId!: string;
+
+  @ApiProperty()
+  sourceNo!: string;
+
+  @ApiProperty()
+  sourceAccountId!: string;
+
+  @ApiProperty()
+  sourceAccountCode!: string;
+
+  @ApiProperty()
+  sourceAccountTitle!: string;
+
+  @ApiProperty()
+  amount!: number;
+}
+
+export class BankDepositResponseDto {
+  @ApiProperty()
+  id!: string;
+
+  @ApiProperty()
+  depositNo!: string;
+
+  @ApiProperty({ format: 'date' })
+  depositDate!: string;
+
+  @ApiProperty()
+  bankAccountId!: string;
+
+  @ApiProperty()
+  bankName!: string;
+
+  @ApiProperty()
+  bankAccountNo!: string;
+
+  @ApiProperty()
+  bankAccountCode!: string;
+
+  @ApiProperty()
+  bankAccountTitle!: string;
+
+  @ApiPropertyOptional({ nullable: true })
+  depositSlipNo!: string | null;
+
+  @ApiProperty()
+  currencyCode!: string;
+
+  @ApiProperty()
+  totalAmount!: number;
+
+  @ApiPropertyOptional({ nullable: true })
+  remarks!: string | null;
+
+  @ApiProperty({ enum: ['DRAFT', 'POSTED', 'CANCELLED'] })
+  status!: string;
+
+  @ApiProperty()
+  branchUnitId!: number;
+
+  @ApiProperty({ format: 'date-time' })
+  createdAt!: string;
+
+  @ApiProperty({ type: [BankDepositItemResponseDto] })
+  items!: BankDepositItemResponseDto[];
+}
