@@ -4,7 +4,7 @@ import {
   suggestTransactionNumberForCompanyBranch,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
-import { AdvancesToSuppliers, Party, PartyStatus, Prisma, PurchaseOrderStatus, ProjectMaintenanceStatus } from '#gr8neo/prisma/books';
+import { AdvancesToSuppliers, Party, PartyStatus, Prisma, PurchaseOrderStatus, ProjectMaintenanceStatus, PurchaseRequestStatus } from '#gr8neo/prisma/books';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { getActiveCompanyId } from '../../../common/utils/module-access.util';
@@ -28,6 +28,7 @@ export function normalizePurchaseOrderTypes(value: unknown): string[] {
   return [...new Set(result as string[])];
 }
 export const PurchaseOrderCopySourceLabel = 'Purchase Order';
+export const UnapprovedPurchaseRequestMessage = 'Only approved Purchase Requests can be copied to a Purchase Order.';
 const ActiveAdvanceToSupplierStatuses = [AdvancesToSuppliers.DRAFT, AdvancesToSuppliers.FOR_APPROVAL, AdvancesToSuppliers.POSTED];
 
 @Injectable()
@@ -414,6 +415,10 @@ export class PurchaseOrderService {
     const record = await this.prisma.$transaction(async (tx) => {
       await this.writeAuditEvent(tx, user.id, companyId, old.id, old.transNo, 'DELETE', `Purchase Order ${old.transNo} was deleted.`, old.status);
       await tx.purchaseOrderEntry.deleteMany({ where: { purchaseOrderId: old.id } });
+      // An unapproved PO may still have a pending approval request; remove it so it does not linger in the approval queue.
+      if (old.status !== PurchaseOrderStatus.POSTED) {
+        await tx.approvalTransaction.deleteMany({ where: { companyId, moduleScope: 'PO', referenceNo: old.transNo } });
+      }
       return tx.purchaseOrder.delete({
         where: { id: old.id },
         include: this.include(),
@@ -444,6 +449,105 @@ export class PurchaseOrderService {
         metadata: { description, module: 'Purchase Order', referenceNo, status },
       },
     });
+  }
+
+  /**
+   * Appends lines added to an approved Purchase Request to its linked Draft / For Approval Purchase Orders.
+   * Existing PO lines keep their PO edits; each new line is ordered at the PR line's remaining quantity and cost,
+   * and copies its tax setup (VAT / ATC / EWT) from the PO's existing lines. Returns the updated PO numbers.
+   */
+  async appendNewPurchaseRequestLines(tx: Prisma.TransactionClient, companyId: number, purchaseRequestId: bigint, userId: number) {
+    const requestEntries = await tx.purchaseRequestEntry.findMany({
+      where: { companyId, purchaseRequestId },
+      orderBy: { lineNo: 'asc' },
+      include: { purchaseRequest: { select: { transNo: true } } },
+    });
+    if (requestEntries.length === 0) return [];
+
+    const orders = await tx.purchaseOrder.findMany({
+      where: {
+        companyId,
+        deletedAt: null,
+        status: { in: [PurchaseOrderStatus.DRAFT, PurchaseOrderStatus.FOR_APPROVAL] },
+        OR: [{ purchaseRequestId }, { entries: { some: { purchaseRequestEntry: { purchaseRequestId } } } }],
+      },
+      include: { entries: { orderBy: { lineNo: 'asc' } } },
+      orderBy: { id: 'asc' },
+    });
+    if (orders.length === 0) return [];
+
+    // Quantity already ordered per PR line (For Approval / Closed POs), so new lines never exceed the PR quantity.
+    const orderedByEntry = new Map<bigint, number>();
+    const existingOrderEntries = await tx.purchaseOrderEntry.findMany({
+      where: {
+        companyId,
+        purchaseRequestEntryId: { in: requestEntries.map((entry) => entry.id) },
+        purchaseOrder: { is: { deletedAt: null, status: { in: [PurchaseOrderStatus.FOR_APPROVAL, PurchaseOrderStatus.POSTED] } } },
+      },
+      select: { purchaseRequestEntryId: true, poQty: true },
+    });
+    for (const orderEntry of existingOrderEntries) {
+      if (!orderEntry.purchaseRequestEntryId) continue;
+      orderedByEntry.set(orderEntry.purchaseRequestEntryId, (orderedByEntry.get(orderEntry.purchaseRequestEntryId) ?? 0) + Number(orderEntry.poQty));
+    }
+
+    const requestNo = requestEntries[0].purchaseRequest.transNo;
+    const requestEntryIds = new Set(requestEntries.map((entry) => entry.id));
+    const updatedOrderNos: string[] = [];
+    for (const order of orders) {
+      const presentEntryIds = new Set(order.entries.flatMap((entry) => (entry.purchaseRequestEntryId ? [entry.purchaseRequestEntryId] : [])));
+      const taxSource = order.entries.find((entry) => entry.purchaseRequestEntryId && requestEntryIds.has(entry.purchaseRequestEntryId)) ?? order.entries[0];
+      const types = normalizePurchaseOrderTypes(order.purchaseType);
+      const items: PurchaseOrderItemDto[] = [];
+      for (const entry of requestEntries) {
+        if (presentEntryIds.has(entry.id)) continue;
+        // A PO whose Purchase Type has no Services cannot hold service lines.
+        if (entry.serviceMaintenanceId && !types.includes('Services')) continue;
+        const remaining = Number(entry.qty) - (orderedByEntry.get(entry.id) ?? 0);
+        if (remaining <= 0.000001) continue;
+        orderedByEntry.set(entry.id, (orderedByEntry.get(entry.id) ?? 0) + remaining);
+        items.push({
+          purchaseRequestEntryId: entry.id.toString(),
+          responsibilityCenterId: entry.responsibilityCenterId?.toString() ?? null,
+          serviceMaintenanceId: entry.serviceMaintenanceId?.toString() ?? null,
+          itemId: entry.itemId,
+          itemCode: entry.itemCode,
+          barcode: entry.barcode,
+          description: entry.description,
+          uom: entry.uom,
+          lotNo: entry.lotNo,
+          prQty: Number(entry.qty),
+          poQty: remaining,
+          price: Number(entry.cost),
+          vatable: taxSource?.vatable ?? false,
+          vatInclusive: taxSource?.vatInclusive ?? entry.vatInclusive,
+          atcCode: taxSource?.atcCode ?? null,
+          ewt: taxSource?.ewt ?? null,
+          prNo: requestNo,
+          responsibilityCenter: entry.responsibilityCenterName,
+        });
+      }
+      if (items.length === 0) continue;
+
+      const built = await this.entries(companyId, order.branchUnitId, items, order.purchaseType as string[], undefined, true, tx);
+      const lastLineNo = order.entries.reduce((maximum, entry) => Math.max(maximum, entry.lineNo), 0);
+      await tx.purchaseOrderEntry.createMany({
+        data: built.map((entry, index) => ({ ...entry, purchaseOrderId: order.id, lineNo: lastLineNo + index + 1 })),
+      });
+      await tx.purchaseOrder.update({ where: { id: order.id }, data: { updatedByUserId: userId, updatedAt: new Date() } });
+      await this.writeAuditEvent(
+        tx,
+        userId,
+        companyId,
+        order.id,
+        order.transNo,
+        'UPDATE',
+        `Purchase Order ${order.transNo} received ${items.length} new line(s) from Purchase Request ${requestNo}.`,
+        order.status,
+      );
+      updatedOrderNos.push(order.transNo);
+    }
+    return updatedOrderNos;
   }
 
   private async validatePurchaseRequestQuantities(
@@ -538,6 +642,10 @@ export class PurchaseOrderService {
         ? await this.prisma.purchaseRequest.findFirst({ where: { companyId, deletedAt: null, ...(prId ? { id: prId } : { transNo: dto.prNo?.trim() }) } })
         : null;
     if ((prId || dto.prNo) && !purchaseRequest) throw new BadRequestException('Select a valid Purchase Request.');
+    // Only an approved (POSTED) Purchase Request can be copied into a Purchase Order, even as a draft.
+    if (purchaseRequest && purchaseRequest.status !== PurchaseRequestStatus.POSTED) {
+      throw new BadRequestException(`${purchaseRequest.transNo} is not approved yet. ${UnapprovedPurchaseRequestMessage}`);
+    }
     return { purchaseType, party, project, term, purchaseRequest };
   }
 
@@ -548,6 +656,7 @@ export class PurchaseOrderService {
     purchaseType: string | string[],
     headerPrId?: bigint,
     allowIncomplete = false,
+    client: Prisma.TransactionClient | BooksPrismaService['persistence'] = this.prisma,
   ) {
     const types = normalizePurchaseOrderTypes(purchaseType);
     const isServices = types.length === 1 && types.includes('Services');
@@ -556,13 +665,19 @@ export class PurchaseOrderService {
       items.map(async (item, index) => {
         const prEntryId = parseOptionalPositiveBigIntId(item.purchaseRequestEntryId, 'purchaseRequestEntryId');
         const prEntry = prEntryId
-          ? await this.prisma.purchaseRequestEntry.findFirst({ where: { id: prEntryId, companyId, ...(headerPrId ? { purchaseRequestId: headerPrId } : {}) } })
+          ? await client.purchaseRequestEntry.findFirst({
+              where: { id: prEntryId, companyId, ...(headerPrId ? { purchaseRequestId: headerPrId } : {}) },
+              include: { purchaseRequest: { select: { status: true, transNo: true } } },
+            })
           : null;
         if (prEntryId && !prEntry) throw new BadRequestException('Select a valid Purchase Request entry.');
+        if (prEntry && prEntry.purchaseRequest.status !== PurchaseRequestStatus.POSTED) {
+          throw new BadRequestException(`${prEntry.purchaseRequest.transNo} is not approved yet. ${UnapprovedPurchaseRequestMessage}`);
+        }
         const rcId = parseOptionalPositiveBigIntId(item.responsibilityCenterId, 'responsibilityCenterId');
         const rc =
           rcId || item.responsibilityCenter
-            ? await this.prisma.responsibilityCenter.findFirst({
+            ? await client.responsibilityCenter.findFirst({
                 where: { companyId, deletedAt: null, ...(rcId ? { id: rcId } : { name: { equals: item.responsibilityCenter?.trim(), mode: 'insensitive' } }) },
               })
             : null;
@@ -573,7 +688,7 @@ export class PurchaseOrderService {
         if (isServices && !serviceId && !allowIncomplete) {
           throw new BadRequestException('Select a valid service from Service Maintenance.');
         }
-        const service = serviceId ? await this.prisma.serviceMaintenance.findFirst({ where: { id: serviceId, companyId, deletedAt: null } }) : null;
+        const service = serviceId ? await client.serviceMaintenance.findFirst({ where: { id: serviceId, companyId, deletedAt: null } }) : null;
         if (serviceId && !service) throw new BadRequestException('Select a valid service from Service Maintenance.');
         const description = item.description?.trim() ?? '';
         if (!description && !allowIncomplete) throw new BadRequestException('Each purchase order line needs a description.');
