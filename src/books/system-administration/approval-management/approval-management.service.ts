@@ -1,4 +1,5 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { PurchaseOrderService } from '../../purchasing/purchase-order/purchase-order.service';
 import { randomUUID } from 'node:crypto';
 import {
   AccountsPayableVoucherStatus,
@@ -64,6 +65,7 @@ export class ApprovalManagementService {
     private readonly moduleSettings: CashAdvanceSettingsService,
     private readonly cashAdvanceSettlement: CashAdvanceSettlementService,
     private readonly realtime: RealtimeService,
+    @Optional() private readonly purchaseOrders?: PurchaseOrderService,
   ) {}
 
   async findTransactionModules() {
@@ -2767,6 +2769,14 @@ export class ApprovalManagementService {
                 : header.referenceType === 'SALE'
                   ? await db.salesInvoice.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { transactionNo: true } })
                   : null;
+      // A PR/PO re-approved after an edit keeps its official number; only a temporary number is replaced.
+      const sourcePurchaseTransaction =
+        header.referenceType === 'PR'
+          ? await db.purchaseRequest.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { temporaryId: true, transNo: true } })
+          : header.referenceType === 'PO'
+            ? await db.purchaseOrder.findFirst({ where: { companyId: header.companyId, id: header.referenceId }, select: { temporaryId: true, transNo: true } })
+            : null;
+      const existingPurchaseOfficialNumber = getExistingOfficialPurchaseNumber(sourcePurchaseTransaction);
       let linkedDeliveryReceiptNumber: string | undefined;
       if (
         header.referenceType === 'DR' &&
@@ -2803,7 +2813,8 @@ export class ApprovalManagementService {
         }
       }
       const officialNumber =
-        typeof sourceJournalVoucher?.transactionNo === 'string' && sourceJournalVoucher.transactionNo !== sourceJournalVoucher.temporaryId
+        existingPurchaseOfficialNumber ??
+        (typeof sourceJournalVoucher?.transactionNo === 'string' && sourceJournalVoucher.transactionNo !== sourceJournalVoucher.temporaryId
           ? sourceJournalVoucher.transactionNo
           : typeof sourceReceipt?.transactionNo === 'string' && sourceReceipt.transactionNo !== sourceReceipt.temporaryId
             ? sourceReceipt.transactionNo
@@ -2823,7 +2834,7 @@ export class ApprovalManagementService {
                       isApprovalSourceNumberIssued(db, header.referenceType, header.companyId, branchUnitId, transactionNumber, context.scope),
                   },
                   this.core ? this.core.numberingReferences() : undefined,
-                )));
+                ))));
       const sourcePurchaseOrder =
         header.referenceType === 'PO'
           ? await db.purchaseOrder.findFirst({
@@ -2897,6 +2908,11 @@ export class ApprovalManagementService {
       }
     }
     const result = await updateSourceTransaction(db, header, data);
+
+    // An approved PR pushes lines added since the last approval into its linked Draft / For Approval POs.
+    if (header.referenceType === 'PR' && this.purchaseOrders) {
+      await this.purchaseOrders.appendNewPurchaseRequestLines(client as Prisma.TransactionClient, header.companyId, header.referenceId, userId);
+    }
 
     if (temporaryPurchaseOrderNumber && approvedPurchaseOrderNumber) {
       await this.replaceTemporaryPurchaseOrderReferences(db, header.companyId, temporaryPurchaseOrderNumber, approvedPurchaseOrderNumber);
@@ -4122,6 +4138,15 @@ function getDisapprovedSourceStatus(referenceType: string) {
     default:
       throw new BadRequestException(`Approval actions are not supported yet for ${referenceType}.`);
   }
+}
+
+/** The official PR/PO number already on the record, or undefined while it still carries a temporary number. */
+export function getExistingOfficialPurchaseNumber(source: Record<string, unknown> | null | undefined) {
+  const transNo = typeof source?.transNo === 'string' ? source.transNo.trim() : '';
+  if (!transNo) return undefined;
+  const temporaryId = typeof source?.temporaryId === 'string' ? source.temporaryId.trim() : '';
+  const isTemporary = temporaryId ? transNo === temporaryId : /TMP-/i.test(transNo);
+  return isTemporary ? undefined : transNo;
 }
 
 async function findApprovalSourceBranchUnitId(db: ApprovalManagementPrismaClient, header: JournalEntryHeaderPayload) {

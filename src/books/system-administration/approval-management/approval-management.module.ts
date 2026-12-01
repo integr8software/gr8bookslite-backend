@@ -7,9 +7,10 @@ import { ApprovalManagementService } from './approval-management.service';
 import { ModuleSettingsModule } from '../module-settings/module-settings.module';
 import { RealtimeModule } from '../../../core/realtime/realtime.module';
 import { CashAdvanceModule } from '../../cash-disbursement/cash-advance/cash-advance.module';
+import { PurchaseOrderModule } from '../../purchasing/purchase-order/purchase-order.module';
 
 @Module({
-  imports: [PrismaModule, AccessControlModule, AuthModule, ModuleSettingsModule, CashAdvanceModule, RealtimeModule],
+  imports: [PrismaModule, AccessControlModule, AuthModule, ModuleSettingsModule, CashAdvanceModule, RealtimeModule, PurchaseOrderModule],
   controllers: [ApprovalManagementController],
   providers: [ApprovalManagementService],
   exports: [ApprovalManagementService],
