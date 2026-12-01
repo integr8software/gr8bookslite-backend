@@ -51,9 +51,9 @@ describe('SalesInvoiceSettingsService', () => {
   it('saves the terms override setting', async () => {
     const { service, moduleSettings } = createHarness();
     const settings = { allowTermsOverride: true, vatRegistered: true, allowManualDiscounts: false, maxLineDiscountPercent: 15 };
-    await expect(
-      service.saveSalesInvoiceSettings(manager, { allowTermsOverride: true, maxLineDiscountPercent: 15 }),
-    ).resolves.toEqual({ salesInvoice: settings });
+    await expect(service.saveSalesInvoiceSettings(manager, { allowTermsOverride: true, maxLineDiscountPercent: 15 })).resolves.toEqual({
+      salesInvoice: settings,
+    });
     expect(moduleSettings.writeLayer).toHaveBeenCalledWith(12, null, SalesInvoiceSettingsModuleCode, settings, 9);
   });
 });
