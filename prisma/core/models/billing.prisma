@@ -245,6 +245,7 @@ model BillingPaymentAttempt {
   companySubscription       CompanySubscription?        @relation(fields: [companySubscriptionId], references: [id], onDelete: SetNull)
   subscriptionPlan          SubscriptionPlan            @relation(fields: [subscriptionPlanId], references: [id])
   subscriptionPlanPrice     SubscriptionPlanPrice?      @relation(fields: [subscriptionPlanPriceId], references: [id], onDelete: SetNull)
+  refunds                   BillingRefund[]
 
   @@unique([subscriptionInvoiceId, attemptNumber])
   @@unique([billingProvider, externalCheckoutSessionId], map: "billing_payment_attempts_provider_checkout_session_key")
@@ -261,6 +262,30 @@ model BillingPaymentAttempt {
   @@index([purpose])
   @@index([createdAt])
   @@map("billing_payment_attempts")
+}
+
+model BillingRefund {
+  id                      Int                   @id @default(autoincrement())
+  companyId               Int                   @map("company_id")
+  billingPaymentAttemptId Int                   @map("billing_payment_attempt_id")
+  requestedByUserId       Int?                  @map("requested_by_user_id")
+  billingProvider         BillingProvider       @default(PAYMONGO) @map("billing_provider")
+  externalRefundId        String?               @unique @map("external_refund_id")
+  amountInCents           Int                   @map("amount_in_cents")
+  currency                String                @default("PHP")
+  reason                  BillingRefundReason
+  notes                   String?
+  status                  BillingRefundStatus   @default(PENDING)
+  failureMessage          String?               @map("failure_message")
+  rawProviderPayload      Json?                 @map("raw_provider_payload")
+  createdAt               DateTime              @default(now()) @map("created_at")
+  updatedAt               DateTime              @updatedAt @map("updated_at")
+  paymentAttempt          BillingPaymentAttempt @relation(fields: [billingPaymentAttemptId], references: [id], onDelete: Restrict)
+  company                 Company               @relation(fields: [companyId], references: [id], onDelete: Cascade)
+
+  @@index([billingPaymentAttemptId])
+  @@index([companyId])
+  @@map("billing_refunds")
 }
 
 model BillingCustomer {
@@ -405,6 +430,19 @@ enum SubscriptionUsageMetric {
   BRANCH
   SATELLITE
   USER
+}
+
+enum BillingRefundStatus {
+  PENDING
+  SUCCEEDED
+  FAILED
+}
+
+enum BillingRefundReason {
+  DUPLICATE
+  FRAUDULENT
+  REQUESTED_BY_CUSTOMER
+  OTHERS
 }
 
 enum BillingProvider {
