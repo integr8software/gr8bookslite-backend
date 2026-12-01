@@ -1417,6 +1417,148 @@
         ]
       }
     },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/payments/{paymentAttemptId}/refund": {
+      "post": {
+        "operationId": "WorkspaceBillingSubscriptionsController_refundPayment_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "paymentAttemptId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBillingRefundDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Refund a paid billing payment (super admin only)",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/add-ons/units/{unitId}/cancel": {
+      "post": {
+        "operationId": "WorkspaceBillingSubscriptionsController_cancelUnitAddOn_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "unitId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel a branch or satellite add-on by deactivating the unit",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
+    "/api/v1/workspace/billing-subscriptions/{companyId}/add-ons/users/{userId}/cancel": {
+      "post": {
+        "operationId": "WorkspaceBillingSubscriptionsController_cancelUserAddOn_v1",
+        "parameters": [
+          {
+            "name": "companyId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          },
+          {
+            "name": "userId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel a user add-on by removing the membership",
+        "tags": [
+          "Workspace Billing Subscriptions"
+        ]
+      }
+    },
     "/api/v1/workspace/users": {
       "get": {
         "operationId": "WorkspaceUsersController_findAll_v1",
@@ -33377,6 +33519,14 @@
           "providerReference": {
             "type": "string",
             "nullable": true
+          },
+          "refundedInCents": {
+            "type": "number",
+            "description": "Sum of SUCCEEDED and PENDING refunds on this payment."
+          },
+          "refundableInCents": {
+            "type": "number",
+            "description": "Amount still refundable. Always 0 for paid-invoice fallback rows (their id is an invoice id)."
           }
         },
         "required": [
@@ -33390,7 +33540,66 @@
           "currencyCode",
           "billingMode",
           "provider",
-          "providerReference"
+          "providerReference",
+          "refundedInCents",
+          "refundableInCents"
+        ]
+      },
+      "WorkspaceBillingBillableUnitResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "type": {
+            "enum": [
+              "BRANCH",
+              "SATELLITE"
+            ],
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "name",
+          "type"
+        ]
+      },
+      "MembershipRole": {
+        "type": "string",
+        "enum": [
+          "ADMIN",
+          "USER"
+        ]
+      },
+      "WorkspaceBillingMemberResponseDto": {
+        "type": "object",
+        "properties": {
+          "userId": {
+            "type": "number"
+          },
+          "name": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "role": {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/MembershipRole"
+              }
+            ]
+          }
+        },
+        "required": [
+          "userId",
+          "name",
+          "email",
+          "role"
         ]
       },
       "WorkspaceBillingCompanySubscriptionItemResponseDto": {
@@ -33507,6 +33716,20 @@
             "items": {
               "$ref": "#/components/schemas/WorkspaceBillingPaymentItemResponseDto"
             }
+          },
+          "billableUnits": {
+            "description": "Active branches and satellites.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingBillableUnitResponseDto"
+            }
+          },
+          "members": {
+            "description": "Non-removed company members.",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceBillingMemberResponseDto"
+            }
           }
         },
         "required": [
@@ -33532,7 +33755,9 @@
           "outstandingInCents",
           "openAddOnDueInCents",
           "invoices",
-          "payments"
+          "payments",
+          "billableUnits",
+          "members"
         ]
       },
       "WorkspaceBillingSubscriptionsResponseDto": {
@@ -33552,12 +33777,17 @@
             "items": {
               "$ref": "#/components/schemas/WorkspaceBillingPaymentMethodItemResponseDto"
             }
+          },
+          "canRefund": {
+            "type": "boolean",
+            "description": "True when the caller may refund payments (SUPER_ADMIN only)."
           }
         },
         "required": [
           "summary",
           "companies",
-          "paymentMethods"
+          "paymentMethods",
+          "canRefund"
         ]
       },
       "UpdateWorkspaceBillingPaymentMethodDto": {
@@ -33591,6 +33821,32 @@
         },
         "required": [
           "billingMode"
+        ]
+      },
+      "CreateBillingRefundDto": {
+        "type": "object",
+        "properties": {
+          "amountInCents": {
+            "type": "number",
+            "minimum": 1
+          },
+          "reason": {
+            "enum": [
+              "DUPLICATE",
+              "FRAUDULENT",
+              "REQUESTED_BY_CUSTOMER",
+              "OTHERS"
+            ],
+            "type": "string"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "amountInCents",
+          "reason"
         ]
       },
       "WorkspaceAvailableEmployeePartyResponseDto": {
@@ -50264,6 +50520,10 @@
             "items": {
               "$ref": "#/components/schemas/ApprovalTransactionResponseDto"
             }
+          },
+          "canMonitorAll": {
+            "type": "boolean",
+            "description": "Whether the current user can monitor all company approval transactions."
           },
           "historyTransactions": {
             "description": "Completed approval transactions retained for history views.",

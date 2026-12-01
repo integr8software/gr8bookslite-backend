@@ -55,6 +55,7 @@ Feature-specific analysis, plans, verification, and reusable APIs.
 - `modules/tax/` - tax and default-account APIs
 - [Realtime](modules/realtime/README.md) covers the Socket.IO ticket flow, rooms, event contract and the staging IIS/PM2 deploy note.
 - [Announcements](modules/announcements/README.md) covers the announcement lifecycle, recipient visibility rule, time handling, and read/acknowledge API.
+- [Billing refunds and add-on cancellation](modules/billing/refunds-and-add-on-cancellation.md) covers PayMongo refunds, the refund balance, the refund webhook, and user/branch add-on cancel.
 
 ## Agent Instructions
 

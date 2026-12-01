@@ -16,6 +16,7 @@ import { readFirstProviderArrayObject, readProviderNumber, readProviderObject, r
 import { deriveSubscriptionStatusFromWebhookEvent, mapProviderSubscriptionStatus } from '../utils/SubscriptionStatus.util';
 import { BillingService } from '../billing.service';
 import { BillingPaymentApplicationService } from './billing-payment-application.service';
+import { BillingRefundService } from './billing-refund.service';
 import { PaymongoService } from './paymongo.service';
 
 @Injectable()
@@ -30,6 +31,7 @@ export class PaymongoWebhookService {
     private readonly prismaProvider: CorePrismaService,
     private readonly paymongoService: PaymongoService,
     private readonly paymentApplicationService: BillingPaymentApplicationService,
+    private readonly billingRefundService: BillingRefundService,
     private readonly billingService?: BillingService,
   ) {}
 
@@ -130,6 +132,10 @@ export class PaymongoWebhookService {
       case 'payment.failed':
         await this.processPaymentEvent(event);
         break;
+      case 'payment.refunded':
+      case 'payment.refund.updated':
+        ignored = !(await this.processRefundEvent(event));
+        break;
       case 'checkout_session.payment.paid':
         await this.processManualCheckoutPaidEvent(event);
         break;
@@ -154,6 +160,26 @@ export class PaymongoWebhookService {
         lastError: null,
       },
     });
+  }
+
+  // Runs only after handleWebhook verified the signature, so the refund metadata fallback can trust the payload.
+  // Event names are unverified against live PayMongo docs: payment.refunded may carry a payment with refunds[]; refund.updated carries the refund.
+  private async processRefundEvent(event: ReturnType<PaymongoWebhookService['extractEvent']>) {
+    const nested = event.resourceAttributes.refunds;
+    const refunds = Array.isArray(nested) ? nested : [event.payload.data?.attributes?.data];
+    let matched = false;
+
+    for (const entry of refunds) {
+      const refund = readProviderObject(entry);
+      const id = readProviderString(refund?.id);
+      const status = readProviderString(readProviderObject(refund?.attributes)?.status);
+
+      if (refund && id && status && (await this.billingRefundService.applyProviderRefundUpdate({ id, status, payload: refund }))) {
+        matched = true;
+      }
+    }
+
+    return matched;
   }
 
   private async processSubscriptionEvent(event: ReturnType<PaymongoWebhookService['extractEvent']>) {
