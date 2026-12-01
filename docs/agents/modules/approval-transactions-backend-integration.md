@@ -398,13 +398,16 @@ Docs-only changes do not require frontend lint or build.
 
 Backend tests should cover:
 
-- `GET /transactions` returns only current-company
-  `journal_entry_header.status = "For Approval"` rows.
+- `GET /transactions` returns only currently actionable approval rows for the
+  caller from the active company. `GET /transactions/inbox` gives active company
+  admins and super admins the company monitoring view; ordinary users receive
+  their actionable queue and their own completed decisions.
 - Headers without active approval rules are excluded.
 - Headers with active rules and approvers map to the frontend response shape.
 - Amount-rule matching uses `accounts_payable_vouchers.amount` for APV rows and
   the journal header amount for non-APV rows.
-- Sequential approval blocks later approvers until earlier approvers approve.
+- Sequential amount and level-based approval blocks later approvers until
+  earlier configured stages approve. Non-level default routes remain parallel.
 - Non-approvers cannot approve or disapprove.
 - Approved transactions disappear from the pending list after the final
   approval.

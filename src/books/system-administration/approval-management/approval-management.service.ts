@@ -25,6 +25,7 @@ import {
 } from '#gr8neo/prisma/books';
 import { Prisma as CorePrisma } from '#gr8neo/prisma/core';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
+import { hasReservedRoleAccess } from '../../../common/utils/module-access.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { RealtimeRooms } from '../../../core/realtime/realtime.constants';
@@ -314,6 +315,7 @@ export class ApprovalManagementService {
 
   async findTransactions(user: AuthUser, includeHistory = false) {
     const companyId = this.getCompanyContext(user);
+    const canMonitorAll = includeHistory && hasReservedRoleAccess(user, companyId);
     const headers = [
       ...(await this.findPendingJournalHeaders(companyId)),
       ...(await this.findPendingPettyCashVouchers(companyId)),
@@ -354,14 +356,28 @@ export class ApprovalManagementService {
       transactions.push(mapApprovalContext(context, user.id, userMap));
     }
 
-    return includeHistory ? { historyTransactions: await this.findCompletedTransactions(companyId), transactions } : { transactions };
+    const visibleTransactions = canMonitorAll ? transactions : transactions.filter((transaction) => transaction.canUpdateStatus);
+    return includeHistory
+      ? {
+          canMonitorAll,
+          historyTransactions: await this.findCompletedTransactions(companyId, canMonitorAll ? undefined : user.id),
+          transactions: visibleTransactions,
+        }
+      : { transactions: visibleTransactions };
   }
 
-  private async findCompletedTransactions(companyId: number) {
+  private async findCompletedTransactions(companyId: number, actorUserId?: number) {
     const db = this.approvalDb(this.prisma);
     const completed = (await db.approvalTransaction.findMany({
       where: {
         companyId,
+        ...(actorUserId === undefined
+          ? {}
+          : {
+              approvers: {
+                some: { userId: actorUserId, status: { in: [ApprovalStatusApproved, ApprovalStatusDisapproved, ApprovalStatusReturnedForRevision] } },
+              },
+            }),
         OR: [{ status: { in: [ApprovalStatusApproved, ApprovalStatusDisapproved] } }, { approvers: { some: { status: ApprovalStatusReturnedForRevision } } }],
       },
       include: ApprovalTransactionInclude,
@@ -627,7 +643,7 @@ export class ApprovalManagementService {
     const approvers = [...context.progress.approvers].sort((first, second) => first.sequence - second.sequence);
     const currentApprover = approvers.find((approver) => approver.status !== ApprovalStatusApproved);
     const selectedApprover = approvers.find((approver) => approver.userId === user.id);
-    const isSequential = isSequentialApprovalRule(context.rule.ruleType);
+    const isSequential = isSequentialApprovalRule(context.rule);
 
     this.assertUserCanAct({
       action: 'approve',
@@ -835,7 +851,7 @@ export class ApprovalManagementService {
     const approvers = [...context.progress.approvers].sort((first, second) => first.sequence - second.sequence);
     const currentApprover = approvers.find((approver) => approver.status !== ApprovalStatusApproved);
     const selectedApprover = approvers.find((approver) => approver.userId === user.id);
-    const isSequential = isSequentialApprovalRule(context.rule.ruleType);
+    const isSequential = isSequentialApprovalRule(context.rule);
 
     this.assertUserCanAct({
       action: 'disapprove',
@@ -920,7 +936,7 @@ export class ApprovalManagementService {
     this.assertUserCanAct({
       action: 'return',
       currentApprover,
-      isSequential: isSequentialApprovalRule(context.rule.ruleType),
+      isSequential: isSequentialApprovalRule(context.rule),
       selectedApprover,
     });
 
@@ -4443,7 +4459,7 @@ function mapApprovalContext(context: ApprovalContext, currentUserId: number, use
   const isTerminal = isTerminalApprovalStatus(context.progress.status);
   const firstPendingApprover = isTerminal ? undefined : approvers.find((approver) => approver.status !== ApprovalStatusApproved);
   const selectedApprover = approvers.find((approver) => approver.userId === currentUserId);
-  const isSequential = isSequentialApprovalRule(context.rule.ruleType);
+  const isSequential = isSequentialApprovalRule(context.rule);
   const canCurrentUserAct = Boolean(
     !isTerminal && selectedApprover?.status === ApprovalStatusPending && (!isSequential || firstPendingApprover?.userId === currentUserId),
   );
@@ -4509,7 +4525,7 @@ function mapHistoricalApprovalTransaction(transaction: ApprovalTransactionPayloa
     status,
     requestedAt: transaction.createdAt,
     canUpdateStatus: false,
-    isSequential: isSequentialApprovalRule(transaction.rule.ruleType),
+    isSequential: isSequentialApprovalRule(transaction.rule),
     blockerName: null,
     currentApproverId: null,
     approvers: approvers.map((approver) => ({
@@ -4530,8 +4546,8 @@ function parseApprovalStateReferenceNo(value: string) {
   return { referenceType: match[1].toUpperCase(), referenceId: BigInt(match[2]) };
 }
 
-function isSequentialApprovalRule(ruleType: string) {
-  return ruleType === 'amount';
+function isSequentialApprovalRule(rule: ApprovalRulePayload) {
+  return rule.ruleType === 'amount' || rule.approverSetup.type === 'Level-based';
 }
 
 function isTerminalApprovalStatus(status: string) {

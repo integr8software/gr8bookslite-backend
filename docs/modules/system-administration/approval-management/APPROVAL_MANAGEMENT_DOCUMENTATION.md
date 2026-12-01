@@ -155,7 +155,7 @@ Amount rules support:
 
 When evaluating a transaction, the service first sorts amount rules by route/condition number parsed from names like `Condition 1` or `Route 2`. It selects the first amount rule whose amount comparison matches. If none match, it uses the first default rule. If no rule or approval path exists, the transaction is not returned in the approval list.
 
-The current backend treats `ruleType === "amount"` as sequential approval. Default routes are treated as non-sequential for action permissions.
+Amount rules and routes using a `Level-based` approver setup are sequential. Default routes using `No condition` or `Temporary` setups retain non-sequential action permissions.
 
 ---
 
@@ -175,9 +175,11 @@ The current backend treats `ruleType === "amount"` as sequential approval. Defau
 6. Resolve source transaction numbers for APV and JV display references when available; PCV, PCR, RF, and RFR use their own `transactionNo`, ATS uses `transNo`, and CA uses the batch transaction number.
 7. Build an approval context by matching the active rule and approval path.
 8. Create or refresh durable `ApprovalTransaction` and `ApprovalTransactionApprover` progress rows.
-9. Return mapped approval transaction records for rows with valid contexts.
+9. Map valid contexts, then return only records the current user can act on from `GET /transactions` (used by personal alerts). For `GET /transactions/inbox`, ordinary users receive their currently actionable pending records plus completed transactions where they recorded a decision. Active company admins and super admins receive all current-company pending and completed records for monitoring; `canMonitorAll` identifies that view. Monitoring does not grant action rights.
 
 `ApprovalTransaction` progress is reset when the selected rule changes, when the saved progress is terminal, or when the approver path no longer matches the active rule path.
+
+The configured approval path defines the order. Sequential amount and level-based routes expose a pending record to the next approver only after earlier stages approve. Non-level default routes retain non-sequential action behavior, so multiple eligible approvers may see the same pending record. There is no separate auditor role in the current access model; monitoring is reserved for active company admins and super admins.
 
 ### Transaction Response Shape
 
