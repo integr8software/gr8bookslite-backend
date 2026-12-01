@@ -49,10 +49,12 @@ import { PettyCashVoucherMapper } from './mappers/petty-cash-voucher.mapper';
 import { PettyCashVoucherInclude } from './prisma/petty-cash-voucher.include';
 export const PettyCashVoucherModuleCode = 'PCV';
 
+// A Closed replenishment keeps consuming its vouchers (same list as the replenishment service).
 const ActivePettyCashReplenishmentStatuses = [
   PettyCashReplenishmentStatus.DRAFT,
   PettyCashReplenishmentStatus.FOR_APPROVAL,
   PettyCashReplenishmentStatus.APPROVED,
+  PettyCashReplenishmentStatus.CLOSED,
 ];
 const ProtectedPettyCashVoucherStatuses: PettyCashVoucherStatus[] = [
   PettyCashVoucherStatus.DRAFT,
@@ -679,16 +681,20 @@ export class PettyCashVoucherService {
       throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
     }
 
+    const isUncancel = existing.status === PettyCashVoucherStatus.CANCELLED;
+    if (isUncancel) {
+      ensureModuleAction(
+        user,
+        companyId,
+        PettyCashVoucherModuleCode,
+        PermissionAction.UNCANCEL,
+        'You do not have permission to uncancel Petty Cash Voucher records.',
+      );
+    }
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, existing.amount);
     if (existing.status === targetStatus) return PettyCashVoucherMapper.toResponseDto(existing);
-    if (existing.releasedAt && targetStatus === PettyCashVoucherStatus.CANCELLED) {
-      throw new BadRequestException('Cannot cancel: the cash was already released. Undo the release first.');
-    }
     assertTransactionStatusChange(existing, targetStatus);
-
-    if (targetStatus !== existing.status) {
-      await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
-    }
+    await this.assertNotDecidedOutsideApproval(companyId, existing, targetStatus);
 
     if (this.isSubmittedStatus(targetStatus)) {
       this.assertPettyCashVoucherReady(existing);
@@ -724,6 +730,45 @@ export class PettyCashVoucherService {
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      // Same lock as release, undo release and the replenishments that copy this voucher: the guards below cannot go stale.
+      // Writing the row locks it until commit, so a parallel request waits and then re-reads the committed data.
+      await tx.pettyCashVoucher.update({ where: { id: recordId }, data: { updatedAt: new Date() } });
+      const latest = await tx.pettyCashVoucher.findUniqueOrThrow({ where: { id: recordId }, select: { status: true, releasedAt: true } });
+      if (latest.status !== existing.status) throw new ConflictException(`Petty Cash Voucher ${existing.transactionNo} changed. Refresh and try again.`);
+      if (latest.releasedAt && targetStatus === PettyCashVoucherStatus.CANCELLED) {
+        throw new BadRequestException('Cannot cancel: the cash was already released. Undo the release first.');
+      }
+      await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus, tx);
+      // Uncancel needs a fund that can still pay new vouchers.
+      if (isUncancel && existing.fundId) {
+        try {
+          await this.fundLifecycle.resolveSpendingFund(tx, {
+            companyId,
+            fundId: existing.fundId,
+            classification: FundClassification.PETTY_CASH,
+            branchUnitId: existing.branchUnitId,
+            currencyCode: existing.currencyCode,
+          });
+        } catch (error) {
+          if (error instanceof BadRequestException) throw new BadRequestException(`Cannot uncancel ${existing.transactionNo}: ${error.message}`);
+          throw error;
+        }
+      }
+      // A draft leaving DRAFT gets its final number here (an approval with no approver never reaches Approval Management).
+      if (targetStatus !== PettyCashVoucherStatus.DRAFT && targetStatus !== PettyCashVoucherStatus.CANCELLED && existing.temporaryTransactionNo) {
+        statusData.transactionNo = await resolveTransactionNumberForCompanyBranch(
+          tx,
+          {
+            branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
+            companyId,
+            moduleCode: PettyCashVoucherModuleCode,
+            requestedTransactionNumber: pickRequestedTransactionNumber(existing.temporaryTransactionNo, existing.transactionNo),
+            isIssued: (value) => this.isTransactionNoIssued(tx, companyId, value, recordId),
+          },
+          this.core.numberingReferences(),
+        );
+        statusData.temporaryTransactionNo = null;
+      }
       const result = await tx.pettyCashVoucher.update({
         where: { id: recordId },
         data: statusData,
@@ -766,6 +811,12 @@ export class PettyCashVoucherService {
     if (releasedAt.getTime() > Date.now()) throw new BadRequestException('The release time cannot be in the future.');
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      // Serialized with cancel and undo release of the same voucher: re-read its state under the lock.
+      // Writing the row locks it until commit, so a parallel request waits and then re-reads the committed data.
+      await tx.pettyCashVoucher.update({ where: { id: recordId }, data: { updatedAt: new Date() } });
+      const latest = await tx.pettyCashVoucher.findUniqueOrThrow({ where: { id: recordId }, select: { status: true, releasedAt: true } });
+      if (latest.status !== PettyCashVoucherStatus.APPROVED) throw new BadRequestException('Only an approved Petty Cash Voucher can release cash.');
+      if (latest.releasedAt) throw new BadRequestException('The cash of this voucher is already released.');
       await this.fundLifecycle.assertCashAvailable(tx, companyId, fundId, Number(existing.amount));
       const result = await tx.pettyCashVoucher.update({
         where: { id: recordId },
@@ -798,9 +849,14 @@ export class PettyCashVoucherService {
     if (!existing) throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
     const previousReleasedAt = existing.releasedAt;
     if (!previousReleasedAt) throw new BadRequestException('The cash of this voucher is not released.');
-    await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, PettyCashVoucherStatus.DRAFT);
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      // The replenishment that copies this voucher takes the same lock, so "not in a replenishment" holds until commit.
+      // Writing the row locks it until commit, so a parallel request waits and then re-reads the committed data.
+      await tx.pettyCashVoucher.update({ where: { id: recordId }, data: { updatedAt: new Date() } });
+      const latest = await tx.pettyCashVoucher.findUniqueOrThrow({ where: { id: recordId }, select: { releasedAt: true } });
+      if (!latest.releasedAt) throw new BadRequestException('The cash of this voucher is not released.');
+      await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, PettyCashVoucherStatus.DRAFT, tx);
       const result = await tx.pettyCashVoucher.update({
         where: { id: recordId },
         data: { releasedAt: null, releasedByUserId: null, updatedByUserId: user.id },
@@ -1074,12 +1130,33 @@ export class PettyCashVoucherService {
     return consumed;
   }
 
-  private async assertStatusChangeAllowedWhenUsed(companyId: number, recordId: bigint, transactionNo: string, targetStatus: PettyCashVoucherStatus) {
+  /** Approve and Disapprove of a submitted voucher belong to its approver in Approval Management. */
+  private async assertNotDecidedOutsideApproval(
+    companyId: number,
+    current: { status: PettyCashVoucherStatus; transactionNo: string },
+    targetStatus: PettyCashVoucherStatus,
+  ) {
+    if (current.status !== PettyCashVoucherStatus.FOR_APPROVAL) return;
+    if (targetStatus !== PettyCashVoucherStatus.APPROVED && targetStatus !== PettyCashVoucherStatus.DISAPPROVED) return;
+    const approval = await this.prisma.approvalTransaction.findFirst({
+      where: { companyId, moduleScope: PettyCashVoucherModuleCode, referenceNo: current.transactionNo },
+      select: { id: true },
+    });
+    if (approval) throw new BadRequestException('Approve or disapprove this Petty Cash Voucher through Approval Management.');
+  }
+
+  private async assertStatusChangeAllowedWhenUsed(
+    companyId: number,
+    recordId: bigint,
+    transactionNo: string,
+    targetStatus: PettyCashVoucherStatus,
+    client: Pick<Prisma.TransactionClient, 'pettyCashReplenishmentDetail'> = this.prisma,
+  ) {
     if (!ProtectedPettyCashVoucherStatuses.includes(targetStatus)) {
       return;
     }
 
-    const usage = await this.prisma.pettyCashReplenishmentDetail.findFirst({
+    const usage = await client.pettyCashReplenishmentDetail.findFirst({
       where: {
         companyId,
         pettyCashVoucherId: recordId,

@@ -19,7 +19,6 @@ import {
 import type { GetPettyCashReplenishmentCopyFromCandidatesQueryDto } from './dto/get-petty-cash-replenishment-copy-from-candidates-query.dto';
 
 export const PettyCashReplenishmentCopySourceLabel = 'Petty Cash Replenishment';
-export const PettyCashReplenishmentAllocationLockNamespace = 7092n;
 const PettyCashReplenishmentModuleCode = 'PCR';
 
 type PrismaWriteClient = BooksPrismaService['persistence'] | Prisma.TransactionClient;
@@ -198,9 +197,9 @@ export class PettyCashReplenishmentCopySourceService {
     }
 
     const sourceIds = allocations.map((allocation) => allocation.sourceId);
-    for (const sourceId of sourceIds) {
-      await this.lockAllocation(tx, PettyCashReplenishmentAllocationLockNamespace, sourceId);
-    }
+    // Row lock on the replenishments: their own status change (cancel) takes the same lock.
+    // Writing the row locks it until commit, so a parallel request waits and then re-reads the committed data.
+    await tx.pettyCashReplenishment.updateMany({ where: { id: { in: sourceIds } }, data: { updatedAt: new Date() } });
 
     const records = await tx.pettyCashReplenishment.findMany({
       where: { id: { in: sourceIds }, companyId: input.companyId, deletedAt: null },
@@ -263,10 +262,5 @@ export class PettyCashReplenishmentCopySourceService {
   /** Amounts active CV/DV lines consume from each PCR (their pettyCashReplenishmentId), excluding the voucher being saved. */
   getVoucherConsumedAmounts(tx: PrismaWriteClient, companyId: number, sourceIds: bigint[], target?: VoucherTarget, currentTargetId?: bigint) {
     return getVoucherLineConsumption(tx, companyId, 'pettyCashReplenishmentId', sourceIds, target, currentTargetId);
-  }
-
-  async lockAllocation(tx: PrismaWriteClient, namespace: bigint, sourceId: bigint) {
-    const lockKey = (namespace << 32n) + sourceId;
-    await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(${lockKey})`);
   }
 }

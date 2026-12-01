@@ -8,6 +8,7 @@ import {
 } from '../cash-voucher/payment-voucher-source';
 import { resolveDisbursementVoucherPaymentType } from '../cash-voucher/payment-voucher-payment-type.util';
 import { RequestForPaymentCopySourceService, toPaymentVoucherCopiedLines } from '../request-for-payment/copy-from/request-for-payment-copy-source.service';
+import { toStoredSourceLines } from '../cash-voucher/voucher-line-consumption.util';
 import { RfpReservingDisbursementVoucherStatuses } from '../request-for-payment/utils/request-for-payment-balance.util';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
@@ -847,6 +848,32 @@ export class DisbursementVoucherService {
           partyCode: current.partyCodeSnapshot,
           partyId: current.partyId,
         });
+        // The replenishments and the fund payment it holds are re-checked too, so an uncancelled voucher cannot pay them twice.
+        const sourceCheck = {
+          branchUnitId: current.branchUnitId ?? null,
+          companyId,
+          currencyCode: current.currencyCode,
+          currentTargetId: voucherId,
+          details: toStoredSourceLines(current.details),
+          partyCode: current.partyCodeSnapshot ?? '',
+          partyId: current.partyId,
+          target: 'disbursement-voucher' as const,
+        };
+        await this.pettyCashReplenishmentCopySourceService.validateCopiedDetails(tx, sourceCheck);
+        await this.revolvingFundReplenishmentCopySourceService.validateCopiedDetails(tx, sourceCheck);
+        if (current.fundId) {
+          await this.fundLifecycle.validateFundSource(tx, {
+            companyId,
+            target: 'DV',
+            voucherId,
+            fundId: current.fundId,
+            purpose: current.fundSourcePurpose,
+            partyId: current.partyId,
+            currencyCode: current.currencyCode,
+            lines: current.details.map((line) => ({ accountId: line.accountId, debit: Number(line.debit) })),
+            isSubmission: this.requiresSubmissionValidation(targetStatus),
+          });
+        }
       }
       // A draft leaving DRAFT through a status change is issued here, like a submitting update.
       if (current.temporaryTransactionNo && targetStatus !== DisbursementVoucherStatus.DRAFT && targetStatus !== DisbursementVoucherStatus.CANCELLED) {

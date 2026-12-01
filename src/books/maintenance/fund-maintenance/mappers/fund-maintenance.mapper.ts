@@ -37,6 +37,7 @@ export function mapFund(fund: FundWithRelations, userNames: Map<number, string>)
     remarks: fund.remarks ?? '',
     activatedAt: fund.activatedAt,
     closedAt: fund.closedAt,
+    closureInitiatedAt: fund.closureInitiatedAt,
     authorizedAmount: Number(fund.authorizedAmount),
     expectedCashAmount: Number(fund.expectedCashAmount),
     reservedAmount: Number(fund.reservedAmount),

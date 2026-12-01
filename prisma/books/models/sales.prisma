@@ -342,12 +342,12 @@ model CollectionReceiptDetails {
 model AcknowledgementReceipt {
   cashAdvanceSettlementDocument CashAdvanceSettlementDocument?
   /// Fund return (Copy From Fund, decision 2026-11-28): the custodian returns fund cash. Set with fundReturnPurpose.
-  fundId                        BigInt?                        @map("fund_id")
-  fundReturnPurpose             FundReturnPurpose?             @map("fund_return_purpose")
+  fundId                        BigInt?                         @map("fund_id")
+  fundReturnPurpose             FundReturnPurpose?              @map("fund_return_purpose")
   /// Count Sheet shortage/overage settlement this receipt resolves. Never set together with fundId.
-  pcfRfCountSheetId             BigInt?                        @map("pcf_rf_count_sheet_id")
-  fund                          Fund?                          @relation("AcknowledgementReceiptFund", fields: [fundId], references: [id], onDelete: Restrict, map: "acknowledgement_receipts_fund_fkey")
-  pcfRfCountSheet               PcfRfCountSheet?               @relation("AcknowledgementReceiptCountSheet", fields: [pcfRfCountSheetId], references: [id], onDelete: Restrict, map: "acknowledgement_receipts_pcf_rf_count_sheet_fkey")
+  pcfRfCountSheetId             BigInt?                         @map("pcf_rf_count_sheet_id")
+  fund                          Fund?                           @relation("AcknowledgementReceiptFund", fields: [fundId], references: [id], onDelete: Restrict, map: "acknowledgement_receipts_fund_fkey")
+  pcfRfCountSheet               PcfRfCountSheet?                @relation("AcknowledgementReceiptCountSheet", fields: [pcfRfCountSheetId], references: [id], onDelete: Restrict, map: "acknowledgement_receipts_pcf_rf_count_sheet_fkey")
   temporaryId                   String?                         @map("temporary_id") @db.VarChar(100)
   isMultiCheckNumber            Boolean                         @default(false) @map("is_multi_check_number")
   id                            BigInt                          @id @default(autoincrement())

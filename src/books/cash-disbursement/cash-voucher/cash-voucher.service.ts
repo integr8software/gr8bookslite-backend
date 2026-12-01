@@ -8,6 +8,7 @@ import {
 } from './payment-voucher-source';
 import { resolveCashVoucherPaymentType } from './payment-voucher-payment-type.util';
 import { RequestForPaymentCopySourceService, toPaymentVoucherCopiedLines } from '../request-for-payment/copy-from/request-for-payment-copy-source.service';
+import { toStoredSourceLines } from './voucher-line-consumption.util';
 import { RfpReservingCashVoucherStatuses } from '../request-for-payment/utils/request-for-payment-balance.util';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
@@ -937,6 +938,32 @@ export class CashVoucherService {
           partyCode: current.partyCodeSnapshot,
           partyId: current.partyId,
         });
+        // The replenishments and the fund payment it holds are re-checked too, so an uncancelled voucher cannot pay them twice.
+        const sourceCheck = {
+          branchUnitId: current.branchUnitId ?? null,
+          companyId,
+          currencyCode: current.currencyCode,
+          currentTargetId: voucherId,
+          details: toStoredSourceLines(current.details),
+          partyCode: current.partyCodeSnapshot ?? '',
+          partyId: current.partyId,
+          target: 'cash-voucher' as const,
+        };
+        await this.pettyCashReplenishmentCopySourceService.validateCopiedDetails(tx, sourceCheck);
+        await this.revolvingFundReplenishmentCopySourceService.validateCopiedDetails(tx, sourceCheck);
+        if (current.fundId) {
+          await this.fundLifecycle.validateFundSource(tx, {
+            companyId,
+            target: 'CV',
+            voucherId,
+            fundId: current.fundId,
+            purpose: current.fundSourcePurpose,
+            partyId: current.partyId,
+            currencyCode: current.currencyCode,
+            lines: current.details.map((line) => ({ accountId: line.accountId, debit: Number(line.debit) })),
+            isSubmission: this.requiresSubmissionValidation(targetStatus),
+          });
+        }
       }
       // A posted Cash Advance release or reimbursement cannot be undone under a closed advance or a posted liquidation.
       if (current.status === CashVoucherStatus.POSTED) {

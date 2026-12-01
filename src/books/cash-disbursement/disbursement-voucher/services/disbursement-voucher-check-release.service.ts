@@ -15,9 +15,9 @@ import { CashAdvanceSettlementService } from '../../cash-advance/cash-advance-se
 import { SetDisbursementVoucherCheckReleaseDto } from '../dto/disbursement-voucher-check-release.dto';
 import { RequestForPaymentCopySourceService } from '../../request-for-payment/copy-from/request-for-payment-copy-source.service';
 import {
+  DisbursementVoucherCheckStatusLabels,
   DisbursementVoucherCheckStatusTransitions,
   toDisbursementVoucherCheckStatus,
-  type DisbursementVoucherCheckStatus,
 } from '../utils/disbursement-voucher-check-status.util';
 import { listDisbursementVoucherChecks, normalizeCheckNo } from '../utils/disbursement-voucher-checks.util';
 
@@ -26,12 +26,6 @@ const DisbursementVoucherModuleCode = 'DV';
 export const CheckReleasableStatuses: DisbursementVoucherStatus[] = [DisbursementVoucherStatus.POSTED, DisbursementVoucherStatus.CLOSED];
 /** Release and clearing keep their time (decision 2026-11-28); responses return the full ISO date-time. */
 const toDateTimeText = (value: Date | null | undefined) => (value ? value.toISOString() : null);
-const StatusLabels: Record<DisbursementVoucherCheckStatus, string> = {
-  UNRELEASED: 'Unreleased',
-  RELEASED: 'Released',
-  CLEARED: 'Cleared',
-  CANCELLED: 'Cancelled',
-};
 
 /**
  * Records the status of Disbursement Voucher checks: Unreleased, Released, Cleared or Cancelled.
@@ -95,8 +89,8 @@ export class DisbursementVoucherCheckReleaseService {
       }
       throw new BadRequestException(
         status === previousStatus
-          ? `Check ${check.checkNo} is already ${StatusLabels[status].toLowerCase()}.`
-          : `A ${StatusLabels[previousStatus].toLowerCase()} check cannot be changed to ${StatusLabels[status].toLowerCase()}.`,
+          ? `Check ${check.checkNo} is already ${DisbursementVoucherCheckStatusLabels[status].toLowerCase()}.`
+          : `A ${DisbursementVoucherCheckStatusLabels[previousStatus].toLowerCase()} check cannot be changed to ${DisbursementVoucherCheckStatusLabels[status].toLowerCase()}.`,
       );
     }
     const correctionReason = cleanOptional(dto.correctionReason) ?? null;

@@ -61,16 +61,18 @@ const CountSheetGateSelect = {
   countedAt: true,
   countResult: true,
   overShortAmount: true,
+  totalCashOnHand: true,
   incomingCustodianPartyId: true,
   fund: { select: { fundAccountId: true } },
 } satisfies Prisma.PcfRfCountSheetSelect;
 type CountSheetGate = Prisma.PcfRfCountSheetGetPayload<{ select: typeof CountSheetGateSelect }>;
 
 /**
- * Custodian, responsibility center, currency and classification are fixed once a fund leaves PENDING:
- * they change only through custodian turnover or responsibility center reassignment, never a direct edit.
+ * Custodian, responsibility center, currency, classification and fund account are fixed once a fund leaves PENDING:
+ * they change only through custodian turnover or responsibility center reassignment, never a direct edit. The fund
+ * account is fixed because returns and count settlements are read from its journal lines.
  */
-const LockedAfterFundingFields = ['classification', 'custodianPartyId', 'responsibilityCenterId', 'currencyCode', 'branchUnitId'] as const;
+const LockedAfterFundingFields = ['classification', 'custodianPartyId', 'responsibilityCenterId', 'currencyCode', 'branchUnitId', 'fundAccountId'] as const;
 
 @Injectable()
 export class FundMaintenanceService {
@@ -158,8 +160,9 @@ export class FundMaintenanceService {
   async findOne(user: AuthUser, id: string) {
     const companyId = await this.authorize(user, PermissionAction.VIEW);
     const fund = await this.findOrThrow(this.prisma, companyId, parsePositiveBigIntId(id, 'Fund ID'));
+    const [mapped] = await this.mapWithAuditUsers([fund]);
     return {
-      fund: (await this.mapWithAuditUsers([fund]))[0],
+      fund: { ...mapped, closure: await this.getClosureLinks(companyId, fund) },
       permissions: getModulePermissions(user, companyId, FundMaintenanceModuleCode),
     };
   }
@@ -249,6 +252,7 @@ export class FundMaintenanceService {
               : existing.responsibilityCenterId,
           currencyCode,
           branchUnitId,
+          fundAccountId: dto.fundAccountId !== undefined ? parsePositiveBigIntId(dto.fundAccountId, 'Fund Account ID') : existing.fundAccountId,
         };
         if (existing.status !== FundStatus.PENDING) this.assertLockedFieldsUnchanged(existing, next);
         if (next.classification !== existing.classification) {
@@ -316,7 +320,14 @@ export class FundMaintenanceService {
         throw new BadRequestException(`Cancel the closure return of fund ${existing.fundCode} before cancelling its closure.`);
       }
 
-      const updated = await tx.fund.update({ where: { id: fundId }, data: { status: dto.status, updatedByUserId: user.id }, include: FundInclude });
+      // The closure window: a closure count must be counted after the closure it closes was initiated.
+      const closureInitiatedAt =
+        dto.status === FundStatus.FOR_CLOSURE ? new Date() : existing.status === FundStatus.FOR_CLOSURE ? null : existing.closureInitiatedAt;
+      const updated = await tx.fund.update({
+        where: { id: fundId },
+        data: { status: dto.status, closureInitiatedAt, updatedByUserId: user.id },
+        include: FundInclude,
+      });
       const action = existing.status === FundStatus.FOR_CLOSURE ? 'CANCEL_CLOSURE' : transition.action;
       const verb = existing.status === FundStatus.FOR_CLOSURE ? 'Cancelled the closure of' : transition.verb;
       await this.writeAudit(
@@ -431,6 +442,9 @@ export class FundMaintenanceService {
         select: CountSheetGateSelect,
       });
       if (!sheet) throw new BadRequestException(`Approve the closure count of fund ${existing.fundCode} first.`);
+      if (existing.closureInitiatedAt && sheet.countedAt && sheet.countedAt < existing.closureInitiatedAt) {
+        throw new BadRequestException(`Count sheet ${sheet.sheetNo} was counted before this closure was initiated. Count the fund again.`);
+      }
       await this.assertGateSheet(tx, companyId, fundId, sheet, PcfRfCountPurpose.CLOSURE);
 
       const balance = await this.fundBalance.getBalance(companyId, fundId, { client: tx });
@@ -439,8 +453,15 @@ export class FundMaintenanceService {
       }
       if (balance.pendingFundingAmount > 0 || balance.pendingReturnAmount > 0)
         throw new BadRequestException('Post or cancel the pending payments and returns of the fund first.');
-      // A posted permanent write-off may consume all remaining cash; no zero-value return receipt is needed.
-      if (roundMoney(balance.authorizedAmount + (balance.settlementAdjustmentAmount ?? 0)) !== 0 || balance.expectedCashAmount !== 0) {
+      // Closure rule (decision 2026-12-01): cash counted on the final count must come back through a posted CLOSURE
+      // return. Without one, the fund closes only when the final count found no cash and posted, approved write-offs
+      // (count sheet settlements, already part of the balance) cleared the remaining allocation.
+      if (roundMoney(Number(sheet.totalCashOnHand)) > 0 && (await this.countLiveClosureReturns(tx, companyId, fundId, true)) === 0) {
+        throw new BadRequestException(
+          `Count sheet ${sheet.sheetNo} found ${Number(sheet.totalCashOnHand).toFixed(2)} cash: post its closure return receipt before closing the fund.`,
+        );
+      }
+      if (roundMoney(balance.authorizedAmount + (balance.settlementAdjustmentAmount ?? 0)) !== 0 || roundMoney(balance.expectedCashAmount) !== 0) {
         throw new BadRequestException(`Post the closure return of the fund's remaining cash (${balance.expectedCashAmount.toFixed(2)}) before closing it.`);
       }
 
@@ -448,7 +469,13 @@ export class FundMaintenanceService {
       await tx.fundCustodianAssignment.updateMany({ where: { fundId, effectiveTo: null }, data: { effectiveTo: now } });
       const updated = await tx.fund.update({
         where: { id: fundId },
-        data: { status: FundStatus.CLOSED, closedAt: now, authorizedAmount: new Prisma.Decimal(0), updatedByUserId: user.id },
+        data: {
+          status: FundStatus.CLOSED,
+          closedAt: now,
+          closureCountSheetId: sheet.id,
+          authorizedAmount: new Prisma.Decimal(0),
+          updatedByUserId: user.id,
+        },
         include: FundInclude,
       });
       await this.writeAudit(
@@ -574,22 +601,61 @@ export class FundMaintenanceService {
     return { action: 'REACTIVATE', verb: 'Reactivated', message: 'Fund reactivated successfully.' };
   }
 
-  /** The gate sheet must be approved, the fund's latest of its purpose, counted, and its variance settled. */
+  /**
+   * The gate sheet must be approved, counted, the fund's latest approved count of any purpose (a newer count supersedes
+   * it and already carries any older variance), and its variance settled.
+   */
   private async assertGateSheet(tx: PrismaWrite, companyId: number, fundId: bigint, sheet: CountSheetGate, purpose: PcfRfCountPurpose) {
     if (sheet.status !== PcfRfCountSheetStatus.APPROVED) throw new BadRequestException(`Count sheet ${sheet.sheetNo} must be approved first.`);
     if (!sheet.countedAt || sheet.countedAt > new Date()) throw new BadRequestException(`Count sheet ${sheet.sheetNo} has no valid count time.`);
     const latest = await tx.pcfRfCountSheet.findFirst({
-      where: { companyId, fundId, deletedAt: null, countPurpose: purpose, status: PcfRfCountSheetStatus.APPROVED },
+      where: { companyId, fundId, deletedAt: null, status: PcfRfCountSheetStatus.APPROVED },
       orderBy: [{ countedAt: 'desc' }, { id: 'desc' }],
-      select: { id: true },
+      select: { id: true, sheetNo: true },
     });
-    if (latest?.id !== sheet.id) throw new BadRequestException(`Count sheet ${sheet.sheetNo} is not the latest approved count of its kind for this fund.`);
+    if (sheet.countPurpose !== purpose) throw new BadRequestException(`Count sheet ${sheet.sheetNo} is not a ${purpose.toLowerCase()} count.`);
+    if (latest?.id !== sheet.id) {
+      throw new BadRequestException(
+        `Count sheet ${sheet.sheetNo} is superseded by count sheet ${latest?.sheetNo ?? ''}. Use the fund's latest approved count.`,
+      );
+    }
     const settlement = await this.fundLifecycle.getCountSheetSettlement(tx, companyId, sheet);
     if (settlement.status === 'UNSETTLED' || settlement.status === 'PARTIAL') {
       throw new BadRequestException(
         `Settle the ${sheet.countResult === 'SHORTAGE' ? 'shortage' : 'overage'} of count sheet ${sheet.sheetNo} (${settlement.settledAmount.toFixed(2)} of ${settlement.varianceAmount.toFixed(2)} settled) first.`,
       );
     }
+  }
+
+  /** Documents that closed the fund: the final count sheet, the posted closure returns and the posted write-offs. */
+  private async getClosureLinks(companyId: number, fund: FundWithRelations) {
+    if (!fund.closureCountSheetId) return null;
+    const client = this.prisma;
+    const sheet = await client.pcfRfCountSheet.findFirst({ where: { id: fund.closureCountSheetId, companyId }, select: { id: true, sheetNo: true } });
+    const returnWhere = { companyId, fundId: fund.id, deletedAt: null, fundReturnPurpose: FundReturnPurpose.CLOSURE, status: 'POSTED' as never };
+    const select = { id: true, transactionNo: true } as const;
+    const [officialReceipts, collectionReceipts, acknowledgementReceipts] = await Promise.all([
+      client.officialReceipt.findMany({ where: returnWhere, select }),
+      client.collectionReceipt.findMany({ where: returnWhere, select }),
+      client.acknowledgementReceipt.findMany({ where: returnWhere, select }),
+    ]);
+    const returnReceipts = [
+      ...officialReceipts.map((row) => ({ type: 'OR', id: row.id.toString(), documentNo: row.transactionNo })),
+      ...collectionReceipts.map((row) => ({ type: 'CR', id: row.id.toString(), documentNo: row.transactionNo })),
+      ...acknowledgementReceipts.map((row) => ({ type: 'AR', id: row.id.toString(), documentNo: row.transactionNo })),
+    ];
+    const sheets = await client.pcfRfCountSheet.findMany({
+      where: { companyId, fundId: fund.id, deletedAt: null, status: PcfRfCountSheetStatus.APPROVED, countResult: { in: ['SHORTAGE', 'OVERAGE'] } },
+      select: { id: true, sheetNo: true, countResult: true, overShortAmount: true, fund: { select: { fundAccountId: true } } },
+    });
+    const writeOffs: Array<{ type: string; id: string; documentNo: string; countSheetNo: string; amount: number }> = [];
+    for (const settled of sheets) {
+      const settlement = await this.fundLifecycle.getCountSheetSettlement(client, companyId, settled);
+      for (const doc of settlement.documents.filter((item) => item.status === 'POSTED')) {
+        writeOffs.push({ type: doc.type, id: doc.id, documentNo: doc.documentNo, countSheetNo: settled.sheetNo, amount: doc.amount });
+      }
+    }
+    return { countSheet: sheet ? { id: sheet.id.toString(), sheetNo: sheet.sheetNo } : null, returnReceipts, writeOffs };
   }
 
   /** Live (or, with `postedOnly`, posted) closure-return receipts of a fund. */
@@ -616,6 +682,7 @@ export class FundMaintenanceService {
       responsibilityCenterId: 'Responsibility Center',
       currencyCode: 'Currency',
       branchUnitId: 'Branch',
+      fundAccountId: 'Fund Account',
     };
     for (const field of LockedAfterFundingFields) {
       if (String(existing[field] ?? '') !== String(next[field] ?? '')) {

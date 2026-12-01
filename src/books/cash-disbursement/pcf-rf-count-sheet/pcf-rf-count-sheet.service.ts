@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, NotFoundException, Optional } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
 import { FundClassification, FundStatus, PcfRfCountResult, PcfRfCountSheetStatus, Prisma } from '#gr8neo/prisma/books';
 import { resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
@@ -140,6 +140,12 @@ export function resolveStatusAction(current: PcfRfCountSheetStatus, target: PcfR
     default:
       throw invalid();
   }
+}
+
+/** A count records cash already counted: its count time cannot be in the future. */
+export function assertCountedAtNotFuture(countedAt: Date) {
+  if (countedAt.getTime() > Date.now()) throw new BadRequestException('The count date and time cannot be in the future.');
+  return countedAt;
 }
 
 /** Old rows may hold the count time as "2:00 PM"; the API always returns 24-hour HH:mm when it can be read. */
@@ -310,7 +316,7 @@ export class PcfRfCountSheetService {
     return this.prisma.$transaction(async (tx) => {
       const fund = await this.resolveSheetFund(tx, companyId, fundType, dto.fundId);
       const purpose = await this.resolveCountPurpose(tx, companyId, fund, dto.countPurpose, dto.incomingCustodianPartyId);
-      const pulled = await this.pullSources(tx, companyId, fund, toCountedAt(dto.countDate, dto.countTime), dto.onHandCheckKeys);
+      const pulled = await this.pullSources(tx, companyId, fund, assertCountedAtNotFuture(toCountedAt(dto.countDate, dto.countTime)), dto.onHandCheckKeys);
       // The approval rule is matched against the authorized fund, the amount the approval inbox reads.
       const status = await this.resolveSaveStatus(companyId, dto.status, pulled.authorizedFund);
       this.assertSubmittable(status, pulled.authorizedFund);
@@ -378,10 +384,8 @@ export class PcfRfCountSheetService {
       throw new BadRequestException('Only Draft or Disapproved PCF/RF Count Sheets can be edited. Recall the sheet to Draft first.');
     }
 
-    const branchUnitId =
-      dto.branchUnitId !== undefined
-        ? await this.resolveBranchUnitId(companyId, dto.branchUnitId)
-        : (existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)));
+    // An edit keeps the stored branch (and its numbering series); only a legacy sheet without one takes the active branch.
+    const branchUnitId = existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId));
     const fundType = this.parseFundType(existing.fundType);
     const now = new Date();
 
@@ -404,7 +408,7 @@ export class PcfRfCountSheetService {
         (await tx.pcfRfCountSheetCheck.findMany({ where: { countSheetId: sheetId, isOnHand: true }, select: { dvId: true, checkNo: true } }))
           .filter((row) => row.dvId !== null)
           .map((row) => checkKey(row.dvId!, row.checkNo));
-      const pulled = await this.pullSources(tx, companyId, fund, toCountedAt(countDate, countTime), onHandKeys);
+      const pulled = await this.pullSources(tx, companyId, fund, assertCountedAtNotFuture(toCountedAt(countDate, countTime)), onHandKeys);
       const targetStatus = await this.resolveSaveStatus(companyId, dto.status, pulled.authorizedFund);
       this.assertSubmittable(targetStatus, pulled.authorizedFund);
       const totals = computeCountSheetTotals({
@@ -485,23 +489,40 @@ export class PcfRfCountSheetService {
         data.cancelledAt = null;
       }
     } else if (target === PcfRfCountSheetStatus.CANCELLED) {
-      await this.assertNotSettledOrTurnedOver(companyId, existing);
       data.cancelledByUserId = user.id;
       data.cancelledAt = now;
     }
-    const updated = await this.prisma.pcfRfCountSheet.update({ where: { id: sheetId }, data, include: PcfRfCountSheetInclude });
-    await this.writeAudit(
-      this.prisma,
-      user,
-      companyId,
-      updated,
-      isUncancel ? 'UNCANCEL' : (StatusAuditActions[target] ?? 'STATUS_CHANGE'),
-      `PCF/RF Count Sheet ${updated.sheetNo} was ${isUncancel ? 'uncancelled to Draft' : (StatusAuditVerbs[target] ?? 'updated')}.`,
-      {
-        fromStatus: existing.status,
-        toStatus: target,
-      },
-    );
+    const updated = await this.prisma.$transaction(async (tx) => {
+      // Settlements and turnover lock the fund row before linking to a sheet, so the guards below hold until commit.
+      // Writing the fund row locks it until commit (settlements and turnover write it first too).
+      if (existing.fundId) await tx.fund.update({ where: { id: existing.fundId }, data: { updatedAt: new Date() } });
+      const latest = await tx.pcfRfCountSheet.findUniqueOrThrow({ where: { id: sheetId }, select: { status: true } });
+      if (latest.status !== existing.status) throw new ConflictException(`PCF/RF Count Sheet ${existing.sheetNo} changed. Refresh and try again.`);
+      if (target === PcfRfCountSheetStatus.CANCELLED) await this.assertNotSettledOrTurnedOver(companyId, existing, tx);
+      // Uncancel only while the sheet can still be submitted: same fund checks as its final approval.
+      if (isUncancel && this.fundLifecycle) {
+        try {
+          await this.fundLifecycle.assertFundAllowsApproval(tx, 'PRCS', sheetId);
+        } catch (error) {
+          if (error instanceof BadRequestException) throw new BadRequestException(`Cannot uncancel ${existing.sheetNo}: ${error.message}`);
+          throw error;
+        }
+      }
+      const record = await tx.pcfRfCountSheet.update({ where: { id: sheetId }, data, include: PcfRfCountSheetInclude });
+      await this.writeAudit(
+        tx,
+        user,
+        companyId,
+        record,
+        isUncancel ? 'UNCANCEL' : (StatusAuditActions[target] ?? 'STATUS_CHANGE'),
+        `PCF/RF Count Sheet ${record.sheetNo} was ${isUncancel ? 'uncancelled to Draft' : (StatusAuditVerbs[target] ?? 'updated')}.`,
+        {
+          fromStatus: existing.status,
+          toStatus: target,
+        },
+      );
+      return record;
+    });
     return this.toResponse(updated, await this.actorNames([updated]));
   }
 
@@ -545,7 +566,7 @@ export class PcfRfCountSheetService {
   }
 
   /** Settlement of each approved sheet with a shortage or overage (others need none, so they cost no query). */
-  private async settlementsFor(companyId: number, records: PcfRfCountSheetWithRelations[]) {
+  private async settlementsFor(companyId: number, records: PcfRfCountSheetWithRelations[], client: PrismaWrite = this.prisma) {
     const settlements = new Map<string, CountSheetSettlement>();
     if (!this.fundLifecycle) return settlements;
     const open = records.filter(
@@ -553,7 +574,7 @@ export class PcfRfCountSheetService {
         record.status === PcfRfCountSheetStatus.APPROVED &&
         (record.countResult === PcfRfCountResult.SHORTAGE || record.countResult === PcfRfCountResult.OVERAGE),
     );
-    for (const record of open) settlements.set(record.id.toString(), await this.fundLifecycle.getCountSheetSettlement(this.prisma, companyId, record));
+    for (const record of open) settlements.set(record.id.toString(), await this.fundLifecycle.getCountSheetSettlement(client, companyId, record));
     return settlements;
   }
 
@@ -590,11 +611,11 @@ export class PcfRfCountSheetService {
   }
 
   /** An approved sheet whose variance is being settled, or that handed the fund to a new custodian, stays approved. */
-  private async assertNotSettledOrTurnedOver(companyId: number, sheet: PcfRfCountSheetWithRelations) {
+  private async assertNotSettledOrTurnedOver(companyId: number, sheet: PcfRfCountSheetWithRelations, client: PrismaWrite = this.prisma) {
     if (sheet.status !== PcfRfCountSheetStatus.APPROVED) return;
-    const turnover = await this.prisma.fundCustodianAssignment.count({ where: { companyId, turnoverCountSheetId: sheet.id } });
+    const turnover = await client.fundCustodianAssignment.count({ where: { companyId, turnoverCountSheetId: sheet.id } });
     if (turnover > 0) throw new BadRequestException(`Count sheet ${sheet.sheetNo} completed a custodian turnover and cannot be cancelled.`);
-    const settlement = (await this.settlementsFor(companyId, [sheet])).get(sheet.id.toString());
+    const settlement = (await this.settlementsFor(companyId, [sheet], client)).get(sheet.id.toString());
     if (settlement?.documents.length) {
       throw new BadRequestException(
         `Cancel the settlement documents of count sheet ${sheet.sheetNo} (${settlement.documents.map((doc) => doc.documentNo).join(', ')}) first.`,

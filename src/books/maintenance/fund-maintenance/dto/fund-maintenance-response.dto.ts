@@ -42,11 +42,37 @@ export class FundBalanceResponseDto {
   @ApiProperty({ description: 'Fund return receipts not yet posted' }) pendingReturnAmount!: number;
 }
 
+export class FundClosureDocumentResponseDto {
+  @ApiProperty({ description: 'OR, CR, AR or JV' }) type!: string;
+  @ApiProperty() id!: string;
+  @ApiProperty() documentNo!: string;
+}
+
+export class FundClosureWriteOffResponseDto extends FundClosureDocumentResponseDto {
+  @ApiProperty() countSheetNo!: string;
+  @ApiProperty({ description: 'Effect on the fund account (debit - credit)' }) amount!: number;
+}
+
+export class FundClosureCountSheetResponseDto {
+  @ApiProperty() id!: string;
+  @ApiProperty() sheetNo!: string;
+}
+
+/** Documents that closed the fund (decision 2026-12-01). */
+export class FundClosureLinksResponseDto {
+  @ApiProperty({ type: FundClosureCountSheetResponseDto, nullable: true }) countSheet!: FundClosureCountSheetResponseDto | null;
+  @ApiProperty({ type: [FundClosureDocumentResponseDto] }) returnReceipts!: FundClosureDocumentResponseDto[];
+  @ApiProperty({ type: [FundClosureWriteOffResponseDto] }) writeOffs!: FundClosureWriteOffResponseDto[];
+}
+
 export class FundMaintenanceResponseDto extends FundMaintenanceReferenceResponseDto {
   @ApiProperty({ type: FundMaintenanceCodeNameResponseDto, nullable: true }) project!: FundMaintenanceCodeNameResponseDto | null;
   @ApiProperty() remarks!: string;
   @ApiProperty({ nullable: true, type: Date }) activatedAt!: Date | null;
   @ApiProperty({ nullable: true, type: Date }) closedAt!: Date | null;
+  @ApiProperty({ nullable: true, type: Date, description: 'When the current closure was initiated' }) closureInitiatedAt!: Date | null;
+  @ApiProperty({ type: () => FundClosureLinksResponseDto, nullable: true, required: false, description: 'Closed fund only (detail view)' })
+  closure?: FundClosureLinksResponseDto | null;
   @ApiProperty({ description: 'Balance snapshot: received allocation' }) authorizedAmount!: number;
   @ApiProperty({ description: 'Balance snapshot: expected cash on hand' }) expectedCashAmount!: number;
   @ApiProperty({ description: 'Balance snapshot: approved, unreleased vouchers' }) reservedAmount!: number;

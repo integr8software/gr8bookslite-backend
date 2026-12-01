@@ -5,6 +5,8 @@ import {
 } from '../../cash-voucher/payment-voucher-source';
 import { SystemGeneratedAuditLabel } from '../../../../common/utils/audit-user.util';
 import type { DisbursementVoucherWithDetails } from '../types/disbursement-voucher-with-details.type';
+import { DisbursementVoucherCheckStatusLabels, toDisbursementVoucherCheckStatus } from '../utils/disbursement-voucher-check-status.util';
+import { normalizeCheckNo } from '../utils/disbursement-voucher-checks.util';
 
 export function mapDisbursementVoucher(voucher: DisbursementVoucherWithDetails, userNames: Map<number, string>) {
   const partyCode = voucher.partyCodeSnapshot || voucher.party?.partyCodeNo || '';
@@ -15,6 +17,17 @@ export function mapDisbursementVoucher(voucher: DisbursementVoucherWithDetails, 
   const sourceDetails = (voucher.details || []).filter((detail) => !isGeneratedDisbursementVoucherDetail(detail));
   const grossAmount = sourceDetails.reduce((sum, detail) => sum + getDisbursementVoucherDetailGrossAmount(detail), 0);
   const netPayableAmount = sourceDetails.reduce((sum, detail) => sum + getDisbursementVoucherDetailDisburseAmount(detail), 0);
+  // Check status comes from check releases; the stored detail/paymentDetails checkStatus is never updated by releases.
+  const getCheckStatusLabel = (checkNo: unknown) => {
+    if (typeof checkNo !== 'string' || !checkNo.trim()) return '';
+    const release = (voucher.checkReleases || []).find((item) => normalizeCheckNo(item.checkNo) === normalizeCheckNo(checkNo));
+    return DisbursementVoucherCheckStatusLabels[toDisbursementVoucherCheckStatus(release?.status)];
+  };
+  const storedPaymentDetails =
+    voucher.paymentDetails && typeof voucher.paymentDetails === 'object' ? (voucher.paymentDetails as Record<string, unknown>) : null;
+  const paymentDetails = storedPaymentDetails
+    ? { ...storedPaymentDetails, checkStatus: getCheckStatusLabel(storedPaymentDetails.checkNo) }
+    : createEmptyPaymentDetails();
 
   return {
     id: voucher.id.toString(),
@@ -35,7 +48,7 @@ export function mapDisbursementVoucher(voucher: DisbursementVoucherWithDetails, 
     invoiceReferenceNo: voucher.invoiceReferenceNoSnapshot ?? null,
     paymentMethod: voucher.paymentMethod,
     paymentTypeId: voucher.paymentTypeId?.toString() ?? null,
-    paymentDetails: voucher.paymentDetails ?? createEmptyPaymentDetails(),
+    paymentDetails,
     attachments: voucher.attachments ?? [],
     partyId: voucher.partyId?.toString() ?? null,
     partyCode,
@@ -96,7 +109,7 @@ export function mapDisbursementVoucher(voucher: DisbursementVoucherWithDetails, 
       ...toPaymentVoucherLineSourceResponse(detail),
       checkDate: detail.checkDate ? toDateValue(detail.checkDate) : null,
       checkNo: detail.checkNo ?? null,
-      checkStatus: detail.checkStatus ?? null,
+      checkStatus: getCheckStatusLabel(detail.checkNo) || null,
     })),
     lineEntries: (voucher.details || []).map((detail) => ({
       id: detail.id.toString(),
@@ -104,7 +117,7 @@ export function mapDisbursementVoucher(voucher: DisbursementVoucherWithDetails, 
       accountName: detail.accountTitleSnapshot || detail.account?.accountTitle || '',
       checkDate: detail.checkDate ? toDateValue(detail.checkDate) : undefined,
       checkNo: detail.checkNo ?? undefined,
-      checkStatus: detail.checkStatus ?? undefined,
+      checkStatus: getCheckStatusLabel(detail.checkNo) || undefined,
       partyCode: detail.partyCodeSnapshot || detail.party?.partyCodeNo || undefined,
       partyName: detail.partyNameSnapshot || detail.party?.partyName || undefined,
       responsibilityCenter: detail.responsibilityCenterSnapshot || detail.responsibilityCenter?.name || undefined,

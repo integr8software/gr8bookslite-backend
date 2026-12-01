@@ -811,6 +811,10 @@ export class ApprovalManagementService {
           context.header.referenceType === 'SALE'
             ? (await tx.salesInvoice.findFirst({ where: { companyId, id: context.header.referenceId }, select: { transactionNo: true } }))?.transactionNo
             : undefined;
+        // The fund may have changed since submission (closure initiated or cancelled, turnover done).
+        const fundCheckType = context.header.referenceType;
+        if ((fundCheckType === 'PCV' || fundCheckType === 'RF' || fundCheckType === 'PRCS') && this.fundLifecycle)
+          await this.fundLifecycle.assertFundAllowsApproval(tx, fundCheckType, context.header.referenceId);
         await this.syncApprovedSourceTransaction(tx, context.header, user.id, now);
         if (invoiceNumberBefore !== undefined) {
           const approvedInvoice = await tx.salesInvoice.findFirst({ where: { companyId, id: context.header.referenceId }, select: { transactionNo: true } });
@@ -843,12 +847,18 @@ export class ApprovalManagementService {
           await this.cashAdvanceSettlement.validateLinkedSettlement(tx, user, settlementType, context.header.referenceId);
         // An approved (posted) fund payment without checks funds the fund at once.
         if (settlementType === 'CV' || settlementType === 'DV') await this.fundLifecycle?.syncForVoucher(tx, user, settlementType, context.header.referenceId);
-        // An approved PCV or RF reserves fund cash: refresh the fund's balance snapshot.
-        if ((settlementType === 'PCV' || settlementType === 'RF') && this.fundLifecycle) {
+        // An approved PCV/RF reserves fund cash and an approved PCR/RFR is pending replenishment: refresh the fund's balance snapshot.
+        if ((settlementType === 'PCV' || settlementType === 'RF' || settlementType === 'PCR' || settlementType === 'RFR') && this.fundLifecycle) {
           const where = { id: context.header.referenceId };
           const select = { fundId: true, transactionNo: true } as const;
           const voucher =
-            settlementType === 'PCV' ? await tx.pettyCashVoucher.findUnique({ where, select }) : await tx.revolvingFund.findUnique({ where, select });
+            settlementType === 'PCV'
+              ? await tx.pettyCashVoucher.findUnique({ where, select })
+              : settlementType === 'RF'
+                ? await tx.revolvingFund.findUnique({ where, select })
+                : settlementType === 'PCR'
+                  ? await tx.pettyCashReplenishment.findUnique({ where, select })
+                  : await tx.revolvingFundReplenishment.findUnique({ where, select });
           if (voucher?.fundId) await this.fundLifecycle.syncFund(tx, user, companyId, voucher.fundId, `${settlementType} ${voucher.transactionNo}`);
         }
         // An approved (posted) fund return or count sheet settlement moves fund cash: re-check it and refresh the fund.

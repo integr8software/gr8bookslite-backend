@@ -5,6 +5,8 @@ export const DisbursementVoucherInclude = {
   creditAccount: true,
   project: true,
   cashAdvanceSettlementDocument: { select: { purpose: true, cashAdvanceId: true } },
+  // Source of truth for each check's status (shown in Bank Information and the Details Check Status column).
+  checkReleases: { select: { checkNo: true, status: true } },
   details: {
     include: {
       account: true,

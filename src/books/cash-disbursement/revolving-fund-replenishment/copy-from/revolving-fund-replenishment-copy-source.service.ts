@@ -19,7 +19,6 @@ import {
 import type { GetRevolvingFundReplenishmentCopyFromCandidatesQueryDto } from './dto/get-revolving-fund-replenishment-copy-from-candidates-query.dto';
 
 export const RevolvingFundReplenishmentCopySourceLabel = 'Revolving Fund Replenishment';
-export const RevolvingFundReplenishmentAllocationLockNamespace = 7094n;
 const RevolvingFundReplenishmentModuleCode = 'RFR';
 
 type PrismaWriteClient = BooksPrismaService['persistence'] | Prisma.TransactionClient;
@@ -261,9 +260,9 @@ export class RevolvingFundReplenishmentCopySourceService {
     }
 
     const sourceIds = allocations.map((allocation) => allocation.sourceId);
-    for (const sourceId of sourceIds) {
-      await this.lockAllocation(tx, RevolvingFundReplenishmentAllocationLockNamespace, sourceId);
-    }
+    // Row lock on the replenishments: their own status change (cancel) takes the same lock.
+    // Writing the row locks it until commit, so a parallel request waits and then re-reads the committed data.
+    await tx.revolvingFundReplenishment.updateMany({ where: { id: { in: sourceIds } }, data: { updatedAt: new Date() } });
 
     const records = await tx.revolvingFundReplenishment.findMany({
       where: { id: { in: sourceIds }, companyId: input.companyId, deletedAt: null },
@@ -328,11 +327,6 @@ export class RevolvingFundReplenishmentCopySourceService {
         throw new BadRequestException(`RFR ${record.transactionNo} only has ${availableAmount.toFixed(2)} disburse amount remaining.`);
       }
     }
-  }
-
-  private async lockAllocation(tx: PrismaWriteClient, namespace: bigint, sourceId: bigint) {
-    const lockKey = (namespace << 32n) + sourceId;
-    await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(${lockKey})`);
   }
 }
 

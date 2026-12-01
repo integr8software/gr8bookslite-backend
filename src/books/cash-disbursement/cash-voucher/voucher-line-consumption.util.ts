@@ -7,8 +7,14 @@ import { parsePaymentVoucherLineSource, type PaymentVoucherLineSourceInput } fro
 export type VoucherHeaderSourceKey = 'advancesToSupplierId' | 'pettyCashReplenishmentId' | 'revolvingFundReplenishmentId';
 export type VoucherTarget = 'cash-voucher' | 'disbursement-voucher';
 
-const ActiveCashVoucherStatuses = [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.POSTED];
-const ActiveDisbursementVoucherStatuses = [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.POSTED];
+// A Closed voucher was posted and still pays its sources (same rule as the Request for Payment balance).
+const ActiveCashVoucherStatuses = [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.POSTED, CashVoucherStatus.CLOSED];
+const ActiveDisbursementVoucherStatuses = [
+  DisbursementVoucherStatus.DRAFT,
+  DisbursementVoucherStatus.FOR_APPROVAL,
+  DisbursementVoucherStatus.POSTED,
+  DisbursementVoucherStatus.CLOSED,
+];
 
 type ReadClient = Pick<Prisma.TransactionClient, 'cashVoucherDetail' | 'disbursementVoucherDetail'>;
 
@@ -96,4 +102,22 @@ export async function getVoucherLineConsumption(
     consumed.disburse.set(sourceId, roundMoney((consumed.disburse.get(sourceId) ?? 0) + payableOf(line)));
   }
   return consumed;
+}
+
+type StoredVoucherSourceLine = LineAmounts & {
+  advancesToSupplierId?: bigint | null;
+  pettyCashReplenishmentId?: bigint | null;
+  revolvingFundReplenishmentId?: bigint | null;
+};
+
+/** Saved CV/DV lines in the shape the header-source validators read, so a status change can re-check what the voucher already holds. */
+export function toStoredSourceLines(details: StoredVoucherSourceLine[]): CopiedVoucherLineInput[] {
+  return details.map((detail) => ({
+    advancesToSupplierId: detail.advancesToSupplierId?.toString() ?? null,
+    pettyCashReplenishmentId: detail.pettyCashReplenishmentId?.toString() ?? null,
+    revolvingFundReplenishmentId: detail.revolvingFundReplenishmentId?.toString() ?? null,
+    grossAmount: detail.grossAmount ?? undefined,
+    netPayableAmount: detail.netPayableAmount ?? undefined,
+    debit: detail.debit ?? undefined,
+  }));
 }

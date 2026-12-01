@@ -1001,10 +1001,14 @@ model Fund {
   currencyCode           String  @default("PHP") @map("currency_code") @db.VarChar(10)
   fundAccountId          BigInt  @map("fund_account_id")
 
-  remarks     String?    @db.VarChar(500)
-  status      FundStatus @default(PENDING)
-  activatedAt DateTime?  @map("activated_at")
-  closedAt    DateTime?  @map("closed_at") @db.Timestamptz(3)
+  remarks             String?    @db.VarChar(500)
+  status              FundStatus @default(PENDING)
+  activatedAt         DateTime?  @map("activated_at")
+  closedAt            DateTime?  @map("closed_at") @db.Timestamptz(3)
+  /// When the current closure was initiated; a closure count must be counted at or after it. Cleared when closure is cancelled.
+  closureInitiatedAt  DateTime?  @map("closure_initiated_at") @db.Timestamptz(3)
+  /// The approved CLOSURE count sheet that closed the fund (decision 2026-12-01).
+  closureCountSheetId BigInt?    @map("closure_count_sheet_id")
 
   authorizedAmount           Decimal   @default(0) @map("authorized_amount") @db.Decimal(18, 2)
   expectedCashAmount         Decimal   @default(0) @map("expected_cash_amount") @db.Decimal(18, 2)
@@ -1024,6 +1028,7 @@ model Fund {
   responsibilityCenter ResponsibilityCenter @relation("FundResponsibilityCenter", fields: [responsibilityCenterId], references: [id], onDelete: Restrict)
   project              ProjectMaintenance?  @relation("FundProject", fields: [projectId], references: [id], onDelete: SetNull)
   fundAccount          ChartAccount         @relation("FundAccount", fields: [fundAccountId], references: [id], onDelete: Restrict)
+  closureCountSheet    PcfRfCountSheet?     @relation("FundClosureCountSheet", fields: [closureCountSheetId], references: [id], onDelete: Restrict, map: "funds_closure_count_sheet_fkey")
 
   pettyCashVouchers           PettyCashVoucher[]           @relation("PettyCashVoucherFund")
   revolvingFunds              RevolvingFund[]              @relation("RevolvingFundFund")
@@ -1042,6 +1047,7 @@ model Fund {
   @@index([companyId, status], map: "funds_company_status_idx")
   @@index([companyId, classification], map: "funds_company_classification_idx")
   @@index([custodianPartyId], map: "funds_custodian_party_id_idx")
+  @@index([closureCountSheetId], map: "funds_closure_count_sheet_id_idx")
   @@map("funds")
 }
 

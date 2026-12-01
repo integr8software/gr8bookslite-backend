@@ -113,9 +113,15 @@ function setup(
   const update = jest.fn().mockImplementation(({ data }) => Promise.resolve({ ...(options.existing ?? {}), ...data }));
   const count = jest.fn().mockResolvedValue(options.issuedCount ?? 0);
   const tx = {
-    pcfRfCountSheet: { create, update, count },
+    pcfRfCountSheet: {
+      create,
+      update,
+      count,
+      findUniqueOrThrow: jest.fn().mockResolvedValue({ status: (options.existing as { status?: string } | null | undefined)?.status }),
+    },
+    fundCustodianAssignment: { count: jest.fn().mockResolvedValue(options.turnoverCount ?? 0) },
     party: { findFirst: jest.fn().mockResolvedValue(options.party === undefined ? custodian : options.party) },
-    fund: { findFirst: jest.fn().mockResolvedValue(options.fund === undefined ? fundRow : options.fund) },
+    fund: { findFirst: jest.fn().mockResolvedValue(options.fund === undefined ? fundRow : options.fund), update: jest.fn() },
     pcfRfCountSheetCheck: { deleteMany: jest.fn(), createMany: jest.fn(), findMany: jest.fn().mockResolvedValue([]) },
     pcfRfCountSheetVoucher: { deleteMany: jest.fn(), createMany: jest.fn() },
     pcfRfCountSheetDenomination: { deleteMany: jest.fn(), createMany: jest.fn() },
@@ -429,6 +435,17 @@ describe('PcfRfCountSheetService', () => {
     const { service, prisma } = setup({ existing: { ...draft, status } });
     await expect(service.delete(user, '1')).rejects.toThrow('Only Draft PCF/RF Count Sheets can be deleted.');
     expect(prisma.pcfRfCountSheet.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects a count time in the future', async () => {
+    const { service } = setup();
+    await expect(service.create(user, { ...baseDto, countDate: '2999-01-01' })).rejects.toThrow('cannot be in the future');
+  });
+
+  it('keeps the stored branch on edit, whatever branch the client sends', async () => {
+    const { service, update } = setup({ existing: { ...draft, branchUnitId: 3 } });
+    await service.update(user, '1', { remarks: 'Recount', branchUnitId: 99 });
+    expect(update.mock.calls[0][0].data).toMatchObject({ branchUnitId: 3 });
   });
 
   it('cancels an approved sheet with the cancel permission and audits it', async () => {

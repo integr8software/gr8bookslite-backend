@@ -19,6 +19,13 @@ export const DisbursementVoucherCheckReleaseSelect = {
 export const DisbursementVoucherCheckStatuses = ['UNRELEASED', 'RELEASED', 'CLEARED', 'CANCELLED'] as const;
 export type DisbursementVoucherCheckStatus = (typeof DisbursementVoucherCheckStatuses)[number];
 
+export const DisbursementVoucherCheckStatusLabels: Record<DisbursementVoucherCheckStatus, string> = {
+  UNRELEASED: 'Unreleased',
+  RELEASED: 'Released',
+  CLEARED: 'Cleared',
+  CANCELLED: 'Cancelled',
+};
+
 /** Allowed status changes. CLEARED and CANCELLED are final. */
 export const DisbursementVoucherCheckStatusTransitions: Record<DisbursementVoucherCheckStatus, DisbursementVoucherCheckStatus[]> = {
   UNRELEASED: ['RELEASED', 'CANCELLED'],

@@ -315,6 +315,7 @@ describe('PettyCashReplenishmentService', () => {
   it('allows copying Petty Cash Vouchers from different parties than the replenishment party', async () => {
     const mockTx = {
       pettyCashVoucher: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         findMany: jest.fn().mockResolvedValue([
           {
             branchUnitId: 1,
@@ -368,6 +369,7 @@ describe('PettyCashReplenishmentService', () => {
   ])('rejects a Petty Cash Voucher that %s', async (_label, override, message) => {
     const mockTx = {
       pettyCashVoucher: {
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         findMany: jest.fn().mockResolvedValue([
           {
             branchUnitId: 1,
@@ -396,6 +398,60 @@ describe('PettyCashReplenishmentService', () => {
         details: [{ grossAmount: 100, netPayableAmount: 100, pettyCashNo: 'PCV:PCV-000001' }],
       }),
     ).rejects.toThrow(message);
+  });
+
+  describe('source checks on the bare voucher number the screen sends', () => {
+    const sourcePcv = {
+      branchUnitId: 1,
+      currencyCode: 'PHP',
+      details: [{ netPayableAmount: 1000, grossAmount: 1000 }],
+      id: 101n,
+      partyCodeSnapshot: 'SUP-001',
+      partyId: 10n,
+      status: 'APPROVED',
+      fundId: 5n,
+      releasedAt: new Date('2026-11-27T02:00:00Z'),
+      transactionNo: 'PCV-000001',
+    };
+    function sourceTx(override: object, consumed: Array<{ grossAmount: number; netPayableAmount: number }> = []) {
+      return {
+        pettyCashVoucher: {
+          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+          findMany: jest.fn().mockResolvedValue([{ ...sourcePcv, ...override }]),
+        },
+        pettyCashReplenishmentDetail: {
+          findMany: jest.fn().mockResolvedValue(consumed.map((line) => ({ ...line, pettyCashVoucherId: 101n }))),
+        },
+      } as unknown as Prisma.TransactionClient & { pettyCashReplenishmentDetail: { findMany: jest.Mock }; pettyCashVoucher: { updateMany: jest.Mock } };
+    }
+    const validate = (tx: Prisma.TransactionClient, netPayableAmount = 400) =>
+      service.validatePettyCashSourceDetails(tx, {
+        branchUnitId: 1,
+        companyId: 1,
+        currencyCode: 'PHP',
+        fundId: 5n,
+        details: [{ grossAmount: netPayableAmount, netPayableAmount, pettyCashNo: 'PCV-000001' }],
+      });
+
+    it('validates a line without the PCV: prefix (unreleased cash is rejected)', async () => {
+      await expect(validate(sourceTx({ releasedAt: null }))).rejects.toThrow('cash is not released yet');
+    });
+
+    it('locks the source voucher row before reading its remaining amount', async () => {
+      const tx = sourceTx({});
+      await validate(tx);
+      expect(tx.pettyCashVoucher.updateMany).toHaveBeenCalledWith({ where: { id: { in: [101n] } }, data: { updatedAt: expect.any(Date) } });
+    });
+
+    it('counts a Closed replenishment as consuming the voucher, so the paid part cannot be replenished again', async () => {
+      const tx = sourceTx({}, [{ grossAmount: 700, netPayableAmount: 700 }]);
+      await expect(validate(tx, 400)).rejects.toThrow('only has 300.00');
+      expect(tx.pettyCashReplenishmentDetail.findMany).toHaveBeenCalledWith(
+        expect.objectContaining({
+          where: expect.objectContaining({ replenishment: expect.objectContaining({ status: { in: expect.arrayContaining(['CLOSED']) } }) }),
+        }),
+      );
+    });
   });
 
   it('keeps FOR_APPROVAL status only when an active approval workflow exists', async () => {

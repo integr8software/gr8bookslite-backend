@@ -1,4 +1,4 @@
-import { getVoucherLineConsumption, groupCopiedLinesBySource } from './voucher-line-consumption.util';
+import { getVoucherLineConsumption, groupCopiedLinesBySource, toStoredSourceLines } from './voucher-line-consumption.util';
 
 describe('voucher line consumption (PCR / RFR / ATS sources)', () => {
   it.each(['pettyCashReplenishmentId', 'revolvingFundReplenishmentId', 'advancesToSupplierId'] as const)(
@@ -36,5 +36,19 @@ describe('voucher line consumption (PCR / RFR / ATS sources)', () => {
       }),
     );
     expect(tx.disbursementVoucherDetail.findMany.mock.calls[0][0].where.voucher).not.toHaveProperty('id');
+  });
+
+  it('keeps counting Closed CV/DV lines, so a paid replenishment cannot be paid again', async () => {
+    const tx = { cashVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) }, disbursementVoucherDetail: { findMany: jest.fn().mockResolvedValue([]) } };
+    await getVoucherLineConsumption(tx as never, 1, 'pettyCashReplenishmentId', [7n]);
+    expect(tx.cashVoucherDetail.findMany.mock.calls[0][0].where.voucher.status.in).toContain('CLOSED');
+    expect(tx.disbursementVoucherDetail.findMany.mock.calls[0][0].where.voucher.status.in).toContain('CLOSED');
+  });
+
+  it('turns saved lines back into source lines for a status-change re-check', () => {
+    const lines = toStoredSourceLines([
+      { pettyCashReplenishmentId: 7n, revolvingFundReplenishmentId: null, grossAmount: 100, netPayableAmount: 90, debit: 100 },
+    ]);
+    expect(groupCopiedLinesBySource(lines, 'pettyCashReplenishmentId')).toEqual([{ sourceId: 7n, grossAmount: 100, netPayableAmount: 90 }]);
   });
 });

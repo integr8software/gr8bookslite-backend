@@ -6,6 +6,7 @@ import {
   FundReturnPurpose,
   FundSourcePurpose,
   FundStatus,
+  PcfRfCountPurpose,
   PcfRfCountSheetStatus,
   PettyCashVoucherStatus,
   Prisma,
@@ -114,6 +115,8 @@ export class FundLifecycleSyncService {
   /** Rejects a fund payment that does not match the fund. Runs inside the voucher save transaction. */
   async validateFundSource(tx: Prisma.TransactionClient, input: FundSourceInput) {
     if (!input.purpose) throw new BadRequestException('Select whether the payment establishes or increases the fund.');
+    // Serializes parallel fund payments so two vouchers cannot both pass the single-establishment check.
+    await this.fundBalance.lockFund(tx, input.fundId);
     const fund = await tx.fund.findFirst({ where: { id: input.fundId, companyId: input.companyId, deletedAt: null } });
     if (!fund) throw new BadRequestException('Select a valid fund.');
 
@@ -330,6 +333,45 @@ export class FundLifecycleSyncService {
     };
   }
 
+  /**
+   * Final approval re-checks the fund, which may have changed since the document was submitted:
+   * a PCV/RF needs an ACTIVE fund; a CLOSURE count needs FOR_CLOSURE; a TURNOVER count needs ACTIVE or
+   * SUSPENDED and an incoming custodian who is still not the current one; a REGULAR count needs an open fund.
+   */
+  async assertFundAllowsApproval(tx: Prisma.TransactionClient, type: 'PCV' | 'RF' | 'PRCS', documentId: bigint) {
+    if (type === 'PRCS') {
+      const sheet = await tx.pcfRfCountSheet.findUnique({
+        where: { id: documentId },
+        select: {
+          sheetNo: true,
+          countPurpose: true,
+          incomingCustodianPartyId: true,
+          fund: { select: { fundCode: true, status: true, custodianPartyId: true } },
+        },
+      });
+      if (!sheet?.fund) return;
+      const { fund } = sheet;
+      if (sheet.countPurpose === PcfRfCountPurpose.CLOSURE && fund.status !== FundStatus.FOR_CLOSURE)
+        throw new BadRequestException(`Count sheet ${sheet.sheetNo} is a closure count, but fund ${fund.fundCode} is no longer being closed.`);
+      if (sheet.countPurpose === PcfRfCountPurpose.TURNOVER) {
+        if (fund.status !== FundStatus.ACTIVE && fund.status !== FundStatus.SUSPENDED)
+          throw new BadRequestException(`Fund ${fund.fundCode} must be active or suspended to approve turnover count ${sheet.sheetNo}.`);
+        if (sheet.incomingCustodianPartyId === fund.custodianPartyId)
+          throw new BadRequestException(`The incoming custodian of count sheet ${sheet.sheetNo} is already the custodian of fund ${fund.fundCode}.`);
+      }
+      if (fund.status === FundStatus.CLOSED) throw new BadRequestException(`Fund ${fund.fundCode} is closed.`);
+      return;
+    }
+    const where = { id: documentId };
+    const select = { transactionNo: true, fund: { select: { fundCode: true, status: true } } } as const;
+    const voucher = type === 'PCV' ? await tx.pettyCashVoucher.findUnique({ where, select }) : await tx.revolvingFund.findUnique({ where, select });
+    if (voucher?.fund && voucher.fund.status !== FundStatus.ACTIVE) {
+      throw new BadRequestException(
+        `Fund ${voucher.fund.fundCode} is ${this.statusLabel(voucher.fund.status)}: ${type} ${voucher.transactionNo} cannot be approved.`,
+      );
+    }
+  }
+
   /** Locks the fund and rejects a cash release larger than the cash the custodian should hold. */
   async assertCashAvailable(tx: Prisma.TransactionClient, companyId: number, fundId: bigint, amount: number) {
     await this.fundBalance.lockFund(tx, fundId);
@@ -510,6 +552,7 @@ export class FundLifecycleSyncService {
         countResult: true,
         overShortAmount: true,
         currencyCode: true,
+        countedAt: true,
         fund: { select: { fundAccountId: true } },
       },
     });
@@ -533,6 +576,21 @@ export class FundLifecycleSyncService {
       settlement.documents.filter((doc) => doc.status === 'POSTED').reduce((total, doc) => total + Math.max(0, direction * doc.amount), 0),
     );
     const label = sheet.countResult === 'SHORTAGE' ? 'shortage' : 'overage';
+    // A later approved count already carries this sheet's unsettled variance: writing it off here as well would adjust the fund twice.
+    if (direction * self.amount > 0) {
+      const newer = await tx.pcfRfCountSheet.findFirst({
+        where: {
+          companyId: document.companyId,
+          fundId: sheet.fundId,
+          deletedAt: null,
+          status: PcfRfCountSheetStatus.APPROVED,
+          id: { not: sheet.id },
+          OR: [{ countedAt: { gt: sheet.countedAt ?? new Date(0) } }, { countedAt: sheet.countedAt, id: { gt: sheet.id } }],
+        },
+        select: { sheetNo: true },
+      });
+      if (newer) throw new BadRequestException(`Count sheet ${sheet.sheetNo} is superseded by count sheet ${newer.sheetNo}: settle the latest count instead.`);
+    }
     if (resolving > settlement.varianceAmount) {
       throw new BadRequestException(`The settlements of count sheet ${sheet.sheetNo} exceed its ${settlement.varianceAmount.toFixed(2)} ${label}.`);
     }

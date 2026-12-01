@@ -194,16 +194,14 @@ const ReceiptFields = {
 } as const;
 const isPosted = (status: string) => status === 'POSTED';
 
-/** Advisory lock namespace that serializes cash movements and snapshot refreshes of one fund. */
-export const FundBalanceLockNamespace = 7098n;
-
 @Injectable()
 export class FundBalanceService {
   constructor(private readonly prismaProvider: BooksPrismaService) {}
 
-  /** Serializes everything that moves one fund's cash until the transaction ends. */
+  /** Serializes everything that moves one fund's cash until the transaction ends (row lock on the fund). */
   async lockFund(tx: Prisma.TransactionClient, fundId: bigint) {
-    await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(${(FundBalanceLockNamespace << 32n) + fundId})`);
+    // Writing the fund row locks it until commit, so the next request waits and then reads the committed balance.
+    await tx.fund.update({ where: { id: fundId }, data: { updatedAt: new Date() } });
   }
 
   /**

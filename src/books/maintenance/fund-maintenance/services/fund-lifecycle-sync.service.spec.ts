@@ -18,7 +18,7 @@ function setup(options: { fundRow?: Partial<typeof fund>; liveEstablishments?: n
     revolvingFund: { count: jest.fn().mockResolvedValue(0) },
     auditLog: { create: jest.fn() },
   };
-  const balance = { refreshSnapshot: jest.fn().mockResolvedValue({ authorizedAmount: options.authorizedAmount ?? 0 }) };
+  const balance = { lockFund: jest.fn(), refreshSnapshot: jest.fn().mockResolvedValue({ authorizedAmount: options.authorizedAmount ?? 0 }) };
   const core = { createAuditLog: jest.fn() };
   const service = new FundLifecycleSyncService(balance as never, core as never);
   return { tx, service, balance };
@@ -39,6 +39,13 @@ describe('FundLifecycleSyncService.validateFundSource', () => {
   it('accepts an establishment paid to the custodian and debiting the fund account', async () => {
     const { tx, service } = setup();
     await expect(service.validateFundSource(tx as never, input)).resolves.toBeUndefined();
+  });
+
+  it('locks the fund before counting establishments, so parallel payments are serialized', async () => {
+    const { tx, service, balance } = setup();
+    await service.validateFundSource(tx as never, input);
+    expect(balance.lockFund).toHaveBeenCalledWith(tx, 1n);
+    expect(balance.lockFund.mock.invocationCallOrder[0]).toBeLessThan(tx.cashVoucher.count.mock.invocationCallOrder[0]);
   });
 
   it.each([
@@ -257,6 +264,7 @@ describe('FundLifecycleSyncService fund documents', () => {
       effect?: number;
       balance?: object;
       sheet?: object | null;
+      newerSheet?: { sheetNo: string } | null;
       settlementEffects?: Record<string, number>;
       liveClosures?: number;
     } = {},
@@ -272,7 +280,12 @@ describe('FundLifecycleSyncService fund documents', () => {
       officialReceipt: { count: jest.fn().mockResolvedValue(0), findMany: jest.fn().mockResolvedValue([]) },
       collectionReceipt: { count: jest.fn().mockResolvedValue(0), findMany: jest.fn().mockResolvedValue([]) },
       journalVoucher: { findMany: jest.fn().mockResolvedValue([]) },
-      pcfRfCountSheet: { findFirst: jest.fn().mockResolvedValue(options.sheet === undefined ? shortageSheet : options.sheet) },
+      pcfRfCountSheet: {
+        // The "newer approved count" lookup excludes the sheet itself; every other lookup returns the sheet.
+        findFirst: jest.fn(async (args: { where: { id?: { not?: bigint } } }) =>
+          args.where.id?.not !== undefined ? (options.newerSheet ?? null) : options.sheet === undefined ? shortageSheet : options.sheet,
+        ),
+      },
     };
     const effects = options.settlementEffects ?? { 'AR:3': options.effect ?? -2000 };
     const balance = {
@@ -324,6 +337,16 @@ describe('FundLifecycleSyncService fund documents', () => {
 
     it('accepts a write-off up to the shortage', async () => {
       await expect(check(documents({ receiptRow: settlementRow, settlementEffects: { 'AR:3': -500 } }))).resolves.toBeUndefined();
+    });
+
+    it('rejects a write-off on a count superseded by a newer approved count, but still accepts a repayment', async () => {
+      const newerSheet = { sheetNo: 'PCCS-10' };
+      await expect(check(documents({ receiptRow: settlementRow, newerSheet, settlementEffects: { 'AR:3': -500 } }))).rejects.toThrow(
+        'superseded by count sheet PCCS-10',
+      );
+      const repayment = documents({ receiptRow: settlementRow, newerSheet, settlementEffects: { 'AR:3': 500, 'JV:4': -500 } });
+      repayment.tx.journalVoucher.findMany.mockResolvedValue([{ id: 4n, transactionNo: 'JV-4', status: 'POSTED' }] as never);
+      await expect(check(repayment)).resolves.toBeUndefined();
     });
 
     it('does not restore a shortage against a write-off that is still awaiting posting', async () => {

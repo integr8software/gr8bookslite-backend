@@ -295,11 +295,14 @@ describe('FundMaintenanceService', () => {
       await expect(ctx.service.turnover(admin, '1', { countSheetId: '9' })).rejects.toThrow('Count the fund again');
     });
 
-    it('needs the latest approved turnover count', async () => {
+    it('needs the latest approved count of any purpose (a newer regular count supersedes the turnover count)', async () => {
       const ctx = createService();
       ctx.prisma.fund.findFirst.mockResolvedValue(fundRow({ status: FundStatus.ACTIVE }));
-      ctx.prisma.pcfRfCountSheet.findFirst.mockResolvedValueOnce(turnoverSheet).mockResolvedValueOnce({ id: 10n });
-      await expect(ctx.service.turnover(admin, '1', { countSheetId: '9' })).rejects.toThrow('not the latest approved count');
+      ctx.prisma.pcfRfCountSheet.findFirst.mockResolvedValueOnce(turnoverSheet).mockResolvedValueOnce({ id: 10n, sheetNo: 'PCCS-10' });
+      await expect(ctx.service.turnover(admin, '1', { countSheetId: '9' })).rejects.toThrow('superseded by count sheet PCCS-10');
+      expect(ctx.prisma.pcfRfCountSheet.findFirst).toHaveBeenLastCalledWith(
+        expect.objectContaining({ where: expect.not.objectContaining({ countPurpose: expect.anything() }) }),
+      );
     });
   });
 
@@ -312,6 +315,7 @@ describe('FundMaintenanceService', () => {
       countedAt: new Date('2026-11-27T02:00:00Z'),
       countResult: 'BALANCED',
       overShortAmount: 0,
+      totalCashOnHand: 6000,
       incomingCustodianPartyId: null,
       fund: { fundAccountId: 41n },
     };
@@ -325,10 +329,15 @@ describe('FundMaintenanceService', () => {
       pendingReturnAmount: 0,
     };
 
-    function closeService(balance: Record<string, number> = {}, postedClosureReturns = 1) {
+    function closeService(
+      balance: Record<string, number> = {},
+      postedClosureReturns = 1,
+      sheet: Record<string, unknown> = {},
+      fund: Record<string, unknown> = {},
+    ) {
       const ctx = createService();
-      ctx.prisma.fund.findFirst.mockResolvedValue(fundRow({ status: FundStatus.FOR_CLOSURE }));
-      ctx.prisma.pcfRfCountSheet.findFirst.mockResolvedValueOnce(closureSheet).mockResolvedValueOnce({ id: 11n });
+      ctx.prisma.fund.findFirst.mockResolvedValue(fundRow({ status: FundStatus.FOR_CLOSURE, ...fund }));
+      ctx.prisma.pcfRfCountSheet.findFirst.mockResolvedValueOnce({ ...closureSheet, ...sheet }).mockResolvedValueOnce({ id: 11n, sheetNo: 'PCCS-11' });
       ctx.prisma.acknowledgementReceipt.count.mockResolvedValue(postedClosureReturns);
       ctx.prisma.fund.update.mockResolvedValue(fundRow({ status: FundStatus.CLOSED }));
       ctx.balance.getBalance.mockResolvedValue({ ...cleared, ...balance });
@@ -349,11 +358,40 @@ describe('FundMaintenanceService', () => {
 
     it.each([
       ['outstanding vouchers', { outstandingPaidAmount: 300 }, 1, 'Replenish or cancel every outstanding voucher'],
-      ['cash not yet returned', { authorizedAmount: 6000, expectedCashAmount: 6000 }, 0, 'Post the closure return'],
+      ['cash not yet returned', { authorizedAmount: 6000, expectedCashAmount: 6000 }, 0, 'closure return receipt'],
       ['a pending return', { pendingReturnAmount: 6000 }, 0, 'Post or cancel the pending payments'],
     ])('is blocked by %s', async (_label, balance, posted, message) => {
       const { service } = closeService(balance, posted);
       await expect(service.close(admin, '1', {})).rejects.toThrow(message);
+    });
+
+    it('links the closure count sheet to the closed fund', async () => {
+      const { prisma, service } = closeService();
+      await service.close(admin, '1', {});
+      expect(prisma.fund.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ closureCountSheetId: 11n }) }));
+    });
+
+    it('rejects a closure count counted before the current closure was initiated', async () => {
+      const { service } = closeService({}, 1, {}, { closureInitiatedAt: new Date('2026-11-28T00:00:00Z') });
+      await expect(service.close(admin, '1', {})).rejects.toThrow('counted before this closure was initiated');
+    });
+
+    it('needs a posted closure return when the final count found cash', async () => {
+      const { service } = closeService({}, 0);
+      await expect(service.close(admin, '1', {})).rejects.toThrow('post its closure return receipt');
+    });
+
+    it('closes without a return receipt when the final count found no cash and a posted write-off cleared the allocation', async () => {
+      const { service, prisma } = closeService({ authorizedAmount: 500, settlementAdjustmentAmount: -500 }, 0, { totalCashOnHand: 0 });
+      await service.close(admin, '1', {});
+      expect(prisma.fund.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ status: FundStatus.CLOSED }) }));
+    });
+
+    it('is blocked by a newer approved count of another purpose', async () => {
+      const ctx = createService();
+      ctx.prisma.fund.findFirst.mockResolvedValue(fundRow({ status: FundStatus.FOR_CLOSURE }));
+      ctx.prisma.pcfRfCountSheet.findFirst.mockResolvedValueOnce(closureSheet).mockResolvedValueOnce({ id: 12n, sheetNo: 'PCCS-12' });
+      await expect(ctx.service.close(admin, '1', {})).rejects.toThrow('superseded by count sheet PCCS-12');
     });
 
     it('needs an approved closure count', async () => {

@@ -802,14 +802,14 @@ model PcfRfCountSheet {
 
   attachments Json @default("[]")
 
-  totalCashOnHand       Decimal @default(0) @map("total_cash_on_hand") @db.Decimal(18, 2)
-  totalUnreleasedChecks Decimal @default(0) @map("total_unreleased_checks") @db.Decimal(18, 2)
-  totalCashAndChecks    Decimal @default(0) @map("total_cash_and_checks") @db.Decimal(18, 2)
-  totalOutstandingPcvs  Decimal @default(0) @map("total_outstanding_pcvs") @db.Decimal(18, 2)
-  actualPettyCashOnHand Decimal @default(0) @map("actual_petty_cash_on_hand") @db.Decimal(18, 2)
-  authorizedFundAmount  Decimal @default(0) @map("authorized_fund_amount") @db.Decimal(18, 2)
+  totalCashOnHand            Decimal @default(0) @map("total_cash_on_hand") @db.Decimal(18, 2)
+  totalUnreleasedChecks      Decimal @default(0) @map("total_unreleased_checks") @db.Decimal(18, 2)
+  totalCashAndChecks         Decimal @default(0) @map("total_cash_and_checks") @db.Decimal(18, 2)
+  totalOutstandingPcvs       Decimal @default(0) @map("total_outstanding_pcvs") @db.Decimal(18, 2)
+  actualPettyCashOnHand      Decimal @default(0) @map("actual_petty_cash_on_hand") @db.Decimal(18, 2)
+  authorizedFundAmount       Decimal @default(0) @map("authorized_fund_amount") @db.Decimal(18, 2)
   settlementAdjustmentAmount Decimal @default(0) @map("settlement_adjustment_amount") @db.Decimal(18, 2)
-  overShortAmount       Decimal @default(0) @map("over_short_amount") @db.Decimal(18, 2)
+  overShortAmount            Decimal @default(0) @map("over_short_amount") @db.Decimal(18, 2)
 
   remarks String?               @db.Text
   status  PcfRfCountSheetStatus @default(DRAFT)
@@ -827,18 +827,18 @@ model PcfRfCountSheet {
   cancelledAt         DateTime? @map("cancelled_at")
   deletedAt           DateTime? @map("deleted_at")
 
-  fundId                BigInt?           @map("fund_id")
-  fundCodeSnapshot      String?           @map("fund_code_snapshot") @db.VarChar(80)
-  fundNameSnapshot      String?           @map("fund_name_snapshot") @db.VarChar(150)
-  currencyCode          String?           @map("currency_code") @db.VarChar(10)
+  fundId                   BigInt?           @map("fund_id")
+  fundCodeSnapshot         String?           @map("fund_code_snapshot") @db.VarChar(80)
+  fundNameSnapshot         String?           @map("fund_name_snapshot") @db.VarChar(150)
+  currencyCode             String?           @map("currency_code") @db.VarChar(10)
   /// Count cutoff (date + time of count, Asia/Manila). Sources and the authorized amount are taken as of this moment.
-  countedAt             DateTime?         @map("counted_at") @db.Timestamptz(6)
-  totalEligibleItems    Decimal           @default(0) @map("total_eligible_items") @db.Decimal(18, 2)
-  totalFundAccountedFor Decimal           @default(0) @map("total_fund_accounted_for") @db.Decimal(18, 2)
-  countResult           PcfRfCountResult? @map("count_result")
-  countPurpose          PcfRfCountPurpose @default(REGULAR) @map("count_purpose")
+  countedAt                DateTime?         @map("counted_at") @db.Timestamptz(6)
+  totalEligibleItems       Decimal           @default(0) @map("total_eligible_items") @db.Decimal(18, 2)
+  totalFundAccountedFor    Decimal           @default(0) @map("total_fund_accounted_for") @db.Decimal(18, 2)
+  countResult              PcfRfCountResult? @map("count_result")
+  countPurpose             PcfRfCountPurpose @default(REGULAR) @map("count_purpose")
   /// TURNOVER only: the custodian who takes over the fund once this count is approved and settled.
-  incomingCustodianPartyId BigInt?        @map("incoming_custodian_party_id")
+  incomingCustodianPartyId BigInt?           @map("incoming_custodian_party_id")
 
   incomingCustodianParty  Party?                    @relation("PcfRfCountSheetIncomingCustodian", fields: [incomingCustodianPartyId], references: [id], onDelete: Restrict, map: "pcf_rf_count_sheets_incoming_custodian_party_fkey")
   officialReceipts        OfficialReceipt[]         @relation("OfficialReceiptCountSheet")
@@ -846,6 +846,7 @@ model PcfRfCountSheet {
   acknowledgementReceipts AcknowledgementReceipt[]  @relation("AcknowledgementReceiptCountSheet")
   journalVouchers         JournalVoucher[]          @relation("JournalVoucherCountSheet")
   custodianTurnovers      FundCustodianAssignment[] @relation("FundCustodianAssignmentTurnover")
+  closedFunds             Fund[]                    @relation("FundClosureCountSheet")
 
   fund                 Fund?                         @relation("PcfRfCountSheetFund", fields: [fundId], references: [id], onDelete: Restrict, map: "pcf_rf_count_sheets_fund_fkey")
   custodianParty       Party?                        @relation("PcfRfCountSheetCustodian", fields: [custodianPartyId], references: [id], onDelete: SetNull)
