@@ -34,7 +34,21 @@ Cancelling a user add-on for an ADMIN returns 400 (`Cannot remove the last compa
 - Events `payment.refunded` and `payment.refund.updated` call `BillingRefundService.applyProviderRefundUpdate`.
 - The event resource may be a refund, or a payment carrying `attributes.refunds[]`; each refund in the list is applied.
 - A local row matches by `externalRefundId`, falling back to the `billing_refund_id` metadata. The event is stored `IGNORED` when nothing matches.
-- Event names and payload shapes were not verified against live PayMongo docs when this was written. Confirm them against a real webhook delivery before relying on them.
+- The event names are documented by PayMongo (https://docs.paymongo.com/docs/webhooks). The payload shape is still unverified: whether refund `metadata` is echoed back and the exact `refunds[]` shape stay unconfirmed until a live test-mode delivery proves them.
+
+### Deployment step: enable refund events on the webhook
+
+Refunds never settle unless the PayMongo webhook is subscribed to refund events. Webhook events are enabled manually in the PayMongo dashboard, not through code or migrations. In every environment (staging and production), enable `payment.refunded` and `payment.refund.updated` on the webhook that points at `/api/v1/webhooks/paymongo`. For the webhook URL and the existing readiness checks, see `docs/integrations/paymongo/paymongo-manual-payment-vps-staging-readiness-audit.md`.
+
+Then verify in PayMongo test mode before enabling the feature for real payments:
+
+1. Do a full refund, a partial refund, and a refund on an intent-only attempt (a payment with no payment id of its own).
+2. Confirm each `BillingRefund` row goes from `PENDING` to `SUCCEEDED` once the webhook arrives.
+3. Check that the delivered payload matches the assumptions above (refund `metadata` echoed, `refunds[]` shape) and correct the matching code and this doc if it does not.
+
+### Stuck PENDING refunds
+
+A PENDING refund holds its balance until the webhook settles it, so a missed or unsubscribed event leaves the balance locked. There is currently no admin UI to resolve a stuck PENDING row; it needs a manual DB fix after checking the refund in the PayMongo dashboard. Follow-up work: add an admin tool to reconcile or resolve stuck PENDING refunds.
 
 ## Response fields
 
