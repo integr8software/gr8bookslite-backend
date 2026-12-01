@@ -276,7 +276,12 @@ export class TransactionNumberSequencesService {
       // Counters only block a reset while issued records still exist; once the module's records are cleared,
       // stale counters must not prevent restarting the numbering.
       const hasIssuedRecords = TransactionNumberRecordSources[module.code]
-        ? (await this.countIssuedRecords(tx, companyId, module.code, sequences.map((sequence) => sequence.branchUnitId))) > 0
+        ? (await this.countIssuedRecords(
+            tx,
+            companyId,
+            module.code,
+            sequences.map((sequence) => sequence.branchUnitId),
+          )) > 0
         : true;
       if (hasIssuedRecords && sequences.some((sequence) => resetNumber < sequence.currentNumber || resetNumber < sequence.temporaryCurrentNumber)) {
         throw new ConflictException('Cannot reset numbering below an already allocated transaction or temporary number.');
