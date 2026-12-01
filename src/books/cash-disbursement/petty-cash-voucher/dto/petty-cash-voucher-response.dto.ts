@@ -1,5 +1,6 @@
 import { ApiProperty, ApiPropertyOptional } from '@nestjs/swagger';
 import { PettyCashVoucherStatus } from '#gr8neo/prisma/books';
+import { FundVoucherReleaseJournalDto } from '../fund-voucher-release.dto';
 import { PettyCashVoucherDetailDto } from './petty-cash-voucher-detail.dto';
 
 export class PettyCashVoucherResponseDto {
@@ -117,6 +118,26 @@ export class PettyCashVoucherResponseDto {
 
   @ApiPropertyOptional({ description: 'Set when the voucher is fully replenished', nullable: true, type: String })
   closedAt?: string | null;
+
+  @ApiPropertyOptional({
+    description: 'Fund opening voucher: APP_VOUCHER (adopted) or EXTERNAL (historical, already booked). Changes only through the fund opening.',
+    enum: ['APP_VOUCHER', 'EXTERNAL'],
+    nullable: true,
+  })
+  openingSource?: 'APP_VOUCHER' | 'EXTERNAL' | null;
+
+  @ApiPropertyOptional({
+    description: 'Accounting method of the fund: IMPREST keeps the voucher memo only; FLUCTUATING posts its journal on Release Cash',
+    enum: ['IMPREST', 'FLUCTUATING'],
+    nullable: true,
+  })
+  fundAccountingMethod?: 'IMPREST' | 'FLUCTUATING' | null;
+
+  @ApiPropertyOptional({ description: 'Release Cash journal of a fluctuating fund voucher', nullable: true, type: () => FundVoucherReleaseJournalDto })
+  releaseJournal?: FundVoucherReleaseJournalDto | null;
+
+  @ApiPropertyOptional({ description: 'Historical voucher number of an EXTERNAL opening voucher', nullable: true, type: String })
+  externalReferenceNo?: string | null;
 
   @ApiPropertyOptional({ description: 'Remarks', example: 'Petty cash fund establishment' })
   remarks?: string | null;

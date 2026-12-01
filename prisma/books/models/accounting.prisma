@@ -51,7 +51,6 @@ model CashVoucher {
   pettyCashReplenishmentId     BigInt?            @map("petty_cash_replenishment_id")
   revolvingFundReplenishmentId BigInt?            @map("revolving_fund_replenishment_id")
   requestForPaymentId          BigInt?            @map("request_for_payment_id")
-  /// Fund establishment or increase paid by this voucher (Copy From Fund). Set together with fundSourcePurpose.
   fundId                       BigInt?            @map("fund_id")
   fundSourcePurpose            FundSourcePurpose? @map("fund_source_purpose")
 
@@ -223,7 +222,6 @@ model DisbursementVoucher {
   pettyCashReplenishmentId     BigInt?            @map("petty_cash_replenishment_id")
   revolvingFundReplenishmentId BigInt?            @map("revolving_fund_replenishment_id")
   requestForPaymentId          BigInt?            @map("request_for_payment_id")
-  /// Fund establishment or increase paid by this voucher (Copy From Fund). Set together with fundSourcePurpose.
   fundId                       BigInt?            @map("fund_id")
   fundSourcePurpose            FundSourcePurpose? @map("fund_source_purpose")
 
@@ -549,17 +547,18 @@ model PettyCashVoucher {
   postedAt            DateTime? @map("posted_at")
   deletedAt           DateTime? @map("deleted_at")
 
-  fundId                BigInt?   @map("fund_id")
-  fundCodeSnapshot      String?   @map("fund_code_snapshot") @db.VarChar(80)
-  fundNameSnapshot      String?   @map("fund_name_snapshot") @db.VarChar(150)
-  custodianPartyId      BigInt?   @map("custodian_party_id")
-  custodianCodeSnapshot String?   @map("custodian_code_snapshot") @db.VarChar(80)
-  custodianNameSnapshot String?   @map("custodian_name_snapshot") @db.VarChar(255)
-  /// Release Cash event: the custodian handed out the cash. Only released vouchers reduce the fund's cash.
-  releasedAt            DateTime? @map("released_at")
-  releasedByUserId      Int?      @map("released_by_user_id")
-  /// Set by the system when the voucher is fully covered by received replenishment.
-  closedAt              DateTime? @map("closed_at")
+  fundId                BigInt?                @map("fund_id")
+  fundCodeSnapshot      String?                @map("fund_code_snapshot") @db.VarChar(80)
+  fundNameSnapshot      String?                @map("fund_name_snapshot") @db.VarChar(150)
+  custodianPartyId      BigInt?                @map("custodian_party_id")
+  custodianCodeSnapshot String?                @map("custodian_code_snapshot") @db.VarChar(80)
+  custodianNameSnapshot String?                @map("custodian_name_snapshot") @db.VarChar(255)
+  releasedAt            DateTime?              @map("released_at")
+  releasedByUserId      Int?                   @map("released_by_user_id")
+  closedAt              DateTime?              @map("closed_at")
+  openingSource         FundOpeningItemSource? @map("opening_source")
+  fundOpeningId         BigInt?                @map("fund_opening_id")
+  externalReferenceNo   String?                @map("external_reference_no") @db.VarChar(80)
 
   party                                       Party?                         @relation(fields: [partyId], references: [id], onDelete: SetNull)
   project                                     ProjectMaintenance?            @relation("PettyCashVoucherProject", fields: [projectId], references: [id], onDelete: SetNull)
@@ -569,6 +568,8 @@ model PettyCashVoucher {
   pcfRfCountSheetVouchersCountSheetVoucherPcv PcfRfCountSheetVoucher[]       @relation("CountSheetVoucherPcv")
   fund                                        Fund?                          @relation("PettyCashVoucherFund", fields: [fundId], references: [id], onDelete: Restrict, map: "petty_cash_vouchers_fund_fkey")
   custodianParty                              Party?                         @relation("PettyCashVoucherCustodian", fields: [custodianPartyId], references: [id], onDelete: SetNull, map: "petty_cash_vouchers_custodian_party_fkey")
+  fundOpening                                 FundOpening?                   @relation("PettyCashVoucherFundOpening", fields: [fundOpeningId], references: [id], onDelete: SetNull, map: "petty_cash_vouchers_fund_opening_fkey")
+  fundOpeningItems                            FundOpeningItem[]              @relation("FundOpeningItemPcv")
 
   @@unique([companyId, transactionNo], map: "petty_cash_vouchers_company_transaction_no_key")
   @@index([fundId, status], map: "petty_cash_vouchers_fund_status_idx")
@@ -692,7 +693,6 @@ model PettyCashReplenishment {
   fundId           BigInt?   @map("fund_id")
   fundCodeSnapshot String?   @map("fund_code_snapshot") @db.VarChar(80)
   fundNameSnapshot String?   @map("fund_name_snapshot") @db.VarChar(150)
-  /// Set by the system when the replenishment is fully paid and the funds are received.
   closedAt         DateTime? @map("closed_at")
 
   party                           Party?                         @relation(fields: [partyId], references: [id], onDelete: SetNull)
@@ -831,13 +831,11 @@ model PcfRfCountSheet {
   fundCodeSnapshot         String?           @map("fund_code_snapshot") @db.VarChar(80)
   fundNameSnapshot         String?           @map("fund_name_snapshot") @db.VarChar(150)
   currencyCode             String?           @map("currency_code") @db.VarChar(10)
-  /// Count cutoff (date + time of count, Asia/Manila). Sources and the authorized amount are taken as of this moment.
   countedAt                DateTime?         @map("counted_at") @db.Timestamptz(6)
   totalEligibleItems       Decimal           @default(0) @map("total_eligible_items") @db.Decimal(18, 2)
   totalFundAccountedFor    Decimal           @default(0) @map("total_fund_accounted_for") @db.Decimal(18, 2)
   countResult              PcfRfCountResult? @map("count_result")
   countPurpose             PcfRfCountPurpose @default(REGULAR) @map("count_purpose")
-  /// TURNOVER only: the custodian who takes over the fund once this count is approved and settled.
   incomingCustodianPartyId BigInt?           @map("incoming_custodian_party_id")
 
   incomingCustodianParty  Party?                    @relation("PcfRfCountSheetIncomingCustodian", fields: [incomingCustodianPartyId], references: [id], onDelete: Restrict, map: "pcf_rf_count_sheets_incoming_custodian_party_fkey")
@@ -890,7 +888,6 @@ model PcfRfCountSheetCheck {
   checkDate           DateTime? @map("check_date") @db.Date
   amount              Decimal   @default(0) @db.Decimal(18, 2)
   sortOrder           Int       @default(0) @map("sort_order")
-  /// Released-but-not-cleared check the counter found physically on hand; only these count toward the fund.
   isOnHand            Boolean   @default(false) @map("is_on_hand")
   checkStatusSnapshot String?   @map("check_status_snapshot") @db.VarChar(20)
 
@@ -929,7 +926,6 @@ model DisbursementVoucherCheckRelease {
   dvId                 BigInt    @map("dv_id")
   checkNo              String    @map("check_no") @db.VarChar(80)
   status               String    @default("RELEASED") @db.VarChar(20)
-  /// Date and time the check was handed over (decision 2026-11-28): fund and count-sheet cutoffs need the time.
   releasedAt           DateTime? @map("released_at") @db.Timestamptz(3)
   releasedTo           String?   @map("released_to") @db.VarChar(255)
   releasedByUserId     Int?      @map("released_by_user_id")
@@ -991,18 +987,18 @@ model RevolvingFund {
   postedAt            DateTime? @map("posted_at")
   deletedAt           DateTime? @map("deleted_at")
 
-  /// The accountable Fund (master) this expenditure is paid from. Not the same as RevolvingFundDetail.fundId (the parent RF document).
-  fundId                BigInt?   @map("fund_id")
-  fundCodeSnapshot      String?   @map("fund_code_snapshot") @db.VarChar(80)
-  fundNameSnapshot      String?   @map("fund_name_snapshot") @db.VarChar(150)
-  custodianPartyId      BigInt?   @map("custodian_party_id")
-  custodianCodeSnapshot String?   @map("custodian_code_snapshot") @db.VarChar(80)
-  custodianNameSnapshot String?   @map("custodian_name_snapshot") @db.VarChar(255)
-  /// Release Cash event: the custodian handed out the cash. Only released vouchers reduce the fund's cash.
-  releasedAt            DateTime? @map("released_at")
-  releasedByUserId      Int?      @map("released_by_user_id")
-  /// Set by the system when the voucher is fully covered by received replenishment.
-  closedAt              DateTime? @map("closed_at")
+  fundId                BigInt?                @map("fund_id")
+  fundCodeSnapshot      String?                @map("fund_code_snapshot") @db.VarChar(80)
+  fundNameSnapshot      String?                @map("fund_name_snapshot") @db.VarChar(150)
+  custodianPartyId      BigInt?                @map("custodian_party_id")
+  custodianCodeSnapshot String?                @map("custodian_code_snapshot") @db.VarChar(80)
+  custodianNameSnapshot String?                @map("custodian_name_snapshot") @db.VarChar(255)
+  releasedAt            DateTime?              @map("released_at")
+  releasedByUserId      Int?                   @map("released_by_user_id")
+  closedAt              DateTime?              @map("closed_at")
+  openingSource         FundOpeningItemSource? @map("opening_source")
+  fundOpeningId         BigInt?                @map("fund_opening_id")
+  externalReferenceNo   String?                @map("external_reference_no") @db.VarChar(80)
 
   party                                      Party?                             @relation(fields: [partyId], references: [id], onDelete: SetNull)
   project                                    ProjectMaintenance?                @relation("RevolvingFundProject", fields: [projectId], references: [id], onDelete: SetNull)
@@ -1012,6 +1008,8 @@ model RevolvingFund {
   pcfRfCountSheetVouchersCountSheetVoucherRf PcfRfCountSheetVoucher[]           @relation("CountSheetVoucherRf")
   fund                                       Fund?                              @relation("RevolvingFundFund", fields: [fundId], references: [id], onDelete: Restrict, map: "revolving_funds_fund_fkey")
   custodianParty                             Party?                             @relation("RevolvingFundCustodian", fields: [custodianPartyId], references: [id], onDelete: SetNull, map: "revolving_funds_custodian_party_fkey")
+  fundOpening                                FundOpening?                       @relation("RevolvingFundFundOpening", fields: [fundOpeningId], references: [id], onDelete: SetNull, map: "revolving_funds_fund_opening_fkey")
+  fundOpeningItems                           FundOpeningItem[]                  @relation("FundOpeningItemRf")
 
   @@unique([companyId, transactionNo], map: "revolving_funds_company_transaction_no_key")
   @@index([fundId, status], map: "revolving_funds_fund_status_idx")
@@ -1122,7 +1120,6 @@ model RevolvingFundReplenishment {
   fundId           BigInt?   @map("fund_id")
   fundCodeSnapshot String?   @map("fund_code_snapshot") @db.VarChar(80)
   fundNameSnapshot String?   @map("fund_name_snapshot") @db.VarChar(150)
-  /// Set by the system when the replenishment is fully paid and the funds are received.
   closedAt         DateTime? @map("closed_at")
 
   party                           Party?                             @relation(fields: [partyId], references: [id], onDelete: SetNull)
@@ -1693,7 +1690,6 @@ model JournalVoucher {
   cvId BigInt? @map("cv_id")
   dvId BigInt? @map("dv_id")
 
-  /// Count Sheet shortage/overage settlement this JV resolves (decision 2026-11-28).
   pcfRfCountSheetId BigInt?          @map("pcf_rf_count_sheet_id")
   pcfRfCountSheet   PcfRfCountSheet? @relation("JournalVoucherCountSheet", fields: [pcfRfCountSheetId], references: [id], onDelete: Restrict, map: "journal_vouchers_pcf_rf_count_sheet_fkey")
 

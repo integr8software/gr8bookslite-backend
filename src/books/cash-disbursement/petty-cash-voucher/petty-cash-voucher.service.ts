@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
 import {
+  FundAccountingMethod,
   FundClassification,
   Party,
   PartyAddress,
@@ -47,7 +48,34 @@ import { UpdatePettyCashVoucherDto } from './dto/update-petty-cash-voucher.dto';
 import { UpdatePettyCashVoucherStatusDto } from './dto/update-petty-cash-voucher-status.dto';
 import { PettyCashVoucherMapper } from './mappers/petty-cash-voucher.mapper';
 import { PettyCashVoucherInclude } from './prisma/petty-cash-voucher.include';
+import {
+  findPostedFundVoucherIds,
+  FundVoucherJournalReferenceTypes,
+  isRecognizedSource,
+} from '../../maintenance/fund-maintenance/utils/fund-opening-settlement.util';
+import { cancelFundVoucherReleaseJournal, postFundVoucherReleaseJournal } from '../../maintenance/fund-maintenance/utils/fund-voucher-journal.util';
 export const PettyCashVoucherModuleCode = 'PCV';
+
+/** Copy line of an already-booked voucher: only its released cash is replenished, to the fund account, with no tax. */
+function toRecognizedCopyLine(netPayableAmount: number, fundAccountId: bigint | null) {
+  return {
+    grossAmount: netPayableAmount,
+    netOfVatAmount: netPayableAmount,
+    netPayableAmount,
+    vatTypeId: null,
+    vatType: null,
+    vatPercent: 0,
+    vatAmount: 0,
+    atcId: null,
+    atcCode: null,
+    atcTreatment: 'None',
+    atcRate: 0,
+    atcAmount: 0,
+    disbursementType: null,
+    disbursementTypeId: null,
+    disbursementAccountId: fundAccountId?.toString() ?? null,
+  };
+}
 
 // A Closed replenishment keeps consuming its vouchers (same list as the replenishment service).
 const ActivePettyCashReplenishmentStatuses = [
@@ -150,7 +178,14 @@ export class PettyCashVoucherService {
       throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
     }
 
-    return PettyCashVoucherMapper.toResponseDto(record);
+    const releaseJournal = await this.prisma.journalEntryHeader.findFirst({
+      where: { companyId, referenceType: FundVoucherJournalReferenceTypes.PCV, referenceId: record.id },
+      select: { jeno: true, status: true },
+    });
+    return {
+      ...PettyCashVoucherMapper.toResponseDto(record),
+      releaseJournal: releaseJournal ? { jeno: releaseJournal.jeno.toString(), status: releaseJournal.status } : null,
+    };
   }
 
   async getApprovalHistory(user: AuthUser, id: string) {
@@ -288,7 +323,12 @@ export class PettyCashVoucherService {
     const [records, total] = await Promise.all([
       this.prisma.pettyCashVoucher.findMany({
         where,
-        include: { party: true, project: true, details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, atcTax: true } } },
+        include: {
+          party: true,
+          project: true,
+          fund: { select: { fundAccountId: true } },
+          details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, atcTax: true } },
+        },
         orderBy: [{ transactionNo: 'asc' }, { id: 'asc' }],
         skip,
         take: limit,
@@ -306,12 +346,20 @@ export class PettyCashVoucherService {
           select: { grossAmount: true, netPayableAmount: true, pettyCashNo: true, supplierCodeSnapshot: true, supplierNameSnapshot: true },
         })
       : [];
+    const postedVoucherIds = await findPostedFundVoucherIds(
+      this.prisma,
+      FundVoucherJournalReferenceTypes.PCV,
+      records.map((record) => record.id),
+    );
 
     return {
       records: records.map((record) => ({
         id: record.id.toString(),
+        expenseRecognized: isRecognizedSource({ ...record, expenseRecognized: postedVoucherIds.has(record.id.toString()) }),
         transactionNo: record.transactionNo,
         documentDate: record.documentDate.toISOString().slice(0, 10),
+        // Lets the replenishment take its fund from the copied voucher.
+        fundId: record.fundId?.toString() ?? null,
         partyId: record.partyId?.toString() ?? null,
         partyCode: record.party?.partyCodeNo ?? record.partyCodeSnapshot,
         partyName: record.party?.partyName ?? record.partyNameSnapshot,
@@ -349,6 +397,10 @@ export class PettyCashVoucherService {
           disbursementType: detail.disbursementTypeSnapshot ?? null,
           disbursementTypeId: detail.disbursementTypeId?.toString() ?? null,
           disbursementAccountId: detail.disbursementAccountId?.toString() ?? null,
+          // An already-booked voucher is replenished as cash only: fund account, no expense type, no tax (decision 2026-12-01).
+          ...(isRecognizedSource({ ...record, expenseRecognized: postedVoucherIds.has(record.id.toString()) })
+            ? toRecognizedCopyLine(Number(detail.netPayableAmount), record.fund?.fundAccountId ?? null)
+            : {}),
         })),
       })),
       consumedDetails: consumedDetails.map((detail) => ({
@@ -680,6 +732,7 @@ export class PettyCashVoucherService {
     if (!existing) {
       throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
     }
+    if (existing.openingSource) throw new BadRequestException('This voucher belongs to a fund opening: cancel the opening instead.');
 
     const isUncancel = existing.status === PettyCashVoucherStatus.CANCELLED;
     if (isUncancel) {
@@ -817,12 +870,14 @@ export class PettyCashVoucherService {
       const latest = await tx.pettyCashVoucher.findUniqueOrThrow({ where: { id: recordId }, select: { status: true, releasedAt: true } });
       if (latest.status !== PettyCashVoucherStatus.APPROVED) throw new BadRequestException('Only an approved Petty Cash Voucher can release cash.');
       if (latest.releasedAt) throw new BadRequestException('The cash of this voucher is already released.');
-      await this.fundLifecycle.assertCashAvailable(tx, companyId, fundId, Number(existing.amount));
+      await this.fundLifecycle.assertCashAvailable(tx, companyId, fundId, Number(existing.amount), releasedAt);
       const result = await tx.pettyCashVoucher.update({
         where: { id: recordId },
         data: { releasedAt, releasedByUserId: user.id, updatedByUserId: user.id },
         include: PettyCashVoucherInclude,
       });
+      // Fluctuating fund: the expense posts with the cash movement, in the same transaction (decision 2026-12-01).
+      await this.postFluctuatingReleaseJournal(tx, companyId, recordId, releasedAt);
       await this.writeAuditEvent(
         user,
         companyId,
@@ -839,6 +894,59 @@ export class PettyCashVoucherService {
     return PettyCashVoucherMapper.toResponseDto(updated);
   }
 
+  /** Posts the release journal of a voucher paid from a fluctuating fund; an imprest fund stays memo only. */
+  private async postFluctuatingReleaseJournal(tx: Prisma.TransactionClient, companyId: number, voucherId: bigint, releasedAt: Date) {
+    const voucher = await tx.pettyCashVoucher.findUniqueOrThrow({
+      where: { id: voucherId },
+      select: {
+        transactionNo: true,
+        branchUnitId: true,
+        currencyCode: true,
+        exchangeRate: true,
+        remarks: true,
+        custodianCodeSnapshot: true,
+        custodianNameSnapshot: true,
+        fund: { select: { accountingMethod: true, fundAccount: { select: { id: true, accountCode: true, accountTitle: true } } } },
+        details: {
+          orderBy: { lineNumber: 'asc' },
+          select: {
+            lineNumber: true,
+            grossAmount: true,
+            netOfVatAmount: true,
+            vatAmount: true,
+            atcAmount: true,
+            netPayableAmount: true,
+            disbursementAccountId: true,
+            vatTypeId: true,
+            atcId: true,
+            particulars: true,
+            partyCodeSnapshot: true,
+            partyNameSnapshot: true,
+            responsibilityCenterId: true,
+            responsibilityCenterSnapshot: true,
+          },
+        },
+      },
+    });
+    if (voucher.fund?.accountingMethod !== FundAccountingMethod.FLUCTUATING) return;
+    await postFundVoucherReleaseJournal(tx, {
+      companyId,
+      branchUnitId: voucher.branchUnitId,
+      label: 'PCV',
+      referenceType: FundVoucherJournalReferenceTypes.PCV,
+      voucherId,
+      transactionNo: voucher.transactionNo,
+      currencyCode: voucher.currencyCode,
+      exchangeRate: voucher.exchangeRate,
+      releasedAt,
+      remarks: voucher.remarks,
+      custodianCode: voucher.custodianCodeSnapshot,
+      custodianName: voucher.custodianNameSnapshot,
+      fundAccount: voucher.fund.fundAccount,
+      details: voucher.details,
+    });
+  }
+
   /** Undoes a Release Cash entered by mistake; blocked once the voucher is in a replenishment. */
   async undoRelease(user: AuthUser, id: string, dto: UndoFundVoucherReleaseDto) {
     const companyId = getActiveCompanyId(user);
@@ -849,6 +957,8 @@ export class PettyCashVoucherService {
     if (!existing) throw new NotFoundException(`PettyCashVoucher #${id} not found.`);
     const previousReleasedAt = existing.releasedAt;
     if (!previousReleasedAt) throw new BadRequestException('The cash of this voucher is not released.');
+    // An opening voucher was paid before the fund was set up; it changes only through the fund opening (decision 2026-12-01).
+    if (existing.openingSource) throw new BadRequestException('This voucher belongs to a fund opening: cancel the opening instead.');
 
     const updated = await this.prisma.$transaction(async (tx) => {
       // The replenishment that copies this voucher takes the same lock, so "not in a replenishment" holds until commit.
@@ -862,6 +972,7 @@ export class PettyCashVoucherService {
         data: { releasedAt: null, releasedByUserId: null, updatedByUserId: user.id },
         include: PettyCashVoucherInclude,
       });
+      await cancelFundVoucherReleaseJournal(tx, companyId, FundVoucherJournalReferenceTypes.PCV, recordId);
       await this.writeAuditEvent(
         user,
         companyId,

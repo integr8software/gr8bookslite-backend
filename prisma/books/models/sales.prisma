@@ -100,10 +100,8 @@ model ServiceInvoiceDetails {
 
 model OfficialReceipt {
   cashAdvanceSettlementDocument CashAdvanceSettlementDocument?
-  /// Fund return (Copy From Fund, decision 2026-11-28): the custodian returns fund cash. Set with fundReturnPurpose.
   fundId                        BigInt?                        @map("fund_id")
   fundReturnPurpose             FundReturnPurpose?             @map("fund_return_purpose")
-  /// Count Sheet shortage/overage settlement this receipt resolves. Never set together with fundId.
   pcfRfCountSheetId             BigInt?                        @map("pcf_rf_count_sheet_id")
   fund                          Fund?                          @relation("OfficialReceiptFund", fields: [fundId], references: [id], onDelete: Restrict, map: "official_receipts_fund_fkey")
   pcfRfCountSheet               PcfRfCountSheet?               @relation("OfficialReceiptCountSheet", fields: [pcfRfCountSheetId], references: [id], onDelete: Restrict, map: "official_receipts_pcf_rf_count_sheet_fkey")
@@ -181,7 +179,6 @@ model OfficialReceiptDetails {
   branchUnitId                 Int                   @map("branch_unit_id")
   lineNumber                   Int                   @map("line_number")
   description                  String                @db.VarChar(250)
-  /// Account credited by this line. Set for lines copied with an explicit account (for example Cash Advance refunds); Collection Type lines also store their resolved account.
   accountId                    BigInt?               @map("account_id")
   accountCodeSnapshot          String?               @map("account_code_snapshot") @db.VarChar(80)
   accountTitleSnapshot         String?               @map("account_title_snapshot") @db.VarChar(255)
@@ -215,10 +212,8 @@ model OfficialReceiptDetails {
 
 model CollectionReceipt {
   cashAdvanceSettlementDocument CashAdvanceSettlementDocument?
-  /// Fund return (Copy From Fund, decision 2026-11-28): the custodian returns fund cash. Set with fundReturnPurpose.
   fundId                        BigInt?                        @map("fund_id")
   fundReturnPurpose             FundReturnPurpose?             @map("fund_return_purpose")
-  /// Count Sheet shortage/overage settlement this receipt resolves. Never set together with fundId.
   pcfRfCountSheetId             BigInt?                        @map("pcf_rf_count_sheet_id")
   fund                          Fund?                          @relation("CollectionReceiptFund", fields: [fundId], references: [id], onDelete: Restrict, map: "collection_receipts_fund_fkey")
   pcfRfCountSheet               PcfRfCountSheet?               @relation("CollectionReceiptCountSheet", fields: [pcfRfCountSheetId], references: [id], onDelete: Restrict, map: "collection_receipts_pcf_rf_count_sheet_fkey")
@@ -294,7 +289,6 @@ model CollectionReceiptDetails {
   branchUnitId                 Int                   @map("branch_unit_id")
   lineNumber                   Int                   @map("line_number")
   description                  String                @db.VarChar(250)
-  /// Account credited by this line. Set for lines copied with an explicit account (for example Cash Advance refunds); Collection Type lines also store their resolved account.
   accountId                    BigInt?               @map("account_id")
   accountCodeSnapshot          String?               @map("account_code_snapshot") @db.VarChar(80)
   accountTitleSnapshot         String?               @map("account_title_snapshot") @db.VarChar(255)
@@ -341,10 +335,8 @@ model CollectionReceiptDetails {
 
 model AcknowledgementReceipt {
   cashAdvanceSettlementDocument CashAdvanceSettlementDocument?
-  /// Fund return (Copy From Fund, decision 2026-11-28): the custodian returns fund cash. Set with fundReturnPurpose.
   fundId                        BigInt?                         @map("fund_id")
   fundReturnPurpose             FundReturnPurpose?              @map("fund_return_purpose")
-  /// Count Sheet shortage/overage settlement this receipt resolves. Never set together with fundId.
   pcfRfCountSheetId             BigInt?                         @map("pcf_rf_count_sheet_id")
   fund                          Fund?                           @relation("AcknowledgementReceiptFund", fields: [fundId], references: [id], onDelete: Restrict, map: "acknowledgement_receipts_fund_fkey")
   pcfRfCountSheet               PcfRfCountSheet?                @relation("AcknowledgementReceiptCountSheet", fields: [pcfRfCountSheetId], references: [id], onDelete: Restrict, map: "acknowledgement_receipts_pcf_rf_count_sheet_fkey")
@@ -422,7 +414,6 @@ model AcknowledgementReceiptDetails {
   branchUnitId                 Int                    @map("branch_unit_id")
   lineNumber                   Int                    @map("line_number")
   description                  String                 @db.VarChar(250)
-  /// Account credited by this line. Set for lines copied with an explicit account (for example Cash Advance refunds); Collection Type lines also store their resolved account.
   accountId                    BigInt?                @map("account_id")
   accountCodeSnapshot          String?                @map("account_code_snapshot") @db.VarChar(80)
   accountTitleSnapshot         String?                @map("account_title_snapshot") @db.VarChar(255)

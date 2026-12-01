@@ -40,6 +40,12 @@ import { UpdateRevolvingFundReplenishmentDto } from './dto/update-revolving-fund
 import { UpdateRevolvingFundReplenishmentStatusDto } from './dto/update-revolving-fund-replenishment-status.dto';
 import { RevolvingFundReplenishmentMapper } from './mappers/revolving-fund-replenishment.mapper';
 import { RevolvingFundReplenishmentInclude } from './prisma/revolving-fund-replenishment.include';
+import {
+  assertOpeningSettlementLines,
+  FundVoucherJournalReferenceTypes,
+  historicalLineAccount,
+  withExpenseRecognition,
+} from '../../maintenance/fund-maintenance/utils/fund-opening-settlement.util';
 export { RevolvingFundReplenishmentCopySourceLabel } from './copy-from/revolving-fund-replenishment-copy-source.service';
 export const RevolvingFundReplenishmentModuleCode = 'RFR';
 type PartyWithAddresses = Party & { addresses: PartyAddress[] };
@@ -724,8 +730,19 @@ export class RevolvingFundReplenishmentService {
       const netPayableAmount = line.netPayableAmount ?? grossAmount - atcAmount;
       const sourceNo = cleanOptional(line.revolvingFundNo ?? line.voucherNo)?.replace(/^RF:/i, '');
       const sourceFund = sourceNo
-        ? await tx.revolvingFund.findFirst({ where: { companyId, transactionNo: sourceNo, deletedAt: null }, select: { id: true, partyId: true } })
+        ? await tx.revolvingFund.findFirst({
+            where: { companyId, transactionNo: sourceNo, deletedAt: null },
+            select: {
+              id: true,
+              partyId: true,
+              openingSource: true,
+              fund: { select: { fundAccount: { select: { id: true, accountCode: true, accountTitle: true } } } },
+            },
+          })
         : null;
+      const historicalAccount = historicalLineAccount(
+        sourceFund ? (await withExpenseRecognition(tx, FundVoucherJournalReferenceTypes.RF, [sourceFund]))[0] : null,
+      );
       const custodianPartyId = line.custodianPartyId ? parsePositiveBigIntId(line.custodianPartyId, 'Custodian Party ID') : sourceFund?.partyId;
       const supplierPartyId = line.supplierPartyId ? parsePositiveBigIntId(line.supplierPartyId, 'Supplier Party ID') : null;
       const custodianCode = cleanOptional(line.custodianCodeSnapshot ?? line.custodianCode);
@@ -757,7 +774,8 @@ export class RevolvingFundReplenishmentService {
           : null;
       if ((selectedDisbursementTypeId || disbursementTypeName) && !disbursementType)
         throw new BadRequestException('Disbursement Type does not belong to this company.');
-      if (line.disbursementAccountId && disbursementType?.expenseCoaId?.toString() !== line.disbursementAccountId) {
+      const isHistoricalAccount = historicalAccount && line.disbursementAccountId === historicalAccount.id.toString();
+      if (line.disbursementAccountId && !isHistoricalAccount && disbursementType?.expenseCoaId?.toString() !== line.disbursementAccountId) {
         throw new BadRequestException('Disbursement Account ID does not match the selected Disbursement Type.');
       }
       let detailRcId: bigint | null = null;
@@ -781,9 +799,9 @@ export class RevolvingFundReplenishmentService {
           supplierNameSnapshot: supplierParty?.partyName ?? cleanOptional(line.supplierNameSnapshot ?? line.supplierName) ?? null,
           disbursementTypeId: disbursementType?.id ?? null,
           disbursementTypeSnapshot: disbursementType?.name ?? null,
-          disbursementAccountId: disbursementType?.expenseCoaId ?? null,
-          accountCodeSnapshot: disbursementType?.expenseCoa?.accountCode ?? null,
-          accountTitleSnapshot: disbursementType?.expenseCoa?.accountTitle ?? null,
+          disbursementAccountId: historicalAccount?.id ?? disbursementType?.expenseCoaId ?? null,
+          accountCodeSnapshot: historicalAccount?.accountCode ?? disbursementType?.expenseCoa?.accountCode ?? null,
+          accountTitleSnapshot: historicalAccount?.accountTitle ?? disbursementType?.expenseCoa?.accountTitle ?? null,
           particulars: cleanOptional(line.particulars) ?? undefined,
           grossAmount,
           netOfVatAmount,
@@ -834,6 +852,7 @@ export class RevolvingFundReplenishmentService {
         releasedAt: true,
         status: true,
         transactionNo: true,
+        openingSource: true,
       },
     });
     for (const record of records) {
@@ -841,6 +860,19 @@ export class RevolvingFundReplenishmentService {
       await tx.revolvingFund.update({ where: { id: record.id }, data: { updatedAt: new Date() } });
     }
     const recordByNo = new Map(records.map((record) => [record.transactionNo, record] as const));
+    assertOpeningSettlementLines(
+      'RF',
+      (input.details ?? []).map((detail) => ({
+        reference:
+          cleanOptional(detail.revolvingFundNo ?? detail.voucherNo)
+            ?.replace(/^RF:/i, '')
+            .trim() || null,
+        hasDisbursementType: Boolean(detail.disbursementTypeId || cleanOptional(detail.disbursementType ?? detail.disbursementTypeSnapshot)),
+        vatAmount: detail.vatAmount ?? 0,
+        atcAmount: detail.atcAmount ?? 0,
+      })),
+      await withExpenseRecognition(tx, FundVoucherJournalReferenceTypes.RF, records),
+    );
     const consumedAmounts = await this.getRevolvingFundReplenishmentConsumedAmounts(
       tx,
       input.companyId,

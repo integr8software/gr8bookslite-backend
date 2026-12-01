@@ -89,6 +89,12 @@ export class PcfRfCountSheetResponseDto {
   @ApiPropertyOptional({ nullable: true, type: String }) fundId!: string | null;
   @ApiPropertyOptional({ nullable: true, type: String }) fundCode!: string | null;
   @ApiPropertyOptional({ nullable: true, type: String }) fundName!: string | null;
+  @ApiPropertyOptional({
+    nullable: true,
+    enum: ['IMPREST', 'FLUCTUATING'],
+    description: 'Fund accounting method; the method is locked once the fund is funded, so it matches the count',
+  })
+  fundAccountingMethod!: 'IMPREST' | 'FLUCTUATING' | null;
   @ApiPropertyOptional({ nullable: true, type: String }) currencyCode!: string | null;
   @ApiPropertyOptional({ nullable: true, type: String, description: 'Count cutoff (date and time of count, Manila time)' }) countedAt!: string | null;
   @ApiProperty({ description: 'Released checks found on hand' }) totalEligibleItems!: number;

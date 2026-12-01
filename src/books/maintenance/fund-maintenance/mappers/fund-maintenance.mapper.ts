@@ -17,6 +17,7 @@ export function mapFundReference(fund: FundWithRelations) {
     fundCode: fund.fundCode,
     fundName: fund.fundName,
     classification: fund.classification,
+    accountingMethod: fund.accountingMethod,
     status: fund.status,
     currencyCode: fund.currencyCode,
     branchUnitId: fund.branchUnitId,

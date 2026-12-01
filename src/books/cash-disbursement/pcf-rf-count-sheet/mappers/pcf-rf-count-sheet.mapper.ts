@@ -33,6 +33,7 @@ export class PcfRfCountSheetMapper {
       fundId: record.fundId?.toString() ?? null,
       fundCode: record.fundCodeSnapshot ?? null,
       fundName: record.fundNameSnapshot ?? null,
+      fundAccountingMethod: record.fund?.accountingMethod ?? null,
       currencyCode: record.currencyCode ?? null,
       countedAt: record.countedAt?.toISOString() ?? null,
       totalEligibleItems: Number(record.totalEligibleItems),

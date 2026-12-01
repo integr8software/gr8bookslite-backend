@@ -5,6 +5,7 @@ import {
   CollectionReceiptStatus,
   DisbursementVoucherStatus,
   FundClassification,
+  FundOpeningStatus,
   JournalVoucherStatus,
   OfficialReceiptStatus,
   PettyCashReplenishmentStatus,
@@ -21,6 +22,7 @@ import { getCashVoucherReceivedAt, getDisbursementVoucherReceivedAt, isReceivedB
 type ReadClient = Pick<
   Prisma.TransactionClient,
   | 'fund'
+  | 'fundOpening'
   | 'cashVoucher'
   | 'disbursementVoucher'
   | 'cashVoucherDetail'
@@ -79,6 +81,16 @@ export type FundBalance = {
   /** Replenishment received per replenishment id. */
   receivedByReplenishment: Map<string, number>;
 };
+
+/**
+ * When a voucher's cash left the fund. An opening voucher (adopted or external) was paid before the fund was set up:
+ * it counts from the opening cutoff, never earlier, so it never reduces cash the opening did not yet hold.
+ */
+export function getFundSpendAt(voucher: { releasedAt: Date | null; openingSource?: string | null; fundOpening?: { openingCutoffAt: Date } | null }) {
+  const cutoff = voucher.openingSource ? voucher.fundOpening?.openingCutoffAt : null;
+  if (!voucher.releasedAt || !cutoff) return voucher.releasedAt;
+  return voucher.releasedAt > cutoff ? voucher.releasedAt : cutoff;
+}
 
 const sum = (values: number[]) => roundMoney(values.reduce((total, value) => total + value, 0));
 
@@ -246,10 +258,24 @@ export class FundBalanceService {
     const isPettyCash = fund.classification === FundClassification.PETTY_CASH;
     const spendModule = isPettyCash ? 'Petty Cash Voucher' : 'Revolving Fund';
     const voucherFields = { id: true, transactionNo: true, documentDate: true, fundSourcePurpose: true } as const;
-    const spendFields = { id: true, transactionNo: true, documentDate: true, amount: true, status: true, releasedAt: true } as const;
+    const spendFields = {
+      id: true,
+      transactionNo: true,
+      documentDate: true,
+      amount: true,
+      status: true,
+      releasedAt: true,
+      openingSource: true,
+      fundOpening: { select: { openingCutoffAt: true } },
+    } as const;
     const replenishmentFields = { id: true, amount: true, status: true } as const;
 
-    const [cashFunding, disbursementFunding, spend, replenishments, returns, adjustments] = await Promise.all([
+    const [openings, cashFunding, disbursementFunding, spend, replenishments, returns, adjustments] = await Promise.all([
+      // An approved Existing Fund opening is the fund's funding at its cutoff (decision 2026-12-01).
+      client.fundOpening.findMany({
+        where: { companyId, fundId, status: FundOpeningStatus.APPROVED },
+        select: { id: true, transactionNo: true, status: true, openingCutoffAt: true, authorizedAmount: true },
+      }),
       client.cashVoucher.findMany({
         where: { companyId, fundId, deletedAt: null, status: { in: LiveCashVoucherStatuses } },
         select: { ...voucherFields, amount: true, status: true, postedAt: true },
@@ -292,6 +318,18 @@ export class FundBalanceService {
       asOf: options.asOf ?? new Date(),
       closedAt: fund.closedAt,
       funding: [
+        ...openings.map((opening) => ({
+          amount: Number(opening.authorizedAmount),
+          receivedAt: opening.openingCutoffAt,
+          document: {
+            module: 'Fund Opening',
+            id: opening.id.toString(),
+            documentNo: opening.transactionNo,
+            status: opening.status,
+            date: opening.openingCutoffAt,
+            description: 'Existing fund opening',
+          },
+        })),
         ...cashFunding.map((voucher) => ({
           amount: Number(voucher.amount),
           receivedAt: getCashVoucherReceivedAt(voucher),
@@ -319,7 +357,7 @@ export class FundBalanceService {
       ],
       spend: spend.map((voucher) => ({
         amount: Number(voucher.amount),
-        releasedAt: voucher.releasedAt,
+        releasedAt: getFundSpendAt(voucher),
         isApproved: voucher.status === 'APPROVED',
         document: {
           module: spendModule,
@@ -327,7 +365,7 @@ export class FundBalanceService {
           documentNo: voucher.transactionNo,
           status: voucher.status,
           date: voucher.documentDate,
-          description: 'Cash released',
+          description: voucher.openingSource ? 'Outstanding at fund opening' : 'Cash released',
         },
       })),
       replenishmentReceipts,

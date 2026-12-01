@@ -1,11 +1,19 @@
 import { ApiProperty, ApiPropertyOptional, PartialType } from '@nestjs/swagger';
 import { Transform } from 'class-transformer';
 import { IsDateString, IsEnum, IsIn, IsInt, IsNotEmpty, IsOptional, IsString, Max, MaxLength, Min } from 'class-validator';
-import { FundClassification, FundStatus } from '#gr8neo/prisma/books';
+import { FundAccountingMethod, FundClassification, FundStatus } from '#gr8neo/prisma/books';
 import { toOptionalInt } from '../../../../common/utils/dto-transform.util';
 
 export class CreateFundMaintenanceDto {
   @ApiProperty({ enum: FundClassification }) @IsEnum(FundClassification) classification!: FundClassification;
+  @ApiPropertyOptional({
+    enum: FundAccountingMethod,
+    default: FundAccountingMethod.IMPREST,
+    description: 'Changeable only while the fund is pending with no live opening or establishment payment',
+  })
+  @IsOptional()
+  @IsEnum(FundAccountingMethod)
+  accountingMethod?: FundAccountingMethod;
   @ApiProperty({ maxLength: 150, example: 'Head Office Petty Cash' }) @IsString() @IsNotEmpty() @MaxLength(150) fundName!: string;
   @ApiProperty({ description: 'Employee party id of the accountable custodian' }) @IsString() @IsNotEmpty() custodianPartyId!: string;
   @ApiProperty() @IsString() @IsNotEmpty() responsibilityCenterId!: string;

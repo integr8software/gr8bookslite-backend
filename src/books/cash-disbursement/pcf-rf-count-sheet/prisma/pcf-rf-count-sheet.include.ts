@@ -5,7 +5,7 @@ export const PcfRfCountSheetInclude = {
   checks: { orderBy: { sortOrder: 'asc' } },
   vouchers: { orderBy: { sortOrder: 'asc' } },
   incomingCustodianParty: { select: { id: true, partyCodeNo: true, partyName: true, firstName: true, lastName: true } },
-  fund: { select: { fundAccountId: true } },
+  fund: { select: { fundAccountId: true, accountingMethod: true } },
 } satisfies Prisma.PcfRfCountSheetInclude;
 
 export type PcfRfCountSheetWithRelations = Prisma.PcfRfCountSheetGetPayload<{

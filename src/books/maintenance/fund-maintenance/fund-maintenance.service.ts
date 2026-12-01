@@ -2,6 +2,7 @@ import { BadRequestException, ConflictException, Injectable, NotFoundException }
 import { CompanyUnitType } from '#gr8neo/prisma/core';
 import {
   ChartAccountStatus,
+  FundAccountingMethod,
   FundClassification,
   FundReturnPurpose,
   FundStatus,
@@ -201,6 +202,7 @@ export class FundMaintenanceService {
             fundCode,
             fundName,
             classification: dto.classification,
+            accountingMethod: dto.accountingMethod ?? FundAccountingMethod.IMPREST,
             custodianPartyId: custodian.id,
             responsibilityCenterId: references.responsibilityCenterId!,
             projectId: references.projectId ?? null,
@@ -258,6 +260,8 @@ export class FundMaintenanceService {
         if (next.classification !== existing.classification) {
           throw new BadRequestException('The Fund Type cannot change after the fund is created because the fund code follows it.');
         }
+        const accountingMethod = dto.accountingMethod ?? existing.accountingMethod;
+        if (accountingMethod !== existing.accountingMethod) await this.assertAccountingMethodChangeable(tx, existing);
 
         const custodianChanged = next.custodianPartyId !== existing.custodianPartyId;
         const custodian = custodianChanged ? await resolveFundCustodian(tx, companyId, next.custodianPartyId) : null;
@@ -273,6 +277,7 @@ export class FundMaintenanceService {
           where: { id: fundId },
           data: {
             fundName,
+            accountingMethod,
             branchUnitId,
             currencyCode,
             ...(custodian ? { custodianPartyId: custodian.id } : {}),
@@ -691,9 +696,25 @@ export class FundMaintenanceService {
     }
   }
 
+  /**
+   * The accounting method decides how releases and replenishments post, so it is fixed once money is involved:
+   * only a pending fund with no live opening or establishment payment may switch (decision 2026-12-01).
+   */
+  private async assertAccountingMethodChangeable(tx: Prisma.TransactionClient, fund: FundWithRelations) {
+    if (fund.status !== FundStatus.PENDING) {
+      throw new BadRequestException(`The Accounting Method of a ${this.statusLabel(fund.status)} fund cannot be changed.`);
+    }
+    // Lock first so an opening or establishment payment cannot start between this check and the update.
+    await this.fundBalance.lockFund(tx, fund.id);
+    if (await this.fundLifecycle.hasLiveFundSetup(tx, fund.companyId, fund.id)) {
+      throw new BadRequestException(`Fund ${fund.fundCode} already has an opening or establishment payment: cancel it before changing the Accounting Method.`);
+    }
+  }
+
   private describeChanges(before: FundWithRelations, after: FundWithRelations): AuditLogDetails {
     const changes: AuditLogDetails = {};
     if (before.fundName !== after.fundName) changes.fundName = `${before.fundName} -> ${after.fundName}`;
+    if (before.accountingMethod !== after.accountingMethod) changes.accountingMethod = `${before.accountingMethod} -> ${after.accountingMethod}`;
     if (before.custodianPartyId !== after.custodianPartyId) changes.custodian = `${before.custodianParty.partyCodeNo} -> ${after.custodianParty.partyCodeNo}`;
     if (before.responsibilityCenterId !== after.responsibilityCenterId) {
       changes.responsibilityCenter = `${before.responsibilityCenter.code} -> ${after.responsibilityCenter.code}`;

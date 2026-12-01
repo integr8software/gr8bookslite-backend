@@ -223,6 +223,33 @@ describe('PettyCashVoucherService', () => {
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashVoucherStatus.DRAFT, 100)).resolves.toBe(PettyCashVoucherStatus.DRAFT);
   });
 
+  it('returns each copy-from candidate with its fund so a replenishment can take the fund from it', async () => {
+    const record = {
+      id: 5n,
+      fundId: 2n,
+      transactionNo: 'PCV000001',
+      documentDate: new Date('2026-12-01T00:00:00.000Z'),
+      partyId: 9n,
+      party: null,
+      project: null,
+      currencyCode: 'PHP',
+      exchangeRate: new Prisma.Decimal('1'),
+      details: [],
+    };
+    const prisma = {
+      persistence: {
+        pettyCashVoucher: { findMany: jest.fn().mockResolvedValue([record]), count: jest.fn().mockResolvedValue(1) },
+        pettyCashReplenishmentDetail: { findMany: jest.fn().mockResolvedValue([]) },
+        journalEntryHeader: { findMany: jest.fn().mockResolvedValue([]) },
+      },
+    } as unknown as BooksPrismaService;
+    const core = { assertCompanyAccess: jest.fn().mockResolvedValue(undefined) } as unknown as CoreLookupService;
+    const pcvService = new PettyCashVoucherService(prisma, core, {} as CompanyCurrencyService, rfpCopySourceStub, fundLifecycleStub);
+
+    const result = await pcvService.findCopyFromCandidates({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, {});
+    expect(result.records[0].fundId).toBe('2');
+  });
+
   it('loads approval history and audit trail for a petty cash voucher', async () => {
     const now = new Date('2026-10-01T08:00:00.000Z');
     const pcv = {
@@ -282,5 +309,130 @@ describe('PettyCashVoucherService', () => {
     const auditResult = await pcvService.getAuditTrail({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '301');
     expect(auditResult.events).toHaveLength(1);
     expect(auditResult.events[0].actorName).toBe('Custodian');
+  });
+});
+
+describe('PettyCashVoucherService Release Cash by fund accounting method (decision 2026-12-01)', () => {
+  const admin = { id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never;
+  const now = new Date('2026-12-01T01:00:00.000Z');
+  const voucherRow = {
+    id: 55n,
+    companyId: 7,
+    branchUnitId: 3,
+    transactionNo: 'PCV-55',
+    temporaryTransactionNo: null,
+    documentDate: now,
+    status: PettyCashVoucherStatus.APPROVED,
+    fundId: 2n,
+    amount: new Prisma.Decimal(2000),
+    openingSource: null,
+    releasedAt: null as Date | null,
+    closedAt: null,
+    createdAt: now,
+    updatedAt: now,
+    exchangeRate: new Prisma.Decimal(1),
+    details: [],
+  };
+  const journalVoucher = (accountingMethod: 'IMPREST' | 'FLUCTUATING') => ({
+    transactionNo: 'PCV-55',
+    branchUnitId: 3,
+    currencyCode: 'PHP',
+    exchangeRate: new Prisma.Decimal(1),
+    remarks: 'Supplies',
+    custodianCodeSnapshot: 'EMP-1',
+    custodianNameSnapshot: 'Custodian',
+    fund: { accountingMethod, fundAccount: { id: 100n, accountCode: '1010103', accountTitle: 'Petty Cash Fund' } },
+    details: [
+      {
+        lineNumber: 1,
+        grossAmount: new Prisma.Decimal(2000),
+        netOfVatAmount: new Prisma.Decimal(2000),
+        vatAmount: new Prisma.Decimal(0),
+        atcAmount: new Prisma.Decimal(0),
+        netPayableAmount: new Prisma.Decimal(2000),
+        disbursementAccountId: 200n,
+        vatTypeId: null,
+        atcId: null,
+        particulars: null,
+        partyCodeSnapshot: null,
+        partyNameSnapshot: null,
+        responsibilityCenterId: null,
+        responsibilityCenterSnapshot: null,
+      },
+    ],
+  });
+
+  function setup(accountingMethod: 'IMPREST' | 'FLUCTUATING', released = false) {
+    const existing = { ...voucherRow, releasedAt: released ? now : null };
+    const tx = {
+      $executeRaw: jest.fn().mockResolvedValue(1),
+      auditLog: { create: jest.fn() },
+      pettyCashVoucher: {
+        update: jest.fn().mockResolvedValue({ ...existing, releasedAt: released ? null : now }),
+        findUniqueOrThrow: jest
+          .fn()
+          .mockImplementation(({ select }) =>
+            Promise.resolve(select.details ? journalVoucher(accountingMethod) : { status: existing.status, releasedAt: existing.releasedAt }),
+          ),
+      },
+      pettyCashReplenishmentDetail: { findFirst: jest.fn().mockResolvedValue(null) },
+      chartAccount: { findMany: jest.fn().mockResolvedValue([{ id: 200n, accountCode: '5010201', accountTitle: 'Office Supplies' }]) },
+      tax: { findMany: jest.fn().mockResolvedValue([]) },
+      companyAccountMapping: { findMany: jest.fn().mockResolvedValue([]) },
+      journalEntryHeader: {
+        findFirst: jest.fn().mockImplementation(({ orderBy }) => Promise.resolve(orderBy ? { jeno: 9n } : null)),
+        deleteMany: jest.fn(),
+        create: jest.fn(),
+        updateMany: jest.fn(),
+      },
+    };
+    const persistence = {
+      pettyCashVoucher: { findFirst: jest.fn().mockResolvedValue(existing) },
+      $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
+    };
+    const fundLifecycle = { assertCashAvailable: jest.fn(), syncFund: jest.fn() };
+    const core = { assertCompanyAccess: jest.fn().mockResolvedValue(undefined) } as unknown as CoreLookupService;
+    const service = new PettyCashVoucherService(
+      { persistence } as unknown as BooksPrismaService,
+      core,
+      {} as CompanyCurrencyService,
+      rfpCopySourceStub,
+      fundLifecycle as never,
+    );
+    return { service, tx, fundLifecycle };
+  }
+
+  it('keeps an imprest voucher memo only: the release moves the fund but writes no journal', async () => {
+    const { service, tx, fundLifecycle } = setup('IMPREST');
+    await service.release(admin, '55', {});
+    expect(fundLifecycle.assertCashAvailable).toHaveBeenCalled();
+    expect(tx.journalEntryHeader.create).not.toHaveBeenCalled();
+    expect(fundLifecycle.syncFund).toHaveBeenCalled();
+  });
+
+  it('posts the expense of a fluctuating voucher in the release transaction (Dr expense / Cr fund account)', async () => {
+    const { service, tx } = setup('FLUCTUATING');
+    await service.release(admin, '55', {});
+    const data = tx.journalEntryHeader.create.mock.calls[0][0].data;
+    expect(data).toEqual(expect.objectContaining({ referenceType: 'PCV', referenceId: 55n, status: 'Posted', jeno: 10n }));
+    expect(
+      data.details.create.map((line: { accountCodeSnapshot: string; debit: Prisma.Decimal; credit: Prisma.Decimal }) => [
+        line.accountCodeSnapshot,
+        Number(line.debit),
+        Number(line.credit),
+      ]),
+    ).toEqual([
+      ['5010201', 2000, 0],
+      ['1010103', 0, 2000],
+    ]);
+  });
+
+  it('cancels the release journal on Undo Release (no-op for an imprest voucher)', async () => {
+    const { service, tx } = setup('FLUCTUATING', true);
+    await service.undoRelease(admin, '55', { reason: 'Entered by mistake' });
+    expect(tx.journalEntryHeader.updateMany).toHaveBeenCalledWith({
+      where: { companyId: 7, referenceType: 'PCV', referenceId: 55n, status: 'Posted' },
+      data: { status: 'Cancelled' },
+    });
   });
 });

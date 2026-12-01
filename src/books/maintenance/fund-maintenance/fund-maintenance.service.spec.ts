@@ -1,5 +1,13 @@
 import { BadRequestException } from '@nestjs/common';
-import { ChartAccountStatus, FundClassification, FundStatus, PartyStatus, PartyType, ResponsibilityCenterStatus } from '#gr8neo/prisma/books';
+import {
+  ChartAccountStatus,
+  FundAccountingMethod,
+  FundClassification,
+  FundStatus,
+  PartyStatus,
+  PartyType,
+  ResponsibilityCenterStatus,
+} from '#gr8neo/prisma/books';
 import { booksPersistence } from '../../../../test/helpers/books-persistence';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { FundMaintenanceService } from './fund-maintenance.service';
@@ -25,6 +33,7 @@ function fundRow(overrides: Record<string, unknown> = {}) {
     fundCode: 'PCF000001',
     fundName: 'Head Office Petty Cash',
     classification: FundClassification.PETTY_CASH,
+    accountingMethod: FundAccountingMethod.IMPREST,
     custodianPartyId: 21n,
     responsibilityCenterId: 31n,
     projectId: null,
@@ -71,7 +80,10 @@ function createService() {
   const [books, core] = booksPersistence(prisma);
   jest.spyOn(core, 'numberingReferences').mockReturnValue({} as never);
   const balance = { getBalance: jest.fn().mockResolvedValue({ authorizedAmount: 0, availableAmount: 0 }), lockFund: jest.fn(), getMovements: jest.fn() };
-  const lifecycle = { getCountSheetSettlement: jest.fn().mockResolvedValue({ status: 'NOT_REQUIRED', settledAmount: 0, varianceAmount: 0, documents: [] }) };
+  const lifecycle = {
+    hasLiveFundSetup: jest.fn().mockResolvedValue(false),
+    getCountSheetSettlement: jest.fn().mockResolvedValue({ status: 'NOT_REQUIRED', settledAmount: 0, varianceAmount: 0, documents: [] }),
+  };
   const service = new FundMaintenanceService(books, core, currency as never, balance as never, lifecycle as never);
   return { prisma, service, balance, lifecycle };
 }
@@ -127,6 +139,7 @@ describe('FundMaintenanceService', () => {
           fundAccountId: 41n,
           currencyCode: 'PHP',
           status: FundStatus.PENDING,
+          accountingMethod: FundAccountingMethod.IMPREST,
         }),
       }),
     );
@@ -189,6 +202,67 @@ describe('FundMaintenanceService', () => {
 
     await expect(service.update(admin, '1', dto)).rejects.toThrow(new BadRequestException(message));
     expect(prisma.fund.update).not.toHaveBeenCalled();
+  });
+
+  describe('accounting method (decision 2026-12-01)', () => {
+    it('creates a fluctuating fund when chosen', async () => {
+      const { prisma, service } = createService();
+      prisma.fund.findFirst.mockResolvedValue(null);
+      prisma.fund.create.mockResolvedValue(fundRow({ accountingMethod: FundAccountingMethod.FLUCTUATING }));
+
+      const result = await service.create(admin, { ...createDto, accountingMethod: FundAccountingMethod.FLUCTUATING });
+
+      expect(prisma.fund.create).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ accountingMethod: FundAccountingMethod.FLUCTUATING }) }),
+      );
+      expect(result.fund).toEqual(expect.objectContaining({ accountingMethod: FundAccountingMethod.FLUCTUATING }));
+    });
+
+    it('lets a pending fund with no opening or establishment payment switch method, under the fund lock', async () => {
+      const { prisma, service, balance, lifecycle } = createService();
+      prisma.fund.findFirst.mockResolvedValueOnce(fundRow());
+      prisma.fund.update.mockResolvedValue(fundRow({ accountingMethod: FundAccountingMethod.FLUCTUATING }));
+
+      await service.update(admin, '1', { accountingMethod: FundAccountingMethod.FLUCTUATING });
+
+      expect(balance.lockFund).toHaveBeenCalled();
+      expect(balance.lockFund.mock.invocationCallOrder[0]).toBeLessThan(lifecycle.hasLiveFundSetup.mock.invocationCallOrder[0]);
+      expect(prisma.fund.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ accountingMethod: FundAccountingMethod.FLUCTUATING }) }),
+      );
+    });
+
+    it('rejects a switch while an opening or establishment payment is live', async () => {
+      const { prisma, service, lifecycle } = createService();
+      prisma.fund.findFirst.mockResolvedValueOnce(fundRow());
+      lifecycle.hasLiveFundSetup.mockResolvedValue(true);
+
+      await expect(service.update(admin, '1', { accountingMethod: FundAccountingMethod.FLUCTUATING })).rejects.toThrow('cancel it before changing');
+      expect(prisma.fund.update).not.toHaveBeenCalled();
+    });
+
+    it.each([FundStatus.ACTIVE, FundStatus.SUSPENDED, FundStatus.FOR_CLOSURE])('rejects a switch on a %s fund', async (status) => {
+      const { prisma, service } = createService();
+      prisma.fund.findFirst.mockResolvedValueOnce(fundRow({ status }));
+
+      await expect(service.update(admin, '1', { accountingMethod: FundAccountingMethod.FLUCTUATING })).rejects.toThrow('cannot be changed');
+      expect(prisma.fund.update).not.toHaveBeenCalled();
+    });
+
+    it('rejects any edit of a closed fund', async () => {
+      const { prisma, service } = createService();
+      prisma.fund.findFirst.mockResolvedValueOnce(fundRow({ status: FundStatus.CLOSED }));
+      await expect(service.update(admin, '1', { accountingMethod: FundAccountingMethod.FLUCTUATING })).rejects.toThrow('closed fund');
+    });
+
+    it('lets an active fund resend its unchanged method', async () => {
+      const { prisma, service, lifecycle } = createService();
+      prisma.fund.findFirst.mockResolvedValueOnce(fundRow({ status: FundStatus.ACTIVE })).mockResolvedValueOnce(null);
+      prisma.fund.update.mockResolvedValue(fundRow({ status: FundStatus.ACTIVE }));
+
+      await service.update(admin, '1', { accountingMethod: FundAccountingMethod.IMPREST, fundName: 'Head Office Petty Cash' });
+      expect(lifecycle.hasLiveFundSetup).not.toHaveBeenCalled();
+    });
   });
 
   it('still lets an active fund rename itself', async () => {

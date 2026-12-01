@@ -41,6 +41,12 @@ import { UpdatePettyCashReplenishmentDto } from './dto/update-petty-cash-repleni
 import { UpdatePettyCashReplenishmentStatusDto } from './dto/update-petty-cash-replenishment-status.dto';
 import { PettyCashReplenishmentMapper } from './mappers/petty-cash-replenishment.mapper';
 import { PettyCashReplenishmentInclude } from './prisma/petty-cash-replenishment.include';
+import {
+  assertOpeningSettlementLines,
+  FundVoucherJournalReferenceTypes,
+  historicalLineAccount,
+  withExpenseRecognition,
+} from '../../maintenance/fund-maintenance/utils/fund-opening-settlement.util';
 
 export { PettyCashReplenishmentCopySourceLabel } from './copy-from/petty-cash-replenishment-copy-source.service';
 
@@ -870,9 +876,13 @@ export class PettyCashReplenishmentService {
             partyId: true,
             partyCodeSnapshot: true,
             partyNameSnapshot: true,
+            openingSource: true,
+            fund: { select: { fundAccount: { select: { id: true, accountCode: true, accountTitle: true } } } },
           },
         })
       : [];
+    const recognizedVouchers = await withExpenseRecognition(tx, FundVoucherJournalReferenceTypes.PCV, sourceVouchers);
+    const historicalAccountByNumber = new Map(recognizedVouchers.map((voucher) => [voucher.transactionNo, historicalLineAccount(voucher)]));
     const custodianByPettyCashNumber = new Map(
       sourceVouchers.map((voucher) => [
         voucher.transactionNo,
@@ -890,6 +900,7 @@ export class PettyCashReplenishmentService {
       const lineNumber = line.lineNumber ?? i + 1;
       const pettyCashNo = cleanOptional(line.pettyCashNo ?? line.voucherNo);
       const sourceCustodian = pettyCashNo ? custodianByPettyCashNumber.get(pettyCashNo.replace(/^PCV:/i, '')) : undefined;
+      const historicalAccount = pettyCashNo ? historicalAccountByNumber.get(pettyCashNo.replace(/^PCV:/i, '')) : null;
       const grossAmount = line.grossAmount ?? line.netPayableAmount ?? 0;
       const vatAmount = line.vatAmount ?? 0;
       const atcAmount = line.atcAmount ?? 0;
@@ -927,7 +938,8 @@ export class PettyCashReplenishmentService {
           : null;
       if ((selectedDisbursementTypeId || disbursementTypeName) && !disbursementType)
         throw new BadRequestException('Disbursement Type does not belong to this company.');
-      if (line.disbursementAccountId && disbursementType?.expenseCoaId?.toString() !== line.disbursementAccountId) {
+      const isHistoricalAccount = historicalAccount && line.disbursementAccountId === historicalAccount.id.toString();
+      if (line.disbursementAccountId && !isHistoricalAccount && disbursementType?.expenseCoaId?.toString() !== line.disbursementAccountId) {
         throw new BadRequestException('Disbursement Account ID does not match the selected Disbursement Type.');
       }
 
@@ -954,9 +966,9 @@ export class PettyCashReplenishmentService {
           supplierNameSnapshot: supplierParty?.partyName ?? cleanOptional(line.supplierNameSnapshot ?? line.supplierName) ?? null,
           disbursementTypeId: disbursementType?.id ?? null,
           disbursementTypeSnapshot: disbursementType?.name ?? null,
-          disbursementAccountId: disbursementType?.expenseCoaId ?? null,
-          accountCodeSnapshot: disbursementType?.expenseCoa?.accountCode ?? null,
-          accountTitleSnapshot: disbursementType?.expenseCoa?.accountTitle ?? null,
+          disbursementAccountId: historicalAccount?.id ?? disbursementType?.expenseCoaId ?? null,
+          accountCodeSnapshot: historicalAccount?.accountCode ?? disbursementType?.expenseCoa?.accountCode ?? null,
+          accountTitleSnapshot: historicalAccount?.accountTitle ?? disbursementType?.expenseCoa?.accountTitle ?? null,
           particulars: cleanOptional(line.particulars) ?? undefined,
           grossAmount,
           netOfVatAmount,
@@ -1009,12 +1021,26 @@ export class PettyCashReplenishmentService {
               releasedAt: true,
               status: true,
               transactionNo: true,
+              openingSource: true,
             },
           })
         : [];
 
     // Writing the row locks it until commit, so a parallel request waits and then re-reads the committed data.
     await tx.pettyCashVoucher.updateMany({ where: { id: { in: pcvs.map((pcv) => pcv.id) } }, data: { updatedAt: new Date() } });
+    assertOpeningSettlementLines(
+      'PCV',
+      (input.details ?? []).map((detail) => ({
+        reference:
+          cleanOptional(detail.pettyCashNo ?? detail.voucherNo)
+            ?.replace(/^PCV:/i, '')
+            .trim() || null,
+        hasDisbursementType: Boolean(detail.disbursementTypeId || cleanOptional(detail.disbursementType ?? detail.disbursementTypeSnapshot)),
+        vatAmount: detail.vatAmount ?? 0,
+        atcAmount: detail.atcAmount ?? 0,
+      })),
+      await withExpenseRecognition(tx, FundVoucherJournalReferenceTypes.PCV, pcvs),
+    );
 
     const pcvByNo = new Map(pcvs.map((record) => [record.transactionNo, record] as const));
     const consumedAmounts = await this.getPettyCashReplenishmentConsumedAmounts(

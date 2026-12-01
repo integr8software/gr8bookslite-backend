@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { FundClassification, FundStatus } from '#gr8neo/prisma/books';
+import { FundAccountingMethod, FundClassification, FundStatus } from '#gr8neo/prisma/books';
 
 export class FundMaintenanceCodeNameResponseDto {
   @ApiProperty() id!: string;
@@ -19,6 +19,7 @@ export class FundMaintenanceReferenceResponseDto {
   @ApiProperty() fundCode!: string;
   @ApiProperty() fundName!: string;
   @ApiProperty({ enum: FundClassification }) classification!: FundClassification;
+  @ApiProperty({ enum: FundAccountingMethod }) accountingMethod!: FundAccountingMethod;
   @ApiProperty({ enum: FundStatus }) status!: FundStatus;
   @ApiProperty() currencyCode!: string;
   @ApiProperty({ nullable: true, type: Number }) branchUnitId!: number | null;

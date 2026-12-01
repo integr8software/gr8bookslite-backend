@@ -17,6 +17,13 @@ import {
   type VoucherTarget,
 } from '../../cash-voucher/voucher-line-consumption.util';
 import type { GetRevolvingFundReplenishmentCopyFromCandidatesQueryDto } from './dto/get-revolving-fund-replenishment-copy-from-candidates-query.dto';
+import {
+  assertOpeningSettlementPayment,
+  findPostedFundVoucherIds,
+  FundVoucherJournalReferenceTypes,
+  isRecognizedSource,
+  type SettlementPaymentLine,
+} from '../../../maintenance/fund-maintenance/utils/fund-opening-settlement.util';
 
 export const RevolvingFundReplenishmentCopySourceLabel = 'Revolving Fund Replenishment';
 const RevolvingFundReplenishmentModuleCode = 'RFR';
@@ -270,7 +277,8 @@ export class RevolvingFundReplenishmentCopySourceService {
         amount: true,
         branchUnitId: true,
         currencyCode: true,
-        details: { select: { grossAmount: true, netPayableAmount: true } },
+        details: { select: { grossAmount: true, netPayableAmount: true, revolvingFund: { select: { id: true, openingSource: true } } } },
+        fund: { select: { fundAccount: { select: { id: true, accountCode: true } } } },
         id: true,
         partyCodeSnapshot: true,
         partyId: true,
@@ -279,6 +287,26 @@ export class RevolvingFundReplenishmentCopySourceService {
       },
     });
     const recordsById = new Map(records.map((record) => [record.id.toString(), record]));
+    const postedVoucherIds = await findPostedFundVoucherIds(
+      tx,
+      FundVoucherJournalReferenceTypes.RF,
+      records.flatMap((record) => record.details.flatMap((detail) => (detail.revolvingFund ? [detail.revolvingFund.id] : []))),
+    );
+    assertOpeningSettlementPayment(
+      'RFR',
+      'revolvingFundReplenishmentId',
+      input.details as SettlementPaymentLine[] | undefined,
+      records.map((record) => ({
+        id: record.id,
+        transactionNo: record.transactionNo,
+        fundAccount: record.fund?.fundAccount ?? null,
+        isOpeningSettlement: record.details.some(
+          (detail) =>
+            detail.revolvingFund !== null &&
+            isRecognizedSource({ ...detail.revolvingFund, expenseRecognized: postedVoucherIds.has(detail.revolvingFund.id.toString()) }),
+        ),
+      })),
+    );
     if (allocations.some((allocation) => !recordsById.has(allocation.sourceId.toString()))) {
       throw new BadRequestException('One or more Revolving Fund Replenishments were not found.');
     }

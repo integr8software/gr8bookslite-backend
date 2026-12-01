@@ -239,8 +239,11 @@ describe('PettyCashReplenishmentService', () => {
   it('stores separate custodian and supplier Party IDs with snapshots from those IDs', async () => {
     const create = jest.fn().mockResolvedValue({ id: 1n });
     const tx = {
+      journalEntryHeader: { findMany: jest.fn().mockResolvedValue([]) },
       pettyCashVoucher: {
-        findMany: jest.fn().mockResolvedValue([{ transactionNo: 'PCV-1', partyId: 10n, partyCodeSnapshot: 'OLD-C', partyNameSnapshot: 'Old Custodian' }]),
+        findMany: jest
+          .fn()
+          .mockResolvedValue([{ id: 1n, transactionNo: 'PCV-1', partyId: 10n, partyCodeSnapshot: 'OLD-C', partyNameSnapshot: 'Old Custodian' }]),
       },
       party: {
         findFirst: jest
@@ -314,6 +317,7 @@ describe('PettyCashReplenishmentService', () => {
 
   it('allows copying Petty Cash Vouchers from different parties than the replenishment party', async () => {
     const mockTx = {
+      journalEntryHeader: { findMany: jest.fn().mockResolvedValue([]) },
       pettyCashVoucher: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         findMany: jest.fn().mockResolvedValue([
@@ -368,6 +372,7 @@ describe('PettyCashReplenishmentService', () => {
     ['has unreleased cash', { releasedAt: null }, 'cash is not released yet'],
   ])('rejects a Petty Cash Voucher that %s', async (_label, override, message) => {
     const mockTx = {
+      journalEntryHeader: { findMany: jest.fn().mockResolvedValue([]) },
       pettyCashVoucher: {
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         findMany: jest.fn().mockResolvedValue([
@@ -415,6 +420,7 @@ describe('PettyCashReplenishmentService', () => {
     };
     function sourceTx(override: object, consumed: Array<{ grossAmount: number; netPayableAmount: number }> = []) {
       return {
+        journalEntryHeader: { findMany: jest.fn().mockResolvedValue([]) },
         pettyCashVoucher: {
           updateMany: jest.fn().mockResolvedValue({ count: 1 }),
           findMany: jest.fn().mockResolvedValue([{ ...sourcePcv, ...override }]),

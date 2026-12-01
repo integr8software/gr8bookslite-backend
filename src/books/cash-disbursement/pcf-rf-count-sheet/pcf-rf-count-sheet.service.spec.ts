@@ -202,6 +202,22 @@ describe('PcfRfCountSheetService', () => {
     ).toMatchObject({ countResult: 'SHORTAGE', overShortAmount: -100 });
   });
 
+  // Decision 2026-12-01: expected cash = authorized + settlements - outstanding, so the imprest variance equals the
+  // fluctuating physical-position variance (cash + checks on hand - expected cash); one stored amount serves both methods.
+  it.each([
+    ['balanced', 8000, 0, 'BALANCED'],
+    ['short 100', 7900, -100, 'SHORTAGE'],
+    ['over 100', 8100, 100, 'OVERAGE'],
+  ])('gives the same variance in the imprest and fluctuating views (%s)', (_label, cash, variance, result) => {
+    const authorizedFund = 10000;
+    const outstandingVouchers = 2000;
+    const settlementAdjustmentAmount = 0;
+    const expectedCash = authorizedFund + settlementAdjustmentAmount - outstandingVouchers;
+    const totals = computeCountSheetTotals({ cash, outstandingVouchers, checksOnHand: 0, authorizedFund, settlementAdjustmentAmount });
+    expect(totals).toMatchObject({ overShortAmount: variance, countResult: result });
+    expect(cash + 0 - expectedCash).toBe(totals.overShortAmount);
+  });
+
   it('filters derived settlement status before pagination and keeps the saved count result', async () => {
     const ctx = setup();
     const records = [1n, 2n, 3n].map((id) => ({

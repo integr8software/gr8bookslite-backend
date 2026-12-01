@@ -70,8 +70,8 @@ import { DisbursementVoucherAccountingService, DisbursementVoucherReferenceType,
 export const DisbursementVoucherModuleCode = 'DV';
 import type { DisbursementVoucherJournalEntry, DisbursementVoucherWithDetails } from './types/disbursement-voucher-with-details.type';
 import { roundCurrency } from './utils/disbursement-voucher-totals.util';
+import { allocateJournalEntryNumber } from '../../../common/utils/journal-entry-number.util';
 
-const JournalEntryNumberAdvisoryLockNamespace = 7082;
 type PrismaWriteClient = BooksPrismaService['persistence'] | Prisma.TransactionClient;
 type PartyWithAddresses = Party & { addresses: PartyAddress[] };
 
@@ -1233,7 +1233,7 @@ export class DisbursementVoucherService {
       return;
     }
 
-    const jeno = await this.allocateJournalEntryNumber(tx, companyId);
+    const jeno = await allocateJournalEntryNumber(tx, companyId);
     const totalDebit = journalEntries.reduce((sum, item) => sum + Number(item.input.debit || 0), 0);
     const totalCredit = journalEntries.reduce((sum, item) => sum + Number(item.input.credit || 0), 0);
 
@@ -1271,18 +1271,6 @@ export class DisbursementVoucherService {
         },
       },
     });
-  }
-
-  private async allocateJournalEntryNumber(tx: Prisma.TransactionClient, companyId: number): Promise<bigint> {
-    await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(${JournalEntryNumberAdvisoryLockNamespace}::int, ${companyId}::int)`);
-
-    const latest = await tx.journalEntryHeader.findFirst({
-      where: { companyId },
-      orderBy: { jeno: 'desc' },
-      select: { jeno: true },
-    });
-
-    return (latest?.jeno ?? 0n) + 1n;
   }
 
   private async normalizeVoucherInput(companyId: number, dto: Partial<CreateDisbursementVoucherDto>) {

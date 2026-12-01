@@ -1,4 +1,4 @@
-import { listFundMovements, summarizeFundBalance } from './fund-balance.service';
+import { getFundSpendAt, listFundMovements, summarizeFundBalance } from './fund-balance.service';
 
 const at = (iso: string) => new Date(iso);
 
@@ -116,5 +116,65 @@ describe('summarizeFundBalance', () => {
       expectedCashAmount: 10000 + adjustment,
     });
     expect(listFundMovements({ ...input, asOf: closedAt }).reduce((sum, row) => sum + row.cashIn - row.cashOut, 0)).toBe(0);
+  });
+});
+
+describe('Existing Fund opening balance (decision 2026-12-01)', () => {
+  const cutoff = at('2026-12-01T00:00:00Z');
+  // ₱10,000 allocation = ₱8,000 cash + ₱2,000 historical vouchers (one adopted app voucher released before the cutoff, one external).
+  const adopted = { releasedAt: at('2026-11-20T01:00:00Z'), openingSource: 'APP_VOUCHER', fundOpening: { openingCutoffAt: cutoff } };
+  const external = { releasedAt: cutoff, openingSource: 'EXTERNAL', fundOpening: { openingCutoffAt: cutoff } };
+  const input = {
+    funding: [{ amount: 10000, receivedAt: cutoff }],
+    spend: [
+      { amount: 1500, releasedAt: getFundSpendAt(adopted), isApproved: true },
+      { amount: 500, releasedAt: getFundSpendAt(external), isApproved: true },
+    ],
+    replenishments: [{ id: '9', amount: 2000, isOpen: true }],
+  };
+
+  it('counts an opening voucher from the opening cutoff, never from its earlier release', () => {
+    expect(getFundSpendAt(adopted)).toEqual(cutoff);
+    expect(getFundSpendAt({ ...adopted, releasedAt: at('2026-12-02T00:00:00Z') })).toEqual(at('2026-12-02T00:00:00Z'));
+    expect(getFundSpendAt({ releasedAt: at('2026-11-20T01:00:00Z'), openingSource: null })).toEqual(at('2026-11-20T01:00:00Z'));
+  });
+
+  it('has no effect before the cutoff', () => {
+    expect(summarizeFundBalance({ ...input, replenishmentReceipts: [], asOf: at('2026-11-30T00:00:00Z') })).toMatchObject({
+      authorizedAmount: 0,
+      expectedCashAmount: 0,
+      outstandingPaidAmount: 0,
+    });
+  });
+
+  it('starts at ₱8,000 cash and ₱2,000 outstanding, then partial and final replenishment restore ₱10,000 once', () => {
+    const receipts = [
+      { amount: 500, receivedAt: at('2026-12-03T00:00:00Z'), sourceId: '9' },
+      { amount: 1500, receivedAt: at('2026-12-05T00:00:00Z'), sourceId: '9' },
+    ];
+    expect(summarizeFundBalance({ ...input, replenishmentReceipts: receipts, asOf: at('2026-12-01T01:00:00Z') })).toMatchObject({
+      authorizedAmount: 10000,
+      expectedCashAmount: 8000,
+      outstandingPaidAmount: 2000,
+      reservedAmount: 0,
+    });
+    expect(summarizeFundBalance({ ...input, replenishmentReceipts: receipts, asOf: at('2026-12-04T00:00:00Z') })).toMatchObject({
+      expectedCashAmount: 8500,
+      outstandingPaidAmount: 1500,
+    });
+    expect(summarizeFundBalance({ ...input, replenishmentReceipts: receipts, asOf: at('2026-12-06T00:00:00Z') })).toMatchObject({
+      authorizedAmount: 10000,
+      expectedCashAmount: 10000,
+      outstandingPaidAmount: 0,
+    });
+  });
+
+  it('does not count a received payment of an unreleased-check DV (receivedAt null) as replenishment', () => {
+    const result = summarizeFundBalance({
+      ...input,
+      replenishmentReceipts: [{ amount: 2000, receivedAt: null, sourceId: '9' }],
+      asOf: at('2026-12-06T00:00:00Z'),
+    });
+    expect(result).toMatchObject({ expectedCashAmount: 8000, outstandingPaidAmount: 2000, pendingReplenishmentAmount: 2000 });
   });
 });

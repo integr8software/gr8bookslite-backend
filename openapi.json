@@ -9615,6 +9615,168 @@
         ]
       }
     },
+    "/api/v1/maintenance/fund-maintenance/{id}/opening": {
+      "get": {
+        "operationId": "FundMaintenanceController_getOpening_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundOpeningContainerResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get the Existing Fund opening of a fund (live or latest) and its history",
+        "tags": [
+          "Fund Maintenance"
+        ]
+      },
+      "post": {
+        "operationId": "FundMaintenanceController_saveOpening_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SaveFundOpeningDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveFundOpeningResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Save the draft Existing Fund opening (optionally submit it)",
+        "tags": [
+          "Fund Maintenance"
+        ]
+      }
+    },
+    "/api/v1/maintenance/fund-maintenance/{id}/opening/candidates": {
+      "get": {
+        "operationId": "FundMaintenanceController_findOpeningCandidates_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/FundOpeningCandidatesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "App vouchers an Existing Fund opening can adopt (released, unlinked, not replenished)",
+        "tags": [
+          "Fund Maintenance"
+        ]
+      }
+    },
+    "/api/v1/maintenance/fund-maintenance/{id}/opening/status": {
+      "patch": {
+        "operationId": "FundMaintenanceController_updateOpeningStatus_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdateFundOpeningStatusDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SaveFundOpeningResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Submit, recall or cancel the Existing Fund opening (approval is done in Approval Management)",
+        "tags": [
+          "Fund Maintenance"
+        ]
+      }
+    },
     "/api/v1/maintenance/fund-maintenance/{id}": {
       "get": {
         "operationId": "FundMaintenanceController_findOne_v1",
@@ -46548,6 +46710,101 @@
           "title"
         ]
       },
+      "FundClosureCountSheetResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "sheetNo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "sheetNo"
+        ]
+      },
+      "FundClosureDocumentResponseDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "OR, CR, AR or JV"
+          },
+          "id": {
+            "type": "string"
+          },
+          "documentNo": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "documentNo"
+        ]
+      },
+      "FundClosureWriteOffResponseDto": {
+        "type": "object",
+        "properties": {
+          "type": {
+            "type": "string",
+            "description": "OR, CR, AR or JV"
+          },
+          "id": {
+            "type": "string"
+          },
+          "documentNo": {
+            "type": "string"
+          },
+          "countSheetNo": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Effect on the fund account (debit - credit)"
+          }
+        },
+        "required": [
+          "type",
+          "id",
+          "documentNo",
+          "countSheetNo",
+          "amount"
+        ]
+      },
+      "FundClosureLinksResponseDto": {
+        "type": "object",
+        "properties": {
+          "countSheet": {
+            "nullable": true,
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundClosureCountSheetResponseDto"
+              }
+            ]
+          },
+          "returnReceipts": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundClosureDocumentResponseDto"
+            }
+          },
+          "writeOffs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundClosureWriteOffResponseDto"
+            }
+          }
+        },
+        "required": [
+          "countSheet",
+          "returnReceipts",
+          "writeOffs"
+        ]
+      },
       "FundMaintenanceResponseDto": {
         "type": "object",
         "properties": {
@@ -46564,6 +46821,13 @@
             "enum": [
               "PETTY_CASH",
               "REVOLVING_FUND"
+            ],
+            "type": "string"
+          },
+          "accountingMethod": {
+            "enum": [
+              "IMPREST",
+              "FLUCTUATING"
             ],
             "type": "string"
           },
@@ -46620,6 +46884,22 @@
             "type": "string",
             "nullable": true
           },
+          "closureInitiatedAt": {
+            "format": "date-time",
+            "type": "string",
+            "nullable": true,
+            "description": "When the current closure was initiated"
+          },
+          "closure": {
+            "nullable": true,
+            "description": "Closed fund only (detail view)",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundClosureLinksResponseDto"
+              }
+            ]
+          },
           "authorizedAmount": {
             "type": "number",
             "description": "Balance snapshot: received allocation"
@@ -46673,6 +46953,7 @@
           "fundCode",
           "fundName",
           "classification",
+          "accountingMethod",
           "status",
           "currencyCode",
           "branchUnitId",
@@ -46683,6 +46964,7 @@
           "remarks",
           "activatedAt",
           "closedAt",
+          "closureInitiatedAt",
           "authorizedAmount",
           "expectedCashAmount",
           "reservedAmount",
@@ -46818,6 +47100,13 @@
             ],
             "type": "string"
           },
+          "accountingMethod": {
+            "enum": [
+              "IMPREST",
+              "FLUCTUATING"
+            ],
+            "type": "string"
+          },
           "status": {
             "enum": [
               "PENDING",
@@ -46855,6 +47144,7 @@
           "fundCode",
           "fundName",
           "classification",
+          "accountingMethod",
           "status",
           "currencyCode",
           "branchUnitId",
@@ -47162,6 +47452,409 @@
           "countSheets"
         ]
       },
+      "FundOpeningItemResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "lineNumber": {
+            "type": "number"
+          },
+          "sourceType": {
+            "enum": [
+              "APP_VOUCHER",
+              "EXTERNAL"
+            ],
+            "type": "string"
+          },
+          "voucherId": {
+            "type": "string",
+            "nullable": true
+          },
+          "voucherNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "externalReferenceNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "voucherDate": {
+            "type": "string"
+          },
+          "supplierName": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string",
+            "nullable": true
+          },
+          "grossAmount": {
+            "type": "number"
+          },
+          "vatAmount": {
+            "type": "number"
+          },
+          "atcAmount": {
+            "type": "number"
+          },
+          "netPayableAmount": {
+            "type": "number"
+          },
+          "remainingAmount": {
+            "type": "number"
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "lineNumber",
+          "sourceType",
+          "voucherDate",
+          "supplierName",
+          "grossAmount",
+          "vatAmount",
+          "atcAmount",
+          "netPayableAmount",
+          "remainingAmount",
+          "attachments"
+        ]
+      },
+      "FundOpeningResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "fundId": {
+            "type": "string"
+          },
+          "transactionNo": {
+            "type": "string"
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "FOR_APPROVAL",
+              "APPROVED",
+              "DISAPPROVED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "openingCutoffAt": {
+            "type": "string"
+          },
+          "currencyCode": {
+            "type": "string"
+          },
+          "authorizedAmount": {
+            "type": "number"
+          },
+          "cashAmount": {
+            "type": "number"
+          },
+          "outstandingAmount": {
+            "type": "number"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          },
+          "attachments": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "submittedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "approvedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "disapprovedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancelledAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "cancelReason": {
+            "type": "string",
+            "nullable": true
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundOpeningItemResponseDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "fundId",
+          "transactionNo",
+          "status",
+          "openingCutoffAt",
+          "currencyCode",
+          "authorizedAmount",
+          "cashAmount",
+          "outstandingAmount",
+          "attachments",
+          "createdAt",
+          "items"
+        ]
+      },
+      "FundOpeningContainerResponseDto": {
+        "type": "object",
+        "properties": {
+          "opening": {
+            "nullable": true,
+            "description": "The live opening, else the latest one",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundOpeningResponseDto"
+              }
+            ]
+          },
+          "history": {
+            "description": "Every opening of the fund, newest first (audit history)",
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundOpeningResponseDto"
+            }
+          },
+          "canPrepare": {
+            "type": "boolean",
+            "description": "A new opening can be prepared (Pending fund, no live opening or establishment payment)"
+          }
+        },
+        "required": [
+          "history",
+          "canPrepare"
+        ]
+      },
+      "FundOpeningCandidateResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "voucherNo": {
+            "type": "string"
+          },
+          "documentDate": {
+            "type": "string"
+          },
+          "releasedAt": {
+            "type": "string",
+            "nullable": true
+          },
+          "partyName": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number",
+            "description": "Full voucher amount (no replenishment line covers it yet)"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "voucherNo",
+          "documentDate",
+          "partyName",
+          "amount"
+        ]
+      },
+      "FundOpeningCandidatesResponseDto": {
+        "type": "object",
+        "properties": {
+          "candidates": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundOpeningCandidateResponseDto"
+            }
+          }
+        },
+        "required": [
+          "candidates"
+        ]
+      },
+      "FundOpeningItemDto": {
+        "type": "object",
+        "properties": {
+          "sourceType": {
+            "enum": [
+              "APP_VOUCHER",
+              "EXTERNAL"
+            ],
+            "type": "string"
+          },
+          "voucherId": {
+            "type": "string",
+            "description": "APP_VOUCHER: the PCV (petty cash) or RF (revolving fund) id to adopt"
+          },
+          "externalReferenceNo": {
+            "type": "string",
+            "maxLength": 80,
+            "description": "EXTERNAL: the historical voucher number"
+          },
+          "voucherDate": {
+            "type": "string",
+            "description": "EXTERNAL: voucher date (YYYY-MM-DD)"
+          },
+          "supplierName": {
+            "type": "string",
+            "maxLength": 255,
+            "description": "EXTERNAL: supplier / payee of the historical expense"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "grossAmount": {
+            "type": "number",
+            "minimum": 0,
+            "description": "EXTERNAL: historical gross amount (evidence only)"
+          },
+          "vatAmount": {
+            "type": "number",
+            "minimum": 0,
+            "description": "EXTERNAL: historical VAT (evidence only, never posted again)"
+          },
+          "atcAmount": {
+            "type": "number",
+            "minimum": 0,
+            "description": "EXTERNAL: historical withholding (evidence only, never posted again)"
+          },
+          "netPayableAmount": {
+            "type": "number",
+            "minimum": 0,
+            "description": "EXTERNAL: historical net paid amount"
+          },
+          "remainingAmount": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Cash still to be replenished at the cutoff"
+          },
+          "attachments": {
+            "type": "array",
+            "nullable": true,
+            "maxItems": 20,
+            "items": {
+              "type": "object"
+            },
+            "description": "Evidence (required for an external voucher)"
+          }
+        },
+        "required": [
+          "sourceType",
+          "remainingAmount"
+        ]
+      },
+      "SaveFundOpeningDto": {
+        "type": "object",
+        "properties": {
+          "openingCutoffAt": {
+            "type": "string",
+            "description": "Opening cutoff; a date-time without offset is Asia/Manila",
+            "example": "2026-12-01T08:00"
+          },
+          "authorizedAmount": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Authorized allocation"
+          },
+          "cashAmount": {
+            "type": "number",
+            "minimum": 0,
+            "description": "Actual cash on hand at the cutoff"
+          },
+          "items": {
+            "maxItems": 500,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/FundOpeningItemDto"
+            }
+          },
+          "remarks": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "attachments": {
+            "type": "array",
+            "nullable": true,
+            "maxItems": 50,
+            "items": {
+              "type": "object"
+            }
+          },
+          "submit": {
+            "type": "boolean",
+            "description": "Submit for approval after saving"
+          }
+        },
+        "required": [
+          "openingCutoffAt",
+          "authorizedAmount",
+          "cashAmount",
+          "items"
+        ]
+      },
+      "SaveFundOpeningResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          },
+          "opening": {
+            "$ref": "#/components/schemas/FundOpeningResponseDto"
+          }
+        },
+        "required": [
+          "message",
+          "opening"
+        ]
+      },
+      "UpdateFundOpeningStatusDto": {
+        "type": "object",
+        "properties": {
+          "action": {
+            "enum": [
+              "SUBMIT",
+              "RECALL",
+              "CANCEL"
+            ],
+            "type": "string"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 500,
+            "description": "Required to cancel an approved opening"
+          }
+        },
+        "required": [
+          "action"
+        ]
+      },
       "FundMaintenanceContainerResponseDto": {
         "type": "object",
         "properties": {
@@ -47186,6 +47879,15 @@
               "REVOLVING_FUND"
             ],
             "type": "string"
+          },
+          "accountingMethod": {
+            "enum": [
+              "IMPREST",
+              "FLUCTUATING"
+            ],
+            "type": "string",
+            "default": "IMPREST",
+            "description": "Changeable only while the fund is pending with no live opening or establishment payment"
           },
           "fundName": {
             "type": "string",
@@ -47251,6 +47953,15 @@
               "REVOLVING_FUND"
             ],
             "type": "string"
+          },
+          "accountingMethod": {
+            "enum": [
+              "IMPREST",
+              "FLUCTUATING"
+            ],
+            "type": "string",
+            "default": "IMPREST",
+            "description": "Changeable only while the fund is pending with no live opening or establishment payment"
           },
           "fundName": {
             "type": "string",
@@ -73677,6 +74388,25 @@
           "status"
         ]
       },
+      "FundVoucherReleaseJournalDto": {
+        "type": "object",
+        "properties": {
+          "jeno": {
+            "type": "string",
+            "description": "Journal entry number",
+            "example": "1024"
+          },
+          "status": {
+            "type": "string",
+            "description": "Journal status",
+            "example": "Posted"
+          }
+        },
+        "required": [
+          "jeno",
+          "status"
+        ]
+      },
       "PettyCashVoucherDetailDto": {
         "type": "object",
         "properties": {
@@ -74084,6 +74814,39 @@
             "type": "string",
             "nullable": true,
             "description": "Set when the voucher is fully replenished"
+          },
+          "openingSource": {
+            "nullable": true,
+            "enum": [
+              "APP_VOUCHER",
+              "EXTERNAL"
+            ],
+            "type": "string",
+            "description": "Fund opening voucher: APP_VOUCHER (adopted) or EXTERNAL (historical, already booked). Changes only through the fund opening."
+          },
+          "fundAccountingMethod": {
+            "nullable": true,
+            "enum": [
+              "IMPREST",
+              "FLUCTUATING"
+            ],
+            "type": "string",
+            "description": "Accounting method of the fund: IMPREST keeps the voucher memo only; FLUCTUATING posts its journal on Release Cash"
+          },
+          "releaseJournal": {
+            "nullable": true,
+            "description": "Release Cash journal of a fluctuating fund voucher",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundVoucherReleaseJournalDto"
+              }
+            ]
+          },
+          "externalReferenceNo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Historical voucher number of an EXTERNAL opening voucher"
           },
           "remarks": {
             "type": "string",
@@ -76109,6 +76872,15 @@
             "type": "string",
             "nullable": true
           },
+          "fundAccountingMethod": {
+            "nullable": true,
+            "enum": [
+              "IMPREST",
+              "FLUCTUATING"
+            ],
+            "type": "string",
+            "description": "Fund accounting method; the method is locked once the fund is funded, so it matches the count"
+          },
           "currencyCode": {
             "type": "string",
             "nullable": true
@@ -76971,6 +77743,39 @@
             "nullable": true,
             "description": "Set when the voucher is fully replenished"
           },
+          "openingSource": {
+            "nullable": true,
+            "enum": [
+              "APP_VOUCHER",
+              "EXTERNAL"
+            ],
+            "type": "string",
+            "description": "Fund opening voucher: APP_VOUCHER (adopted) or EXTERNAL (historical, already booked). Changes only through the fund opening."
+          },
+          "fundAccountingMethod": {
+            "nullable": true,
+            "enum": [
+              "IMPREST",
+              "FLUCTUATING"
+            ],
+            "type": "string",
+            "description": "Accounting method of the fund: IMPREST keeps the voucher memo only; FLUCTUATING posts its journal on Release Cash"
+          },
+          "releaseJournal": {
+            "nullable": true,
+            "description": "Release Cash journal of a fluctuating fund voucher",
+            "type": "object",
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/FundVoucherReleaseJournalDto"
+              }
+            ]
+          },
+          "externalReferenceNo": {
+            "type": "string",
+            "nullable": true,
+            "description": "Historical voucher number of an EXTERNAL opening voucher"
+          },
           "remarks": {
             "type": "string",
             "nullable": true,
@@ -77285,6 +78090,10 @@
             "description": "Revolving Fund transaction number",
             "example": "RF-2026-000001"
           },
+          "expenseRecognized": {
+            "type": "boolean",
+            "description": "The expense is already booked (historical opening or fluctuating release): its lines are replenished to the fund account with no tax"
+          },
           "documentDate": {
             "type": "string",
             "description": "Document date in YYYY-MM-DD format",
@@ -77409,6 +78218,7 @@
         "required": [
           "id",
           "transactionNo",
+          "expenseRecognized",
           "documentDate",
           "partyCode",
           "partyName",

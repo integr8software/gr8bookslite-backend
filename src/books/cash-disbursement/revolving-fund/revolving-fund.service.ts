@@ -1,6 +1,7 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 
 import {
+  FundAccountingMethod,
   FundClassification,
   Party,
   PartyAddress,
@@ -44,6 +45,12 @@ import { UpdateRevolvingFundDto } from './dto/update-revolving-fund.dto';
 import { UpdateRevolvingFundStatusDto } from './dto/update-revolving-fund-status.dto';
 import { RevolvingFundMapper } from './mappers/revolving-fund.mapper';
 import { RevolvingFundInclude } from './prisma/revolving-fund.include';
+import {
+  findPostedFundVoucherIds,
+  FundVoucherJournalReferenceTypes,
+  isRecognizedSource,
+} from '../../maintenance/fund-maintenance/utils/fund-opening-settlement.util';
+import { cancelFundVoucherReleaseJournal, postFundVoucherReleaseJournal } from '../../maintenance/fund-maintenance/utils/fund-voucher-journal.util';
 
 export const RevolvingFundModuleCode = 'RF';
 export const RevolvingFundCopySourceLabel = 'Revolving Fund';
@@ -157,7 +164,14 @@ export class RevolvingFundService {
       throw new NotFoundException(`RevolvingFund #${id} not found.`);
     }
 
-    return RevolvingFundMapper.toResponseDto(record);
+    const releaseJournal = await this.prisma.journalEntryHeader.findFirst({
+      where: { companyId, referenceType: FundVoucherJournalReferenceTypes.RF, referenceId: record.id },
+      select: { jeno: true, status: true },
+    });
+    return {
+      ...RevolvingFundMapper.toResponseDto(record),
+      releaseJournal: releaseJournal ? { jeno: releaseJournal.jeno.toString(), status: releaseJournal.status } : null,
+    };
   }
 
   async getApprovalHistory(user: AuthUser, id: string) {
@@ -279,7 +293,12 @@ export class RevolvingFundService {
       this.prisma.revolvingFund.findMany({
         where,
 
-        include: { party: true, project: true, details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, atcTax: true } } },
+        include: {
+          party: true,
+          project: true,
+          fund: { select: { fundAccountId: true } },
+          details: { orderBy: { lineNumber: 'asc' }, include: { vatTypeTax: true, atcTax: true } },
+        },
 
         orderBy: [{ documentDate: 'desc' }, { id: 'desc' }],
 
@@ -296,16 +315,23 @@ export class RevolvingFundService {
 
       companyId,
     );
+    const postedVoucherIds = await findPostedFundVoucherIds(
+      this.prisma,
+      FundVoucherJournalReferenceTypes.RF,
+      records.map((record) => record.id),
+    );
 
     const candidates = records
 
       .map((record) => {
         const sourceId = record.id.toString();
+        // An already-booked voucher is replenished as cash only: fund account, no expense type, no tax (decision 2026-12-01).
+        const expenseRecognized = isRecognizedSource({ ...record, expenseRecognized: postedVoucherIds.has(sourceId) });
 
         const allDetails = record.details.map((detail) => {
-          const detailGrossAmount = Number(detail.grossAmount || 0);
-
           const detailDisburseAmount = Number(detail.netPayableAmount || detail.grossAmount || 0);
+
+          const detailGrossAmount = expenseRecognized ? detailDisburseAmount : Number(detail.grossAmount || 0);
 
           const consumptionKey = getRevolvingFundDetailConsumptionKey(sourceId, detail.partyCodeSnapshot, detail.partyNameSnapshot);
 
@@ -389,12 +415,30 @@ export class RevolvingFundService {
             disbursementTypeId: detail.disbursementTypeId?.toString() ?? null,
 
             disbursementAccountId: detail.disbursementAccountId?.toString() ?? null,
+
+            ...(expenseRecognized
+              ? {
+                  ewtAmount: 0,
+                  ewtCode: null,
+                  atcTreatment: 'None',
+                  ewtPercent: 0,
+                  netAmount: detailDisburseAmount,
+                  vatAmount: 0,
+                  vatPercent: 0,
+                  vatTypeId: null,
+                  ewtId: null,
+                  vatType: null,
+                  disbursementType: null,
+                  disbursementTypeId: null,
+                  disbursementAccountId: record.fund?.fundAccountId?.toString() ?? null,
+                }
+              : {}),
           };
         });
 
         const details = allDetails.filter((detail) => detail.availableGrossAmount > 0 && detail.availableAmount > 0);
 
-        const amount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.grossAmount || 0), 0));
+        const amount = roundMoney(allDetails.reduce((sum, detail) => sum + detail.grossAmount, 0));
 
         const disburseAmount = roundMoney(record.details.reduce((sum, detail) => sum + Number(detail.netPayableAmount || detail.grossAmount || 0), 0));
 
@@ -408,6 +452,8 @@ export class RevolvingFundService {
 
         return {
           amount,
+
+          expenseRecognized,
 
           availableAmount,
 
@@ -817,6 +863,7 @@ export class RevolvingFundService {
     if (!existing) {
       throw new NotFoundException(`RevolvingFund #${id} not found.`);
     }
+    if (existing.openingSource) throw new BadRequestException('This voucher belongs to a fund opening: cancel the opening instead.');
 
     const isUncancel = existing.status === RevolvingFundStatus.CANCELLED;
     if (isUncancel) {
@@ -939,12 +986,14 @@ export class RevolvingFundService {
       const latest = await tx.revolvingFund.findUniqueOrThrow({ where: { id: recordId }, select: { status: true, releasedAt: true } });
       if (latest.status !== RevolvingFundStatus.APPROVED) throw new BadRequestException('Only an approved Revolving Fund can release cash.');
       if (latest.releasedAt) throw new BadRequestException('The cash of this voucher is already released.');
-      await this.fundLifecycle.assertCashAvailable(tx, companyId, fundId, Number(existing.amount));
+      await this.fundLifecycle.assertCashAvailable(tx, companyId, fundId, Number(existing.amount), releasedAt);
       const result = await tx.revolvingFund.update({
         where: { id: recordId },
         data: { releasedAt, releasedByUserId: user.id, updatedByUserId: user.id },
         include: RevolvingFundInclude,
       });
+      // Fluctuating fund: the expense posts with the cash movement, in the same transaction (decision 2026-12-01).
+      await this.postFluctuatingReleaseJournal(tx, companyId, recordId, releasedAt);
       await this.writeAuditEvent(
         user,
         companyId,
@@ -961,6 +1010,59 @@ export class RevolvingFundService {
     return RevolvingFundMapper.toResponseDto(updated);
   }
 
+  /** Posts the release journal of a voucher paid from a fluctuating fund; an imprest fund stays memo only. */
+  private async postFluctuatingReleaseJournal(tx: Prisma.TransactionClient, companyId: number, voucherId: bigint, releasedAt: Date) {
+    const voucher = await tx.revolvingFund.findUniqueOrThrow({
+      where: { id: voucherId },
+      select: {
+        transactionNo: true,
+        branchUnitId: true,
+        currencyCode: true,
+        exchangeRate: true,
+        remarks: true,
+        custodianCodeSnapshot: true,
+        custodianNameSnapshot: true,
+        fund: { select: { accountingMethod: true, fundAccount: { select: { id: true, accountCode: true, accountTitle: true } } } },
+        details: {
+          orderBy: { lineNumber: 'asc' },
+          select: {
+            lineNumber: true,
+            grossAmount: true,
+            netOfVatAmount: true,
+            vatAmount: true,
+            atcAmount: true,
+            netPayableAmount: true,
+            disbursementAccountId: true,
+            vatTypeId: true,
+            atcId: true,
+            particulars: true,
+            partyCodeSnapshot: true,
+            partyNameSnapshot: true,
+            responsibilityCenterId: true,
+            responsibilityCenterSnapshot: true,
+          },
+        },
+      },
+    });
+    if (voucher.fund?.accountingMethod !== FundAccountingMethod.FLUCTUATING) return;
+    await postFundVoucherReleaseJournal(tx, {
+      companyId,
+      branchUnitId: voucher.branchUnitId,
+      label: 'RF',
+      referenceType: FundVoucherJournalReferenceTypes.RF,
+      voucherId,
+      transactionNo: voucher.transactionNo,
+      currencyCode: voucher.currencyCode,
+      exchangeRate: voucher.exchangeRate,
+      releasedAt,
+      remarks: voucher.remarks,
+      custodianCode: voucher.custodianCodeSnapshot,
+      custodianName: voucher.custodianNameSnapshot,
+      fundAccount: voucher.fund.fundAccount,
+      details: voucher.details,
+    });
+  }
+
   /** Undoes a Release Cash entered by mistake; blocked once the voucher is in a replenishment. */
   async undoRelease(user: AuthUser, id: string, dto: UndoFundVoucherReleaseDto) {
     const companyId = getActiveCompanyId(user);
@@ -971,6 +1073,8 @@ export class RevolvingFundService {
     if (!existing) throw new NotFoundException(`RevolvingFund #${id} not found.`);
     const previousReleasedAt = existing.releasedAt;
     if (!previousReleasedAt) throw new BadRequestException('The cash of this voucher is not released.');
+    // An opening voucher was paid before the fund was set up; it changes only through the fund opening (decision 2026-12-01).
+    if (existing.openingSource) throw new BadRequestException('This voucher belongs to a fund opening: cancel the opening instead.');
 
     const updated = await this.prisma.$transaction(async (tx) => {
       // The replenishment that copies this voucher takes the same lock, so "not in a replenishment" holds until commit.
@@ -984,6 +1088,7 @@ export class RevolvingFundService {
         data: { releasedAt: null, releasedByUserId: null, updatedByUserId: user.id },
         include: RevolvingFundInclude,
       });
+      await cancelFundVoucherReleaseJournal(tx, companyId, FundVoucherJournalReferenceTypes.RF, recordId);
       await this.writeAuditEvent(
         user,
         companyId,

@@ -3,6 +3,7 @@ import {
   CashVoucherStatus,
   DisbursementVoucherStatus,
   FundClassification,
+  FundOpeningStatus,
   FundReturnPurpose,
   FundSourcePurpose,
   FundStatus,
@@ -113,6 +114,19 @@ export class FundLifecycleSyncService {
   ) {}
 
   /** Rejects a fund payment that does not match the fund. Runs inside the voucher save transaction. */
+  /** True while an opening or establishment payment is live: the fund's accounting method is then fixed (decision 2026-12-01). */
+  async hasLiveFundSetup(tx: Prisma.TransactionClient, companyId: number, fundId: bigint) {
+    const where = { companyId, fundId, fundSourcePurpose: FundSourcePurpose.ESTABLISHMENT, deletedAt: null };
+    const [openingCount, cashCount, disbursementCount] = await Promise.all([
+      tx.fundOpening.count({
+        where: { companyId, fundId, status: { in: [FundOpeningStatus.DRAFT, FundOpeningStatus.FOR_APPROVAL, FundOpeningStatus.APPROVED] } },
+      }),
+      tx.cashVoucher.count({ where: { ...where, status: { in: LiveCashVoucherStatuses } } }),
+      tx.disbursementVoucher.count({ where: { ...where, status: { in: LiveDisbursementVoucherStatuses } } }),
+    ]);
+    return openingCount + cashCount + disbursementCount > 0;
+  }
+
   async validateFundSource(tx: Prisma.TransactionClient, input: FundSourceInput) {
     if (!input.purpose) throw new BadRequestException('Select whether the payment establishes or increases the fund.');
     // Serializes parallel fund payments so two vouchers cannot both pass the single-establishment check.
@@ -122,6 +136,19 @@ export class FundLifecycleSyncService {
 
     if (input.purpose === FundSourcePurpose.ESTABLISHMENT) {
       if (fund.status !== FundStatus.PENDING) throw new BadRequestException(`Fund ${fund.fundCode} is already established. Use a fund increase instead.`);
+      // The Existing Fund path (approved opening) and the New Fund path (establishment payment) exclude each other.
+      const opening = await tx.fundOpening.findFirst({
+        where: {
+          companyId: input.companyId,
+          fundId: fund.id,
+          status: { in: [FundOpeningStatus.DRAFT, FundOpeningStatus.FOR_APPROVAL, FundOpeningStatus.APPROVED] },
+        },
+        select: { transactionNo: true },
+      });
+      if (opening)
+        throw new BadRequestException(
+          `Fund ${fund.fundCode} is being set up as an existing fund (opening ${opening.transactionNo}): it cannot also be established by payment.`,
+        );
       const notSelf = input.voucherId ? { id: { not: input.voucherId } } : {};
       const where = { companyId: input.companyId, fundId: fund.id, fundSourcePurpose: FundSourcePurpose.ESTABLISHMENT, deletedAt: null, ...notSelf };
       const [cashCount, disbursementCount] = await Promise.all([
@@ -373,12 +400,22 @@ export class FundLifecycleSyncService {
   }
 
   /** Locks the fund and rejects a cash release larger than the cash the custodian should hold. */
-  async assertCashAvailable(tx: Prisma.TransactionClient, companyId: number, fundId: bigint, amount: number) {
+  async assertCashAvailable(tx: Prisma.TransactionClient, companyId: number, fundId: bigint, amount: number, releasedAt?: Date) {
     await this.fundBalance.lockFund(tx, fundId);
     const fund = await tx.fund.findFirst({ where: { id: fundId, companyId, deletedAt: null }, select: { fundCode: true, status: true } });
     if (!fund) throw new BadRequestException('Select a valid fund.');
     if (fund.status !== FundStatus.ACTIVE) {
       throw new BadRequestException(`Fund ${fund.fundCode} is ${this.statusLabel(fund.status)}: no new cash can be released from it.`);
+    }
+    // A fund set up from an approved opening holds no cash before its opening cutoff (decision 2026-12-01).
+    const opening = releasedAt
+      ? await tx.fundOpening.findFirst({
+          where: { companyId, fundId, status: FundOpeningStatus.APPROVED },
+          select: { openingCutoffAt: true, transactionNo: true },
+        })
+      : null;
+    if (opening && releasedAt! < opening.openingCutoffAt) {
+      throw new BadRequestException(`The release time cannot be before the fund opening cutoff of ${opening.transactionNo}.`);
     }
     const balance = await this.fundBalance.getBalance(companyId, fundId, { client: tx });
     if (amount > balance.expectedCashAmount) {

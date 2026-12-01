@@ -66,7 +66,7 @@ The module was still in development on branch `FEAT/CountSheet-CA`, so its branc
   - **Outstanding vouchers:** the fund's `APPROVED`/`CLOSED` PCVs or RFs released by the cutoff and not closed by it. Replenishment received by the cutoff is allocated to each PCR/RFR's lines in line order (FIFO), and only the remaining amount is listed.
 - **Checks on hand:** the counter marks released checks found on hand (`onHandCheckKeys`). Unreleased checks are shown only; they are not fund money yet. A key that is not a released check of the pull is ignored.
 - **Save:** clients do not send checks or vouchers, only `onHandCheckKeys`. On update without keys, the saved on-hand rows are kept. Create and every save of an editable sheet pull both lists inside the transaction. A submitted sheet (For Approval, Saved, Cancelled) cannot be edited and keeps its snapshot.
-- **Totals (imprest, decision 2026-11-28):** total fund accounted for = cash on hand + outstanding vouchers + released checks on hand; over/(short) = accounted for − authorized; `countResult` is `BALANCED` (zero), `SHORTAGE` (negative) or `OVERAGE` (positive). `computeCountSheetTotals` in the service. The legacy columns are still filled for old readers: `totalCashAndChecks` = cash + checks on hand, `actualPettyCashOnHand` = cash.
+- **Totals (imprest, decision 2026-11-28):** total fund accounted for = cash on hand + outstanding vouchers + released checks on hand; over/(short) = accounted for − (authorized + prior posted settlements, see "Prior settlement baseline"); `countResult` is `BALANCED` (zero), `SHORTAGE` (negative) or `OVERAGE` (positive). `computeCountSheetTotals` in the service. The legacy columns are still filled for old readers: `totalCashAndChecks` = cash + checks on hand, `actualPettyCashOnHand` = cash.
 
 ## Disbursement Voucher check release
 
@@ -104,3 +104,16 @@ Approved discrepancy sheets expose `settlementDocuments`, `settledAmount`, and d
 ### Prior settlement baseline
 
 A new count reconciles physical cash + outstanding vouchers + checks on hand against authorized allocation + net settlements posted by the count cutoff. `settlementAdjustmentAmount` is a server-derived snapshot; negative values represent net written-off shortages, positive values net recognized overages. This prevents recognizing a settled discrepancy again in a later count or closure count. Original approved counts retain their saved figures. Migration `20261129110000_count_settlement_baseline` adds the snapshot with default zero; it does not infer or rewrite historical counts. Apply it after `20261129100000_fund_lifecycle_completion`. Frontend reconciliation and the standard report show the original allocation, prior settlements and reconciliation basis separately. Closed funds reject new counts.
+
+## Existing Fund opening (decision 2026-12-01)
+
+- The approved opening's allocation is funding at its cutoff, so a count before the opening cutoff has no opening effect.
+- Opening vouchers (adopted or external) are pulled as outstanding only when the count cutoff is at or after the opening cutoff (`openingSource` null or `fundOpening.openingCutoffAt <= cutoff`). Partial receipts reduce them through the existing FIFO rule.
+- A count right after approval with no checks or settlements balances: actual cash + remaining opening vouchers = allocation. No opening count sheet is required; Turnover and Closure counts are unchanged.
+
+## Fund accounting method (decision 2026-12-01)
+
+- The count math does not change. Expected cash = authorized + settlements − outstanding vouchers, so accounted for − (authorized + settlements) equals cash + checks on hand − expected cash. One stored `overShortAmount` serves both methods, and no second discrepancy is created.
+- The response exposes `fundAccountingMethod`. The form shows the method. For `FLUCTUATING` it also shows the physical position: expected cash and physical cash plus checks on hand.
+- The printed report keeps the imprest layout; its variance is identical.
+- Test: the equivalence cases in `pcf-rf-count-sheet.service.spec.ts`.

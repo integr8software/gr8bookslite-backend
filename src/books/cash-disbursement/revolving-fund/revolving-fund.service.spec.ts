@@ -212,6 +212,7 @@ describe('RevolvingFundService', () => {
       revolvingFundReplenishmentDetail: {
         findMany: jest.fn().mockResolvedValue([]),
       },
+      journalEntryHeader: { findMany: jest.fn().mockResolvedValue([]) },
     };
     const copyFromService = new RevolvingFundService(
       { persistence: prisma } as unknown as BooksPrismaService,

@@ -142,7 +142,17 @@ export class PcfRfCountSheetSourcesService {
     cutoff: Date,
     receivedByReplenishment: Map<string, number>,
   ): Promise<PcfRfOutstandingVoucher[]> {
-    const released = { companyId, fundId, deletedAt: null, releasedAt: { lte: cutoff }, OR: [{ closedAt: null }, { closedAt: { gt: cutoff } }] };
+    const released = {
+      companyId,
+      fundId,
+      deletedAt: null,
+      releasedAt: { lte: cutoff },
+      AND: [
+        { OR: [{ closedAt: null }, { closedAt: { gt: cutoff } }] },
+        // An opening voucher (paid before setup) belongs to the fund only from its opening cutoff (decision 2026-12-01).
+        { OR: [{ openingSource: null }, { fundOpening: { openingCutoffAt: { lte: cutoff } } }] },
+      ],
+    };
     const include = { details: { orderBy: { lineNumber: 'asc' as const } } };
     const orderBy = [{ releasedAt: 'asc' as const }, { transactionNo: 'asc' as const }];
     const spend = isPettyCash

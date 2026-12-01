@@ -54,6 +54,17 @@ describe('PcfRfCountSheetSourcesService.pullForFund', () => {
     expect(result).toMatchObject({ authorizedAmount: 10000, outstandingVoucherTotal: 4000 });
   });
 
+  it('counts an opening voucher only from its fund opening cutoff, and a count right after approval balances (decision 2026-12-01)', async () => {
+    // ₱10,000 opening = ₱8,000 cash + ₱2,000 historical voucher; the count finds ₱8,000 in bills and coins.
+    const { service, tx } = setup({ vouchers: [pcv(5n, 2000, { openingSource: 'EXTERNAL' })] });
+    const result = await service.pullForFund(7, fund, cutoff, tx as never);
+    expect(tx.pettyCashVoucher.findMany.mock.calls[0][0].where.AND).toEqual(
+      expect.arrayContaining([{ OR: [{ openingSource: null }, { fundOpening: { openingCutoffAt: { lte: cutoff } } }] }]),
+    );
+    expect(result.outstandingVoucherTotal).toBe(2000);
+    expect(8000 + result.outstandingVoucherTotal - result.authorizedAmount).toBe(0);
+  });
+
   it('reduces only the part of a voucher a partly received replenishment covers (requirement §20.3)', async () => {
     const { service, tx } = setup({
       vouchers: [pcv(1n, 4000)],

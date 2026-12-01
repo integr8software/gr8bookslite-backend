@@ -12,7 +12,6 @@ model PurchaseRequest {
   partyNameSnapshot     String                 @map("party_name_snapshot") @db.VarChar(255)
   vendorAddress         String?                @map("vendor_address") @db.VarChar(500)
   deliveryAddress       String?                @map("delivery_address") @db.VarChar(500)
-  // Legacy: no longer captured on the form; kept so existing records keep their value.
   deliveryLocation      String?                @map("delivery_location") @db.VarChar(255)
   requestorPartyId      BigInt?                @map("requestor_party_id")
   requestorCodeSnapshot String?                @map("requestor_code_snapshot") @db.VarChar(80)

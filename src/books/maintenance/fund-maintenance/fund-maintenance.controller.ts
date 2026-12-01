@@ -22,7 +22,15 @@ import {
   FundMaintenanceOptionsResponseDto,
   SaveFundMaintenanceResponseDto,
 } from './dto/fund-maintenance-response.dto';
+import {
+  FundOpeningCandidatesResponseDto,
+  FundOpeningContainerResponseDto,
+  SaveFundOpeningDto,
+  SaveFundOpeningResponseDto,
+  UpdateFundOpeningStatusDto,
+} from './dto/fund-opening.dto';
 import { FundMaintenanceService } from './fund-maintenance.service';
+import { FundOpeningService } from './services/fund-opening.service';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -32,7 +40,10 @@ import { FundMaintenanceService } from './fund-maintenance.service';
   version: '1',
 })
 export class FundMaintenanceController {
-  constructor(private readonly fundService: FundMaintenanceService) {}
+  constructor(
+    private readonly fundService: FundMaintenanceService,
+    private readonly fundOpening: FundOpeningService,
+  ) {}
 
   @Get()
   @ApiOperation({ summary: 'Get paginated list of petty cash and revolving funds' })
@@ -61,6 +72,34 @@ export class FundMaintenanceController {
   @ApiOkResponse({ type: FundHistoryResponseDto })
   getHistory(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query() query: GetFundHistoryQueryDto) {
     return this.fundService.getHistory(user, id, query);
+  }
+
+  @Get(':id/opening')
+  @ApiOperation({ summary: 'Get the Existing Fund opening of a fund (live or latest) and its history' })
+  @ApiOkResponse({ type: FundOpeningContainerResponseDto })
+  getOpening(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.fundOpening.getOpening(user, id);
+  }
+
+  @Get(':id/opening/candidates')
+  @ApiOperation({ summary: 'App vouchers an Existing Fund opening can adopt (released, unlinked, not replenished)' })
+  @ApiOkResponse({ type: FundOpeningCandidatesResponseDto })
+  findOpeningCandidates(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.fundOpening.findCandidates(user, id);
+  }
+
+  @Post(':id/opening')
+  @ApiOperation({ summary: 'Save the draft Existing Fund opening (optionally submit it)' })
+  @ApiOkResponse({ type: SaveFundOpeningResponseDto })
+  saveOpening(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: SaveFundOpeningDto) {
+    return this.fundOpening.save(user, id, dto);
+  }
+
+  @Patch(':id/opening/status')
+  @ApiOperation({ summary: 'Submit, recall or cancel the Existing Fund opening (approval is done in Approval Management)' })
+  @ApiOkResponse({ type: SaveFundOpeningResponseDto })
+  updateOpeningStatus(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: UpdateFundOpeningStatusDto) {
+    return this.fundOpening.updateStatus(user, id, dto);
   }
 
   @Get(':id')

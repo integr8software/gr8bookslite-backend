@@ -15,6 +15,7 @@ import {
   JournalVoucherStatus,
   OfficialReceiptStatus,
   PcfRfCountSheetStatus,
+  FundOpeningStatus,
   PettyCashReplenishmentStatus,
   PettyCashVoucherStatus,
   PurchaseRequestStatus,
@@ -51,6 +52,7 @@ import {
 import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
 import { assertReceiptReadyForPosting } from '../../inventory/delivery-receipt/delivery-receipt-sales-order-balance';
 import { FundLifecycleSyncService } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
+import { FundOpeningService } from '../../maintenance/fund-maintenance/services/fund-opening.service';
 import { assertSalesInvoiceReceiptBalance } from '../../sales/sales-invoice/sales-invoice-receipt-balance';
 import { assertSalesInvoiceEntriesBalanced, setSalesInvoiceJournalStatus } from '../../sales/sales-invoice/sales-invoice-journal';
 import { assertCollectionReceiptInvoiceBalance } from '../../cash-receipt/collection-receipt/collection-receipt-invoice-balance';
@@ -74,6 +76,7 @@ export class ApprovalManagementService {
     private readonly cashAdvanceSettlement: CashAdvanceSettlementService,
     @Optional() private readonly purchaseOrders?: PurchaseOrderService,
     @Optional() private readonly fundLifecycle?: FundLifecycleSyncService,
+    @Optional() private readonly fundOpening?: FundOpeningService,
   ) {}
 
   async findTransactionModules() {
@@ -334,6 +337,7 @@ export class ApprovalManagementService {
       ...(await this.findPendingRevolvingFundReplenishments(companyId)),
       ...(await this.findPendingRequestForPayments(companyId)),
       ...(await this.findPendingPcfRfCountSheets(companyId)),
+      ...(this.prisma.fundOpening ? await this.findPendingFundOpenings(companyId) : []),
       ...(await this.findPendingAdvancesToSuppliers(companyId)),
       ...(await this.findPendingCashAdvances(companyId)),
       ...(this.prisma.purchaseRequest ? await this.findPendingPurchaseRequests(companyId) : []),
@@ -816,6 +820,11 @@ export class ApprovalManagementService {
         if ((fundCheckType === 'PCV' || fundCheckType === 'RF' || fundCheckType === 'PRCS') && this.fundLifecycle)
           await this.fundLifecycle.assertFundAllowsApproval(tx, fundCheckType, context.header.referenceId);
         await this.syncApprovedSourceTransaction(tx, context.header, user.id, now);
+        // An approved Existing Fund opening adopts its vouchers and activates the fund (no payment, no journal).
+        if (context.header.referenceType === FundOpeningReferenceType) {
+          if (!this.fundOpening) throw new BadRequestException('Fund openings cannot be approved here.');
+          await this.fundOpening.activate(tx, user, context.header.referenceId, now);
+        }
         if (invoiceNumberBefore !== undefined) {
           const approvedInvoice = await tx.salesInvoice.findFirst({ where: { companyId, id: context.header.referenceId }, select: { transactionNo: true } });
           await setSalesInvoiceJournalStatus(tx, companyId, context.header.referenceId, 'Posted', approvedInvoice?.transactionNo);
@@ -1337,6 +1346,16 @@ export class ApprovalManagementService {
         transactionDate: fund.documentDate,
       }),
     );
+  }
+
+  private async findPendingFundOpenings(companyId: number) {
+    const db = this.approvalDb(this.prisma);
+    const openings = (await db.fundOpening.findMany({
+      where: { companyId, status: FundOpeningStatus.FOR_APPROVAL },
+      select: FundOpeningApprovalSelect,
+      orderBy: [{ openingCutoffAt: 'desc' }, { id: 'desc' }],
+    })) as FundOpeningApprovalSource[];
+    return openings.map((opening) => mapFundOpeningApprovalHeader(opening));
   }
 
   private async findPendingPcfRfCountSheets(companyId: number) {
@@ -2555,6 +2574,12 @@ export class ApprovalManagementService {
             transactionDate: source.documentDate,
           }
         : null;
+    } else if (directSource?.referenceType === FundOpeningReferenceType) {
+      const [source] = (await db.fundOpening.findMany({
+        where: { companyId, id: directSource.referenceId },
+        select: FundOpeningApprovalSelect,
+      })) as FundOpeningApprovalSource[];
+      header = source ? mapFundOpeningApprovalHeader(source) : null;
     } else if (directSource?.referenceType === PcfRfCountSheetReferenceType) {
       const [source] = (await db.pcfRfCountSheet.findMany({
         where: { companyId, deletedAt: null, id: directSource.referenceId },
@@ -3266,6 +3291,7 @@ const RevolvingFundReferenceType = 'RF';
 const RevolvingFundReplenishmentReferenceType = 'RFR';
 const RequestForPaymentReferenceType = 'RFP';
 const PcfRfCountSheetReferenceType = 'PRCS';
+const FundOpeningReferenceType = 'FOPN';
 const AdvancesToSuppliersReferenceType = 'ATS';
 const AcknowledgementReceiptReferenceType = 'AR';
 const OfficialReceiptReferenceType = 'OR';
@@ -3319,6 +3345,8 @@ function getApprovalAuditTarget(referenceType: string): { entityType: string; mo
       return { entityType: 'RevolvingFundReplenishment', module: 'Revolving Fund Replenishment' };
     case PcfRfCountSheetReferenceType:
       return { entityType: 'PcfRfCountSheet', module: 'PCF/RF Count Sheet' };
+    case FundOpeningReferenceType:
+      return { entityType: 'FundOpening', module: 'Fund Opening' };
     case RequestForPaymentReferenceType:
       return { entityType: 'RequestForPayment', module: 'Request for Payment' };
     case JournalVoucherReferenceType:
@@ -3404,6 +3432,7 @@ const SupportedApprovalSourceScopes = [
   'RFR',
   'RFP',
   'PRCS',
+  'FOPN',
   'ATS',
   'CA',
   'SALE',
@@ -3424,6 +3453,7 @@ const JournalBackedApprovalSourceScopes = SupportedApprovalSourceScopes.filter(
     scope !== RevolvingFundReplenishmentReferenceType &&
     scope !== RequestForPaymentReferenceType &&
     scope !== PcfRfCountSheetReferenceType &&
+    scope !== FundOpeningReferenceType &&
     scope !== AdvancesToSuppliersReferenceType &&
     scope !== CashAdvanceReferenceType &&
     scope !== SalesOrderReferenceType &&
@@ -3535,6 +3565,7 @@ type ApprovalManagementPrismaClient = {
   revolvingFundReplenishment: QueryableSourceDelegate;
   requestForPayment: QueryableSourceDelegate;
   pcfRfCountSheet: QueryableSourceDelegate;
+  fundOpening: QueryableSourceDelegate;
   serviceInvoice: SourceDelegate & QueryableSourceDelegate;
   salesInvoice: SourceDelegate & QueryableSourceDelegate;
 };
@@ -3596,6 +3627,49 @@ type PettyCashReplenishmentApprovalSource = {
   status: PettyCashReplenishmentStatus;
   transactionNo: string;
 };
+
+const FundOpeningApprovalSelect = {
+  authorizedAmount: true,
+  companyId: true,
+  createdAt: true,
+  id: true,
+  openingCutoffAt: true,
+  remarks: true,
+  status: true,
+  transactionNo: true,
+  fund: { select: { branchUnitId: true } },
+} as const;
+
+type FundOpeningApprovalSource = {
+  authorizedAmount: Prisma.Decimal;
+  companyId: number;
+  createdAt: Date;
+  id: bigint;
+  openingCutoffAt: Date;
+  remarks: string | null;
+  status: FundOpeningStatus;
+  transactionNo: string;
+  fund: { branchUnitId: number | null };
+};
+
+/** An Existing Fund opening is approved by the size of its authorized allocation; only FOR_APPROVAL is pending. */
+function mapFundOpeningApprovalHeader(opening: FundOpeningApprovalSource): JournalEntryHeaderPayload {
+  return {
+    branchUnitId: opening.fund.branchUnitId ?? null,
+    companyId: opening.companyId,
+    createdAt: opening.createdAt,
+    id: opening.id,
+    isJournalEntryBacked: false,
+    jeno: 0n,
+    remarks: opening.remarks,
+    referenceId: opening.id,
+    referenceNo: opening.transactionNo,
+    referenceType: FundOpeningReferenceType,
+    status: opening.status === FundOpeningStatus.FOR_APPROVAL ? ApprovalStatusForApproval : opening.status,
+    totalDebit: opening.authorizedAmount,
+    transactionDate: opening.openingCutoffAt,
+  };
+}
 
 const PcfRfCountSheetApprovalSelect = {
   authorizedFundAmount: true,
@@ -3962,6 +4036,11 @@ function getApprovedSourceTransactionData(referenceType: string, userId: number,
     };
   }
 
+  if (referenceType === FundOpeningReferenceType) {
+    // An opening has no posting; FundOpeningService.activate applies it after this status change.
+    return { approvedAt: now, approvedByUserId: userId, status: FundOpeningStatus.APPROVED, updatedByUserId: userId };
+  }
+
   if (referenceType === PcfRfCountSheetReferenceType) {
     // A count sheet has no posting; approval only finalizes it.
     return {
@@ -4100,6 +4179,8 @@ function getReturnedSourceTransactionData(referenceType: string, userId: number,
       return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, status: RequestForPaymentStatus.DRAFT };
     case 'PRCS':
       return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, status: PcfRfCountSheetStatus.DRAFT };
+    case 'FOPN':
+      return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, submittedAt: null, submittedByUserId: null, status: FundOpeningStatus.DRAFT };
     case 'ATS':
       return { ...updatedBy, ...clearedApproval, ...clearedDisapproval, ...clearedPosting, status: AdvancesToSuppliers.DRAFT };
     case 'CA':
@@ -4167,6 +4248,8 @@ function getPostedSourceStatus(referenceType: string) {
       return RequestForPaymentStatus.APPROVED;
     case 'PRCS':
       return PcfRfCountSheetStatus.APPROVED;
+    case 'FOPN':
+      return FundOpeningStatus.APPROVED;
     case 'ATS':
       return AdvancesToSuppliers.POSTED;
     case 'CA':
@@ -4226,6 +4309,8 @@ function getDisapprovedSourceStatus(referenceType: string) {
       return RequestForPaymentStatus.DISAPPROVED;
     case 'PRCS':
       return PcfRfCountSheetStatus.DISAPPROVED;
+    case 'FOPN':
+      return FundOpeningStatus.DISAPPROVED;
     case 'ATS':
       return AdvancesToSuppliers.DISAPPROVED;
     case 'CA':
@@ -4474,6 +4559,8 @@ async function updateSourceTransaction(db: ApprovalManagementPrismaClient, heade
         },
         data,
       });
+    case 'FOPN':
+      return db.fundOpening.updateMany({ where: { companyId: header.companyId, id: header.referenceId }, data });
     case 'PRCS':
       return db.pcfRfCountSheet.updateMany({
         where: {

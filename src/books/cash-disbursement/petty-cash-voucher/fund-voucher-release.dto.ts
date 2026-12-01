@@ -20,3 +20,12 @@ export class UndoFundVoucherReleaseDto {
   @MaxLength(500)
   reason!: string;
 }
+
+/** Journal a fluctuating fund voucher posted on Release Cash (decision 2026-12-01). Cancelled after Undo Release. */
+export class FundVoucherReleaseJournalDto {
+  @ApiProperty({ description: 'Journal entry number', example: '1024' })
+  jeno!: string;
+
+  @ApiProperty({ description: 'Journal status', example: 'Posted' })
+  status!: string;
+}

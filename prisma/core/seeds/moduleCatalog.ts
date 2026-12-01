@@ -326,6 +326,14 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     type: Transaction,
   },
   {
+    // Existing Fund opening approval (decision 2026-12-01). Prepared in Fund Maintenance (FUND permissions); this
+    // module only scopes its Approval Management rules, so it has no navigation link.
+    code: 'FOPN',
+    name: 'Fund Opening',
+    icon: 'cashOut',
+    type: Transaction,
+  },
+  {
     code: 'PCCS',
     name: 'Petty Cash Count Sheet',
     icon: 'cashOut',

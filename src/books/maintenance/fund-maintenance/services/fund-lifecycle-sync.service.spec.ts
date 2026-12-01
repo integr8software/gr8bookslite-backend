@@ -5,9 +5,18 @@ import { FundLifecycleSyncService } from './fund-lifecycle-sync.service';
 const user = { id: 5 } as never;
 const fund = { id: 1n, fundCode: 'PCF000001', status: FundStatus.PENDING as FundStatus, custodianPartyId: 9n, currencyCode: 'PHP', fundAccountId: 77n };
 
-function setup(options: { fundRow?: Partial<typeof fund>; liveEstablishments?: number; authorizedAmount?: number; released?: number } = {}) {
+function setup(
+  options: {
+    fundRow?: Partial<typeof fund>;
+    liveEstablishments?: number;
+    authorizedAmount?: number;
+    released?: number;
+    liveOpening?: { transactionNo: string } | null;
+  } = {},
+) {
   const row = { ...fund, ...options.fundRow };
   const tx = {
+    fundOpening: { findFirst: jest.fn().mockResolvedValue(options.liveOpening ?? null) },
     fund: { findFirst: jest.fn().mockResolvedValue(row), findUniqueOrThrow: jest.fn().mockResolvedValue(row), update: jest.fn() },
     cashVoucher: { count: jest.fn().mockResolvedValue(options.liveEstablishments ?? 0), findUnique: jest.fn() },
     disbursementVoucher: {
@@ -50,6 +59,12 @@ describe('FundLifecycleSyncService.validateFundSource', () => {
 
   it.each([
     ['a second live establishment', { liveEstablishments: 1 }, input, 'already has an establishment payment'],
+    [
+      'an establishment of a fund being opened as an existing fund',
+      { liveOpening: { transactionNo: 'PCF000001-OPN1' } },
+      input,
+      'being set up as an existing fund',
+    ],
     ['an establishment of an active fund', { fundRow: { status: FundStatus.ACTIVE } }, input, 'already established'],
     ['an increase of a pending fund', {}, { ...input, purpose: FundSourcePurpose.INCREASE }, 'must be active'],
     ['a payee other than the custodian', {}, { ...input, partyId: 10n }, 'must be the fund custodian'],
