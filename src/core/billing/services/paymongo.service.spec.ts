@@ -22,13 +22,13 @@ describe('PaymongoService.createRefund', () => {
     await service.createRefund({ paymentId: 'pay_123', amountInCents: 5000, reason: 'requested_by_customer', notes: 'dup seat' });
 
     const [url, init] = fetchMock.mock.calls[0];
-    expect(String(url)).toMatch(/\/refunds$/);
+    expect(url).toEqual(expect.stringMatching(/\/refunds$/));
     expect(init?.method).toBe('POST');
-    expect(JSON.parse(String(init?.body))).toEqual({
+    expect(JSON.parse(init?.body as string)).toEqual({
       data: { attributes: { amount: 5000, payment_id: 'pay_123', reason: 'requested_by_customer', notes: 'dup seat' } },
     });
 
     await service.createRefund({ paymentId: 'pay_123', amountInCents: 5000, reason: 'others', metadata: { billing_refund_id: 7 } });
-    expect(JSON.parse(String(fetchMock.mock.calls[1][1]?.body)).data.attributes.metadata).toEqual({ billing_refund_id: '7' });
+    expect(JSON.parse(fetchMock.mock.calls[1][1]?.body as string).data.attributes.metadata).toEqual({ billing_refund_id: '7' });
   });
 });
