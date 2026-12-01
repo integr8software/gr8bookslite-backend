@@ -1,10 +1,10 @@
 import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
-import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiParam, ApiQuery, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { BankDepositService } from './bank-deposit.service';
-import { CreateBankDepositDto } from './bank-deposit.dto';
+import { AvailableBankDepositReceiptResponseDto, BankDepositBankResponseDto, BankDepositResponseDto, CreateBankDepositDto } from './bank-deposit.dto';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -14,36 +14,55 @@ export class BankDepositController {
   constructor(private readonly deposits: BankDepositService) {}
 
   @Get()
+  @ApiOperation({ summary: 'List bank deposits for a branch' })
+  @ApiQuery({ name: 'branchUnitId', type: Number, description: 'Active company branch ID.' })
+  @ApiOkResponse({ description: 'Bank deposits for the branch.', type: BankDepositResponseDto, isArray: true })
   list(@CurrentUser() user: AuthUser, @Query('branchUnitId') branchUnitId: string) {
     return this.deposits.list(user, Number(branchUnitId));
   }
 
   @Get('available-receipts')
+  @ApiOperation({ summary: 'List posted cash receipts available for deposit' })
+  @ApiQuery({ name: 'branchUnitId', type: Number, description: 'Active company branch ID.' })
+  @ApiOkResponse({ description: 'Eligible, unreserved official and collection receipts.', type: AvailableBankDepositReceiptResponseDto, isArray: true })
   available(@CurrentUser() user: AuthUser, @Query('branchUnitId') branchUnitId: string) {
     return this.deposits.availableReceipts(user, Number(branchUnitId));
   }
 
   @Get('banks')
+  @ApiOperation({ summary: 'List active company bank accounts' })
+  @ApiOkResponse({ description: 'Active company bank accounts.', type: BankDepositBankResponseDto, isArray: true })
   banks(@CurrentUser() user: AuthUser) {
     return this.deposits.banks(user);
   }
 
   @Get(':id')
+  @ApiOperation({ summary: 'Get a bank deposit' })
+  @ApiParam({ name: 'id', description: 'Bank deposit ID.' })
+  @ApiOkResponse({ description: 'Bank deposit with source receipts.', type: BankDepositResponseDto })
   one(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.deposits.one(user, id);
   }
 
   @Post()
+  @ApiOperation({ summary: 'Create a draft bank deposit' })
+  @ApiCreatedResponse({ description: 'Draft bank deposit created and source receipts reserved.', type: BankDepositResponseDto })
   create(@CurrentUser() user: AuthUser, @Body() dto: CreateBankDepositDto) {
     return this.deposits.create(user, dto);
   }
 
   @Patch(':id/post')
+  @ApiOperation({ summary: 'Post a draft bank deposit' })
+  @ApiParam({ name: 'id', description: 'Bank deposit ID.' })
+  @ApiOkResponse({ description: 'Posted bank deposit with a balanced bank transfer journal.', type: BankDepositResponseDto })
   post(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.deposits.post(user, id);
   }
 
   @Patch(':id/cancel')
+  @ApiOperation({ summary: 'Cancel a draft bank deposit' })
+  @ApiParam({ name: 'id', description: 'Bank deposit ID.' })
+  @ApiOkResponse({ description: 'Cancelled bank deposit; its source receipts are released.', type: BankDepositResponseDto })
   cancel(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.deposits.cancel(user, id);
   }
