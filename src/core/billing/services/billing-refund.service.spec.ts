@@ -1,4 +1,4 @@
-import { BadRequestException, ForbiddenException, InternalServerErrorException, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, InternalServerErrorException, Logger, NotFoundException } from '@nestjs/common';
 import { BillingPaymentAttemptStatus, BillingRefundReason, BillingRefundStatus } from '#gr8neo/prisma/core';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -11,6 +11,10 @@ type Row = { id: number; externalRefundId: string | null; status: BillingRefundS
 describe('BillingRefundService', () => {
   const superAdmin = { id: 7, role: AppRole.SUPER_ADMIN } as AuthUser;
   const dto = { amountInCents: 5000, reason: BillingRefundReason.REQUESTED_BY_CUSTOMER };
+
+  // The unknown-outcome path logs an error by design; keep jest output clean.
+  beforeEach(() => jest.spyOn(Logger.prototype, 'error').mockImplementation());
+  afterEach(() => jest.restoreAllMocks());
 
   function createService(
     overrides: {
@@ -169,7 +173,7 @@ describe('BillingRefundService', () => {
   });
 
   it('marks refund FAILED when the payment intent lookup fails, without calling createRefund', async () => {
-    const retrievePaymentIntent = jest.fn().mockRejectedValue(new PaymongoRequestException('No such payment intent', {} as never));
+    const retrievePaymentIntent = jest.fn().mockRejectedValue(new PaymongoRequestException('No such payment intent', { status: 404 } as never));
     const { service, rows, paymongo } = createService({ attempt: { externalPaymentId: null, externalPaymentIntentId: 'pi_1' }, retrievePaymentIntent });
     await expect(service.refundPayment(superAdmin, 1, 1, dto)).rejects.toThrow(new BadRequestException('No such payment intent'));
     expect(rows[0]).toMatchObject({ status: 'FAILED', failureMessage: 'No such payment intent' });
@@ -177,12 +181,38 @@ describe('BillingRefundService', () => {
   });
 
   it('marks refund FAILED and frees the balance when PayMongo errors', async () => {
-    const createRefund = jest.fn().mockRejectedValue(new PaymongoRequestException('Payment is no longer refundable', {} as never));
+    const createRefund = jest.fn().mockRejectedValue(new PaymongoRequestException('Payment is no longer refundable', { status: 400 } as never));
     const { service, rows } = createService({ createRefund });
     const error = await service.refundPayment(superAdmin, 1, 1, dto).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(BadRequestException);
     expect((error as Error).message).toBe('Payment is no longer refundable');
     expect(rows[0]).toMatchObject({ status: 'FAILED', failureMessage: 'Payment is no longer refundable' });
+  });
+
+  it('treats PayMongo 5xx as unknown and keeps refund PENDING', async () => {
+    for (const context of [{ status: 502 }, { status: 504 }, {}]) {
+      const createRefund = jest.fn().mockRejectedValue(new PaymongoRequestException('Bad gateway', context as never));
+      const { service, rows } = createService({ createRefund });
+      await expect(service.refundPayment(superAdmin, 1, 1, dto)).rejects.toThrow(
+        new InternalServerErrorException('Refund status is unknown; it will update when PayMongo confirms.'),
+      );
+      expect(rows[0]).toMatchObject({ status: 'PENDING' });
+      expect(rows[0].failureMessage).toBeUndefined();
+    }
+  });
+
+  it('markFailed does not overwrite a finalized refund', async () => {
+    let rowsRef: Row[] = [];
+    const createRefund = jest.fn(() => {
+      // A webhook settles the row before the 4xx response is handled.
+      Object.assign(rowsRef[0], { externalRefundId: 'ref_1', status: BillingRefundStatus.SUCCEEDED });
+      return Promise.reject(new PaymongoRequestException('Refund already exists', { status: 400 } as never));
+    });
+    const { service, rows } = createService({ createRefund });
+    rowsRef = rows;
+    await expect(service.refundPayment(superAdmin, 1, 1, dto)).rejects.toBeInstanceOf(BadRequestException);
+    expect(rows[0]).toMatchObject({ status: 'SUCCEEDED' });
+    expect(rows[0].failureMessage).toBeUndefined();
   });
 
   it('leaves refund PENDING when PayMongo call fails with a non-provider error', async () => {

@@ -92,7 +92,9 @@ export class BillingRefundService {
         metadata: { billing_refund_id: String(refund.id), company_id: String(companyId) },
       });
     } catch (error) {
-      if (error instanceof PaymongoRequestException) {
+      // Only a 4xx is a definite rejection; a 5xx/gateway error may arrive after PayMongo already processed the refund.
+      const status = error instanceof PaymongoRequestException ? (error.context?.status ?? 0) : 0;
+      if (error instanceof PaymongoRequestException && status >= 400 && status <= 499) {
         await this.markFailed(refund.id, error.message);
         throw new BadRequestException(error.message);
       }
@@ -121,7 +123,10 @@ export class BillingRefundService {
   }
 
   private async markFailed(refundId: number, failureMessage: string) {
-    await this.prisma.billingRefund.update({ where: { id: refundId }, data: { status: BillingRefundStatus.FAILED, failureMessage } });
+    await this.prisma.billingRefund.updateMany({
+      where: { id: refundId, status: BillingRefundStatus.PENDING },
+      data: { status: BillingRefundStatus.FAILED, failureMessage },
+    });
   }
 
   async applyProviderRefundUpdate(refund: { id: string; status: string; payload: Record<string, unknown> }): Promise<boolean> {
