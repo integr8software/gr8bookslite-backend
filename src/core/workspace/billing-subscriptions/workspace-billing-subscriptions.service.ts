@@ -12,6 +12,10 @@ import {
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { CorePrismaService } from '../../../prisma/core-prisma.service';
+import type { CreateBillingRefundDto } from '../../billing/dto/create-billing-refund.dto';
+import { BillingRefundService } from '../../billing/services/billing-refund.service';
+import { WorkspaceAuditLogsService } from '../audit-logs/workspace-audit-logs.service';
+import { WorkspaceCompaniesService } from '../companies/workspace-companies.service';
 import type { UpdateWorkspaceBillingPaymentMethodDto } from './dto/update-workspace-billing-payment-method.dto';
 import type {
   WorkspaceBillingCompanySubscriptionItemResponseDto,
@@ -32,7 +36,12 @@ export class WorkspaceBillingSubscriptionsService {
     return this.prismaProvider?.persistence ?? (this.prismaProvider as unknown as CorePrismaService['persistence']);
   }
 
-  constructor(private readonly prismaProvider: CorePrismaService) {}
+  constructor(
+    private readonly prismaProvider: CorePrismaService,
+    private readonly billingRefundService: BillingRefundService,
+    private readonly workspaceCompaniesService: WorkspaceCompaniesService,
+    private readonly auditLogsService: WorkspaceAuditLogsService,
+  ) {}
 
   async findAll(user: AuthUser): Promise<WorkspaceBillingSubscriptionsResponseDto> {
     const companies = await this.prisma.company.findMany({
@@ -276,6 +285,73 @@ export class WorkspaceBillingSubscriptionsService {
 
     const updatedCompany = await this.findCompanyWithSubscriptionOrThrow(companyId);
     return mapWorkspaceBillingCompanySubscription(updatedCompany, new Date(), await this.prisma.addOn.findMany(UsageAddOnPriceQuery));
+  }
+
+  async refundPayment(
+    user: AuthUser,
+    companyId: number,
+    paymentAttemptId: number,
+    dto: CreateBillingRefundDto,
+  ): Promise<WorkspaceBillingCompanySubscriptionItemResponseDto> {
+    await this.billingRefundService.refundPayment(user, companyId, paymentAttemptId, dto);
+    return this.mapCompany(companyId);
+  }
+
+  async cancelUnitAddOn(user: AuthUser, companyId: number, unitId: number): Promise<WorkspaceBillingCompanySubscriptionItemResponseDto> {
+    await this.assertCanManageCompanyBilling(user, companyId);
+
+    const unit = await this.prisma.companyUnit.findUnique({ where: { id: unitId }, select: { companyId: true, isActive: true } });
+    if (!unit || unit.companyId !== companyId || !unit.isActive) {
+      throw new NotFoundException('Branch or satellite not found.');
+    }
+
+    await this.workspaceCompaniesService.deactivateUnit(user, unitId);
+    return this.mapCompany(companyId);
+  }
+
+  async cancelUserAddOn(user: AuthUser, companyId: number, userId: number): Promise<WorkspaceBillingCompanySubscriptionItemResponseDto> {
+    await this.assertCanManageCompanyBilling(user, companyId);
+
+    const membership = await this.prisma.membership.findUnique({
+      where: { userId_companyId: { userId, companyId } },
+      select: { role: true, status: true, user: { select: { name: true } }, company: { select: { name: true } } },
+    });
+    if (!membership || membership.status === MembershipStatus.REMOVED) {
+      throw new NotFoundException('User is not a member of this company.');
+    }
+
+    if (membership.role === MembershipRole.ADMIN) {
+      const otherAdmins = await this.prisma.membership.count({
+        where: { companyId, role: MembershipRole.ADMIN, status: { not: MembershipStatus.REMOVED }, userId: { not: userId } },
+      });
+      if (otherAdmins === 0) {
+        throw new BadRequestException('Cannot remove the last company admin.');
+      }
+    }
+
+    await this.prisma.membership.update({
+      where: { userId_companyId: { userId, companyId } },
+      data: { status: MembershipStatus.REMOVED },
+    });
+
+    await this.auditLogsService.record({
+      actorUserId: user.id,
+      action: 'DELETE',
+      companyId,
+      entityType: 'Membership',
+      entityId: userId,
+      metadata: {
+        description: `${membership.user.name} was removed from ${membership.company.name} (user add-on cancelled).`,
+        module: 'Billing & Subscription',
+      },
+    });
+
+    return this.mapCompany(companyId);
+  }
+
+  private async mapCompany(companyId: number): Promise<WorkspaceBillingCompanySubscriptionItemResponseDto> {
+    const company = await this.findCompanyWithSubscriptionOrThrow(companyId);
+    return mapWorkspaceBillingCompanySubscription(company, new Date(), await this.prisma.addOn.findMany(UsageAddOnPriceQuery));
   }
 
   private async findCompanyWithSubscriptionOrThrow(companyId: number) {
