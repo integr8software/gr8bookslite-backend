@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { BankDepositStatus, ChartAccountStatus, Prisma } from '#gr8neo/prisma/books';
-import { MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
+import { AccessScopeLevel, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -48,7 +48,7 @@ export class BankDepositService {
 
   async list(user: AuthUser, branchUnitId: number) {
     const companyId = await this.authorize(user, PermissionAction.VIEW);
-    await this.assertBranch(companyId, branchUnitId);
+    await this.assertBranch(user, companyId, branchUnitId);
     const rows = await this.db.bankDeposit.findMany({
       where: { companyId, branchUnitId },
       include: bankDepositInclude,
@@ -61,18 +61,19 @@ export class BankDepositService {
     const companyId = await this.authorize(user, PermissionAction.VIEW);
     const row = await this.db.bankDeposit.findFirst({ where: { id: parsePositiveBigIntId(id), companyId }, include: bankDepositInclude });
     if (!row) throw new NotFoundException('Bank deposit not found.');
+    this.assertBranchAccess(user, row.branchUnitId);
     return this.map(row);
   }
 
   async availableReceipts(user: AuthUser, branchUnitId: number) {
     const companyId = await this.authorize(user, PermissionAction.VIEW);
-    await this.assertBranch(companyId, branchUnitId);
+    await this.assertBranch(user, companyId, branchUnitId);
     return this.findCandidates(this.db, companyId, branchUnitId);
   }
 
   async create(user: AuthUser, dto: CreateBankDepositDto) {
     const companyId = await this.authorize(user, PermissionAction.CREATE);
-    await this.assertBranch(companyId, dto.branchUnitId);
+    await this.assertBranch(user, companyId, dto.branchUnitId);
     const bankAccountId = parsePositiveBigIntId(dto.bankAccountId);
     const date = new Date(dto.depositDate);
     if (Number.isNaN(date.getTime())) throw new BadRequestException('A valid deposit date is required.');
@@ -83,7 +84,7 @@ export class BankDepositService {
       const result = await this.db.$transaction(async (tx) => {
         const bank = await tx.bankAccount.findFirst({ where: { id: bankAccountId, companyId, status: ChartAccountStatus.ACTIVE } });
         if (!bank) throw new BadRequestException('Select an active company bank account.');
-        const candidates = await this.findCandidates(tx, companyId, dto.branchUnitId);
+        const candidates = await this.findCandidates(tx, companyId, dto.branchUnitId, dto.sources);
         const chosen = dto.sources.map((source) =>
           candidates.find((candidate) => candidate.sourceType === source.sourceType && candidate.sourceId === source.sourceId),
         );
@@ -147,6 +148,7 @@ export class BankDepositService {
         include: { bankAccount: { include: { coa: true } }, items: { include: { sourceAccount: true } } },
       });
       if (!row) throw new NotFoundException('Bank deposit not found.');
+      this.assertBranchAccess(user, row.branchUnitId);
       if (row.status !== BankDepositStatus.DRAFT) throw new BadRequestException('Only a draft bank deposit can be posted.');
       if (!row.items.length || row.items.some((item) => item.releasedAt)) throw new ConflictException('Deposit receipts are no longer reserved.');
       const cashAccountIds = await this.cashAccountIds(tx, companyId);
@@ -227,6 +229,9 @@ export class BankDepositService {
     const companyId = await this.authorize(user, PermissionAction.CANCEL);
     const depositId = parsePositiveBigIntId(id);
     const result = await this.db.$transaction(async (tx) => {
+      const row = await tx.bankDeposit.findFirst({ where: { id: depositId, companyId }, select: { branchUnitId: true } });
+      if (!row) throw new NotFoundException('Bank deposit not found.');
+      this.assertBranchAccess(user, row.branchUnitId);
       const updated = await tx.bankDeposit.updateMany({
         where: { id: depositId, companyId, status: BankDepositStatus.DRAFT },
         data: { status: BankDepositStatus.CANCELLED, cancelledAt: new Date(), cancelledByUserId: user.id },
@@ -238,14 +243,33 @@ export class BankDepositService {
     return this.map(result);
   }
 
-  private async findCandidates(db: Db, companyId: number, branchUnitId: number): Promise<Candidate[]> {
+  private async findCandidates(db: Db, companyId: number, branchUnitId: number, sources?: CreateBankDepositDto['sources']): Promise<Candidate[]> {
     const cashIds = await this.cashAccountIds(db, companyId);
-    const headers = await db.journalEntryHeader.findMany({
-      where: { companyId, branchUnitId, referenceType: { in: ['OR', 'CR'] }, status: 'Posted' },
-      include: { details: true },
-      orderBy: { transactionDate: 'desc' },
-      take: 1000,
-    });
+    const where = {
+      companyId,
+      branchUnitId,
+      referenceType: { in: ['OR', 'CR'] },
+      status: 'Posted',
+      ...(sources ? { OR: sources.map((source) => ({ referenceType: source.sourceType, referenceId: parsePositiveBigIntId(source.sourceId) })) } : {}),
+    };
+    const headers: Prisma.JournalEntryHeaderGetPayload<{ include: { details: true } }>[] = [];
+    if (sources) {
+      headers.push(...(await db.journalEntryHeader.findMany({ where, include: { details: true } })));
+    } else {
+      let cursor: bigint | undefined;
+      while (true) {
+        const batch = await db.journalEntryHeader.findMany({
+          where,
+          include: { details: true },
+          orderBy: [{ transactionDate: 'desc' }, { id: 'desc' }],
+          take: 1000,
+          ...(cursor === undefined ? {} : { cursor: { id: cursor }, skip: 1 }),
+        });
+        headers.push(...batch);
+        if (batch.length < 1000) break;
+        cursor = batch[batch.length - 1].id;
+      }
+    }
     const officialIds = headers.filter((header) => header.referenceType === 'OR').map((header) => header.referenceId);
     const collectionIds = headers.filter((header) => header.referenceType === 'CR').map((header) => header.referenceId);
     const [reserved, official, collection] = await Promise.all([
@@ -334,10 +358,19 @@ export class BankDepositService {
     return companyId;
   }
 
-  private async assertBranch(companyId: number, branchUnitId: number) {
+  private assertBranchAccess(user: AuthUser, branchUnitId: number) {
+    const reserved =
+      user.role === AppRole.SUPER_ADMIN ||
+      (user.membershipStatus === MembershipStatus.ACTIVE && (user.role === AppRole.ADMIN || user.membershipRole === MembershipRole.ADMIN));
+    if (!reserved && user.accessScope !== AccessScopeLevel.COMPANY && !user.userModules.byBranch.some((branch) => branch.branchUnitId === branchUnitId))
+      throw new ForbiddenException('You do not have access to this branch.');
+  }
+
+  private async assertBranch(user: AuthUser, companyId: number, branchUnitId: number) {
     if (!Number.isSafeInteger(branchUnitId) || branchUnitId <= 0) throw new BadRequestException('Select a branch.');
     const branch = await this.core.findFirstCompanyUnit({ where: { id: branchUnitId, companyId, isActive: true }, select: { id: true } });
     if (!branch) throw new BadRequestException('Select an active company branch.');
+    this.assertBranchAccess(user, branchUnitId);
   }
 
   private map(row: Prisma.BankDepositGetPayload<{ include: typeof bankDepositInclude }>) {

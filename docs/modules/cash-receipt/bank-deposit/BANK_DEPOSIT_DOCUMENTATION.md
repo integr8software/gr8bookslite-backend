@@ -6,13 +6,15 @@
 
 Creating a draft validates company, branch, destination bank, receipt status, currency, exchange rate, and source availability in one transaction. The deposit amount is derived from source cash debits; the client does not submit an amount. Posting rechecks every receipt and creates one balanced `BD` journal: debit the selected bank account and credit each source cash account. It does not create new income. Posted deposits cannot be cancelled through this module; adjustments require a separate approved reversal workflow.
 
+Branch-scoped users may list, inspect, create, post, and cancel deposits only for their assigned branches. Company-scoped users and reserved admin roles retain their existing company-wide access. Available receipts are read in ordered batches so older eligible receipts remain selectable beyond the first 1,000 journals; draft creation checks only its submitted source receipts.
+
 ## Current limitations
 
 - Eligible sources are Official Receipt and Collection Receipt only. Acknowledgement and Provisional Receipt require an explicit business decision before inclusion.
 - A receipt with split cash debit lines is excluded. Partial deposits are not supported.
 - The existing Bank Reconciliation screen is still frontend sample data; it does not yet consume posted `BD` journals. A real reconciliation integration needs its own persistent backend workflow.
 - Approval Management does not yet have a `BD` transition handler. This module currently posts directly when the user has `BD:UPDATE` permission. A required approval policy needs an explicit `FOR_APPROVAL` workflow and handler before activation.
-- The available receipt query reads at most the latest 1,000 posted receipt journals per branch. Pagination should be added for high volume branches.
+- The available receipt API returns all eligible receipts in one response. The backend reads journals in batches, but a paginated API contract may be needed for very high volume branches.
 
 ## Verification
 

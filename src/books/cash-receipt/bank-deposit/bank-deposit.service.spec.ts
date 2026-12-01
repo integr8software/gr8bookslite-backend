@@ -1,5 +1,6 @@
-import { BadRequestException } from '@nestjs/common';
-import { BankDepositStatus } from '#gr8neo/prisma/books';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
+import { BankDepositStatus, ChartAccountStatus } from '#gr8neo/prisma/books';
+import { AccessScopeLevel, MembershipStatus } from '#gr8neo/prisma/core';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { BankDepositService } from './bank-deposit.service';
@@ -58,6 +59,7 @@ describe('BankDepositService state transitions', () => {
     };
     const tx = {
       bankDeposit: {
+        findFirst: jest.fn().mockResolvedValue({ branchUnitId: 4 }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         findUniqueOrThrow: jest.fn().mockResolvedValue(row),
       },
@@ -75,5 +77,86 @@ describe('BankDepositService state transitions', () => {
       where: { bankDepositId: 1n, companyId: 3, releasedAt: null },
       data: { releasedAt: expect.any(Date) },
     });
+  });
+
+  it('blocks a branch-scoped user from another branch in list, fetch, create, post, cancel, and receipt lookup', async () => {
+    const branchUser = {
+      id: 8,
+      companyId: 3,
+      role: AppRole.USER,
+      membershipStatus: MembershipStatus.ACTIVE,
+      accessScope: AccessScopeLevel.BRANCH,
+      permissions: ['BD:VIEW', 'BD:CREATE', 'BD:UPDATE', 'BD:CANCEL'],
+      userModules: { byBranch: [{ branchUnitId: 4 }] },
+    } as unknown as AuthUser;
+    const db = {
+      bankDeposit: { findMany: jest.fn(), findFirst: jest.fn().mockResolvedValue({ branchUnitId: 5 }) },
+      $transaction: jest.fn(),
+    };
+    db.$transaction.mockImplementation(async (callback: (client: typeof db) => Promise<unknown>) => callback(db));
+    const service = new BankDepositService(
+      { persistence: db } as never,
+      {
+        ...core,
+        findFirstCompanyUnit: jest.fn().mockResolvedValue({ id: 5 }),
+      } as never,
+    );
+
+    const create = { branchUnitId: 5, depositDate: '2026-12-01', bankAccountId: '9', sources: [{ sourceType: 'OR' as const, sourceId: '12' }] };
+    await expect(service.list(branchUser, 5)).rejects.toThrow(ForbiddenException);
+    await expect(service.availableReceipts(branchUser, 5)).rejects.toThrow(ForbiddenException);
+    await expect(service.create(branchUser, create)).rejects.toThrow(ForbiddenException);
+    await expect(service.one(branchUser, '1')).rejects.toThrow(ForbiddenException);
+    await expect(service.post(branchUser, '1')).rejects.toThrow(ForbiddenException);
+    await expect(service.cancel(branchUser, '1')).rejects.toThrow(ForbiddenException);
+    expect(db.bankDeposit.findMany).not.toHaveBeenCalled();
+  });
+
+  it('includes an eligible older receipt after the first 1,000 posted journals', async () => {
+    const recent = Array.from({ length: 1000 }, (_, index) => ({
+      id: BigInt(2000 - index),
+      referenceType: 'OR',
+      referenceId: BigInt(1000 - index),
+      exchangeRate: 1,
+      details: [],
+    }));
+    const older = { id: 1n, referenceType: 'OR', referenceId: 2001n, exchangeRate: 1, details: [{ accountId: 11n, debit: 500, credit: 0 }] };
+    const findMany = jest.fn().mockResolvedValueOnce(recent).mockResolvedValueOnce([older]);
+    const db = {
+      companyAccountMapping: { findUnique: jest.fn().mockResolvedValue({ chartAccountId: 10n }) },
+      chartAccount: {
+        findMany: jest.fn().mockResolvedValue([
+          { id: 10n, parentAccountId: null, isPostingAccount: false, status: ChartAccountStatus.ACTIVE },
+          { id: 11n, parentAccountId: 10n, isPostingAccount: true, status: ChartAccountStatus.ACTIVE },
+        ]),
+      },
+      journalEntryHeader: { findMany },
+      bankDepositItem: { findMany: jest.fn().mockResolvedValue([]) },
+      officialReceipt: {
+        findMany: jest
+          .fn()
+          .mockResolvedValue([
+            { id: 2001n, transactionNo: 'OR-2001', documentDate: new Date('2026-01-01'), partyNameSnapshot: 'Customer', currencyCode: 'PHP' },
+          ]),
+      },
+      collectionReceipt: { findMany: jest.fn().mockResolvedValue([]) },
+    };
+    const service = new BankDepositService({ persistence: db } as never, core as never);
+
+    await expect(service.availableReceipts(user, 4)).resolves.toEqual([
+      {
+        sourceType: 'OR',
+        sourceId: '2001',
+        sourceNo: 'OR-2001',
+        date: '2026-01-01',
+        party: 'Customer',
+        currencyCode: 'PHP',
+        exchangeRate: 1,
+        amount: 500,
+        sourceAccountId: '11',
+      },
+    ]);
+    expect(findMany).toHaveBeenCalledTimes(2);
+    expect(findMany.mock.calls[1][0]).toMatchObject({ cursor: { id: 1001n }, skip: 1 });
   });
 });
