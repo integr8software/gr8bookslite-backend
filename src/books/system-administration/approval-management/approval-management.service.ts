@@ -29,6 +29,8 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { hasReservedRoleAccess } from '../../../common/utils/module-access.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
+import { RealtimeRooms } from '../../../core/realtime/realtime.constants';
+import { RealtimeService } from '../../../core/realtime/realtime.service';
 import { stringifyAuditMetadataValue } from '../../../common/utils/audit-metadata.util';
 import {
   formatTransactionNumber,
@@ -62,6 +64,7 @@ export class ApprovalManagementService {
     private readonly core: CoreLookupService,
     private readonly moduleSettings: CashAdvanceSettingsService,
     private readonly cashAdvanceSettlement: CashAdvanceSettlementService,
+    private readonly realtime: RealtimeService,
     @Optional() private readonly purchaseOrders?: PurchaseOrderService,
   ) {}
 
@@ -663,7 +666,7 @@ export class ApprovalManagementService {
     let approvedAmount: Prisma.Decimal | null = null;
     let amountAudit: Record<string, unknown> = {};
 
-    await this.prisma.$transaction(async (tx) => {
+    const requesterUserId = await this.prisma.$transaction(async (tx) => {
       const approvalTx = this.approvalDb(tx);
 
       if (isCashAdvance) {
@@ -836,8 +839,9 @@ export class ApprovalManagementService {
           },
         });
       }
-      if (willComplete) await this.notifyRequesterOfDecision(tx, context, companyId, 'approved', remarks);
+      return willComplete ? this.notifyRequesterOfDecision(tx, context, companyId, 'approved', remarks) : null;
     });
+    this.emitDecisionSignals(requesterUserId, companyId, context.header.referenceType);
 
     return this.mapUpdatedApprovalTransaction(context, user.id);
   }
@@ -860,7 +864,7 @@ export class ApprovalManagementService {
 
     const now = new Date();
 
-    await this.prisma.$transaction(async (tx) => {
+    const requesterUserId = await this.prisma.$transaction(async (tx) => {
       const approvalTx = this.approvalDb(tx);
 
       await approvalTx.approvalTransactionApprover.update({
@@ -915,8 +919,9 @@ export class ApprovalManagementService {
           },
         });
       }
-      await this.notifyRequesterOfDecision(tx, context, companyId, 'rejected', remarks);
+      return this.notifyRequesterOfDecision(tx, context, companyId, 'rejected', remarks);
     });
+    this.emitDecisionSignals(requesterUserId, companyId, context.header.referenceType);
 
     return this.mapUpdatedApprovalTransaction(context, user.id);
   }
@@ -938,7 +943,7 @@ export class ApprovalManagementService {
     });
 
     const now = new Date();
-    await this.prisma.$transaction(async (tx) => {
+    const requesterUserId = await this.prisma.$transaction(async (tx) => {
       const approvalTx = this.approvalDb(tx);
       await approvalTx.approvalTransactionApprover.update({
         where: { transactionId_userId: { transactionId: context.progress.id, userId: user.id } },
@@ -983,8 +988,9 @@ export class ApprovalManagementService {
           },
         });
       }
-      await this.notifyRequesterOfDecision(tx, context, companyId, 'returned', remarks);
+      return this.notifyRequesterOfDecision(tx, context, companyId, 'returned', remarks);
     });
+    this.emitDecisionSignals(requesterUserId, companyId, context.header.referenceType);
 
     return this.mapUpdatedApprovalTransaction(context, user.id);
   }
@@ -995,9 +1001,9 @@ export class ApprovalManagementService {
     companyId: number,
     outcome: 'approved' | 'rejected' | 'returned',
     remarks: string | null,
-  ) {
+  ): Promise<number | null> {
     const auditTarget = getApprovalAuditTarget(context.header.referenceType);
-    if (!auditTarget) return;
+    if (!auditTarget) return null;
 
     const creationEvents = await this.core.findManyAuditLogs({
       where: {
@@ -1008,7 +1014,7 @@ export class ApprovalManagementService {
       orderBy: [{ createdAt: 'asc' }, { id: 'asc' }],
     });
     const requesterUserId = creationEvents.find((event) => event.action.trim().toUpperCase().startsWith('CREATE'))?.actorUserId;
-    if (typeof requesterUserId !== 'number') return;
+    if (typeof requesterUserId !== 'number') return null;
 
     const titleByOutcome = {
       approved: 'Approval completed',
@@ -1030,6 +1036,13 @@ export class ApprovalManagementService {
         (${randomUUID()}::uuid, ${companyId}, ${requesterUserId}, ${titleByOutcome[outcome]}, ${body},
           ${context.header.referenceType}, ${context.header.referenceId.toString()}, FALSE, CURRENT_TIMESTAMP)
     `);
+    return requesterUserId;
+  }
+
+  // Call only after the decision transaction has resolved, so a rolled-back decision never signals.
+  private emitDecisionSignals(requesterUserId: number | null, companyId: number, moduleScope: string) {
+    if (requesterUserId !== null) this.realtime.emit(RealtimeRooms.user(requesterUserId), 'notifications.changed', { source: 'approval' });
+    this.realtime.emit(RealtimeRooms.company(companyId), 'approvals.changed', { moduleScope });
   }
 
   private async assertTransactionModuleExists(moduleCode: string) {
