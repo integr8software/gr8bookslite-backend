@@ -6,6 +6,7 @@ import { BillingRefundService } from './billing-refund.service';
 import { PaymongoRequestException } from './paymongo.service';
 
 type Refund = { amountInCents: number; status: BillingRefundStatus };
+type Row = { id: number; externalRefundId: string | null; status: BillingRefundStatus; [key: string]: unknown };
 
 describe('BillingRefundService', () => {
   const superAdmin = { id: 7, role: AppRole.SUPER_ADMIN } as AuthUser;
@@ -17,7 +18,7 @@ describe('BillingRefundService', () => {
       refunds?: Refund[];
       createRefund?: jest.Mock;
       retrievePaymentIntent?: jest.Mock;
-      matchedRefunds?: Array<{ id: number; externalRefundId: string | null }>;
+      rows?: Row[];
     } = {},
   ) {
     const attempt =
@@ -35,22 +36,35 @@ describe('BillingRefundService', () => {
             ...overrides.attempt,
           };
 
+    // In-memory billing_refunds table so tests can assert the final row state.
+    const rows: Row[] = overrides.rows ?? [];
+    const matches = (row: Row, where: Record<string, unknown>) => Object.entries(where).every(([key, value]) => row[key] === value);
+
     const tx = {
       $queryRaw: jest.fn().mockResolvedValue([{ id: 1 }]),
       billingPaymentAttempt: { findUnique: jest.fn().mockResolvedValue(attempt) },
-      billingRefund: { create: jest.fn().mockResolvedValue({ id: 55 }) },
+      billingRefund: {
+        create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
+          const row = { ...data, id: 55, externalRefundId: null, status: BillingRefundStatus.PENDING };
+          rows.push(row);
+          return Promise.resolve(row);
+        }),
+      },
     };
 
-    const matchedRefunds = overrides.matchedRefunds ?? [];
     const prisma = {
       $transaction: jest.fn((cb: (client: typeof tx) => Promise<unknown>) => cb(tx)),
       billingRefund: {
-        update: jest.fn().mockResolvedValue({}),
-        findUnique: jest.fn(({ where }: { where: { id?: number; externalRefundId?: string } }) =>
-          Promise.resolve(
-            matchedRefunds.find((row) => (where.id !== undefined ? row.id === where.id : row.externalRefundId === where.externalRefundId)) ?? null,
-          ),
-        ),
+        findUnique: jest.fn(({ where }: { where: Record<string, unknown> }) => Promise.resolve(rows.find((row) => matches(row, where)) ?? null)),
+        update: jest.fn(({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+          const row = rows.find((candidate) => matches(candidate, where));
+          return Promise.resolve(row && Object.assign(row, data));
+        }),
+        updateMany: jest.fn(({ where, data }: { where: Record<string, unknown>; data: Record<string, unknown> }) => {
+          const hits = rows.filter((row) => matches(row, where));
+          hits.forEach((row) => Object.assign(row, data));
+          return Promise.resolve({ count: hits.length });
+        }),
       },
     };
 
@@ -60,7 +74,7 @@ describe('BillingRefundService', () => {
     };
 
     const service = new BillingRefundService({ persistence: prisma } as never, paymongo as never);
-    return { service, prisma, tx, paymongo };
+    return { service, prisma, tx, paymongo, rows };
   }
 
   it('refuses non-super-admin', async () => {
@@ -100,7 +114,7 @@ describe('BillingRefundService', () => {
   });
 
   it('uses externalPaymentId and stores provider id + SUCCEEDED', async () => {
-    const { service, tx, prisma, paymongo } = createService();
+    const { service, tx, paymongo, rows } = createService();
     await service.refundPayment(superAdmin, 1, 1, { ...dto, notes: 'dup charge' });
 
     expect(tx.billingRefund.create).toHaveBeenCalledWith({
@@ -121,10 +135,20 @@ describe('BillingRefundService', () => {
       notes: 'dup charge',
       metadata: { billing_refund_id: '55', company_id: '1' },
     });
-    expect(prisma.billingRefund.update).toHaveBeenCalledWith({
-      where: { id: 55 },
-      data: expect.objectContaining({ externalRefundId: 'ref_1', status: 'SUCCEEDED' }),
+    expect(rows[0]).toMatchObject({ externalRefundId: 'ref_1', status: 'SUCCEEDED', rawProviderPayload: { data: { id: 'ref_1' } } });
+  });
+
+  it('post-call update does not overwrite a status the webhook already finalized', async () => {
+    let rowsRef: Row[] = [];
+    const createRefund = jest.fn(() => {
+      // Webhook lands between PayMongo accepting the refund and our post-call write.
+      Object.assign(rowsRef[0], { externalRefundId: 'ref_1', status: BillingRefundStatus.SUCCEEDED });
+      return Promise.resolve({ data: { id: 'ref_1', attributes: { status: 'pending' } } });
     });
+    const { service, rows } = createService({ createRefund });
+    rowsRef = rows;
+    await service.refundPayment(superAdmin, 1, 1, dto);
+    expect(rows[0]).toMatchObject({ externalRefundId: 'ref_1', status: 'SUCCEEDED' });
   });
 
   it('resolves payment id from the payment intent', async () => {
@@ -136,82 +160,75 @@ describe('BillingRefundService', () => {
   });
 
   it('fails cleanly when no PayMongo payment exists', async () => {
-    const { service, prisma, paymongo } = createService({ attempt: { externalPaymentId: null, externalPaymentIntentId: null } });
+    const { service, rows, paymongo } = createService({ attempt: { externalPaymentId: null, externalPaymentIntentId: null } });
     await expect(service.refundPayment(superAdmin, 1, 1, dto)).rejects.toThrow(
       new BadRequestException('No PayMongo payment is linked to this record, so it cannot be refunded here.'),
     );
-    expect(prisma.billingRefund.update).toHaveBeenCalledWith({
-      where: { id: 55 },
-      data: expect.objectContaining({ status: BillingRefundStatus.FAILED, failureMessage: expect.any(String) }),
-    });
+    expect(rows[0]).toMatchObject({ status: 'FAILED', failureMessage: 'No PayMongo payment is linked to this record, so it cannot be refunded here.' });
     expect(paymongo.createRefund).not.toHaveBeenCalled();
   });
 
   it('marks refund FAILED when the payment intent lookup fails, without calling createRefund', async () => {
     const retrievePaymentIntent = jest.fn().mockRejectedValue(new PaymongoRequestException('No such payment intent', {} as never));
-    const { service, prisma, paymongo } = createService({ attempt: { externalPaymentId: null, externalPaymentIntentId: 'pi_1' }, retrievePaymentIntent });
+    const { service, rows, paymongo } = createService({ attempt: { externalPaymentId: null, externalPaymentIntentId: 'pi_1' }, retrievePaymentIntent });
     await expect(service.refundPayment(superAdmin, 1, 1, dto)).rejects.toThrow(new BadRequestException('No such payment intent'));
-    expect(prisma.billingRefund.update).toHaveBeenCalledWith({ where: { id: 55 }, data: { status: 'FAILED', failureMessage: 'No such payment intent' } });
+    expect(rows[0]).toMatchObject({ status: 'FAILED', failureMessage: 'No such payment intent' });
     expect(paymongo.createRefund).not.toHaveBeenCalled();
   });
 
   it('marks refund FAILED and frees the balance when PayMongo errors', async () => {
     const createRefund = jest.fn().mockRejectedValue(new PaymongoRequestException('Payment is no longer refundable', {} as never));
-    const { service, prisma } = createService({ createRefund });
+    const { service, rows } = createService({ createRefund });
     const error = await service.refundPayment(superAdmin, 1, 1, dto).catch((e: unknown) => e);
     expect(error).toBeInstanceOf(BadRequestException);
     expect((error as Error).message).toBe('Payment is no longer refundable');
-    expect(prisma.billingRefund.update).toHaveBeenCalledWith({
-      where: { id: 55 },
-      data: { status: 'FAILED', failureMessage: 'Payment is no longer refundable' },
-    });
+    expect(rows[0]).toMatchObject({ status: 'FAILED', failureMessage: 'Payment is no longer refundable' });
   });
 
   it('leaves refund PENDING when PayMongo call fails with a non-provider error', async () => {
     const createRefund = jest.fn().mockRejectedValue(new TypeError('fetch failed'));
-    const { service, prisma } = createService({ createRefund });
+    const { service, rows } = createService({ createRefund });
     await expect(service.refundPayment(superAdmin, 1, 1, dto)).rejects.toThrow(
       new InternalServerErrorException('Refund status is unknown; it will update when PayMongo confirms.'),
     );
-    expect(prisma.billingRefund.update).not.toHaveBeenCalled();
+    expect(rows[0]).toMatchObject({ status: 'PENDING', externalRefundId: null });
   });
 
   it('applyProviderRefundUpdate maps succeeded/failed by externalRefundId', async () => {
-    const { service, prisma } = createService({ matchedRefunds: [{ id: 55, externalRefundId: 'ref_1' }] });
+    const pending = (id: number, externalRefundId: string): Row => ({ id, externalRefundId, status: BillingRefundStatus.PENDING });
+    const { service, rows } = createService({ rows: [pending(55, 'ref_1'), pending(56, 'ref_2'), pending(57, 'ref_3')] });
 
-    await expect(service.applyProviderRefundUpdate({ id: 'ref_1', status: 'succeeded', payload: {} })).resolves.toBe(true);
-    expect(prisma.billingRefund.update).toHaveBeenLastCalledWith({
-      where: { id: 55 },
-      data: { externalRefundId: 'ref_1', status: 'SUCCEEDED', rawProviderPayload: {} },
-    });
+    await expect(service.applyProviderRefundUpdate({ id: 'ref_1', status: 'succeeded', payload: { a: 1 } })).resolves.toBe(true);
+    await expect(service.applyProviderRefundUpdate({ id: 'ref_2', status: 'failed', payload: {} })).resolves.toBe(true);
+    await expect(service.applyProviderRefundUpdate({ id: 'ref_3', status: 'processing', payload: {} })).resolves.toBe(true);
+    expect(rows.map((row) => row.status)).toEqual(['SUCCEEDED', 'FAILED', 'PENDING']);
+    expect(rows[0].rawProviderPayload).toEqual({ a: 1 });
 
-    await service.applyProviderRefundUpdate({ id: 'ref_1', status: 'failed', payload: {} });
-    expect(prisma.billingRefund.update).toHaveBeenLastCalledWith({ where: { id: 55 }, data: expect.objectContaining({ status: 'FAILED' }) });
-
-    await service.applyProviderRefundUpdate({ id: 'ref_1', status: 'pending', payload: {} });
-    expect(prisma.billingRefund.update).toHaveBeenLastCalledWith({ where: { id: 55 }, data: expect.objectContaining({ status: 'PENDING' }) });
-
-    prisma.billingRefund.update.mockClear();
     await expect(service.applyProviderRefundUpdate({ id: 'ref_unknown', status: 'succeeded', payload: {} })).resolves.toBe(false);
-    expect(prisma.billingRefund.update).not.toHaveBeenCalled();
+  });
+
+  it('does not regress SUCCEEDED to PENDING on a late pending webhook', async () => {
+    const { service, rows } = createService({ rows: [{ id: 55, externalRefundId: 'ref_1', status: BillingRefundStatus.SUCCEEDED }] });
+    await expect(service.applyProviderRefundUpdate({ id: 'ref_1', status: 'pending', payload: {} })).resolves.toBe(true);
+    await service.applyProviderRefundUpdate({ id: 'ref_1', status: 'failed', payload: {} });
+    expect(rows[0].status).toBe('SUCCEEDED');
   });
 
   it('applyProviderRefundUpdate falls back to metadata billing_refund_id', async () => {
-    const { service, prisma } = createService({ matchedRefunds: [{ id: 55, externalRefundId: null }] });
+    const { service, rows } = createService({ rows: [{ id: 55, externalRefundId: null, status: BillingRefundStatus.PENDING }] });
     const resource = { id: 'ref_2', attributes: { status: 'succeeded', metadata: { billing_refund_id: '55' } } };
 
     await expect(service.applyProviderRefundUpdate({ id: 'ref_2', status: 'succeeded', payload: resource })).resolves.toBe(true);
-    expect(prisma.billingRefund.update).toHaveBeenLastCalledWith({
-      where: { id: 55 },
-      data: { externalRefundId: 'ref_2', status: 'SUCCEEDED', rawProviderPayload: resource },
-    });
+    expect(rows[0]).toMatchObject({ externalRefundId: 'ref_2', status: 'SUCCEEDED', rawProviderPayload: resource });
 
-    // payload given as the attributes object only
-    await expect(service.applyProviderRefundUpdate({ id: 'ref_2', status: 'failed', payload: resource.attributes })).resolves.toBe(true);
-    expect(prisma.billingRefund.update).toHaveBeenLastCalledWith({
-      where: { id: 55 },
-      data: expect.objectContaining({ externalRefundId: 'ref_2', status: 'FAILED' }),
-    });
+    // payload given as the attributes object only, for a row that is already terminal: link it, keep its status
+    const terminal = createService({ rows: [{ id: 55, externalRefundId: null, status: BillingRefundStatus.FAILED }] });
+    await expect(terminal.service.applyProviderRefundUpdate({ id: 'ref_2', status: 'succeeded', payload: resource.attributes })).resolves.toBe(true);
+    expect(terminal.rows[0]).toMatchObject({ externalRefundId: 'ref_2', status: 'FAILED' });
+
+    // never re-point a row linked to a different PayMongo refund
+    const linked = createService({ rows: [{ id: 55, externalRefundId: 'ref_other', status: BillingRefundStatus.PENDING }] });
+    await expect(linked.service.applyProviderRefundUpdate({ id: 'ref_2', status: 'succeeded', payload: resource })).resolves.toBe(false);
 
     await expect(
       service.applyProviderRefundUpdate({ id: 'ref_3', status: 'succeeded', payload: { attributes: { metadata: { billing_refund_id: '999' } } } }),

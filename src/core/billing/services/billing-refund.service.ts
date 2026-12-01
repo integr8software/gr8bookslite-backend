@@ -101,8 +101,9 @@ export class BillingRefundService {
       throw new InternalServerErrorException('Refund status is unknown; it will update when PayMongo confirms.');
     }
 
-    await this.prisma.billingRefund.update({
-      where: { id: refund.id },
+    // SUCCEEDED/FAILED are terminal: a webhook may already have settled this row while the call was in flight.
+    await this.prisma.billingRefund.updateMany({
+      where: { id: refund.id, status: BillingRefundStatus.PENDING },
       data: {
         externalRefundId: response?.data?.id ?? null,
         status: toRefundStatus(response?.data?.attributes?.status),
@@ -139,10 +140,14 @@ export class BillingRefundService {
 
     if (!row) return false;
 
-    await this.prisma.billingRefund.update({
-      where: { id: row.id },
+    // Only PENDING rows change status; SUCCEEDED/FAILED are terminal, so late or out-of-order webhooks cannot regress them.
+    const { count } = await this.prisma.billingRefund.updateMany({
+      where: { id: row.id, status: BillingRefundStatus.PENDING },
       data: { externalRefundId: refund.id, status: toRefundStatus(refund.status), rawProviderPayload: refund.payload as Prisma.InputJsonValue },
     });
+    if (count === 0 && row.externalRefundId === null) {
+      await this.prisma.billingRefund.updateMany({ where: { id: row.id, externalRefundId: null }, data: { externalRefundId: refund.id } });
+    }
     return true;
   }
 }
