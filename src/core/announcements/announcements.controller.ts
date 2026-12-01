@@ -4,7 +4,7 @@ import { CurrentUser } from '../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../auth/guards/jwt-auth.guard';
 import { AnnouncementsService } from './announcements.service';
-import { ActiveAnnouncementsResponseDto } from './dto/active-announcement-response.dto';
+import { ActiveAnnouncementsResponseDto, AnnouncementMessageResponseDto } from './dto/active-announcement-response.dto';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -22,12 +22,14 @@ export class AnnouncementsController {
 
   @Patch(':id/read')
   @ApiOperation({ summary: 'Mark a visible announcement as read' })
+  @ApiOkResponse({ type: AnnouncementMessageResponseDto })
   read(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.announcementsService.read(user, id);
   }
 
   @Patch(':id/acknowledge')
   @ApiOperation({ summary: 'Acknowledge a visible CRITICAL announcement (also marks it read)' })
+  @ApiOkResponse({ type: AnnouncementMessageResponseDto })
   acknowledge(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.announcementsService.acknowledge(user, id);
   }

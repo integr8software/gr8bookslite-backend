@@ -15,3 +15,7 @@ export class ActiveAnnouncementDto {
 export class ActiveAnnouncementsResponseDto {
   @ApiProperty({ type: [ActiveAnnouncementDto] }) announcements!: ActiveAnnouncementDto[];
 }
+
+export class AnnouncementMessageResponseDto {
+  @ApiProperty() message!: string;
+}

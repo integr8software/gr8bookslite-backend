@@ -3800,7 +3800,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementMessageResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -3829,7 +3836,14 @@
         ],
         "responses": {
           "200": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AnnouncementMessageResponseDto"
+                }
+              }
+            }
           }
         },
         "security": [
@@ -37939,6 +37953,17 @@
           "expiresAt",
           "isRead",
           "isAcknowledged"
+        ]
+      },
+      "AnnouncementMessageResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
         ]
       },
       "ActiveAnnouncementsResponseDto": {
