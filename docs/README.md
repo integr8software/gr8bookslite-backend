@@ -54,6 +54,8 @@ Feature-specific analysis, plans, verification, and reusable APIs.
 - `modules/system-administration/approval-management/` - Approval Management workflow rules, approval transactions, frontend contract, and backend status synchronization
 - [Master Add-Ons](modules/system-administration/MASTER_ADD_ONS_DOCUMENTATION.md) covers the Super Admin module add-on catalog, company grants, entitlement merge, and billing totals.
 - `modules/tax/` - tax and default-account APIs
+- [Realtime](modules/realtime/README.md) covers the Socket.IO ticket flow, rooms, event contract and the staging IIS/PM2 deploy note.
+- [Announcements](modules/announcements/README.md) covers the announcement lifecycle, recipient visibility rule, time handling, and read/acknowledge API.
 
 ## Agent Instructions
 
