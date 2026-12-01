@@ -21,8 +21,13 @@ export const WorkspaceBillingSubscriptionCompanyInclude = {
     },
   },
   units: {
-    where: { isActive: true, type: CompanyUnitType.SATELLITE },
-    select: { id: true },
+    where: { isActive: true, type: { in: [CompanyUnitType.BRANCH, CompanyUnitType.SATELLITE] } },
+    select: { id: true, name: true, type: true },
+    orderBy: { name: 'asc' },
+  },
+  memberships: {
+    where: { status: { not: MembershipStatus.REMOVED } },
+    select: { role: true, user: { select: { id: true, name: true, email: true } } },
   },
   createdByUser: {
     select: {
@@ -70,6 +75,7 @@ export const WorkspaceBillingSubscriptionCompanyInclude = {
         include: {
           paymentAttempts: {
             orderBy: [{ createdAt: 'desc' }],
+            include: { refunds: { select: { amountInCents: true, status: true } } },
           },
         },
       },
@@ -82,6 +88,7 @@ export const WorkspaceBillingSubscriptionCompanyInclude = {
     orderBy: [{ createdAt: 'desc' }],
     include: {
       subscriptionInvoice: true,
+      refunds: { select: { amountInCents: true, status: true } },
     },
   },
 } satisfies Prisma.CompanyInclude;

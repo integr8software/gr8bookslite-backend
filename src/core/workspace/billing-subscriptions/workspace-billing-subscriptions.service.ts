@@ -80,6 +80,7 @@ export class WorkspaceBillingSubscriptionsService {
       summary,
       companies: mappedCompanies,
       paymentMethods: [...paymentMethodsByExternalId.values()],
+      canRefund: user.role === AppRole.SUPER_ADMIN,
     };
   }
 

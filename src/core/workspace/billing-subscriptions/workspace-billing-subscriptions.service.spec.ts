@@ -25,6 +25,8 @@ describe('WorkspaceBillingSubscriptionsService', () => {
       status: CompanyStatus.ACTIVE,
       createdAt: now,
       _count: { units: 2, memberships: 5 },
+      units: [],
+      memberships: [],
       createdByUser: null,
       billingPaymentMethods: [
         {
@@ -172,6 +174,7 @@ describe('WorkspaceBillingSubscriptionsService', () => {
     expect(response.companies).toHaveLength(2);
     expect(response.paymentMethods).toHaveLength(1);
     expect(response.paymentMethods[0]?.externalPaymentMethodId).toBe('pm_visa_4242');
+    expect(response.canRefund).toBe(true);
   });
 
   it('scopes company query to non-removed memberships for regular ADMIN users', async () => {
@@ -188,6 +191,7 @@ describe('WorkspaceBillingSubscriptionsService', () => {
     } as never;
 
     const response = await service.findAll(adminUser);
+    expect(response.canRefund).toBe(false);
 
     const [callArgs] = companyFindMany.mock.calls[0] ?? [];
     expect(callArgs?.where).toEqual({

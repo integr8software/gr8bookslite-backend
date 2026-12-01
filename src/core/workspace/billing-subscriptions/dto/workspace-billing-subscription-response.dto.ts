@@ -1,5 +1,5 @@
 import { ApiProperty } from '@nestjs/swagger';
-import { BillingCycle, BillingMode, SubscriptionStatus, SubscriptionUsageMetric } from '#gr8neo/prisma/core';
+import { BillingCycle, BillingMode, MembershipRole, SubscriptionStatus, SubscriptionUsageMetric } from '#gr8neo/prisma/core';
 import { WorkspaceBillingRenewalStates, type WorkspaceBillingRenewalStateCode } from '../utils/renewal-state.util';
 
 export class WorkspaceBillingAddOnReductionTierResponseDto {
@@ -239,6 +239,37 @@ export class WorkspaceBillingPaymentItemResponseDto {
 
   @ApiProperty({ nullable: true })
   providerReference!: string | null;
+
+  @ApiProperty({ description: 'Sum of SUCCEEDED and PENDING refunds on this payment.' })
+  refundedInCents!: number;
+
+  @ApiProperty({ description: 'Amount still refundable. Always 0 for paid-invoice fallback rows (their id is an invoice id).' })
+  refundableInCents!: number;
+}
+
+export class WorkspaceBillingBillableUnitResponseDto {
+  @ApiProperty()
+  id!: number;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty({ enum: ['BRANCH', 'SATELLITE'] })
+  type!: 'BRANCH' | 'SATELLITE';
+}
+
+export class WorkspaceBillingMemberResponseDto {
+  @ApiProperty()
+  userId!: number;
+
+  @ApiProperty()
+  name!: string;
+
+  @ApiProperty()
+  email!: string;
+
+  @ApiProperty({ enum: MembershipRole, enumName: 'MembershipRole' })
+  role!: MembershipRole;
 }
 
 export class WorkspaceBillingCompanySubscriptionItemResponseDto {
@@ -310,6 +341,12 @@ export class WorkspaceBillingCompanySubscriptionItemResponseDto {
 
   @ApiProperty({ type: () => [WorkspaceBillingPaymentItemResponseDto] })
   payments!: WorkspaceBillingPaymentItemResponseDto[];
+
+  @ApiProperty({ type: () => [WorkspaceBillingBillableUnitResponseDto], description: 'Active branches and satellites.' })
+  billableUnits!: WorkspaceBillingBillableUnitResponseDto[];
+
+  @ApiProperty({ type: () => [WorkspaceBillingMemberResponseDto], description: 'Non-removed company members.' })
+  members!: WorkspaceBillingMemberResponseDto[];
 }
 
 export class WorkspaceBillingSubscriptionSummaryResponseDto {
@@ -341,4 +378,7 @@ export class WorkspaceBillingSubscriptionsResponseDto {
 
   @ApiProperty({ type: () => [WorkspaceBillingPaymentMethodItemResponseDto] })
   paymentMethods!: WorkspaceBillingPaymentMethodItemResponseDto[];
+
+  @ApiProperty({ description: 'True when the caller may refund payments (SUPER_ADMIN only).' })
+  canRefund!: boolean;
 }

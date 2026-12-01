@@ -4,7 +4,10 @@ import {
   BillingPaymentAttemptStatus,
   BillingPaymentPurpose,
   BillingProvider,
+  BillingRefundStatus,
   CompanyStatus,
+  CompanyUnitType,
+  MembershipRole,
   Prisma,
   SubscriptionInvoiceStatus,
   SubscriptionStatus,
@@ -14,6 +17,127 @@ import { buildWorkspaceBillingSubscriptionSummary, mapWorkspaceBillingCompanySub
 
 describe('workspace-billing-subscription.mapper', () => {
   const fixedNow = new Date('2026-06-05T12:00:00.000Z');
+
+  function buildRefundCompany(overrides: Record<string, unknown> = {}, attemptOverrides: Record<string, unknown> = {}) {
+    const paidAt = new Date('2026-06-01T00:00:00.000Z');
+    const invoice = {
+      id: 7,
+      invoiceNumber: 'GBN-INV-7',
+      externalInvoiceId: null,
+      externalPaymentIntentId: null,
+      billingProvider: BillingProvider.PAYMONGO,
+      status: SubscriptionInvoiceStatus.PAID,
+      purpose: BillingPaymentPurpose.ADDITIONAL_USER,
+      billingMode: BillingMode.MANUAL,
+      billingReason: null,
+      billingCycle: BillingCycle.MONTHLY,
+      description: 'Extra user',
+      totalAmountInCents: 10000,
+      amountDueInCents: 0,
+      amountPaidInCents: 10000,
+      currency: 'PHP',
+      issuedAt: paidAt,
+      dueAt: null,
+      paidAt,
+      periodStartAt: null,
+      periodEndAt: null,
+      rawProviderPayload: null,
+      paymentAttempts: [],
+    };
+    return {
+      id: 1,
+      name: 'Gr8Books HQ',
+      baseCurrencyCode: 'PHP',
+      isActive: true,
+      status: CompanyStatus.ACTIVE,
+      createdAt: paidAt,
+      _count: { units: 0, memberships: 0 },
+      units: [],
+      memberships: [],
+      createdByUser: null,
+      billingPaymentMethods: [],
+      subscriptions: [],
+      billingPaymentAttempts: [
+        {
+          id: 70,
+          subscriptionInvoiceId: 7,
+          companyId: 1,
+          billingMode: BillingMode.MANUAL,
+          billingProvider: BillingProvider.PAYMONGO,
+          status: BillingPaymentAttemptStatus.PAID,
+          amountInCents: 10000,
+          currency: 'PHP',
+          externalPaymentId: 'pay_1',
+          confirmedAt: paidAt,
+          createdAt: paidAt,
+          rawProviderPayload: null,
+          refunds: [],
+          subscriptionInvoice: invoice,
+          ...attemptOverrides,
+        },
+      ],
+      ...overrides,
+    };
+  }
+
+  function withRefunds(refunds: { amountInCents: number; status: string }[]) {
+    return buildRefundCompany({}, { refunds });
+  }
+
+  it('reports partial refund on a paid attempt', () => {
+    const mapped = mapWorkspaceBillingCompanySubscription(
+      withRefunds([
+        { amountInCents: 3000, status: BillingRefundStatus.SUCCEEDED },
+        { amountInCents: 2000, status: BillingRefundStatus.FAILED },
+      ]) as never,
+      fixedNow,
+    );
+
+    expect(mapped.payments[0]).toMatchObject({ refundedInCents: 3000, refundableInCents: 7000, status: 'PAID' });
+  });
+
+  it('counts pending refunds as used, matching the refund service balance rule', () => {
+    const mapped = mapWorkspaceBillingCompanySubscription(withRefunds([{ amountInCents: 4000, status: BillingRefundStatus.PENDING }]) as never, fixedNow);
+
+    expect(mapped.payments[0]).toMatchObject({ refundedInCents: 4000, refundableInCents: 6000 });
+  });
+
+  it('marks a fully refunded payment REFUNDED with zero refundable', () => {
+    const mapped = mapWorkspaceBillingCompanySubscription(withRefunds([{ amountInCents: 10000, status: BillingRefundStatus.SUCCEEDED }]) as never, fixedNow);
+
+    expect(mapped.payments[0]).toMatchObject({ refundedInCents: 10000, refundableInCents: 0, status: 'REFUNDED' });
+    // The refunded attempt still covers its invoice, so no fallback row is added.
+    expect(mapped.payments).toHaveLength(1);
+  });
+
+  it('paid-invoice fallback rows are not refundable', () => {
+    // A FAILED attempt on a PAID invoice leaves the invoice without a paid attempt, so it surfaces as a fallback row.
+    const company = buildRefundCompany({}, { status: BillingPaymentAttemptStatus.FAILED });
+    const mapped = mapWorkspaceBillingCompanySubscription(company as never, fixedNow);
+
+    expect(mapped.payments.find((payment) => payment.status === 'PAID')).toMatchObject({ id: 7, refundedInCents: 0, refundableInCents: 0 });
+  });
+
+  it('maps billableUnits and members', () => {
+    const mapped = mapWorkspaceBillingCompanySubscription(
+      buildRefundCompany({
+        _count: { units: 2, memberships: 1 },
+        units: [
+          { id: 1, name: 'Main', type: CompanyUnitType.BRANCH },
+          { id: 2, name: 'Kiosk', type: CompanyUnitType.SATELLITE },
+        ],
+        memberships: [{ role: MembershipRole.USER, user: { id: 9, name: 'Ana', email: 'ana@example.com' } }],
+      }) as never,
+      fixedNow,
+    );
+
+    expect(mapped.billableUnits).toEqual([
+      { id: 1, name: 'Main', type: 'BRANCH' },
+      { id: 2, name: 'Kiosk', type: 'SATELLITE' },
+    ]);
+    expect(mapped.satelliteCount).toBe(1);
+    expect(mapped.members).toEqual([{ userId: 9, name: 'Ana', email: 'ana@example.com', role: MembershipRole.USER }]);
+  });
 
   it('maps company subscription pricing, branch and user add-ons, renewal state, and open invoice balance', () => {
     const mapped = mapWorkspaceBillingCompanySubscription(
