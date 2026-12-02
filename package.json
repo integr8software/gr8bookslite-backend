@@ -43,6 +43,7 @@
     "db:seed": "pnpm run db:seed:local",
     "db:seed:local": "node scripts/shared/run-with-env.cjs .env ts-node prisma/seed.ts",
     "db:seed:core": "node scripts/shared/run-with-env.cjs .env ts-node prisma/core/seeds/seed-core.ts",
+    "db:seed:module-catalog:local": "node scripts/shared/run-with-env.cjs .env ts-node prisma/core/seeds/seed-module-catalog.ts",
     "db:seed:books": "node scripts/shared/run-with-env.cjs .env ts-node prisma/books/seeds/seed-books.ts",
     "db:seed:payroll": "node scripts/shared/run-with-env.cjs .env ts-node prisma/payroll/seeds/seed-payroll.ts",
     "db:seed:crm": "node scripts/shared/run-with-env.cjs .env ts-node prisma/crm/seeds/seed-crm.ts",
