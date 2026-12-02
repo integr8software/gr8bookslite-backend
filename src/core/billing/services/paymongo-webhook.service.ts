@@ -255,7 +255,9 @@ export class PaymongoWebhookService {
     const paymentIntent = readProviderObject(attributes.payment_intent);
     const invoiceStatus = this.mapProviderInvoiceStatus(readProviderString(attributes.status), event.eventType);
 
-    await this.prisma.$transaction(async (tx) => {
+    const previousInvoiceStatus = await this.prisma.$transaction(async (tx) => {
+      const previous = await tx.subscriptionInvoice.findUnique({ where: { externalInvoiceId: invoiceId }, select: { status: true } });
+
       await tx.subscriptionInvoice.upsert({
         where: {
           externalInvoiceId: invoiceId,
@@ -302,6 +304,8 @@ export class PaymongoWebhookService {
           rawProviderPayload: event.payload as Prisma.InputJsonValue,
         },
       });
+
+      return previous?.status ?? null;
     });
 
     // PayMongo charged only the plan amount; collect add-ons and extra units separately (once per period).
@@ -315,7 +319,9 @@ export class PaymongoWebhookService {
     // The paid PayMongo renewal starts a new period; end the add-ons scheduled for the previous one (skip invoices of older periods).
     const invoicePeriodStart = readProviderUnixDate(attributes.period_start_at);
     const isStaleInvoice = Boolean(invoicePeriodStart && subscription.currentPeriodStartAt && invoicePeriodStart < subscription.currentPeriodStartAt);
-    if (invoiceStatus === SubscriptionInvoiceStatus.PAID && !isStaleInvoice) {
+    // Only the event that turns the invoice PAID applies them; a repeat PAID event would remove items scheduled after the renewal.
+    const becamePaid = invoiceStatus === SubscriptionInvoiceStatus.PAID && previousInvoiceStatus !== SubscriptionInvoiceStatus.PAID;
+    if (becamePaid && !isStaleInvoice) {
       await this.prisma.$transaction((tx) => applyScheduledAddOnCancellations(tx, subscription.companyId, null));
     }
   }

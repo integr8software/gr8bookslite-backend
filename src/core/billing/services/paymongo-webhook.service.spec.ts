@@ -85,7 +85,10 @@ describe('PaymongoWebhookService AUTO renewal invoices', () => {
       create: jest.fn().mockResolvedValue({ id: BigInt(1) }),
       update: jest.fn().mockResolvedValue({}),
     };
-    const tx = { subscriptionInvoice: { upsert: jest.fn().mockResolvedValue({}) }, companySubscription: { update: jest.fn().mockResolvedValue({}) } };
+    const tx = {
+      subscriptionInvoice: { findUnique: jest.fn().mockResolvedValue(null), upsert: jest.fn().mockResolvedValue({}) },
+      companySubscription: { update: jest.fn().mockResolvedValue({}) },
+    };
     const persistence = {
       billingWebhookEvent,
       companySubscription: {
@@ -110,13 +113,13 @@ describe('PaymongoWebhookService AUTO renewal invoices', () => {
     return { service, tx, billingService };
   }
 
-  function signedInvoice(eventType: string, status: string, periodStartAt: Date) {
+  function signedInvoice(eventType: string, status: string, periodStartAt: Date, eventId = `evt_${eventType}`) {
     const data = {
       id: 'inv_1',
       type: 'invoice',
       attributes: { subscription_id: 'subs_1', status, period_start_at: Math.floor(periodStartAt.getTime() / 1000) },
     };
-    const rawBody = JSON.stringify({ data: { id: `evt_${eventType}`, type: 'event', attributes: { type: eventType, livemode: false, data } } });
+    const rawBody = JSON.stringify({ data: { id: eventId, type: 'event', attributes: { type: eventType, livemode: false, data } } });
     const t = String(Math.floor(Date.now() / 1000));
     const te = crypto.createHmac('sha256', secret).update(`${t}.${rawBody}`).digest('hex');
     return { rawBody, header: `t=${t},te=${te},li=` };
@@ -147,5 +150,20 @@ describe('PaymongoWebhookService AUTO renewal invoices', () => {
     await stale.service.handleWebhook(late.rawBody, late.header);
 
     expect(applyScheduledAddOnCancellations).not.toHaveBeenCalled();
+  });
+
+  it('a second paid event for the same invoice does not apply scheduled removals again', async () => {
+    const m = build();
+    const first = signedInvoice('subscription.invoice.paid', 'paid', new Date('2026-12-01T00:00:00.000Z'));
+    await m.service.handleWebhook(first.rawBody, first.header);
+    expect(applyScheduledAddOnCancellations).toHaveBeenCalledTimes(1);
+
+    // An item scheduled after the renewal must stay: the invoice is already PAID when the next event arrives.
+    m.tx.subscriptionInvoice.findUnique.mockResolvedValue({ status: 'PAID' });
+    const second = signedInvoice('subscription.invoice.paid', 'paid', new Date('2026-12-01T00:00:00.000Z'), 'evt_redelivered');
+    await m.service.handleWebhook(second.rawBody, second.header);
+
+    expect(m.tx.subscriptionInvoice.findUnique).toHaveBeenCalledWith({ where: { externalInvoiceId: 'inv_1' }, select: { status: true } });
+    expect(applyScheduledAddOnCancellations).toHaveBeenCalledTimes(1);
   });
 });

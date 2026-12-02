@@ -1,4 +1,4 @@
-import { CompanySubscriptionAddOnStatus, MembershipStatus } from '#gr8neo/prisma/core';
+import { CompanySubscriptionAddOnStatus, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import { applyScheduledAddOnCancellations } from './ScheduledAddOnCancellation.util';
 
 describe('applyScheduledAddOnCancellations', () => {
@@ -7,6 +7,9 @@ describe('applyScheduledAddOnCancellations', () => {
       membership: {
         findMany: jest.fn().mockResolvedValue([{ userId: 3 }]),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+        count: jest.fn().mockResolvedValue(1),
+        findFirst: jest.fn().mockResolvedValue(null),
+        update: jest.fn().mockResolvedValue({}),
       },
       companyUnit: {
         findMany: jest.fn().mockResolvedValue([{ id: 4 }]),
@@ -67,5 +70,45 @@ describe('applyScheduledAddOnCancellations', () => {
     expect(db.membership.updateMany).not.toHaveBeenCalled();
     expect(db.companyUnit.updateMany).not.toHaveBeenCalled();
     expect(db.companySubscriptionAddOn.updateMany).not.toHaveBeenCalled();
+  });
+
+  it('renewal removal keeps one admin when every remaining active admin is scheduled', async () => {
+    const db = createDb();
+    db.membership.count.mockResolvedValue(0);
+    db.membership.findFirst.mockResolvedValue({ userId: 3 });
+    // Once the kept admin's flag is cleared only the other scheduled admin is still flagged.
+    db.membership.findMany.mockResolvedValue([{ userId: 8 }]);
+
+    await applyScheduledAddOnCancellations(db as never, 10, null);
+
+    expect(db.membership.count).toHaveBeenCalledWith({
+      where: { companyId: 10, role: MembershipRole.ADMIN, status: MembershipStatus.ACTIVE, cancelAtPeriodEnd: false },
+    });
+    expect(db.membership.findFirst).toHaveBeenCalledWith({
+      where: { companyId: 10, role: MembershipRole.ADMIN, status: MembershipStatus.ACTIVE, cancelAtPeriodEnd: true },
+      orderBy: { userId: 'asc' },
+      select: { userId: true },
+    });
+    expect(db.membership.update).toHaveBeenCalledWith({
+      where: { userId_companyId: { userId: 3, companyId: 10 } },
+      data: { cancelAtPeriodEnd: false },
+    });
+    // The flag is cleared before the removal runs, so the bulk update cannot reach the kept admin.
+    expect(db.membership.update.mock.invocationCallOrder[0]).toBeLessThan(db.membership.findMany.mock.invocationCallOrder[0]);
+    const logs = db.auditLog.createMany.mock.calls[0][0].data as { entityId: string; action: string; metadata: { description: string } }[];
+    expect(logs.find((log) => log.entityId === '3')).toMatchObject({
+      action: 'UPDATE',
+      metadata: { description: expect.stringContaining('last company admin') },
+    });
+    expect(logs.find((log) => log.entityId === '8')).toMatchObject({ action: 'DELETE' });
+  });
+
+  it('keeps no admin back when another active admin is not scheduled', async () => {
+    const db = createDb();
+
+    await applyScheduledAddOnCancellations(db as never, 10, null);
+
+    expect(db.membership.findFirst).not.toHaveBeenCalled();
+    expect(db.membership.update).not.toHaveBeenCalled();
   });
 });
