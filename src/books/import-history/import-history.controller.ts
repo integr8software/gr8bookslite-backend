@@ -1,0 +1,25 @@
+import { Body, Controller, Get, Param, Post, UseGuards } from '@nestjs/common';
+import { ApiBearerAuth, ApiTags } from '@nestjs/swagger';
+import { CurrentUser } from '../../common/decorators/current-user.decorator';
+import type { AuthUser } from '../../common/interfaces/auth-user.interface';
+import { JwtAuthGuard } from '../../core/auth/guards/jwt-auth.guard';
+import { RecordImportHistoryDto } from './dto/record-import-history.dto';
+import { ImportHistoryService } from './import-history.service';
+
+@UseGuards(JwtAuthGuard)
+@ApiBearerAuth()
+@ApiTags('Import History')
+@Controller({ path: 'maintenance/import-history', version: '1' })
+export class ImportHistoryController {
+  constructor(private readonly service: ImportHistoryService) {}
+
+  @Get(':moduleKey')
+  findAll(@CurrentUser() user: AuthUser, @Param('moduleKey') moduleKey: string) {
+    return this.service.findAll(user, moduleKey);
+  }
+
+  @Post(':moduleKey')
+  record(@CurrentUser() user: AuthUser, @Param('moduleKey') moduleKey: string, @Body() dto: RecordImportHistoryDto) {
+    return this.service.record(user, moduleKey, dto);
+  }
+}

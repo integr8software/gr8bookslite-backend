@@ -4,11 +4,13 @@ import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { CreatePurchaseRequestDto } from './dto/create-purchase-request.dto';
+import { AnalyzePurchaseRequestImportDto, AnalyzePurchaseRequestImportResponseDto } from './dto/analyze-purchase-request-import.dto';
 import { GetPurchaseRequestListQueryDto } from './dto/get-purchase-request-list-query.dto';
 import { PurchaseRequestContainerResponseDto, PurchaseRequestListResponseDto, PurchaseRequestTypesResponseDto } from './dto/purchase-request-response.dto';
 import { UpdatePurchaseRequestDto } from './dto/update-purchase-request.dto';
 import { UpdatePurchaseRequestStatusDto } from './dto/update-purchase-request-status.dto';
 import { PurchaseRequestService } from './purchase-request.service';
+import { PurchaseRequestImportAnalysisService } from './purchase-request-import-analysis.service';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -18,7 +20,17 @@ import { PurchaseRequestService } from './purchase-request.service';
   version: '1',
 })
 export class PurchaseRequestController {
-  constructor(private readonly purchaseRequestService: PurchaseRequestService) {}
+  constructor(
+    private readonly purchaseRequestService: PurchaseRequestService,
+    private readonly importAnalysisService: PurchaseRequestImportAnalysisService,
+  ) {}
+
+  @Post('import/analyze')
+  @ApiOperation({ summary: 'Suggest purchase request detail import column mappings' })
+  @ApiOkResponse({ type: AnalyzePurchaseRequestImportResponseDto })
+  analyzeImport(@CurrentUser() user: AuthUser, @Body() dto: AnalyzePurchaseRequestImportDto) {
+    return this.importAnalysisService.analyze(user, dto.headers);
+  }
 
   @Get()
   @ApiOperation({ summary: 'List purchase requests' })

@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { AccessControlModule } from '../../../common/access/access-control.module';
 import { CompanyCurrencyModule } from '../../../common/currency/company-currency.module';
 import { PrismaModule } from '../../../prisma/prisma.module';
@@ -14,10 +15,12 @@ import { TransactionNumberSequencesModule } from '../../../books/system-administ
 import { DisbursementVoucherController } from './disbursement-voucher.controller';
 import { DisbursementVoucherService } from './disbursement-voucher.service';
 import { DisbursementVoucherAccountingService } from './services/disbursement-voucher-accounting.service';
+import { DisbursementVoucherImportAnalysisService } from './disbursement-voucher-import-analysis.service';
 
 @Module({
   imports: [
     PrismaModule,
+    ConfigModule,
     CompanyCurrencyModule,
     AccessControlModule,
     AuthModule,
@@ -31,7 +34,7 @@ import { DisbursementVoucherAccountingService } from './services/disbursement-vo
     TransactionNumberSequencesModule,
   ],
   controllers: [DisbursementVoucherController],
-  providers: [DisbursementVoucherService, DisbursementVoucherAccountingService],
+  providers: [DisbursementVoucherService, DisbursementVoucherAccountingService, DisbursementVoucherImportAnalysisService],
   exports: [DisbursementVoucherService, DisbursementVoucherAccountingService],
 })
 export class DisbursementVoucherModule {}

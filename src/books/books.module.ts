@@ -39,10 +39,12 @@ import { TaxModule } from './tax/tax.module';
 import { OcrModule } from './ocr/ocr.module';
 import { AiAssistantModule } from './ai-assistant/ai-assistant.module';
 import { BooksCompanyProvisioningModule } from './company-provisioning/books-company-provisioning.module';
+import { ImportHistoryModule } from './import-history/import-history.module';
 
 @Module({
   imports: [
     BooksCompanyProvisioningModule,
+    ImportHistoryModule,
     ItemsModule,
     FormSignatoriesModule,
     ChartOfAccountsModule,

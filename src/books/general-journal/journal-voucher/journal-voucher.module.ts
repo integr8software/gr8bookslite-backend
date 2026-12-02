@@ -1,4 +1,5 @@
 import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
 import { CashAdvanceModule } from '../../cash-disbursement/cash-advance/cash-advance.module';
 import { AccessControlModule } from '../../../common/access/access-control.module';
 import { CompanyCurrencyModule } from '../../../common/currency/company-currency.module';
@@ -13,10 +14,12 @@ import { JournalVoucherController } from './journal-voucher.controller';
 import { JournalVoucherService } from './journal-voucher.service';
 import { JournalVoucherAccountingService } from './services/journal-voucher-accounting.service';
 import { JournalVoucherLookupService } from './services/journal-voucher-lookup.service';
+import { JournalVoucherImportAnalysisService } from './journal-voucher-import-analysis.service';
 
 @Module({
   imports: [
     CashAdvanceModule,
+    ConfigModule,
     PrismaModule,
     CompanyCurrencyModule,
     AccessControlModule,
@@ -27,7 +30,13 @@ import { JournalVoucherLookupService } from './services/journal-voucher-lookup.s
     TransactionNumberSequencesModule,
   ],
   controllers: [JournalVoucherController],
-  providers: [JournalVoucherService, JournalVoucherAccountingService, JournalVoucherLookupService, JournalVoucherCopySourceService],
+  providers: [
+    JournalVoucherService,
+    JournalVoucherAccountingService,
+    JournalVoucherLookupService,
+    JournalVoucherCopySourceService,
+    JournalVoucherImportAnalysisService,
+  ],
   exports: [JournalVoucherCopySourceService],
 })
 export class JournalVoucherModule {}

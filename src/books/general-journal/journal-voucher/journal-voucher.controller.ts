@@ -7,11 +7,13 @@ import { JournalVoucherCopySourceService } from './copy-from/journal-voucher-cop
 import { GetJournalVoucherCopyFromCandidatesQueryDto } from './copy-from/dto/get-journal-voucher-copy-from-candidates-query.dto';
 import { JournalVoucherCopyFromCandidatesResponseDto } from './copy-from/dto/journal-voucher-copy-from-candidate.dto';
 import { CreateJournalVoucherDto } from './dto/create-journal-voucher.dto';
+import { AnalyzeJournalVoucherImportDto, AnalyzeJournalVoucherImportResponseDto } from './dto/analyze-journal-voucher-import.dto';
 import { GetJournalVoucherListQueryDto } from './dto/get-journal-voucher-list-query.dto';
 import { UpdateJournalVoucherStatusDto } from './dto/update-journal-voucher-status.dto';
 import { UpdateJournalVoucherDto } from './dto/update-journal-voucher.dto';
 import { JournalVoucherLookupService } from './services/journal-voucher-lookup.service';
 import { JournalVoucherService } from './journal-voucher.service';
+import { JournalVoucherImportAnalysisService } from './journal-voucher-import-analysis.service';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -25,6 +27,7 @@ export class JournalVoucherController {
     private readonly journalVoucherService: JournalVoucherService,
     private readonly journalVoucherLookupService: JournalVoucherLookupService,
     private readonly journalVoucherCopySourceService: JournalVoucherCopySourceService,
+    private readonly journalVoucherImportAnalysisService: JournalVoucherImportAnalysisService,
   ) {}
 
   @Get()
@@ -46,6 +49,13 @@ export class JournalVoucherController {
   @ApiOkResponse({ description: 'Combined active service, collection, and disbursement maintenance types.' })
   findMaintenanceTypes(@CurrentUser() user: AuthUser) {
     return this.journalVoucherLookupService.findMaintenanceTypes(user);
+  }
+
+  @Post('import/analyze')
+  @ApiOperation({ summary: 'Suggest journal voucher detail import column mappings' })
+  @ApiOkResponse({ type: AnalyzeJournalVoucherImportResponseDto })
+  analyzeImport(@CurrentUser() user: AuthUser, @Body() dto: AnalyzeJournalVoucherImportDto) {
+    return this.journalVoucherImportAnalysisService.analyze(user, dto.headers);
   }
 
   @Get('copy-from/candidates')

@@ -15,6 +15,7 @@ The JWT-protected controller serves version 1 routes under `/general-journal/jou
 | `GET /`, `GET /:id` | List with statistics, pagination, and permissions. Detail includes the mapped voucher, source details, and entries. |
 | `POST /`, `PATCH /:id`, `PATCH /:id/status` | Save or submit a voucher and change its status. DTOs define header, currency/rate, source details, attachments, and accounting lines. |
 | `GET /lookups`, `GET /maintenance-types` | Form lookup and maintenance options used by JV and payment voucher callers. |
+| `POST /import/analyze` | Suggest detail import header mappings from headers only. Requires JV create access; local synonyms, abbreviations and minor spelling variants, including `Name` → Party Name, work without an AI key. |
 | `GET /payment-voucher-usage`, `GET /copy-from/candidates` | Identify payment-source usage and remaining CA source availability. Provide posted JV sources for APV, CV, DV, OR, and AR. |
 | `GET /:id/audit-trail`, `POST /:id/view` | Fetch record audit events and record an open in view/edit mode. |
 

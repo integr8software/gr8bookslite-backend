@@ -1,9 +1,10 @@
-import { Body, Controller, Get, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../../core/auth/guards/jwt-auth.guard';
 import { CreateProjectMaintenanceDto } from './dto/create-project-maintenance.dto';
+import { AnalyzeProjectImportDto, AnalyzeProjectImportResponseDto } from './dto/analyze-project-import.dto';
 import { GetProjectMaintenanceListQueryDto } from './dto/get-project-maintenance-list-query.dto';
 import {
   ProjectMaintenanceContainerResponseDto,
@@ -15,6 +16,7 @@ import {
 import { ProjectMaintenanceLookupService } from './lookups/project-maintenance-lookup.service';
 import { UpdateProjectMaintenanceDto } from './dto/update-project-maintenance.dto';
 import { ProjectMaintenanceService } from './project-maintenance.service';
+import { ProjectImportAnalysisService } from './project-import-analysis.service';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -27,6 +29,7 @@ export class ProjectMaintenanceController {
   constructor(
     private readonly projectMaintenanceService: ProjectMaintenanceService,
     private readonly projectMaintenanceLookupService: ProjectMaintenanceLookupService,
+    private readonly projectImportAnalysisService: ProjectImportAnalysisService,
   ) {}
 
   @Get()
@@ -48,6 +51,14 @@ export class ProjectMaintenanceController {
   @ApiOkResponse({ type: ProjectMaintenanceNextCodeResponseDto })
   getNextCode(@CurrentUser() user: AuthUser) {
     return this.projectMaintenanceService.getNextCode(user);
+  }
+
+  @Post('import/analyze')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Suggest project import column mappings for review without saving rows' })
+  @ApiOkResponse({ type: AnalyzeProjectImportResponseDto })
+  analyzeImport(@CurrentUser() user: AuthUser, @Body() dto: AnalyzeProjectImportDto) {
+    return this.projectImportAnalysisService.analyze(user, dto.headers);
   }
 
   @Get(':id')

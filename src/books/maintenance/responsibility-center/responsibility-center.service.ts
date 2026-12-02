@@ -7,6 +7,7 @@ import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { parsePositiveBigIntId } from '../../../common/utils/id.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CreateResponsibilityCenterDto } from './dto/create-responsibility-center.dto';
+import { RecordResponsibilityCenterUploadDto } from './dto/record-responsibility-center-upload.dto';
 import { GetResponsibilityCenterListQueryDto } from './dto/get-responsibility-center-list-query.dto';
 import { UpdateResponsibilityCenterStatusDto } from './dto/update-responsibility-center-status.dto';
 import { UpdateResponsibilityCenterDto } from './dto/update-responsibility-center.dto';
@@ -23,6 +24,7 @@ import { getActiveCompanyId } from '../../../common/utils/module-access.util';
 import { ensureModuleAction, getModulePermissions } from '../../../common/utils/module-permissions.util';
 import { throwConflictOnPrismaUniqueError } from '../../../common/utils/prisma-error.util';
 const ResponsibilityCenterPermissionModuleCode = 'RC';
+const ResponsibilityCenterUploadEntityType = 'ResponsibilityCenterUpload';
 
 @Injectable()
 export class ResponsibilityCenterService {
@@ -241,6 +243,103 @@ export class ResponsibilityCenterService {
       center: (await this.mapCentersWithAuditUsers([center]))[0],
       permissions: getModulePermissions(user, companyId, ResponsibilityCenterPermissionModuleCode),
     };
+  }
+
+  async getUploadHistory(user: AuthUser) {
+    const companyId = getActiveCompanyId(user);
+    await this.core.assertCompanyAccess(user, companyId);
+    ensureModuleAction(
+      user,
+      companyId,
+      ResponsibilityCenterPermissionModuleCode,
+      PermissionAction.VIEW,
+      'You do not have permission to manage responsibility centers.',
+    );
+
+    const logs = await this.core.findManyAuditLogs({
+      where: { companyId, entityType: ResponsibilityCenterUploadEntityType },
+      include: { actorUser: { select: { name: true, email: true } } },
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 100,
+    });
+
+    return {
+      uploads: logs.map((log) => {
+        const metadata = log.metadata && typeof log.metadata === 'object' && !Array.isArray(log.metadata) ? log.metadata : {};
+        const centers = Array.isArray(metadata.centers) ? metadata.centers : [];
+        return {
+          id: log.id.toString(),
+          fileName: typeof metadata.fileName === 'string' ? metadata.fileName : 'Unknown source',
+          mode: typeof metadata.mode === 'string' ? metadata.mode : 'all-rows',
+          attemptedCount: typeof metadata.attemptedCount === 'number' ? metadata.attemptedCount : 0,
+          importedCount: centers.length,
+          centers: centers.filter((center): center is { id: string; code: string; name: string } =>
+            Boolean(
+              center &&
+              typeof center === 'object' &&
+              !Array.isArray(center) &&
+              typeof center.id === 'string' &&
+              typeof center.code === 'string' &&
+              typeof center.name === 'string',
+            ),
+          ),
+          failureReason: typeof metadata.failureReason === 'string' ? metadata.failureReason : null,
+          actorName:
+            (typeof metadata.actorName === 'string' && metadata.actorName.trim()) || log.actorUser?.name?.trim() || log.actorUser?.email || 'Unknown user',
+          actorEmail: (typeof metadata.actorEmail === 'string' && metadata.actorEmail.trim()) || log.actorUser?.email || null,
+          createdAt: log.createdAt.toISOString(),
+        };
+      }),
+    };
+  }
+
+  async recordUpload(user: AuthUser, dto: RecordResponsibilityCenterUploadDto) {
+    const companyId = getActiveCompanyId(user);
+    await this.core.assertCompanyAccess(user, companyId);
+    ensureModuleAction(
+      user,
+      companyId,
+      ResponsibilityCenterPermissionModuleCode,
+      PermissionAction.CREATE,
+      'You do not have permission to manage responsibility centers.',
+    );
+
+    const ids = dto.centerIds.map((id) => parsePositiveBigIntId(id, 'centerIds'));
+    if (new Set(ids.map(String)).size !== ids.length || ids.length > dto.attemptedCount) {
+      throw new BadRequestException('Upload counts or center IDs are invalid.');
+    }
+    const centers = ids.length
+      ? await this.prisma.responsibilityCenter.findMany({
+          where: { id: { in: ids }, companyId, createdByUserId: user.id, deletedAt: null },
+          select: { id: true, code: true, name: true },
+        })
+      : [];
+    if (centers.length !== ids.length) {
+      throw new BadRequestException('Upload includes centers outside the current user or company.');
+    }
+
+    const [uploader] = await this.core.users([user.id]);
+
+    const log = await this.core.createAuditLog({
+      data: {
+        companyId,
+        actorUserId: user.id,
+        action: dto.failureReason ? (centers.length ? 'UPLOAD_PARTIAL' : 'UPLOAD_FAILED') : 'UPLOAD',
+        entityType: ResponsibilityCenterUploadEntityType,
+        metadata: {
+          module: 'Responsibility Center',
+          actorName: uploader?.name?.trim() || uploader?.email || null,
+          actorEmail: uploader?.email || null,
+          description: `${centers.length} of ${dto.attemptedCount} responsibility centers imported.`,
+          fileName: dto.fileName.trim() || 'Manual entry or paste',
+          mode: dto.mode,
+          attemptedCount: dto.attemptedCount,
+          centers: centers.map((center) => ({ id: center.id.toString(), code: center.code, name: center.name })),
+          failureReason: dto.failureReason?.trim() || null,
+        },
+      },
+    });
+    return { id: log.id.toString() };
   }
 
   async create(user: AuthUser, dto: CreateResponsibilityCenterDto) {

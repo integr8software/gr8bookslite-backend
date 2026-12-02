@@ -1,4 +1,4 @@
-import { Body, Controller, Delete, Get, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Delete, Get, HttpCode, Param, Patch, Post, Put, Query, UseGuards } from '@nestjs/common';
 import { ApiBearerAuth, ApiCreatedResponse, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swagger';
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -9,6 +9,8 @@ import { CreateDisbursementVoucherDto } from './dto/create-disbursement-voucher.
 import { GetDisbursementVoucherListQueryDto } from './dto/get-disbursement-voucher-list-query.dto';
 import { UpdateDisbursementVoucherStatusDto } from './dto/update-disbursement-voucher-status.dto';
 import { UpdateDisbursementVoucherDto } from './dto/update-disbursement-voucher.dto';
+import { AnalyzeDisbursementImportDto, AnalyzeDisbursementImportResponseDto } from './dto/analyze-disbursement-import.dto';
+import { DisbursementVoucherImportAnalysisService } from './disbursement-voucher-import-analysis.service';
 
 @UseGuards(JwtAuthGuard)
 @ApiBearerAuth()
@@ -18,7 +20,18 @@ import { UpdateDisbursementVoucherDto } from './dto/update-disbursement-voucher.
   version: '1',
 })
 export class DisbursementVoucherController {
-  constructor(private readonly disbursementVoucherService: DisbursementVoucherService) {}
+  constructor(
+    private readonly disbursementVoucherService: DisbursementVoucherService,
+    private readonly disbursementVoucherImportAnalysisService: DisbursementVoucherImportAnalysisService,
+  ) {}
+
+  @Post('import/analyze')
+  @HttpCode(200)
+  @ApiOperation({ summary: 'Suggest disbursement voucher import column mappings' })
+  @ApiOkResponse({ type: AnalyzeDisbursementImportResponseDto })
+  analyzeImport(@CurrentUser() user: AuthUser, @Body() dto: AnalyzeDisbursementImportDto) {
+    return this.disbursementVoucherImportAnalysisService.analyze(user, dto.headers, dto.moduleCode ?? 'DV');
+  }
 
   @Get()
   @ApiOperation({ summary: 'Get paginated list of disbursement voucher records' })

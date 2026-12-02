@@ -39,6 +39,12 @@ Base path:
 | `POST` | `/` | Creates a center. |
 | `PATCH` | `/:id` | Updates a center. |
 | `PATCH` | `/:id/status` | Updates center status. |
+| `GET` | `/upload-history` | Lists the latest 100 company upload audit events for viewers. |
+| `POST` | `/upload-history` | Records an import result after verifying each created center belongs to the active company and uploader. |
+
+## Upload History
+
+The frontend imports validated rows through the regular create endpoint and records the result with `POST /upload-history`. The event is stored in the core audit log with the authenticated uploader's user ID, account name and login email, timestamp, source file name (or manual/paste source), import mode, attempted count, created center IDs/codes/names, and any failure reason. The page reads recent events from `GET /upload-history`. Older events use the linked user account for the uploader name and email. A partially completed import remains visible with its successful rows and failure summary.
 
 ## Data Model And Fields
 

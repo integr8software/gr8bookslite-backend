@@ -1,108 +1,29 @@
-# Project Maintenance Documentation
+# Project Maintenance
 
-## Purpose
+Project Maintenance stores company project records. The current API exposes project name, budget, address, description, status, and a server-generated yearly project code. The persisted statuses are `ACTIVE` and `INACTIVE`.
 
-Project Maintenance manages company projects, jobs, cost centers, and engagements. It enables tracking of revenues, costs, project managers, client associations, contract timelines, and project statuses across billing, procurement, and financial reporting.
+## API
 
----
+All routes require JWT authentication and company access. The base path is `/api/v1/maintenance/project-maintenance`.
 
-## Architecture
+| Method | Path | Purpose | Permission |
+| --- | --- | --- | --- |
+| GET | `/` | Paginated project list, statistics, and permissions | PJM view |
+| GET | `/options` | Project selector options | PJM view |
+| GET | `/next-code` | Preview the next yearly code | PJM create |
+| GET | `/:id` | Project details | PJM view |
+| POST | `/` | Create one project | PJM create |
+| PATCH | `/:id` | Update one project | PJM update |
+| POST | `/import/analyze` | Suggest file column mappings without saving records | PJM create |
 
-| Layer | File | Responsibility |
-|---|---|---|
-| Module | `project-maintenance.module.ts` | Registers Prisma, access control, auth, main service, and lookup service. |
-| Controller | `project-maintenance.controller.ts` | Exposes REST endpoints under `maintenance/project-maintenance`. |
-| Service | `project-maintenance.service.ts` | Handles list, detail, create, update, next-code generation, and project validation. |
-| Lookup service | `lookups/project-maintenance-lookup.service.ts` | Returns lightweight project options for transaction and reporting selectors. |
-| DTOs | `dto/*` | Defines create/update, query filters, next-code, and response contracts. |
-| Mapper | `mappers/project-maintenance.mapper.ts` | Transforms project database records into consistent API responses. |
+The list response includes `canImport`, derived from the create permission. The importer still calls `POST /` for each reviewed row, so normal project validation and code generation remain authoritative.
 
----
+## Smart import analysis
 
-## API Surface
+`POST /import/analyze` accepts `{ "headers": ["Project Title", "Funding"] }` with 1–100 headers of at most 120 characters each. It returns `{ "assistance": "ai" | "rules", "mapping": ["projectName", "projectBudget"] }`. A mapping entry may be `null`. Entries correspond to the input columns in order.
 
-Base path:
+The service maps known header aliases first. When `GEMINI_API_KEY` is configured and some headers remain unmatched, it asks the existing Gemini model for additional suggestions. Only header names are sent, never project row values. The result is limited to `projectName`, `projectBudget`, `address`, `description`, and `status`; duplicate or unknown suggestions are discarded. On provider error, timeout, malformed response, or missing key, the service returns rule-based suggestions. The frontend allows the user to review and change every mapping before importing. Analysis makes no database writes.
 
-```text
-/api/v1/maintenance/project-maintenance
-```
+## Validation and persistence
 
-| Method | Path | Description |
-|---|---|---|
-| `GET` | `/` | Returns paginated list of project records. |
-| `GET` | `/options` | Returns project options for transaction selectors. |
-| `GET` | `/next-code` | Returns the next automatic project code. |
-| `GET` | `/:id` | Returns one project record by ID. |
-| `POST` | `/` | Creates a new project record. |
-| `PATCH` | `/:id` | Updates an existing project record. |
-
----
-
-## Data Model And Fields
-
-Core fields:
-
-- `id`, `companyId`
-- `projectCode`: Unique project code (e.g. *PRJ-000001*)
-- `projectName`: Descriptive project title
-- `description`: Detailed scope or remarks
-- `clientId`: Optional party foreign key linking to a customer
-- `projectManager`: Name or user reference of the project manager
-- `startDate`, `targetCompletionDate`, `actualCompletionDate`: Timeline milestones
-- `contractAmount`: Total agreed project contract value
-- `status`: Project lifecycle status (`PENDING`, `IN_PROGRESS`, `COMPLETED`, `CANCELLED`, `ON_HOLD`)
-- Audit fields: `createdAt`, `updatedAt`, `deletedAt`, `createdByUserId`, `updatedByUserId`
-
-Option response:
-
-```json
-{
-  "projects": [
-    {
-      "id": "1",
-      "projectCode": "PRJ-000001",
-      "projectName": "ERP Implementation Phase 1",
-      "status": "IN_PROGRESS"
-    }
-  ]
-}
-```
-
----
-
-## Main Workflows
-
-### List
-`ProjectMaintenanceService.findAll` supports paginated listing, keyword filtering across project codes and names, status filtering, and client relation population.
-
-### Options
-`ProjectMaintenanceLookupService.findOptionsForCompanyUser` emits lightweight project options for sales orders, invoices, disbursement vouchers, and journal entries tagged to projects.
-
-### Automatic Next Code
-`getNextCode` inspects existing project codes for the company and increments the sequence prefix (e.g. `PRJ-000001`, `PRJ-000002`).
-
-### Create and Update
-Validates code uniqueness, validates start and target dates, verifies client entity ownership if linked, and writes project data.
-
----
-
-## Validation And Business Rules
-
-- `projectCode` must be unique per company.
-- `targetCompletionDate` must not precede `startDate` when both are provided.
-- If `clientId` is provided, the referenced party must exist and belong to the same company.
-- Deletion is soft-delete (`deletedAt`) to preserve accounting and operational project associations.
-
----
-
-## Permissions And Security
-
-- All routes require bearer token authentication via `JwtAuthGuard`.
-- Company isolation is strictly enforced via `@CurrentUser().companyId`.
-- Access controlled by project management and administrative permissions.
-
----
-
-## Extension Notes
-
-- To tag transactions to projects, use the `/options` endpoint for selectors and store `projectId` on line items or document headers.
+Project names must be present, at most 150 characters, and unique within the company. Budgets must be nonnegative with at most two decimal places. Address and description may each be at most 500 characters. Create generates a code of the form `PRJ-<year>-<sequence>` and records the creating user. Project records are scoped to the active company; list and detail queries exclude soft-deleted rows.
