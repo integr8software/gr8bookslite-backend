@@ -1,5 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, NotFoundException } from '@nestjs/common';
 import {
+  FundClassification,
   CashVoucherStatus,
   DisbursementVoucherStatus,
   Party,
@@ -10,6 +11,7 @@ import {
   ProjectMaintenance,
   ResponsibilityCenter,
 } from '#gr8neo/prisma/books';
+import { resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
@@ -21,12 +23,15 @@ import { ensureModuleAction } from '../../../common/utils/module-permissions.uti
 import { roundMoney } from '../../../common/utils/money.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { FundLifecycleSyncService, type SpendingFundSnapshot } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { resolveTaxId } from '../../../common/utils/tax.util';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
+  pickRequestedTransactionNumber,
   resolveTransactionNumberForCompanyBranch,
+  resolveUnissuedTransactionNumber,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CreateRevolvingFundReplenishmentDto } from './dto/create-revolving-fund-replenishment.dto';
 import { GetRevolvingFundReplenishmentListQueryDto } from './dto/get-revolving-fund-replenishment-list-query.dto';
@@ -36,29 +41,43 @@ import { UpdateRevolvingFundReplenishmentStatusDto } from './dto/update-revolvin
 import { RevolvingFundReplenishmentMapper } from './mappers/revolving-fund-replenishment.mapper';
 import { RevolvingFundReplenishmentInclude } from './prisma/revolving-fund-replenishment.include';
 import {
-  RevolvingFundReplenishmentCopySourceLabel,
-  formatRevolvingFundReplenishmentReference,
-} from './copy-from/revolving-fund-replenishment-copy-source.service';
-export {
-  RevolvingFundReplenishmentCopySourceLabel,
-  formatRevolvingFundReplenishmentReference,
-} from './copy-from/revolving-fund-replenishment-copy-source.service';
+  assertOpeningSettlementLines,
+  FundVoucherJournalReferenceTypes,
+  historicalLineAccount,
+  withExpenseRecognition,
+} from '../../maintenance/fund-maintenance/utils/fund-opening-settlement.util';
+export { RevolvingFundReplenishmentCopySourceLabel } from './copy-from/revolving-fund-replenishment-copy-source.service';
 export const RevolvingFundReplenishmentModuleCode = 'RFR';
 type PartyWithAddresses = Party & { addresses: PartyAddress[] };
 type PrismaWriteClient = BooksPrismaService['persistence'] | Prisma.TransactionClient;
 
-const RevolvingFundSourceAllocationLockNamespace = 7095n;
+// A Closed (paid and received) replenishment keeps consuming its vouchers; only cancelled or disapproved ones release them.
 const ActiveRevolvingFundReplenishmentStatuses = [
   RevolvingFundReplenishmentStatus.DRAFT,
   RevolvingFundReplenishmentStatus.FOR_APPROVAL,
-  RevolvingFundReplenishmentStatus.SAVED,
+  RevolvingFundReplenishmentStatus.APPROVED,
+  RevolvingFundReplenishmentStatus.CLOSED,
 ];
 const ProtectedRevolvingFundReplenishmentStatuses: RevolvingFundReplenishmentStatus[] = [
   RevolvingFundReplenishmentStatus.DRAFT,
   RevolvingFundReplenishmentStatus.FOR_APPROVAL,
-  RevolvingFundReplenishmentStatus.SAVED,
+  RevolvingFundReplenishmentStatus.APPROVED,
   RevolvingFundReplenishmentStatus.CANCELLED,
 ];
+
+/** A replenishment belongs to one fund; its party is always the fund custodian (decision 2026-11-28). */
+function toReplenishmentFundData(fund: SpendingFundSnapshot | null) {
+  if (!fund) return { fundId: null, fundCodeSnapshot: null, fundNameSnapshot: null };
+  return {
+    fundId: fund.fundId,
+    fundCodeSnapshot: fund.fundCodeSnapshot,
+    fundNameSnapshot: fund.fundNameSnapshot,
+    partyId: fund.custodianPartyId,
+    partyCodeSnapshot: fund.custodianCodeSnapshot,
+    partyNameSnapshot: fund.custodianNameSnapshot,
+  };
+}
+
 @Injectable()
 export class RevolvingFundReplenishmentService {
   private get prisma() {
@@ -69,6 +88,7 @@ export class RevolvingFundReplenishmentService {
     private readonly prismaProvider: BooksPrismaService,
     private readonly core: CoreLookupService,
     private readonly companyCurrencyService: CompanyCurrencyService,
+    private readonly fundLifecycle: FundLifecycleSyncService,
   ) {}
   async findAll(user: AuthUser, query: GetRevolvingFundReplenishmentListQueryDto) {
     const companyId = getActiveCompanyId(user);
@@ -200,7 +220,11 @@ export class RevolvingFundReplenishmentService {
     const resolvedReferences = await this.resolveReferences(companyId, dto);
     return this.prisma.$transaction(async (tx) => {
       const inputNo = cleanOptional(dto.transactionNo);
-      const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? RevolvingFundReplenishmentStatus.DRAFT);
+      let calculatedAmount = dto.amount ?? 0;
+      if (dto.details && dto.details.length > 0) {
+        calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.netPayableAmount ?? detail.grossAmount ?? 0), 0);
+      }
+      const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? RevolvingFundReplenishmentStatus.DRAFT, calculatedAmount);
       const temporaryTransactionNo =
         targetStatus === RevolvingFundReplenishmentStatus.DRAFT
           ? await generateTemporaryTransactionNumberForCompanyBranch(
@@ -209,18 +233,31 @@ export class RevolvingFundReplenishmentService {
               this.core.numberingReferences(),
             )
           : null;
-      const assignedNo =
-        temporaryTransactionNo ??
-        (await resolveTransactionNumberForCompanyBranch(
-          tx,
-          {
-            branchUnitId,
-            companyId,
-            moduleCode: RevolvingFundReplenishmentModuleCode,
-            requestedTransactionNumber: inputNo,
-          },
-          this.core.numberingReferences(),
-        ));
+      const isIssued = (value: string) => this.isTransactionNoIssued(tx, companyId, value);
+      const assignedNo = temporaryTransactionNo
+        ? await resolveUnissuedTransactionNumber(
+            tx,
+            {
+              branchUnitId,
+              companyId,
+              moduleCode: RevolvingFundReplenishmentModuleCode,
+              requestedTransactionNumber: inputNo,
+              temporaryTransactionNumber: temporaryTransactionNo,
+              isIssued,
+            },
+            this.core.numberingReferences(),
+          )
+        : await resolveTransactionNumberForCompanyBranch(
+            tx,
+            {
+              branchUnitId,
+              companyId,
+              moduleCode: RevolvingFundReplenishmentModuleCode,
+              requestedTransactionNumber: inputNo,
+              isIssued,
+            },
+            this.core.numberingReferences(),
+          );
       const existing = await tx.revolvingFundReplenishment.findFirst({
         where: { companyId, transactionNo: assignedNo, deletedAt: null },
       });
@@ -228,15 +265,23 @@ export class RevolvingFundReplenishmentService {
         throw new ConflictException(`RevolvingFundReplenishment number "${assignedNo}" already exists.`);
       }
       const currencyCode = cleanCurrencyCode(dto.currencyCode ?? dto.currency ?? 'PHP') ?? 'PHP';
-      let calculatedAmount = dto.amount ?? 0;
-      if (dto.details && dto.details.length > 0) {
-        calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.netPayableAmount ?? detail.grossAmount ?? 0), 0);
-      }
+      const fundIdText = dto.fundId;
+      const fund = fundIdText
+        ? await this.fundLifecycle.resolveSpendingFund(tx, {
+            companyId,
+            fundId: parsePositiveBigIntId(fundIdText, 'Fund ID'),
+            classification: FundClassification.REVOLVING_FUND,
+            branchUnitId: branchUnitId,
+            currencyCode,
+            isReplenishment: true,
+          })
+        : null;
       this.assertUniqueRevolvingFundNumbers(dto.details);
       await this.validateRevolvingFundSourceDetails(tx, {
         branchUnitId,
         companyId,
         currencyCode,
+        fundId: fund?.fundId ?? null,
         details: dto.details,
         partyCode: resolvedReferences.party?.partyCodeNo ?? dto.partyCode ?? '',
         partyId: resolvedReferences.party?.id ?? null,
@@ -265,6 +310,7 @@ export class RevolvingFundReplenishmentService {
           exchangeRate: dto.exchangeRate ?? 1.0,
           amount: calculatedAmount,
           remarks: cleanOptional(dto.remarks) ?? undefined,
+          ...toReplenishmentFundData(fund),
           status: targetStatus,
           createdByUserId: user.id,
           ...this.getPostedAuditData(targetStatus, user.id),
@@ -319,11 +365,23 @@ export class RevolvingFundReplenishmentService {
     return this.prisma.$transaction(async (tx) => {
       const currencyCode =
         dto.currencyCode || dto.currency ? (cleanCurrencyCode(dto.currencyCode ?? dto.currency ?? 'PHP') ?? existing.currencyCode) : existing.currencyCode;
+      // The fund is re-validated on every save: its status, branch or currency may have changed.
+      const fundIdText = dto.fundId !== undefined ? dto.fundId : existing.fundId?.toString();
+      const fund = fundIdText
+        ? await this.fundLifecycle.resolveSpendingFund(tx, {
+            companyId,
+            fundId: parsePositiveBigIntId(fundIdText, 'Fund ID'),
+            classification: FundClassification.REVOLVING_FUND,
+            branchUnitId: branchUnitId ?? null,
+            currencyCode,
+            isReplenishment: true,
+          })
+        : null;
       let calculatedAmount = dto.amount !== undefined ? dto.amount : Number(existing.amount);
       if (dto.details && dto.details.length > 0) {
         calculatedAmount = dto.details.reduce((sum, detail) => sum + (detail.netPayableAmount ?? detail.grossAmount ?? 0), 0);
       }
-      const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? existing.status);
+      const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? existing.status, calculatedAmount);
       if (targetStatus !== existing.status) {
         await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
       }
@@ -332,16 +390,40 @@ export class RevolvingFundReplenishmentService {
         branchUnitId,
         companyId,
         currencyCode,
+        fundId: fund?.fundId ?? null,
         currentTargetId: recordId,
-        details: dto.details,
+        // A header-only save re-checks the stored lines against the (possibly changed) fund, branch and currency.
+        details: dto.details ?? this.toStoredSourceDetails(existing.details),
         partyCode: resolvedReferences.party?.partyCodeNo ?? dto.partyCode ?? existing.partyCodeSnapshot,
         partyId: resolvedReferences.party?.id ?? existing.partyId,
       });
+      // An issued number never changes on edit; an unissued one keeps its MANUAL entry or is issued on submit.
+      const requestedTransactionNo = dto.transactionNo ?? existing.transactionNo;
+      const numberingContext = {
+        branchUnitId: branchUnitId ?? existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
+        companyId,
+        moduleCode: RevolvingFundReplenishmentModuleCode,
+        isIssued: (value: string) => this.isTransactionNoIssued(tx, companyId, value, recordId),
+      };
+      const transactionNo = !existing.temporaryTransactionNo
+        ? existing.transactionNo
+        : targetStatus === RevolvingFundReplenishmentStatus.DRAFT
+          ? await resolveUnissuedTransactionNumber(
+              tx,
+              { ...numberingContext, requestedTransactionNumber: requestedTransactionNo, temporaryTransactionNumber: existing.temporaryTransactionNo },
+              this.core.numberingReferences(),
+            )
+          : await resolveTransactionNumberForCompanyBranch(
+              tx,
+              { ...numberingContext, requestedTransactionNumber: pickRequestedTransactionNumber(existing.temporaryTransactionNo, requestedTransactionNo) },
+              this.core.numberingReferences(),
+            );
       await tx.revolvingFundReplenishment.update({
         where: { id: recordId },
         data: {
           branchUnitId,
-          transactionNo: dto.transactionNo ? (cleanOptional(dto.transactionNo) ?? undefined) : existing.transactionNo,
+          transactionNo,
+          ...(existing.temporaryTransactionNo && targetStatus !== RevolvingFundReplenishmentStatus.DRAFT ? { temporaryTransactionNo: null } : {}),
           documentDate: dto.documentDate ? new Date(dto.documentDate) : existing.documentDate,
           partyId: resolvedReferences.party ? resolvedReferences.party.id : existing.partyId,
           partyCodeSnapshot: resolvedReferences.party?.partyCodeNo ?? dto.partyCode ?? existing.partyCodeSnapshot,
@@ -364,6 +446,7 @@ export class RevolvingFundReplenishmentService {
           exchangeRate: dto.exchangeRate ?? existing.exchangeRate,
           amount: calculatedAmount,
           remarks: dto.remarks !== undefined ? (cleanOptional(dto.remarks) ?? undefined) : (existing.remarks ?? undefined),
+          ...toReplenishmentFundData(fund),
           status: targetStatus,
           updatedByUserId: user.id,
           ...this.getPostedAuditData(targetStatus, user.id),
@@ -398,12 +481,12 @@ export class RevolvingFundReplenishmentService {
   async updateStatus(user: AuthUser, id: string, dto: UpdateRevolvingFundReplenishmentStatusDto) {
     const companyId = getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status);
+    const requestedStatus = dto.status;
     ensureModuleAction(
       user,
       companyId,
       RevolvingFundReplenishmentModuleCode,
-      targetStatus === RevolvingFundReplenishmentStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE,
+      requestedStatus === RevolvingFundReplenishmentStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE,
       'You do not have permission to change RevolvingFundReplenishment status.',
     );
     const recordId = parsePositiveBigIntId(id, 'RevolvingFundReplenishment ID');
@@ -414,18 +497,20 @@ export class RevolvingFundReplenishmentService {
     if (!existing) {
       throw new NotFoundException(`RevolvingFundReplenishment #${id} not found.`);
     }
+    const isUncancel = existing.status === RevolvingFundReplenishmentStatus.CANCELLED;
+    if (isUncancel) {
+      ensureModuleAction(
+        user,
+        companyId,
+        RevolvingFundReplenishmentModuleCode,
+        PermissionAction.UNCANCEL,
+        'You do not have permission to uncancel Revolving Fund Replenishment records.',
+      );
+    }
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, existing.amount);
     if (existing.status === targetStatus) return RevolvingFundReplenishmentMapper.toResponseDto(existing);
-    if (
-      ((existing.status === RevolvingFundReplenishmentStatus.SAVED && targetStatus === RevolvingFundReplenishmentStatus.DRAFT) ||
-        (existing.status === RevolvingFundReplenishmentStatus.CANCELLED && targetStatus === RevolvingFundReplenishmentStatus.SAVED)) &&
-      (await this.resolveApprovalAwareSubmissionStatus(companyId, RevolvingFundReplenishmentStatus.FOR_APPROVAL)) !== RevolvingFundReplenishmentStatus.SAVED
-    ) {
-      throw new BadRequestException('This action is available only when approval is disabled.');
-    }
     assertTransactionStatusChange(existing, targetStatus);
-    if (targetStatus !== existing.status) {
-      await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
-    }
+    await this.assertNotDecidedOutsideApproval(companyId, existing, targetStatus);
     if (this.isSubmittedStatus(targetStatus)) {
       this.assertRevolvingFundReplenishmentReady(existing);
     }
@@ -434,32 +519,18 @@ export class RevolvingFundReplenishmentService {
       status: targetStatus,
       updatedByUserId: user.id,
     };
-    if (existing.status === RevolvingFundReplenishmentStatus.SAVED && targetStatus !== RevolvingFundReplenishmentStatus.SAVED) {
+    if (existing.status === RevolvingFundReplenishmentStatus.APPROVED && targetStatus !== RevolvingFundReplenishmentStatus.APPROVED) {
       statusData.postedByUserId = null;
       statusData.postedAt = null;
     }
-    if (existing.status === RevolvingFundReplenishmentStatus.SAVED && targetStatus === RevolvingFundReplenishmentStatus.DRAFT) {
+    // Uncancel returns the replenishment to Draft so it must be approved again.
+    if (existing.status === RevolvingFundReplenishmentStatus.CANCELLED && targetStatus === RevolvingFundReplenishmentStatus.DRAFT) {
+      statusData.cancelledByUserId = null;
+      statusData.cancelledAt = null;
       statusData.approvedByUserId = null;
       statusData.approvedAt = null;
     }
-    if (existing.status === RevolvingFundReplenishmentStatus.CANCELLED && targetStatus === RevolvingFundReplenishmentStatus.SAVED) {
-      statusData.cancelledByUserId = null;
-      statusData.cancelledAt = null;
-    }
-    if (targetStatus !== RevolvingFundReplenishmentStatus.DRAFT && existing.temporaryTransactionNo) {
-      statusData.transactionNo = await resolveTransactionNumberForCompanyBranch(
-        this.prisma,
-        {
-          branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
-          companyId,
-          moduleCode: RevolvingFundReplenishmentModuleCode,
-          requestedTransactionNumber: null,
-        },
-        this.core.numberingReferences(),
-      );
-      statusData.temporaryTransactionNo = null;
-    }
-    if (targetStatus === RevolvingFundReplenishmentStatus.SAVED) {
+    if (targetStatus === RevolvingFundReplenishmentStatus.APPROVED) {
       statusData.approvedByUserId = user.id;
       statusData.approvedAt = now;
       statusData.postedByUserId = user.id;
@@ -471,20 +542,78 @@ export class RevolvingFundReplenishmentService {
       statusData.cancelledByUserId = user.id;
       statusData.cancelledAt = now;
     }
-    const updated = await this.prisma.revolvingFundReplenishment.update({
-      where: { id: recordId },
-      data: statusData,
-      include: RevolvingFundReplenishmentInclude,
+    // One transaction: the number issue, status change, fund refresh and audit succeed or fail together.
+    const updated = await this.prisma.$transaction(async (tx) => {
+      // Same lock a CV/DV takes when it copies this replenishment, so "used by" cannot change underneath us.
+      // Writing the row locks it until commit, so a parallel request waits and then re-reads the committed data.
+      await tx.revolvingFundReplenishment.update({ where: { id: recordId }, data: { updatedAt: new Date() } });
+      const latest = await tx.revolvingFundReplenishment.findUniqueOrThrow({ where: { id: recordId }, select: { status: true } });
+      if (latest.status !== existing.status)
+        throw new ConflictException(`Revolving Fund Replenishment ${existing.transactionNo} changed. Refresh and try again.`);
+      await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus, tx);
+      // Submitting or uncancelling holds the source vouchers again: re-check them (and the fund) under their locks.
+      if (isUncancel || this.isSubmittedStatus(targetStatus)) {
+        try {
+          const fund = existing.fundId
+            ? await this.fundLifecycle.resolveSpendingFund(tx, {
+                companyId,
+                fundId: existing.fundId,
+                classification: FundClassification.REVOLVING_FUND,
+                branchUnitId: existing.branchUnitId,
+                currencyCode: existing.currencyCode,
+                isReplenishment: true,
+              })
+            : null;
+          await this.validateRevolvingFundSourceDetails(tx, {
+            branchUnitId: existing.branchUnitId,
+            companyId,
+            currencyCode: existing.currencyCode,
+            fundId: fund?.fundId ?? null,
+            currentTargetId: recordId,
+            details: this.toStoredSourceDetails(existing.details),
+            partyCode: existing.partyCodeSnapshot,
+            partyId: existing.partyId,
+          });
+        } catch (error) {
+          if (isUncancel && error instanceof BadRequestException) {
+            throw new BadRequestException(`Cannot uncancel ${existing.transactionNo}: ${error.message}`);
+          }
+          throw error;
+        }
+      }
+      if (targetStatus !== RevolvingFundReplenishmentStatus.DRAFT && existing.temporaryTransactionNo) {
+        statusData.transactionNo = await resolveTransactionNumberForCompanyBranch(
+          tx,
+          {
+            branchUnitId: existing.branchUnitId ?? (await this.resolveBranchUnitId(companyId)),
+            companyId,
+            moduleCode: RevolvingFundReplenishmentModuleCode,
+            requestedTransactionNumber: pickRequestedTransactionNumber(existing.temporaryTransactionNo, existing.transactionNo),
+            isIssued: (value) => this.isTransactionNoIssued(tx, companyId, value, recordId),
+          },
+          this.core.numberingReferences(),
+        );
+        statusData.temporaryTransactionNo = null;
+      }
+      const record = await tx.revolvingFundReplenishment.update({
+        where: { id: recordId },
+        data: statusData,
+        include: RevolvingFundReplenishmentInclude,
+      });
+      await this.writeAuditEvent(
+        user,
+        companyId,
+        record.id,
+        record.transactionNo,
+        'STATUS_CHANGE',
+        `Revolving Fund Replenishment ${record.transactionNo} status changed from ${existing.status} to ${record.status}.`,
+        { fromStatus: existing.status, status: record.status },
+        tx,
+      );
+      // Pending replenishment on the fund snapshot follows the approval and cancellation of replenishments.
+      if (record.fundId) await this.fundLifecycle.syncFund(tx, user, companyId, record.fundId, `RFR ${record.transactionNo}`);
+      return record;
     });
-    await this.writeAuditEvent(
-      user,
-      companyId,
-      updated.id,
-      updated.transactionNo,
-      'STATUS_CHANGE',
-      `Revolving Fund Replenishment ${updated.transactionNo} status changed from ${existing.status} to ${updated.status}.`,
-      { fromStatus: existing.status, status: updated.status },
-    );
     return RevolvingFundReplenishmentMapper.toResponseDto(updated);
   }
   async remove(user: AuthUser, id: string) {
@@ -505,7 +634,7 @@ export class RevolvingFundReplenishmentService {
       throw new NotFoundException(`RevolvingFundReplenishment #${id} not found.`);
     }
     assertDraftCanBeDeleted(existing);
-    if (existing.status === RevolvingFundReplenishmentStatus.SAVED) {
+    if (existing.status === RevolvingFundReplenishmentStatus.APPROVED) {
       throw new BadRequestException('Cannot delete a posted record.');
     }
     await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, RevolvingFundReplenishmentStatus.CANCELLED);
@@ -528,32 +657,19 @@ export class RevolvingFundReplenishmentService {
     return { success: true, message: `RevolvingFundReplenishment #${id} deleted successfully.` };
   }
   private isSubmittedStatus(status: RevolvingFundReplenishmentStatus) {
-    return status === RevolvingFundReplenishmentStatus.FOR_APPROVAL || status === RevolvingFundReplenishmentStatus.SAVED;
+    return status === RevolvingFundReplenishmentStatus.FOR_APPROVAL || status === RevolvingFundReplenishmentStatus.APPROVED;
   }
-  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: RevolvingFundReplenishmentStatus) {
-    if (requestedStatus !== RevolvingFundReplenishmentStatus.FOR_APPROVAL) {
+  /** Submitting (For Approval or Approved) follows the approval rule matching the amount; the client cannot skip approval. */
+  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: RevolvingFundReplenishmentStatus, amount: Prisma.Decimal.Value) {
+    if (requestedStatus !== RevolvingFundReplenishmentStatus.FOR_APPROVAL && requestedStatus !== RevolvingFundReplenishmentStatus.APPROVED) {
       return requestedStatus;
     }
-    const workflow = await this.prisma.approvalRule.findFirst({
-      where: {
-        companyId,
-        moduleScope: RevolvingFundReplenishmentModuleCode,
-        status: 'Active',
-        approverSetup: {
-          status: 'Active',
-          approvers: {
-            some: {},
-          },
-        },
-      },
-      select: {
-        id: true,
-      },
-    });
-    return workflow ? RevolvingFundReplenishmentStatus.FOR_APPROVAL : RevolvingFundReplenishmentStatus.SAVED;
+    const { path } = await resolveSubmissionApproval(this.prisma, companyId, RevolvingFundReplenishmentModuleCode, amount);
+    return path.length ? RevolvingFundReplenishmentStatus.FOR_APPROVAL : RevolvingFundReplenishmentStatus.APPROVED;
   }
+
   private getPostedAuditData(status: RevolvingFundReplenishmentStatus, userId: number) {
-    if (status !== RevolvingFundReplenishmentStatus.SAVED) {
+    if (status !== RevolvingFundReplenishmentStatus.APPROVED) {
       return {};
     }
     const now = new Date();
@@ -565,6 +681,7 @@ export class RevolvingFundReplenishmentService {
     };
   }
   private assertRevolvingFundReplenishmentReady(record: {
+    fundId?: bigint | null;
     partyCodeSnapshot: string | null;
     partyNameSnapshot: string | null;
     amount: Prisma.Decimal;
@@ -573,6 +690,7 @@ export class RevolvingFundReplenishmentService {
       grossAmount: Prisma.Decimal;
     }>;
   }) {
+    if (!record.fundId) throw new BadRequestException('Select the Revolving Fund this replenishment restores.');
     if (!record.partyCodeSnapshot?.trim() || !record.partyNameSnapshot?.trim()) {
       throw new BadRequestException('Select a party before submitting this Revolving Fund Replenishment.');
     }
@@ -612,8 +730,19 @@ export class RevolvingFundReplenishmentService {
       const netPayableAmount = line.netPayableAmount ?? grossAmount - atcAmount;
       const sourceNo = cleanOptional(line.revolvingFundNo ?? line.voucherNo)?.replace(/^RF:/i, '');
       const sourceFund = sourceNo
-        ? await tx.revolvingFund.findFirst({ where: { companyId, transactionNo: sourceNo, deletedAt: null }, select: { id: true, partyId: true } })
+        ? await tx.revolvingFund.findFirst({
+            where: { companyId, transactionNo: sourceNo, deletedAt: null },
+            select: {
+              id: true,
+              partyId: true,
+              openingSource: true,
+              fund: { select: { fundAccount: { select: { id: true, accountCode: true, accountTitle: true } } } },
+            },
+          })
         : null;
+      const historicalAccount = historicalLineAccount(
+        sourceFund ? (await withExpenseRecognition(tx, FundVoucherJournalReferenceTypes.RF, [sourceFund]))[0] : null,
+      );
       const custodianPartyId = line.custodianPartyId ? parsePositiveBigIntId(line.custodianPartyId, 'Custodian Party ID') : sourceFund?.partyId;
       const supplierPartyId = line.supplierPartyId ? parsePositiveBigIntId(line.supplierPartyId, 'Supplier Party ID') : null;
       const custodianCode = cleanOptional(line.custodianCodeSnapshot ?? line.custodianCode);
@@ -645,7 +774,8 @@ export class RevolvingFundReplenishmentService {
           : null;
       if ((selectedDisbursementTypeId || disbursementTypeName) && !disbursementType)
         throw new BadRequestException('Disbursement Type does not belong to this company.');
-      if (line.disbursementAccountId && disbursementType?.expenseCoaId?.toString() !== line.disbursementAccountId) {
+      const isHistoricalAccount = historicalAccount && line.disbursementAccountId === historicalAccount.id.toString();
+      if (line.disbursementAccountId && !isHistoricalAccount && disbursementType?.expenseCoaId?.toString() !== line.disbursementAccountId) {
         throw new BadRequestException('Disbursement Account ID does not match the selected Disbursement Type.');
       }
       let detailRcId: bigint | null = null;
@@ -669,9 +799,9 @@ export class RevolvingFundReplenishmentService {
           supplierNameSnapshot: supplierParty?.partyName ?? cleanOptional(line.supplierNameSnapshot ?? line.supplierName) ?? null,
           disbursementTypeId: disbursementType?.id ?? null,
           disbursementTypeSnapshot: disbursementType?.name ?? null,
-          disbursementAccountId: disbursementType?.expenseCoaId ?? null,
-          accountCodeSnapshot: disbursementType?.expenseCoa?.accountCode ?? null,
-          accountTitleSnapshot: disbursementType?.expenseCoa?.accountTitle ?? null,
+          disbursementAccountId: historicalAccount?.id ?? disbursementType?.expenseCoaId ?? null,
+          accountCodeSnapshot: historicalAccount?.accountCode ?? disbursementType?.expenseCoa?.accountCode ?? null,
+          accountTitleSnapshot: historicalAccount?.accountTitle ?? disbursementType?.expenseCoa?.accountTitle ?? null,
           particulars: cleanOptional(line.particulars) ?? undefined,
           grossAmount,
           netOfVatAmount,
@@ -697,6 +827,8 @@ export class RevolvingFundReplenishmentService {
       companyId: number;
       currencyCode: string;
       currentTargetId?: bigint;
+      /** Fund of the replenishment: every source voucher must be paid from it. */
+      fundId: bigint | null;
       details?: RevolvingFundReplenishmentDetailDto[];
       partyCode: string;
       partyId?: bigint | null;
@@ -714,16 +846,33 @@ export class RevolvingFundReplenishmentService {
         currencyCode: true,
         details: { select: { netPayableAmount: true, grossAmount: true } },
         id: true,
+        fundId: true,
         partyCodeSnapshot: true,
         partyId: true,
+        releasedAt: true,
         status: true,
         transactionNo: true,
+        openingSource: true,
       },
     });
     for (const record of records) {
-      await this.lockAllocation(tx, RevolvingFundSourceAllocationLockNamespace, record.id);
+      // Writing the row locks it until commit, so a parallel request waits and then re-reads the committed data.
+      await tx.revolvingFund.update({ where: { id: record.id }, data: { updatedAt: new Date() } });
     }
     const recordByNo = new Map(records.map((record) => [record.transactionNo, record] as const));
+    assertOpeningSettlementLines(
+      'RF',
+      (input.details ?? []).map((detail) => ({
+        reference:
+          cleanOptional(detail.revolvingFundNo ?? detail.voucherNo)
+            ?.replace(/^RF:/i, '')
+            .trim() || null,
+        hasDisbursementType: Boolean(detail.disbursementTypeId || cleanOptional(detail.disbursementType ?? detail.disbursementTypeSnapshot)),
+        vatAmount: detail.vatAmount ?? 0,
+        atcAmount: detail.atcAmount ?? 0,
+      })),
+      await withExpenseRecognition(tx, FundVoucherJournalReferenceTypes.RF, records),
+    );
     const consumedAmounts = await this.getRevolvingFundReplenishmentConsumedAmounts(
       tx,
       input.companyId,
@@ -731,9 +880,6 @@ export class RevolvingFundReplenishmentService {
       input.currentTargetId,
     );
     for (const allocation of allocations) {
-      if (!input.partyId && !input.partyCode) {
-        throw new BadRequestException('Party is required when copying from RF.');
-      }
       const record = recordByNo.get(allocation.transactionNo);
       if (!record) {
         throw new BadRequestException(`RF ${allocation.transactionNo} was not found.`);
@@ -741,11 +887,13 @@ export class RevolvingFundReplenishmentService {
       if (input.branchUnitId && record.branchUnitId !== input.branchUnitId) {
         throw new BadRequestException(`RF ${allocation.transactionNo} belongs to a different branch.`);
       }
-      if (input.partyId && record.partyId !== input.partyId) {
-        throw new BadRequestException(`RF ${allocation.transactionNo} belongs to a different party.`);
+      // An RF's party is its requestor; the replenishment's party is the fund custodian, so the fund is matched instead.
+      if (input.fundId && record.fundId !== input.fundId) {
+        throw new BadRequestException(`RF ${allocation.transactionNo} is paid from another fund.`);
       }
-      if (!input.partyId && input.partyCode && record.partyCodeSnapshot.trim().toLowerCase() !== input.partyCode.trim().toLowerCase()) {
-        throw new BadRequestException(`RF ${allocation.transactionNo} belongs to a different party.`);
+      // Only cash already handed out can be replenished.
+      if (!record.releasedAt) {
+        throw new BadRequestException(`RF ${allocation.transactionNo} cash is not released yet.`);
       }
       if (record.currencyCode.trim().toUpperCase() !== input.currencyCode.trim().toUpperCase()) {
         throw new BadRequestException(`RF ${allocation.transactionNo} uses ${record.currencyCode}, not ${input.currencyCode}.`);
@@ -761,7 +909,7 @@ export class RevolvingFundReplenishmentService {
       if (allocation.disburseAmount > availableAmount) {
         throw new BadRequestException(`RF ${allocation.transactionNo} only has ${availableAmount.toFixed(2)} disburse amount remaining.`);
       }
-      if (record.status !== RevolvingFundStatus.SAVED) {
+      if (record.status !== RevolvingFundStatus.APPROVED) {
         throw new BadRequestException(`RF ${allocation.transactionNo} is not available for replenishment copying.`);
       }
     }
@@ -769,11 +917,12 @@ export class RevolvingFundReplenishmentService {
   private getRevolvingFundSourceDetailAmounts(details: RevolvingFundReplenishmentDetailDto[] = []) {
     const amountsByReference = new Map<string, { disburseAmount: number; grossAmount: number; transactionNo: string }>();
     for (const detail of details) {
+      // The screen sends the bare voucher number; the legacy `RF:` prefix is still accepted. Every referenced line is validated.
       const reference = cleanOptional(detail.revolvingFundNo ?? detail.voucherNo);
-      if (!reference || !reference.toUpperCase().startsWith('RF:')) {
+      if (!reference) {
         continue;
       }
-      const transactionNo = reference.slice(3).trim();
+      const transactionNo = reference.replace(/^RF:/i, '').trim();
       if (!transactionNo) {
         continue;
       }
@@ -830,35 +979,58 @@ export class RevolvingFundReplenishmentService {
     }
     return consumed;
   }
-  private async lockAllocation(tx: Prisma.TransactionClient, namespace: bigint, sourceId: bigint) {
-    const lockKey = (namespace << 32n) + sourceId;
-    await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(${lockKey})`);
+  /** Saved lines in the shape the source validation reads (it keys on the voucher number and the amounts). */
+  private toStoredSourceDetails(
+    details: Array<{ revolvingFundNo: string | null; grossAmount: Prisma.Decimal; netPayableAmount: Prisma.Decimal }>,
+  ): RevolvingFundReplenishmentDetailDto[] {
+    return details.map((detail) => ({
+      revolvingFundNo: detail.revolvingFundNo ?? undefined,
+      grossAmount: Number(detail.grossAmount),
+      netPayableAmount: Number(detail.netPayableAmount),
+    }));
   }
-  private async assertStatusChangeAllowedWhenUsed(companyId: number, recordId: bigint, transactionNo: string, targetStatus: RevolvingFundReplenishmentStatus) {
+  /** Approve and Disapprove of a submitted replenishment belong to its approver in Approval Management. */
+  private async assertNotDecidedOutsideApproval(
+    companyId: number,
+    current: { status: RevolvingFundReplenishmentStatus; transactionNo: string },
+    targetStatus: RevolvingFundReplenishmentStatus,
+  ) {
+    if (current.status !== RevolvingFundReplenishmentStatus.FOR_APPROVAL) return;
+    if (targetStatus !== RevolvingFundReplenishmentStatus.APPROVED && targetStatus !== RevolvingFundReplenishmentStatus.DISAPPROVED) return;
+    const approval = await this.prisma.approvalTransaction.findFirst({
+      where: { companyId, moduleScope: RevolvingFundReplenishmentModuleCode, referenceNo: current.transactionNo },
+      select: { id: true },
+    });
+    if (approval) throw new BadRequestException('Approve or disapprove this Revolving Fund Replenishment through Approval Management.');
+  }
+  private async assertStatusChangeAllowedWhenUsed(
+    companyId: number,
+    recordId: bigint,
+    transactionNo: string,
+    targetStatus: RevolvingFundReplenishmentStatus,
+    client: PrismaWriteClient = this.prisma,
+  ) {
     if (!ProtectedRevolvingFundReplenishmentStatuses.includes(targetStatus)) {
       return;
     }
-    const references = [recordId.toString(), formatRevolvingFundReplenishmentReference(transactionNo)];
     const [cashUsage, disbursementUsage] = await Promise.all([
-      this.prisma.cashVoucherDetail.findFirst({
+      client.cashVoucherDetail.findFirst({
         where: {
           companyId,
-          referenceId: { in: references },
+          revolvingFundReplenishmentId: recordId,
           voucher: {
             deletedAt: null,
-            referenceModule: RevolvingFundReplenishmentCopySourceLabel,
             status: { not: CashVoucherStatus.CANCELLED },
           },
         },
         select: { id: true, voucher: { select: { transactionNo: true } } },
       }),
-      this.prisma.disbursementVoucherDetail.findFirst({
+      client.disbursementVoucherDetail.findFirst({
         where: {
           companyId,
-          referenceId: { in: references },
+          revolvingFundReplenishmentId: recordId,
           voucher: {
             deletedAt: null,
-            referenceModule: RevolvingFundReplenishmentCopySourceLabel,
             status: { not: DisbursementVoucherStatus.CANCELLED },
           },
         },
@@ -985,6 +1157,11 @@ export class RevolvingFundReplenishmentService {
     }
     return { party, project, responsibilityCenter };
   }
+  private async isTransactionNoIssued(tx: Prisma.TransactionClient, companyId: number, transactionNo: string, excludedId?: bigint) {
+    const count = await tx.revolvingFundReplenishment.count({ where: { companyId, transactionNo, ...(excludedId ? { id: { not: excludedId } } : {}) } });
+    return count > 0;
+  }
+
   private async resolveBranchUnitId(companyId: number, branchUnitId?: number): Promise<number> {
     const unit = await this.core.findFirstCompanyUnit({
       where: {
@@ -1034,36 +1211,27 @@ export class RevolvingFundReplenishmentService {
 type StatusRecord = { status: RevolvingFundReplenishmentStatus; postedAt?: Date | null };
 
 const allowedStatusTransitions: Record<RevolvingFundReplenishmentStatus, readonly RevolvingFundReplenishmentStatus[]> = {
-  [RevolvingFundReplenishmentStatus.DRAFT]: [RevolvingFundReplenishmentStatus.FOR_APPROVAL, RevolvingFundReplenishmentStatus.SAVED],
+  [RevolvingFundReplenishmentStatus.DRAFT]: [RevolvingFundReplenishmentStatus.FOR_APPROVAL, RevolvingFundReplenishmentStatus.APPROVED],
   [RevolvingFundReplenishmentStatus.FOR_APPROVAL]: [
     RevolvingFundReplenishmentStatus.DRAFT,
-    RevolvingFundReplenishmentStatus.SAVED,
+    RevolvingFundReplenishmentStatus.APPROVED,
     RevolvingFundReplenishmentStatus.DISAPPROVED,
     RevolvingFundReplenishmentStatus.CANCELLED,
   ],
-  [RevolvingFundReplenishmentStatus.SAVED]: [
-    RevolvingFundReplenishmentStatus.DRAFT,
-    RevolvingFundReplenishmentStatus.FOR_APPROVAL,
-    RevolvingFundReplenishmentStatus.CANCELLED,
-  ],
+  // An approved replenishment can only be cancelled; uncancel returns to Draft. CLOSED is set by the system.
+  [RevolvingFundReplenishmentStatus.APPROVED]: [RevolvingFundReplenishmentStatus.CANCELLED],
   [RevolvingFundReplenishmentStatus.DISAPPROVED]: [
     RevolvingFundReplenishmentStatus.DRAFT,
     RevolvingFundReplenishmentStatus.FOR_APPROVAL,
     RevolvingFundReplenishmentStatus.CANCELLED,
   ],
-  [RevolvingFundReplenishmentStatus.CANCELLED]: [RevolvingFundReplenishmentStatus.SAVED],
+  [RevolvingFundReplenishmentStatus.CANCELLED]: [RevolvingFundReplenishmentStatus.DRAFT],
   [RevolvingFundReplenishmentStatus.CLOSED]: [],
 };
 
 function assertTransactionStatusChange(record: StatusRecord, target: RevolvingFundReplenishmentStatus): void {
   if (record.status === target) return;
-  if (
-    record.postedAt &&
-    !(
-      record.status === RevolvingFundReplenishmentStatus.SAVED &&
-      (target === RevolvingFundReplenishmentStatus.DRAFT || target === RevolvingFundReplenishmentStatus.CANCELLED)
-    )
-  ) {
+  if (record.postedAt && !(record.status === RevolvingFundReplenishmentStatus.APPROVED && target === RevolvingFundReplenishmentStatus.CANCELLED)) {
     throw new BadRequestException(
       target === RevolvingFundReplenishmentStatus.CANCELLED
         ? 'Cannot cancel: this transaction is already posted.'

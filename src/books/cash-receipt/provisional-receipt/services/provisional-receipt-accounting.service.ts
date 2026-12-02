@@ -51,7 +51,7 @@ export class ProvisionalReceiptAccountingService {
     journalEntries: ProvisionalReceiptJournalEntry[];
   }) {
     if (details.length === 0) {
-      throw new BadRequestException('Add at least one provisional receipt item before posting.');
+      throw new BadRequestException('Add at least one Provisional Receipt item before posting.');
     }
 
     if (journalEntries.length < 2) {
@@ -103,7 +103,7 @@ export class ProvisionalReceiptAccountingService {
 
   private validateDetailRows(details: ProvisionalReceiptDetailDto[]) {
     if (details.length === 0) {
-      throw new BadRequestException('Add at least one provisional receipt item.');
+      throw new BadRequestException('Add at least one Provisional Receipt item.');
     }
 
     for (const detail of details) {

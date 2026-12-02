@@ -4,6 +4,7 @@ export const CashVoucherInclude = {
   party: true,
   creditAccount: true,
   project: true,
+  cashAdvanceSettlementDocument: { select: { purpose: true, cashAdvanceId: true } },
   details: {
     include: {
       account: true,
@@ -12,7 +13,13 @@ export const CashVoucherInclude = {
       responsibilityCenter: true,
       vatTypeTax: true,
       atcTax: true,
-      sourceAllocations: true,
+      accountsPayableVoucher: { select: { transactionNo: true } },
+      requestForPaymentDetail: { select: { requestForPayment: { select: { transactionNo: true } } } },
+      cashAdvance: { select: { transactionNo: true } },
+      advancesToSupplier: { select: { transactionNo: true } },
+      pettyCashReplenishment: { select: { transactionNo: true } },
+      revolvingFundReplenishment: { select: { transactionNo: true } },
+      journalEntryDetail: { select: { journalEntryHeader: { select: { referenceNo: true } } } },
     },
     orderBy: {
       lineNumber: 'asc' as const,

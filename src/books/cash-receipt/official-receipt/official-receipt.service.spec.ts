@@ -53,9 +53,20 @@ describe('OfficialReceiptService payment type resolution', () => {
     });
   });
 
-  it('keeps payment type optional when no payment ID is supplied', async () => {
-    await expect(service['resolvePaymentType'](prisma, 12, null)).resolves.toBeNull();
-    expect(findFirst).not.toHaveBeenCalled();
+  it("defaults to the company's Cash Payment Type when no payment ID is supplied", async () => {
+    const cash = { id: 3n, name: 'Cash', classification: 'CASH' };
+    findFirst.mockResolvedValue(cash);
+
+    await expect(service['resolvePaymentType'](prisma, 12, null)).resolves.toBe(cash);
+    expect(findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({ where: expect.objectContaining({ companyId: 12, classification: 'CASH', status: 'ACTIVE' }) }),
+    );
+  });
+
+  it('rejects a cash receipt when the company has no Cash Payment Type', async () => {
+    findFirst.mockResolvedValue(null);
+
+    await expect(service['resolvePaymentType'](prisma, 12, null)).rejects.toThrow('Set up a Payment Type classified as Cash first.');
   });
 
   it('rejects a payment ID that does not reference an active company payment type', async () => {
@@ -112,7 +123,21 @@ describe('OfficialReceiptService approval journal sync', () => {
     const service = new OfficialReceiptService(
       {
         persistence: {
-          approvalRule: { findFirst: jest.fn().mockResolvedValue({ id: 1 }) },
+          approvalRule: {
+            findMany: jest.fn().mockResolvedValue([
+              {
+                ruleType: 'default',
+                routeName: 'Default',
+                amount: '',
+                amountRule: 'greaterThan',
+                approverSetup: { type: 'Approver-based', approvers: [{ userId: 1, sequence: 1 }] },
+              },
+            ]),
+            findFirst: jest.fn().mockResolvedValue(null),
+          },
+          approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
+          journalEntryHeader: { findFirst: jest.fn().mockResolvedValue(null) },
+          approvalTransaction: { findFirst: jest.fn().mockResolvedValue(null) },
           $transaction: (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
         },
       } as unknown as BooksPrismaService,
@@ -155,7 +180,12 @@ describe('OfficialReceiptService concurrent posting', () => {
       officialReceipt: { findUniqueOrThrow: jest.fn().mockResolvedValue(posted), update },
     };
     const service = new OfficialReceiptService(
-      { persistence: { $transaction: (callback: (client: typeof tx) => Promise<unknown>) => callback(tx) } } as unknown as BooksPrismaService,
+      {
+        persistence: {
+          approvalTransaction: { findFirst: jest.fn().mockResolvedValue(null) },
+          $transaction: (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+        },
+      } as unknown as BooksPrismaService,
       dummyCore,
       { validatePersistedPayload: jest.fn() } as unknown as OfficialReceiptAccountingService,
       {} as JournalVoucherCopySourceService,
@@ -195,9 +225,25 @@ describe('OfficialReceiptService save submission and audit', () => {
     const reserveCopiedSettlement = jest.fn().mockResolvedValue(undefined);
     const tx = {
       $executeRaw: jest.fn().mockResolvedValue(0),
-      approvalRule: { findFirst: jest.fn().mockResolvedValue(hasWorkflow ? { id: 1 } : null) },
+      approvalRule: {
+        findMany: jest.fn().mockResolvedValue(
+          (hasWorkflow ? { id: 1 } : null)
+            ? [
+                {
+                  ruleType: 'default',
+                  routeName: 'Default',
+                  amount: '',
+                  amountRule: 'greaterThan',
+                  approverSetup: { type: 'Approver-based', approvers: [{ userId: 1, sequence: 1 }] },
+                },
+              ]
+            : [],
+        ),
+        findFirst: jest.fn().mockResolvedValue(null),
+      },
+      approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
       officialReceipt: { findUniqueOrThrow: jest.fn().mockResolvedValue(current), update },
-      journalEntryHeader: { updateMany },
+      journalEntryHeader: { findFirst: jest.fn().mockResolvedValue(null), updateMany },
       cashAdvanceSettlementDocument: { findUnique: jest.fn().mockResolvedValue({ cashAdvanceId: 9n, purpose: 'REFUND' }) },
     };
     const provider = {
@@ -236,5 +282,75 @@ describe('OfficialReceiptService save submission and audit', () => {
         expect.anything(),
         expect.objectContaining({ advanceId: 9n, documentType: 'OR', documentId: 18n, purpose: 'REFUND' }),
       );
+  });
+});
+
+describe('OfficialReceiptService approval and uncancel status rules', () => {
+  const user = { id: 2, companyId: 12, permissions: ['OR:update', 'OR:uncancel'] } as AuthUser;
+  const baseReceipt = {
+    id: 8n,
+    branchUnitId: 4,
+    companyId: 12,
+    temporaryId: null,
+    transactionNo: 'OR-8',
+    partyCodeSnapshot: 'EMP-8',
+    currencyCode: 'PHP',
+    exchangeRate: 1,
+    grossAmount: 500,
+    fromBankId: null,
+    details: [{ checkNo: '', referenceNo: 'JV:JV-1:1', totalReceived: 500 }],
+    journalEntries: [],
+  };
+
+  function createService(current: Record<string, unknown>, options: { approval?: unknown; validateCopiedDetails?: jest.Mock } = {}) {
+    const update = jest.fn().mockResolvedValue({ ...current, status: OfficialReceiptStatus.DRAFT });
+    const tx = {
+      $executeRaw: jest.fn().mockResolvedValue(0),
+      cashAdvanceSettlementDocument: { findUnique: jest.fn().mockResolvedValue(null) },
+      officialReceipt: { findUniqueOrThrow: jest.fn().mockResolvedValue(current), update },
+      journalEntryHeader: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+    };
+    const service = new OfficialReceiptService(
+      {
+        persistence: {
+          approvalTransaction: { findFirst: jest.fn().mockResolvedValue(options.approval ?? null) },
+          $transaction: (callback: (client: typeof tx) => Promise<unknown>) => callback(tx),
+        },
+      } as unknown as BooksPrismaService,
+      dummyCore,
+      { validatePersistedPayload: jest.fn() } as unknown as OfficialReceiptAccountingService,
+      { validateCopiedDetails: options.validateCopiedDetails ?? jest.fn().mockResolvedValue(undefined) } as unknown as JournalVoucherCopySourceService,
+      {} as CashAdvanceSettlementService,
+    );
+    jest.spyOn(service as never, 'findReceiptOrThrow').mockResolvedValue(current as never);
+    jest.spyOn(service as never, 'attachJournalEntries').mockResolvedValue([current] as never);
+    jest.spyOn(service as never, 'mapReceiptsWithAuditUsers').mockResolvedValue([current] as never);
+    return { service, update };
+  }
+
+  it('rejects a direct post of a submitted receipt that has an approval transaction', async () => {
+    const { service, update } = createService({ ...baseReceipt, status: OfficialReceiptStatus.FOR_APPROVAL }, { approval: { id: 1 } });
+
+    await expect(service.updateStatus(user, '8', { status: 'POSTED' })).rejects.toThrow('through Approval Management');
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('uncancels to Draft and clears the cancel audit when the copied sources are still available', async () => {
+    const { service, update } = createService({ ...baseReceipt, status: OfficialReceiptStatus.CANCELLED });
+
+    await service.updateStatus(user, '8', { status: 'DRAFT' });
+    expect(update).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({ status: OfficialReceiptStatus.DRAFT, cancelledAt: null, cancelledByUserId: null }),
+      }),
+    );
+  });
+
+  it('keeps the receipt cancelled when a copied source is no longer available', async () => {
+    const validateCopiedDetails = jest.fn().mockRejectedValue(new BadRequestException('JV-1 line 1 has no remaining balance.'));
+    const { service, update } = createService({ ...baseReceipt, status: OfficialReceiptStatus.CANCELLED }, { validateCopiedDetails });
+
+    await expect(service.updateStatus(user, '8', { status: 'DRAFT' })).rejects.toThrow('Cannot uncancel OR-8: JV-1 line 1 has no remaining balance.');
+    expect(update).not.toHaveBeenCalled();
   });
 });

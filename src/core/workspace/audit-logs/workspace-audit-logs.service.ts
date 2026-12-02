@@ -1,5 +1,5 @@
 import { Injectable } from '@nestjs/common';
-import { MembershipStatus } from '#gr8neo/prisma/core';
+import { MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { CorePrismaService } from '../../../prisma/core-prisma.service';
@@ -95,7 +95,8 @@ export class WorkspaceAuditLogsService {
     const memberships = await this.prisma.membership.findMany({
       where: {
         userId: user.id,
-        status: { not: MembershipStatus.REMOVED },
+        status: MembershipStatus.ACTIVE,
+        role: MembershipRole.ADMIN,
       },
       select: { companyId: true },
     });

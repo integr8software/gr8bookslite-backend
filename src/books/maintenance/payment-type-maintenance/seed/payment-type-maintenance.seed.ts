@@ -5,6 +5,12 @@ type PaymentTypeWriteClient = BooksSeedTransaction;
 
 export const PaymentTypeMaintenanceSeedRecords = [
   {
+    name: 'Cash',
+    description: 'Cash payment; paid through a Cash Voucher.',
+    classification: PaymentTypeClassification.CASH,
+    sortOrder: 5,
+  },
+  {
     name: 'Internal Bank Transfer',
     description: 'Transfer between bank accounts within the same company.',
     classification: PaymentTypeClassification.BANK_TRANSFER,

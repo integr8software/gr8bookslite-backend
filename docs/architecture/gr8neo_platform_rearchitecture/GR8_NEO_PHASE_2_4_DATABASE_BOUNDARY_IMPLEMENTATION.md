@@ -1,5 +1,7 @@
 # Phase 2.4 — Database Boundary Implementation
 
+> Historical implementation/discovery report. Paths, migration status, and test results below describe that review, not the current checkout. Consult `AGENTS.md`, the repository README, and current source before using these instructions.
+
 ## 1. Summary
 
 **Status: partially implemented. The requested zero-legacy-consumer completion has not been reached. Independent database mode remains blocked.** This report supersedes the earlier partial Phase 2.4 status and records the approved financial CREATE idempotency work plus additional Books service migrations.

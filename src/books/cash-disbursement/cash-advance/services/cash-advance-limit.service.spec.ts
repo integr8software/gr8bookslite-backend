@@ -64,7 +64,23 @@ function createHarness({
         return Promise.resolve(active);
       }),
     },
-    approvalRule: { findFirst: jest.fn().mockResolvedValue(approvalRule) },
+    approvalRule: {
+      findMany: jest.fn().mockResolvedValue(
+        approvalRule
+          ? [
+              {
+                ruleType: 'default',
+                routeName: 'Default',
+                amount: '',
+                amountRule: 'greaterThan',
+                approverSetup: { type: 'Approver-based', approvers: [{ userId: 1, sequence: 1 }] },
+              },
+            ]
+          : [],
+      ),
+      findFirst: jest.fn().mockResolvedValue(null),
+    },
+    approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
   };
   const settlement = { getLimitUsage: jest.fn((_companyId: number, id: bigint) => Promise.resolve(new Prisma.Decimal(usage.get(id) ?? 0))) };
   const settingsService = { getCashAdvanceSettings: jest.fn().mockResolvedValue({ ...DefaultCashAdvanceSettings, ...settings }) };

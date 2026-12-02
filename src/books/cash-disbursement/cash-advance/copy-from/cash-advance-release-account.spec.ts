@@ -13,17 +13,17 @@ describe('Cash Advance saved release accounts', () => {
     // Maintenance has since pointed this type at a different chart account.
     disbursementType: { id: 6n, name: 'Employee Advances', expenseCoaId: 99n },
   };
-  const line = { referenceId: 'CA:CA000001', cashAdvanceDetailId: '10', accountId: '8', accountCode: '1130', lineNumber: 1 };
+  const line = { referenceNo: 'CA:CA000001', cashAdvanceId: '10', accountId: '8', accountCode: '1130', lineNumber: 1 };
 
   it.each([CashVoucherService, DisbursementVoucherService])('%p resolves the saved account after maintenance changes', async (Service) => {
-    const tx = { cashAdvance: { findMany: jest.fn().mockResolvedValue([source]) }, defaultAccount: { findFirst: jest.fn() } };
+    const tx = { cashAdvance: { findFirst: jest.fn().mockResolvedValue(source) }, defaultAccount: { findFirst: jest.fn() } };
     const resolvePostingAccount = jest.fn().mockResolvedValue({ id: 8n, accountCode: '1130' });
     const service = Object.assign(Object.create(Service.prototype), { resolvePostingAccount }) as {
       resolveVoucherReferences: (...args: unknown[]) => Promise<{ details: Array<{ account: { id: bigint } }> }>;
     };
     for (const mapping of [source, { ...source, disbursementTypeId: null, disbursementType: null }]) {
-      tx.cashAdvance.findMany.mockResolvedValue([mapping]);
-      const result = await service.resolveVoucherReferences(tx, 7, { referenceModule: 'Employee Advance', details: [line] });
+      tx.cashAdvance.findFirst.mockResolvedValue(mapping);
+      const result = await service.resolveVoucherReferences(tx, 7, { details: [line] });
       expect(result.details[0].account.id).toBe(8n);
     }
     expect(tx.defaultAccount.findFirst).not.toHaveBeenCalled();
@@ -36,7 +36,7 @@ describe('Cash Advance saved release accounts', () => {
       const label = { id: 7n, name: 'Travel Advance', expenseCoaId: 55n };
       const tx = {
         cashAdvance: {
-          findMany: jest.fn().mockResolvedValue([{ ...source, disbursementTypeId: null, disbursementTypeSnapshot: null, disbursementType: null }]),
+          findFirst: jest.fn().mockResolvedValue({ ...source, disbursementTypeId: null, disbursementTypeSnapshot: null, disbursementType: null }),
         },
         defaultAccount: { findFirst: jest.fn().mockResolvedValue(label) },
       };
@@ -45,7 +45,6 @@ describe('Cash Advance saved release accounts', () => {
         resolveVoucherReferences: (...args: unknown[]) => Promise<{ details: Array<{ account: { id: bigint }; disbursementType: unknown }> }>;
       };
       const result = await service.resolveVoucherReferences(tx, 7, {
-        referenceModule: 'Employee Advance',
         details: [{ ...line, disbursementTypeId: '7', disbursementTypeSnapshot: 'Travel Advance' }],
       });
       expect(result.details[0].account.id).toBe(8n);
@@ -56,22 +55,22 @@ describe('Cash Advance saved release accounts', () => {
   );
 
   it('leaves generated cash/bank credit rows with their normal posting accounts', async () => {
-    const tx = { cashAdvance: { findMany: jest.fn() } };
+    const tx = { cashAdvance: { findFirst: jest.fn() } };
     await expect(
-      resolveCashAdvanceReleaseAccount(tx as never, 7, 'Employee Advance', { ...line, accountId: '100', accountCode: 'CASH', debit: 0, credit: 100 }),
+      resolveCashAdvanceReleaseAccount(tx as never, 7, { ...line, accountId: '100', accountCode: 'CASH', debit: 0, credit: 100 }),
     ).resolves.toBeNull();
-    expect(tx.cashAdvance.findMany).not.toHaveBeenCalled();
+    expect(tx.cashAdvance.findFirst).not.toHaveBeenCalled();
   });
 
   it('rejects a forged account instead of redirecting a release', async () => {
-    const tx = { cashAdvance: { findMany: jest.fn().mockResolvedValue([source]) } };
-    await expect(resolveCashAdvanceReleaseAccount(tx as never, 7, 'Employee Advance', { ...line, accountId: '99' })).rejects.toThrow('account saved');
-    await expect(resolveCashAdvanceReleaseAccount(tx as never, 7, 'Employee Advance', { ...line, accountCode: '9999' })).rejects.toThrow('account saved');
+    const tx = { cashAdvance: { findFirst: jest.fn().mockResolvedValue(source) } };
+    await expect(resolveCashAdvanceReleaseAccount(tx as never, 7, { ...line, accountId: '99' })).rejects.toThrow('account saved');
+    await expect(resolveCashAdvanceReleaseAccount(tx as never, 7, { ...line, accountCode: '9999' })).rejects.toThrow('account saved');
   });
 
-  it('requires an exact source and leaves non-CA payments with their existing rules', async () => {
-    const tx = { cashAdvance: { findMany: jest.fn().mockResolvedValue([]) } };
-    await expect(resolveCashAdvanceReleaseAccount(tx as never, 7, 'Employee Advance', line)).rejects.toThrow('saved Advance Account');
-    await expect(resolveCashAdvanceReleaseAccount(tx as never, 7, 'Accounts Payable', line)).resolves.toBeNull();
+  it('requires an existing source and leaves lines without a Cash Advance link with their existing rules', async () => {
+    const tx = { cashAdvance: { findFirst: jest.fn().mockResolvedValue(null) } };
+    await expect(resolveCashAdvanceReleaseAccount(tx as never, 7, line)).rejects.toThrow('saved Advance Account');
+    await expect(resolveCashAdvanceReleaseAccount(tx as never, 7, { ...line, cashAdvanceId: null })).resolves.toBeNull();
   });
 });

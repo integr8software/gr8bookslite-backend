@@ -10,116 +10,114 @@ import { CashAdvanceCopySourceService } from '../cash-advance/copy-from/cash-adv
 import { CashAdvanceSettlementService } from '../cash-advance/cash-advance-settlement.service';
 import { PettyCashReplenishmentCopySourceService } from '../petty-cash-replenishment/copy-from/petty-cash-replenishment-copy-source.service';
 import { RevolvingFundReplenishmentCopySourceService } from '../revolving-fund-replenishment/copy-from/revolving-fund-replenishment-copy-source.service';
+import { RequestForPaymentCopySourceService } from '../request-for-payment/copy-from/request-for-payment-copy-source.service';
 import { CashVoucherService } from './cash-voucher.service';
 import { CashVoucherAccountingService } from './services/cash-voucher-accounting.service';
 
 describe('CashVoucherService', () => {
-  it('saves the displayed CA reference and an exact Cash Advance source allocation', async () => {
+  it('saves the Cash Advance on the line itself and stores no line reference text', async () => {
     const detailCreateMany = jest.fn().mockResolvedValue({ count: 1 });
-    const allocationCreateMany = jest.fn().mockResolvedValue({ count: 1 });
     const tx = {
       cashVoucherDetail: {
         deleteMany: jest.fn(),
         createMany: detailCreateMany,
-        findMany: jest.fn().mockResolvedValue([{ id: 50n, lineNumber: 1 }]),
       },
-      cashVoucherSourceAllocation: { createMany: allocationCreateMany },
     };
     const service = createService() as unknown as {
-      replaceDetails: (
-        tx: unknown,
-        voucherId: bigint,
-        companyId: number,
-        branchUnitId: number | null,
-        details: unknown[],
-        referenceModule: string,
-      ) => Promise<void>;
+      replaceDetails: (tx: unknown, voucherId: bigint, companyId: number, branchUnitId: number | null, details: unknown[]) => Promise<void>;
     };
 
-    await service.replaceDetails(
-      tx,
-      5n,
-      1,
-      null,
-      [
-        {
-          account: null,
-          disbursementType: null,
-          input: {
-            lineNumber: 1,
-            accountCode: '1130-CA',
-            accountTitle: 'Employee Advance',
-            referenceId: 'CA:CA000001',
-            cashAdvanceDetailId: '10',
-            debit: 100,
-            credit: 0,
-            netPayableAmount: 100,
-          },
-          party: null,
-          responsibilityCenter: null,
+    await service.replaceDetails(tx, 5n, 1, null, [
+      {
+        account: null,
+        disbursementType: null,
+        input: {
+          lineNumber: 1,
+          accountCode: '1130-CA',
+          accountTitle: 'Employee Advance',
+          cashAdvanceId: '10',
+          debit: 100,
+          credit: 0,
+          netPayableAmount: 100,
         },
-      ],
-      'Employee Advance',
-    );
+        party: null,
+        responsibilityCenter: null,
+      },
+    ]);
 
-    expect(detailCreateMany).toHaveBeenCalledWith(
-      expect.objectContaining({
-        data: [expect.objectContaining({ referenceId: 'CA:CA000001' })],
-      }),
-    );
-    expect(allocationCreateMany).toHaveBeenCalledWith({
-      data: [expect.objectContaining({ cashVoucherDetailId: 50n, cashAdvanceId: 10n, amountApplied: new Prisma.Decimal(100) })],
+    expect(detailCreateMany).toHaveBeenCalledWith({
+      data: [
+        expect.objectContaining({
+          cashAdvanceId: 10n,
+          accountsPayableVoucherId: null,
+          requestForPaymentDetailId: null,
+          pettyCashReplenishmentId: null,
+          journalEntryDetailId: null,
+        }),
+      ],
     });
+    expect(detailCreateMany.mock.calls[0][0].data[0]).not.toHaveProperty('referenceNo');
   });
 
-  it('does not allocate Cash Advance detail IDs as Accounts Payable Voucher details', () => {
+  it('scales only lines that carry an APV id when the voucher pays part of an APV copy', () => {
     const service = createService() as unknown as {
-      isAccountsPayableVoucherCopyPayload: (details: { referenceId: string; debit: number }[], referenceModule: string, voucherReferenceNo: string) => boolean;
+      normalizeAccountsPayableVoucherCopiedDetails: (details: unknown[], amount: number, sourceModule: string | null) => Array<{ debit?: number }>;
     };
-    const details = [{ referenceId: '42', debit: 100 }];
+    const details = [
+      { accountsPayableVoucherId: '42', debit: 200, netPayableAmount: 200 },
+      { debit: 50, netPayableAmount: 50 },
+    ];
 
-    expect(service.isAccountsPayableVoucherCopyPayload(details, 'Employee Advance', 'CA-2026-000001')).toBe(false);
-    expect(service.isAccountsPayableVoucherCopyPayload(details, 'Accounts Payable Voucher', 'APV-2026-000001')).toBe(true);
+    // Only lines with the typed APV id are scaled.
+    expect(service.normalizeAccountsPayableVoucherCopiedDetails(details, 100, 'ACCOUNTS_PAYABLE_VOUCHER').map((line) => line.debit)).toEqual([100, 50]);
+    expect(service.normalizeAccountsPayableVoucherCopiedDetails(details, 100, 'EMPLOYEE_ADVANCE')).toBe(details);
   });
 
   it('keeps submitted cash vouchers for approval when CV has an active approval workflow', async () => {
     const service = createService({
       approvalRule: {
-        findFirst: jest.fn().mockResolvedValue({ id: 'approval-rule-1' }),
+        findMany: jest.fn().mockResolvedValue([
+          {
+            ruleType: 'default',
+            routeName: 'Default',
+            amount: '',
+            amountRule: 'greaterThan',
+            approverSetup: { type: 'Approver-based', approvers: [{ userId: 1, sequence: 1 }] },
+          },
+        ]),
+        findFirst: jest.fn().mockResolvedValue(null),
       },
+      approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
     });
     const serviceInternals = service as unknown as {
-      resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: CashVoucherStatus) => Promise<CashVoucherStatus>;
+      resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: CashVoucherStatus, amount?: number) => Promise<CashVoucherStatus>;
     };
 
-    await expect(serviceInternals.resolveApprovalAwareSubmissionStatus(17, CashVoucherStatus.FOR_APPROVAL)).resolves.toBe(CashVoucherStatus.FOR_APPROVAL);
+    await expect(serviceInternals.resolveApprovalAwareSubmissionStatus(17, CashVoucherStatus.FOR_APPROVAL, 100)).resolves.toBe(CashVoucherStatus.FOR_APPROVAL);
   });
 
   it('posts submitted cash vouchers when CV has no active approval workflow', async () => {
     const service = createService({
-      approvalRule: {
-        findFirst: jest.fn().mockResolvedValue(null),
-      },
+      approvalRule: { findMany: jest.fn().mockResolvedValue([]), findFirst: jest.fn().mockResolvedValue(null) },
+      approverSetup: { findFirst: jest.fn().mockResolvedValue(null) },
     });
     const serviceInternals = service as unknown as {
-      resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: CashVoucherStatus) => Promise<CashVoucherStatus>;
+      resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: CashVoucherStatus, amount?: number) => Promise<CashVoucherStatus>;
     };
 
-    await expect(serviceInternals.resolveApprovalAwareSubmissionStatus(17, CashVoucherStatus.FOR_APPROVAL)).resolves.toBe(CashVoucherStatus.POSTED);
+    await expect(serviceInternals.resolveApprovalAwareSubmissionStatus(17, CashVoucherStatus.FOR_APPROVAL, 100)).resolves.toBe(CashVoucherStatus.POSTED);
   });
 
   it('does not alter draft status while checking approval-aware submission status', async () => {
     const approvalRuleFindFirst = jest.fn();
     const service = createService({
-      approvalRule: {
-        findFirst: approvalRuleFindFirst,
-      },
+      approvalRule: { findMany: approvalRuleFindFirst, findFirst: approvalRuleFindFirst },
     });
     const serviceInternals = service as unknown as {
-      resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: CashVoucherStatus) => Promise<CashVoucherStatus>;
+      resolveApprovalAwareSubmissionStatus: (companyId: number, requestedStatus: CashVoucherStatus, amount?: number) => Promise<CashVoucherStatus>;
     };
 
-    await expect(serviceInternals.resolveApprovalAwareSubmissionStatus(17, CashVoucherStatus.DRAFT)).resolves.toBe(CashVoucherStatus.DRAFT);
+    await expect(serviceInternals.resolveApprovalAwareSubmissionStatus(17, CashVoucherStatus.DRAFT, 100)).resolves.toBe(CashVoucherStatus.DRAFT);
     expect(approvalRuleFindFirst).not.toHaveBeenCalled();
   });
 
@@ -149,40 +147,6 @@ describe('CashVoucherService', () => {
     };
 
     expect(serviceInternals.getJournalEntryStatus(status)).toBe(expected);
-  });
-
-  it('locks journal-number allocation with a parameterized query before reading the latest number', async () => {
-    let executedQuery: Prisma.Sql | undefined;
-    const executeRaw = jest.fn((query: Prisma.Sql): Promise<number> => {
-      executedQuery = query;
-      return Promise.resolve(1);
-    });
-    const findFirst = jest.fn<Promise<{ jeno: bigint } | null>, [args: unknown]>().mockResolvedValue({ jeno: 41n });
-    const service = createService();
-    const serviceInternals = service as unknown as {
-      allocateJournalEntryNumber: (tx: Prisma.TransactionClient, companyId: number) => Promise<bigint>;
-    };
-
-    const transaction = {
-      $executeRaw: executeRaw,
-      journalEntryHeader: { findFirst },
-    } as unknown as Prisma.TransactionClient;
-    const result = await serviceInternals.allocateJournalEntryNumber(transaction, 17);
-
-    expect(result).toBe(42n);
-    expect(executeRaw).toHaveBeenCalledTimes(1);
-    expect(executedQuery).toEqual(
-      expect.objectContaining({
-        strings: ['SELECT pg_advisory_xact_lock(', '::int, ', '::int)'],
-        values: [7082, 17],
-      }),
-    );
-    expect(findFirst).toHaveBeenCalledWith({
-      where: { companyId: 17 },
-      orderBy: { jeno: 'desc' },
-      select: { jeno: true },
-    });
-    expect(executeRaw.mock.invocationCallOrder[0]).toBeLessThan(findFirst.mock.invocationCallOrder[0]);
   });
 
   it('loads approval history for a cash voucher', async () => {
@@ -299,6 +263,12 @@ function createService(prisma: Record<string, unknown> = {}, core: Record<string
     {} as JournalVoucherCopySourceService,
     {} as PettyCashReplenishmentCopySourceService,
     {} as RevolvingFundReplenishmentCopySourceService,
+    {
+      validateCopiedDetails: jest.fn(),
+      findRequestIdsForVoucher: jest.fn().mockResolvedValue([]),
+      syncForVoucher: jest.fn(),
+    } as unknown as RequestForPaymentCopySourceService,
+    { validateFundSource: jest.fn(), syncForVoucher: jest.fn() } as never,
   );
 }
 
@@ -314,7 +284,7 @@ describe('Cash Advance reimbursement payment account', () => {
       .spyOn(internals, 'resolvePostingAccount')
       .mockImplementation(async (_tx, _companyId, input: { accountCode: string }) => (input.accountCode === 'CUSTOM-CASH' ? cash : debit));
     const result = await service['resolveVoucherReferences']({} as never, 7, {
-      referenceModule: 'Cash Advance Reimbursement',
+      cashAdvanceReimbursementId: '19',
       journalEntries: [
         { lineNumber: 1, accountCode: 'PAYABLE', accountTitle: 'Employee payable', debit: 7410.71, credit: 0 },
         { lineNumber: 2, accountCode: 'CUSTOM-CASH', accountTitle: 'Configured payment account', debit: 0, credit: 7410.71 },
@@ -332,12 +302,60 @@ describe('Cash Advance reimbursement payment account', () => {
       .spyOn(internals, 'resolvePostingAccount')
       .mockImplementation(async (_tx, _companyId, input: { accountCode: string }) => ({ id: input.accountCode === 'CASH1' ? 10n : 11n, accountType: 'ASSET' }));
     const result = await service['resolveVoucherReferences']({} as never, 7, {
-      referenceModule: 'Cash Advance Reimbursement',
+      cashAdvanceReimbursementId: '19',
       journalEntries: [
         { lineNumber: 1, accountCode: 'CASH1', debit: 0, credit: 100 },
         { lineNumber: 2, accountCode: 'CASH2', debit: 0, credit: 200 },
       ],
     } as never);
     expect(result.creditAccount).toBeNull();
+  });
+});
+
+describe('Cash Voucher status change and Request for Payment balance', () => {
+  function setup() {
+    const update = jest.fn();
+    const service = createService({ $transaction: (fn: (tx: unknown) => unknown) => fn({ cashVoucher: { update } }) });
+    const internals = service as unknown as Record<string, unknown>;
+    internals.getActiveCompanyId = () => 7;
+    internals.ensureCompanyAccess = async () => undefined;
+    internals.ensureCan = () => undefined;
+    const rfp = internals.requestForPaymentCopySourceService as { validateCopiedDetails: jest.Mock };
+    const voucher = (status: CashVoucherStatus) => ({
+      id: 5n,
+      status,
+      postedAt: null,
+      currencyCode: 'PHP',
+      partyId: 3n,
+      partyCodeSnapshot: 'SUP-003',
+      amount: new Prisma.Decimal(600),
+      details: [{ lineNumber: 1, requestForPaymentDetailId: 101n, netPayableAmount: new Prisma.Decimal(600), debit: new Prisma.Decimal(600) }],
+    });
+    return { service, internals, rfp, update, voucher };
+  }
+
+  it('re-checks the RFP balance when a disapproved voucher returns to Draft', async () => {
+    const { service, internals, rfp, update, voucher } = setup();
+    internals.findVoucherOrThrow = async () => voucher(CashVoucherStatus.DISAPPROVED);
+    rfp.validateCopiedDetails.mockRejectedValue(new Error('Amount exceeds the remaining balance'));
+    await expect(service.updateStatus({} as never, '5', { status: 'DRAFT' })).rejects.toThrow('Amount exceeds the remaining balance');
+    expect(rfp.validateCopiedDetails).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({
+        currentTargetId: 5n,
+        partyCode: 'SUP-003',
+        details: [expect.objectContaining({ requestForPaymentDetailId: '101', lineNumber: 1 })],
+      }),
+    );
+    expect(update).not.toHaveBeenCalled();
+  });
+
+  it('does not re-check the RFP when the voucher stops reserving it', async () => {
+    const { service, internals, rfp, voucher } = setup();
+    internals.findVoucherOrThrow = async () => voucher(CashVoucherStatus.FOR_APPROVAL);
+    rfp.validateCopiedDetails.mockRejectedValue(new Error('should not run'));
+    // The partial mock may fail after the RFP step; only the RFP check matters here.
+    await service.updateStatus({} as never, '5', { status: 'CANCELLED' }).catch(() => undefined);
+    expect(rfp.validateCopiedDetails).not.toHaveBeenCalled();
   });
 });

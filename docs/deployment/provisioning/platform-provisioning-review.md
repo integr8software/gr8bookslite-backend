@@ -10,11 +10,14 @@ The final implementation is intentionally direct:
 ```ts
 await seedModules();
 await seedModuleSystems();
-await seedUserSidebars();
+await seedPartyEntityTypes();
+await seedSubscriptionPlans();
+await seedTaxes();
+await seedTaxPostingRules(prisma);
 ```
 
 This provisions module and permission catalog data, module systems, sidebar
-templates, and missing user sidebar rows for active memberships. It does not run
+templates, party entity types, subscription plans, taxes, and tax posting rules. Sidebar defaults are derived at runtime; personal changes are preference deltas. It does not run
 local fixtures, reset data, delete user-owned records, or overwrite customized
 sidebars.
 
@@ -30,11 +33,11 @@ engine.
 Recommended shared-dev/staging deployment:
 
 ```cmd
-npm ci
-npm run db:migrate:shared
-npm run db:provision:current
-npm run db:verify-permissions:current
-npm run build
+pnpm install --frozen-lockfile
+pnpm run db:migrate:shared
+pnpm run db:provision:current
+pnpm run db:verify-permissions:current
+pnpm run build
 pm2 restart gr8booksneo-backend-shared-dev --update-env
 pm2 save
 ```
@@ -49,13 +52,13 @@ or production.
 Migrations deploy committed schema changes only:
 
 ```cmd
-npm run db:migrate:shared
+pnpm run db:migrate:shared
 ```
 
 Provisioning applies idempotent platform infrastructure data:
 
 ```cmd
-npm run db:provision:current
+pnpm run db:provision:current
 ```
 
 Verification checks meaningful deployment requirements:
@@ -64,12 +67,12 @@ Verification checks meaningful deployment requirements:
 - modules exist
 - permissions exist
 - module sidebar templates exist
-- active memberships have sidebar rows
+- entitled modules have valid runtime sidebar templates
 - orphaned permission/company module rows are absent
 - legacy catalog tables are absent
 
 ```cmd
-npm run db:verify-permissions:current
+pnpm run db:verify-permissions:current
 ```
 
 ---
@@ -139,11 +142,11 @@ Verifies permission and sidebar deployment health using production process env.
 Shared-dev example:
 
 ```cmd
-npm ci
-npm run db:migrate:shared
-npm run db:provision:current
-npm run db:verify-permissions:current
-npm run build
+pnpm install --frozen-lockfile
+pnpm run db:migrate:shared
+pnpm run db:provision:current
+pnpm run db:verify-permissions:current
+pnpm run build
 pm2 restart gr8booksneo-backend-shared-dev --update-env
 pm2 save
 ```
@@ -151,11 +154,11 @@ pm2 save
 Staging example:
 
 ```cmd
-npm ci
-npm run db:migrate:staging
-npm run db:provision:staging
-npm run db:verify-permissions:staging
-npm run build
+pnpm install --frozen-lockfile
+pnpm run db:migrate:staging
+pnpm run db:provision:staging
+pnpm run db:verify-permissions:staging
+pnpm run build
 pm2 restart gr8booksneo-backend-staging --update-env
 pm2 save
 ```
@@ -163,11 +166,11 @@ pm2 save
 Production example:
 
 ```cmd
-npm ci
-npm run db:migrate:production
-ALLOW_PRODUCTION_SAFE_SEED=true npm run db:provision:production
-npm run db:verify-permissions:production
-npm run build
+pnpm install --frozen-lockfile
+pnpm run db:migrate:production
+ALLOW_PRODUCTION_SAFE_SEED=true pnpm run db:provision:production
+pnpm run db:verify-permissions:production
+pnpm run build
 pm2 restart gr8booksneo-backend-production --update-env
 pm2 save
 ```
@@ -197,8 +200,6 @@ catalog counts. It does not expose administrative controls.
 
 Future infrastructure data can be added as additional explicit provision steps:
 
-- billing catalogs
-- tax catalogs
 - localization catalogs
 - feature provisioning
 - workflow templates

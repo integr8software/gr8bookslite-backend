@@ -51,7 +51,7 @@ export class CollectionReceiptAccountingService {
     journalEntries: CollectionReceiptJournalEntry[];
   }) {
     if (details.length === 0) {
-      throw new BadRequestException('Add at least one collection receipt item before posting.');
+      throw new BadRequestException('Add at least one Collection Receipt item before posting.');
     }
 
     if (journalEntries.length < 2) {
@@ -103,7 +103,7 @@ export class CollectionReceiptAccountingService {
 
   private validateDetailRows(details: CollectionReceiptDetailDto[]) {
     if (details.length === 0) {
-      throw new BadRequestException('Add at least one collection receipt item.');
+      throw new BadRequestException('Add at least one Collection Receipt item.');
     }
 
     for (const detail of details) {

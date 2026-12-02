@@ -14,7 +14,11 @@ export class CashAdvanceTypeResponseDto {
   @ApiProperty({ nullable: true, type: Number }) limit!: number | null;
   @ApiProperty({ nullable: true, enum: ['CASH_RELEASE', 'ACTUAL_ARRIVAL'] }) dueDateBasis!: 'CASH_RELEASE' | 'ACTUAL_ARRIVAL' | null;
   @ApiProperty({ nullable: true, type: String }) defaultPaymentTypeId!: string | null;
-  @ApiProperty({ nullable: true, type: String, description: "Default Disbursement Method name; 'Cash' when defaultDisbursementMethod is CASH." })
+  @ApiProperty({
+    nullable: true,
+    type: String,
+    description: "Default Disbursement Method name; the company's Cash Payment Type name when defaultDisbursementMethod is CASH.",
+  })
   defaultPaymentTypeName!: string | null;
   @ApiProperty({ nullable: true, enum: ['CASH'] }) defaultDisbursementMethod!: 'CASH' | null;
   @ApiProperty({ enum: ['ACTIVE', 'INACTIVE'] }) status!: 'ACTIVE' | 'INACTIVE';

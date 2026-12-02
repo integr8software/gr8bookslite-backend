@@ -1,4 +1,5 @@
-import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { findDefaultCashPaymentType } from '../../maintenance/payment-type-maintenance/utils/default-cash-payment-type.util';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException, Optional } from '@nestjs/common';
 import {
   ChartAccount,
   ChartAccountStatus,
@@ -14,6 +15,7 @@ import {
   CashAdvanceSettlementDocumentPurpose,
   TransactionNumberInputMode,
 } from '#gr8neo/prisma/books';
+import { getJournalApprovalAmount, resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { MaintenanceTransactionOptions } from '../../../common/constants/transaction.constant';
@@ -28,7 +30,10 @@ import { assertBankCheckNumbersAvailable } from '../../maintenance/bank-masterfi
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
 import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
-import { resolveReceiptNo } from '../shared/receipt-number.util';
+import { resolveReceiptNo } from '../official-receipt/receipt-number.util';
+import { isFundReceiptLinked, resolveFundReceiptLink } from '../official-receipt/fund-receipt-link';
+import { FundLifecycleSyncService } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
+import { resolveReceiptServiceInvoiceId } from '../official-receipt/receipt-source-link.util';
 import {
   findTransactionNumberForCompanyBranch,
   lockNumberSequence,
@@ -78,6 +83,7 @@ export class AcknowledgementReceiptService {
     private readonly accountingService: AcknowledgementReceiptAccountingService,
     private readonly journalVoucherCopySourceService: JournalVoucherCopySourceService,
     private readonly cashAdvanceSettlementService: CashAdvanceSettlementService,
+    @Optional() private readonly fundLifecycle?: FundLifecycleSyncService,
   ) {}
 
   async findAll(user: AuthUser, query: GetAcknowledgementReceiptListQueryDto) {
@@ -270,6 +276,8 @@ export class AcknowledgementReceiptService {
             toAccountNo: cleanOptional(dto.toAccountNo),
             receivableAccountId: references.receivableAccount?.id ?? null,
             referenceNo: cleanOptional(dto.referenceNo),
+            ...resolveFundReceiptLink(dto),
+            serviceInvoiceId: await resolveReceiptServiceInvoiceId(tx, companyId, dto.serviceInvoiceId),
             remarks: cleanOptional(dto.remarks),
             status: AcknowledgementReceiptStatus.DRAFT,
             temporaryId,
@@ -303,6 +311,7 @@ export class AcknowledgementReceiptService {
           });
         }
 
+        await this.fundLifecycle?.checkFundDocumentLink(tx, 'AR', created.id, { isSubmission: false });
         const saved = await tx.acknowledgementReceipt.findUniqueOrThrow({ where: { id: created.id }, include: AcknowledgementReceiptInclude });
         await this.recordReceiptAudit(user, companyId, saved, 'CREATE');
         return (await this.attachJournalEntries([saved], tx))[0];
@@ -327,7 +336,7 @@ export class AcknowledgementReceiptService {
     const current = await this.findReceiptOrThrow(companyId, acknowledgementReceiptId);
 
     if (current.status !== AcknowledgementReceiptStatus.DRAFT) {
-      throw new BadRequestException('Only draft acknowledgement receipts can be edited.');
+      throw new BadRequestException('Only draft Acknowledgement Receipts can be edited.');
     }
 
     if (dto.branchUnitId !== undefined && dto.branchUnitId !== current.branchUnitId) {
@@ -395,6 +404,10 @@ export class AcknowledgementReceiptService {
             toAccountNo: cleanOptional(fullDto.toAccountNo),
             receivableAccountId: references.receivableAccount?.id ?? null,
             referenceNo: cleanOptional(fullDto.referenceNo),
+            ...resolveFundReceiptLink(fullDto, current),
+            ...(fullDto.serviceInvoiceId !== undefined
+              ? { serviceInvoiceId: await resolveReceiptServiceInvoiceId(tx, companyId, fullDto.serviceInvoiceId) }
+              : {}),
             remarks: cleanOptional(fullDto.remarks),
             transactionNo,
             updatedByUserId: user.id,
@@ -404,7 +417,7 @@ export class AcknowledgementReceiptService {
         });
 
         const refundLink = await tx.cashAdvanceSettlementDocument.findUnique({
-          where: { documentType_documentId: { documentType: 'AR', documentId: acknowledgementReceiptId } },
+          where: { acknowledgementReceiptId: acknowledgementReceiptId },
         });
         if (refundLink?.purpose === CashAdvanceSettlementDocumentPurpose.REFUND)
           await this.cashAdvanceSettlementService.lockAdvanceForSettlement(tx, refundLink.cashAdvanceId);
@@ -428,6 +441,7 @@ export class AcknowledgementReceiptService {
           });
         }
 
+        await this.fundLifecycle?.checkFundDocumentLink(tx, 'AR', acknowledgementReceiptId, { isSubmission: false });
         const saved = await tx.acknowledgementReceipt.findUniqueOrThrow({ where: { id: acknowledgementReceiptId }, include: AcknowledgementReceiptInclude });
         await this.recordReceiptAudit(user, companyId, saved, 'UPDATE');
         return (await this.attachJournalEntries([saved], tx))[0];
@@ -453,7 +467,16 @@ export class AcknowledgementReceiptService {
     this.ensureCan(user, companyId, requiredAction);
     const acknowledgementReceiptId = parsePositiveBigIntId(id);
     const current = await this.findReceiptOrThrow(companyId, acknowledgementReceiptId);
-    const targetStatus = await this.resolveSubmissionStatus(companyId, requestedStatus);
+    const targetStatus = await this.resolveSubmissionStatus(
+      companyId,
+      requestedStatus,
+      // Only a submission needs the approval amount.
+      requestedStatus === AcknowledgementReceiptStatus.FOR_APPROVAL
+        ? await getJournalApprovalAmount(this.prisma, companyId, AcknowledgementReceiptReferenceType, acknowledgementReceiptId, current.grossAmount)
+        : 0,
+    );
+    if (current.status === AcknowledgementReceiptStatus.CANCELLED) this.ensureCan(user, companyId, PermissionAction.UNCANCEL);
+    await this.assertNotDecidedOutsideApproval(companyId, current, targetStatus);
 
     if (current.status === targetStatus) {
       return {
@@ -485,14 +508,18 @@ export class AcknowledgementReceiptService {
       if (latest.status !== current.status || latest.transactionNo !== current.transactionNo) {
         throw new ConflictException('Acknowledgement receipt changed while updating its status. Refresh and try again.');
       }
+      if (current.status === AcknowledgementReceiptStatus.CANCELLED) await this.assertUncancelAvailable(tx, user, latest);
       const transactionNo =
         targetStatus === AcknowledgementReceiptStatus.POSTED && current.temporaryId && current.transactionNo === current.temporaryId
           ? await this.resolveTransactionNumberForCreate(tx, { branchUnitId: current.branchUnitId, companyId, requestedTransactionNo: null })
           : current.transactionNo;
+      if (targetStatus === 'FOR_APPROVAL' || targetStatus === 'POSTED')
+        await this.fundLifecycle?.checkFundDocumentLink(tx, 'AR', acknowledgementReceiptId, { isSubmission: true });
       const updated = await tx.acknowledgementReceipt.update({
         where: { id: acknowledgementReceiptId },
         data: {
           ...this.getStatusAuditData(targetStatus, user.id),
+          ...(current.status === AcknowledgementReceiptStatus.CANCELLED ? { cancelledAt: null, cancelledByUserId: null } : {}),
           status: targetStatus,
           transactionNo,
           ...(transactionNo !== current.transactionNo && current.receiptNo === current.transactionNo ? { receiptNo: transactionNo } : {}),
@@ -518,7 +545,7 @@ export class AcknowledgementReceiptService {
       });
       if (targetStatus === AcknowledgementReceiptStatus.POSTED) {
         const refundLink = await tx.cashAdvanceSettlementDocument.findUnique({
-          where: { documentType_documentId: { documentType: 'AR', documentId: acknowledgementReceiptId } },
+          where: { acknowledgementReceiptId: acknowledgementReceiptId },
         });
         if (refundLink?.purpose === CashAdvanceSettlementDocumentPurpose.REFUND) {
           await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
@@ -530,6 +557,7 @@ export class AcknowledgementReceiptService {
         }
       }
       await this.recordReceiptAudit(user, companyId, updated, 'STATUS_CHANGE');
+      await this.fundLifecycle?.syncForFundDocument(tx, user, 'AR', acknowledgementReceiptId);
       return updated;
     }, MaintenanceTransactionOptions);
     const saved = (await this.attachJournalEntries([receipt]))[0];
@@ -698,7 +726,11 @@ export class AcknowledgementReceiptService {
       })),
     );
     const [party, payment, receivableAccount, details, journalEntries] = await Promise.all([
-      this.resolveParty(tx, companyId, { partyCode: dto.customerCode, partyId: dto.partyId, allowEmployee: isCashAdvanceRefund }),
+      this.resolveParty(tx, companyId, {
+        partyCode: dto.customerCode,
+        partyId: dto.partyId,
+        allowEmployee: isCashAdvanceRefund || isFundReceiptLinked(resolveFundReceiptLink(dto)),
+      }),
       this.resolvePaymentType(tx, companyId, dto.paymentId),
       this.resolvePostingAccount(tx, companyId, {
         accountCode: dto.receivableAccountCode,
@@ -989,7 +1021,7 @@ export class AcknowledgementReceiptService {
     }
 
     if (!party.partyTypes.some((partyType) => CustomerPartyTypes.has(partyType) || (allowEmployee && partyType === PartyType.EMPLOYEE))) {
-      throw new BadRequestException('Party must be a customer or member for acknowledgement receipt.');
+      throw new BadRequestException('Party must be a customer or member for Acknowledgement Receipt.');
     }
 
     return party;
@@ -1011,7 +1043,10 @@ export class AcknowledgementReceiptService {
     const parsedPaymentId = parseOptionalPositiveBigIntId(paymentId, 'paymentId');
 
     if (!parsedPaymentId) {
-      return null;
+      // No Payment Type sent: the receipt is a cash receipt, linked to the company's Cash Payment Type.
+      const cashPaymentType = await findDefaultCashPaymentType(tx, companyId);
+      if (!cashPaymentType) throw new BadRequestException('Set up a Payment Type classified as Cash first.');
+      return cashPaymentType;
     }
 
     const paymentType = await tx.paymentType.findFirst({
@@ -1079,7 +1114,7 @@ export class AcknowledgementReceiptService {
     });
 
     if (existing) {
-      throw new ConflictException('A acknowledgement receipt with this transaction number already exists for this branch.');
+      throw new ConflictException('An Acknowledgement Receipt with this transaction number already exists for this branch.');
     }
   }
 
@@ -1115,15 +1150,73 @@ export class AcknowledgementReceiptService {
     return branch.id;
   }
 
+  /**
+   * Uncancel puts the receipt back to Draft, where it holds its check numbers, copied sources and fund link again.
+   * It is allowed only while all of them are still available; otherwise the receipt stays cancelled.
+   */
+  private async assertUncancelAvailable(
+    tx: Prisma.TransactionClient,
+    user: AuthUser,
+    receipt: Prisma.AcknowledgementReceiptGetPayload<{ include: typeof AcknowledgementReceiptInclude }>,
+  ) {
+    try {
+      if (receipt.fromBankId)
+        await assertBankCheckNumbersAvailable(tx, {
+          companyId: receipt.companyId,
+          bankId: receipt.fromBankId,
+          checkNumbers: receipt.details.map((detail) => detail.checkNo ?? ''),
+          document: 'AR',
+          documentId: receipt.id,
+        });
+      await this.journalVoucherCopySourceService.validateCopiedDetails(tx, {
+        branchUnitId: receipt.branchUnitId,
+        companyId: receipt.companyId,
+        currentTargetId: receipt.id,
+        currencyCode: receipt.currencyCode,
+        details: receipt.details,
+        partyCode: receipt.partyCodeSnapshot,
+        target: 'acknowledgement-receipt',
+      });
+      const refundLink = await tx.cashAdvanceSettlementDocument.findUnique({ where: { acknowledgementReceiptId: receipt.id } });
+      if (refundLink) {
+        await this.cashAdvanceSettlementService.lockAdvanceForSettlement(tx, refundLink.cashAdvanceId);
+        await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
+          advanceId: refundLink.cashAdvanceId,
+          documentType: 'AR',
+          documentId: receipt.id,
+          purpose: CashAdvanceSettlementDocumentPurpose.REFUND,
+        });
+      }
+      await this.fundLifecycle?.checkFundDocumentLink(tx, 'AR', receipt.id, { isSubmission: false });
+    } catch (error) {
+      if (error instanceof BadRequestException || error instanceof ConflictException) {
+        throw new BadRequestException(`Cannot uncancel ${receipt.transactionNo}: ${error.message}`);
+      }
+      throw error;
+    }
+  }
+
+  /** Approve and Disapprove of a submitted receipt belong to its approver in Approval Management. */
+  private async assertNotDecidedOutsideApproval(
+    companyId: number,
+    current: { status: AcknowledgementReceiptStatus; transactionNo: string },
+    targetStatus: AcknowledgementReceiptStatus,
+  ) {
+    if (current.status !== AcknowledgementReceiptStatus.FOR_APPROVAL) return;
+    if (targetStatus !== AcknowledgementReceiptStatus.POSTED && targetStatus !== AcknowledgementReceiptStatus.DISAPPROVED) return;
+    const approval = await this.prisma.approvalTransaction.findFirst({
+      where: { companyId, moduleScope: AcknowledgementReceiptModuleCode, referenceNo: current.transactionNo },
+      select: { id: true },
+    });
+    if (approval) throw new BadRequestException('Approve or disapprove this Acknowledgement Receipt through Approval Management.');
+  }
+
   private ensureStatusTransitionAllowed(currentStatus: AcknowledgementReceiptStatus, targetStatus: AcknowledgementReceiptStatus) {
     const allowedStatuses: Record<AcknowledgementReceiptStatus, AcknowledgementReceiptStatus[]> = {
-      [AcknowledgementReceiptStatus.CANCELLED]: [],
+      // Uncancel returns the receipt to Draft when it is still available (assertUncancelAvailable).
+      [AcknowledgementReceiptStatus.CANCELLED]: [AcknowledgementReceiptStatus.DRAFT],
       [AcknowledgementReceiptStatus.DISAPPROVED]: [AcknowledgementReceiptStatus.DRAFT],
-      [AcknowledgementReceiptStatus.DRAFT]: [
-        AcknowledgementReceiptStatus.CANCELLED,
-        AcknowledgementReceiptStatus.DISAPPROVED,
-        AcknowledgementReceiptStatus.FOR_APPROVAL,
-      ],
+      [AcknowledgementReceiptStatus.DRAFT]: [AcknowledgementReceiptStatus.CANCELLED, AcknowledgementReceiptStatus.FOR_APPROVAL],
       [AcknowledgementReceiptStatus.FOR_APPROVAL]: [
         AcknowledgementReceiptStatus.CANCELLED,
         AcknowledgementReceiptStatus.DISAPPROVED,
@@ -1133,7 +1226,7 @@ export class AcknowledgementReceiptService {
     };
 
     if (!allowedStatuses[currentStatus].includes(targetStatus)) {
-      throw new BadRequestException(`Cannot move acknowledgement receipt from ${currentStatus} to ${targetStatus}.`);
+      throw new BadRequestException(`Cannot move Acknowledgement Receipt from ${currentStatus} to ${targetStatus}.`);
     }
   }
 
@@ -1202,20 +1295,18 @@ export class AcknowledgementReceiptService {
 
     for (const field of requiredFields) {
       if (dto[field] === undefined || dto[field] === null) {
-        throw new BadRequestException(`Field ${String(field)} is required when updating a acknowledgement receipt.`);
+        throw new BadRequestException(`Field ${String(field)} is required when updating an Acknowledgement Receipt.`);
       }
     }
 
     return dto as CreateAcknowledgementReceiptDto;
   }
 
-  private async resolveSubmissionStatus(companyId: number, requestedStatus: AcknowledgementReceiptStatus) {
+  /** Submitting For Approval follows the approval rule matching the receipt journal total (direct posts have their own guard). */
+  private async resolveSubmissionStatus(companyId: number, requestedStatus: AcknowledgementReceiptStatus, amount: Prisma.Decimal.Value) {
     if (requestedStatus !== AcknowledgementReceiptStatus.FOR_APPROVAL) return requestedStatus;
-    const workflow = await this.prisma.approvalRule.findFirst({
-      where: { companyId, moduleScope: AcknowledgementReceiptModuleCode, status: 'Active', approverSetup: { status: 'Active', approvers: { some: {} } } },
-      select: { id: true },
-    });
-    return workflow ? AcknowledgementReceiptStatus.FOR_APPROVAL : AcknowledgementReceiptStatus.POSTED;
+    const { path } = await resolveSubmissionApproval(this.prisma, companyId, AcknowledgementReceiptModuleCode, amount);
+    return path.length ? AcknowledgementReceiptStatus.FOR_APPROVAL : AcknowledgementReceiptStatus.POSTED;
   }
 
   private recordReceiptAudit(user: AuthUser, companyId: number, record: { id: bigint; transactionNo: string; status: string }, action: string) {
@@ -1239,7 +1330,7 @@ export class AcknowledgementReceiptService {
       .replace(/[\s-]+/g, '_');
 
     if (!Object.values(AcknowledgementReceiptStatus).includes(normalized as AcknowledgementReceiptStatus)) {
-      throw new BadRequestException('Invalid acknowledgement receipt status.');
+      throw new BadRequestException('Invalid Acknowledgement Receipt status.');
     }
 
     return normalized as AcknowledgementReceiptStatus;
@@ -1285,7 +1376,7 @@ export class AcknowledgementReceiptService {
       return;
     }
 
-    throw new ForbiddenException('You do not have permission to manage acknowledgement receipts.');
+    throw new ForbiddenException('You do not have permission to manage Acknowledgement Receipts.');
   }
 
   private getPermissions(user: AuthUser, companyId: number) {
@@ -1297,6 +1388,7 @@ export class AcknowledgementReceiptService {
       canExport: this.can(user, companyId, PermissionAction.EXPORT),
       canPost: this.can(user, companyId, PermissionAction.UPDATE),
       canUpdate: this.can(user, companyId, PermissionAction.UPDATE),
+      canUncancel: this.can(user, companyId, PermissionAction.UNCANCEL),
       canView: this.can(user, companyId, PermissionAction.VIEW),
     };
   }
@@ -1323,7 +1415,7 @@ export class AcknowledgementReceiptService {
 
   private throwFriendlyPrismaError(error: unknown) {
     if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
-      throw new ConflictException('A acknowledgement receipt with this transaction number already exists for this branch.');
+      throw new ConflictException('An Acknowledgement Receipt with this transaction number already exists for this branch.');
     }
   }
 }

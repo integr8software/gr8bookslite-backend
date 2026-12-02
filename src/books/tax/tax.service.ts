@@ -8,7 +8,7 @@ import { TaxListQueryDto } from './dto/tax-list-query.dto';
 import { mapTax, mapTaxAutocomplete } from './mappers/tax-code.mapper';
 import type { TaxCompanyAccountMapping, TaxWithPostingRules } from './types/tax-prisma-payload.type';
 
-const TaxModuleCode = 'TXM';
+export const TaxModuleCode = 'TXM';
 
 const TaxDefaultAccountOptionGroups: Array<{
   classification: TaxDefaultAccountOptionClassification;

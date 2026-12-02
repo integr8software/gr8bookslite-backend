@@ -1,6 +1,6 @@
 import { ApiPropertyOptional } from '@nestjs/swagger';
 import { Type } from 'class-transformer';
-import { IsDateString, IsNumber, IsOptional, IsString, Min } from 'class-validator';
+import { IsDateString, IsIn, IsNumber, IsOptional, IsString, Min } from 'class-validator';
 
 export class GetPcfRfCountSheetListQueryDto {
   @ApiPropertyOptional({ description: 'Page number', default: 1, example: 1 })
@@ -26,6 +26,16 @@ export class GetPcfRfCountSheetListQueryDto {
   @IsOptional()
   @IsString()
   status?: string;
+
+  @ApiPropertyOptional({ description: 'Count purpose filter (REGULAR, SURPRISE, TURNOVER, CLOSURE)', example: 'TURNOVER' })
+  @IsOptional()
+  @IsString()
+  countPurpose?: string;
+
+  @ApiPropertyOptional({ enum: ['NOT_REQUIRED', 'UNSETTLED', 'PARTIAL', 'SETTLED'] })
+  @IsOptional()
+  @IsIn(['NOT_REQUIRED', 'UNSETTLED', 'PARTIAL', 'SETTLED'])
+  settlementStatus?: string;
 
   @ApiPropertyOptional({ description: 'Start date filter (YYYY-MM-DD)', example: '2026-01-01' })
   @IsOptional()

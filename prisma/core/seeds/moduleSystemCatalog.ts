@@ -68,6 +68,7 @@ export const AccountingSidebarTemplate = [
       link('financial-maintenance-services-maintenance', 'SM', 'receipt'),
       link('financial-maintenance-credit-debit-maintenance', 'CDM', 'receipt'),
       link('financial-maintenance-cash-advance-type', 'CATM', 'cashOut'),
+      link('financial-maintenance-fund-maintenance', 'FUND', 'cashOut'),
       link('financial-maintenance-payment-type', 'PT', 'creditCard'),
       link('financial-maintenance-discount-maintenance', 'DSM', 'promotion'),
       link('financial-maintenance-terms-maintenance', 'TM', 'calendar'),
@@ -105,6 +106,7 @@ export const AccountingSidebarTemplate = [
       link('cash-disbursement-petty-cash-replenishment', 'PCR', 'cashOut'),
       link('cash-disbursement-revolving-fund', 'RF', 'cashOut'),
       link('cash-disbursement-revolving-fund-replenishment', 'RFR', 'cashOut'),
+      link('cash-disbursement-payment-and-check-release', 'CHKR', 'cashOut', 'Payment / Check Release'),
       link('cash-disbursement-pcf-rf-count-sheet', 'PRCS', 'cashOut', 'PCF/RF Count Sheet'),
     ],
   },
@@ -168,9 +170,11 @@ export const AccountingSidebarTemplate = [
 
 export const AccountingAndInventorySidebarTemplate = [
   AccountingSidebarTemplate[0],
-  AccountingSidebarTemplate[1],
+  {
+    ...AccountingSidebarTemplate[1],
+    children: [...AccountingSidebarTemplate[1].children, link('project-maintenance', 'PJM', 'folder')],
+  },
   link('party-management', 'PM', 'users'),
-  link('project-maintenance', 'PJM', 'folder'),
   {
     itemType: 'SECTION',
     key: 'item-management',

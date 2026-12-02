@@ -1,8 +1,8 @@
 import { resolveCashAdvanceTypeAccount } from '../../maintenance/cash-advance-type/cash-advance-type-account';
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { CashAdvanceStatus, CashVoucherStatus, DisbursementVoucherStatus, Prisma } from '#gr8neo/prisma/books';
+import { resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
 import { CompanyUnitType } from '#gr8neo/prisma/core';
-import { CashAdvanceCopySourceLabel, formatCashAdvanceReference } from './copy-from/cash-advance-copy-source.service';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
@@ -15,7 +15,9 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
+  pickRequestedTransactionNumber,
   resolveTransactionNumberForCompanyBranch,
+  resolveUnissuedTransactionNumber,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import {
   CashAdvanceQuickEntryMaxRows,
@@ -42,12 +44,6 @@ const BatchTransNoPattern = /^(CA-(?:\d{4}-)?\d{6})/;
 const CashAdvanceModuleCode = 'CA';
 const ActiveCashVoucherStatuses = [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.POSTED];
 const ActiveDisbursementVoucherStatuses = [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.POSTED];
-
-function cashAdvanceUsageReferences(rows: Array<{ id: bigint; transactionNo: string; legacyId?: string | null }>) {
-  return rows
-    .flatMap((row) => [row.id.toString(), row.transactionNo, row.legacyId, formatCashAdvanceReference(row.transactionNo)])
-    .filter((reference): reference is string => Boolean(reference));
-}
 
 export const CashAdvanceInclude = {
   disbursementAccount: true,
@@ -221,7 +217,7 @@ export class CashAdvanceService {
     const companyId = this.getActiveCompanyId(user);
     await this.core.assertCompanyAccess(user, companyId);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? CashAdvanceStatus.DRAFT);
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? CashAdvanceStatus.DRAFT, dto.amount || 0);
     if (this.isSubmittedStatus(targetStatus)) this.assertCashAdvanceDtoReady(dto);
 
     const transactionNo = await this.prisma.$transaction(async (tx) => {
@@ -296,19 +292,30 @@ export class CashAdvanceService {
             this.core.numberingReferences(),
           )
         : null;
-    const transactionNo =
-      temporaryTransactionNo ??
-      (await resolveTransactionNumberForCompanyBranch(
-        tx,
-        {
-          branchUnitId,
-          companyId,
-          moduleCode: CashAdvanceModuleCode,
-          requestedTransactionNumber: cleanOptional(dto.transactionNo ?? dto.transNo),
-          isIssued: (value) => this.isBatchNoIssued(companyId, value, tx),
-        },
-        this.core.numberingReferences(),
-      ));
+    const transactionNo = temporaryTransactionNo
+      ? await resolveUnissuedTransactionNumber(
+          tx,
+          {
+            branchUnitId,
+            companyId,
+            moduleCode: CashAdvanceModuleCode,
+            requestedTransactionNumber: dto.transactionNo ?? dto.transNo,
+            temporaryTransactionNumber: temporaryTransactionNo,
+            isIssued: (value) => this.isBatchNoIssued(companyId, value, tx),
+          },
+          this.core.numberingReferences(),
+        )
+      : await resolveTransactionNumberForCompanyBranch(
+          tx,
+          {
+            branchUnitId,
+            companyId,
+            moduleCode: CashAdvanceModuleCode,
+            requestedTransactionNumber: cleanOptional(dto.transactionNo ?? dto.transNo),
+            isIssued: (value) => this.isBatchNoIssued(companyId, value, tx),
+          },
+          this.core.numberingReferences(),
+        );
     const existing = await tx.cashAdvance.findFirst({
       where: { companyId, transactionNo },
       select: { id: true },
@@ -356,7 +363,7 @@ export class CashAdvanceService {
 
     const batchNo = getBatchTransNo(rows[0].transactionNo);
     const branchUnitId = rows[0].branchUnitId ?? (await this.resolveBranchUnitId(companyId, dto.branchUnitId));
-    const targetStatus = dto.status !== undefined ? await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status) : rows[0].status;
+    const targetStatus = dto.status !== undefined ? await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status, dto.amount || 0) : rows[0].status;
     if (this.isSubmittedStatus(targetStatus)) this.assertCashAdvanceDtoReady(dto);
 
     let resultingBatchNo = batchNo;
@@ -373,17 +380,31 @@ export class CashAdvanceService {
             overLimitAcknowledged: dto.overLimitAcknowledged,
           })
         : null;
-      const assignedBatchNo =
-        targetStatus === CashAdvanceStatus.DRAFT || !rows[0].temporaryTransactionNo
-          ? batchNo
+      const temporaryBatchNo = rows[0].temporaryTransactionNo;
+      const requestedBatchNo = dto.transactionNo ?? dto.transNo ?? batchNo;
+      const assignedBatchNo = !temporaryBatchNo
+        ? batchNo
+        : targetStatus === CashAdvanceStatus.DRAFT
+          ? await resolveUnissuedTransactionNumber(
+              tx,
+              {
+                branchUnitId,
+                companyId,
+                moduleCode: CashAdvanceModuleCode,
+                requestedTransactionNumber: requestedBatchNo,
+                temporaryTransactionNumber: temporaryBatchNo,
+                isIssued: (value) => this.isBatchNoIssued(companyId, value, tx, rows[0].id),
+              },
+              this.core.numberingReferences(),
+            )
           : await resolveTransactionNumberForCompanyBranch(
               tx,
               {
                 branchUnitId,
                 companyId,
                 moduleCode: CashAdvanceModuleCode,
-                requestedTransactionNumber: null,
-                isIssued: (value) => this.isBatchNoIssued(companyId, value, tx),
+                requestedTransactionNumber: pickRequestedTransactionNumber(temporaryBatchNo, requestedBatchNo),
+                isIssued: (value) => this.isBatchNoIssued(companyId, value, tx, rows[0].id),
               },
               this.core.numberingReferences(),
             );
@@ -464,8 +485,10 @@ export class CashAdvanceService {
       throw new NotFoundException('Cash Advance record not found.');
     }
 
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status);
-    const approvalEnabled = (await this.resolveApprovalAwareSubmissionStatus(companyId, CashAdvanceStatus.FOR_APPROVAL)) === CashAdvanceStatus.FOR_APPROVAL;
+    const recordAmount = rows.reduce((sum, row) => sum.plus(row.amount), new Prisma.Decimal(0));
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status, recordAmount);
+    const approvalEnabled =
+      (await this.resolveApprovalAwareSubmissionStatus(companyId, CashAdvanceStatus.FOR_APPROVAL, recordAmount)) === CashAdvanceStatus.FOR_APPROVAL;
     if (!approvalEnabled && rows[0].status === CashAdvanceStatus.CANCELLED && targetStatus !== CashAdvanceStatus.POSTED) {
       throw new BadRequestException('A cancelled Cash Advance can only be restored to Saved.');
     }
@@ -507,8 +530,8 @@ export class CashAdvanceService {
                 branchUnitId: statusBranchUnitId,
                 companyId,
                 moduleCode: CashAdvanceModuleCode,
-                requestedTransactionNumber: null,
-                isIssued: (value) => this.isBatchNoIssued(companyId, value, tx),
+                requestedTransactionNumber: pickRequestedTransactionNumber(rows[0].temporaryTransactionNo, batchNo),
+                isIssued: (value) => this.isBatchNoIssued(companyId, value, tx, rows[0].id),
               },
               this.core.numberingReferences(),
             )
@@ -592,16 +615,15 @@ export class CashAdvanceService {
     rows: Array<{ id: bigint; transactionNo: string; legacyId?: string | null }>,
     targetStatus: CashAdvanceStatus,
   ) {
-    const references = cashAdvanceUsageReferences(rows);
+    const advanceIds = rows.map((row) => row.id);
 
     const [cashUsage, disbursementUsage] = await Promise.all([
       this.prisma.cashVoucherDetail.findFirst({
         where: {
           companyId,
-          referenceId: { in: references },
+          cashAdvanceId: { in: advanceIds },
           voucher: {
             deletedAt: null,
-            referenceModule: CashAdvanceCopySourceLabel,
             status: { in: ActiveCashVoucherStatuses },
           },
         },
@@ -610,10 +632,9 @@ export class CashAdvanceService {
       this.prisma.disbursementVoucherDetail.findFirst({
         where: {
           companyId,
-          referenceId: { in: references },
+          cashAdvanceId: { in: advanceIds },
           voucher: {
             deletedAt: null,
-            referenceModule: CashAdvanceCopySourceLabel,
             status: { in: ActiveDisbursementVoucherStatuses },
           },
         },
@@ -862,10 +883,10 @@ export class CashAdvanceService {
     return rows;
   }
 
-  private async isBatchNoIssued(companyId: number, transactionNo: string, tx: Prisma.TransactionClient = this.prisma) {
+  private async isBatchNoIssued(companyId: number, transactionNo: string, tx: Prisma.TransactionClient = this.prisma, excludedId?: bigint) {
     const batchNo = getBatchTransNo(transactionNo);
     const count = await tx.cashAdvance.count({
-      where: { companyId, transactionNo: batchNo },
+      where: { companyId, transactionNo: batchNo, ...(excludedId ? { id: { not: excludedId } } : {}) },
     });
     return count > 0;
   }
@@ -878,28 +899,28 @@ export class CashAdvanceService {
       groups.set(batchNo, [...(groups.get(batchNo) ?? []), row]);
     }
 
-    const references = [...new Set(cashAdvanceUsageReferences(rows))];
-    const [cashUsage, disbursementUsage] = references.length
+    const advanceIds = rows.map((row) => row.id);
+    const [cashUsage, disbursementUsage] = advanceIds.length
       ? await Promise.all([
           this.prisma.cashVoucherDetail.findMany({
             where: {
               companyId: rows[0].companyId,
-              referenceId: { in: references },
-              voucher: { deletedAt: null, referenceModule: CashAdvanceCopySourceLabel, status: { in: ActiveCashVoucherStatuses } },
+              cashAdvanceId: { in: advanceIds },
+              voucher: { deletedAt: null, status: { in: ActiveCashVoucherStatuses } },
             },
-            select: { referenceId: true },
+            select: { cashAdvanceId: true },
           }),
           this.prisma.disbursementVoucherDetail.findMany({
             where: {
               companyId: rows[0].companyId,
-              referenceId: { in: references },
-              voucher: { deletedAt: null, referenceModule: CashAdvanceCopySourceLabel, status: { in: ActiveDisbursementVoucherStatuses } },
+              cashAdvanceId: { in: advanceIds },
+              voucher: { deletedAt: null, status: { in: ActiveDisbursementVoucherStatuses } },
             },
-            select: { referenceId: true },
+            select: { cashAdvanceId: true },
           }),
         ])
       : [[], []];
-    const usedReferences = new Set([...cashUsage, ...disbursementUsage].map((usage) => usage.referenceId));
+    const usedAdvanceIds = new Set([...cashUsage, ...disbursementUsage].map((usage) => usage.cashAdvanceId?.toString()));
 
     const userIds = new Set<number>();
     for (const row of rows) {
@@ -984,7 +1005,7 @@ export class CashAdvanceService {
           remarks: first.remarks ?? '',
           status: first.status,
           limitEvaluation: (first.limitEvaluation as unknown as CashAdvanceLimitEvaluationSnapshot | null) ?? null,
-          hasActiveVoucherUsage: cashAdvanceUsageReferences(batchRows).some((reference) => usedReferences.has(reference)),
+          hasActiveVoucherUsage: batchRows.some((row) => usedAdvanceIds.has(row.id.toString())),
           formValues: {
             cashAdvanceTypeId: first.cashAdvanceTypeId?.toString() ?? '',
             expectedEventDate: first.expectedEventDate?.toISOString().slice(0, 10) ?? '',
@@ -1205,32 +1226,16 @@ export class CashAdvanceService {
     return branch.id;
   }
 
-  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: CashAdvanceStatus) {
+  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: CashAdvanceStatus, amount: Prisma.Decimal.Value) {
     if (requestedStatus !== CashAdvanceStatus.FOR_APPROVAL && requestedStatus !== CashAdvanceStatus.POSTED) {
       return requestedStatus;
     }
-
-    const workflow = await this.prisma.approvalRule.findFirst({
-      where: {
-        companyId,
-        moduleScope: CashAdvanceModuleCode,
-        status: 'Active',
-        approverSetup: {
-          status: 'Active',
-          approvers: {
-            some: {},
-          },
-        },
-      },
-      select: {
-        id: true,
-      },
-    });
-
-    if (workflow && requestedStatus === CashAdvanceStatus.POSTED) {
+    // Same rule lookup as the approval inbox, matched by amount.
+    const { path } = await resolveSubmissionApproval(this.prisma, companyId, CashAdvanceModuleCode, amount);
+    if (path.length && requestedStatus === CashAdvanceStatus.POSTED) {
       throw new BadRequestException('Approve this Cash Advance through the configured approval workflow.');
     }
-    return workflow ? CashAdvanceStatus.FOR_APPROVAL : CashAdvanceStatus.POSTED;
+    return path.length ? CashAdvanceStatus.FOR_APPROVAL : CashAdvanceStatus.POSTED;
   }
 
   private getPostedAuditData(status: CashAdvanceStatus, userId: number) {

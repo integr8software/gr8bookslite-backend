@@ -93,16 +93,16 @@ model ApprovalTransactionApprover {
 }
 
 model UserNotification {
-  id          String   @id @db.Uuid
-  companyId   Int      @map("company_id")
-  userId      Int      @map("user_id")
-  title       String   @db.VarChar(160)
-  body        String   @db.VarChar(500)
-  moduleScope String   @map("module_scope") @db.VarChar(40)
-  referenceId String   @map("reference_id") @db.VarChar(100)
-  isRead      Boolean  @default(false) @map("is_read")
+  id          String    @id @db.Uuid
+  companyId   Int       @map("company_id")
+  userId      Int       @map("user_id")
+  title       String    @db.VarChar(160)
+  body        String    @db.VarChar(500)
+  moduleScope String    @map("module_scope") @db.VarChar(40)
+  referenceId String    @map("reference_id") @db.VarChar(100)
+  isRead      Boolean   @default(false) @map("is_read")
   readAt      DateTime? @map("read_at")
-  createdAt   DateTime @default(now()) @map("created_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
 
   @@index([companyId, userId, createdAt], map: "user_notifications_company_user_created_at_idx")
   @@index([userId, isRead], map: "user_notifications_user_read_idx")
@@ -156,6 +156,8 @@ model Tax {
   disbursementVoucherAtcDetails        DisbursementVoucherDetail[]        @relation("DisbursementVoucherAtcTax")
   pettyCashVoucherVatDetails           PettyCashVoucherDetail[]           @relation("PettyCashVoucherVatTax")
   pettyCashVoucherAtcDetails           PettyCashVoucherDetail[]           @relation("PettyCashVoucherAtcTax")
+  requestForPaymentVatDetails          RequestForPaymentDetail[]          @relation("RequestForPaymentVatTax")
+  requestForPaymentAtcDetails          RequestForPaymentDetail[]          @relation("RequestForPaymentAtcTax")
   pettyCashReplenishmentVatDetails     PettyCashReplenishmentDetail[]     @relation("PettyCashReplenishmentVatTax")
   pettyCashReplenishmentAtcDetails     PettyCashReplenishmentDetail[]     @relation("PettyCashReplenishmentAtcTax")
   revolvingFundVatDetails              RevolvingFundDetail[]              @relation("RevolvingFundVatTax")
@@ -295,9 +297,12 @@ model ChartAccount {
   disbursementVouchers                     DisbursementVoucher[]
   disbursementVoucherDetails               DisbursementVoucherDetail[]
   pettyCashVoucherExpenseDetails           PettyCashVoucherDetail[]           @relation("PettyCashVoucherDetailDisbursementAccount")
+  requestForPaymentExpenseDetails          RequestForPaymentDetail[]          @relation("RequestForPaymentDetailDisbursementAccount")
   revolvingFundExpenseDetails              RevolvingFundDetail[]              @relation("RevolvingFundDetailDisbursementAccount")
   pettyCashReplenishmentExpenseDetails     PettyCashReplenishmentDetail[]     @relation("PettyCashReplenishmentDetailDisbursementAccount")
   revolvingFundReplenishmentExpenseDetails RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentDetailDisbursementAccount")
+  funds                                    Fund[]                             @relation("FundAccount")
+  cashOverShortFunds                       Fund[]                             @relation("FundCashOverShortAccount")
 
   @@unique([companyId, accountCode], map: "chart_accounts_company_account_code_key")
   @@index([parentAccountId], map: "chart_accounts_parent_account_id_idx")
@@ -346,6 +351,7 @@ model DefaultAccount {
   accumulatedDepreciationCoa        ChartAccount?                      @relation("DefaultAccountAccumulatedDepreciationCoa", fields: [accumulatedDepreciationCoaId], references: [id], onDelete: Restrict)
   journalVoucherDetails             JournalVoucherDetail[]
   pettyCashVoucherDetails           PettyCashVoucherDetail[]           @relation("PettyCashVoucherDetailDisbursementType")
+  requestForPaymentDetails          RequestForPaymentDetail[]          @relation("RequestForPaymentDetailDisbursementType")
   cashVoucherDetails                CashVoucherDetail[]                @relation("CashVoucherDetailDisbursementType")
   disbursementVoucherDetails        DisbursementVoucherDetail[]        @relation("DisbursementVoucherDetailDisbursementType")
   revolvingFundDetails              RevolvingFundDetail[]              @relation("RevolvingFundDetailDisbursementType")
@@ -511,6 +517,7 @@ model ProjectMaintenance {
   advancesToSuppliers         AdvancesToSupplier[]         @relation("AdvanceToSupplierProject")
   deliveryReceipts            DeliveryReceipt[]            @relation("DeliveryReceiptProject")
   salesInvoices               SalesInvoice[]               @relation("SalesInvoiceProject")
+  funds                       Fund[]                       @relation("FundProject")
 
   @@unique([companyId, projectCode], map: "project_maintenance_company_project_code_key")
   @@unique([companyId, projectName], map: "project_maintenance_company_project_name_key")
@@ -538,6 +545,9 @@ model PaymentType {
   acknowledgementReceipts AcknowledgementReceipt[]
   parties                 Party[]                   @relation("PartyDefaultPaymentType")
   cashAdvanceTypes        CashAdvanceType[]         @relation("CashAdvanceTypeDefaultPaymentType")
+  requestsForPayment      RequestForPayment[]       @relation("RfpPaymentType")
+  cashVouchers            CashVoucher[]             @relation("CvPaymentType")
+  disbursementVouchers    DisbursementVoucher[]     @relation("DvPaymentType")
 
   @@unique([companyId, name], map: "payment_types_company_name_key")
   @@index([companyId], map: "payment_types_company_id_idx")
@@ -632,6 +642,7 @@ model ResponsibilityCenter {
   deliveryReceipts                  DeliveryReceipt[]
   salesInvoices                     SalesInvoice[]
   journalVoucherDetails             JournalVoucherDetail[]
+  funds                             Fund[]                             @relation("FundResponsibilityCenter")
 
   @@unique([companyId, code], map: "responsibility_centers_company_code_key")
   @@unique([companyId, name], map: "responsibility_centers_company_name_key")
@@ -752,6 +763,7 @@ model Party {
   cashAdvances                               CashAdvance[]                      @relation("CashAdvanceRecipient")
   requestedCashAdvances                      CashAdvance[]                      @relation("CashAdvanceRequestor")
   requestsForPayment                         RequestForPayment[]
+  requestForPaymentDetails                   RequestForPaymentDetail[]          @relation("RequestForPaymentDetailParty")
   advancesToSuppliers                        AdvancesToSupplier[]
   cashVouchers                               CashVoucher[]
   cashVoucherDetails                         CashVoucherDetail[]
@@ -768,6 +780,11 @@ model Party {
   revolvingFundReplenishmentCustodianDetails RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentDetailCustodian")
   revolvingFundReplenishmentSupplierDetails  RevolvingFundReplenishmentDetail[] @relation("RevolvingFundReplenishmentDetailSupplier")
   pcfRfCountSheetsAsCustodian                PcfRfCountSheet[]                  @relation("PcfRfCountSheetCustodian")
+  fundsAsCustodian                           Fund[]                             @relation("FundCustodian")
+  fundCustodianAssignments                   FundCustodianAssignment[]          @relation("FundCustodianAssignmentCustodian")
+  pcfRfCountSheetsAsIncomingCustodian        PcfRfCountSheet[]                  @relation("PcfRfCountSheetIncomingCustodian")
+  pettyCashVouchersAsCustodian               PettyCashVoucher[]                 @relation("PettyCashVoucherCustodian")
+  revolvingFundsAsCustodian                  RevolvingFund[]                    @relation("RevolvingFundCustodian")
   serviceInvoices                            ServiceInvoice[]
   officialReceipts                           OfficialReceipt[]
   collectionReceipts                         CollectionReceipt[]
@@ -940,27 +957,25 @@ model ModuleSetting {
 }
 
 model CashAdvanceType {
-  id                        BigInt          @id @default(autoincrement())
-  companyId                 Int             @map("company_id")
-  code                      String          @db.VarChar(120)
-  name                      String          @db.VarChar(150)
-  description               String?         @db.VarChar(500)
-  liquidationTermId         BigInt?         @map("liquidation_term_id")
-  liquidationTerm           Term?           @relation(fields: [liquidationTermId], references: [id], onDelete: SetNull)
-  limit                     Decimal?        @db.Decimal(18, 2)
-  dueDateBasis              String?         @map("due_date_basis") @db.VarChar(30)
-  defaultPaymentTypeId      BigInt?         @map("default_payment_type_id")
-  defaultPaymentType        PaymentType?    @relation("CashAdvanceTypeDefaultPaymentType", fields: [defaultPaymentTypeId], references: [id], onDelete: SetNull)
-  /// Built-in Default Disbursement Method. 'CASH' (released through a Cash Voucher) replaces defaultPaymentTypeId; null uses defaultPaymentTypeId.
-  defaultDisbursementMethod String?         @map("default_disbursement_method") @db.VarChar(20)
-  /// Employee Advance account debited when a Cash Advance of this type is saved. Chosen directly from the Chart of Accounts.
-  advanceAccountId          BigInt?         @map("advance_account_id")
-  advanceAccount            ChartAccount?   @relation("CashAdvanceTypeAdvanceAccount", fields: [advanceAccountId], references: [id], onDelete: Restrict)
-  status                    String          @default("ACTIVE") @db.VarChar(10)
-  createdByUserId           Int?            @map("created_by_user_id")
-  updatedByUserId           Int?            @map("updated_by_user_id")
-  createdAt                 DateTime        @default(now()) @map("created_at")
-  updatedAt                 DateTime        @updatedAt @map("updated_at")
+  id                        BigInt        @id @default(autoincrement())
+  companyId                 Int           @map("company_id")
+  code                      String        @db.VarChar(120)
+  name                      String        @db.VarChar(150)
+  description               String?       @db.VarChar(500)
+  liquidationTermId         BigInt?       @map("liquidation_term_id")
+  liquidationTerm           Term?         @relation(fields: [liquidationTermId], references: [id], onDelete: SetNull)
+  limit                     Decimal?      @db.Decimal(18, 2)
+  dueDateBasis              String?       @map("due_date_basis") @db.VarChar(30)
+  defaultPaymentTypeId      BigInt?       @map("default_payment_type_id")
+  defaultPaymentType        PaymentType?  @relation("CashAdvanceTypeDefaultPaymentType", fields: [defaultPaymentTypeId], references: [id], onDelete: SetNull)
+  defaultDisbursementMethod String?       @map("default_disbursement_method") @db.VarChar(20)
+  advanceAccountId          BigInt?       @map("advance_account_id")
+  advanceAccount            ChartAccount? @relation("CashAdvanceTypeAdvanceAccount", fields: [advanceAccountId], references: [id], onDelete: Restrict)
+  status                    String        @default("ACTIVE") @db.VarChar(10)
+  createdByUserId           Int?          @map("created_by_user_id")
+  updatedByUserId           Int?          @map("updated_by_user_id")
+  createdAt                 DateTime      @default(now()) @map("created_at")
+  updatedAt                 DateTime      @updatedAt @map("updated_at")
   cashAdvances              CashAdvance[]
 
   @@unique([companyId, name])
@@ -970,6 +985,183 @@ model CashAdvanceType {
   @@index([defaultPaymentTypeId])
   @@index([advanceAccountId])
   @@map("cash_advance_types")
+}
+
+model Fund {
+  id           BigInt @id @default(autoincrement())
+  companyId    Int    @map("company_id")
+  branchUnitId Int?   @map("branch_unit_id")
+
+  fundCode       String             @map("fund_code") @db.VarChar(80)
+  fundName       String             @map("fund_name") @db.VarChar(150)
+  classification FundClassification
+  // Decision 2026-12-01: locked once the fund is established or opened.
+  accountingMethod FundAccountingMethod @default(IMPREST) @map("accounting_method")
+
+  custodianPartyId       BigInt  @map("custodian_party_id")
+  responsibilityCenterId BigInt  @map("responsibility_center_id")
+  projectId              BigInt? @map("project_id")
+  currencyCode           String  @default("PHP") @map("currency_code") @db.VarChar(10)
+  fundAccountId          BigInt  @map("fund_account_id")
+  // Decision 2026-12-02: a recognized count sheet overage credits this account (Dr Fund / Cr Cash Over and Short).
+  cashOverShortAccountId BigInt? @map("cash_over_short_account_id")
+
+  remarks             String?    @db.VarChar(500)
+  status              FundStatus @default(PENDING)
+  activatedAt         DateTime?  @map("activated_at")
+  closedAt            DateTime?  @map("closed_at") @db.Timestamptz(3)
+  closureInitiatedAt  DateTime?  @map("closure_initiated_at") @db.Timestamptz(3)
+  closureCountSheetId BigInt?    @map("closure_count_sheet_id")
+
+  authorizedAmount           Decimal   @default(0) @map("authorized_amount") @db.Decimal(18, 2)
+  expectedCashAmount         Decimal   @default(0) @map("expected_cash_amount") @db.Decimal(18, 2)
+  reservedAmount             Decimal   @default(0) @map("reserved_amount") @db.Decimal(18, 2)
+  availableAmount            Decimal   @default(0) @map("available_amount") @db.Decimal(18, 2)
+  outstandingPaidAmount      Decimal   @default(0) @map("outstanding_paid_amount") @db.Decimal(18, 2)
+  pendingReplenishmentAmount Decimal   @default(0) @map("pending_replenishment_amount") @db.Decimal(18, 2)
+  balanceRefreshedAt         DateTime? @map("balance_refreshed_at") @db.Timestamptz(3)
+
+  createdByUserId Int?      @map("created_by_user_id")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedByUserId Int?      @map("updated_by_user_id")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+  deletedAt       DateTime? @map("deleted_at")
+
+  custodianParty       Party                @relation("FundCustodian", fields: [custodianPartyId], references: [id], onDelete: Restrict)
+  responsibilityCenter ResponsibilityCenter @relation("FundResponsibilityCenter", fields: [responsibilityCenterId], references: [id], onDelete: Restrict)
+  project              ProjectMaintenance?  @relation("FundProject", fields: [projectId], references: [id], onDelete: SetNull)
+  fundAccount          ChartAccount         @relation("FundAccount", fields: [fundAccountId], references: [id], onDelete: Restrict)
+  cashOverShortAccount ChartAccount?        @relation("FundCashOverShortAccount", fields: [cashOverShortAccountId], references: [id], onDelete: Restrict)
+  closureCountSheet    PcfRfCountSheet?     @relation("FundClosureCountSheet", fields: [closureCountSheetId], references: [id], onDelete: Restrict, map: "funds_closure_count_sheet_fkey")
+
+  pettyCashVouchers           PettyCashVoucher[]           @relation("PettyCashVoucherFund")
+  revolvingFunds              RevolvingFund[]              @relation("RevolvingFundFund")
+  pettyCashReplenishments     PettyCashReplenishment[]     @relation("PettyCashReplenishmentFund")
+  revolvingFundReplenishments RevolvingFundReplenishment[] @relation("RevolvingFundReplenishmentFund")
+  cashVouchers                CashVoucher[]                @relation("CvSourceFund")
+  disbursementVouchers        DisbursementVoucher[]        @relation("DvSourceFund")
+  pcfRfCountSheets            PcfRfCountSheet[]            @relation("PcfRfCountSheetFund")
+  officialReceipts            OfficialReceipt[]            @relation("OfficialReceiptFund")
+  collectionReceipts          CollectionReceipt[]          @relation("CollectionReceiptFund")
+  acknowledgementReceipts     AcknowledgementReceipt[]     @relation("AcknowledgementReceiptFund")
+  custodianAssignments        FundCustodianAssignment[]    @relation("FundCustodianAssignmentFund")
+  openings                    FundOpening[]                @relation("FundOpeningFund")
+
+  @@unique([companyId, fundCode], map: "funds_company_fund_code_key")
+  @@unique([companyId, fundName], map: "funds_company_fund_name_key")
+  @@index([companyId, status], map: "funds_company_status_idx")
+  @@index([companyId, classification], map: "funds_company_classification_idx")
+  @@index([custodianPartyId], map: "funds_custodian_party_id_idx")
+  @@index([closureCountSheetId], map: "funds_closure_count_sheet_id_idx")
+  @@map("funds")
+}
+
+model FundOpening {
+  id                BigInt            @id @default(autoincrement())
+  companyId         Int               @map("company_id")
+  fundId            BigInt            @map("fund_id")
+  transactionNo     String            @map("transaction_no") @db.VarChar(100)
+  openingCutoffAt   DateTime          @map("opening_cutoff_at") @db.Timestamptz(3)
+  currencyCode      String            @map("currency_code") @db.VarChar(10)
+  authorizedAmount  Decimal           @map("authorized_amount") @db.Decimal(18, 2)
+  cashAmount        Decimal           @map("cash_amount") @db.Decimal(18, 2)
+  outstandingAmount Decimal           @map("outstanding_amount") @db.Decimal(18, 2)
+  status            FundOpeningStatus @default(DRAFT)
+  remarks           String?           @db.VarChar(500)
+  attachments       Json              @default("[]")
+
+  submittedByUserId   Int?      @map("submitted_by_user_id")
+  submittedAt         DateTime? @map("submitted_at") @db.Timestamptz(3)
+  approvedByUserId    Int?      @map("approved_by_user_id")
+  approvedAt          DateTime? @map("approved_at") @db.Timestamptz(3)
+  disapprovedByUserId Int?      @map("disapproved_by_user_id")
+  disapprovedAt       DateTime? @map("disapproved_at") @db.Timestamptz(3)
+  cancelledByUserId   Int?      @map("cancelled_by_user_id")
+  cancelledAt         DateTime? @map("cancelled_at") @db.Timestamptz(3)
+  cancelReason        String?   @map("cancel_reason") @db.VarChar(500)
+  createdByUserId     Int?      @map("created_by_user_id")
+  createdAt           DateTime  @default(now()) @map("created_at")
+  updatedByUserId     Int?      @map("updated_by_user_id")
+  updatedAt           DateTime  @updatedAt @map("updated_at")
+
+  fund              Fund               @relation("FundOpeningFund", fields: [fundId], references: [id], onDelete: Restrict)
+  items             FundOpeningItem[]
+  pettyCashVouchers PettyCashVoucher[] @relation("PettyCashVoucherFundOpening")
+  revolvingFunds    RevolvingFund[]    @relation("RevolvingFundFundOpening")
+
+  @@unique([companyId, transactionNo], map: "fund_openings_company_transaction_no_key")
+  @@index([fundId, status], map: "fund_openings_fund_status_idx")
+  @@map("fund_openings")
+}
+
+model FundOpeningItem {
+  id                  BigInt                @id @default(autoincrement())
+  openingId           BigInt                @map("opening_id")
+  companyId           Int                   @map("company_id")
+  lineNumber          Int                   @map("line_number")
+  sourceType          FundOpeningItemSource @map("source_type")
+  pettyCashVoucherId  BigInt?               @map("petty_cash_voucher_id")
+  revolvingFundId     BigInt?               @map("revolving_fund_id")
+  externalReferenceNo String?               @map("external_reference_no") @db.VarChar(80)
+  voucherDate         DateTime              @map("voucher_date") @db.Date
+  supplierName        String                @map("supplier_name") @db.VarChar(255)
+  description         String?               @db.VarChar(500)
+  grossAmount         Decimal               @default(0) @map("gross_amount") @db.Decimal(18, 2)
+  vatAmount           Decimal               @default(0) @map("vat_amount") @db.Decimal(18, 2)
+  atcAmount           Decimal               @default(0) @map("atc_amount") @db.Decimal(18, 2)
+  netPayableAmount    Decimal               @default(0) @map("net_payable_amount") @db.Decimal(18, 2)
+  remainingAmount     Decimal               @map("remaining_amount") @db.Decimal(18, 2)
+  attachments         Json                  @default("[]")
+  createdAt           DateTime              @default(now()) @map("created_at")
+
+  opening          FundOpening       @relation(fields: [openingId], references: [id], onDelete: Cascade)
+  pettyCashVoucher PettyCashVoucher? @relation("FundOpeningItemPcv", fields: [pettyCashVoucherId], references: [id], onDelete: Restrict)
+  revolvingFund    RevolvingFund?    @relation("FundOpeningItemRf", fields: [revolvingFundId], references: [id], onDelete: Restrict)
+
+  @@unique([openingId, lineNumber], map: "fund_opening_items_opening_line_key")
+  @@index([pettyCashVoucherId], map: "fund_opening_items_pcv_idx")
+  @@index([revolvingFundId], map: "fund_opening_items_rf_idx")
+  @@index([companyId, externalReferenceNo], map: "fund_opening_items_company_external_ref_idx")
+  @@map("fund_opening_items")
+}
+
+model FundCustodianAssignment {
+  id                    BigInt    @id @default(autoincrement())
+  companyId             Int       @map("company_id")
+  fundId                BigInt    @map("fund_id")
+  custodianPartyId      BigInt    @map("custodian_party_id")
+  custodianCodeSnapshot String    @map("custodian_code_snapshot") @db.VarChar(80)
+  custodianNameSnapshot String    @map("custodian_name_snapshot") @db.VarChar(255)
+  effectiveFrom         DateTime  @map("effective_from") @db.Timestamptz(3)
+  effectiveTo           DateTime? @map("effective_to") @db.Timestamptz(3)
+  turnoverCountSheetId  BigInt?   @map("turnover_count_sheet_id")
+  createdByUserId       Int?      @map("created_by_user_id")
+  createdAt             DateTime  @default(now()) @map("created_at")
+
+  fund               Fund             @relation("FundCustodianAssignmentFund", fields: [fundId], references: [id], onDelete: Restrict)
+  custodianParty     Party            @relation("FundCustodianAssignmentCustodian", fields: [custodianPartyId], references: [id], onDelete: Restrict)
+  turnoverCountSheet PcfRfCountSheet? @relation("FundCustodianAssignmentTurnover", fields: [turnoverCountSheetId], references: [id], onDelete: Restrict)
+
+  @@index([fundId, effectiveFrom], map: "fund_custodian_assignments_fund_from_idx")
+  @@index([custodianPartyId], map: "fund_custodian_assignments_custodian_party_id_idx")
+  @@map("fund_custodian_assignments")
+}
+
+model CurrencyDenomination {
+  id           Int      @id @default(autoincrement())
+  countryCode  String   @map("country_code") @db.VarChar(2)
+  currencyCode String   @map("currency_code") @db.VarChar(3)
+  value        Decimal  @db.Decimal(12, 2)
+  kind         String   @db.VarChar(10)
+  label        String   @db.VarChar(40)
+  sortOrder    Int      @default(0) @map("sort_order")
+  isActive     Boolean  @default(true) @map("is_active")
+  createdAt    DateTime @default(now()) @map("created_at")
+  updatedAt    DateTime @updatedAt @map("updated_at")
+
+  @@unique([currencyCode, kind, value], map: "currency_denominations_currency_kind_value_key")
+  @@index([currencyCode, isActive], map: "currency_denominations_currency_active_idx")
+  @@map("currency_denominations")
 }
 
 enum TransactionNumberInputMode {
@@ -1125,6 +1317,7 @@ enum UnitOfMeasurementStatus {
 }
 
 enum PaymentTypeClassification {
+  CASH
   BANK_TRANSFER
   CHECK
   DIGITAL_WALLET
@@ -1241,4 +1434,35 @@ enum TaxAmountSource {
   TAX_AMOUNT
   RECOVERABLE_AMOUNT
   WITHHELD_AMOUNT
+}
+
+enum FundClassification {
+  PETTY_CASH
+  REVOLVING_FUND
+}
+
+enum FundAccountingMethod {
+  IMPREST
+  FLUCTUATING
+}
+
+enum FundOpeningStatus {
+  DRAFT
+  FOR_APPROVAL
+  APPROVED
+  DISAPPROVED
+  CANCELLED
+}
+
+enum FundOpeningItemSource {
+  APP_VOUCHER
+  EXTERNAL
+}
+
+enum FundStatus {
+  PENDING
+  ACTIVE
+  SUSPENDED
+  FOR_CLOSURE
+  CLOSED
 }

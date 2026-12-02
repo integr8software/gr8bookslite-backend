@@ -10,6 +10,7 @@ import {
 import { DefaultLimit, DefaultPage } from '../../../../common/constants/pagination.constant';
 import { PermissionAction } from '../../../../common/enums/permission-action.enum';
 import type { AuthUser } from '../../../../common/interfaces/auth-user.interface';
+import { parsePositiveBigIntId } from '../../../../common/utils/id.util';
 import { roundMoney } from '../../../../common/utils/money.util';
 import { getActiveCompanyId } from '../../../../common/utils/module-access.util';
 import { canAccessModuleAction } from '../../../../common/utils/module-permissions.util';
@@ -54,6 +55,7 @@ type ValidateCopiedDetailsInput = {
     grossAmount?: number | Prisma.Decimal | null;
     disburseAmount?: number | Prisma.Decimal | null;
     netOfVatAmount?: number | Prisma.Decimal | null;
+    journalEntryDetailId?: string | null;
     refId?: string | null;
     referenceNo?: string | null;
     referenceId?: string | null;
@@ -133,7 +135,14 @@ export class JournalVoucherCopySourceService {
     ]);
 
     const references = lines.map((line) => this.formatReference(line.journalEntryHeader.referenceNo, line.lineNumber));
-    const consumed = await this.getConsumedAmounts(this.prisma, companyId, references, query.target);
+    const consumed = await this.getConsumedAmounts(
+      this.prisma,
+      companyId,
+      references,
+      query.target,
+      undefined,
+      new Map(lines.map((line) => [this.formatReference(line.journalEntryHeader.referenceNo, line.lineNumber), line.id] as const)),
+    );
     const records = lines
       .map((line) => {
         const reference = this.formatReference(line.journalEntryHeader.referenceNo, line.lineNumber);
@@ -152,6 +161,7 @@ export class JournalVoucherCopySourceService {
           documentDate: line.journalEntryHeader.transactionDate.toISOString().slice(0, 10),
           exchangeRate: Number(line.journalEntryHeader.exchangeRate),
           id: reference,
+          journalEntryDetailId: line.id.toString(),
           lineNumber: line.lineNumber,
           particulars: line.particulars ?? line.journalEntryHeader.remarks,
           partyCode: line.partyCodeSnapshot,
@@ -178,7 +188,10 @@ export class JournalVoucherCopySourceService {
   }
 
   async validateCopiedDetails(tx: JournalVoucherAllocationClient, input: ValidateCopiedDetailsInput) {
-    const allocations = this.getCopiedReferenceLines(input.details, input.target);
+    const lineIdByReference = isVoucherTarget(input.target) ? await this.resolveVoucherLineReferences(tx, input) : undefined;
+    const allocations = lineIdByReference
+      ? this.getVoucherLineAllocations(input.details, lineIdByReference)
+      : this.getCopiedReferenceLines(input.details, input.target);
     if (allocations.length === 0) {
       return;
     }
@@ -212,6 +225,7 @@ export class JournalVoucherCopySourceService {
       allocations.map((allocation) => allocation.reference),
       input.target,
       input.currentTargetId,
+      lineIdByReference,
     );
     const side = this.getTargetSide(input.target);
 
@@ -238,6 +252,39 @@ export class JournalVoucherCopySourceService {
         );
       }
     }
+  }
+
+  /** CV/DV lines name the copied JV GL line by journalEntryDetailId; map each to its JV:<no>:L<line> key. */
+  private async resolveVoucherLineReferences(tx: JournalVoucherAllocationClient, input: ValidateCopiedDetailsInput) {
+    const ids = [
+      ...new Set(
+        (input.details ?? []).flatMap((detail) => {
+          const id = cleanOptional(detail.journalEntryDetailId);
+          return id ? [parsePositiveBigIntId(id, 'journalEntryDetailId').toString()] : [];
+        }),
+      ),
+    ].map((id) => BigInt(id));
+    const lineIdByReference = new Map<string, bigint>();
+    if (ids.length === 0) return lineIdByReference;
+    const lines = await tx.journalEntryDetail.findMany({ where: { id: { in: ids }, companyId: input.companyId }, include: { journalEntryHeader: true } });
+    if (lines.length !== ids.length || lines.some((line) => line.journalEntryHeader.referenceType !== JournalVoucherReferenceType)) {
+      throw new BadRequestException('One or more Journal Voucher lines were not found.');
+    }
+    for (const line of lines) lineIdByReference.set(this.formatReference(line.journalEntryHeader.referenceNo, line.lineNumber), line.id);
+    return lineIdByReference;
+  }
+
+  private getVoucherLineAllocations(details: ValidateCopiedDetailsInput['details'], lineIdByReference: Map<string, bigint>): CopiedReferenceLine[] {
+    const referenceByLineId = new Map([...lineIdByReference].map(([reference, id]) => [id.toString(), reference]));
+    const totals = new Map<string, number>();
+    for (const detail of details ?? []) {
+      const id = cleanOptional(detail.journalEntryDetailId);
+      const reference = id ? referenceByLineId.get(BigInt(id).toString()) : undefined;
+      if (!reference) continue;
+      const amount = this.getTargetDetailAmount(detail, 'cash-voucher');
+      if (amount > 0) totals.set(reference, roundMoney((totals.get(reference) ?? 0) + amount));
+    }
+    return [...totals.entries()].map(([reference, amount]) => ({ reference, amount }));
   }
 
   private getCopiedReferenceLines(details: ValidateCopiedDetailsInput['details'], target: JournalVoucherCopyFromTarget): CopiedReferenceLine[] {
@@ -276,6 +323,7 @@ export class JournalVoucherCopySourceService {
     references: string[],
     target: JournalVoucherCopyFromTarget,
     currentTargetId?: bigint,
+    lineIdByReference: Map<string, bigint> = new Map(),
   ) {
     const uniqueReferences = [...new Set(references)];
     const consumed = new Map(uniqueReferences.map((reference) => [reference, 0]));
@@ -334,40 +382,40 @@ export class JournalVoucherCopySourceService {
       for (const row of rows) consumed.set(row.referenceNo ?? '', roundMoney(Number(row._sum.totalAmountDue ?? 0)));
     }
 
-    if (target === 'cash-voucher') {
-      const rows = await tx.cashVoucherDetail.groupBy({
-        by: ['referenceId'],
-        where: {
-          companyId,
-          referenceId: { in: uniqueReferences },
-          voucher: {
-            deletedAt: null,
-            referenceModule: JournalVoucherCopySourceLabel,
-            status: { in: ActiveCashVoucherStatuses },
-            ...(currentTargetId ? { id: { not: currentTargetId } } : {}),
-          },
-        },
-        _sum: { netPayableAmount: true },
-      });
-      for (const row of rows) consumed.set(row.referenceId ?? '', roundMoney(Number(row._sum.netPayableAmount ?? 0)));
-    }
-
-    if (target === 'disbursement-voucher') {
-      const rows = await tx.disbursementVoucherDetail.groupBy({
-        by: ['referenceId'],
-        where: {
-          companyId,
-          referenceId: { in: uniqueReferences },
-          voucher: {
-            deletedAt: null,
-            referenceModule: JournalVoucherCopySourceLabel,
-            status: { in: ActiveDisbursementVoucherStatuses },
-            ...(currentTargetId ? { id: { not: currentTargetId } } : {}),
-          },
-        },
-        _sum: { netPayableAmount: true },
-      });
-      for (const row of rows) consumed.set(row.referenceId ?? '', roundMoney(Number(row._sum.netPayableAmount ?? 0)));
+    if (isVoucherTarget(target)) {
+      const referenceByLineId = new Map(
+        uniqueReferences.flatMap((reference) => {
+          const id = lineIdByReference.get(reference);
+          return id ? [[id.toString(), reference] as const] : [];
+        }),
+      );
+      const lineIds = [...referenceByLineId.keys()].map((id) => BigInt(id));
+      if (lineIds.length > 0) {
+        const rows =
+          target === 'cash-voucher'
+            ? await tx.cashVoucherDetail.groupBy({
+                by: ['journalEntryDetailId'],
+                where: {
+                  companyId,
+                  journalEntryDetailId: { in: lineIds },
+                  voucher: { deletedAt: null, status: { in: ActiveCashVoucherStatuses }, ...(currentTargetId ? { id: { not: currentTargetId } } : {}) },
+                },
+                _sum: { netPayableAmount: true },
+              })
+            : await tx.disbursementVoucherDetail.groupBy({
+                by: ['journalEntryDetailId'],
+                where: {
+                  companyId,
+                  journalEntryDetailId: { in: lineIds },
+                  voucher: { deletedAt: null, status: { in: ActiveDisbursementVoucherStatuses }, ...(currentTargetId ? { id: { not: currentTargetId } } : {}) },
+                },
+                _sum: { netPayableAmount: true },
+              });
+        for (const row of rows) {
+          const reference = row.journalEntryDetailId ? referenceByLineId.get(row.journalEntryDetailId.toString()) : undefined;
+          if (reference) consumed.set(reference, roundMoney(Number(row._sum.netPayableAmount ?? 0)));
+        }
+      }
     }
 
     return consumed;
@@ -412,4 +460,8 @@ export class JournalVoucherCopySourceService {
 
     throw new BadRequestException('You do not have permission to view Journal Voucher Copy From records.');
   }
+}
+
+function isVoucherTarget(target: JournalVoucherCopyFromTarget): target is 'cash-voucher' | 'disbursement-voucher' {
+  return target === 'cash-voucher' || target === 'disbursement-voucher';
 }

@@ -26,6 +26,11 @@ export class CreatePettyCashVoucherDto {
   @IsString()
   partyId?: string;
 
+  @ApiPropertyOptional({ description: 'Fund the voucher is paid from (required on submission). The custodian comes from the fund.', example: '1' })
+  @IsOptional()
+  @IsString()
+  fundId?: string;
+
   @ApiPropertyOptional({ description: 'Party Code', example: 'EMP-001' })
   @IsOptional()
   @IsString()

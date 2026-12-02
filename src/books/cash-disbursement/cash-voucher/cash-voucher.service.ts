@@ -1,4 +1,15 @@
 import { resolveCashAdvanceReleaseAccount } from '../cash-advance/copy-from/cash-advance-release-account';
+import {
+  parsePaymentVoucherLineSource,
+  pickPaymentVoucherLineSource,
+  resolvePaymentVoucherSourceLinks,
+  resolvePaymentVoucherSourceModule,
+  type PaymentVoucherSourceModule,
+} from './payment-voucher-source';
+import { resolveCashVoucherPaymentType } from './payment-voucher-payment-type.util';
+import { RequestForPaymentCopySourceService, toPaymentVoucherCopiedLines } from '../request-for-payment/copy-from/request-for-payment-copy-source.service';
+import { toStoredSourceLines } from './voucher-line-consumption.util';
+import { RfpReservingCashVoucherStatuses } from '../request-for-payment/utils/request-for-payment-balance.util';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
 import {
@@ -15,6 +26,7 @@ import {
   ResponsibilityCenter,
   ResponsibilityCenterStatus,
 } from '#gr8neo/prisma/books';
+import { getJournalApprovalAmount, resolveSubmissionApproval } from '../../system-administration/approval-management/utils/approval-rule-match.util';
 import { DefaultLimit, DefaultPage } from '../../../common/constants/pagination.constant';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import { PermissionAction } from '../../../common/enums/permission-action.enum';
@@ -25,28 +37,24 @@ import { parseOptionalPositiveBigIntId, parsePositiveBigIntId } from '../../../c
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { FundLifecycleSyncService } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
 import { assertBankCheckNumbersAvailable } from '../../maintenance/bank-masterfile/bank-masterfile.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { resolveTaxId } from '../../../common/utils/tax.util';
-import {
-  AccountsPayableVoucherCopySourceLabel,
-  AccountsPayableVoucherCopySourceService,
-} from '../../accounts-payable/accounts-payable-voucher/copy-from/accounts-payable-voucher-copy-source.service';
+import { AccountsPayableVoucherCopySourceService } from '../../accounts-payable/accounts-payable-voucher/copy-from/accounts-payable-voucher-copy-source.service';
 import { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
 import { AdvanceToSupplierCopySourceService } from '../advances-to-suppliers/copy-from/advance-to-supplier-copy-source.service';
-import {
-  CashAdvanceCopySourceService,
-  CashAdvanceCopySourceLabel,
-  CashAdvanceReimbursementCopySourceLabel,
-} from '../cash-advance/copy-from/cash-advance-copy-source.service';
+import { CashAdvanceCopySourceService } from '../cash-advance/copy-from/cash-advance-copy-source.service';
 import { CashAdvanceSettlementService } from '../cash-advance/cash-advance-settlement.service';
 import { CashAdvanceSettlementDocumentPurpose } from '#gr8neo/prisma/books';
 import { PettyCashReplenishmentCopySourceService } from '../petty-cash-replenishment/copy-from/petty-cash-replenishment-copy-source.service';
 import { RevolvingFundReplenishmentCopySourceService } from '../revolving-fund-replenishment/copy-from/revolving-fund-replenishment-copy-source.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
+  pickRequestedTransactionNumber,
   resolveTransactionNumberForCompanyBranch,
   resolveTransactionNumberScopeForCompanyBranch,
+  resolveUnissuedTransactionNumber,
 } from '../../../books/system-administration/transaction-number-sequences/transaction-number-sequence.helper';
 import { CashVoucherDetailDto } from './dto/cash-voucher-detail.dto';
 import { CreateCashVoucherDto } from './dto/create-cash-voucher.dto';
@@ -60,8 +68,8 @@ import { CashVoucherAccountingService, CashVoucherReferenceType, isSourceDetailR
 export const CashVoucherModuleCode = 'CV';
 import type { CashVoucherJournalEntry, CashVoucherWithDetails } from './types/cash-voucher-with-details.type';
 import { roundCurrency } from './utils/cash-voucher-totals.util';
+import { allocateJournalEntryNumber } from '../../../common/utils/journal-entry-number.util';
 
-const JournalEntryNumberAdvisoryLockNamespace = 7082;
 type PrismaWriteClient = BooksPrismaService['persistence'] | Prisma.TransactionClient;
 type PartyWithAddresses = Party & { addresses: PartyAddress[] };
 
@@ -106,6 +114,8 @@ export class CashVoucherService {
     private readonly journalVoucherCopySourceService: JournalVoucherCopySourceService,
     private readonly pettyCashReplenishmentCopySourceService: PettyCashReplenishmentCopySourceService,
     private readonly revolvingFundReplenishmentCopySourceService: RevolvingFundReplenishmentCopySourceService,
+    private readonly requestForPaymentCopySourceService: RequestForPaymentCopySourceService,
+    private readonly fundLifecycle: FundLifecycleSyncService,
   ) {}
 
   async findAll(user: AuthUser, query: GetCashVoucherListQueryDto) {
@@ -299,7 +309,11 @@ export class CashVoucherService {
     this.ensureCan(user, companyId, PermissionAction.CREATE);
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const normalized = await this.normalizeVoucherInput(companyId, dto);
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status || CashVoucherStatus.DRAFT);
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(
+      companyId,
+      dto.status || CashVoucherStatus.DRAFT,
+      this.getApprovalAmount(dto.journalEntries, normalized.amount),
+    );
     const temporaryTransactionNo =
       targetStatus === CashVoucherStatus.DRAFT
         ? await generateTemporaryTransactionNumberForCompanyBranch(
@@ -308,7 +322,11 @@ export class CashVoucherService {
             this.core.numberingReferences(),
           )
         : null;
-    const details = this.normalizeAccountsPayableVoucherCopiedDetails(dto.details ?? [], normalized.amount, dto.referenceModule, dto.voucherReferenceNo);
+    const lineSources = (dto.details ?? []).map(parsePaymentVoucherLineSource);
+    const cashAdvanceReimbursementId = parseOptionalPositiveBigIntId(dto.cashAdvanceReimbursementId);
+    const fundId = parseOptionalPositiveBigIntId(dto.fundId);
+    const sourceModule = resolvePaymentVoucherSourceModule(lineSources, cashAdvanceReimbursementId, fundId);
+    const details = this.normalizeAccountsPayableVoucherCopiedDetails(dto.details ?? [], normalized.amount, sourceModule);
     const effectiveDto = { ...dto, details };
 
     if (this.requiresSubmissionValidation(targetStatus)) {
@@ -337,13 +355,10 @@ export class CashVoucherService {
               document: 'CV',
             });
         }
-        const transactionNo =
-          temporaryTransactionNo ??
-          (await this.resolveTransactionNumberForCreate(tx, {
-            branchUnitId,
-            companyId,
-            requestedTransactionNo: effectiveDto.voucherNo || effectiveDto.transactionNo,
-          }));
+        const requestedTransactionNo = effectiveDto.voucherNo || effectiveDto.transactionNo;
+        const transactionNo = temporaryTransactionNo
+          ? await this.resolveUnissuedTransactionNumber(tx, { branchUnitId, companyId, requestedTransactionNo, temporaryTransactionNo })
+          : await this.resolveTransactionNumberForCreate(tx, { branchUnitId, companyId, requestedTransactionNo });
         await this.accountsPayableVoucherCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
           companyId,
@@ -351,7 +366,6 @@ export class CashVoucherService {
           details,
           partyCode: references.party?.partyCodeNo || dto.partyCode?.trim() || '',
           partyId: references.party?.id ?? null,
-          referenceModule: effectiveDto.referenceModule,
           target: 'cash-voucher',
         });
         await this.advanceToSupplierCopySourceService.validateCopiedDetails(tx, {
@@ -361,7 +375,6 @@ export class CashVoucherService {
           details,
           partyCode: references.party?.partyCodeNo || dto.partyCode?.trim() || '',
           partyId: references.party?.id ?? null,
-          referenceModule: effectiveDto.referenceModule,
           target: 'cash-voucher',
         });
         const cashAdvanceReleaseConfirmations = await this.cashAdvanceCopySourceService.validateCopiedDetails(tx, {
@@ -371,7 +384,6 @@ export class CashVoucherService {
           details,
           partyCode: references.party?.partyCodeNo || dto.partyCode?.trim() || '',
           partyId: references.party?.id ?? null,
-          referenceModule: effectiveDto.referenceModule,
           target: 'cash-voucher',
           releaseConfirmation: dto.cashAdvanceReleaseConfirmation,
         });
@@ -390,7 +402,6 @@ export class CashVoucherService {
           details,
           partyCode: references.party?.partyCodeNo || dto.partyCode?.trim() || '',
           partyId: references.party?.id ?? null,
-          referenceModule: effectiveDto.referenceModule,
           target: 'cash-voucher',
         });
         await this.revolvingFundReplenishmentCopySourceService.validateCopiedDetails(tx, {
@@ -400,8 +411,31 @@ export class CashVoucherService {
           details,
           partyCode: references.party?.partyCodeNo || dto.partyCode?.trim() || '',
           partyId: references.party?.id ?? null,
-          referenceModule: effectiveDto.referenceModule,
           target: 'cash-voucher',
+        });
+        await this.requestForPaymentCopySourceService.validateCopiedDetails(tx, {
+          companyId,
+          voucherType: 'CV',
+          currencyCode: normalized.currencyCode,
+          details,
+          partyCode: references.party?.partyCodeNo || dto.partyCode?.trim() || null,
+          partyId: references.party?.id ?? null,
+        });
+        if (fundId) {
+          await this.fundLifecycle.validateFundSource(tx, {
+            companyId,
+            target: 'CV',
+            fundId,
+            purpose: dto.fundSourcePurpose,
+            partyId: references.party?.id ?? null,
+            currencyCode: normalized.currencyCode,
+            lines: references.details.map((line) => ({ accountId: line.account?.id ?? null, debit: Number(line.input.debit || 0) })),
+            isSubmission: this.requiresSubmissionValidation(targetStatus),
+          });
+        }
+        const paymentType = await resolveCashVoucherPaymentType(tx, companyId, {
+          paymentTypeId: effectiveDto.paymentTypeId,
+          paymentMethod: effectiveDto.paymentMethod,
         });
 
         const created = await tx.cashVoucher.create({
@@ -414,14 +448,15 @@ export class CashVoucherService {
             temporaryTransactionNo,
             documentDate: normalized.documentDate,
             paymentDueDate: normalized.paymentDueDate,
-            referenceId: parseOptionalPositiveBigIntId(
-              effectiveDto.referenceId ?? effectiveDto.details?.find((line) => /^\d+$/.test(line.referenceId ?? ''))?.referenceId,
-            ),
             referenceNoSnapshot: cleanOptional(effectiveDto.referenceNoSnapshot ?? effectiveDto.referenceNo),
-            referenceModule: cleanOptional(effectiveDto.referenceModule),
             voucherReferenceNoSnapshot: cleanOptional(effectiveDto.voucherReferenceNo),
             invoiceReferenceNoSnapshot: cleanOptional(effectiveDto.invoiceReferenceNo),
-            paymentMethod: cleanOptional(effectiveDto.paymentMethod) || 'Cash',
+            // Copy From links by id: the copied source document as a real foreign key.
+            ...(await resolvePaymentVoucherSourceLinks(tx, companyId, lineSources, cashAdvanceReimbursementId)),
+            fundId,
+            fundSourcePurpose: fundId ? (dto.fundSourcePurpose ?? null) : null,
+            paymentMethod: paymentType.paymentMethod,
+            paymentTypeId: paymentType.paymentTypeId,
             partyCodeSnapshot: references.party?.partyCodeNo || dto.partyCode?.trim() || '',
             partyNameSnapshot: references.party ? this.getPartyName(references.party, dto.partyName) : dto.partyName?.trim() || '',
             projectId: references.project?.id ?? null,
@@ -442,16 +477,7 @@ export class CashVoucherService {
         });
         await this.applySubmissionAuditData(tx, created.id, targetStatus, user.id ? Number(user.id) : null);
 
-        await this.replaceDetails(
-          tx,
-          created.id,
-          companyId,
-          branchUnitId,
-          references.details,
-          this.isAccountsPayableVoucherCopyPayload(effectiveDto.details ?? [], effectiveDto.referenceModule, effectiveDto.voucherReferenceNo)
-            ? AccountsPayableVoucherCopySourceLabel
-            : effectiveDto.referenceModule,
-        );
+        await this.replaceDetails(tx, created.id, companyId, branchUnitId, references.details);
         await this.replaceJournalEntries(
           tx,
           created.id,
@@ -464,13 +490,9 @@ export class CashVoucherService {
           targetStatus,
         );
 
-        if (effectiveDto.referenceModule === CashAdvanceReimbursementCopySourceLabel) {
-          const sourceIds = [
-            ...new Set((effectiveDto.details ?? []).map((line) => /^CA-REIMBURSEMENT:(\d+)$/i.exec(line.referenceId ?? '')?.[1]).filter(Boolean)),
-          ];
-          if (sourceIds.length !== 1) throw new BadRequestException('Copy exactly one Cash Advance reimbursement source.');
+        if (cashAdvanceReimbursementId) {
           await this.cashAdvanceSettlementService.reserveCopiedSettlement(tx, user, {
-            advanceId: BigInt(sourceIds[0]!),
+            advanceId: cashAdvanceReimbursementId,
             documentType: 'CV',
             documentId: created.id,
             purpose: CashAdvanceSettlementDocumentPurpose.REIMBURSEMENT,
@@ -483,6 +505,8 @@ export class CashVoucherService {
         });
         await this.cashAdvanceCopySourceService.recordReleaseConfirmations(tx, user, cashAdvanceReleaseConfirmations, 'CV', saved.id, saved.transactionNo);
         await this.cashAdvanceSettlementService.stampReleaseDueDates(tx, 'CV', created.id);
+        await this.requestForPaymentCopySourceService.syncForVoucher(tx, 'CV', created.id);
+        await this.fundLifecycle.syncForVoucher(tx, user, 'CV', created.id);
 
         await this.writeAuditEvent(
           user,
@@ -532,7 +556,11 @@ export class CashVoucherService {
       documentDate: dto.documentDate ?? current.documentDate.toISOString(),
       details: dto.details ?? [],
     });
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status || current.status);
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(
+      companyId,
+      dto.status || current.status,
+      this.getApprovalAmount(dto.journalEntries?.length ? dto.journalEntries : current.journalEntries, normalized.amount),
+    );
     assertTransactionStatusChange(current, targetStatus);
     const temporaryTransactionNo =
       targetStatus === CashVoucherStatus.DRAFT
@@ -543,14 +571,18 @@ export class CashVoucherService {
             this.core.numberingReferences(),
           )))
         : null;
-    const referenceModule = dto.referenceModule ?? current.referenceModule;
-    const details = this.normalizeAccountsPayableVoucherCopiedDetails(
-      dto.details ?? [],
-      normalized.amount,
-      referenceModule,
-      dto.voucherReferenceNo ?? current.voucherReferenceNoSnapshot,
-    );
-    const effectiveDto = { ...dto, details };
+    const currentReimbursementId =
+      current.cashAdvanceSettlementDocument?.purpose === CashAdvanceSettlementDocumentPurpose.REIMBURSEMENT
+        ? current.cashAdvanceSettlementDocument.cashAdvanceId
+        : null;
+    const cashAdvanceReimbursementId =
+      dto.cashAdvanceReimbursementId !== undefined ? parseOptionalPositiveBigIntId(dto.cashAdvanceReimbursementId) : currentReimbursementId;
+    const lineSources = dto.details ? dto.details.map(parsePaymentVoucherLineSource) : current.details.map(pickPaymentVoucherLineSource);
+    const fundId = dto.fundId !== undefined ? parseOptionalPositiveBigIntId(dto.fundId) : current.fundId;
+    const fundSourcePurpose = fundId ? (dto.fundSourcePurpose !== undefined ? dto.fundSourcePurpose : current.fundSourcePurpose) : null;
+    const sourceModule = resolvePaymentVoucherSourceModule(lineSources, cashAdvanceReimbursementId, fundId);
+    const details = this.normalizeAccountsPayableVoucherCopiedDetails(dto.details ?? [], normalized.amount, sourceModule);
+    const effectiveDto = { ...dto, details, cashAdvanceReimbursementId: cashAdvanceReimbursementId?.toString() ?? null };
 
     if (this.requiresSubmissionValidation(targetStatus)) {
       this.validateSubmittedHeader({
@@ -597,15 +629,29 @@ export class CashVoucherService {
               });
           }
         }
-        const transactionNo =
-          temporaryTransactionNo ??
-          (await this.resolveTransactionNumberForUpdate(tx, {
-            branchUnitId,
-            companyId,
-            currentTransactionNo: current.transactionNo,
-            excludedVoucherId: voucherId,
-            requestedTransactionNo: effectiveDto.voucherNo || effectiveDto.transactionNo,
-          }));
+        const requestedTransactionNo = effectiveDto.voucherNo || effectiveDto.transactionNo;
+        const transactionNo = temporaryTransactionNo
+          ? await this.resolveUnissuedTransactionNumber(tx, {
+              branchUnitId,
+              companyId,
+              excludedVoucherId: voucherId,
+              requestedTransactionNo,
+              temporaryTransactionNo,
+            })
+          : current.temporaryTransactionNo
+            ? await this.resolveTransactionNumberForCreate(tx, {
+                branchUnitId,
+                companyId,
+                excludedVoucherId: voucherId,
+                requestedTransactionNo: pickRequestedTransactionNumber(current.temporaryTransactionNo, requestedTransactionNo, current.transactionNo),
+              })
+            : await this.resolveTransactionNumberForUpdate(tx, {
+                branchUnitId,
+                companyId,
+                currentTransactionNo: current.transactionNo,
+                excludedVoucherId: voucherId,
+                requestedTransactionNo,
+              });
         await this.accountsPayableVoucherCopySourceService.validateCopiedDetails(tx, {
           branchUnitId,
           companyId,
@@ -614,7 +660,6 @@ export class CashVoucherService {
           details,
           partyCode: references.party?.partyCodeNo || effectiveDto.partyCode?.trim() || current.partyCodeSnapshot,
           partyId: references.party?.id ?? current.partyId,
-          referenceModule,
           target: 'cash-voucher',
         });
         await this.advanceToSupplierCopySourceService.validateCopiedDetails(tx, {
@@ -625,7 +670,6 @@ export class CashVoucherService {
           details,
           partyCode: references.party?.partyCodeNo || effectiveDto.partyCode?.trim() || current.partyCodeSnapshot,
           partyId: references.party?.id ?? current.partyId,
-          referenceModule,
           target: 'cash-voucher',
         });
         const cashAdvanceReleaseConfirmations = await this.cashAdvanceCopySourceService.validateCopiedDetails(tx, {
@@ -636,7 +680,6 @@ export class CashVoucherService {
           details,
           partyCode: references.party?.partyCodeNo || effectiveDto.partyCode?.trim() || current.partyCodeSnapshot,
           partyId: references.party?.id ?? current.partyId,
-          referenceModule,
           target: 'cash-voucher',
           releaseConfirmation: dto.cashAdvanceReleaseConfirmation,
         });
@@ -657,7 +700,6 @@ export class CashVoucherService {
           details,
           partyCode: references.party?.partyCodeNo || effectiveDto.partyCode?.trim() || current.partyCodeSnapshot,
           partyId: references.party?.id ?? current.partyId,
-          referenceModule,
           target: 'cash-voucher',
         });
         await this.revolvingFundReplenishmentCopySourceService.validateCopiedDetails(tx, {
@@ -668,9 +710,41 @@ export class CashVoucherService {
           details,
           partyCode: references.party?.partyCodeNo || effectiveDto.partyCode?.trim() || current.partyCodeSnapshot,
           partyId: references.party?.id ?? current.partyId,
-          referenceModule,
           target: 'cash-voucher',
         });
+        await this.requestForPaymentCopySourceService.validateCopiedDetails(tx, {
+          companyId,
+          voucherType: 'CV',
+          currentTargetId: voucherId,
+          currencyCode: normalized.currencyCode,
+          // A header-only update re-checks the stored RFP lines against the new payee and currency.
+          details: dto.details ? details : toPaymentVoucherCopiedLines(current.details),
+          partyCode: references.party?.partyCodeNo || effectiveDto.partyCode?.trim() || current.partyCodeSnapshot,
+          partyId: references.party?.id ?? current.partyId,
+        });
+        if (fundId) {
+          await this.fundLifecycle.validateFundSource(tx, {
+            companyId,
+            target: 'CV',
+            voucherId,
+            fundId,
+            purpose: fundSourcePurpose,
+            partyId: references.party !== undefined ? (references.party?.id ?? null) : current.partyId,
+            currencyCode: normalized.currencyCode,
+            lines: dto.details
+              ? references.details.map((line) => ({ accountId: line.account?.id ?? null, debit: Number(line.input.debit || 0) }))
+              : current.details.map((line) => ({ accountId: line.accountId, debit: Number(line.debit) })),
+            isSubmission: this.requiresSubmissionValidation(targetStatus),
+          });
+        }
+        const previousRequestIds = await this.requestForPaymentCopySourceService.findRequestIdsForVoucher(tx, 'CV', voucherId);
+        const paymentType =
+          dto.paymentTypeId !== undefined || dto.paymentMethod !== undefined || !current.paymentTypeId
+            ? await resolveCashVoucherPaymentType(tx, companyId, {
+                paymentTypeId: dto.paymentTypeId,
+                paymentMethod: dto.paymentMethod !== undefined ? dto.paymentMethod : current.paymentMethod,
+              })
+            : { paymentMethod: current.paymentMethod, paymentTypeId: current.paymentTypeId };
 
         await tx.cashVoucher.update({
           where: { id: voucherId },
@@ -681,20 +755,19 @@ export class CashVoucherService {
             temporaryTransactionNo,
             documentDate: normalized.documentDate,
             paymentDueDate: normalized.paymentDueDate,
-            referenceId:
-              dto.referenceId !== undefined || effectiveDto.details?.some((line) => /^\d+$/.test(line.referenceId ?? ''))
-                ? parseOptionalPositiveBigIntId(
-                    effectiveDto.referenceId ?? effectiveDto.details?.find((line) => /^\d+$/.test(line.referenceId ?? ''))?.referenceId,
-                  )
-                : current.referenceId,
             referenceNoSnapshot:
               dto.referenceNoSnapshot !== undefined || dto.referenceNo !== undefined
                 ? cleanOptional(dto.referenceNoSnapshot ?? dto.referenceNo)
                 : current.referenceNoSnapshot,
-            referenceModule: dto.referenceModule !== undefined ? cleanOptional(dto.referenceModule) : current.referenceModule,
             voucherReferenceNoSnapshot: dto.voucherReferenceNo !== undefined ? cleanOptional(dto.voucherReferenceNo) : current.voucherReferenceNoSnapshot,
             invoiceReferenceNoSnapshot: dto.invoiceReferenceNo !== undefined ? cleanOptional(dto.invoiceReferenceNo) : current.invoiceReferenceNoSnapshot,
-            paymentMethod: dto.paymentMethod !== undefined ? cleanOptional(dto.paymentMethod) || 'Cash' : current.paymentMethod,
+            ...(dto.details || dto.cashAdvanceReimbursementId !== undefined
+              ? await resolvePaymentVoucherSourceLinks(tx, companyId, lineSources, cashAdvanceReimbursementId)
+              : {}),
+            fundId,
+            fundSourcePurpose,
+            paymentMethod: paymentType.paymentMethod,
+            paymentTypeId: paymentType.paymentTypeId,
             partyCodeSnapshot: dto.partyCode ? dto.partyCode.trim() : references.party?.partyCodeNo || current.partyCodeSnapshot,
             partyNameSnapshot: dto.partyName
               ? dto.partyName.trim()
@@ -729,21 +802,7 @@ export class CashVoucherService {
         await this.applySubmissionAuditData(tx, voucherId, targetStatus, user.id ? Number(user.id) : null);
 
         if (dto.details && dto.details.length > 0) {
-          const sourceReferenceModule = effectiveDto.referenceModule ?? current.referenceModule;
-          await this.replaceDetails(
-            tx,
-            voucherId,
-            companyId,
-            branchUnitId,
-            references.details,
-            this.isAccountsPayableVoucherCopyPayload(
-              effectiveDto.details ?? [],
-              sourceReferenceModule,
-              effectiveDto.voucherReferenceNo ?? current.voucherReferenceNoSnapshot,
-            )
-              ? AccountsPayableVoucherCopySourceLabel
-              : sourceReferenceModule,
-          );
+          await this.replaceDetails(tx, voucherId, companyId, branchUnitId, references.details);
         }
 
         if (dto.journalEntries && dto.journalEntries.length > 0) {
@@ -766,7 +825,15 @@ export class CashVoucherService {
         });
         await this.cashAdvanceCopySourceService.recordReleaseConfirmations(tx, user, cashAdvanceReleaseConfirmations, 'CV', saved.id, saved.transactionNo);
 
-        await this.cashAdvanceSettlementService.validateLinkedSettlement(tx, user, 'CV', voucherId, saved.referenceModule);
+        await this.cashAdvanceSettlementService.validateLinkedSettlement(
+          tx,
+          user,
+          'CV',
+          voucherId,
+          Boolean(currentReimbursementId || cashAdvanceReimbursementId),
+        );
+        await this.requestForPaymentCopySourceService.syncForVoucher(tx, 'CV', voucherId, previousRequestIds);
+        await this.fundLifecycle.syncForVoucher(tx, user, 'CV', voucherId);
 
         await this.writeAuditEvent(
           user,
@@ -800,12 +867,20 @@ export class CashVoucherService {
   async updateStatus(user: AuthUser, id: string, dto: UpdateCashVoucherStatusDto) {
     const companyId = this.getActiveCompanyId(user);
     await this.ensureCompanyAccess(user, companyId);
-    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, this.normalizeStatus(dto.status));
-    const requiredAction = targetStatus === CashVoucherStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE;
+    const requestedStatus = this.normalizeStatus(dto.status);
+    const requiredAction = requestedStatus === CashVoucherStatus.CANCELLED ? PermissionAction.CANCEL : PermissionAction.UPDATE;
 
     this.ensureCan(user, companyId, requiredAction);
     const voucherId = parsePositiveBigIntId(id);
     const current = await this.findVoucherOrThrow(companyId, voucherId);
+    const targetStatus = await this.resolveApprovalAwareSubmissionStatus(
+      companyId,
+      requestedStatus,
+      // Only a submission needs the approval amount.
+      requestedStatus === CashVoucherStatus.FOR_APPROVAL || requestedStatus === CashVoucherStatus.POSTED
+        ? await getJournalApprovalAmount(this.prisma, companyId, CashVoucherReferenceType, voucherId, current.amount)
+        : 0,
+    );
     assertTransactionStatusChange(current, targetStatus);
 
     if (current.status === targetStatus) {
@@ -851,6 +926,60 @@ export class CashVoucherService {
     }
 
     const voucher = await this.prisma.$transaction(async (tx) => {
+      // Leaving Disapproved/Cancelled makes the voucher reserve its RFP lines again: re-check them under the lock.
+      const reserving: readonly CashVoucherStatus[] = RfpReservingCashVoucherStatuses;
+      if (!reserving.includes(current.status) && reserving.includes(targetStatus)) {
+        await this.requestForPaymentCopySourceService.validateCopiedDetails(tx, {
+          companyId,
+          voucherType: 'CV',
+          currentTargetId: voucherId,
+          currencyCode: current.currencyCode,
+          details: toPaymentVoucherCopiedLines(current.details),
+          partyCode: current.partyCodeSnapshot,
+          partyId: current.partyId,
+        });
+        // The replenishments and the fund payment it holds are re-checked too, so an uncancelled voucher cannot pay them twice.
+        const sourceCheck = {
+          branchUnitId: current.branchUnitId ?? null,
+          companyId,
+          currencyCode: current.currencyCode,
+          currentTargetId: voucherId,
+          details: toStoredSourceLines(current.details),
+          partyCode: current.partyCodeSnapshot ?? '',
+          partyId: current.partyId,
+          target: 'cash-voucher' as const,
+        };
+        await this.pettyCashReplenishmentCopySourceService.validateCopiedDetails(tx, sourceCheck);
+        await this.revolvingFundReplenishmentCopySourceService.validateCopiedDetails(tx, sourceCheck);
+        if (current.fundId) {
+          await this.fundLifecycle.validateFundSource(tx, {
+            companyId,
+            target: 'CV',
+            voucherId,
+            fundId: current.fundId,
+            purpose: current.fundSourcePurpose,
+            partyId: current.partyId,
+            currencyCode: current.currencyCode,
+            lines: current.details.map((line) => ({ accountId: line.accountId, debit: Number(line.debit) })),
+            isSubmission: this.requiresSubmissionValidation(targetStatus),
+          });
+        }
+      }
+      // A posted Cash Advance release or reimbursement cannot be undone under a closed advance or a posted liquidation.
+      if (current.status === CashVoucherStatus.POSTED) {
+        await this.cashAdvanceSettlementService.assertDisbursementVoucherCheckRevertible(tx, companyId, voucherId, 'CV');
+      }
+      // A draft leaving DRAFT through a status change is issued here, like a submitting update.
+      if (current.temporaryTransactionNo && targetStatus !== CashVoucherStatus.DRAFT && targetStatus !== CashVoucherStatus.CANCELLED) {
+        const branchUnitId = current.branchUnitId ?? (await this.resolveBranchUnitId(companyId));
+        auditData.transactionNo = await this.resolveTransactionNumberForCreate(tx, {
+          branchUnitId,
+          companyId,
+          excludedVoucherId: voucherId,
+          requestedTransactionNo: pickRequestedTransactionNumber(current.temporaryTransactionNo, current.transactionNo),
+        });
+        auditData.temporaryTransactionNo = null;
+      }
       const updated = await tx.cashVoucher.update({
         where: { id: voucherId },
         data: auditData,
@@ -858,9 +987,16 @@ export class CashVoucherService {
       });
 
       await this.updateJournalEntryHeaderStatus(tx, companyId, voucherId, targetStatus);
+      // Posting closes a fully paid Request for Payment; cancelling or disapproving reopens it.
+      await this.requestForPaymentCopySourceService.syncForVoucher(tx, 'CV', voucherId);
       if (targetStatus === CashVoucherStatus.POSTED) {
-        await this.cashAdvanceSettlementService.validateLinkedSettlement(tx, user, 'CV', voucherId, updated.referenceModule);
+        await this.cashAdvanceSettlementService.validateLinkedSettlement(tx, user, 'CV', voucherId);
+      } else {
+        // A cancelled release no longer releases its Cash Advance.
+        await this.cashAdvanceSettlementService.stampReleaseDueDates(tx, 'CV', voucherId);
       }
+      // Posting a fund payment funds the fund; cancelling it undoes the funding.
+      await this.fundLifecycle.syncForVoucher(tx, user, 'CV', voucherId);
 
       await this.writeAuditEvent(
         user,
@@ -1118,14 +1254,7 @@ export class CashVoucherService {
     }));
   }
 
-  private async replaceDetails(
-    tx: Prisma.TransactionClient,
-    voucherId: bigint,
-    companyId: number,
-    branchUnitId: number | null,
-    details: ResolvedDetailLine[],
-    referenceModule?: string | null,
-  ) {
+  private async replaceDetails(tx: Prisma.TransactionClient, voucherId: bigint, companyId: number, branchUnitId: number | null, details: ResolvedDetailLine[]) {
     await tx.cashVoucherDetail.deleteMany({
       where: { cvId: voucherId },
     });
@@ -1168,75 +1297,13 @@ export class CashVoucherService {
           partyNameSnapshot: cleanOptional(line.input.partyName) || (line.party ? this.getPartyName(line.party) : null),
           responsibilityCenterId: line.responsibilityCenter?.id ?? parseOptionalPositiveBigIntId(line.input.responsibilityCenterId) ?? null,
           responsibilityCenterSnapshot: cleanOptional(line.input.responsibilityCenter) || line.responsibilityCenter?.name || null,
-          referenceId: cleanOptional(line.input.referenceId),
           checkDate: line.input.checkDate ? new Date(line.input.checkDate) : null,
           checkNo: cleanOptional(line.input.checkNo),
           checkStatus: cleanOptional(line.input.checkStatus),
+          ...parsePaymentVoucherLineSource(line.input),
         })),
       ),
     });
-
-    if (cleanOptional(referenceModule)?.toLowerCase() === CashAdvanceCopySourceLabel.toLowerCase()) {
-      const sourceLines = details
-        .map((line, index) => ({
-          lineNumber: line.input.lineNumber || index + 1,
-          sourceDetailId: cleanOptional(line.input.cashAdvanceDetailId) ?? /^CA-DETAIL:(\d+)$/i.exec(line.input.referenceId ?? '')?.[1] ?? null,
-          amountApplied: Number(line.input.netPayableAmount || line.input.debit || line.input.grossAmount || 0),
-        }))
-        .filter((line) => line.sourceDetailId && /^\d+$/.test(line.sourceDetailId) && line.amountApplied > 0);
-      if (sourceLines.length) {
-        const savedLines = await tx.cashVoucherDetail.findMany({
-          where: { cvId: voucherId, lineNumber: { in: sourceLines.map((line) => line.lineNumber) } },
-          select: { id: true, lineNumber: true },
-        });
-        const savedByLineNumber = new Map(savedLines.map((line) => [line.lineNumber, line.id]));
-        await tx.cashVoucherSourceAllocation.createMany({
-          data: sourceLines.flatMap((line) => {
-            const cashVoucherDetailId = savedByLineNumber.get(line.lineNumber);
-            return cashVoucherDetailId
-              ? [
-                  {
-                    cashVoucherDetailId,
-                    cashAdvanceId: BigInt(line.sourceDetailId!),
-                    amountApplied: new Prisma.Decimal(String(roundCurrency(line.amountApplied))),
-                  },
-                ]
-              : [];
-          }),
-        });
-      }
-    }
-
-    if (cleanOptional(referenceModule)?.toLowerCase() === AccountsPayableVoucherCopySourceLabel.toLowerCase()) {
-      const sourceLines = details
-        .map((line, index) => ({
-          lineNumber: line.input.lineNumber || index + 1,
-          sourceDetailId: cleanOptional(line.input.referenceId),
-          amountApplied: Number(line.input.netPayableAmount || line.input.debit || line.input.grossAmount || 0),
-        }))
-        .filter((line) => line.sourceDetailId && /^\d+$/.test(line.sourceDetailId) && line.amountApplied > 0);
-      if (sourceLines.length) {
-        const savedLines = await tx.cashVoucherDetail.findMany({
-          where: { cvId: voucherId, lineNumber: { in: sourceLines.map((line) => line.lineNumber) } },
-          select: { id: true, lineNumber: true },
-        });
-        const savedByLineNumber = new Map(savedLines.map((line) => [line.lineNumber, line.id]));
-        await tx.cashVoucherSourceAllocation.createMany({
-          data: sourceLines.flatMap((line) => {
-            const cashVoucherDetailId = savedByLineNumber.get(line.lineNumber);
-            return cashVoucherDetailId
-              ? [
-                  {
-                    cashVoucherDetailId,
-                    accountsPayableVoucherDetailId: BigInt(line.sourceDetailId!),
-                    amountApplied: new Prisma.Decimal(String(roundCurrency(line.amountApplied))),
-                  },
-                ]
-              : [];
-          }),
-        });
-      }
-    }
   }
 
   private async replaceJournalEntries(
@@ -1262,7 +1329,7 @@ export class CashVoucherService {
       return;
     }
 
-    const jeno = await this.allocateJournalEntryNumber(tx, companyId);
+    const jeno = await allocateJournalEntryNumber(tx, companyId);
     const totalDebit = journalEntries.reduce((sum, item) => sum + Number(item.input.debit || 0), 0);
     const totalCredit = journalEntries.reduce((sum, item) => sum + Number(item.input.credit || 0), 0);
 
@@ -1302,18 +1369,6 @@ export class CashVoucherService {
     });
   }
 
-  private async allocateJournalEntryNumber(tx: Prisma.TransactionClient, companyId: number): Promise<bigint> {
-    await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(${JournalEntryNumberAdvisoryLockNamespace}::int, ${companyId}::int)`);
-
-    const latest = await tx.journalEntryHeader.findFirst({
-      where: { companyId },
-      orderBy: { jeno: 'desc' },
-      select: { jeno: true },
-    });
-
-    return (latest?.jeno ?? 0n) + 1n;
-  }
-
   private async normalizeVoucherInput(companyId: number, dto: Partial<CreateCashVoucherDto>) {
     const currencyCode = cleanCurrencyCode(dto.currencyCode || dto.currency) || (await this.companyCurrencyService.getBaseCurrencyCode(companyId)) || 'PHP';
     const exchangeRate = Number(dto.exchangeRate || 1.0);
@@ -1338,10 +1393,9 @@ export class CashVoucherService {
   private normalizeAccountsPayableVoucherCopiedDetails(
     details: CashVoucherDetailDto[],
     voucherAmount: number,
-    referenceModule?: string | null,
-    voucherReferenceNo?: string | null,
+    sourceModule: PaymentVoucherSourceModule | null,
   ): CashVoucherDetailDto[] {
-    if (!this.isAccountsPayableVoucherCopyPayload(details, referenceModule, voucherReferenceNo) || voucherAmount <= 0 || details.length === 0) {
+    if (sourceModule !== 'ACCOUNTS_PAYABLE_VOUCHER' || voucherAmount <= 0 || details.length === 0) {
       return details;
     }
 
@@ -1357,7 +1411,7 @@ export class CashVoucherService {
     const ratio = voucherAmount / sourceDisburseAmount;
 
     return details.map((detail) => {
-      if (!cleanOptional(detail.referenceId)) {
+      if (!detail.accountsPayableVoucherId) {
         return detail;
       }
 
@@ -1375,25 +1429,7 @@ export class CashVoucherService {
   }
 
   private isAccountsPayableVoucherCopiedSourceDetail(detail: CashVoucherDetailDto) {
-    return Boolean(cleanOptional(detail.referenceId)) && isSourceDetailRow(detail);
-  }
-
-  private isAccountsPayableVoucherCopyPayload(details: CashVoucherDetailDto[], referenceModule?: string | null, voucherReferenceNo?: string | null) {
-    const normalizedReferenceModule = cleanOptional(referenceModule)?.toLowerCase();
-    if (normalizedReferenceModule) {
-      return normalizedReferenceModule === AccountsPayableVoucherCopySourceLabel.toLowerCase();
-    }
-
-    const normalizedVoucherReferenceNo = cleanOptional(voucherReferenceNo)?.toUpperCase() ?? '';
-    if (normalizedVoucherReferenceNo.includes('APV-')) {
-      return true;
-    }
-
-    return details.some((detail) => {
-      const referenceId = cleanOptional(detail.referenceId);
-
-      return Boolean(referenceId && /^\d+$/.test(referenceId) && this.isAccountsPayableVoucherCopiedSourceDetail(detail));
-    });
+    return Boolean(detail.accountsPayableVoucherId) && isSourceDetailRow(detail);
   }
 
   private scaleCopiedAmount(value: number | undefined, ratio: number) {
@@ -1442,7 +1478,7 @@ export class CashVoucherService {
     const details: ResolvedDetailLine[] = [];
     if (dto.details && dto.details.length > 0) {
       for (const originalLine of dto.details) {
-        const savedAdvance = await resolveCashAdvanceReleaseAccount(tx, companyId, dto.referenceModule, originalLine);
+        const savedAdvance = await resolveCashAdvanceReleaseAccount(tx, companyId, originalLine);
         const line = savedAdvance
           ? {
               ...originalLine,
@@ -1472,7 +1508,7 @@ export class CashVoucherService {
         const disbursementTypeId = parseOptionalPositiveBigIntId(line.disbursementTypeId);
         const disbursementTypeName = cleanOptional(line.disbursementTypeSnapshot);
         // Cash Advance release and reimbursement lines keep their own account; a type on them is only a label.
-        const isCashAdvanceLine = Boolean(savedAdvance) || /^CA-REIMBURSEMENT:/i.test(cleanOptional(line.referenceId) ?? '');
+        const isCashAdvanceLine = Boolean(savedAdvance) || Boolean(dto.cashAdvanceReimbursementId);
         // The Cash Advance's own saved type (legacy records) is reused as-is, even if maintenance changed it since.
         const keepsSavedType =
           Boolean(savedAdvance?.disbursementType) &&
@@ -1547,7 +1583,7 @@ export class CashVoucherService {
 
     // Reimbursement accounting resolves active company posting accounts already.
     // Keep the header payment account aligned with its generated journal credit.
-    if (!creditAccount && dto.referenceModule === CashAdvanceReimbursementCopySourceLabel) {
+    if (!creditAccount && dto.cashAdvanceReimbursementId) {
       const credits = journalEntries.filter(({ input }) => Number(input.credit) > 0);
       const accountIds = new Set(credits.map(({ account }) => account?.id));
       if (credits.length && accountIds.size === 1 && credits[0].account?.accountType === ChartAccountType.ASSET) {
@@ -1651,7 +1687,12 @@ export class CashVoucherService {
 
   private async resolveTransactionNumberForCreate(
     tx: Prisma.TransactionClient,
-    { branchUnitId, companyId, requestedTransactionNo }: { branchUnitId: number; companyId: number; requestedTransactionNo?: string | null },
+    {
+      branchUnitId,
+      companyId,
+      excludedVoucherId,
+      requestedTransactionNo,
+    }: { branchUnitId: number; companyId: number; excludedVoucherId?: bigint; requestedTransactionNo?: string | null },
   ) {
     const transactionNumber = await resolveTransactionNumberForCompanyBranch(
       tx,
@@ -1660,12 +1701,36 @@ export class CashVoucherService {
         companyId,
         moduleCode: CashVoucherModuleCode,
         requestedTransactionNumber: cleanOptional(requestedTransactionNo),
-        isIssued: (transactionNo, context) => this.isTransactionNoIssued(tx, companyId, branchUnitId, transactionNo, context.scope),
+        isIssued: (transactionNo, context) => this.isTransactionNoIssued(tx, companyId, branchUnitId, transactionNo, context.scope, excludedVoucherId),
       },
       this.core.numberingReferences(),
     );
 
     return transactionNumber;
+  }
+
+  private resolveUnissuedTransactionNumber(
+    tx: Prisma.TransactionClient,
+    {
+      branchUnitId,
+      companyId,
+      excludedVoucherId,
+      requestedTransactionNo,
+      temporaryTransactionNo,
+    }: { branchUnitId: number; companyId: number; excludedVoucherId?: bigint; requestedTransactionNo?: string | null; temporaryTransactionNo: string },
+  ) {
+    return resolveUnissuedTransactionNumber(
+      tx,
+      {
+        branchUnitId,
+        companyId,
+        moduleCode: CashVoucherModuleCode,
+        requestedTransactionNumber: requestedTransactionNo,
+        temporaryTransactionNumber: temporaryTransactionNo,
+        isIssued: (transactionNo, context) => this.isTransactionNoIssued(tx, companyId, branchUnitId, transactionNo, context.scope, excludedVoucherId),
+      },
+      this.core.numberingReferences(),
+    );
   }
 
   private async resolveTransactionNumberForUpdate(
@@ -1773,35 +1838,19 @@ export class CashVoucherService {
     return status !== CashVoucherStatus.DRAFT && status !== CashVoucherStatus.CANCELLED && status !== CashVoucherStatus.DISAPPROVED;
   }
 
-  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: CashVoucherStatus) {
-    if (requestedStatus !== CashVoucherStatus.FOR_APPROVAL) {
+  /** Submitting (For Approval or Posted) follows the approval rule matching the voucher total debit; the client cannot skip approval. */
+  private async resolveApprovalAwareSubmissionStatus(companyId: number, requestedStatus: CashVoucherStatus, amount: Prisma.Decimal.Value) {
+    if (requestedStatus !== CashVoucherStatus.FOR_APPROVAL && requestedStatus !== CashVoucherStatus.POSTED) {
       return requestedStatus;
     }
-
-    const hasApprovalWorkflow = await this.hasActiveApprovalWorkflow(companyId);
-
-    return hasApprovalWorkflow ? CashVoucherStatus.FOR_APPROVAL : CashVoucherStatus.POSTED;
+    const { path } = await resolveSubmissionApproval(this.prisma, companyId, CashVoucherModuleCode, amount);
+    return path.length ? CashVoucherStatus.FOR_APPROVAL : CashVoucherStatus.POSTED;
   }
 
-  private async hasActiveApprovalWorkflow(companyId: number) {
-    const workflow = await this.prisma.approvalRule.findFirst({
-      where: {
-        companyId,
-        moduleScope: CashVoucherModuleCode,
-        status: 'Active',
-        approverSetup: {
-          status: 'Active',
-          approvers: {
-            some: {},
-          },
-        },
-      },
-      select: {
-        id: true,
-      },
-    });
-
-    return Boolean(workflow);
+  /** Approval amount: total debit of the voucher's accounting entries (the journal the approval inbox reads). */
+  private getApprovalAmount(journalEntries: Array<{ debit?: unknown }> | undefined, fallback: unknown) {
+    const debit = (journalEntries ?? []).reduce((sum, entry) => sum + Number(entry.debit || 0), 0);
+    return debit > 0 ? debit : Number(fallback || 0);
   }
 
   private async applySubmissionAuditData(tx: Prisma.TransactionClient, voucherId: bigint, status: CashVoucherStatus, userId: number | null) {
