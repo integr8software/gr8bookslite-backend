@@ -27,6 +27,7 @@ import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { parseManilaDateTime } from '../../../common/utils/date.util';
 import { FundLifecycleSyncService } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
 import { ReleaseFundVoucherDto, UndoFundVoucherReleaseDto } from '../petty-cash-voucher/fund-voucher-release.dto';
+import { RealtimeService } from '../../../core/realtime/realtime.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { resolveTaxId } from '../../../common/utils/tax.util';
@@ -89,6 +90,7 @@ export class RevolvingFundService {
     private readonly core: CoreLookupService,
     private readonly companyCurrencyService: CompanyCurrencyService,
     private readonly fundLifecycle: FundLifecycleSyncService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   async findAll(user: AuthUser, query: GetRevolvingFundListQueryDto) {
@@ -530,7 +532,7 @@ export class RevolvingFundService {
 
     const resolvedReferences = await this.resolveReferences(companyId, dto);
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const inputNo = cleanOptional(dto.transactionNo);
       let calculatedAmount = dto.amount ?? 0;
 
@@ -673,6 +675,8 @@ export class RevolvingFundService {
 
       return RevolvingFundMapper.toResponseDto(reloaded);
     });
+    this.realtime.signalApprovalSubmitted(companyId, RevolvingFundModuleCode, result.status);
+    return result;
   }
 
   async update(user: AuthUser, id: string, dto: UpdateRevolvingFundDto) {
@@ -702,7 +706,7 @@ export class RevolvingFundService {
 
     const resolvedReferences = await this.resolveReferences(companyId, dto as CreateRevolvingFundDto);
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const currencyCode =
         dto.currencyCode || dto.currency ? (cleanCurrencyCode(dto.currencyCode ?? dto.currency ?? 'PHP') ?? existing.currencyCode) : existing.currencyCode;
 
@@ -842,6 +846,8 @@ export class RevolvingFundService {
 
       return RevolvingFundMapper.toResponseDto(reloaded);
     });
+    this.realtime.signalApprovalSubmitted(companyId, RevolvingFundModuleCode, result.status);
+    return result;
   }
 
   async updateStatus(user: AuthUser, id: string, dto: UpdateRevolvingFundStatusDto) {
@@ -969,6 +975,7 @@ export class RevolvingFundService {
       );
       return result;
     });
+    this.realtime.signalApprovalSubmitted(companyId, RevolvingFundModuleCode, updated.status);
 
     return RevolvingFundMapper.toResponseDto(updated);
   }

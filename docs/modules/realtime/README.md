@@ -32,7 +32,7 @@ Helpers: `RealtimeRooms` in `src/core/realtime/realtime.constants.ts`.
 | `announcements.changed` | `platform` or `company:{id}` | `{}` | invalidate active-announcements query |
 | `data.changed` | `company:{id}` | `{ resource: string }` | reserved for dashboards/modules (no emitters yet) |
 
-Current emitters: approval decisions (`notifications.changed`, `approvals.changed`), master announcement publish/update/unpublish/archive (`announcements.changed`), and announcement read/acknowledge (`announcements.changed` to `user:{id}` so other tabs sync). Other approval submit paths are not wired yet.
+Current emitters: approval decisions (`notifications.changed`, `approvals.changed`), master announcement publish/update/unpublish/archive (`announcements.changed`), and announcement read/acknowledge (`announcements.changed` to `user:{id}` so other tabs sync). Submitting a document for approval also emits `approvals.changed` through `RealtimeService.signalApprovalSubmitted(companyId, moduleScope, status)`. It fires only when the saved status is `FOR_APPROVAL`, and it is called after the submit transaction commits, so the approver's "needs your approval" bell item appears at once instead of on the 60s poll. Wired modules: RFP, CV, DV, CA, PCV, PCR, RF, RFR, PCF/RF Count Sheet, JV, APV (create, update and status change), and CR, AR, OR (status change only, since create and update save Draft). Payment/Check Release has no approval workflow, so it is not wired.
 
 ## Emitting
 

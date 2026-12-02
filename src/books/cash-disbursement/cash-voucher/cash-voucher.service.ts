@@ -6,6 +6,7 @@ import {
   resolvePaymentVoucherSourceModule,
   type PaymentVoucherSourceModule,
 } from './payment-voucher-source';
+import { RealtimeService } from '../../../core/realtime/realtime.service';
 import { resolveCashVoucherPaymentType } from './payment-voucher-payment-type.util';
 import { RequestForPaymentCopySourceService, toPaymentVoucherCopiedLines } from '../request-for-payment/copy-from/request-for-payment-copy-source.service';
 import { toStoredSourceLines } from './voucher-line-consumption.util';
@@ -116,6 +117,7 @@ export class CashVoucherService {
     private readonly revolvingFundReplenishmentCopySourceService: RevolvingFundReplenishmentCopySourceService,
     private readonly requestForPaymentCopySourceService: RequestForPaymentCopySourceService,
     private readonly fundLifecycle: FundLifecycleSyncService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   async findAll(user: AuthUser, query: GetCashVoucherListQueryDto) {
@@ -521,6 +523,7 @@ export class CashVoucherService {
 
         return (await this.attachJournalEntries([saved], tx))[0];
       });
+      this.realtime.signalApprovalSubmitted(companyId, CashVoucherReferenceType, voucher.status);
 
       const mapped = (await this.mapWithAuditUsers([voucher]))[0];
       const permissions = this.getPermissions(user, companyId);
@@ -848,6 +851,7 @@ export class CashVoucherService {
 
         return (await this.attachJournalEntries([saved], tx))[0];
       });
+      this.realtime.signalApprovalSubmitted(companyId, CashVoucherReferenceType, voucher.status);
 
       const mapped = (await this.mapWithAuditUsers([voucher]))[0];
       const permissions = this.getPermissions(user, companyId);
@@ -1011,6 +1015,7 @@ export class CashVoucherService {
 
       return updated;
     });
+    this.realtime.signalApprovalSubmitted(companyId, CashVoucherReferenceType, voucher.status);
 
     const saved = (await this.attachJournalEntries([voucher]))[0];
     const mapped = (await this.mapWithAuditUsers([saved]))[0];

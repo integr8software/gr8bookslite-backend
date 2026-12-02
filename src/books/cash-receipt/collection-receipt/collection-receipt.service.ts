@@ -27,6 +27,7 @@ import { writeAuditEvent } from '../../../common/utils/audit-trail.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { assertBankCheckNumbersAvailable } from '../../maintenance/bank-masterfile/bank-masterfile.service';
+import { RealtimeService } from '../../../core/realtime/realtime.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
 import { resolveReceiptNo } from '../official-receipt/receipt-number.util';
@@ -83,6 +84,7 @@ export class CollectionReceiptService {
     private readonly accountingService: CollectionReceiptAccountingService,
     private readonly cashAdvanceSettlementService: CashAdvanceSettlementService,
     @Optional() private readonly fundLifecycle?: FundLifecycleSyncService,
+    @Optional() private readonly realtime?: RealtimeService,
   ) {}
 
   async findAll(user: AuthUser, query: GetCollectionReceiptListQueryDto) {
@@ -566,6 +568,7 @@ export class CollectionReceiptService {
       await this.fundLifecycle?.syncForFundDocument(tx, user, 'CR', collectionReceiptId);
       return updated;
     }, MaintenanceTransactionOptions);
+    this.realtime?.signalApprovalSubmitted(companyId, CollectionReceiptReferenceType, receipt.status);
     const saved = (await this.attachJournalEntries([receipt]))[0];
 
     return {

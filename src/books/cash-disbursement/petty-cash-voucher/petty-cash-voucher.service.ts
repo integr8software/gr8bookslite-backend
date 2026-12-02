@@ -32,6 +32,7 @@ import {
   getAccountsPayableVoucherConsumedAmounts,
   lockAccountsPayableVoucherAllocation,
 } from '../../accounts-payable/accounts-payable-voucher/copy-from/accounts-payable-voucher-copy-source.service';
+import { RealtimeService } from '../../../core/realtime/realtime.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { resolveTaxId } from '../../../common/utils/tax.util';
 import {
@@ -115,6 +116,7 @@ export class PettyCashVoucherService {
     private readonly companyCurrencyService: CompanyCurrencyService,
     private readonly requestForPaymentCopySourceService: RequestForPaymentCopySourceService,
     private readonly fundLifecycle: FundLifecycleSyncService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   async findAll(user: AuthUser, query: GetPettyCashVoucherListQueryDto) {
@@ -432,7 +434,7 @@ export class PettyCashVoucherService {
     );
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, dto.status ?? PettyCashVoucherStatus.DRAFT, calculatedAmount);
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const inputNo = cleanOptional(dto.transactionNo);
       const temporaryTransactionNo =
         targetStatus === PettyCashVoucherStatus.DRAFT
@@ -550,6 +552,8 @@ export class PettyCashVoucherService {
 
       return PettyCashVoucherMapper.toResponseDto(reloaded);
     });
+    this.realtime.signalApprovalSubmitted(companyId, PettyCashVoucherModuleCode, result.status);
+    return result;
   }
 
   async update(user: AuthUser, id: string, dto: UpdatePettyCashVoucherDto) {
@@ -584,7 +588,7 @@ export class PettyCashVoucherService {
       await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
     }
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const currencyCode =
         dto.currencyCode || dto.currency ? (cleanCurrencyCode(dto.currencyCode ?? dto.currency ?? 'PHP') ?? existing.currencyCode) : existing.currencyCode;
 
@@ -716,6 +720,8 @@ export class PettyCashVoucherService {
 
       return PettyCashVoucherMapper.toResponseDto(reloaded);
     });
+    this.realtime.signalApprovalSubmitted(companyId, PettyCashVoucherModuleCode, result.status);
+    return result;
   }
 
   async updateStatus(user: AuthUser, id: string, dto: UpdatePettyCashVoucherStatusDto) {
@@ -853,6 +859,7 @@ export class PettyCashVoucherService {
 
       return result;
     });
+    this.realtime.signalApprovalSubmitted(companyId, PettyCashVoucherModuleCode, updated.status);
 
     return PettyCashVoucherMapper.toResponseDto(updated);
   }

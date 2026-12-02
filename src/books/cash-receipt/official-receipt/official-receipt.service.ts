@@ -27,6 +27,7 @@ import { writeAuditEvent } from '../../../common/utils/audit-trail.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { assertBankCheckNumbersAvailable } from '../../maintenance/bank-masterfile/bank-masterfile.service';
+import { RealtimeService } from '../../../core/realtime/realtime.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { CashAdvanceSettlementService } from '../../cash-disbursement/cash-advance/cash-advance-settlement.service';
 import { JournalVoucherCopySourceService } from '../../general-journal/journal-voucher/copy-from/journal-voucher-copy-source.service';
@@ -84,6 +85,7 @@ export class OfficialReceiptService {
     private readonly journalVoucherCopySourceService: JournalVoucherCopySourceService,
     private readonly cashAdvanceSettlementService: CashAdvanceSettlementService,
     @Optional() private readonly fundLifecycle?: FundLifecycleSyncService,
+    @Optional() private readonly realtime?: RealtimeService,
   ) {}
 
   async findAll(user: AuthUser, query: GetOfficialReceiptListQueryDto) {
@@ -556,6 +558,7 @@ export class OfficialReceiptService {
       await this.fundLifecycle?.syncForFundDocument(tx, user, 'OR', officialReceiptId);
       return updated;
     }, MaintenanceTransactionOptions);
+    this.realtime?.signalApprovalSubmitted(companyId, OfficialReceiptReferenceType, receipt.status);
     const saved = (await this.attachJournalEntries([receipt]))[0];
 
     return {
