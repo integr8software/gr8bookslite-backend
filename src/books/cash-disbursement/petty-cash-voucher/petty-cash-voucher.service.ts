@@ -1533,10 +1533,6 @@ export class PettyCashVoucherService {
   }
 }
 
-export function formatPettyCashVoucherReference(transactionNo: string) {
-  return `PCV:${transactionNo.trim()}`;
-}
-
 type StatusRecord = { status: PettyCashVoucherStatus; postedAt?: Date | null };
 
 const allowedStatusTransitions: Record<PettyCashVoucherStatus, readonly PettyCashVoucherStatus[]> = {

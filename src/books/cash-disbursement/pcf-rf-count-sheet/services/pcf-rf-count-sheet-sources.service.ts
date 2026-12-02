@@ -7,8 +7,6 @@ import { CheckReleasableStatuses } from '../../disbursement-voucher/services/dis
 import { listDisbursementVoucherChecks, normalizeCheckNo } from '../../disbursement-voucher/utils/disbursement-voucher-checks.util';
 import { isCheckReleased } from '../../disbursement-voucher/utils/disbursement-voucher-check-status.util';
 
-export type PcfRfFundType = 'PETTY_CASH' | 'REVOLVING_FUND';
-
 /** Check state at the count cutoff. A released check is in the custodian's hands; an unreleased one is not yet fund money. */
 export type PcfRfCheckStatus = 'UNRELEASED' | 'RELEASED';
 

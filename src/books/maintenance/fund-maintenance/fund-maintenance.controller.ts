@@ -111,6 +111,7 @@ export class FundMaintenanceController {
 
   @Get(':id/audit-trail')
   @ApiOperation({ summary: 'Get fund audit trail' })
+  @ApiOkResponse({ description: 'Fund audit trail retrieved.' })
   @ApiQuery({ name: 'all', required: false, type: Boolean })
   getAuditTrail(@CurrentUser() user: AuthUser, @Param('id') id: string, @Query('all') all?: string) {
     return this.fundService.getAuditTrail(user, id, all === 'true');

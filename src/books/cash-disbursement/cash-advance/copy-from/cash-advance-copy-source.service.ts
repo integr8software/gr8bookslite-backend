@@ -25,7 +25,6 @@ import {
 } from './dto/cash-advance-release-confirmation.dto';
 
 export const CashAdvanceCopySourceLabel = 'Employee Advance';
-export const CashAdvanceReimbursementCopySourceLabel = 'Cash Advance Reimbursement';
 
 const CashAdvanceModuleCode = 'CA';
 // Messages name the document in words ("Cash Advance CA000002"), not by module code.

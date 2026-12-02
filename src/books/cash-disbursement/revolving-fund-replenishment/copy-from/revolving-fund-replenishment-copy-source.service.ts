@@ -22,7 +22,6 @@ import {
   findPostedFundVoucherIds,
   FundVoucherJournalReferenceTypes,
   isRecognizedSource,
-  type SettlementPaymentLine,
 } from '../../../maintenance/fund-maintenance/utils/fund-opening-settlement.util';
 
 export const RevolvingFundReplenishmentCopySourceLabel = 'Revolving Fund Replenishment';
@@ -295,7 +294,7 @@ export class RevolvingFundReplenishmentCopySourceService {
     assertOpeningSettlementPayment(
       'RFR',
       'revolvingFundReplenishmentId',
-      input.details as SettlementPaymentLine[] | undefined,
+      input.details,
       records.map((record) => ({
         id: record.id,
         transactionNo: record.transactionNo,

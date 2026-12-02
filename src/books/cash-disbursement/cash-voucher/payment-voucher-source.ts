@@ -195,15 +195,6 @@ export type PaymentVoucherSourceLinks = {
   requestForPaymentId: bigint | null;
 };
 
-export const EmptyPaymentVoucherSourceLinks: PaymentVoucherSourceLinks = {
-  accountsPayableVoucherId: null,
-  advancesToSupplierId: null,
-  cashAdvanceId: null,
-  pettyCashReplenishmentId: null,
-  revolvingFundReplenishmentId: null,
-  requestForPaymentId: null,
-};
-
 const single = (ids: Array<bigint | null | undefined>) => {
   const unique = [...new Set(ids.filter((id): id is bigint => id != null).map((id) => id.toString()))];
   return unique.length === 1 ? BigInt(unique[0]) : null;

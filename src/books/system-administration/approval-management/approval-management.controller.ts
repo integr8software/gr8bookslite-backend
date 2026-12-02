@@ -8,6 +8,7 @@ import { ApprovalManagementService } from './approval-management.service';
 import {
   ApprovalTransactionAuditTrailResponseDto,
   ApprovalManagementModulesResponseDto,
+  ApprovalSubmissionPreviewResponseDto,
   ApprovalTransactionResponseDto,
   ApprovalTransactionsResponseDto,
   ApprovalWorkflowResponseDto,
@@ -99,6 +100,7 @@ export class ApprovalManagementController {
   @Get('submission-preview')
   @Throttle({ default: { limit: 120, ttl: 60_000 } })
   @ApiOperation({ summary: 'Preview the approval outcome of saving a document: next approver, final approver and self-approval' })
+  @ApiOkResponse({ type: ApprovalSubmissionPreviewResponseDto })
   getSubmissionPreview(@CurrentUser() user: AuthUser, @Query() query: ApprovalSubmissionPreviewQueryDto) {
     return this.approvalManagement.getSubmissionPreview(user, query.moduleCode, query.amount, query.branchUnitId);
   }

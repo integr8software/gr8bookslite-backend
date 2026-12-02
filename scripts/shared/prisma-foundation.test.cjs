@@ -36,11 +36,14 @@ test('domain schemas contain all required model and enum definitions without cro
 
   // Catalogs may grow; enforce ownership and relation boundaries instead of
   // freezing model/enum counts from the initial migration.
-  for (const [domain, own, other] of [['core', core, books], ['books', books, core]]) {
+  for (const [domain, own, other] of [
+    ['core', core, books],
+    ['books', books, core],
+  ]) {
     for (const [name, declaration] of own) {
       if (declaration.kind !== 'model') continue;
       assert.notEqual(other.get(name)?.kind, 'model', `${name} cannot belong to both domains`);
-      for (const field of declaration.text.matchAll(/^\s+\w+\s+(\w+)[?\[\]]*/gm)) {
+      for (const field of declaration.text.matchAll(/^\s+\w+\s+(\w+)[?[\]]*/gm)) {
         assert.notEqual(other.get(field[1])?.kind, 'model', `${domain}.${name} cannot relate to ${field[1]} across databases`);
       }
     }
