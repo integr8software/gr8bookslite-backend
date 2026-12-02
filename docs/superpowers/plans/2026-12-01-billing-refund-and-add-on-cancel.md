@@ -157,7 +157,7 @@ Rules:
 
 **Files:**
 - Modify: `gr8bookslite-backend/src/core/billing/services/paymongo-webhook.service.ts` (event switch around line 117)
-- Create: `gr8bookslite-backend/docs/modules/billing/refunds-and-add-on-cancellation.md`
+- Create: `gr8bookslite-backend/docs/modules/billing/return-and-refund.md`
 - Modify: `gr8bookslite-backend/docs/README.md` (index link)
 - Regenerate: `gr8bookslite-backend/openapi.json`
 - Test: the existing PayMongo webhook spec, if one exists (`rg -l PaymongoWebhookService src --glob '*.spec.ts'`); otherwise create `src/core/billing/services/paymongo-webhook.service.spec.ts`.

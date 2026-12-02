@@ -7,7 +7,6 @@ import {
   BillingRefundStatus,
   CompanyStatus,
   CompanyUnitType,
-  MembershipRole,
   Prisma,
   SubscriptionInvoiceStatus,
   SubscriptionStatus,
@@ -118,25 +117,16 @@ describe('workspace-billing-subscription.mapper', () => {
     expect(mapped.payments.find((payment) => payment.status === 'PAID')).toMatchObject({ id: 7, refundedInCents: 0, refundableInCents: 0 });
   });
 
-  it('maps billableUnits and members', () => {
+  it('counts satellites from active units', () => {
     const mapped = mapWorkspaceBillingCompanySubscription(
       buildRefundCompany({
         _count: { units: 2, memberships: 1 },
-        units: [
-          { id: 1, name: 'Main', type: CompanyUnitType.BRANCH },
-          { id: 2, name: 'Kiosk', type: CompanyUnitType.SATELLITE },
-        ],
-        memberships: [{ role: MembershipRole.USER, user: { id: 9, name: 'Ana', email: 'ana@example.com' } }],
+        units: [{ type: CompanyUnitType.BRANCH }, { type: CompanyUnitType.SATELLITE }],
       }) as never,
       fixedNow,
     );
 
-    expect(mapped.billableUnits).toEqual([
-      { id: 1, name: 'Main', type: 'BRANCH' },
-      { id: 2, name: 'Kiosk', type: 'SATELLITE' },
-    ]);
     expect(mapped.satelliteCount).toBe(1);
-    expect(mapped.members).toEqual([{ userId: 9, name: 'Ana', email: 'ana@example.com', role: MembershipRole.USER }]);
   });
 
   it('maps company subscription pricing, branch and user add-ons, renewal state, and open invoice balance', () => {

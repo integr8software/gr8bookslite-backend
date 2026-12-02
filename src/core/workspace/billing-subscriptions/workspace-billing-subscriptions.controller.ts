@@ -3,7 +3,6 @@ import { ApiBearerAuth, ApiOkResponse, ApiOperation, ApiTags } from '@nestjs/swa
 import { CurrentUser } from '../../../common/decorators/current-user.decorator';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
 import { JwtAuthGuard } from '../../auth/guards/jwt-auth.guard';
-import { CreateBillingRefundDto } from '../../billing/dto/create-billing-refund.dto';
 import { UpdateWorkspaceBillingPaymentMethodDto } from './dto/update-workspace-billing-payment-method.dto';
 import {
   WorkspaceBillingCompanySubscriptionItemResponseDto,
@@ -61,31 +60,5 @@ export class WorkspaceBillingSubscriptionsController {
   @ApiOkResponse({ type: WorkspaceBillingCompanySubscriptionItemResponseDto })
   reactivateSubscription(@CurrentUser() user: AuthUser, @Param('companyId', ParseIntPipe) companyId: number) {
     return this.workspaceBillingSubscriptionsService.reactivateSubscription(user, companyId);
-  }
-
-  @Post(':companyId/payments/:paymentAttemptId/refund')
-  @ApiOperation({ summary: 'Refund a paid billing payment (super admin only)' })
-  @ApiOkResponse({ type: WorkspaceBillingCompanySubscriptionItemResponseDto })
-  refundPayment(
-    @CurrentUser() user: AuthUser,
-    @Param('companyId', ParseIntPipe) companyId: number,
-    @Param('paymentAttemptId', ParseIntPipe) paymentAttemptId: number,
-    @Body() dto: CreateBillingRefundDto,
-  ) {
-    return this.workspaceBillingSubscriptionsService.refundPayment(user, companyId, paymentAttemptId, dto);
-  }
-
-  @Post(':companyId/add-ons/units/:unitId/cancel')
-  @ApiOperation({ summary: 'Cancel a branch or satellite add-on by deactivating the unit' })
-  @ApiOkResponse({ type: WorkspaceBillingCompanySubscriptionItemResponseDto })
-  cancelUnitAddOn(@CurrentUser() user: AuthUser, @Param('companyId', ParseIntPipe) companyId: number, @Param('unitId', ParseIntPipe) unitId: number) {
-    return this.workspaceBillingSubscriptionsService.cancelUnitAddOn(user, companyId, unitId);
-  }
-
-  @Post(':companyId/add-ons/users/:userId/cancel')
-  @ApiOperation({ summary: 'Cancel a user add-on by removing the membership' })
-  @ApiOkResponse({ type: WorkspaceBillingCompanySubscriptionItemResponseDto })
-  cancelUserAddOn(@CurrentUser() user: AuthUser, @Param('companyId', ParseIntPipe) companyId: number, @Param('userId', ParseIntPipe) userId: number) {
-    return this.workspaceBillingSubscriptionsService.cancelUserAddOn(user, companyId, userId);
   }
 }

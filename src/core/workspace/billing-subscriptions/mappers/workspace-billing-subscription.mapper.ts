@@ -622,13 +622,6 @@ export function mapWorkspaceBillingCompanySubscription(
     openAddOnDueInCents,
     invoices: mappedInvoices,
     payments: mappedPayments,
-    billableUnits: units.map((unit) => ({ id: unit.id, name: unit.name, type: unit.type as 'BRANCH' | 'SATELLITE' })),
-    members: (company.memberships ?? []).map((membership) => ({
-      userId: membership.user.id,
-      name: membership.user.name,
-      email: membership.user.email,
-      role: membership.role,
-    })),
   };
 }
 

@@ -1,4 +1,3 @@
-import { BadRequestException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { BillingCycle, BillingMode, CompanyStatus, MembershipRole, MembershipStatus, SubscriptionStatus } from '#gr8neo/prisma/core';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -85,9 +84,6 @@ describe('WorkspaceBillingSubscriptionsService', () => {
   function createService(options?: {
     findManyImpl?: (args: { where?: unknown }) => Promise<unknown[]>;
     findUniqueImpl?: (args: { where?: unknown }) => Promise<unknown>;
-    targetMembership?: unknown;
-    otherAdmins?: number;
-    unit?: unknown;
   }) {
     const companyFindMany = jest.fn(options?.findManyImpl ?? (() => Promise.resolve([])));
     const companyFindUnique = jest.fn(options?.findUniqueImpl ?? (() => Promise.resolve(buildMockCompany())));
@@ -95,19 +91,7 @@ describe('WorkspaceBillingSubscriptionsService', () => {
     const subscriptionUpdate = jest.fn(() => Promise.resolve({}));
     const paymentMethodUpsert = jest.fn(() => Promise.resolve({}));
     const paymentMethodUpdateMany = jest.fn(() => Promise.resolve({}));
-    const membershipFindUnique = jest.fn((args?: { where?: { userId_companyId?: { userId: number } } }) =>
-      Promise.resolve(
-        options?.targetMembership !== undefined && args?.where?.userId_companyId?.userId === 55
-          ? options.targetMembership
-          : { role: MembershipRole.ADMIN, status: MembershipStatus.ACTIVE },
-      ),
-    );
-    const membershipUpdate = jest.fn(() => Promise.resolve({}));
-    const membershipCount = jest.fn(() => Promise.resolve(options?.otherAdmins ?? 1));
-    const companyUnitFindUnique = jest.fn(() => Promise.resolve(options?.unit ?? null));
-    const refundPayment = jest.fn(() => Promise.resolve());
-    const deactivateUnit = jest.fn(() => Promise.resolve({}));
-    const auditRecord = jest.fn(() => Promise.resolve());
+    const membershipFindUnique = jest.fn(() => Promise.resolve({ role: MembershipRole.ADMIN, status: MembershipStatus.ACTIVE }));
 
     const prisma = {
       addOn: { findMany: jest.fn().mockResolvedValue([]) },
@@ -123,20 +107,10 @@ describe('WorkspaceBillingSubscriptionsService', () => {
         upsert: paymentMethodUpsert,
         updateMany: paymentMethodUpdateMany,
       },
-      membership: {
-        findUnique: membershipFindUnique,
-        update: membershipUpdate,
-        count: membershipCount,
-      },
-      companyUnit: { findUnique: companyUnitFindUnique },
+      membership: { findUnique: membershipFindUnique },
     };
 
-    const service = new WorkspaceBillingSubscriptionsService(
-      prisma as never,
-      { refundPayment } as never,
-      { deactivateUnit } as never,
-      { record: auditRecord } as never,
-    );
+    const service = new WorkspaceBillingSubscriptionsService(prisma as never);
     return {
       service,
       companyFindMany,
@@ -145,11 +119,6 @@ describe('WorkspaceBillingSubscriptionsService', () => {
       subscriptionUpdate,
       paymentMethodUpsert,
       paymentMethodUpdateMany,
-      membershipFindUnique,
-      membershipUpdate,
-      refundPayment,
-      deactivateUnit,
-      auditRecord,
     };
   }
 
@@ -174,7 +143,6 @@ describe('WorkspaceBillingSubscriptionsService', () => {
     expect(response.companies).toHaveLength(2);
     expect(response.paymentMethods).toHaveLength(1);
     expect(response.paymentMethods[0]?.externalPaymentMethodId).toBe('pm_visa_4242');
-    expect(response.canRefund).toBe(true);
   });
 
   it('scopes company query to non-removed memberships for regular ADMIN users', async () => {
@@ -191,7 +159,6 @@ describe('WorkspaceBillingSubscriptionsService', () => {
     } as never;
 
     const response = await service.findAll(adminUser);
-    expect(response.canRefund).toBe(false);
 
     const [callArgs] = companyFindMany.mock.calls[0] ?? [];
     expect(callArgs?.where).toEqual({
@@ -278,97 +245,5 @@ describe('WorkspaceBillingSubscriptionsService', () => {
 
     await service.reactivateSubscription(superAdminUser, 1);
     expect(subscriptionUpdate).toHaveBeenCalledTimes(2);
-  });
-
-  it('refundPayment delegates to BillingRefundService and returns the mapped company', async () => {
-    const { service, refundPayment } = createService();
-    const dto = { amountInCents: 1000, reason: 'REQUESTED_BY_CUSTOMER' } as never;
-
-    const result = await service.refundPayment(superAdminUser, 1, 9, dto);
-
-    expect(refundPayment).toHaveBeenCalledWith(superAdminUser, 1, 9, dto);
-    expect(result.companyId).toBe(1);
-  });
-
-  describe('cancelUnitAddOn', () => {
-    it('deactivates a branch of the company', async () => {
-      const { service, deactivateUnit } = createService({ unit: { id: 7, companyId: 1, isActive: true } });
-
-      const result = await service.cancelUnitAddOn(superAdminUser, 1, 7);
-
-      expect(deactivateUnit).toHaveBeenCalledWith(superAdminUser, 7);
-      expect(result.companyId).toBe(1);
-    });
-
-    it('rejects a unit from another company', async () => {
-      const { service, deactivateUnit } = createService({ unit: { id: 7, companyId: 2, isActive: true } });
-
-      await expect(service.cancelUnitAddOn(superAdminUser, 1, 7)).rejects.toBeInstanceOf(NotFoundException);
-      expect(deactivateUnit).not.toHaveBeenCalled();
-    });
-
-    it('rejects an inactive unit', async () => {
-      const { service, deactivateUnit } = createService({ unit: { id: 7, companyId: 1, isActive: false } });
-
-      await expect(service.cancelUnitAddOn(superAdminUser, 1, 7)).rejects.toBeInstanceOf(NotFoundException);
-      expect(deactivateUnit).not.toHaveBeenCalled();
-    });
-  });
-
-  describe('cancelUserAddOn', () => {
-    const member = {
-      role: MembershipRole.USER,
-      status: MembershipStatus.ACTIVE,
-      user: { name: 'Jane Doe' },
-      company: { name: 'Gr8Books HQ' },
-    };
-
-    it('marks the membership REMOVED and records audit', async () => {
-      const { service, membershipUpdate, auditRecord } = createService({ targetMembership: member });
-
-      await service.cancelUserAddOn(superAdminUser, 1, 55);
-
-      expect(membershipUpdate).toHaveBeenCalledWith({
-        where: { userId_companyId: { userId: 55, companyId: 1 } },
-        data: { status: MembershipStatus.REMOVED },
-      });
-      expect(auditRecord).toHaveBeenCalledWith({
-        actorUserId: 1,
-        action: 'DELETE',
-        companyId: 1,
-        entityType: 'Membership',
-        entityId: 55,
-        metadata: {
-          description: 'Jane Doe was removed from Gr8Books HQ (user add-on cancelled).',
-          module: 'Billing & Subscription',
-        },
-      });
-    });
-
-    it('rejects a user without membership in the company', async () => {
-      const { service, membershipUpdate } = createService({ targetMembership: null });
-
-      await expect(service.cancelUserAddOn(superAdminUser, 1, 55)).rejects.toBeInstanceOf(NotFoundException);
-      expect(membershipUpdate).not.toHaveBeenCalled();
-    });
-
-    it('refuses to remove the last active admin', async () => {
-      const { service, membershipUpdate } = createService({
-        targetMembership: { ...member, role: MembershipRole.ADMIN },
-        otherAdmins: 0,
-      });
-
-      await expect(service.cancelUserAddOn(superAdminUser, 1, 55)).rejects.toBeInstanceOf(BadRequestException);
-      expect(membershipUpdate).not.toHaveBeenCalled();
-    });
-
-    it('non-admin member cannot cancel add-ons', async () => {
-      const { service, membershipFindUnique, membershipUpdate } = createService({ targetMembership: member });
-      membershipFindUnique.mockResolvedValueOnce({ role: MembershipRole.USER, status: MembershipStatus.ACTIVE });
-      const memberUser = { ...superAdminUser, id: 30, role: AppRole.USER } as AuthUser;
-
-      await expect(service.cancelUserAddOn(memberUser, 1, 55)).rejects.toBeInstanceOf(ForbiddenException);
-      expect(membershipUpdate).not.toHaveBeenCalled();
-    });
   });
 });

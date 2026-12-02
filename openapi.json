@@ -1417,44 +1417,52 @@
         ]
       }
     },
-    "/api/v1/workspace/billing-subscriptions/{companyId}/payments/{paymentAttemptId}/refund": {
-      "post": {
-        "operationId": "WorkspaceBillingSubscriptionsController_refundPayment_v1",
-        "parameters": [
-          {
-            "name": "companyId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "paymentAttemptId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
+    "/api/v1/workspace/return-and-refund": {
+      "get": {
+        "operationId": "WorkspaceReturnAndRefundController_findAll_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceReturnAndRefundResponseDto"
+                }
+              }
             }
           }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
         ],
+        "summary": "List return requests and returnable paid items for companies the caller administers",
+        "tags": [
+          "Workspace Return And Refund"
+        ]
+      },
+      "post": {
+        "operationId": "WorkspaceReturnAndRefundController_create_v1",
+        "parameters": [],
         "requestBody": {
           "required": true,
           "content": {
             "application/json": {
               "schema": {
-                "$ref": "#/components/schemas/CreateBillingRefundDto"
+                "$ref": "#/components/schemas/CreateBillingReturnRequestDto"
               }
             }
           }
         },
         "responses": {
-          "200": {
+          "201": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                  "$ref": "#/components/schemas/WorkspaceReturnRequestItemResponseDto"
                 }
               }
             }
@@ -1465,26 +1473,18 @@
             "bearer": []
           }
         ],
-        "summary": "Refund a paid billing payment (super admin only)",
+        "summary": "Request a return and refund for a paid add-on or subscription",
         "tags": [
-          "Workspace Billing Subscriptions"
+          "Workspace Return And Refund"
         ]
       }
     },
-    "/api/v1/workspace/billing-subscriptions/{companyId}/add-ons/units/{unitId}/cancel": {
+    "/api/v1/workspace/return-and-refund/{requestId}/cancel": {
       "post": {
-        "operationId": "WorkspaceBillingSubscriptionsController_cancelUnitAddOn_v1",
+        "operationId": "WorkspaceReturnAndRefundController_cancel_v1",
         "parameters": [
           {
-            "name": "companyId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "unitId",
+            "name": "requestId",
             "required": true,
             "in": "path",
             "schema": {
@@ -1493,12 +1493,12 @@
           }
         ],
         "responses": {
-          "200": {
+          "201": {
             "description": "",
             "content": {
               "application/json": {
                 "schema": {
-                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
+                  "$ref": "#/components/schemas/WorkspaceReturnRequestItemResponseDto"
                 }
               }
             }
@@ -1509,53 +1509,9 @@
             "bearer": []
           }
         ],
-        "summary": "Cancel a branch or satellite add-on by deactivating the unit",
+        "summary": "Withdraw a pending return request",
         "tags": [
-          "Workspace Billing Subscriptions"
-        ]
-      }
-    },
-    "/api/v1/workspace/billing-subscriptions/{companyId}/add-ons/users/{userId}/cancel": {
-      "post": {
-        "operationId": "WorkspaceBillingSubscriptionsController_cancelUserAddOn_v1",
-        "parameters": [
-          {
-            "name": "companyId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          },
-          {
-            "name": "userId",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkspaceBillingCompanySubscriptionItemResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Cancel a user add-on by removing the membership",
-        "tags": [
-          "Workspace Billing Subscriptions"
+          "Workspace Return And Refund"
         ]
       }
     },
@@ -3625,6 +3581,143 @@
         "summary": "Revoke a module add-on from a company subscription",
         "tags": [
           "Master Add-Ons"
+        ]
+      }
+    },
+    "/api/v1/master/refund-requests": {
+      "get": {
+        "operationId": "MasterRefundRequestsController_list_v1",
+        "parameters": [
+          {
+            "name": "status",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "PENDING_REVIEW",
+                "APPROVED",
+                "REJECTED",
+                "CANCELED"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WorkspaceReturnRequestItemResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List return and refund requests across all companies",
+        "tags": [
+          "Master Refund Requests"
+        ]
+      }
+    },
+    "/api/v1/master/refund-requests/{requestId}/approve": {
+      "post": {
+        "operationId": "MasterRefundRequestsController_approve_v1",
+        "parameters": [
+          {
+            "name": "requestId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ApproveBillingReturnRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceReturnRequestItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Approve a return request: refund the edited amount and remove the returned item",
+        "tags": [
+          "Master Refund Requests"
+        ]
+      }
+    },
+    "/api/v1/master/refund-requests/{requestId}/reject": {
+      "post": {
+        "operationId": "MasterRefundRequestsController_reject_v1",
+        "parameters": [
+          {
+            "name": "requestId",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/RejectBillingReturnRequestDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WorkspaceReturnRequestItemResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Reject a return request",
+        "tags": [
+          "Master Refund Requests"
         ]
       }
     },
@@ -16830,6 +16923,397 @@
         ]
       }
     },
+    "/api/v1/purchasing/purchase-order/copy-from/candidates": {
+      "get": {
+        "operationId": "PurchaseOrderController_findCopyFromCandidates_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "description": "Branch Unit ID",
+            "schema": {
+              "minimum": 1,
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "partyId",
+            "required": false,
+            "in": "query",
+            "description": "Supplier party primary key ID",
+            "schema": {
+              "example": "1",
+              "type": "string"
+            }
+          },
+          {
+            "name": "partyCode",
+            "required": false,
+            "in": "query",
+            "description": "Supplier party code",
+            "schema": {
+              "example": "SUP-0001",
+              "type": "string"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "description": "Search by PO number, supplier, project, or remarks",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "example": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "example": 100,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Available Purchase Orders for Copy From.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderCopyFromCandidatesResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List available Purchase Orders for Advances to Suppliers Copy From",
+        "tags": [
+          "Purchase Order"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-order": {
+      "get": {
+        "operationId": "PurchaseOrderController_findAll_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 10,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderListResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List purchase orders",
+        "tags": [
+          "Purchase Order"
+        ]
+      },
+      "post": {
+        "operationId": "PurchaseOrderController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreatePurchaseOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderContainerResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a purchase order",
+        "tags": [
+          "Purchase Order"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-order/number-suggestion": {
+      "get": {
+        "operationId": "PurchaseOrderController_suggestNumber_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "search",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "page",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "default": 1,
+              "type": "number"
+            }
+          },
+          {
+            "name": "limit",
+            "required": false,
+            "in": "query",
+            "schema": {
+              "minimum": 1,
+              "maximum": 100,
+              "default": 10,
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": ""
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Suggest the next available purchase order number",
+        "tags": [
+          "Purchase Order"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-order/{id}": {
+      "get": {
+        "operationId": "PurchaseOrderController_findOne_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderContainerResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a purchase order",
+        "tags": [
+          "Purchase Order"
+        ]
+      },
+      "patch": {
+        "operationId": "PurchaseOrderController_update_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/UpdatePurchaseOrderDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderContainerResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Update a purchase order",
+        "tags": [
+          "Purchase Order"
+        ]
+      },
+      "delete": {
+        "operationId": "PurchaseOrderController_remove_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PurchaseOrderContainerResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Delete a purchase order",
+        "tags": [
+          "Purchase Order"
+        ]
+      }
+    },
+    "/api/v1/purchasing/purchase-order/{id}/approval-history": {
+      "get": {
+        "operationId": "PurchaseOrderController_getApprovalHistory_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Purchase order approval history retrieved."
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get approval history for a purchase order",
+        "tags": [
+          "Purchase Order"
+        ]
+      }
+    },
     "/api/v1/accounts-payable/accounts-payable-voucher": {
       "get": {
         "operationId": "AccountsPayableVoucherController_findAll_v1",
@@ -25186,6 +25670,262 @@
         ]
       }
     },
+    "/api/v1/cash-receipt/bank-deposit": {
+      "get": {
+        "operationId": "BankDepositController_list_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": true,
+            "in": "query",
+            "description": "Active company branch ID.",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bank deposits for the branch.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BankDepositResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List bank deposits for a branch",
+        "tags": [
+          "Bank Deposit"
+        ]
+      },
+      "post": {
+        "operationId": "BankDepositController_create_v1",
+        "parameters": [],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CreateBankDepositDto"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Draft bank deposit created and source receipts reserved.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankDepositResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Create a draft bank deposit",
+        "tags": [
+          "Bank Deposit"
+        ]
+      }
+    },
+    "/api/v1/cash-receipt/bank-deposit/available-receipts": {
+      "get": {
+        "operationId": "BankDepositController_available_v1",
+        "parameters": [
+          {
+            "name": "branchUnitId",
+            "required": true,
+            "in": "query",
+            "description": "Active company branch ID.",
+            "schema": {
+              "type": "number"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Eligible, unreserved official and collection receipts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/AvailableBankDepositReceiptResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List posted cash receipts available for deposit",
+        "tags": [
+          "Bank Deposit"
+        ]
+      }
+    },
+    "/api/v1/cash-receipt/bank-deposit/banks": {
+      "get": {
+        "operationId": "BankDepositController_banks_v1",
+        "parameters": [],
+        "responses": {
+          "200": {
+            "description": "Active company bank accounts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/BankDepositBankResponseDto"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "List active company bank accounts",
+        "tags": [
+          "Bank Deposit"
+        ]
+      }
+    },
+    "/api/v1/cash-receipt/bank-deposit/{id}": {
+      "get": {
+        "operationId": "BankDepositController_one_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Bank deposit ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bank deposit with source receipts.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankDepositResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Get a bank deposit",
+        "tags": [
+          "Bank Deposit"
+        ]
+      }
+    },
+    "/api/v1/cash-receipt/bank-deposit/{id}/post": {
+      "patch": {
+        "operationId": "BankDepositController_post_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Bank deposit ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Posted bank deposit with a balanced bank transfer journal.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankDepositResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Post a draft bank deposit",
+        "tags": [
+          "Bank Deposit"
+        ]
+      }
+    },
+    "/api/v1/cash-receipt/bank-deposit/{id}/cancel": {
+      "patch": {
+        "operationId": "BankDepositController_cancel_v1",
+        "parameters": [
+          {
+            "name": "id",
+            "required": true,
+            "in": "path",
+            "description": "Bank deposit ID.",
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Cancelled bank deposit; its source receipts are released.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BankDepositResponseDto"
+                }
+              }
+            }
+          }
+        },
+        "security": [
+          {
+            "bearer": []
+          }
+        ],
+        "summary": "Cancel a draft bank deposit",
+        "tags": [
+          "Bank Deposit"
+        ]
+      }
+    },
     "/api/v1/cash-disbursement/advances-to-suppliers": {
       "get": {
         "operationId": "AdvancesToSuppliersController_findAll_v1",
@@ -31256,397 +31996,6 @@
         ]
       }
     },
-    "/api/v1/purchasing/purchase-order/copy-from/candidates": {
-      "get": {
-        "operationId": "PurchaseOrderController_findCopyFromCandidates_v1",
-        "parameters": [
-          {
-            "name": "branchUnitId",
-            "required": false,
-            "in": "query",
-            "description": "Branch Unit ID",
-            "schema": {
-              "minimum": 1,
-              "example": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "partyId",
-            "required": false,
-            "in": "query",
-            "description": "Supplier party primary key ID",
-            "schema": {
-              "example": "1",
-              "type": "string"
-            }
-          },
-          {
-            "name": "partyCode",
-            "required": false,
-            "in": "query",
-            "description": "Supplier party code",
-            "schema": {
-              "example": "SUP-0001",
-              "type": "string"
-            }
-          },
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "description": "Search by PO number, supplier, project, or remarks",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "example": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "example": 100,
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Available Purchase Orders for Copy From.",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PurchaseOrderCopyFromCandidatesResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "List available Purchase Orders for Advances to Suppliers Copy From",
-        "tags": [
-          "Purchase Order"
-        ]
-      }
-    },
-    "/api/v1/purchasing/purchase-order": {
-      "get": {
-        "operationId": "PurchaseOrderController_findAll_v1",
-        "parameters": [
-          {
-            "name": "branchUnitId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 10,
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PurchaseOrderListResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "List purchase orders",
-        "tags": [
-          "Purchase Order"
-        ]
-      },
-      "post": {
-        "operationId": "PurchaseOrderController_create_v1",
-        "parameters": [],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/CreatePurchaseOrderDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "201": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PurchaseOrderContainerResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Create a purchase order",
-        "tags": [
-          "Purchase Order"
-        ]
-      }
-    },
-    "/api/v1/purchasing/purchase-order/number-suggestion": {
-      "get": {
-        "operationId": "PurchaseOrderController_suggestNumber_v1",
-        "parameters": [
-          {
-            "name": "branchUnitId",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "search",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "type": "string"
-            }
-          },
-          {
-            "name": "page",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "default": 1,
-              "type": "number"
-            }
-          },
-          {
-            "name": "limit",
-            "required": false,
-            "in": "query",
-            "schema": {
-              "minimum": 1,
-              "maximum": 100,
-              "default": 10,
-              "type": "number"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": ""
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Suggest the next available purchase order number",
-        "tags": [
-          "Purchase Order"
-        ]
-      }
-    },
-    "/api/v1/purchasing/purchase-order/{id}": {
-      "get": {
-        "operationId": "PurchaseOrderController_findOne_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PurchaseOrderContainerResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get a purchase order",
-        "tags": [
-          "Purchase Order"
-        ]
-      },
-      "patch": {
-        "operationId": "PurchaseOrderController_update_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "requestBody": {
-          "required": true,
-          "content": {
-            "application/json": {
-              "schema": {
-                "$ref": "#/components/schemas/UpdatePurchaseOrderDto"
-              }
-            }
-          }
-        },
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PurchaseOrderContainerResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Update a purchase order",
-        "tags": [
-          "Purchase Order"
-        ]
-      },
-      "delete": {
-        "operationId": "PurchaseOrderController_remove_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/PurchaseOrderContainerResponseDto"
-                }
-              }
-            }
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Delete a purchase order",
-        "tags": [
-          "Purchase Order"
-        ]
-      }
-    },
-    "/api/v1/purchasing/purchase-order/{id}/approval-history": {
-      "get": {
-        "operationId": "PurchaseOrderController_getApprovalHistory_v1",
-        "parameters": [
-          {
-            "name": "id",
-            "required": true,
-            "in": "path",
-            "schema": {
-              "type": "string"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "Purchase order approval history retrieved."
-          }
-        },
-        "security": [
-          {
-            "bearer": []
-          }
-        ],
-        "summary": "Get approval history for a purchase order",
-        "tags": [
-          "Purchase Order"
-        ]
-      }
-    },
     "/api/v1/purchasing/purchase-journal": {
       "get": {
         "operationId": "PurchaseJournalController_findAll_v1",
@@ -33559,63 +33908,6 @@
           "refundableInCents"
         ]
       },
-      "WorkspaceBillingBillableUnitResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "number"
-          },
-          "name": {
-            "type": "string"
-          },
-          "type": {
-            "enum": [
-              "BRANCH",
-              "SATELLITE"
-            ],
-            "type": "string"
-          }
-        },
-        "required": [
-          "id",
-          "name",
-          "type"
-        ]
-      },
-      "MembershipRole": {
-        "type": "string",
-        "enum": [
-          "ADMIN",
-          "USER"
-        ]
-      },
-      "WorkspaceBillingMemberResponseDto": {
-        "type": "object",
-        "properties": {
-          "userId": {
-            "type": "number"
-          },
-          "name": {
-            "type": "string"
-          },
-          "email": {
-            "type": "string"
-          },
-          "role": {
-            "allOf": [
-              {
-                "$ref": "#/components/schemas/MembershipRole"
-              }
-            ]
-          }
-        },
-        "required": [
-          "userId",
-          "name",
-          "email",
-          "role"
-        ]
-      },
       "WorkspaceBillingCompanySubscriptionItemResponseDto": {
         "type": "object",
         "properties": {
@@ -33730,20 +34022,6 @@
             "items": {
               "$ref": "#/components/schemas/WorkspaceBillingPaymentItemResponseDto"
             }
-          },
-          "billableUnits": {
-            "description": "Active branches and satellites.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/WorkspaceBillingBillableUnitResponseDto"
-            }
-          },
-          "members": {
-            "description": "Non-removed company members.",
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/WorkspaceBillingMemberResponseDto"
-            }
           }
         },
         "required": [
@@ -33769,9 +34047,7 @@
           "outstandingInCents",
           "openAddOnDueInCents",
           "invoices",
-          "payments",
-          "billableUnits",
-          "members"
+          "payments"
         ]
       },
       "WorkspaceBillingSubscriptionsResponseDto": {
@@ -33791,17 +34067,12 @@
             "items": {
               "$ref": "#/components/schemas/WorkspaceBillingPaymentMethodItemResponseDto"
             }
-          },
-          "canRefund": {
-            "type": "boolean",
-            "description": "True when the caller may refund payments (SUPER_ADMIN only)."
           }
         },
         "required": [
           "summary",
           "companies",
-          "paymentMethods",
-          "canRefund"
+          "paymentMethods"
         ]
       },
       "UpdateWorkspaceBillingPaymentMethodDto": {
@@ -33837,10 +34108,220 @@
           "billingMode"
         ]
       },
-      "CreateBillingRefundDto": {
+      "WorkspaceReturnRequestItemResponseDto": {
         "type": "object",
         "properties": {
+          "id": {
+            "type": "number"
+          },
+          "companyId": {
+            "type": "number"
+          },
+          "companyName": {
+            "type": "string"
+          },
+          "targetType": {
+            "enum": [
+              "USER",
+              "BRANCH",
+              "SATELLITE",
+              "ADDITIONAL_COMPANY",
+              "SUBSCRIPTION"
+            ],
+            "type": "string"
+          },
+          "targetLabel": {
+            "type": "string"
+          },
+          "invoiceNo": {
+            "type": "string"
+          },
+          "reason": {
+            "enum": [
+              "DUPLICATE",
+              "FRAUDULENT",
+              "REQUESTED_BY_CUSTOMER",
+              "OTHERS"
+            ],
+            "type": "string"
+          },
+          "notes": {
+            "type": "string",
+            "nullable": true
+          },
+          "suggestedAmountInCents": {
+            "type": "number"
+          },
+          "approvedAmountInCents": {
+            "type": "number",
+            "nullable": true
+          },
+          "status": {
+            "enum": [
+              "PENDING_REVIEW",
+              "APPROVED",
+              "REJECTED",
+              "CANCELED"
+            ],
+            "type": "string"
+          },
+          "reviewNotes": {
+            "type": "string",
+            "nullable": true
+          },
+          "refundStatus": {
+            "nullable": true,
+            "enum": [
+              "PENDING",
+              "SUCCEEDED",
+              "FAILED"
+            ],
+            "type": "string"
+          },
+          "createdAt": {
+            "type": "string",
+            "description": "ISO date-time"
+          },
+          "reviewedAt": {
+            "type": "string",
+            "nullable": true,
+            "description": "ISO date-time"
+          }
+        },
+        "required": [
+          "id",
+          "companyId",
+          "companyName",
+          "targetType",
+          "targetLabel",
+          "invoiceNo",
+          "reason",
+          "notes",
+          "suggestedAmountInCents",
+          "approvedAmountInCents",
+          "status",
+          "reviewNotes",
+          "refundStatus",
+          "createdAt",
+          "reviewedAt"
+        ]
+      },
+      "WorkspaceReturnTargetResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "number"
+          },
+          "label": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "id",
+          "label"
+        ]
+      },
+      "WorkspaceReturnableItemResponseDto": {
+        "type": "object",
+        "properties": {
+          "companyId": {
+            "type": "number"
+          },
+          "companyName": {
+            "type": "string"
+          },
+          "paymentAttemptId": {
+            "type": "number"
+          },
+          "invoiceNo": {
+            "type": "string"
+          },
+          "paidAt": {
+            "type": "string",
+            "description": "ISO date-time"
+          },
           "amountInCents": {
+            "type": "number"
+          },
+          "refundableInCents": {
+            "type": "number"
+          },
+          "suggestedAmountInCents": {
+            "type": "number"
+          },
+          "targetType": {
+            "enum": [
+              "USER",
+              "BRANCH",
+              "SATELLITE",
+              "ADDITIONAL_COMPANY",
+              "SUBSCRIPTION"
+            ],
+            "type": "string"
+          },
+          "targets": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceReturnTargetResponseDto"
+            }
+          }
+        },
+        "required": [
+          "companyId",
+          "companyName",
+          "paymentAttemptId",
+          "invoiceNo",
+          "paidAt",
+          "amountInCents",
+          "refundableInCents",
+          "suggestedAmountInCents",
+          "targetType",
+          "targets"
+        ]
+      },
+      "WorkspaceReturnAndRefundResponseDto": {
+        "type": "object",
+        "properties": {
+          "requests": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceReturnRequestItemResponseDto"
+            }
+          },
+          "returnableItems": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/WorkspaceReturnableItemResponseDto"
+            }
+          }
+        },
+        "required": [
+          "requests",
+          "returnableItems"
+        ]
+      },
+      "CreateBillingReturnRequestDto": {
+        "type": "object",
+        "properties": {
+          "paymentAttemptId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "targetType": {
+            "enum": [
+              "USER",
+              "BRANCH",
+              "SATELLITE",
+              "ADDITIONAL_COMPANY",
+              "SUBSCRIPTION"
+            ],
+            "type": "string"
+          },
+          "targetUserId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "targetUnitId": {
             "type": "number",
             "minimum": 1
           },
@@ -33859,7 +34340,8 @@
           }
         },
         "required": [
-          "amountInCents",
+          "paymentAttemptId",
+          "targetType",
           "reason"
         ]
       },
@@ -37948,6 +38430,35 @@
           "addOnId"
         ]
       },
+      "ApproveBillingReturnRequestDto": {
+        "type": "object",
+        "properties": {
+          "amountInCents": {
+            "type": "number",
+            "minimum": 1,
+            "description": "Amount to refund, in centavos."
+          },
+          "reviewNotes": {
+            "type": "string",
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "amountInCents"
+        ]
+      },
+      "RejectBillingReturnRequestDto": {
+        "type": "object",
+        "properties": {
+          "reviewNotes": {
+            "type": "string",
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "reviewNotes"
+        ]
+      },
       "AnnouncementDerivedState": {
         "type": "string",
         "enum": [
@@ -38211,17 +38722,6 @@
           "isAcknowledged"
         ]
       },
-      "AnnouncementMessageResponseDto": {
-        "type": "object",
-        "properties": {
-          "message": {
-            "type": "string"
-          }
-        },
-        "required": [
-          "message"
-        ]
-      },
       "ActiveAnnouncementsResponseDto": {
         "type": "object",
         "properties": {
@@ -38234,6 +38734,17 @@
         },
         "required": [
           "announcements"
+        ]
+      },
+      "AnnouncementMessageResponseDto": {
+        "type": "object",
+        "properties": {
+          "message": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "message"
         ]
       },
       "MasterDefaultRoleModuleItemDto": {
@@ -54911,6 +55422,990 @@
           "record"
         ]
       },
+      "PurchaseOrderCopyFromCandidateDetailDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "1"
+          },
+          "lineNumber": {
+            "type": "number",
+            "example": 1
+          },
+          "itemId": {
+            "type": "string",
+            "nullable": true,
+            "example": "ITM-0001"
+          },
+          "itemCode": {
+            "type": "string",
+            "nullable": true,
+            "example": "ITEM-001"
+          },
+          "description": {
+            "type": "string",
+            "example": "Office chairs"
+          },
+          "uom": {
+            "type": "string",
+            "nullable": true,
+            "example": "PCS"
+          },
+          "quantity": {
+            "type": "number",
+            "example": 10
+          },
+          "price": {
+            "type": "number",
+            "example": 1500
+          },
+          "grossAmount": {
+            "type": "number",
+            "example": 15000
+          },
+          "amount": {
+            "type": "number",
+            "example": 15000
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "nullable": true,
+            "example": "Administration"
+          },
+          "responsibilityCenterId": {
+            "type": "string",
+            "nullable": true,
+            "example": "1"
+          }
+        },
+        "required": [
+          "id",
+          "lineNumber",
+          "description",
+          "quantity",
+          "price",
+          "grossAmount",
+          "amount"
+        ]
+      },
+      "PurchaseOrderCopyFromCandidateDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "example": "1"
+          },
+          "source": {
+            "type": "string",
+            "example": "Purchase Order"
+          },
+          "sourceNo": {
+            "type": "string",
+            "example": "PO-2026-000001"
+          },
+          "transactionNo": {
+            "type": "string",
+            "example": "PO-2026-000001"
+          },
+          "documentDate": {
+            "type": "string",
+            "example": "2026-09-08"
+          },
+          "branchUnitId": {
+            "type": "number",
+            "example": 1
+          },
+          "partyId": {
+            "type": "string",
+            "nullable": true,
+            "example": "1"
+          },
+          "partyCode": {
+            "type": "string",
+            "example": "SUP-0001"
+          },
+          "partyName": {
+            "type": "string",
+            "example": "ABC Supplier"
+          },
+          "currency": {
+            "type": "string",
+            "example": "PHP"
+          },
+          "exchangeRate": {
+            "type": "number",
+            "example": 1
+          },
+          "grossAmount": {
+            "type": "number",
+            "example": 50000
+          },
+          "consumedGrossAmount": {
+            "type": "number",
+            "example": 15000
+          },
+          "availableGrossAmount": {
+            "type": "number",
+            "example": 35000
+          },
+          "amount": {
+            "type": "number",
+            "example": 50000
+          },
+          "consumedAmount": {
+            "type": "number",
+            "example": 15000
+          },
+          "availableAmount": {
+            "type": "number",
+            "example": 35000
+          },
+          "projectCode": {
+            "type": "string",
+            "nullable": true,
+            "example": "PRJ-001"
+          },
+          "projectName": {
+            "type": "string",
+            "nullable": true,
+            "example": "Branch Renovation"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "example": "Supplier advance"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderCopyFromCandidateDetailDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "source",
+          "sourceNo",
+          "transactionNo",
+          "documentDate",
+          "branchUnitId",
+          "partyCode",
+          "partyName",
+          "currency",
+          "exchangeRate",
+          "grossAmount",
+          "consumedGrossAmount",
+          "availableGrossAmount",
+          "amount",
+          "consumedAmount",
+          "availableAmount",
+          "details"
+        ]
+      },
+      "PurchaseOrderCopyFromCandidatesResponseDto": {
+        "type": "object",
+        "properties": {
+          "records": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderCopyFromCandidateDto"
+            }
+          },
+          "pagination": {
+            "type": "object",
+            "properties": {
+              "page": {
+                "type": "number"
+              },
+              "limit": {
+                "type": "number"
+              },
+              "total": {
+                "type": "number"
+              },
+              "totalPages": {
+                "type": "number"
+              }
+            },
+            "required": [
+              "page",
+              "limit",
+              "total",
+              "totalPages"
+            ]
+          }
+        },
+        "required": [
+          "records",
+          "pagination"
+        ]
+      },
+      "PurchaseOrderEntryResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "purchaseRequestEntryId": {
+            "type": "string",
+            "nullable": true
+          },
+          "responsibilityCenterId": {
+            "type": "string",
+            "nullable": true
+          },
+          "serviceMaintenanceId": {
+            "type": "string",
+            "nullable": true
+          },
+          "itemId": {
+            "type": "string",
+            "nullable": true
+          },
+          "itemCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "barcode": {
+            "type": "string",
+            "nullable": true
+          },
+          "description": {
+            "type": "string"
+          },
+          "color": {
+            "type": "string",
+            "nullable": true
+          },
+          "brand": {
+            "type": "string",
+            "nullable": true
+          },
+          "size": {
+            "type": "string",
+            "nullable": true
+          },
+          "model": {
+            "type": "string",
+            "nullable": true
+          },
+          "uom": {
+            "type": "string",
+            "nullable": true
+          },
+          "lotNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "prQty": {
+            "type": "number"
+          },
+          "poQty": {
+            "type": "number"
+          },
+          "price": {
+            "type": "number"
+          },
+          "grossAmount": {
+            "type": "number"
+          },
+          "discountRate": {
+            "type": "number"
+          },
+          "discountAmount": {
+            "type": "number"
+          },
+          "grossAfterDiscount": {
+            "type": "number"
+          },
+          "vatAmount": {
+            "type": "number"
+          },
+          "vatable": {
+            "type": "boolean"
+          },
+          "vatInclusive": {
+            "type": "boolean"
+          },
+          "atcCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "ewt": {
+            "type": "string",
+            "nullable": true
+          },
+          "netOfVatAmount": {
+            "type": "number"
+          },
+          "netAmount": {
+            "type": "number"
+          },
+          "prNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "canvassNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "description",
+          "prQty",
+          "poQty",
+          "price",
+          "grossAmount",
+          "discountRate",
+          "discountAmount",
+          "grossAfterDiscount",
+          "vatAmount",
+          "vatable",
+          "vatInclusive",
+          "netOfVatAmount",
+          "netAmount"
+        ]
+      },
+      "PurchaseOrderResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "branchUnitId": {
+            "type": "number"
+          },
+          "branchName": {
+            "type": "string"
+          },
+          "partyId": {
+            "type": "string"
+          },
+          "partyCode": {
+            "type": "string"
+          },
+          "partyName": {
+            "type": "string"
+          },
+          "purchaseType": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "vatInclusiveMode": {
+            "type": "string"
+          },
+          "transNo": {
+            "type": "string"
+          },
+          "temporaryId": {
+            "type": "string",
+            "nullable": true
+          },
+          "poDate": {
+            "type": "string"
+          },
+          "dateNeeded": {
+            "type": "string",
+            "nullable": true
+          },
+          "address": {
+            "type": "string",
+            "nullable": true
+          },
+          "deliveryAddress": {
+            "type": "string",
+            "nullable": true
+          },
+          "deliveryLocation": {
+            "type": "string",
+            "nullable": true
+          },
+          "partialDelivery": {
+            "type": "boolean"
+          },
+          "emailAddress": {
+            "type": "string",
+            "nullable": true
+          },
+          "contactNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "contactPerson": {
+            "type": "string",
+            "nullable": true
+          },
+          "projectResponsibilityCenterId": {
+            "type": "string",
+            "nullable": true
+          },
+          "projectCode": {
+            "type": "string",
+            "nullable": true
+          },
+          "projectName": {
+            "type": "string",
+            "nullable": true
+          },
+          "termId": {
+            "type": "string",
+            "nullable": true
+          },
+          "termsOfPayment": {
+            "type": "string",
+            "nullable": true
+          },
+          "paymentSchedules": {
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "purchaseRequestId": {
+            "type": "string",
+            "nullable": true
+          },
+          "prNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "currency": {
+            "type": "string"
+          },
+          "exchangeRate": {
+            "type": "number"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "enum": [
+              "DRAFT",
+              "FOR_APPROVAL",
+              "POSTED",
+              "DISAPPROVED",
+              "CANCELLED"
+            ],
+            "type": "string"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderEntryResponseDto"
+            }
+          },
+          "createdAt": {
+            "type": "string"
+          },
+          "updatedAt": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "branchUnitId",
+          "branchName",
+          "partyId",
+          "partyCode",
+          "partyName",
+          "purchaseType",
+          "vatInclusiveMode",
+          "transNo",
+          "poDate",
+          "partialDelivery",
+          "currency",
+          "exchangeRate",
+          "status",
+          "items",
+          "createdAt"
+        ]
+      },
+      "PurchaseOrderPaginationResponseDto": {
+        "type": "object",
+        "properties": {
+          "page": {
+            "type": "number"
+          },
+          "limit": {
+            "type": "number"
+          },
+          "total": {
+            "type": "number"
+          },
+          "totalPages": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "page",
+          "limit",
+          "total",
+          "totalPages"
+        ]
+      },
+      "PurchaseOrderListResponseDto": {
+        "type": "object",
+        "properties": {
+          "purchaseOrders": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderResponseDto"
+            }
+          },
+          "pagination": {
+            "$ref": "#/components/schemas/PurchaseOrderPaginationResponseDto"
+          }
+        },
+        "required": [
+          "purchaseOrders",
+          "pagination"
+        ]
+      },
+      "PurchaseOrderContainerResponseDto": {
+        "type": "object",
+        "properties": {
+          "purchaseOrder": {
+            "$ref": "#/components/schemas/PurchaseOrderResponseDto"
+          }
+        },
+        "required": [
+          "purchaseOrder"
+        ]
+      },
+      "PurchaseOrderItemDto": {
+        "type": "object",
+        "properties": {
+          "purchaseRequestEntryId": {
+            "type": "string",
+            "nullable": true
+          },
+          "responsibilityCenterId": {
+            "type": "string",
+            "nullable": true
+          },
+          "serviceMaintenanceId": {
+            "type": "string",
+            "nullable": true
+          },
+          "itemId": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 100
+          },
+          "itemCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "barcode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "color": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "brand": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "size": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "model": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "uom": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 40
+          },
+          "lotNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "prQty": {
+            "type": "number",
+            "minimum": 0
+          },
+          "poQty": {
+            "type": "number",
+            "minimum": 0
+          },
+          "price": {
+            "type": "number",
+            "minimum": 0
+          },
+          "discountRate": {
+            "type": "number",
+            "minimum": 0
+          },
+          "discountAmount": {
+            "type": "number",
+            "minimum": 0
+          },
+          "vatAmount": {
+            "type": "number",
+            "minimum": 0
+          },
+          "vatable": {
+            "type": "boolean"
+          },
+          "vatInclusive": {
+            "type": "boolean"
+          },
+          "atcCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 50
+          },
+          "ewt": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 50
+          },
+          "prNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "canvassNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "responsibilityCenter": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 150
+          }
+        },
+        "required": [
+          "description",
+          "prQty",
+          "poQty",
+          "price"
+        ]
+      },
+      "CreatePurchaseOrderDto": {
+        "type": "object",
+        "properties": {
+          "saveAsDraft": {
+            "type": "boolean",
+            "description": "Keep the purchase order in Draft status."
+          },
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "transNo": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "poDate": {
+            "type": "string"
+          },
+          "dateNeeded": {
+            "type": "string",
+            "nullable": true
+          },
+          "partyId": {
+            "type": "string",
+            "nullable": true
+          },
+          "partyCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "purchaseType": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "Goods",
+                "Services",
+                "Assets"
+              ]
+            }
+          },
+          "address": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "deliveryAddress": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "deliveryLocation": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "partialDelivery": {
+            "type": "boolean",
+            "default": false
+          },
+          "emailAddress": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "contactNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "contactPerson": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "projectResponsibilityCenterId": {
+            "type": "string",
+            "nullable": true
+          },
+          "projectCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "projectName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "termId": {
+            "type": "string",
+            "nullable": true
+          },
+          "termsOfPayment": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 150
+          },
+          "purchaseRequestId": {
+            "type": "string",
+            "nullable": true
+          },
+          "prNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "currency": {
+            "type": "string",
+            "maxLength": 10,
+            "default": "PHP"
+          },
+          "exchangeRate": {
+            "type": "number",
+            "minimum": 0,
+            "default": 1
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "vatInclusiveMode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 20
+          },
+          "paymentSchedules": {
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "items": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderItemDto"
+            }
+          }
+        },
+        "required": [
+          "transNo",
+          "poDate",
+          "purchaseType",
+          "items"
+        ]
+      },
+      "UpdatePurchaseOrderDto": {
+        "type": "object",
+        "properties": {
+          "saveAsDraft": {
+            "type": "boolean",
+            "description": "Keep the purchase order in Draft status."
+          },
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "transNo": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "poDate": {
+            "type": "string"
+          },
+          "dateNeeded": {
+            "type": "string",
+            "nullable": true
+          },
+          "partyId": {
+            "type": "string",
+            "nullable": true
+          },
+          "partyCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "purchaseType": {
+            "type": "array",
+            "minItems": 1,
+            "items": {
+              "type": "string",
+              "enum": [
+                "Goods",
+                "Services",
+                "Assets"
+              ]
+            }
+          },
+          "address": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "deliveryAddress": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "deliveryLocation": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "partialDelivery": {
+            "type": "boolean",
+            "default": false
+          },
+          "emailAddress": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "contactNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "contactPerson": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "projectResponsibilityCenterId": {
+            "type": "string",
+            "nullable": true
+          },
+          "projectCode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "projectName": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 255
+          },
+          "termId": {
+            "type": "string",
+            "nullable": true
+          },
+          "termsOfPayment": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 150
+          },
+          "purchaseRequestId": {
+            "type": "string",
+            "nullable": true
+          },
+          "prNo": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 80
+          },
+          "currency": {
+            "type": "string",
+            "maxLength": 10,
+            "default": "PHP"
+          },
+          "exchangeRate": {
+            "type": "number",
+            "minimum": 0,
+            "default": 1
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 500
+          },
+          "vatInclusiveMode": {
+            "type": "string",
+            "nullable": true,
+            "maxLength": 20
+          },
+          "paymentSchedules": {
+            "nullable": true,
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          },
+          "items": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PurchaseOrderItemDto"
+            }
+          }
+        }
+      },
       "AccountsPayableVoucherCopyFromCandidateDetailDto": {
         "type": "object",
         "properties": {
@@ -66843,6 +68338,253 @@
           "status"
         ]
       },
+      "BankDepositItemResponseDto": {
+        "type": "object",
+        "properties": {
+          "sourceType": {
+            "enum": [
+              "OR",
+              "CR"
+            ],
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "sourceNo": {
+            "type": "string"
+          },
+          "sourceAccountId": {
+            "type": "string"
+          },
+          "sourceAccountCode": {
+            "type": "string"
+          },
+          "sourceAccountTitle": {
+            "type": "string"
+          },
+          "amount": {
+            "type": "number"
+          }
+        },
+        "required": [
+          "sourceType",
+          "sourceId",
+          "sourceNo",
+          "sourceAccountId",
+          "sourceAccountCode",
+          "sourceAccountTitle",
+          "amount"
+        ]
+      },
+      "BankDepositResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "depositNo": {
+            "type": "string"
+          },
+          "depositDate": {
+            "type": "string",
+            "format": "date"
+          },
+          "bankAccountId": {
+            "type": "string"
+          },
+          "bankName": {
+            "type": "string"
+          },
+          "bankAccountNo": {
+            "type": "string"
+          },
+          "bankAccountCode": {
+            "type": "string"
+          },
+          "bankAccountTitle": {
+            "type": "string"
+          },
+          "depositSlipNo": {
+            "type": "string",
+            "nullable": true
+          },
+          "currencyCode": {
+            "type": "string"
+          },
+          "totalAmount": {
+            "type": "number"
+          },
+          "remarks": {
+            "type": "string",
+            "nullable": true
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "DRAFT",
+              "POSTED",
+              "CANCELLED"
+            ]
+          },
+          "branchUnitId": {
+            "type": "number"
+          },
+          "createdAt": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "items": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BankDepositItemResponseDto"
+            }
+          }
+        },
+        "required": [
+          "id",
+          "depositNo",
+          "depositDate",
+          "bankAccountId",
+          "bankName",
+          "bankAccountNo",
+          "bankAccountCode",
+          "bankAccountTitle",
+          "currencyCode",
+          "totalAmount",
+          "status",
+          "branchUnitId",
+          "createdAt",
+          "items"
+        ]
+      },
+      "AvailableBankDepositReceiptResponseDto": {
+        "type": "object",
+        "properties": {
+          "sourceType": {
+            "enum": [
+              "OR",
+              "CR"
+            ],
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          },
+          "sourceNo": {
+            "type": "string"
+          },
+          "date": {
+            "type": "string",
+            "format": "date"
+          },
+          "party": {
+            "type": "string"
+          },
+          "currencyCode": {
+            "type": "string"
+          },
+          "exchangeRate": {
+            "type": "number"
+          },
+          "amount": {
+            "type": "number"
+          },
+          "sourceAccountId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceType",
+          "sourceId",
+          "sourceNo",
+          "date",
+          "party",
+          "currencyCode",
+          "exchangeRate",
+          "amount",
+          "sourceAccountId"
+        ]
+      },
+      "BankDepositBankResponseDto": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "description": "Bank account ID as a decimal string."
+          },
+          "bankName": {
+            "type": "string"
+          },
+          "accountNumber": {
+            "type": "string"
+          },
+          "currencyCode": {
+            "type": "string",
+            "nullable": true
+          }
+        },
+        "required": [
+          "id",
+          "bankName",
+          "accountNumber"
+        ]
+      },
+      "BankDepositSourceDto": {
+        "type": "object",
+        "properties": {
+          "sourceType": {
+            "enum": [
+              "OR",
+              "CR"
+            ],
+            "type": "string"
+          },
+          "sourceId": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "sourceType",
+          "sourceId"
+        ]
+      },
+      "CreateBankDepositDto": {
+        "type": "object",
+        "properties": {
+          "branchUnitId": {
+            "type": "number",
+            "minimum": 1
+          },
+          "depositDate": {
+            "type": "string"
+          },
+          "bankAccountId": {
+            "type": "string"
+          },
+          "depositSlipNo": {
+            "type": "string",
+            "maxLength": 120
+          },
+          "remarks": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "sources": {
+            "minItems": 1,
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BankDepositSourceDto"
+            }
+          }
+        },
+        "required": [
+          "branchUnitId",
+          "depositDate",
+          "bankAccountId",
+          "sources"
+        ]
+      },
       "AdvanceToSupplierResponseDto": {
         "type": "object",
         "properties": {
@@ -76608,990 +78350,6 @@
         "required": [
           "purchaseRequest"
         ]
-      },
-      "PurchaseOrderCopyFromCandidateDetailDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "1"
-          },
-          "lineNumber": {
-            "type": "number",
-            "example": 1
-          },
-          "itemId": {
-            "type": "string",
-            "nullable": true,
-            "example": "ITM-0001"
-          },
-          "itemCode": {
-            "type": "string",
-            "nullable": true,
-            "example": "ITEM-001"
-          },
-          "description": {
-            "type": "string",
-            "example": "Office chairs"
-          },
-          "uom": {
-            "type": "string",
-            "nullable": true,
-            "example": "PCS"
-          },
-          "quantity": {
-            "type": "number",
-            "example": 10
-          },
-          "price": {
-            "type": "number",
-            "example": 1500
-          },
-          "grossAmount": {
-            "type": "number",
-            "example": 15000
-          },
-          "amount": {
-            "type": "number",
-            "example": 15000
-          },
-          "responsibilityCenter": {
-            "type": "string",
-            "nullable": true,
-            "example": "Administration"
-          },
-          "responsibilityCenterId": {
-            "type": "string",
-            "nullable": true,
-            "example": "1"
-          }
-        },
-        "required": [
-          "id",
-          "lineNumber",
-          "description",
-          "quantity",
-          "price",
-          "grossAmount",
-          "amount"
-        ]
-      },
-      "PurchaseOrderCopyFromCandidateDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string",
-            "example": "1"
-          },
-          "source": {
-            "type": "string",
-            "example": "Purchase Order"
-          },
-          "sourceNo": {
-            "type": "string",
-            "example": "PO-2026-000001"
-          },
-          "transactionNo": {
-            "type": "string",
-            "example": "PO-2026-000001"
-          },
-          "documentDate": {
-            "type": "string",
-            "example": "2026-09-08"
-          },
-          "branchUnitId": {
-            "type": "number",
-            "example": 1
-          },
-          "partyId": {
-            "type": "string",
-            "nullable": true,
-            "example": "1"
-          },
-          "partyCode": {
-            "type": "string",
-            "example": "SUP-0001"
-          },
-          "partyName": {
-            "type": "string",
-            "example": "ABC Supplier"
-          },
-          "currency": {
-            "type": "string",
-            "example": "PHP"
-          },
-          "exchangeRate": {
-            "type": "number",
-            "example": 1
-          },
-          "grossAmount": {
-            "type": "number",
-            "example": 50000
-          },
-          "consumedGrossAmount": {
-            "type": "number",
-            "example": 15000
-          },
-          "availableGrossAmount": {
-            "type": "number",
-            "example": 35000
-          },
-          "amount": {
-            "type": "number",
-            "example": 50000
-          },
-          "consumedAmount": {
-            "type": "number",
-            "example": 15000
-          },
-          "availableAmount": {
-            "type": "number",
-            "example": 35000
-          },
-          "projectCode": {
-            "type": "string",
-            "nullable": true,
-            "example": "PRJ-001"
-          },
-          "projectName": {
-            "type": "string",
-            "nullable": true,
-            "example": "Branch Renovation"
-          },
-          "remarks": {
-            "type": "string",
-            "nullable": true,
-            "example": "Supplier advance"
-          },
-          "details": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PurchaseOrderCopyFromCandidateDetailDto"
-            }
-          }
-        },
-        "required": [
-          "id",
-          "source",
-          "sourceNo",
-          "transactionNo",
-          "documentDate",
-          "branchUnitId",
-          "partyCode",
-          "partyName",
-          "currency",
-          "exchangeRate",
-          "grossAmount",
-          "consumedGrossAmount",
-          "availableGrossAmount",
-          "amount",
-          "consumedAmount",
-          "availableAmount",
-          "details"
-        ]
-      },
-      "PurchaseOrderCopyFromCandidatesResponseDto": {
-        "type": "object",
-        "properties": {
-          "records": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PurchaseOrderCopyFromCandidateDto"
-            }
-          },
-          "pagination": {
-            "type": "object",
-            "properties": {
-              "page": {
-                "type": "number"
-              },
-              "limit": {
-                "type": "number"
-              },
-              "total": {
-                "type": "number"
-              },
-              "totalPages": {
-                "type": "number"
-              }
-            },
-            "required": [
-              "page",
-              "limit",
-              "total",
-              "totalPages"
-            ]
-          }
-        },
-        "required": [
-          "records",
-          "pagination"
-        ]
-      },
-      "PurchaseOrderEntryResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "purchaseRequestEntryId": {
-            "type": "string",
-            "nullable": true
-          },
-          "responsibilityCenterId": {
-            "type": "string",
-            "nullable": true
-          },
-          "serviceMaintenanceId": {
-            "type": "string",
-            "nullable": true
-          },
-          "itemId": {
-            "type": "string",
-            "nullable": true
-          },
-          "itemCode": {
-            "type": "string",
-            "nullable": true
-          },
-          "barcode": {
-            "type": "string",
-            "nullable": true
-          },
-          "description": {
-            "type": "string"
-          },
-          "color": {
-            "type": "string",
-            "nullable": true
-          },
-          "brand": {
-            "type": "string",
-            "nullable": true
-          },
-          "size": {
-            "type": "string",
-            "nullable": true
-          },
-          "model": {
-            "type": "string",
-            "nullable": true
-          },
-          "uom": {
-            "type": "string",
-            "nullable": true
-          },
-          "lotNo": {
-            "type": "string",
-            "nullable": true
-          },
-          "prQty": {
-            "type": "number"
-          },
-          "poQty": {
-            "type": "number"
-          },
-          "price": {
-            "type": "number"
-          },
-          "grossAmount": {
-            "type": "number"
-          },
-          "discountRate": {
-            "type": "number"
-          },
-          "discountAmount": {
-            "type": "number"
-          },
-          "grossAfterDiscount": {
-            "type": "number"
-          },
-          "vatAmount": {
-            "type": "number"
-          },
-          "vatable": {
-            "type": "boolean"
-          },
-          "vatInclusive": {
-            "type": "boolean"
-          },
-          "atcCode": {
-            "type": "string",
-            "nullable": true
-          },
-          "ewt": {
-            "type": "string",
-            "nullable": true
-          },
-          "netOfVatAmount": {
-            "type": "number"
-          },
-          "netAmount": {
-            "type": "number"
-          },
-          "prNo": {
-            "type": "string",
-            "nullable": true
-          },
-          "canvassNo": {
-            "type": "string",
-            "nullable": true
-          },
-          "responsibilityCenter": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "required": [
-          "id",
-          "description",
-          "prQty",
-          "poQty",
-          "price",
-          "grossAmount",
-          "discountRate",
-          "discountAmount",
-          "grossAfterDiscount",
-          "vatAmount",
-          "vatable",
-          "vatInclusive",
-          "netOfVatAmount",
-          "netAmount"
-        ]
-      },
-      "PurchaseOrderResponseDto": {
-        "type": "object",
-        "properties": {
-          "id": {
-            "type": "string"
-          },
-          "branchUnitId": {
-            "type": "number"
-          },
-          "branchName": {
-            "type": "string"
-          },
-          "partyId": {
-            "type": "string"
-          },
-          "partyCode": {
-            "type": "string"
-          },
-          "partyName": {
-            "type": "string"
-          },
-          "purchaseType": {
-            "type": "array",
-            "items": {
-              "type": "string"
-            }
-          },
-          "vatInclusiveMode": {
-            "type": "string"
-          },
-          "transNo": {
-            "type": "string"
-          },
-          "temporaryId": {
-            "type": "string",
-            "nullable": true
-          },
-          "poDate": {
-            "type": "string"
-          },
-          "dateNeeded": {
-            "type": "string",
-            "nullable": true
-          },
-          "address": {
-            "type": "string",
-            "nullable": true
-          },
-          "deliveryAddress": {
-            "type": "string",
-            "nullable": true
-          },
-          "deliveryLocation": {
-            "type": "string",
-            "nullable": true
-          },
-          "partialDelivery": {
-            "type": "boolean"
-          },
-          "emailAddress": {
-            "type": "string",
-            "nullable": true
-          },
-          "contactNo": {
-            "type": "string",
-            "nullable": true
-          },
-          "contactPerson": {
-            "type": "string",
-            "nullable": true
-          },
-          "projectResponsibilityCenterId": {
-            "type": "string",
-            "nullable": true
-          },
-          "projectCode": {
-            "type": "string",
-            "nullable": true
-          },
-          "projectName": {
-            "type": "string",
-            "nullable": true
-          },
-          "termId": {
-            "type": "string",
-            "nullable": true
-          },
-          "termsOfPayment": {
-            "type": "string",
-            "nullable": true
-          },
-          "paymentSchedules": {
-            "nullable": true,
-            "type": "array",
-            "items": {
-              "type": "object"
-            }
-          },
-          "purchaseRequestId": {
-            "type": "string",
-            "nullable": true
-          },
-          "prNo": {
-            "type": "string",
-            "nullable": true
-          },
-          "currency": {
-            "type": "string"
-          },
-          "exchangeRate": {
-            "type": "number"
-          },
-          "remarks": {
-            "type": "string",
-            "nullable": true
-          },
-          "status": {
-            "enum": [
-              "DRAFT",
-              "FOR_APPROVAL",
-              "POSTED",
-              "DISAPPROVED",
-              "CANCELLED"
-            ],
-            "type": "string"
-          },
-          "items": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PurchaseOrderEntryResponseDto"
-            }
-          },
-          "createdAt": {
-            "type": "string"
-          },
-          "updatedAt": {
-            "type": "string",
-            "nullable": true
-          }
-        },
-        "required": [
-          "id",
-          "branchUnitId",
-          "branchName",
-          "partyId",
-          "partyCode",
-          "partyName",
-          "purchaseType",
-          "vatInclusiveMode",
-          "transNo",
-          "poDate",
-          "partialDelivery",
-          "currency",
-          "exchangeRate",
-          "status",
-          "items",
-          "createdAt"
-        ]
-      },
-      "PurchaseOrderPaginationResponseDto": {
-        "type": "object",
-        "properties": {
-          "page": {
-            "type": "number"
-          },
-          "limit": {
-            "type": "number"
-          },
-          "total": {
-            "type": "number"
-          },
-          "totalPages": {
-            "type": "number"
-          }
-        },
-        "required": [
-          "page",
-          "limit",
-          "total",
-          "totalPages"
-        ]
-      },
-      "PurchaseOrderListResponseDto": {
-        "type": "object",
-        "properties": {
-          "purchaseOrders": {
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PurchaseOrderResponseDto"
-            }
-          },
-          "pagination": {
-            "$ref": "#/components/schemas/PurchaseOrderPaginationResponseDto"
-          }
-        },
-        "required": [
-          "purchaseOrders",
-          "pagination"
-        ]
-      },
-      "PurchaseOrderContainerResponseDto": {
-        "type": "object",
-        "properties": {
-          "purchaseOrder": {
-            "$ref": "#/components/schemas/PurchaseOrderResponseDto"
-          }
-        },
-        "required": [
-          "purchaseOrder"
-        ]
-      },
-      "PurchaseOrderItemDto": {
-        "type": "object",
-        "properties": {
-          "purchaseRequestEntryId": {
-            "type": "string",
-            "nullable": true
-          },
-          "responsibilityCenterId": {
-            "type": "string",
-            "nullable": true
-          },
-          "serviceMaintenanceId": {
-            "type": "string",
-            "nullable": true
-          },
-          "itemId": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 100
-          },
-          "itemCode": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 80
-          },
-          "barcode": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 80
-          },
-          "description": {
-            "type": "string",
-            "maxLength": 255
-          },
-          "color": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 80
-          },
-          "brand": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 80
-          },
-          "size": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 80
-          },
-          "model": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 80
-          },
-          "uom": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 40
-          },
-          "lotNo": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 80
-          },
-          "prQty": {
-            "type": "number",
-            "minimum": 0
-          },
-          "poQty": {
-            "type": "number",
-            "minimum": 0
-          },
-          "price": {
-            "type": "number",
-            "minimum": 0
-          },
-          "discountRate": {
-            "type": "number",
-            "minimum": 0
-          },
-          "discountAmount": {
-            "type": "number",
-            "minimum": 0
-          },
-          "vatAmount": {
-            "type": "number",
-            "minimum": 0
-          },
-          "vatable": {
-            "type": "boolean"
-          },
-          "vatInclusive": {
-            "type": "boolean"
-          },
-          "atcCode": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 50
-          },
-          "ewt": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 50
-          },
-          "prNo": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 80
-          },
-          "canvassNo": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 80
-          },
-          "responsibilityCenter": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 150
-          }
-        },
-        "required": [
-          "description",
-          "prQty",
-          "poQty",
-          "price"
-        ]
-      },
-      "CreatePurchaseOrderDto": {
-        "type": "object",
-        "properties": {
-          "saveAsDraft": {
-            "type": "boolean",
-            "description": "Keep the purchase order in Draft status."
-          },
-          "branchUnitId": {
-            "type": "number",
-            "minimum": 1
-          },
-          "transNo": {
-            "type": "string",
-            "maxLength": 80
-          },
-          "poDate": {
-            "type": "string"
-          },
-          "dateNeeded": {
-            "type": "string",
-            "nullable": true
-          },
-          "partyId": {
-            "type": "string",
-            "nullable": true
-          },
-          "partyCode": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 80
-          },
-          "purchaseType": {
-            "type": "array",
-            "minItems": 1,
-            "items": {
-              "type": "string",
-              "enum": [
-                "Goods",
-                "Services",
-                "Assets"
-              ]
-            }
-          },
-          "address": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 500
-          },
-          "deliveryAddress": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 500
-          },
-          "deliveryLocation": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 255
-          },
-          "partialDelivery": {
-            "type": "boolean",
-            "default": false
-          },
-          "emailAddress": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 255
-          },
-          "contactNo": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 80
-          },
-          "contactPerson": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 255
-          },
-          "projectResponsibilityCenterId": {
-            "type": "string",
-            "nullable": true
-          },
-          "projectCode": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 80
-          },
-          "projectName": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 255
-          },
-          "termId": {
-            "type": "string",
-            "nullable": true
-          },
-          "termsOfPayment": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 150
-          },
-          "purchaseRequestId": {
-            "type": "string",
-            "nullable": true
-          },
-          "prNo": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 80
-          },
-          "currency": {
-            "type": "string",
-            "maxLength": 10,
-            "default": "PHP"
-          },
-          "exchangeRate": {
-            "type": "number",
-            "minimum": 0,
-            "default": 1
-          },
-          "remarks": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 500
-          },
-          "vatInclusiveMode": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 20
-          },
-          "paymentSchedules": {
-            "nullable": true,
-            "type": "array",
-            "items": {
-              "type": "object"
-            }
-          },
-          "items": {
-            "minItems": 1,
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PurchaseOrderItemDto"
-            }
-          }
-        },
-        "required": [
-          "transNo",
-          "poDate",
-          "purchaseType",
-          "items"
-        ]
-      },
-      "UpdatePurchaseOrderDto": {
-        "type": "object",
-        "properties": {
-          "saveAsDraft": {
-            "type": "boolean",
-            "description": "Keep the purchase order in Draft status."
-          },
-          "branchUnitId": {
-            "type": "number",
-            "minimum": 1
-          },
-          "transNo": {
-            "type": "string",
-            "maxLength": 80
-          },
-          "poDate": {
-            "type": "string"
-          },
-          "dateNeeded": {
-            "type": "string",
-            "nullable": true
-          },
-          "partyId": {
-            "type": "string",
-            "nullable": true
-          },
-          "partyCode": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 80
-          },
-          "purchaseType": {
-            "type": "array",
-            "minItems": 1,
-            "items": {
-              "type": "string",
-              "enum": [
-                "Goods",
-                "Services",
-                "Assets"
-              ]
-            }
-          },
-          "address": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 500
-          },
-          "deliveryAddress": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 500
-          },
-          "deliveryLocation": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 255
-          },
-          "partialDelivery": {
-            "type": "boolean",
-            "default": false
-          },
-          "emailAddress": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 255
-          },
-          "contactNo": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 80
-          },
-          "contactPerson": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 255
-          },
-          "projectResponsibilityCenterId": {
-            "type": "string",
-            "nullable": true
-          },
-          "projectCode": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 80
-          },
-          "projectName": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 255
-          },
-          "termId": {
-            "type": "string",
-            "nullable": true
-          },
-          "termsOfPayment": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 150
-          },
-          "purchaseRequestId": {
-            "type": "string",
-            "nullable": true
-          },
-          "prNo": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 80
-          },
-          "currency": {
-            "type": "string",
-            "maxLength": 10,
-            "default": "PHP"
-          },
-          "exchangeRate": {
-            "type": "number",
-            "minimum": 0,
-            "default": 1
-          },
-          "remarks": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 500
-          },
-          "vatInclusiveMode": {
-            "type": "string",
-            "nullable": true,
-            "maxLength": 20
-          },
-          "paymentSchedules": {
-            "nullable": true,
-            "type": "array",
-            "items": {
-              "type": "object"
-            }
-          },
-          "items": {
-            "minItems": 1,
-            "type": "array",
-            "items": {
-              "$ref": "#/components/schemas/PurchaseOrderItemDto"
-            }
-          }
-        }
       },
       "PurchaseJournalLineDto": {
         "type": "object",
