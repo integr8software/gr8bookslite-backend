@@ -8,9 +8,10 @@ import { TablePreferencesModule } from '../../../core/table-preferences/table-pr
 import { PettyCashReplenishmentController } from './petty-cash-replenishment.controller';
 import { PettyCashReplenishmentService } from './petty-cash-replenishment.service';
 import { PettyCashReplenishmentCopySourceService } from './copy-from/petty-cash-replenishment-copy-source.service';
+import { RealtimeModule } from '../../../core/realtime/realtime.module';
 
 @Module({
-  imports: [FundMaintenanceModule, PrismaModule, AccessControlModule, AuthModule, CompanyCurrencyModule, TablePreferencesModule],
+  imports: [RealtimeModule, FundMaintenanceModule, PrismaModule, AccessControlModule, AuthModule, CompanyCurrencyModule, TablePreferencesModule],
   controllers: [PettyCashReplenishmentController],
   providers: [PettyCashReplenishmentService, PettyCashReplenishmentCopySourceService],
   exports: [PettyCashReplenishmentService, PettyCashReplenishmentCopySourceService],

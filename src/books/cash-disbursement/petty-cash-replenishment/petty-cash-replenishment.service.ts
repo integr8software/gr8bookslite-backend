@@ -26,6 +26,7 @@ import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, 
 import { roundMoney } from '../../../common/utils/money.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
 import { FundLifecycleSyncService, type SpendingFundSnapshot } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
+import { RealtimeService } from '../../../core/realtime/realtime.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { resolveTaxId } from '../../../common/utils/tax.util';
 import {
@@ -93,6 +94,7 @@ export class PettyCashReplenishmentService {
     private readonly core: CoreLookupService,
     private readonly companyCurrencyService: CompanyCurrencyService,
     private readonly fundLifecycle: FundLifecycleSyncService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   async findAll(user: AuthUser, query: GetPettyCashReplenishmentListQueryDto) {
@@ -264,7 +266,7 @@ export class PettyCashReplenishmentService {
     const branchUnitId = await this.resolveBranchUnitId(companyId, dto.branchUnitId);
     const resolvedReferences = await this.resolveReferences(companyId, dto);
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const inputNo = cleanOptional(dto.transactionNo);
       let calculatedAmount = dto.amount ?? 0;
       if (dto.details && dto.details.length > 0) {
@@ -391,6 +393,8 @@ export class PettyCashReplenishmentService {
 
       return PettyCashReplenishmentMapper.toResponseDto(reloaded);
     });
+    this.realtime.signalApprovalSubmitted(companyId, PettyCashReplenishmentModuleCode, result.status);
+    return result;
   }
 
   async update(user: AuthUser, id: string, dto: UpdatePettyCashReplenishmentDto) {
@@ -426,7 +430,7 @@ export class PettyCashReplenishmentService {
 
     const resolvedReferences = await this.resolveReferences(companyId, dto as CreatePettyCashReplenishmentDto);
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const currencyCode =
         dto.currencyCode || dto.currency ? (cleanCurrencyCode(dto.currencyCode ?? dto.currency ?? 'PHP') ?? existing.currencyCode) : existing.currencyCode;
       // The fund is re-validated on every save: its status, branch or currency may have changed.
@@ -566,6 +570,8 @@ export class PettyCashReplenishmentService {
 
       return PettyCashReplenishmentMapper.toResponseDto(reloaded);
     });
+    this.realtime.signalApprovalSubmitted(companyId, PettyCashReplenishmentModuleCode, result.status);
+    return result;
   }
 
   async updateStatus(user: AuthUser, id: string, dto: UpdatePettyCashReplenishmentStatusDto) {
@@ -718,6 +724,7 @@ export class PettyCashReplenishmentService {
 
       return updatedRecord;
     });
+    this.realtime.signalApprovalSubmitted(companyId, PettyCashReplenishmentModuleCode, updated.status);
 
     return PettyCashReplenishmentMapper.toResponseDto(updated);
   }

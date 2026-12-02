@@ -11,9 +11,10 @@ import { CashAdvanceLimitService } from './services/cash-advance-limit.service';
 import { CashAdvanceSettingsController } from './settings/cash-advance-settings.controller';
 import { CashAdvanceSettingsService } from './settings/cash-advance-settings.service';
 import { ModuleSettingsModule } from '../../system-administration/module-settings/module-settings.module';
+import { RealtimeModule } from '../../../core/realtime/realtime.module';
 
 @Module({
-  imports: [PrismaModule, AccessControlModule, AuthModule, ModuleSettingsModule, CompanyCurrencyModule],
+  imports: [RealtimeModule, PrismaModule, AccessControlModule, AuthModule, ModuleSettingsModule, CompanyCurrencyModule],
   controllers: [CashAdvanceController, CashAdvanceSettingsController],
   providers: [CashAdvanceService, CashAdvanceCopySourceService, CashAdvanceSettlementService, CashAdvanceSettingsService, CashAdvanceLimitService],
   exports: [CashAdvanceService, CashAdvanceCopySourceService, CashAdvanceSettlementService, CashAdvanceSettingsService, CashAdvanceLimitService],

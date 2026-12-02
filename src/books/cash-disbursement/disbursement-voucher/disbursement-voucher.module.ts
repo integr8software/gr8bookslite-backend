@@ -17,9 +17,11 @@ import { DisbursementVoucherController } from './disbursement-voucher.controller
 import { DisbursementVoucherService } from './disbursement-voucher.service';
 import { DisbursementVoucherAccountingService } from './services/disbursement-voucher-accounting.service';
 import { DisbursementVoucherCheckReleaseService } from './services/disbursement-voucher-check-release.service';
+import { RealtimeModule } from '../../../core/realtime/realtime.module';
 
 @Module({
   imports: [
+    RealtimeModule,
     PrismaModule,
     CompanyCurrencyModule,
     AccessControlModule,

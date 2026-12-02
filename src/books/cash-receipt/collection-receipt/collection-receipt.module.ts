@@ -9,9 +9,10 @@ import { CollectionReceiptService } from './collection-receipt.service';
 import { CollectionReceiptAccountingService } from './services/collection-receipt-accounting.service';
 import { CollectionReceiptCopySourceService } from './copy-from/collection-receipt-copy-source.service';
 import { CashAdvanceModule } from '../../cash-disbursement/cash-advance/cash-advance.module';
+import { RealtimeModule } from '../../../core/realtime/realtime.module';
 
 @Module({
-  imports: [FundMaintenanceModule, PrismaModule, AccessControlModule, AuthModule, TransactionNumberSequencesModule, CashAdvanceModule],
+  imports: [RealtimeModule, FundMaintenanceModule, PrismaModule, AccessControlModule, AuthModule, TransactionNumberSequencesModule, CashAdvanceModule],
   controllers: [CollectionReceiptController],
   providers: [CollectionReceiptService, CollectionReceiptAccountingService, CollectionReceiptCopySourceService],
 })

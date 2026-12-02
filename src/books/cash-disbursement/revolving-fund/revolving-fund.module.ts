@@ -7,9 +7,10 @@ import { AuthModule } from '../../../core/auth/auth.module';
 import { TablePreferencesModule } from '../../../core/table-preferences/table-preferences.module';
 import { RevolvingFundController } from './revolving-fund.controller';
 import { RevolvingFundService } from './revolving-fund.service';
+import { RealtimeModule } from '../../../core/realtime/realtime.module';
 
 @Module({
-  imports: [FundMaintenanceModule, PrismaModule, AccessControlModule, AuthModule, CompanyCurrencyModule, TablePreferencesModule],
+  imports: [RealtimeModule, FundMaintenanceModule, PrismaModule, AccessControlModule, AuthModule, CompanyCurrencyModule, TablePreferencesModule],
   controllers: [RevolvingFundController],
   providers: [RevolvingFundService],
   exports: [RevolvingFundService],
