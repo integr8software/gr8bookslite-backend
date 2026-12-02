@@ -58,6 +58,7 @@ describe('PettyCashVoucherService', () => {
     {} as CompanyCurrencyService,
     rfpCopySourceStub,
     fundLifecycleStub,
+    { signalApprovalSubmitted: jest.fn() } as never,
   ) as unknown as PettyCashVoucherServiceInternals;
 
   it('treats only submitted statuses as requiring complete data', () => {
@@ -77,6 +78,7 @@ describe('PettyCashVoucherService', () => {
         {} as CompanyCurrencyService,
         rfpCopySourceStub,
         fundLifecycleStub,
+        { signalApprovalSubmitted: jest.fn() } as never,
       ) as unknown as PettyCashVoucherServiceInternals;
 
       await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 301n, 'PCV-301', targetStatus)).resolves.toBeUndefined();
@@ -102,6 +104,7 @@ describe('PettyCashVoucherService', () => {
         {} as CompanyCurrencyService,
         rfpCopySourceStub,
         fundLifecycleStub,
+        { signalApprovalSubmitted: jest.fn() } as never,
       ) as unknown as PettyCashVoucherServiceInternals;
 
       await expect(statusService.assertStatusChangeAllowedWhenUsed(7, 301n, 'PCV-301', targetStatus)).rejects.toThrow('PCR-42');
@@ -198,6 +201,7 @@ describe('PettyCashVoucherService', () => {
       {} as CompanyCurrencyService,
       rfpCopySourceStub,
       fundLifecycleStub,
+      { signalApprovalSubmitted: jest.fn() } as never,
     ) as unknown as PettyCashVoucherServiceInternals;
 
     const prismaWithoutWorkflow = {
@@ -212,6 +216,7 @@ describe('PettyCashVoucherService', () => {
       {} as CompanyCurrencyService,
       rfpCopySourceStub,
       fundLifecycleStub,
+      { signalApprovalSubmitted: jest.fn() } as never,
     ) as unknown as PettyCashVoucherServiceInternals;
 
     await expect(serviceWithWorkflow.resolveApprovalAwareSubmissionStatus(7, PettyCashVoucherStatus.FOR_APPROVAL, 100)).resolves.toBe(
@@ -244,7 +249,9 @@ describe('PettyCashVoucherService', () => {
       },
     } as unknown as BooksPrismaService;
     const core = { assertCompanyAccess: jest.fn().mockResolvedValue(undefined) } as unknown as CoreLookupService;
-    const pcvService = new PettyCashVoucherService(prisma, core, {} as CompanyCurrencyService, rfpCopySourceStub, fundLifecycleStub);
+    const pcvService = new PettyCashVoucherService(prisma, core, {} as CompanyCurrencyService, rfpCopySourceStub, fundLifecycleStub, {
+      signalApprovalSubmitted: jest.fn(),
+    } as never);
 
     const result = await pcvService.findCopyFromCandidates({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, {});
     expect(result.records[0].fundId).toBe('2');
@@ -300,7 +307,9 @@ describe('PettyCashVoucherService', () => {
       findManyAuditLogs: jest.fn().mockResolvedValue(auditLogs),
       countAuditLog: jest.fn().mockResolvedValue(1),
     } as unknown as CoreLookupService;
-    const pcvService = new PettyCashVoucherService(prisma, core, {} as CompanyCurrencyService, rfpCopySourceStub, fundLifecycleStub);
+    const pcvService = new PettyCashVoucherService(prisma, core, {} as CompanyCurrencyService, rfpCopySourceStub, fundLifecycleStub, {
+      signalApprovalSubmitted: jest.fn(),
+    } as never);
 
     const historyResult = await pcvService.getApprovalHistory({ id: 1, companyId: 7, role: AppRole.SUPER_ADMIN, permissions: [] } as never, '301');
     expect(historyResult.history.approvers).toHaveLength(1);
@@ -398,6 +407,7 @@ describe('PettyCashVoucherService Release Cash by fund accounting method (decisi
       {} as CompanyCurrencyService,
       rfpCopySourceStub,
       fundLifecycle as never,
+      { signalApprovalSubmitted: jest.fn() } as never,
     );
     return { service, tx, fundLifecycle };
   }

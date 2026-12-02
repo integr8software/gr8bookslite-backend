@@ -13,6 +13,7 @@ import { parseManilaDateTime } from '../../../common/utils/date.util';
 import { roundMoney } from '../../../common/utils/money.util';
 import { cleanOptional } from '../../../common/utils/string-normalization.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { RealtimeService } from '../../../core/realtime/realtime.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import {
   generateTemporaryTransactionNumberForCompanyBranch,
@@ -189,6 +190,7 @@ export class PcfRfCountSheetService {
     private readonly core: CoreLookupService,
     private readonly sources: PcfRfCountSheetSourcesService,
     @Optional() private readonly fundLifecycle?: FundLifecycleSyncService,
+    @Optional() private readonly realtime?: RealtimeService,
   ) {}
 
   async suggestSheetNumber(user: AuthUser, fundType: string, branchUnitId?: number) {
@@ -327,7 +329,7 @@ export class PcfRfCountSheetService {
     const cash = buildDenominationRows(dto.denominations ?? []);
     const now = new Date();
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       const fund = await this.resolveSheetFund(tx, companyId, fundType, dto.fundId);
       const purpose = await this.resolveCountPurpose(tx, companyId, fund, dto.countPurpose, dto.incomingCustodianPartyId);
       const pulled = await this.pullSources(tx, companyId, fund, assertCountedAtNotFuture(toCountedAt(dto.countDate, dto.countTime)), dto.onHandCheckKeys);
@@ -386,6 +388,8 @@ export class PcfRfCountSheetService {
       );
       return this.toResponse(created, await this.actorNames([created]));
     });
+    this.realtime?.signalApprovalSubmitted(companyId, PcfRfCountSheetModuleCode, result.status);
+    return result;
   }
 
   async update(user: AuthUser, id: string, dto: UpdatePcfRfCountSheetDto) {
@@ -404,7 +408,7 @@ export class PcfRfCountSheetService {
     const fundType = this.parseFundType(existing.fundType);
     const now = new Date();
 
-    return this.prisma.$transaction(async (tx) => {
+    const result = await this.prisma.$transaction(async (tx) => {
       // Legacy sheets saved before funds pick a fund on their next edit.
       const fund = await this.resolveSheetFund(tx, companyId, fundType, dto.fundId ?? existing.fundId?.toString());
       const purpose = await this.resolveCountPurpose(
@@ -480,6 +484,8 @@ export class PcfRfCountSheetService {
       );
       return this.toResponse(updated, await this.actorNames([updated]));
     });
+    this.realtime?.signalApprovalSubmitted(companyId, PcfRfCountSheetModuleCode, result.status);
+    return result;
   }
 
   async updateStatus(user: AuthUser, id: string, dto: UpdatePcfRfCountSheetStatusDto) {
@@ -539,6 +545,7 @@ export class PcfRfCountSheetService {
       );
       return record;
     });
+    this.realtime?.signalApprovalSubmitted(companyId, PcfRfCountSheetModuleCode, updated.status);
     return this.toResponse(updated, await this.actorNames([updated]));
   }
 

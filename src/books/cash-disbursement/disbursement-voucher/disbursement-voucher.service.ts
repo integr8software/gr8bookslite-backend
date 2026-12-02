@@ -38,6 +38,7 @@ import { toJsonInput } from '../../../common/utils/prisma-json.util';
 import { cleanCurrencyCode, cleanOptional } from '../../../common/utils/string-normalization.util';
 import { AuditLogDetails, getApprovalHistory, getAuditTrail, ServiceAuditInput, writeModuleAuditEvent } from '../../../common/utils/audit-trail.util';
 import { BooksPrismaService } from '../../../prisma/books-prisma.service';
+import { RealtimeService } from '../../../core/realtime/realtime.service';
 import { FundLifecycleSyncService } from '../../maintenance/fund-maintenance/services/fund-lifecycle-sync.service';
 import { assertVoucherBankCheckNumbersAvailable } from '../../maintenance/bank-masterfile/bank-masterfile.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
@@ -118,6 +119,7 @@ export class DisbursementVoucherService {
     private readonly revolvingFundReplenishmentCopySourceService: RevolvingFundReplenishmentCopySourceService,
     private readonly requestForPaymentCopySourceService: RequestForPaymentCopySourceService,
     private readonly fundLifecycle: FundLifecycleSyncService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   async findAll(user: AuthUser, query: GetDisbursementVoucherListQueryDto) {
@@ -445,6 +447,7 @@ export class DisbursementVoucherService {
 
         return (await this.attachJournalEntries([saved], tx))[0];
       });
+      this.realtime.signalApprovalSubmitted(companyId, DisbursementVoucherReferenceType, voucher.status);
 
       const mapped = (await this.mapWithAuditUsers([voucher]))[0];
       const permissions = this.getPermissions(user, companyId);
@@ -765,6 +768,7 @@ export class DisbursementVoucherService {
 
         return (await this.attachJournalEntries([saved], tx))[0];
       });
+      this.realtime.signalApprovalSubmitted(companyId, DisbursementVoucherReferenceType, voucher.status);
 
       const mapped = (await this.mapWithAuditUsers([voucher]))[0];
       const permissions = this.getPermissions(user, companyId);
@@ -915,6 +919,7 @@ export class DisbursementVoucherService {
 
       return updated;
     });
+    this.realtime.signalApprovalSubmitted(companyId, DisbursementVoucherReferenceType, voucher.status);
 
     const saved = (await this.attachJournalEntries([voucher]))[0];
     const mapped = (await this.mapWithAuditUsers([saved]))[0];

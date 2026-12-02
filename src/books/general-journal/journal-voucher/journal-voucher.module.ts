@@ -16,9 +16,11 @@ import { JournalVoucherService } from './journal-voucher.service';
 import { JournalVoucherAccountingService } from './services/journal-voucher-accounting.service';
 import { JournalVoucherLookupService } from './services/journal-voucher-lookup.service';
 import { JournalVoucherImportAnalysisService } from './journal-voucher-import-analysis.service';
+import { RealtimeModule } from '../../../core/realtime/realtime.module';
 
 @Module({
   imports: [
+    RealtimeModule,
     CashAdvanceModule,
     ConfigModule,
     FundMaintenanceModule,

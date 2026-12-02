@@ -1,4 +1,5 @@
 import { writeAuditEvent } from '../../../common/utils/audit-trail.util';
+import { RealtimeService } from '../../../core/realtime/realtime.service';
 import { CoreLookupService } from '../../../core/access/core-lookup.service';
 import { BadRequestException, ConflictException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { CompanyUnitType, MembershipRole, MembershipStatus } from '#gr8neo/prisma/core';
@@ -93,6 +94,7 @@ export class AccountsPayableVoucherService {
     private readonly companyCurrencyService: CompanyCurrencyService,
     private readonly accountingService: AccountsPayableVoucherAccountingService,
     private readonly journalVoucherCopySourceService: JournalVoucherCopySourceService,
+    private readonly realtime: RealtimeService,
   ) {}
 
   async findAll(user: AuthUser, query: GetAccountsPayableVoucherListQueryDto) {
@@ -171,7 +173,7 @@ export class AccountsPayableVoucherService {
     });
 
     try {
-      return await this.prisma.$transaction(async (tx) => {
+      const result = await this.prisma.$transaction(async (tx) => {
         const temporaryId =
           legacyTemporaryId ??
           (await generateTemporaryTransactionNumberForCompanyBranch(
@@ -268,6 +270,8 @@ export class AccountsPayableVoucherService {
           permissions: this.getPermissions(user, companyId),
         };
       });
+      this.realtime.signalApprovalSubmitted(companyId, AccountsPayableVoucherReferenceType, result.voucher.status);
+      return result;
     } catch (error) {
       this.throwFriendlyPrismaError(error);
       throw error;
@@ -399,6 +403,7 @@ export class AccountsPayableVoucherService {
 
         return (await this.attachJournalEntries([saved], tx))[0];
       });
+      this.realtime.signalApprovalSubmitted(companyId, AccountsPayableVoucherReferenceType, voucher.status);
 
       return {
         message: 'Accounts payable voucher updated successfully.',
@@ -462,6 +467,7 @@ export class AccountsPayableVoucherService {
       );
       return saved;
     });
+    this.realtime.signalApprovalSubmitted(companyId, AccountsPayableVoucherReferenceType, voucher.status);
     const saved = (await this.attachJournalEntries([voucher]))[0];
 
     return {

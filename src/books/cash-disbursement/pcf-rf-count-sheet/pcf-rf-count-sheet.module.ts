@@ -8,9 +8,10 @@ import { TablePreferencesModule } from '../../../core/table-preferences/table-pr
 import { PcfRfCountSheetController } from './pcf-rf-count-sheet.controller';
 import { PcfRfCountSheetService } from './pcf-rf-count-sheet.service';
 import { PcfRfCountSheetSourcesService } from './services/pcf-rf-count-sheet-sources.service';
+import { RealtimeModule } from '../../../core/realtime/realtime.module';
 
 @Module({
-  imports: [FundMaintenanceModule, PrismaModule, AccessControlModule, AuthModule, CompanyCurrencyModule, TablePreferencesModule],
+  imports: [RealtimeModule, FundMaintenanceModule, PrismaModule, AccessControlModule, AuthModule, CompanyCurrencyModule, TablePreferencesModule],
   controllers: [PcfRfCountSheetController],
   providers: [PcfRfCountSheetService, PcfRfCountSheetSourcesService],
   exports: [PcfRfCountSheetService],
