@@ -85,8 +85,18 @@ describe('PaymongoWebhookService AUTO renewal invoices', () => {
       create: jest.fn().mockResolvedValue({ id: BigInt(1) }),
       update: jest.fn().mockResolvedValue({}),
     };
+    // A tiny invoice store so status reads see what earlier events committed.
+    const invoices = new Map<string, { status: string }>();
     const tx = {
-      subscriptionInvoice: { findUnique: jest.fn().mockResolvedValue(null), upsert: jest.fn().mockResolvedValue({}) },
+      $executeRaw: jest.fn().mockResolvedValue(1),
+      subscriptionInvoice: {
+        findUnique: jest.fn(({ where }: { where: { externalInvoiceId: string } }) => Promise.resolve(invoices.get(where.externalInvoiceId) ?? null)),
+        upsert: jest.fn(({ where, update, create }: { where: { externalInvoiceId: string }; update: { status?: string }; create: { status: string } }) => {
+          const existing = invoices.get(where.externalInvoiceId);
+          invoices.set(where.externalInvoiceId, existing ? { status: update.status ?? existing.status } : { status: create.status });
+          return Promise.resolve({});
+        }),
+      },
       companySubscription: { update: jest.fn().mockResolvedValue({}) },
     };
     const persistence = {
@@ -110,7 +120,7 @@ describe('PaymongoWebhookService AUTO renewal invoices', () => {
       {} as never,
       billingService as never,
     );
-    return { service, tx, billingService };
+    return { service, tx, billingService, invoices };
   }
 
   function signedInvoice(eventType: string, status: string, periodStartAt: Date, eventId = `evt_${eventType}`) {
@@ -127,17 +137,14 @@ describe('PaymongoWebhookService AUTO renewal invoices', () => {
 
   beforeEach(() => jest.mocked(applyScheduledAddOnCancellations).mockClear());
 
-  it('removes scheduled add-ons when a PayMongo renewal invoice is paid, after billing the extras', async () => {
+  it('removes scheduled add-ons in the PAID transaction, then bills the extras without them', async () => {
     const m = build();
     const { rawBody, header } = signedInvoice('subscription.invoice.paid', 'paid', new Date('2026-12-01T00:00:00.000Z'));
 
     await m.service.handleWebhook(rawBody, header);
 
-    expect(m.billingService.chargeRenewalAddOns).toHaveBeenCalled();
     expect(applyScheduledAddOnCancellations).toHaveBeenCalledWith(m.tx, 20, null);
-    expect(m.billingService.chargeRenewalAddOns.mock.invocationCallOrder[0]).toBeLessThan(
-      jest.mocked(applyScheduledAddOnCancellations).mock.invocationCallOrder[0],
-    );
+    expect(m.billingService.chargeRenewalAddOns).toHaveBeenCalled();
   });
 
   it('does not remove scheduled add-ons for an unpaid invoice or an invoice of an earlier period', async () => {
@@ -159,11 +166,47 @@ describe('PaymongoWebhookService AUTO renewal invoices', () => {
     expect(applyScheduledAddOnCancellations).toHaveBeenCalledTimes(1);
 
     // An item scheduled after the renewal must stay: the invoice is already PAID when the next event arrives.
-    m.tx.subscriptionInvoice.findUnique.mockResolvedValue({ status: 'PAID' });
     const second = signedInvoice('subscription.invoice.paid', 'paid', new Date('2026-12-01T00:00:00.000Z'), 'evt_redelivered');
     await m.service.handleWebhook(second.rawBody, second.header);
 
     expect(m.tx.subscriptionInvoice.findUnique).toHaveBeenCalledWith({ where: { externalInvoiceId: 'inv_1' }, select: { status: true } });
+    expect(applyScheduledAddOnCancellations).toHaveBeenCalledTimes(1);
+  });
+
+  it('removals commit with the PAID transition even if chargeRenewalAddOns then fails', async () => {
+    const m = build();
+    m.billingService.chargeRenewalAddOns.mockRejectedValueOnce(new Error('PayMongo down'));
+    const paid = signedInvoice('subscription.invoice.paid', 'paid', new Date('2026-12-01T00:00:00.000Z'));
+
+    await expect(m.service.handleWebhook(paid.rawBody, paid.header)).rejects.toThrow();
+
+    // The removals ran in the same transaction that recorded PAID, and before the failing charge.
+    const removalTx = jest.mocked(applyScheduledAddOnCancellations).mock.calls[0]?.[0];
+    expect(removalTx).toBe(m.tx);
+    expect(jest.mocked(applyScheduledAddOnCancellations).mock.invocationCallOrder[0]).toBeLessThan(
+      m.billingService.chargeRenewalAddOns.mock.invocationCallOrder[0],
+    );
+    expect(m.tx.subscriptionInvoice.upsert).toHaveBeenCalledTimes(1);
+    expect(m.tx.$executeRaw).toHaveBeenCalled();
+
+    // Redelivery: the invoice is already PAID, so nothing re-applies, and the charge is retried.
+    await m.service.handleWebhook(paid.rawBody, paid.header);
+    expect(applyScheduledAddOnCancellations).toHaveBeenCalledTimes(1);
+    expect(m.billingService.chargeRenewalAddOns).toHaveBeenCalledTimes(2);
+  });
+
+  it('a late non-paid invoice event does not downgrade a PAID invoice', async () => {
+    const m = build();
+    const paid = signedInvoice('subscription.invoice.paid', 'paid', new Date('2026-12-01T00:00:00.000Z'));
+    await m.service.handleWebhook(paid.rawBody, paid.header);
+
+    const late = signedInvoice('subscription.invoice.finalized', 'open', new Date('2026-12-01T00:00:00.000Z'), 'evt_late');
+    await m.service.handleWebhook(late.rawBody, late.header);
+    expect(m.invoices.get('inv_1')?.status).toBe('PAID');
+
+    // So a later PAID redelivery is still not a new transition.
+    const again = signedInvoice('subscription.invoice.paid', 'paid', new Date('2026-12-01T00:00:00.000Z'), 'evt_again');
+    await m.service.handleWebhook(again.rawBody, again.header);
     expect(applyScheduledAddOnCancellations).toHaveBeenCalledTimes(1);
   });
 });

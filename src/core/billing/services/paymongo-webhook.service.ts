@@ -255,8 +255,14 @@ export class PaymongoWebhookService {
     const paymentIntent = readProviderObject(attributes.payment_intent);
     const invoiceStatus = this.mapProviderInvoiceStatus(readProviderString(attributes.status), event.eventType);
 
-    const previousInvoiceStatus = await this.prisma.$transaction(async (tx) => {
+    const invoicePeriodStart = readProviderUnixDate(attributes.period_start_at);
+    const isStaleInvoice = Boolean(invoicePeriodStart && subscription.currentPeriodStartAt && invoicePeriodStart < subscription.currentPeriodStartAt);
+
+    await this.prisma.$transaction(async (tx) => {
+      // Serializes events for one invoice so exactly one of them sees the not-PAID -> PAID transition.
+      await tx.$executeRaw(Prisma.sql`SELECT pg_advisory_xact_lock(hashtext(${`paymongo-invoice:${invoiceId}`}))`);
       const previous = await tx.subscriptionInvoice.findUnique({ where: { externalInvoiceId: invoiceId }, select: { status: true } });
+      const wasPaid = previous?.status === SubscriptionInvoiceStatus.PAID;
 
       await tx.subscriptionInvoice.upsert({
         where: {
@@ -264,7 +270,8 @@ export class PaymongoWebhookService {
         },
         update: {
           externalPaymentIntentId: readProviderString(paymentIntent?.id) ?? readProviderString(attributes.payment_intent_id),
-          status: this.mapProviderInvoiceStatus(readProviderString(attributes.status), event.eventType),
+          // PAID is final: a late created/finalized event must not reopen it (that would re-enable the transition below).
+          status: wasPaid ? SubscriptionInvoiceStatus.PAID : invoiceStatus,
           billingReason: readProviderString(attributes.billing_reason),
           currency: readProviderString(attributes.currency) ?? 'PHP',
           amountDueInCents: readProviderNumber(attributes.amount_due),
@@ -305,7 +312,11 @@ export class PaymongoWebhookService {
         },
       });
 
-      return previous?.status ?? null;
+      // The paid PayMongo renewal starts a new period: end the add-ons scheduled for the previous one, committed together
+      // with PAID so a failure later in this event cannot lose them. Repeat PAID events and older-period invoices skip this.
+      if (invoiceStatus === SubscriptionInvoiceStatus.PAID && !wasPaid && !isStaleInvoice) {
+        await applyScheduledAddOnCancellations(tx, subscription.companyId, null);
+      }
     });
 
     // PayMongo charged only the plan amount; collect add-ons and extra units separately (once per period).
@@ -314,15 +325,6 @@ export class PaymongoWebhookService {
         periodStartAt: readProviderUnixDate(attributes.period_start_at),
         periodEndAt: readProviderUnixDate(attributes.period_end_at),
       });
-    }
-
-    // The paid PayMongo renewal starts a new period; end the add-ons scheduled for the previous one (skip invoices of older periods).
-    const invoicePeriodStart = readProviderUnixDate(attributes.period_start_at);
-    const isStaleInvoice = Boolean(invoicePeriodStart && subscription.currentPeriodStartAt && invoicePeriodStart < subscription.currentPeriodStartAt);
-    // Only the event that turns the invoice PAID applies them; a repeat PAID event would remove items scheduled after the renewal.
-    const becamePaid = invoiceStatus === SubscriptionInvoiceStatus.PAID && previousInvoiceStatus !== SubscriptionInvoiceStatus.PAID;
-    if (becamePaid && !isStaleInvoice) {
-      await this.prisma.$transaction((tx) => applyScheduledAddOnCancellations(tx, subscription.companyId, null));
     }
   }
 
