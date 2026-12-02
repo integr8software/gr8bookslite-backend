@@ -263,6 +263,12 @@ export const ModuleCatalog: ModuleCatalogEntry[] = [
     type: TransactionRegistry,
   },
   {
+    code: 'BD',
+    name: 'Bank Deposit',
+    icon: 'cashIn',
+    type: TransactionRegistry,
+  },
+  {
     code: 'PDCW',
     name: 'Post Dated Check',
     icon: 'cashIn',
