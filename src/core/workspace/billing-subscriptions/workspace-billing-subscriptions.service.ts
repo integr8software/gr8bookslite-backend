@@ -28,7 +28,11 @@ import {
   mapWorkspaceBillingPaymentMethod,
 } from './mappers/workspace-billing-subscription.mapper';
 import { UsageAddOnPriceQuery } from './utils/billing-quote.util';
-import { WorkspaceBillingSubscriptionCompanyInclude } from './prisma/workspace-billing-subscription.include';
+import {
+  WorkspaceBillingMembershipSelect,
+  WorkspaceBillingSubscriptionCompanyInclude,
+  WorkspaceBillingSubscriptionListInclude,
+} from './prisma/workspace-billing-subscription.include';
 
 @Injectable()
 export class WorkspaceBillingSubscriptionsService {
@@ -56,13 +60,40 @@ export class WorkspaceBillingSubscriptionsService {
                 },
               },
             },
-      include: WorkspaceBillingSubscriptionCompanyInclude,
+      include: WorkspaceBillingSubscriptionListInclude,
       orderBy: { createdAt: 'desc' },
     });
 
+    // Same rule as assertCanManageCompanyBilling, resolved once for all companies.
+    const billableCompanyIds =
+      user.role === AppRole.SUPER_ADMIN
+        ? companies.map((company) => company.id)
+        : (
+            await this.prisma.membership.findMany({
+              where: { userId: user.id, role: MembershipRole.ADMIN, status: { not: MembershipStatus.REMOVED } },
+              select: { companyId: true },
+            })
+          ).map((membership) => membership.companyId);
+    const billable = new Set(billableCompanyIds);
+    const memberships =
+      billable.size === 0
+        ? []
+        : await this.prisma.membership.findMany({
+            where: { companyId: { in: [...billable] }, status: { not: MembershipStatus.REMOVED } },
+            select: { companyId: true, ...WorkspaceBillingMembershipSelect },
+            orderBy: [{ userId: 'asc' }],
+          });
+
     const now = new Date();
     const usageAddOns = await this.prisma.addOn.findMany(UsageAddOnPriceQuery);
-    const mappedCompanies = companies.map((company) => mapWorkspaceBillingCompanySubscription(company, now, usageAddOns));
+    const mappedCompanies = companies.map((company) => {
+      const mapped = mapWorkspaceBillingCompanySubscription(
+        { ...company, memberships: memberships.filter((membership) => membership.companyId === company.id) },
+        now,
+        usageAddOns,
+      );
+      return billable.has(company.id) ? mapped : { ...mapped, cancellableAddOns: { users: [], units: [], modules: [] } };
+    });
     const summary = buildWorkspaceBillingSubscriptionSummary(mappedCompanies);
 
     const paymentMethodsByExternalId = new Map<string, WorkspaceBillingPaymentMethodItemResponseDto>();
@@ -205,32 +236,26 @@ export class WorkspaceBillingSubscriptionsService {
     const periodStart = existingEnd && existingEnd.getTime() > now.getTime() ? existingEnd : now;
     const periodEnd = this.advanceBillingPeriod(periodStart, subscription.billingCycle, subscription.planPrice);
 
-    await this.prisma.companySubscription.update({
-      where: {
-        id: subscription.id,
-      },
-      data: {
-        status: SubscriptionStatus.ACTIVE,
-        currentPeriodStartAt: periodStart,
-        nextBillingAt: periodEnd,
-        endsAt: periodEnd,
-        cancelAtPeriodEnd: false,
-        canceledAt: null,
-      },
-    });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.companySubscription.update({
+        where: { id: subscription.id },
+        data: {
+          status: SubscriptionStatus.ACTIVE,
+          currentPeriodStartAt: periodStart,
+          nextBillingAt: periodEnd,
+          endsAt: periodEnd,
+          cancelAtPeriodEnd: false,
+          canceledAt: null,
+        },
+      });
+      await tx.company.update({ where: { id: companyId }, data: { status: CompanyStatus.ACTIVE, isActive: true } });
 
-    await this.prisma.company.update({
-      where: {
-        id: companyId,
-      },
-      data: {
-        status: CompanyStatus.ACTIVE,
-        isActive: true,
-      },
+      // Scheduled add-ons end when the new period starts. An early renewal starts it in the future, so the
+      // PayMongo invoice.paid path applies them then instead.
+      if (periodStart.getTime() <= now.getTime()) {
+        await applyScheduledAddOnCancellations(tx, companyId, user.id, now);
+      }
     });
-
-    // The period moved forward, so add-ons scheduled to end with the previous one go now.
-    await this.prisma.$transaction((tx) => applyScheduledAddOnCancellations(tx, companyId, user.id, now));
 
     const updatedCompany = await this.findCompanyWithSubscriptionOrThrow(companyId);
     return mapWorkspaceBillingCompanySubscription(updatedCompany, now, await this.prisma.addOn.findMany(UsageAddOnPriceQuery));

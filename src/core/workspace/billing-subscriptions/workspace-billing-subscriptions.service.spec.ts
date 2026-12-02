@@ -89,6 +89,7 @@ describe('WorkspaceBillingSubscriptionsService', () => {
   function createService(options?: {
     findManyImpl?: (args: { where?: unknown }) => Promise<unknown[]>;
     findUniqueImpl?: (args: { where?: unknown }) => Promise<unknown>;
+    membershipFindManyImpl?: (args: { where?: Record<string, unknown> }) => Promise<unknown[]>;
   }) {
     const companyFindMany = jest.fn(options?.findManyImpl ?? (() => Promise.resolve([])));
     const companyFindUnique = jest.fn(options?.findUniqueImpl ?? (() => Promise.resolve(buildMockCompany())));
@@ -97,6 +98,9 @@ describe('WorkspaceBillingSubscriptionsService', () => {
     const paymentMethodUpsert = jest.fn(() => Promise.resolve({}));
     const paymentMethodUpdateMany = jest.fn(() => Promise.resolve({}));
     const membershipFindUnique = jest.fn(() => Promise.resolve({ role: MembershipRole.ADMIN, status: MembershipStatus.ACTIVE }));
+    const membershipFindMany = jest.fn(options?.membershipFindManyImpl ?? (() => Promise.resolve([])));
+    // A distinct client, so tests can tell writes made inside the transaction from writes outside it.
+    const tx = { companySubscription: { update: jest.fn(() => Promise.resolve({})) }, company: { update: jest.fn(() => Promise.resolve({})) } };
 
     const prisma = {
       addOn: { findMany: jest.fn().mockResolvedValue([]) },
@@ -112,8 +116,8 @@ describe('WorkspaceBillingSubscriptionsService', () => {
         upsert: paymentMethodUpsert,
         updateMany: paymentMethodUpdateMany,
       },
-      membership: { findUnique: membershipFindUnique },
-      $transaction: jest.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
+      membership: { findUnique: membershipFindUnique, findMany: membershipFindMany },
+      $transaction: jest.fn((fn: (client: unknown) => unknown) => fn(tx)),
     };
 
     const service = new WorkspaceBillingSubscriptionsService(prisma as never, { record: jest.fn() } as never);
@@ -125,6 +129,8 @@ describe('WorkspaceBillingSubscriptionsService', () => {
       subscriptionUpdate,
       paymentMethodUpsert,
       paymentMethodUpdateMany,
+      membershipFindMany,
+      tx,
     };
   }
 
@@ -181,6 +187,49 @@ describe('WorkspaceBillingSubscriptionsService', () => {
     expect(response.companies).toEqual([]);
   });
 
+  describe('findAll cancellableAddOns scope', () => {
+    const memberUser = { id: 30, role: AppRole.USER, companyId: 1 } as AuthUser;
+    const memberRow = { companyId: 1, userId: 30, role: MembershipRole.USER, cancelAtPeriodEnd: false, user: { name: 'Member', email: 'member@x.com' } };
+    const company = () =>
+      buildMockCompany({ memberships: undefined, units: [{ id: 4, name: 'Cebu', type: CompanyUnitType.BRANCH, cancelAtPeriodEnd: false }] });
+
+    it('findAll returns empty cancellableAddOns for a non-admin member', async () => {
+      const { service, membershipFindMany } = createService({
+        findManyImpl: () => Promise.resolve([company()]),
+        // First call: the caller's admin memberships (none). Any later call must not be scoped to company 1.
+        membershipFindManyImpl: () => Promise.resolve([]),
+      });
+
+      const response = await service.findAll(memberUser);
+
+      expect(response.companies[0]?.cancellableAddOns).toEqual({ users: [], units: [], modules: [] });
+      expect(JSON.stringify(response)).not.toContain('member@x.com');
+      expect(membershipFindMany).toHaveBeenCalledTimes(1);
+      expect(membershipFindMany.mock.calls[0]?.[0]?.where).toEqual(
+        expect.objectContaining({ userId: 30, role: MembershipRole.ADMIN, status: { not: MembershipStatus.REMOVED } }),
+      );
+    });
+
+    it('findAll returns cancellableAddOns for a company admin', async () => {
+      const adminUser = { id: 25, role: AppRole.ADMIN, companyId: 1 } as AuthUser;
+      const { service, companyFindMany, membershipFindMany } = createService({
+        findManyImpl: () => Promise.resolve([company(), buildMockCompany({ id: 2, memberships: undefined, subscriptions: [] })]),
+        membershipFindManyImpl: ({ where }) => Promise.resolve(where?.userId === 25 ? [{ companyId: 1 }] : [memberRow]),
+      });
+
+      const response = await service.findAll(adminUser);
+
+      expect(companyFindMany.mock.calls[0]?.[0]).not.toHaveProperty('include.memberships');
+      expect(membershipFindMany).toHaveBeenCalledTimes(2);
+      expect(membershipFindMany.mock.calls[1]?.[0]?.where).toEqual(expect.objectContaining({ companyId: { in: [1] } }));
+      expect(response.companies[0]?.cancellableAddOns.users).toEqual([
+        { userId: 30, name: 'Member', email: 'member@x.com', role: MembershipRole.USER, cancelAtPeriodEnd: false },
+      ]);
+      expect(response.companies[0]?.cancellableAddOns.units).toHaveLength(1);
+      expect(response.companies[1]?.cancellableAddOns).toEqual({ users: [], units: [], modules: [] });
+    });
+  });
+
   it('updates payment method to AUTO mode and upserts default card', async () => {
     const { service, paymentMethodUpsert, subscriptionUpdate } = createService();
 
@@ -224,22 +273,37 @@ describe('WorkspaceBillingSubscriptionsService', () => {
     });
   });
 
-  it('renews subscription in AUTO mode and advances billing period', async () => {
-    const { service, subscriptionUpdate, companyUpdate } = createService();
+  it('renew after the period ended removes scheduled add-ons in the same transaction', async () => {
+    const { service, subscriptionUpdate, companyUpdate, tx } = createService();
+    jest.mocked(applyScheduledAddOnCancellations).mockClear();
 
     await service.renewSubscription(superAdminUser, 1);
 
-    // Advancing the period ends the add-ons scheduled for cancellation.
-    expect(applyScheduledAddOnCancellations).toHaveBeenCalledWith(expect.anything(), 1, superAdminUser.id, expect.any(Date));
-
-    expect(subscriptionUpdate).toHaveBeenCalledTimes(1);
-    expect(companyUpdate).toHaveBeenCalledWith({
+    expect(applyScheduledAddOnCancellations).toHaveBeenCalledWith(tx, 1, superAdminUser.id, expect.any(Date));
+    expect(tx.companySubscription.update).toHaveBeenCalledTimes(1);
+    expect(tx.company.update).toHaveBeenCalledWith({
       where: { id: 1 },
       data: {
         status: CompanyStatus.ACTIVE,
         isActive: true,
       },
     });
+    expect(subscriptionUpdate).not.toHaveBeenCalled();
+    expect(companyUpdate).not.toHaveBeenCalled();
+  });
+
+  it('renew before the period ends does not remove scheduled add-ons', async () => {
+    const future = new Date(Date.now() + 10 * 24 * 60 * 60 * 1000);
+    const company = buildMockCompany();
+    company.subscriptions[0] = { ...company.subscriptions[0], endsAt: future, nextBillingAt: future };
+    const { service, tx } = createService({ findUniqueImpl: () => Promise.resolve(company) });
+    jest.mocked(applyScheduledAddOnCancellations).mockClear();
+
+    await service.renewSubscription(superAdminUser, 1);
+
+    expect(tx.companySubscription.update).toHaveBeenCalledWith(expect.objectContaining({ data: expect.objectContaining({ currentPeriodStartAt: future }) }));
+    // The paid invoice for the new period applies them once that period starts.
+    expect(applyScheduledAddOnCancellations).not.toHaveBeenCalled();
   });
 
   it('cancels and reactivates subscription at period end', async () => {
