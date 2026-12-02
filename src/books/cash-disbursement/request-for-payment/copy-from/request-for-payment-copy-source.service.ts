@@ -18,7 +18,7 @@ import {
 } from '../utils/request-for-payment-balance.util';
 import { getAllowedVoucherTypes } from '../utils/request-for-payment-voucher-rules.util';
 import { GetRequestForPaymentVoucherCandidatesQueryDto } from './dto/get-request-for-payment-voucher-candidates-query.dto';
-import type { RequestForPaymentVoucherCandidatesResponseDto } from './dto/request-for-payment-voucher-candidate.dto';
+import type { RequestForPaymentVoucherCandidatesResponseDto } from './dto/request-for-payment-voucher-candidate-response.dto';
 
 /** Display label of the Request for Payment Copy From source. */
 export const RequestForPaymentCopySourceLabel = 'Request for Payment';

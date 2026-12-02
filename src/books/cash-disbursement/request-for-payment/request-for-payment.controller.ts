@@ -12,7 +12,7 @@ import { UpdateRequestForPaymentStatusDto } from './dto/update-request-for-payme
 import { RequestForPaymentService } from './request-for-payment.service';
 import { RequestForPaymentCopySourceService } from './copy-from/request-for-payment-copy-source.service';
 import { GetRequestForPaymentVoucherCandidatesQueryDto } from './copy-from/dto/get-request-for-payment-voucher-candidates-query.dto';
-import { RequestForPaymentVoucherCandidatesResponseDto } from './copy-from/dto/request-for-payment-voucher-candidate.dto';
+import { RequestForPaymentVoucherCandidatesResponseDto } from './copy-from/dto/request-for-payment-voucher-candidate-response.dto';
 
 @ApiTags('Request for Payment')
 @ApiBearerAuth()
