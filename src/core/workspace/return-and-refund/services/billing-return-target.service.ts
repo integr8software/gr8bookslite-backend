@@ -41,7 +41,12 @@ export class BillingReturnTargetService {
         }
         if (membership.role === MembershipRole.ADMIN) {
           const otherAdmins = await db.membership.count({
-            where: { companyId: target.companyId, role: MembershipRole.ADMIN, status: { not: MembershipStatus.REMOVED }, userId: { not: target.targetUserId ?? 0 } },
+            where: {
+              companyId: target.companyId,
+              role: MembershipRole.ADMIN,
+              status: { not: MembershipStatus.REMOVED },
+              userId: { not: target.targetUserId ?? 0 },
+            },
           });
           if (otherAdmins === 0) throw new BadRequestException('Cannot remove the last company admin.');
         }
@@ -98,7 +103,14 @@ export class BillingReturnTargetService {
         const now = new Date();
         await this.prisma.companySubscription.update({
           where: { id: subscription.id },
-          data: { status: SubscriptionStatus.CANCELED, canceledAt: now, endsAt: now, autoRenew: false, cancelAtPeriodEnd: false, billingMode: BillingMode.MANUAL },
+          data: {
+            status: SubscriptionStatus.CANCELED,
+            canceledAt: now,
+            endsAt: now,
+            autoRenew: false,
+            cancelAtPeriodEnd: false,
+            billingMode: BillingMode.MANUAL,
+          },
         });
         await this.auditLogsService.record({
           actorUserId: actor.id,

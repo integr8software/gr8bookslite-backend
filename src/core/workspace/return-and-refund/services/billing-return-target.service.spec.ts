@@ -10,18 +10,20 @@ describe('BillingReturnTargetService', () => {
   function createService(overrides: { membership?: unknown; otherAdmins?: number; unit?: unknown; subscription?: unknown } = {}) {
     const db = {
       membership: {
-        findUnique: jest.fn().mockResolvedValue(
-          overrides.membership === undefined
-            ? { role: MembershipRole.MEMBER, status: MembershipStatus.ACTIVE, user: { name: 'Ana' }, company: { name: 'Acme' } }
-            : overrides.membership,
-        ),
+        findUnique: jest
+          .fn()
+          .mockResolvedValue(
+            overrides.membership === undefined
+              ? { role: MembershipRole.USER, status: MembershipStatus.ACTIVE, user: { name: 'Ana' }, company: { name: 'Acme' } }
+              : overrides.membership,
+          ),
         count: jest.fn().mockResolvedValue(overrides.otherAdmins ?? 1),
         update: jest.fn().mockResolvedValue({}),
       },
       companyUnit: {
-        findUnique: jest.fn().mockResolvedValue(
-          overrides.unit === undefined ? { companyId: 10, isActive: true, type: CompanyUnitType.BRANCH, name: 'Cebu' } : overrides.unit,
-        ),
+        findUnique: jest
+          .fn()
+          .mockResolvedValue(overrides.unit === undefined ? { companyId: 10, isActive: true, type: CompanyUnitType.BRANCH, name: 'Cebu' } : overrides.unit),
       },
       companySubscription: {
         findFirst: jest.fn().mockResolvedValue(overrides.subscription === undefined ? { id: 5, status: SubscriptionStatus.ACTIVE } : overrides.subscription),
@@ -44,7 +46,7 @@ describe('BillingReturnTargetService', () => {
   });
 
   it('rejects a removed member', async () => {
-    const { service, db } = createService({ membership: { role: MembershipRole.MEMBER, status: MembershipStatus.REMOVED, user: { name: 'Ana' } } });
+    const { service, db } = createService({ membership: { role: MembershipRole.USER, status: MembershipStatus.REMOVED, user: { name: 'Ana' } } });
     await expect(service.assertReturnable(db as never, user)).rejects.toBeInstanceOf(NotFoundException);
   });
 
