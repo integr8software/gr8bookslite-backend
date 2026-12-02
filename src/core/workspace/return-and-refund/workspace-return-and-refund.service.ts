@@ -15,6 +15,7 @@ import { CorePrismaService } from '../../../prisma/core-prisma.service';
 import type { CreateBillingReturnRequestDto } from './dto/create-billing-return-request.dto';
 import type { WorkspaceReturnAndRefundResponseDto, WorkspaceReturnRequestItemResponseDto } from './dto/workspace-return-and-refund-response.dto';
 import {
+  isWithinCurrentPeriod,
   mapReturnableItem,
   mapReturnRequest,
   refundableInCents,
@@ -24,6 +25,7 @@ import {
 import { ReturnableAttemptInclude, ReturnRequestInclude, type ReturnRequestRow } from './prisma/workspace-return-and-refund.include';
 import { BillingReturnTargetService } from './services/billing-return-target.service';
 
+const OpenRequestStatuses: BillingReturnRequestStatus[] = [BillingReturnRequestStatus.PENDING_REVIEW, BillingReturnRequestStatus.APPROVED];
 const SubscriptionTargetTypes: BillingReturnTargetType[] = [BillingReturnTargetType.SUBSCRIPTION, BillingReturnTargetType.ADDITIONAL_COMPANY];
 
 // Company admins ask for a return here; nothing is removed or refunded until a super admin approves.
@@ -62,10 +64,18 @@ export class WorkspaceReturnAndRefundService {
       }),
     ]);
 
-    const [requests, targetsByCompany] = await Promise.all([this.toItems(requestRows), this.loadTargets(companyIds, attempts.length > 0)]);
+    const [requests, targetsByCompany, currentSubscriptionIds] = await Promise.all([
+      this.toItems(requestRows),
+      this.loadTargets(companyIds, attempts.length > 0),
+      this.loadCurrentSubscriptionIds(companyIds, attempts.length > 0),
+    ]);
+    const claimed = new Set(requestRows.filter((row) => OpenRequestStatuses.includes(row.status)).map((row) => row.billingPaymentAttemptId));
 
     const returnableItems = attempts
-      .filter((attempt) => refundableInCents(attempt) > 0)
+      .filter(
+        (attempt) =>
+          refundableInCents(attempt) > 0 && !claimed.has(attempt.id) && isWithinCurrentPeriod(attempt, currentSubscriptionIds.get(attempt.companyId), now),
+      )
       .map((attempt) => {
         const targetType = ReturnTargetTypeByPurpose[attempt.purpose] as BillingReturnTargetType;
         const targets = targetsByCompany.get(`${attempt.companyId}:${targetType}`) ?? [];
@@ -82,6 +92,8 @@ export class WorkspaceReturnAndRefundService {
 
     try {
       return await this.prisma.$transaction(async (tx) => {
+        // Lock the payment so two concurrent requests cannot both claim it (same pattern as BillingRefundService).
+        await tx.$queryRaw`SELECT id FROM billing_payment_attempts WHERE id = ${dto.paymentAttemptId} FOR UPDATE`;
         const attempt = await tx.billingPaymentAttempt.findUnique({ where: { id: dto.paymentAttemptId }, include: ReturnableAttemptInclude });
         if (!attempt) throw new NotFoundException('Payment not found.');
         await this.assertCompanyAdmin(tx, user.id, attempt.companyId, 'Payment not found.');
@@ -96,6 +108,19 @@ export class WorkspaceReturnAndRefundService {
         if ((dto.targetType === BillingReturnTargetType.USER && !targetUserId) || (needsUnit && !targetUnitId)) {
           throw new BadRequestException('Select the user or branch to return.');
         }
+
+        const current = await tx.companySubscription.findFirst({
+          where: { companyId: attempt.companyId },
+          orderBy: [{ startsAt: 'desc' }, { createdAt: 'desc' }],
+          select: { id: true },
+        });
+        if (!isWithinCurrentPeriod(attempt, current?.id, new Date())) throw new BadRequestException('This payment is outside the current billing period.');
+
+        const open = await tx.billingReturnRequest.findFirst({
+          where: { billingPaymentAttemptId: attempt.id, status: { in: OpenRequestStatuses } },
+          select: { id: true },
+        });
+        if (open) throw new ConflictException('This payment already has a return request.');
 
         const { label } = await this.targetService.assertReturnable(tx, {
           companyId: attempt.companyId,
@@ -174,6 +199,19 @@ export class WorkspaceReturnAndRefundService {
         : ((row.targetUserId ? userNames.get(row.targetUserId) : unitNames.get(row.targetUnitId ?? 0)) ?? 'Removed item');
       return mapReturnRequest(row, label);
     });
+  }
+
+  // Same ordering as BillingReturnTargetService.findCurrentSubscription: latest start wins.
+  private async loadCurrentSubscriptionIds(companyIds: number[], needed: boolean) {
+    const result = new Map<number, number>();
+    if (!needed) return result;
+    const subscriptions = await this.prisma.companySubscription.findMany({
+      where: { companyId: { in: companyIds } },
+      orderBy: [{ startsAt: 'desc' }, { createdAt: 'desc' }],
+      select: { id: true, companyId: true },
+    });
+    for (const subscription of subscriptions) if (!result.has(subscription.companyId)) result.set(subscription.companyId, subscription.id);
+    return result;
   }
 
   // Keyed `${companyId}:${targetType}`; subscription types have no selectable targets.

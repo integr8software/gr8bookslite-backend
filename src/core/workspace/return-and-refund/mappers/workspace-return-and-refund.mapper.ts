@@ -3,12 +3,11 @@ import type { ReturnableAttemptRow, ReturnRequestRow } from '../prisma/workspace
 import type { WorkspaceReturnableItemResponseDto, WorkspaceReturnRequestItemResponseDto } from '../dto/workspace-return-and-refund-response.dto';
 import { suggestReturnAmountInCents } from '../utils/return-proration.util';
 
-// RENEWAL_ADDON is deliberately absent: it is not returnable.
+// RENEWAL_ADDON and ADDITIONAL_COMPANY are deliberately absent: neither is returnable yet (an additional-company payment's companyId is the buying company, not the created one).
 export const ReturnTargetTypeByPurpose: Partial<Record<BillingPaymentPurpose, BillingReturnTargetType>> = {
   [BillingPaymentPurpose.ADDITIONAL_USER]: BillingReturnTargetType.USER,
   [BillingPaymentPurpose.ADDITIONAL_BRANCH]: BillingReturnTargetType.BRANCH,
   [BillingPaymentPurpose.ADDITIONAL_SATELLITE]: BillingReturnTargetType.SATELLITE,
-  [BillingPaymentPurpose.ADDITIONAL_COMPANY]: BillingReturnTargetType.ADDITIONAL_COMPANY,
   [BillingPaymentPurpose.ONBOARDING]: BillingReturnTargetType.SUBSCRIPTION,
   [BillingPaymentPurpose.RENEWAL]: BillingReturnTargetType.SUBSCRIPTION,
 };
@@ -17,6 +16,16 @@ export const ReturnTargetTypeByPurpose: Partial<Record<BillingPaymentPurpose, Bi
 export function refundableInCents(attempt: Pick<ReturnableAttemptRow, 'amountInCents' | 'refunds'>): number {
   const reserved = attempt.refunds.filter((refund) => refund.status !== BillingRefundStatus.FAILED).reduce((sum, refund) => sum + refund.amountInCents, 0);
   return attempt.amountInCents - reserved;
+}
+
+// Add-ons count only from the current billing period; subscription payments only for the current subscription while its paid period runs.
+export function isWithinCurrentPeriod(attempt: ReturnableAttemptRow, currentSubscriptionId: number | null | undefined, now: Date): boolean {
+  if (ReturnTargetTypeByPurpose[attempt.purpose] === BillingReturnTargetType.SUBSCRIPTION) {
+    const periodEndAt = attempt.subscriptionInvoice.periodEndAt;
+    return attempt.companySubscriptionId === (currentSubscriptionId ?? null) && (!periodEndAt || periodEndAt > now);
+  }
+  const periodStartAt = attempt.companySubscription?.currentPeriodStartAt;
+  return !periodStartAt || (attempt.confirmedAt ?? attempt.createdAt) >= periodStartAt;
 }
 
 export function suggestedReturnForAttempt(attempt: ReturnableAttemptRow, now: Date): number {

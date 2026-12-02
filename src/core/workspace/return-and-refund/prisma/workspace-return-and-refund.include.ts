@@ -8,7 +8,7 @@ export const ReturnRequestInclude = {
 
 export const ReturnableAttemptInclude = {
   subscriptionInvoice: { select: { invoiceNumber: true, periodStartAt: true, periodEndAt: true } },
-  companySubscription: { select: { nextBillingAt: true } },
+  companySubscription: { select: { nextBillingAt: true, currentPeriodStartAt: true } },
   refunds: { select: { amountInCents: true, status: true } },
 } satisfies Prisma.BillingPaymentAttemptInclude;
 

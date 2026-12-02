@@ -58,6 +58,11 @@ describe('BillingReturnTargetService', () => {
     await expect(service.assertReturnable(db as never, user)).rejects.toThrow('Cannot remove the last company admin.');
   });
 
+  it("returns 404 for another company's head office", async () => {
+    const { service, db } = createService({ unit: { companyId: 99, isActive: true, type: CompanyUnitType.HEAD_OFFICE, name: 'HO' } });
+    await expect(service.assertReturnable(db as never, branch)).rejects.toBeInstanceOf(NotFoundException);
+  });
+
   it('rejects the head office', async () => {
     const { service, db } = createService({ unit: { companyId: 10, isActive: true, type: CompanyUnitType.HEAD_OFFICE, name: 'HO' } });
     await expect(service.assertReturnable(db as never, branch)).rejects.toThrow('Head office cannot be returned.');

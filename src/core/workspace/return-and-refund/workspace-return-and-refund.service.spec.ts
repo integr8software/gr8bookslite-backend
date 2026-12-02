@@ -10,6 +10,7 @@ import {
   MembershipRole,
   MembershipStatus,
   Prisma,
+  SubscriptionStatus,
 } from '#gr8neo/prisma/core';
 import { AppRole } from '../../../common/enums/app-role.enum';
 import type { AuthUser } from '../../../common/interfaces/auth-user.interface';
@@ -30,6 +31,8 @@ describe('WorkspaceReturnAndRefundService', () => {
       createError?: Error;
       request?: Record<string, unknown> | null;
       updateCount?: number;
+      existingRequest?: { id: number } | null;
+      currentSubscriptionId?: number | null;
     } = {},
   ) {
     const attempt =
@@ -45,7 +48,8 @@ describe('WorkspaceReturnAndRefundService', () => {
             createdAt: new Date('2026-06-01T00:00:00.000Z'),
             subscriptionInvoiceId: 9,
             subscriptionInvoice: { invoiceNumber: 'INV-2026-1', periodStartAt: null, periodEndAt: null },
-            companySubscription: { nextBillingAt: new Date('2026-07-01T00:00:00.000Z') },
+            companySubscriptionId: 1,
+            companySubscription: { nextBillingAt: new Date('2026-07-01T00:00:00.000Z'), currentPeriodStartAt: null as Date | null },
             refunds: [] as { amountInCents: number; status: BillingRefundStatus }[],
             ...overrides.attempt,
           };
@@ -54,6 +58,7 @@ describe('WorkspaceReturnAndRefundService', () => {
     const targetMembership = overrides.targetMembership ?? { role: MembershipRole.USER, status: MembershipStatus.ACTIVE, user: { name: 'Ana' } };
 
     const tx = {
+      $queryRaw: jest.fn().mockResolvedValue([]),
       billingPaymentAttempt: { findUnique: jest.fn().mockResolvedValue(attempt) },
       membership: {
         findUnique: jest.fn(({ where }: { where: { userId_companyId: { userId: number } } }) =>
@@ -63,7 +68,13 @@ describe('WorkspaceReturnAndRefundService', () => {
         update: jest.fn(),
       },
       companyUnit: { findUnique: jest.fn(), update: jest.fn() },
-      companySubscription: { findFirst: jest.fn(), update: jest.fn() },
+      companySubscription: {
+        findFirst: jest
+          .fn()
+          .mockResolvedValue(overrides.currentSubscriptionId === null ? null : { id: overrides.currentSubscriptionId ?? 1, status: SubscriptionStatus.ACTIVE }),
+        findMany: jest.fn().mockResolvedValue([]),
+        update: jest.fn(),
+      },
       billingReturnRequest: {
         create: jest.fn(({ data }: { data: Record<string, unknown> }) => {
           if (overrides.createError) return Promise.reject(overrides.createError);
@@ -82,6 +93,7 @@ describe('WorkspaceReturnAndRefundService', () => {
         }),
         findUnique: jest.fn().mockResolvedValue(overrides.request === undefined ? null : overrides.request),
         updateMany: jest.fn().mockResolvedValue({ count: overrides.updateCount ?? 1 }),
+        findFirst: jest.fn().mockResolvedValue(overrides.existingRequest ?? null),
         findMany: jest.fn().mockResolvedValue([]),
       },
     };
@@ -185,6 +197,48 @@ describe('WorkspaceReturnAndRefundService', () => {
     expect(companies.deactivateUnit).not.toHaveBeenCalled();
   });
 
+  it('rejects a second request on the same payment', async () => {
+    const { service, tx } = createService({ existingRequest: { id: 69 } });
+    await expect(service.create(admin, dto)).rejects.toThrow(new ConflictException('This payment already has a return request.'));
+    expect(tx.billingReturnRequest.findFirst).toHaveBeenCalledWith(
+      expect.objectContaining({
+        where: { billingPaymentAttemptId: 1, status: { in: [BillingReturnRequestStatus.PENDING_REVIEW, BillingReturnRequestStatus.APPROVED] } },
+      }),
+    );
+    expect(tx.billingReturnRequest.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects an add-on payment from a previous period', async () => {
+    const { service } = createService({
+      attempt: { companySubscription: { nextBillingAt: new Date('2026-07-01'), currentPeriodStartAt: new Date('2026-06-10T00:00:00.000Z') } },
+    });
+    await expect(service.create(admin, dto)).rejects.toThrow(new BadRequestException('This payment is outside the current billing period.'));
+  });
+
+  it('rejects a renewal payment for a subscription that is not the current one', async () => {
+    const subscriptionDto = { paymentAttemptId: 1, targetType: BillingReturnTargetType.SUBSCRIPTION, reason: BillingRefundReason.OTHERS };
+    const renewal = { purpose: BillingPaymentPurpose.RENEWAL, companySubscriptionId: 1 };
+    const { service } = createService({ attempt: renewal, currentSubscriptionId: 2 });
+    await expect(service.create(admin, subscriptionDto)).rejects.toThrow(new BadRequestException('This payment is outside the current billing period.'));
+
+    const expired = createService({
+      attempt: { ...renewal, subscriptionInvoice: { invoiceNumber: null, periodStartAt: new Date('2026-05-01'), periodEndAt: new Date('2026-06-01') } },
+    });
+    await expect(expired.service.create(admin, subscriptionDto)).rejects.toBeInstanceOf(BadRequestException);
+
+    const current = createService({
+      attempt: { ...renewal, subscriptionInvoice: { invoiceNumber: null, periodStartAt: new Date('2026-06-01'), periodEndAt: new Date('2026-07-01') } },
+    });
+    await expect(current.service.create(admin, subscriptionDto)).resolves.toMatchObject({ id: 70 });
+  });
+
+  it('rejects ADDITIONAL_COMPANY payments', async () => {
+    const { service } = createService({ attempt: { purpose: BillingPaymentPurpose.ADDITIONAL_COMPANY } });
+    await expect(
+      service.create(admin, { paymentAttemptId: 1, targetType: BillingReturnTargetType.ADDITIONAL_COMPANY, reason: BillingRefundReason.OTHERS }),
+    ).rejects.toThrow(new BadRequestException('This payment does not cover the selected item.'));
+  });
+
   describe('cancel', () => {
     const pending = (overrides: Record<string, unknown> = {}) => ({
       id: 70,
@@ -238,6 +292,23 @@ describe('WorkspaceReturnAndRefundService', () => {
     });
   });
 
+  const requestRow = {
+    companyId: 10,
+    targetType: BillingReturnTargetType.USER,
+    targetUserId: null,
+    targetUnitId: null,
+    reason: BillingRefundReason.OTHERS,
+    notes: null,
+    suggestedAmountInCents: 1,
+    approvedAmountInCents: null,
+    reviewNotes: null,
+    reviewedAt: null,
+    createdAt: now,
+    company: { name: 'Acme' },
+    paymentAttempt: { subscriptionInvoiceId: 9, subscriptionInvoice: { invoiceNumber: null } },
+    billingRefund: null,
+  };
+
   describe('findAll', () => {
     it('lists only companies where caller is active ADMIN', async () => {
       const { service, prisma } = createService();
@@ -252,6 +323,46 @@ describe('WorkspaceReturnAndRefundService', () => {
       expect(prisma.billingPaymentAttempt.findMany).toHaveBeenCalledWith(
         expect.objectContaining({ where: expect.objectContaining({ companyId: { in: [10] }, status: BillingPaymentAttemptStatus.PAID }) }),
       );
+    });
+
+    it('findAll omits stale and already-requested payments', async () => {
+      const { service, prisma } = createService();
+      const base = {
+        companyId: 10,
+        purpose: BillingPaymentPurpose.ADDITIONAL_USER,
+        amountInCents: 10000,
+        confirmedAt: new Date('2026-06-01T00:00:00.000Z'),
+        createdAt: new Date('2026-06-01T00:00:00.000Z'),
+        subscriptionInvoiceId: 9,
+        subscriptionInvoice: { invoiceNumber: null, periodStartAt: null, periodEndAt: null },
+        companySubscriptionId: 1,
+        companySubscription: { nextBillingAt: new Date('2026-07-01T00:00:00.000Z'), currentPeriodStartAt: null },
+        refunds: [],
+      };
+      prisma.membership.findMany.mockResolvedValueOnce([{ companyId: 10, company: { name: 'Acme' } }]);
+      prisma.companySubscription.findMany.mockResolvedValue([{ id: 2, companyId: 10 }]);
+      prisma.billingReturnRequest.findMany.mockResolvedValue([
+        { id: 1, billingPaymentAttemptId: 12, status: BillingReturnRequestStatus.PENDING_REVIEW, ...requestRow },
+        { id: 2, billingPaymentAttemptId: 17, status: BillingReturnRequestStatus.REJECTED, ...requestRow },
+      ]);
+      prisma.billingPaymentAttempt.findMany.mockResolvedValue([
+        { ...base, id: 11, companySubscriptionId: 2 },
+        { ...base, id: 12, companySubscriptionId: 2 }, // already requested
+        { ...base, id: 13, companySubscriptionId: 2, companySubscription: { ...base.companySubscription, currentPeriodStartAt: new Date('2026-06-10') } }, // previous period
+        { ...base, id: 14, purpose: BillingPaymentPurpose.RENEWAL, companySubscriptionId: 1 }, // not the current subscription
+        {
+          ...base,
+          id: 15,
+          purpose: BillingPaymentPurpose.RENEWAL,
+          companySubscriptionId: 2,
+          subscriptionInvoice: { ...base.subscriptionInvoice, periodEndAt: new Date('2026-06-01') },
+        }, // period ended
+        { ...base, id: 16, purpose: BillingPaymentPurpose.RENEWAL, companySubscriptionId: 2 },
+        { ...base, id: 17, companySubscriptionId: 2 }, // rejected request does not block
+      ]);
+
+      const { returnableItems } = await service.findAll(admin);
+      expect(returnableItems.map((item) => item.paymentAttemptId)).toEqual([11, 16, 17]);
     });
 
     it('returns nothing when the caller administers no company', async () => {

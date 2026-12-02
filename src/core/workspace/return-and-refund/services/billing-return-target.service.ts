@@ -58,11 +58,11 @@ export class BillingReturnTargetService {
           where: { id: target.targetUnitId ?? 0 },
           select: { companyId: true, isActive: true, type: true, name: true },
         });
-        if (unit?.type === CompanyUnitType.HEAD_OFFICE) throw new BadRequestException('Head office cannot be returned.');
+        // Not-found checks first so another company's unit ids are never confirmed by a different error.
+        if (!unit || unit.companyId !== target.companyId) throw new NotFoundException('Branch or satellite not found.');
+        if (unit.type === CompanyUnitType.HEAD_OFFICE) throw new BadRequestException('Head office cannot be returned.');
         const expectedType = target.targetType === BillingReturnTargetType.BRANCH ? CompanyUnitType.BRANCH : CompanyUnitType.SATELLITE;
-        if (!unit || unit.companyId !== target.companyId || !unit.isActive || unit.type !== expectedType) {
-          throw new NotFoundException('Branch or satellite not found.');
-        }
+        if (!unit.isActive || unit.type !== expectedType) throw new NotFoundException('Branch or satellite not found.');
         return { label: unit.name };
       }
       default: {
