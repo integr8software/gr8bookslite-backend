@@ -142,6 +142,28 @@ describe('BillingRefundService', () => {
     expect(rows[0]).toMatchObject({ externalRefundId: 'ref_1', status: 'SUCCEEDED', rawProviderPayload: { data: { id: 'ref_1' } } });
   });
 
+  it('refundPayment calls onReserved with the reserved refund id before createRefund', async () => {
+    const retrievePaymentIntent = jest.fn().mockResolvedValue({ data: { attributes: { payments: [{ id: 'pay_9' }] } } });
+    const { service, prisma, paymongo } = createService({ attempt: { externalPaymentId: null, externalPaymentIntentId: 'pi_1' }, retrievePaymentIntent });
+    const onReserved = jest.fn().mockResolvedValue(undefined);
+
+    await expect(service.refundPayment(superAdmin, 1, 1, dto, { onReserved })).resolves.toEqual({ refundId: 55 });
+
+    expect(onReserved).toHaveBeenCalledWith(55);
+    const reservedAt = onReserved.mock.invocationCallOrder[0];
+    expect(prisma.$transaction.mock.invocationCallOrder[0]).toBeLessThan(reservedAt);
+    expect(reservedAt).toBeLessThan(retrievePaymentIntent.mock.invocationCallOrder[0]);
+    expect(reservedAt).toBeLessThan(paymongo.createRefund.mock.invocationCallOrder[0]);
+  });
+
+  it('releases the reservation and skips PayMongo when onReserved fails', async () => {
+    const { service, rows, paymongo } = createService();
+    const onReserved = jest.fn().mockRejectedValue(new Error('link failed'));
+    await expect(service.refundPayment(superAdmin, 1, 1, dto, { onReserved })).rejects.toThrow('link failed');
+    expect(rows[0]).toMatchObject({ status: 'FAILED', failureMessage: 'link failed' });
+    expect(paymongo.createRefund).not.toHaveBeenCalled();
+  });
+
   it('post-call update does not overwrite a status the webhook already finalized', async () => {
     let rowsRef: Row[] = [];
     const createRefund = jest.fn(() => {

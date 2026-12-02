@@ -28,7 +28,13 @@ export class BillingRefundService {
     private readonly paymongoService: PaymongoService,
   ) {}
 
-  async refundPayment(user: AuthUser, companyId: number, paymentAttemptId: number, dto: CreateBillingRefundDto): Promise<void> {
+  async refundPayment(
+    user: AuthUser,
+    companyId: number,
+    paymentAttemptId: number,
+    dto: CreateBillingRefundDto,
+    options?: { onReserved?: (refundId: number) => Promise<void> },
+  ): Promise<{ refundId: number }> {
     if (user.role !== AppRole.SUPER_ADMIN) {
       throw new ForbiddenException('Only super admins can issue refunds.');
     }
@@ -66,6 +72,15 @@ export class BillingRefundService {
 
       return { attempt, refund };
     });
+
+    // Lets the caller link the reservation before PayMongo is called, so the link survives an unknown-outcome throw.
+    try {
+      await options?.onReserved?.(refund.id);
+    } catch (error) {
+      // Nothing was sent to PayMongo, so release the reservation instead of leaving it PENDING forever.
+      await this.markFailed(refund.id, error instanceof Error ? error.message : 'Refund was not linked to its request.');
+      throw error;
+    }
 
     let paymentId: string | null;
     try {
@@ -112,6 +127,7 @@ export class BillingRefundService {
         rawProviderPayload: (response ?? Prisma.JsonNull) as Prisma.InputJsonValue,
       },
     });
+    return { refundId: refund.id };
   }
 
   private async resolvePaymentId(paymentIntentId: string | null): Promise<string | null> {

@@ -1,4 +1,5 @@
 import { BillingPaymentPurpose, BillingRefundStatus, BillingReturnTargetType } from '#gr8neo/prisma/core';
+import type { CorePrismaService } from '../../../../prisma/core-prisma.service';
 import type { ReturnableAttemptRow, ReturnRequestRow } from '../prisma/workspace-return-and-refund.include';
 import type { WorkspaceReturnableItemResponseDto, WorkspaceReturnRequestItemResponseDto } from '../dto/workspace-return-and-refund-response.dto';
 import { suggestReturnAmountInCents } from '../utils/return-proration.util';
@@ -82,4 +83,28 @@ export function mapReturnableItem(
     targetType,
     targets,
   };
+}
+
+const SubscriptionTargetTypes: BillingReturnTargetType[] = [BillingReturnTargetType.SUBSCRIPTION, BillingReturnTargetType.ADDITIONAL_COMPANY];
+
+// Labels are looked up by id so they survive the target being removed after approval.
+export async function toReturnRequestItems(
+  db: Pick<CorePrismaService['persistence'], 'user' | 'companyUnit'>,
+  rows: ReturnRequestRow[],
+): Promise<WorkspaceReturnRequestItemResponseDto[]> {
+  const userIds = rows.flatMap((row) => (row.targetUserId ? [row.targetUserId] : []));
+  const unitIds = rows.flatMap((row) => (row.targetUnitId ? [row.targetUnitId] : []));
+  const [users, units]: { id: number; name: string }[][] = await Promise.all([
+    userIds.length ? db.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } }) : [],
+    unitIds.length ? db.companyUnit.findMany({ where: { id: { in: unitIds } }, select: { id: true, name: true } }) : [],
+  ]);
+  const userNames = new Map(users.map((row) => [row.id, row.name]));
+  const unitNames = new Map(units.map((row) => [row.id, row.name]));
+
+  return rows.map((row) => {
+    const label = SubscriptionTargetTypes.includes(row.targetType)
+      ? 'Company subscription'
+      : ((row.targetUserId ? userNames.get(row.targetUserId) : unitNames.get(row.targetUnitId ?? 0)) ?? 'Removed item');
+    return mapReturnRequest(row, label);
+  });
 }

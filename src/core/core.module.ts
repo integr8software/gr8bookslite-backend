@@ -10,6 +10,7 @@ import { MasterDefaultRolesModule } from './master/default-roles/master-default-
 import { ModuleSystemsModule } from './master/module-systems/module-systems.module';
 import { MasterAddOnsModule } from './master/add-ons/master-add-ons.module';
 import { MasterAnnouncementsModule } from './master/announcements/master-announcements.module';
+import { MasterRefundRequestsModule } from './master/refund-requests/master-refund-requests.module';
 import { MasterPlanAndPackagesModule } from './master/plan-and-packages/master-plan-and-packages.module';
 import { OnboardingModule } from './onboarding/onboarding.module';
 import { RealtimeModule } from './realtime/realtime.module';
@@ -40,6 +41,7 @@ import { TablePreferencesModule } from './table-preferences/table-preferences.mo
     ModuleSystemsModule,
     MasterPlanAndPackagesModule,
     MasterAddOnsModule,
+    MasterRefundRequestsModule,
     MasterAnnouncementsModule,
     AnnouncementsModule,
     MasterDefaultRolesModule,

@@ -21,12 +21,12 @@ import {
   refundableInCents,
   ReturnTargetTypeByPurpose,
   suggestedReturnForAttempt,
+  toReturnRequestItems,
 } from './mappers/workspace-return-and-refund.mapper';
-import { ReturnableAttemptInclude, ReturnRequestInclude, type ReturnRequestRow } from './prisma/workspace-return-and-refund.include';
+import { ReturnableAttemptInclude, ReturnRequestInclude } from './prisma/workspace-return-and-refund.include';
 import { BillingReturnTargetService } from './services/billing-return-target.service';
 
 const OpenRequestStatuses: BillingReturnRequestStatus[] = [BillingReturnRequestStatus.PENDING_REVIEW, BillingReturnRequestStatus.APPROVED];
-const SubscriptionTargetTypes: BillingReturnTargetType[] = [BillingReturnTargetType.SUBSCRIPTION, BillingReturnTargetType.ADDITIONAL_COMPANY];
 
 // Company admins ask for a return here; nothing is removed or refunded until a super admin approves.
 @Injectable()
@@ -65,7 +65,7 @@ export class WorkspaceReturnAndRefundService {
     ]);
 
     const [requests, targetsByCompany, currentSubscriptionIds] = await Promise.all([
-      this.toItems(requestRows),
+      toReturnRequestItems(this.prisma, requestRows),
       this.loadTargets(companyIds, attempts.length > 0),
       this.loadCurrentSubscriptionIds(companyIds, attempts.length > 0),
     ]);
@@ -162,14 +162,14 @@ export class WorkspaceReturnAndRefundService {
     await this.assertCompanyAdmin(this.prisma, user.id, row.companyId, 'Return request not found.');
     if (row.status !== BillingReturnRequestStatus.PENDING_REVIEW) throw new BadRequestException('Only pending return requests can be withdrawn.');
 
-    // Conditional update so a reviewer acting at the same moment wins.
+    // Conditional update so a reviewer acting at the same moment wins; reviewedAt is set while a super admin is reviewing.
     const { count } = await this.prisma.billingReturnRequest.updateMany({
-      where: { id: requestId, status: BillingReturnRequestStatus.PENDING_REVIEW },
+      where: { id: requestId, status: BillingReturnRequestStatus.PENDING_REVIEW, reviewedAt: null },
       data: { status: BillingReturnRequestStatus.CANCELED },
     });
     if (count === 0) throw new BadRequestException('Only pending return requests can be withdrawn.');
 
-    const [item] = await this.toItems([{ ...row, status: BillingReturnRequestStatus.CANCELED }]);
+    const [item] = await toReturnRequestItems(this.prisma, [{ ...row, status: BillingReturnRequestStatus.CANCELED }]);
     return item;
   }
 
@@ -180,25 +180,6 @@ export class WorkspaceReturnAndRefundService {
     if (membership.role !== MembershipRole.ADMIN || membership.status !== MembershipStatus.ACTIVE) {
       throw new ForbiddenException('Only company admins can manage billing.');
     }
-  }
-
-  // Labels are looked up by id so they survive the target being removed after approval.
-  private async toItems(rows: ReturnRequestRow[]): Promise<WorkspaceReturnRequestItemResponseDto[]> {
-    const userIds = rows.flatMap((row) => (row.targetUserId ? [row.targetUserId] : []));
-    const unitIds = rows.flatMap((row) => (row.targetUnitId ? [row.targetUnitId] : []));
-    const [users, units]: { id: number; name: string }[][] = await Promise.all([
-      userIds.length ? this.prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, name: true } }) : [],
-      unitIds.length ? this.prisma.companyUnit.findMany({ where: { id: { in: unitIds } }, select: { id: true, name: true } }) : [],
-    ]);
-    const userNames = new Map(users.map((row) => [row.id, row.name]));
-    const unitNames = new Map(units.map((row) => [row.id, row.name]));
-
-    return rows.map((row) => {
-      const label = SubscriptionTargetTypes.includes(row.targetType)
-        ? 'Company subscription'
-        : ((row.targetUserId ? userNames.get(row.targetUserId) : unitNames.get(row.targetUnitId ?? 0)) ?? 'Removed item');
-      return mapReturnRequest(row, label);
-    });
   }
 
   // Same ordering as BillingReturnTargetService.findCurrentSubscription: latest start wins.

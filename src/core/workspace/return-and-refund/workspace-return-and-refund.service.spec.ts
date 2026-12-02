@@ -264,7 +264,7 @@ describe('WorkspaceReturnAndRefundService', () => {
       const { service, prisma } = createService({ request: pending() });
       const item = await service.cancel(admin, 70);
       expect(prisma.billingReturnRequest.updateMany).toHaveBeenCalledWith({
-        where: { id: 70, status: BillingReturnRequestStatus.PENDING_REVIEW },
+        where: { id: 70, status: BillingReturnRequestStatus.PENDING_REVIEW, reviewedAt: null },
         data: { status: BillingReturnRequestStatus.CANCELED },
       });
       expect(item).toMatchObject({ status: BillingReturnRequestStatus.CANCELED, targetLabel: 'Company subscription', invoiceNo: 'INV-9' });
@@ -284,6 +284,13 @@ describe('WorkspaceReturnAndRefundService', () => {
       const { service, prisma } = createService({ request: pending({ status: BillingReturnRequestStatus.APPROVED }) });
       await expect(service.cancel(admin, 70)).rejects.toBeInstanceOf(BadRequestException);
       expect(prisma.billingReturnRequest.updateMany).not.toHaveBeenCalled();
+    });
+
+    it('rejects a request a super admin is reviewing', async () => {
+      // The reviewer's claim sets reviewedAt while status is still PENDING_REVIEW; the conditional update then matches nothing.
+      const { service, prisma } = createService({ request: pending({ reviewedAt: now }), updateCount: 0 });
+      await expect(service.cancel(admin, 70)).rejects.toThrow(new BadRequestException('Only pending return requests can be withdrawn.'));
+      expect(prisma.billingReturnRequest.updateMany).toHaveBeenCalledWith(expect.objectContaining({ where: expect.objectContaining({ reviewedAt: null }) }));
     });
 
     it('rejects when a reviewer acted first', async () => {
