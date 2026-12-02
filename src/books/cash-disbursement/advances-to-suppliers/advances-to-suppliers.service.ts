@@ -477,15 +477,14 @@ export class AdvancesToSuppliersService {
     const targetStatus = await this.resolveApprovalAwareSubmissionStatus(companyId, requestedStatus, existing.amount);
     if (existing.status === targetStatus) return this.findOne(user, id);
     assertTransactionStatusChange(existing, targetStatus);
-    if (targetStatus !== existing.status) {
-      await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, targetStatus);
-    }
-
     if (this.isSubmittedStatus(targetStatus)) {
       this.assertAdvanceToSupplierReady(existing);
     }
 
     const updated = await this.prisma.$transaction(async (tx) => {
+      // Lock the advance before the usage check: a CV/DV copying it takes the same row lock, so the check sees its committed lines.
+      await tx.advancesToSupplier.update({ where: { id: recordId }, data: { updatedAt: new Date() } });
+      await this.assertStatusChangeAllowedWhenUsed(tx, companyId, recordId, existing.transactionNo, targetStatus);
       if (this.isSubmittedStatus(targetStatus)) {
         await this.validatePurchaseOrderCopyReference(tx, {
           branchUnitId: existing.branchUnitId,
@@ -567,9 +566,10 @@ export class AdvancesToSuppliersService {
       throw new NotFoundException('Advances to Suppliers record not found.');
     }
     assertDraftCanBeDeleted(existing);
-    await this.assertStatusChangeAllowedWhenUsed(companyId, recordId, existing.transactionNo, AdvancesToSuppliers.CANCELLED);
-
     await this.prisma.$transaction(async (tx) => {
+      // Lock the advance before the usage check: a CV/DV copying it takes the same row lock, so the check sees its committed lines.
+      await tx.advancesToSupplier.update({ where: { id: recordId }, data: { updatedAt: new Date() } });
+      await this.assertStatusChangeAllowedWhenUsed(tx, companyId, recordId, existing.transactionNo, AdvancesToSuppliers.CANCELLED);
       await tx.advancesToSupplier.update({
         where: { id: recordId },
         data: {
@@ -593,26 +593,35 @@ export class AdvancesToSuppliersService {
     return { success: true, message: 'Advances to Suppliers draft deleted successfully.' };
   }
 
-  private async assertStatusChangeAllowedWhenUsed(companyId: number, recordId: bigint, transactionNo: string, targetStatus: AdvancesToSuppliers) {
+  /** A CV/DV in any active status, Closed included (it was posted and still pays the advance), keeps the advance from changing. */
+  private async assertStatusChangeAllowedWhenUsed(
+    tx: Prisma.TransactionClient,
+    companyId: number,
+    recordId: bigint,
+    transactionNo: string,
+    targetStatus: AdvancesToSuppliers,
+  ) {
     const [cashUsage, disbursementUsage] = await Promise.all([
-      this.prisma.cashVoucherDetail.findFirst({
+      tx.cashVoucherDetail.findFirst({
         where: {
           companyId,
           advancesToSupplierId: recordId,
           voucher: {
             deletedAt: null,
-            status: { in: [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.POSTED] },
+            status: { in: [CashVoucherStatus.DRAFT, CashVoucherStatus.FOR_APPROVAL, CashVoucherStatus.POSTED, CashVoucherStatus.CLOSED] },
           },
         },
         select: { id: true, voucher: { select: { transactionNo: true } } },
       }),
-      this.prisma.disbursementVoucherDetail.findFirst({
+      tx.disbursementVoucherDetail.findFirst({
         where: {
           companyId,
           advancesToSupplierId: recordId,
           voucher: {
             deletedAt: null,
-            status: { in: [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.POSTED] },
+            status: {
+              in: [DisbursementVoucherStatus.DRAFT, DisbursementVoucherStatus.FOR_APPROVAL, DisbursementVoucherStatus.POSTED, DisbursementVoucherStatus.CLOSED],
+            },
           },
         },
         select: { id: true, voucher: { select: { transactionNo: true } } },

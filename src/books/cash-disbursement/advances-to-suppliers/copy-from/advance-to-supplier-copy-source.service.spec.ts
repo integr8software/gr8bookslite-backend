@@ -39,11 +39,11 @@ const input = (overrides: Partial<ValidateAdvanceToSupplierCopiedDetailsInput> =
 });
 
 describe('AdvanceToSupplierCopySourceService.validateCopiedDetails', () => {
-  let tx: { $executeRaw: jest.Mock; advancesToSupplier: { findMany: jest.Mock } };
+  let tx: { advancesToSupplier: { updateMany: jest.Mock; findMany: jest.Mock } };
   let service: AdvanceToSupplierCopySourceService;
 
   beforeEach(() => {
-    tx = { $executeRaw: jest.fn(), advancesToSupplier: { findMany: jest.fn().mockResolvedValue([advance()]) } };
+    tx = { advancesToSupplier: { updateMany: jest.fn(), findMany: jest.fn().mockResolvedValue([advance()]) } };
     getVoucherLineConsumption.mockResolvedValue(consumption());
     service = new AdvanceToSupplierCopySourceService({} as never, {} as never);
   });
@@ -52,13 +52,14 @@ describe('AdvanceToSupplierCopySourceService.validateCopiedDetails', () => {
 
   it('does nothing when no line copies from an advance', async () => {
     await validate(input({ details: [{ grossAmount: 100 }] }));
-    expect(tx.$executeRaw).not.toHaveBeenCalled();
+    expect(tx.advancesToSupplier.updateMany).not.toHaveBeenCalled();
     expect(tx.advancesToSupplier.findMany).not.toHaveBeenCalled();
   });
 
   it('locks each copied advance, reads it in the company and accepts an allocation within the remaining amount', async () => {
     await expect(validate()).resolves.toBeUndefined();
-    expect(tx.$executeRaw).toHaveBeenCalledTimes(1);
+    // Same row lock the advance's own cancel takes, so the two never interleave.
+    expect(tx.advancesToSupplier.updateMany).toHaveBeenCalledWith({ where: { id: { in: [5n] } }, data: { updatedAt: expect.any(Date) } });
     expect(tx.advancesToSupplier.findMany).toHaveBeenCalledWith({ where: { id: { in: [5n] }, companyId: 7, deletedAt: null } });
     // The voucher being saved is excluded, so editing it does not count its own lines twice.
     expect(getVoucherLineConsumption).toHaveBeenCalledWith(tx, 7, 'advancesToSupplierId', [5n], 'disbursement-voucher', 44n);
