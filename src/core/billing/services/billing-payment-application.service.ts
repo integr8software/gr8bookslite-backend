@@ -9,6 +9,7 @@ import {
   SubscriptionStatus,
 } from '#gr8neo/prisma/core';
 import { CorePrismaService } from '../../../prisma/core-prisma.service';
+import { applyScheduledAddOnCancellations } from '../utils/ScheduledAddOnCancellation.util';
 
 @Injectable()
 export class BillingPaymentApplicationService {
@@ -160,6 +161,11 @@ export class BillingPaymentApplicationService {
               latestPaymentIntentId: lockedAttempt.externalPaymentIntentId ?? lockedAttempt.companySubscription?.latestPaymentIntentId,
             },
           });
+
+          // A new period has started, so add-ons scheduled to end with the previous one go now.
+          if (lockedAttempt.companyId) {
+            await applyScheduledAddOnCancellations(tx, lockedAttempt.companyId, null);
+          }
         }
 
         if (lockedAttempt.purpose === BillingPaymentPurpose.ONBOARDING) {

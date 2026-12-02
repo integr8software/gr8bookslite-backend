@@ -1,6 +1,14 @@
 import { CompanySubscriptionAddOnStatus, CompanyUnitType, MembershipStatus, Prisma } from '#gr8neo/prisma/core';
 
-export const WorkspaceBillingSubscriptionCompanyInclude = {
+export const WorkspaceBillingMembershipSelect = {
+  userId: true,
+  role: true,
+  cancelAtPeriodEnd: true,
+  user: { select: { name: true, email: true } },
+} satisfies Prisma.MembershipSelect;
+
+// Lists every member's email, so findAll loads memberships separately and only for companies the caller can bill.
+export const WorkspaceBillingSubscriptionListInclude = {
   _count: {
     select: {
       memberships: {
@@ -21,8 +29,9 @@ export const WorkspaceBillingSubscriptionCompanyInclude = {
     },
   },
   units: {
-    where: { isActive: true, type: CompanyUnitType.SATELLITE },
-    select: { id: true },
+    where: { isActive: true, type: { in: [CompanyUnitType.BRANCH, CompanyUnitType.SATELLITE] } },
+    select: { id: true, name: true, type: true, cancelAtPeriodEnd: true },
+    orderBy: [{ id: 'asc' }],
   },
   createdByUser: {
     select: {
@@ -70,6 +79,7 @@ export const WorkspaceBillingSubscriptionCompanyInclude = {
         include: {
           paymentAttempts: {
             orderBy: [{ createdAt: 'desc' }],
+            include: { refunds: { select: { amountInCents: true, status: true } } },
           },
         },
       },
@@ -82,7 +92,17 @@ export const WorkspaceBillingSubscriptionCompanyInclude = {
     orderBy: [{ createdAt: 'desc' }],
     include: {
       subscriptionInvoice: true,
+      refunds: { select: { amountInCents: true, status: true } },
     },
+  },
+} satisfies Prisma.CompanyInclude;
+
+export const WorkspaceBillingSubscriptionCompanyInclude = {
+  ...WorkspaceBillingSubscriptionListInclude,
+  memberships: {
+    where: { status: { not: MembershipStatus.REMOVED } },
+    select: WorkspaceBillingMembershipSelect,
+    orderBy: [{ userId: 'asc' }],
   },
 } satisfies Prisma.CompanyInclude;
 
